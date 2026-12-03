@@ -3,7 +3,7 @@
 //! model's window.
 use serde_json::{Map, Value, json};
 
-use crate::budget::{Budget, Window, header};
+use crate::budget::{Window, header};
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Pictures, Reply, Request,
     ServerTool, Shown, Stop, Summarized, Thinking, Usage, UserBlock,
@@ -20,7 +20,6 @@ const OVERFLOWED: &str = "model_context_window_exceeded";
 const RESET: &str = "anthropic-ratelimit-unified-5h-reset";
 const RETRY_AFTER: &str = "retry-after";
 const UNIFIED: &str = "anthropic-ratelimit-unified-";
-const ORGANIZATION: &str = "anthropic-organization-id";
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
 const IMAGE_SIDE: u32 = 8000;
 
@@ -371,7 +370,7 @@ pub fn answers(sealed: &str) -> Option<String> {
     value["tool_use_id"].as_str().map(str::to_owned)
 }
 
-pub fn budget(headers: &[(String, String)]) -> Budget {
+pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
     let mut windows: Vec<Window> = Vec::new();
     for (key, value) in headers {
         let key = key.to_ascii_lowercase();
@@ -386,22 +385,13 @@ pub fn budget(headers: &[(String, String)]) -> Budget {
         if name.is_empty() || windows.iter().any(|window| window.name == name) {
             continue;
         }
-        let status = header(headers, &format!("{UNIFIED}{name}-status"));
         windows.push(Window {
             name: name.to_owned(),
             used: value.trim().to_owned(),
             reset,
-            status: status.map(str::to_owned),
         });
     }
-    let account = header(headers, ORGANIZATION).filter(|id| !id.is_empty());
-    Budget {
-        windows,
-        status: header(headers, &format!("{UNIFIED}status")).map(str::to_owned),
-        account: account.map(str::to_owned),
-        identity: None,
-        pool: None,
-    }
+    windows
 }
 
 fn text_of(value: &Value, key: &str) -> String {

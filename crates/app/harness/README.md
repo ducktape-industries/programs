@@ -243,6 +243,14 @@ conversation in at the next block. Front matter names no service.
 An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
 means no node holds an account for it. Why a call found none it may use is its conversation's
 `FinalErrors`.
+What each account has used is model's to read: `AskUsage` has each node that holds an account read
+its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node answers `Usage`,
+and `Query::Usage { page }` reads each held account's last reading (its windows with their share
+used and reset, or why they could not be read, and when), with the calls it answered and the
+times its provider limited it since model began counting. harness keeps only how often it called
+each service and the login each answer names (`BudgetFacts`); the per-account windows it kept
+before (`budget/`) are let go by `RetireBudgets { limit }`, at most limit rows a call, run again
+until it is refused as not_found.
 `Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
 provider (as `service`) and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume

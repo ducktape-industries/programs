@@ -27,11 +27,13 @@ pub(super) fn provider_body(chain: &MockChain, row: &impl Sent) -> Value {
 }
 
 fn budgeted(mut headers: Vec<(String, String)>) -> Vec<(String, String)> {
-    let mut budget = model_wire::budget_of(adapter::PROVIDER, &headers);
     let pin = headers
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(PIN));
-    budget.account = pin.map(|(_, label)| label.clone());
+    let budget = model_wire::budget::Budget {
+        account: pin.map(|(_, label)| label.clone()),
+        ..Default::default()
+    };
     headers.extend(budget.headers());
     headers
 }

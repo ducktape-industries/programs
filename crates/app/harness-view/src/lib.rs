@@ -85,6 +85,8 @@ pub struct Agents {
     #[serde(skip)]
     routing: Option<Task<()>>,
     #[serde(skip)]
+    asking_usage: Option<Task<()>>,
+    #[serde(skip)]
     title: Option<String>,
     // the rooms named so far this session, and the newest head's time
     #[serde(skip)]
@@ -382,7 +384,10 @@ impl View for Agents {
         })
         .detach();
         cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
-            Ok(_) => view.elsewhere(cx),
+            Ok(_) => {
+                view.read_budget(cx);
+                view.elsewhere(cx);
+            }
             Err(refusal) => cx.log_refused("model's live heads", &refusal),
         })
         .detach();
@@ -397,6 +402,7 @@ impl View for Agents {
         })
         .detach();
         self.refresh(cx);
+        self.ask_usage(cx);
     }
 }
 
@@ -526,6 +532,17 @@ impl Agents {
             |view, cx| read::roster(cx.host(), view.rooms.clone(), view.now.clone()),
             Self::read_roster,
         );
+    }
+
+    fn ask_usage(&mut self, cx: &mut Context<Self>) {
+        let asked = cx.host().ask::<Submit<model::Model>>(model::Op::AskUsage);
+        let told = |view: &mut Self, answer, cx: &mut Context<Self>| {
+            if let Err(why) = applied(answer) {
+                view.notice = Some(format!("Couldn’t ask model to read usage: {why}"));
+                cx.notify();
+            }
+        };
+        self.asking_usage = Some(cx.land(asked, told));
     }
 
     fn read_budget(&mut self, cx: &mut Context<Self>) {

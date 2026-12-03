@@ -37,19 +37,16 @@ fn learned(chain: &MockChain, service: &str) {
 
 struct Says {
     status: u16,
-    used: &'static str,
     cache_write: u64,
 }
 
 const FINE: Says = Says {
     status: 200,
-    used: "0.5",
     cache_write: 0,
 };
 
 const LIMITED: Says = Says {
     status: 429,
-    used: "1",
     cache_write: 0,
 };
 
@@ -75,7 +72,7 @@ fn says(chain: &MockChain, service: &str, pinned: Option<&str>, account: &str, s
         cache_read: 0,
         cache_write: said.cache_write,
     };
-    let headers = answer_headers(account, said.used, "allowed");
+    let headers = answer_headers(account);
     replied(chain, &request, vec![text], usage, headers);
 }
 
@@ -394,7 +391,7 @@ fn searched(chain: &MockChain, service: &str, account: &str) {
         output: 5,
         ..Usage::default()
     };
-    let headers = answer_headers(account, "0.5", "allowed");
+    let headers = answer_headers(account);
     replied(chain, &request, said, usage, headers);
 }
 

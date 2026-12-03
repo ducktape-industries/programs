@@ -1,7 +1,7 @@
 //! The Codex adapter against streams in the shape of OpenAI's documented Responses events (no live
 //! Codex stream is recorded yet): text, a function call, reasoning summaries, usage with a cached
 //! share, a refusal, an incomplete reply, a failure, a stream cut short, and a request and its headers under the surface's rules.
-use model_wire::budget::{Budget, Window};
+use model_wire::budget::Window;
 use model_wire::codex::{self, Fold};
 use model_wire::{
     Block, Class, Event, Lane, Message, Reply, Request, Shown, Stop, Target, Thinking, Tool, Usage,
@@ -495,7 +495,7 @@ fn reasoning_keeps_its_encrypted_item_and_goes_back_whole_to_the_same_model() {
 }
 
 #[test]
-fn the_codex_windows_read_as_the_harness_budget() {
+fn the_codex_windows_read_with_their_share_and_reset() {
     let headers: Vec<(String, String)> = [
         ("x-codex-primary-used-percent", "12.5"),
         ("x-codex-primary-window-minutes", "300"),
@@ -514,19 +514,13 @@ fn the_codex_windows_read_as_the_harness_budget() {
         name: name.into(),
         used: used.into(),
         reset,
-        status: None,
     };
-    let expected = Budget {
-        windows: vec![
-            window("5h", "0.125", 1792524600),
-            window("7d", "1", 1793084311),
-            window("codex-other_90m", "0.07", 1792520000),
-        ],
-        ..Budget::default()
-    };
-    let budget = codex::budget(&headers);
-    assert_eq!(budget, expected);
-    assert_eq!(Budget::read(&budget.headers()), expected);
+    let expected = vec![
+        window("5h", "0.125", 1792524600),
+        window("7d", "1", 1793084311),
+        window("codex-other_90m", "0.07", 1792520000),
+    ];
+    assert_eq!(codex::windows(&headers), expected);
 }
 
 #[test]

@@ -184,12 +184,35 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     })
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Account {
+    pub held: model::Held,
+    pub usage: Option<model::AccountUse>,
+}
+
+impl Account {
+    pub(crate) fn service(&self) -> &str {
+        &self.held.account.provider
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.held.account.name
+    }
+
+    pub(crate) fn windows(&self) -> &[model::UsageWindow] {
+        let reading = self.usage.as_ref().and_then(|usage| usage.reading.as_ref());
+        match reading {
+            Some(model::Reading::Windows(windows)) => windows,
+            _ => &[],
+        }
+    }
+}
+
 #[derive(PartialEq)]
 pub(crate) struct Budgeted {
     pub report: harness::BudgetFactsReport,
-    pub held: Vec<model::Held>,
+    pub accounts: Vec<Account>,
     pub placed: Vec<harness::PlacedTurn>,
-    pub offered: Vec<harness::AccountBudget>,
 }
 
 pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
@@ -198,10 +221,10 @@ pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
         .query_all(|after| harness::ask::Placed { page: page(after) })
         .await?;
     let held = held_accounts(host).await?;
+    let usage = usage_read(host).await?;
     Ok(Budgeted {
-        offered: offered_rows(&report.budget.accounts, &held),
         report,
-        held,
+        accounts: joined(held, usage),
         placed,
     })
 }
@@ -216,30 +239,26 @@ async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {
     }
 }
 
-pub(crate) fn offered_rows(
-    read: &[harness::AccountBudget],
-    held: &[model::Held],
-) -> Vec<harness::AccountBudget> {
-    let unread = held.iter().filter(|held| {
+async fn usage_read(host: &Host) -> Result<Vec<model::AccountUse>, Error> {
+    let read = host
+        .query_all(|after| model::ask::Usage { page: page(after) })
+        .await;
+    match read {
+        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
+        read => read,
+    }
+}
+
+pub(crate) fn joined(held: Vec<model::Held>, usage: Vec<model::AccountUse>) -> Vec<Account> {
+    let row = |held: model::Held| {
         let account = &held.account;
-        let named = |row: &harness::AccountBudget| {
-            row.service == account.provider && row.account == account.name
+        let of = |used: &&model::AccountUse| {
+            used.provider == account.provider && used.name == account.name
         };
-        !read.iter().any(named)
-    });
-    let row = |held: &model::Held| harness::AccountBudget {
-        service: held.account.provider.clone(),
-        account: held.account.name.clone(),
-        label: Some(held.account.name.clone()),
-        organization: None,
-        status: None,
-        fallback: None,
-        error: None,
-        height: 0,
-        time: 0,
-        windows: Vec::new(),
+        let usage = usage.iter().find(of).cloned();
+        Account { held, usage }
     };
-    unread.map(row).collect()
+    held.into_iter().map(row).collect()
 }
 
 /// How many of `service`'s accounts model holds ready on a node it is placed on.

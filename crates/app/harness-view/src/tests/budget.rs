@@ -1,45 +1,36 @@
-//! The budget strip: one row per account from its freshest read or as model holds it, grouped by
-//! provider with its gate's login, each window's bar with its share and when it resets, how model
-//! holds each, or that it does not, the calls placed on it, and a re-read on every write.
+//! The budget strip: one row per account model holds, grouped by its provider with its gate's
+//! login, each window its provider last answered with its share and when it resets, when that was
+//! read or why not, its answered and limited counts, how model holds it, and a re-read on writes.
 use super::*;
-use harness::{AccountBudget, BudgetFact, BudgetReport, ServicePace, WindowOutlook};
+use harness::{BudgetFact, BudgetReport, ServicePace};
+use model::{AccountUse, Reading, UsageWindow};
 
-use crate::read::offered_rows;
-use crate::ui::budget::{
-    AccountState, Level, account_state, freshest, grouped, in_order, level, provider_of,
-};
-use crate::words::{BUDGET_ORDER, BUDGET_UNHELD, budget_resets};
+use crate::read::{Account, joined};
+use crate::ui::budget::{AccountState, Level, account_state, grouped, in_order, level};
+use crate::words::{BUDGET_ORDER, budget_provider, budget_resets, budget_window_label};
 
 const MINUTE: u64 = 60_000;
 
-fn outlook(name: &str, used: u64, reset: u64, runs_out: Option<u64>) -> WindowOutlook {
-    WindowOutlook {
+fn window(name: &str, used: u64, reset: u64) -> UsageWindow {
+    UsageWindow {
         name: name.into(),
-        utilization: format!("{}", used as f64 / 1e6),
         used,
         reset,
-        status: Some("allowed".into()),
-        since: NOW - 600_000,
-        runs_out,
     }
 }
 
-fn row(service: &str, account: &str, time: u64, windows: Vec<WindowOutlook>) -> AccountBudget {
-    AccountBudget {
-        service: service.into(),
-        account: account.into(),
-        label: Some(account.into()),
-        organization: None,
-        status: Some("allowed".into()),
-        fallback: None,
-        error: None,
-        height: 9000,
-        time,
-        windows,
+fn used(provider: &str, name: &str, windows: Vec<UsageWindow>) -> AccountUse {
+    AccountUse {
+        provider: provider.into(),
+        name: name.into(),
+        reading: Some(Reading::Windows(windows)),
+        at: NOW - MINUTE,
+        answered: 0,
+        limited: 0,
     }
 }
 
-fn report(accounts: Vec<AccountBudget>) -> BudgetReport {
+fn report() -> BudgetReport {
     BudgetReport {
         time: NOW,
         turns: 3,
@@ -48,17 +39,21 @@ fn report(accounts: Vec<AccountBudget>) -> BudgetReport {
             last_minute: 12,
             this_minute: 2,
         }],
-        accounts,
         reads: Vec::new(),
     }
 }
 
-fn one(windows: Vec<WindowOutlook>) -> BudgetReport {
-    report(vec![row("models", "work", NOW, windows)])
+fn one(windows: Vec<UsageWindow>) -> Net {
+    Net {
+        budget: report(),
+        models: vec![model_account("models", "work", None)],
+        model_usage: vec![used("models", "work", windows)],
+        ..Net::default()
+    }
 }
 
 fn at(minutes: u64) -> u64 {
-    (NOW + minutes * MINUTE) / 1000
+    NOW + minutes * MINUTE
 }
 
 fn fill(cx: &TestAppContext, account: &str, window: &str) -> Option<Hsla> {
@@ -67,6 +62,29 @@ fn fill(cx: &TestAppContext, account: &str, window: &str) -> Option<Hsla> {
         .as_ref()
         .and_then(|fill| fill.color())
         .and_then(|colour| colour.as_solid())
+}
+
+fn shows(cx: &TestAppContext, text: &str) -> bool {
+    cx.texts().iter().any(|shown| shown.contains(text))
+}
+
+fn kept(words: &str) -> String {
+    match words.strip_prefix("resets ") {
+        Some(at) => format!("resets {}", at.replace(' ', "\u{a0}")),
+        None => words.to_owned(),
+    }
+}
+
+fn account(
+    name: &str,
+    state: model::State,
+    limited: Option<u64>,
+    windows: Vec<UsageWindow>,
+) -> Account {
+    let mut held = model_account("zk-claude", name, limited);
+    held.account.state = state;
+    let usage = Some(used("zk-claude", name, windows));
+    Account { held, usage }
 }
 
 #[test]
@@ -93,432 +111,244 @@ fn a_reset_reads_as_the_readers_clock_with_its_day_when_not_today() {
         (NOW, at(6_600), "resets 13 Oct, 10:58 PM"),
         (
             new_year - 60 * MINUTE,
-            (new_year + 180 * MINUTE) / 1000,
+            new_year + 180 * MINUTE,
             "resets 1 Jan 2026, 3:00 AM",
         ),
-        (NOW, NOW / 1000 - 60, "reset"),
+        (NOW, NOW - MINUTE, "reset"),
+        (NOW, 0, "reset not read"),
     ];
     for (now, reset, shown) in read {
-        let words = budget_resets(&outlook("5h", 0, reset, None), now);
+        let words = budget_resets(&window("five_hour", 0, reset), now);
         assert_eq!(words, kept(shown), "{reset}");
     }
 }
 
-fn kept(words: &str) -> String {
-    match words.strip_prefix("resets ") {
-        Some(at) => format!("resets {}", at.replace(' ', "\u{a0}")),
-        None => words.to_owned(),
+#[test]
+fn a_window_reads_by_its_providers_name() {
+    let read = [
+        ("five_hour", "5 hours"),
+        ("seven_day", "7 days"),
+        ("seven_day_opus", "7 days, Opus"),
+        ("seven_day_sonnet", "7 days, Sonnet"),
+        ("primary_window", "primary"),
+        ("secondary_window", "secondary"),
+        ("some_new_window", "some new window"),
+    ];
+    for (name, shown) in read {
+        assert_eq!(budget_window_label(name), shown);
     }
 }
 
 #[test]
-fn each_window_shows_its_share_and_when_it_resets_and_never_a_run_out() {
-    let net = Net {
-        budget: one(vec![
-            outlook("5h", 530_000, at(217), Some(NOW + 30 * MINUTE)),
-            outlook("7d", 850_000, at(6_600), Some(NOW + 9_000 * MINUTE)),
-            outlook("Fable weekly_scoped", 960_000, at(60), None),
-            outlook("2d", 990_000, NOW / 1000 - 60, None),
+fn each_window_shows_its_share_and_when_it_resets() {
+    let (cx, _) = seated(
+        one(vec![
+            window("five_hour", 530_000, at(217)),
+            window("seven_day", 850_000, at(6_600)),
+            window("seven_day_opus", 960_000, at(60)),
+            window("primary_window", 990_000, NOW - MINUTE),
         ]),
-        models: Vec::new(),
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
+        EDDY,
+    );
     let calls = "Model budget · 1 account · 12 calls in the last minute · 3 turns in flight";
     for text in [
         calls,
         "work",
         "via models",
-        "session",
+        "5 hours",
         "53%",
         "resets 12:35 PM",
-        "weekly",
+        "7 days",
         "85%",
         "resets 13 Oct, 10:58 PM",
-        "Fable",
+        "7 days, Opus",
         "96%",
         "resets 9:58 AM",
-        "2d",
+        "primary",
         "0%",
         "reset",
     ] {
         assert!(cx.has_text(&kept(text)), "{text}: {:?}", cx.texts());
     }
-    let run_out = cx.texts().iter().filter(|t| t.starts_with("out ")).count();
-    assert_eq!(
-        run_out,
-        0,
-        "harness's run-out estimate stays unshown: {:?}",
-        cx.texts()
-    );
     let theme = view::Theme::default();
-    assert_eq!(fill(&cx, "work", "5h"), Some(theme.foreground));
-    assert_eq!(fill(&cx, "work", "7d"), Some(theme.warning));
-    assert_eq!(fill(&cx, "work", "Fable weekly_scoped"), Some(theme.danger));
+    assert_eq!(fill(&cx, "work", "five_hour"), Some(theme.foreground));
+    assert_eq!(fill(&cx, "work", "seven_day"), Some(theme.warning));
+    assert_eq!(fill(&cx, "work", "seven_day_opus"), Some(theme.danger));
     assert_eq!(
-        fill(&cx, "work", "2d"),
+        fill(&cx, "work", "primary_window"),
         Some(theme.foreground),
         "reset since: empty"
     );
 }
 
 #[test]
-fn an_account_several_services_report_shows_once_from_its_freshest_read() {
-    let stale = row(
-        "anthropic",
-        "work",
-        NOW - 600 * MINUTE,
-        vec![outlook("5h", 270_000, at(100), None)],
-    );
-    let fresh = row(
-        "models",
-        "work",
-        NOW - MINUTE,
-        vec![outlook("5h", 640_000, at(100), None)],
-    );
-    let other = row(
-        "anthropic",
-        "home",
-        NOW - 600 * MINUTE,
-        vec![outlook("5h", 110_000, at(100), None)],
-    );
-    let budget = report(vec![stale, other, fresh]);
-    let kept: Vec<(&str, &str)> = freshest(&budget.accounts)
-        .iter()
-        .map(|row| (row.account.as_str(), row.service.as_str()))
-        .collect();
-    assert_eq!(kept, [("work", "models"), ("home", "anthropic")]);
+fn each_row_says_when_its_usage_was_read_or_why_not_and_its_counts() {
+    let read = AccountUse {
+        answered: 12,
+        limited: 3,
+        ..used("models", "work", vec![window("five_hour", 100_000, at(60))])
+    };
+    let unread = AccountUse {
+        reading: Some(Reading::Unread("the provider answered 401".into())),
+        answered: 1,
+        limited: 1,
+        ..used("models", "home", Vec::new())
+    };
     let net = Net {
-        budget,
-        models: Vec::new(),
+        budget: report(),
+        models: vec![
+            model_account("models", "work", None),
+            model_account("models", "home", None),
+            model_account("models", "new", None),
+        ],
+        model_usage: vec![read, unread],
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
-    for text in ["64%", "11%", "via models", "via anthropic", "2 accounts"] {
-        let shown = cx.texts().iter().any(|t| t.contains(text));
-        assert!(shown, "{text}: {:?}", cx.texts());
-    }
-    assert!(
-        !cx.has_text("27%"),
-        "the stale read is left out: {:?}",
-        cx.texts()
-    );
-}
-
-fn placed_turn(thread: u64, agent: u64, account: &str) -> harness::PlacedTurn {
-    harness::PlacedTurn {
-        thread,
-        agent,
-        place: "chat/general".into(),
-        service: Some("zk-claude".into()),
-        account: Some(account.into()),
+    for text in [
+        "usage read ",
+        "12 calls answered · limited 3 times",
+        "usage unread: the provider answered 401",
+        "1 call answered · limited 1 time",
+        "usage not read yet",
+    ] {
+        assert!(shows(&cx, text), "{text}: {:?}", cx.texts());
     }
 }
 
 #[test]
-fn a_budget_write_reads_the_budget_again_on_the_phone_too() {
-    let unread = Net {
+fn opening_the_view_asks_model_to_read_usage_and_a_model_write_reads_it_again() {
+    let (mut cx, shared) = seated(one(vec![window("five_hour", 100_000, at(60))]), EDDY);
+    let asked = cx.host().requests::<Submit<model::Model>>();
+    assert!(
+        matches!(asked.as_slice(), [model::Op::AskUsage]),
+        "{asked:?}"
+    );
+    assert!(cx.has_text("10%"), "{:?}", cx.texts());
+    let full = vec![window("five_hour", 970_000, at(60))];
+    shared.borrow_mut().model_usage = vec![used("models", "work", full)];
+    let changes = cx.host().stream::<Changes<model::Model>>();
+    changes.send(Some(Change {
+        height: 10,
+        keys: Vec::new(),
+    }));
+    cx.run_until_parked();
+    assert!(cx.has_text("97%"), "{:?}", cx.texts());
+    let theme = view::Theme::default();
+    assert_eq!(fill(&cx, "work", "five_hour"), Some(theme.danger));
+}
+
+#[test]
+fn a_network_holding_no_account_says_so_on_the_phone_too() {
+    let net = Net {
         models: Vec::new(),
         ..Net::default()
     };
-    let (mut cx, shared) = seated(unread, EDDY);
-    let none = "No model answer has named its usage windows yet.";
+    let (mut cx, _) = seated(net, EDDY);
+    let none = "Model holds no account yet.";
     assert!(cx.has_text(none), "{:?}", cx.texts());
     cx.simulate_touch(true);
     cx.run_until_parked();
     cx.simulate_click("agents-tab-budget");
     cx.run_until_parked();
     assert!(cx.has_text(none), "{:?}", cx.texts());
-    shared.borrow_mut().budget = one(vec![outlook("5h", 970_000, at(60), None)]);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    changes.send(Some(Change {
-        height: 10,
-        keys: vec![Written::Budget.key()],
-    }));
-    cx.run_until_parked();
-    assert!(cx.has_text("97%"), "{:?}", cx.texts());
-    assert_eq!(fill(&cx, "work", "5h"), Some(view::Theme::default().danger));
 }
 
 #[test]
-fn the_strip_names_no_service_error_and_asks_its_service_for_nothing() {
-    let mut budget = one(Vec::new());
-    budget.accounts[0].fallback = Some("available".into());
-    budget.accounts[0].error = Some("signed_out".into());
+fn a_network_that_runs_no_model_reads_the_budget_with_nothing_held() {
     let net = Net {
-        budget,
+        runs_no_model: true,
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
-    cx.host()
-        .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
-    let shown = cx.texts();
-    assert!(cx.has_text("work"), "{shown:?}");
-    let named_the_error = shown.iter().any(|text| text.contains("signed out"));
-    assert!(!named_the_error, "{shown:?}");
-    assert!(!cx.has_text("Refresh"), "{shown:?}");
-    assert!(cx.host().requests::<Submit<harness::Harness>>().is_empty());
-}
-
-fn fact(service: &str, account: &str, provider: Option<&str>) -> BudgetFact {
-    BudgetFact {
-        service: service.into(),
-        account: account.into(),
-        provider: provider.map(str::to_owned),
-        identity: None,
-        previous: None,
-        changed: None,
-    }
+    assert!(
+        cx.has_text("Model holds no account yet."),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
-fn rows_group_by_the_provider_their_calls_were_for_and_the_rest_under_other() {
-    let budget = report(vec![
-        row(
-            "models",
-            "work",
-            NOW,
-            vec![outlook("5h", 100_000, at(60), None)],
-        ),
-        row(
-            "codex",
-            "gpt",
-            NOW,
-            vec![outlook("7d", 100_000, at(60), None)],
-        ),
-        row(
-            "zk-claude",
-            "old",
-            NOW,
-            vec![outlook("7d", 100_000, at(60), None)],
-        ),
-        row(
-            "models",
-            "home",
-            NOW,
-            vec![outlook("5h", 100_000, at(60), None)],
-        ),
-    ]);
-    let facts = vec![
-        fact("models", "work", Some("anthropic")),
-        fact("models", "home", Some("anthropic")),
-        fact("codex", "gpt", Some("openai")),
-        fact("zk-claude", "old", None),
+fn each_held_account_takes_its_own_usage_row_and_none_of_another() {
+    let held = vec![
+        model_account("models", "a", None),
+        model_account("zk-claude", "a", None),
     ];
-    let kept = freshest(&budget.accounts);
-    let found = grouped(&kept, &facts);
-    let groups: Vec<(Option<&str>, Vec<&str>)> = found
-        .iter()
-        .map(|(provider, rows)| {
-            let named = rows.iter().map(|row| row.account.as_str()).collect();
-            (provider.as_deref(), named)
-        })
+    let usage = vec![used("zk-claude", "a", vec![window("five_hour", 10, 0)])];
+    let rows = joined(held, usage);
+    assert_eq!(rows[0].usage, None);
+    assert_eq!(rows[1].windows().len(), 1);
+}
+
+#[test]
+fn rows_group_by_the_provider_model_holds_them_under() {
+    let held = vec![
+        model_account("zk-claude", "b", None),
+        model_account("models", "a", None),
+        model_account("zk-claude", "a", None),
+    ];
+    let rows = joined(held, Vec::new());
+    let groups: Vec<(String, Vec<&str>)> = grouped(&rows)
+        .into_iter()
+        .map(|(provider, members)| (provider, members.iter().map(|row| row.name()).collect()))
         .collect();
-    assert_eq!(
-        groups,
-        [
-            (Some("anthropic"), vec!["home", "work"]),
-            (Some("openai"), vec!["gpt"]),
-            (Some("zk-claude"), vec!["old"]),
-        ]
-    );
-    let net = Net {
-        budget,
-        facts,
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    for text in ["Anthropic", "OpenAI", "zk-claude"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-}
-
-#[test]
-fn the_login_a_gate_names_shows_under_its_account_and_a_swap_says_what_it_was() {
-    let budget = report(vec![
-        row(
-            "models",
-            "work",
-            NOW,
-            vec![outlook("5h", 100_000, at(60), None)],
-        ),
-        row(
-            "models",
-            "home",
-            NOW,
-            vec![outlook("5h", 100_000, at(60), None)],
-        ),
-    ]);
-    let swapped = BudgetFact {
-        identity: Some("acct-7f3a".into()),
-        previous: Some("acct-12c9".into()),
-        changed: Some(NOW - 40 * MINUTE),
-        ..fact("models", "work", Some("anthropic"))
-    };
-    let net = Net {
-        budget,
-        facts: vec![swapped, fact("models", "home", Some("anthropic"))],
-        models: Vec::new(),
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    let shown = cx.texts();
-    assert!(cx.has_text("acct-7f3a · via models"), "{shown:?}");
-    assert!(cx.has_text("via models"), "no login named: {shown:?}");
-    let was = shown
-        .iter()
-        .filter(|text| text.starts_with("was acct-12c9 until "));
-    assert_eq!(was.count(), 1, "{shown:?}");
-}
-
-#[test]
-fn a_row_groups_by_the_provider_it_learned_and_by_the_provider_it_was_asked_on_until_it_learns_one()
-{
-    let budget = report(vec![
-        row(
-            "anthropic",
-            "quiet",
-            NOW,
-            vec![outlook("7d", 100_000, at(60), None)],
-        ),
-        row(
-            "zk-claude",
-            "zk-dev-codex",
-            NOW,
-            vec![outlook("7d", 100_000, at(60), None)],
-        ),
-        row(
-            "codex",
-            "gpt",
-            NOW,
-            vec![outlook("7d", 100_000, at(60), None)],
-        ),
-        row(
-            "gone",
-            "old",
-            NOW,
-            vec![outlook("7d", 100_000, at(60), None)],
-        ),
-    ]);
-    let facts = vec![
-        fact("zk-claude", "zk-dev-codex", Some("openai")),
-        fact("codex", "gpt", Some("openai")),
-    ];
-    let provider = |account: &str| {
-        let found = budget.accounts.iter().find(|row| row.account == account);
-        provider_of(found.unwrap(), &facts)
-    };
-    assert_eq!(
-        provider("quiet").as_deref(),
-        Some("anthropic"),
-        "no fact yet"
-    );
-    let codex = provider("zk-dev-codex");
-    assert_eq!(
-        codex.as_deref(),
-        Some("openai"),
-        "its own, though it was asked on another service"
-    );
-    assert_eq!(provider("gpt").as_deref(), Some("openai"));
-    assert_eq!(provider("old").as_deref(), Some("gone"));
-    let net = Net {
-        budget,
-        facts,
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    for text in ["Anthropic", "OpenAI", "gone"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
+    let models = ("models".to_owned(), vec!["a"]);
+    let zk = ("zk-claude".to_owned(), vec!["b", "a"]);
+    assert_eq!(groups, [models, zk]);
 }
 
 #[test]
 fn a_provider_reads_in_its_own_spelling_and_any_other_as_given() {
+    assert_eq!(budget_provider("anthropic"), "Anthropic");
+    assert_eq!(budget_provider("openai"), "OpenAI");
+    assert_eq!(budget_provider("zk-claude"), "zk-claude");
+}
+
+#[test]
+fn the_login_a_gate_names_shows_under_its_account_and_a_swap_says_what_it_was() {
+    let mut net = one(Vec::new());
+    net.facts = vec![BudgetFact {
+        service: "models".into(),
+        account: "work".into(),
+        provider: Some("anthropic".into()),
+        identity: Some("login-2".into()),
+        previous: Some("login-1".into()),
+        changed: Some(NOW - 40 * MINUTE),
+    }];
+    let (cx, _) = seated(net, EDDY);
+    assert!(shows(&cx, "login-2 · via models"), "{:?}", cx.texts());
+    assert!(shows(&cx, "was login-1 until "), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_account_is_ready_limited_until_its_reset_and_spent_while_a_window_is_full() {
+    let ready = model::State::Ready;
+    let room = || vec![window("five_hour", 100_000, at(60))];
+    let full = vec![window("five_hour", 1_000_000, at(60))];
+    let past = vec![window("five_hour", 1_000_000, NOW - MINUTE)];
     let read = [
-        (Some("anthropic"), "Anthropic"),
-        (Some("openai"), "OpenAI"),
-        (Some("mistral"), "mistral"),
-        (None, "Other"),
+        (
+            account("a", ready.clone(), None, room()),
+            AccountState::Ready,
+        ),
+        (
+            account("a", ready.clone(), Some(NOW + MINUTE), room()),
+            AccountState::Limited,
+        ),
+        (
+            account("a", ready.clone(), Some(NOW - MINUTE), room()),
+            AccountState::Ready,
+        ),
+        (account("a", ready.clone(), None, full), AccountState::Spent),
+        (account("a", ready, None, past), AccountState::Ready),
     ];
-    for (provider, shown) in read {
-        assert_eq!(
-            crate::words::budget_provider(provider),
-            shown,
-            "{provider:?}"
-        );
+    for (row, shown) in read {
+        assert_eq!(account_state(&row, NOW), shown, "{row:?}");
     }
-}
-
-#[test]
-fn the_model_budget_control_restores_the_account_windows() {
-    let net = Net {
-        budget: one(vec![outlook("5h", 530_000, at(217), None)]),
-        ..Net::default()
-    };
-    let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_resize(2400., 900.);
-    cx.run_until_parked();
-    assert!(cx.has_text("53%"), "{:?}", cx.texts());
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    assert!(!cx.has_text("53%"), "{:?}", cx.texts());
-    cx.simulate_click("agents-budget");
-    cx.run_until_parked();
-    for text in ["work", "53%", "resets 12:35 PM"] {
-        assert!(cx.has_text(&kept(text)), "{text}: {:?}", cx.texts());
-    }
-}
-
-#[test]
-fn an_account_is_ready_while_model_holds_it_limited_until_reset_and_spent_while_a_window_is_full() {
-    let fine = row(
-        "zk-claude",
-        "zk-dev-1",
-        NOW,
-        vec![outlook("5h", 100_000, at(60), None)],
-    );
-    let ready = model_account("zk-claude", "zk-dev-1", None);
-    assert_eq!(account_state(&fine, Some(&ready), NOW), AccountState::Ready);
-    assert_eq!(account_state(&fine, None, NOW), AccountState::Unheld);
-    let until = NOW + 30 * MINUTE;
-    let limited = model_account("zk-claude", "zk-dev-1", Some(until));
-    assert_eq!(
-        account_state(&fine, Some(&limited), NOW),
-        AccountState::Limited
-    );
-    assert_eq!(
-        account_state(&fine, Some(&limited), until),
-        AccountState::Ready,
-        "its reset passed"
-    );
-    let full = row(
-        "zk-claude",
-        "zk-dev-1",
-        NOW,
-        vec![outlook("7d", 1_000_000, at(60), None)],
-    );
-    assert_eq!(account_state(&full, Some(&ready), NOW), AccountState::Spent);
-    let renewed = NOW + 61 * MINUTE;
-    assert_eq!(
-        account_state(&full, Some(&ready), renewed),
-        AccountState::Ready
-    );
-    let mut refused = row("models", "work", NOW, vec![outlook("5h", 0, at(60), None)]);
-    refused.status = Some("rejected".into());
-    assert_eq!(account_state(&refused, None, NOW), AccountState::Spent);
-    assert_eq!(account_state(&refused, None, renewed), AccountState::Unheld);
 }
 
 #[test]
 fn an_account_model_holds_waiting_lapsed_or_failed_reads_so_whatever_its_windows_say() {
-    let fine = row(
-        "zk-claude",
-        "zk-dev-1",
-        NOW,
-        vec![outlook("5h", 100_000, at(60), None)],
-    );
     let held = [
         (model::State::Waiting, AccountState::Waiting),
         (
@@ -531,168 +361,45 @@ fn an_account_model_holds_waiting_lapsed_or_failed_reads_so_whatever_its_windows
         ),
     ];
     for (state, shown) in held {
-        let mut kept = model_account("zk-claude", "zk-dev-1", Some(NOW + MINUTE));
-        kept.account.state = state;
-        assert_eq!(account_state(&fine, Some(&kept), NOW), shown);
+        let room = vec![window("five_hour", 100_000, at(60))];
+        let row = account("a", state, Some(NOW + MINUTE), room);
+        assert_eq!(account_state(&row, NOW), shown);
     }
 }
 
 #[test]
-fn accounts_read_ready_then_limited_then_spent_then_not_held() {
-    let fine = |name: &str| {
-        row(
-            "zk-claude",
-            name,
-            NOW,
-            vec![outlook("5h", 100_000, at(60), None)],
-        )
-    };
-    let (ready, limited, unheld) = (fine("d-ready"), fine("a-limited"), fine("b-unheld"));
-    let spent = row(
-        "zk-claude",
-        "c-spent",
-        NOW,
-        vec![outlook("7d", 1_000_000, at(60), None)],
-    );
-    let holds = [
-        model_account("zk-claude", "d-ready", None),
-        model_account("zk-claude", "a-limited", Some(NOW + MINUTE)),
-        model_account("zk-claude", "c-spent", None),
+fn accounts_read_ready_then_limited_then_spent_then_waiting_lapsed_and_failed() {
+    let room = || vec![window("five_hour", 100_000, at(60))];
+    let rows = [
+        account("f", model::State::Failed("x".into()), None, room()),
+        account("w", model::State::Waiting, None, room()),
+        account(
+            "s",
+            model::State::Ready,
+            None,
+            vec![window("five_hour", 1_000_000, at(60))],
+        ),
+        account("l", model::State::Ready, Some(NOW + MINUTE), room()),
+        account("r", model::State::Ready, None, room()),
+        account("p", model::State::Lapsed("x".into()), None, room()),
     ];
-    let mut members = vec![&unheld, &limited, &spent, &ready];
-    in_order(&mut members, &holds, NOW);
-    let names: Vec<&str> = members.iter().map(|row| row.account.as_str()).collect();
-    assert_eq!(names, ["d-ready", "a-limited", "c-spent", "b-unheld"]);
+    let mut members: Vec<&Account> = rows.iter().collect();
+    in_order(&mut members, NOW);
+    let named: Vec<&str> = members.iter().map(|row| row.name()).collect();
+    assert_eq!(named, ["r", "l", "s", "w", "p", "f"]);
 }
 
 #[test]
-fn the_strip_badges_each_account_as_model_holds_it_and_folds_the_ones_it_does_not() {
-    let budget = report(vec![
-        row(
-            "zk-claude",
-            "zk-dev-1",
-            NOW,
-            vec![outlook("7d", 670_000, at(60), None)],
-        ),
-        row(
-            "zk-claude",
-            "zk-dev-2",
-            NOW,
-            vec![outlook("7d", 490_000, at(60), None)],
-        ),
-        row(
-            "zk-claude",
-            "zk-dev-3",
-            NOW,
-            vec![outlook("7d", 990_000, at(600), None)],
-        ),
-    ]);
-    let facts = ["zk-dev-1", "zk-dev-2", "zk-dev-3"]
-        .map(|name| fact("zk-claude", name, Some(ANTHROPIC)))
-        .into();
-    let net = Net {
-        budget,
-        facts,
-        models: vec![
-            model_account("zk-claude", "zk-dev-1", None),
-            model_account("zk-claude", "zk-dev-2", Some(NOW + 30 * MINUTE)),
-        ],
-        placed: vec![
-            placed_turn(7, SCOUT, "zk-dev-2"),
-            placed_turn(9, ATLAS, "zk-dev-2"),
-            placed_turn(11, SCOUT, "zk-dev-2"),
-        ],
-        ..Net::default()
-    };
-    let (mut cx, _) = seated(net, EDDY);
-    let folded = cx.texts();
-    let count = |shown: &[String], word: &str| shown.iter().filter(|text| *text == word).count();
-    assert_eq!(count(&folded, BUDGET_UNHELD), 1, "one fold: {folded:?}");
-    assert!(!cx.has_text("zk-dev-3"), "folded: {folded:?}");
-    cx.simulate_click("budget-unheld-zk-dev-3");
-    cx.run_until_parked();
-    let shown = cx.texts();
-    assert_eq!(count(&shown, "Ready"), 1, "{shown:?}");
-    assert_eq!(count(&shown, "Limited"), 1, "{shown:?}");
-    assert_eq!(count(&shown, "Not held"), 1, "{shown:?}");
-    assert_eq!(count(&shown, "Near limit"), 1, "{shown:?}");
-    assert!(cx.has_text(BUDGET_ORDER), "{shown:?}");
-    let turns = "3 turns in flight: Scout ×2, Atlas";
-    assert!(cx.has_text(turns), "{shown:?}");
-}
-
-#[test]
-fn a_network_that_runs_no_model_reads_the_budget_with_nothing_held() {
-    let net = Net {
-        budget: one(vec![outlook("5h", 100_000, at(60), None)]),
-        facts: vec![fact("models", "work", Some(ANTHROPIC))],
-        runs_no_model: true,
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    assert!(cx.has_text("10%"), "{:?}", cx.texts());
-    assert!(cx.has_text("Not held"), "{:?}", cx.texts());
-    let refused = "This network runs no program called model.";
-    assert!(!cx.has_text(refused), "{:?}", cx.texts());
-}
-
-#[test]
-fn an_account_model_holds_that_harness_never_read_shows_ready_with_no_windows() {
-    let budget = report(vec![row(
-        "zk-claude",
-        "zk-dev-1",
-        NOW,
-        vec![outlook("5h", 100_000, at(60), None)],
-    )]);
-    let holds = vec![
-        model_account("zk-claude", "zk-dev-1", None),
-        model_account("zk-claude", "zk-dev-9", None),
-        model_account("zk-codex", "codex-1", None),
-    ];
-    let added = offered_rows(&budget.accounts, &holds);
-    let named: Vec<(&str, &str)> = added
-        .iter()
-        .map(|row| (row.service.as_str(), row.account.as_str()))
-        .collect();
-    assert_eq!(named, [("zk-claude", "zk-dev-9"), ("zk-codex", "codex-1")]);
-    assert!(added.iter().all(|row| row.windows.is_empty()));
-    let net = Net {
-        budget,
-        models: holds,
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    let shown = cx.texts();
-    assert!(cx.has_text("zk-dev-9"), "{shown:?}");
-    assert!(
-        cx.has_text("codex-1"),
-        "every account of the pool shows: {shown:?}"
-    );
-    let ready = shown.iter().filter(|text| *text == "Ready").count();
-    assert_eq!(ready, 3, "{shown:?}");
-}
-
-#[test]
-fn an_account_model_holds_lapsed_or_failed_shows_so_and_never_ready() {
-    let budget = report(vec![row(
-        "zk-claude",
-        "zk-dev-1",
-        NOW,
-        vec![outlook("5h", 100_000, at(60), None)],
-    )]);
-    let mut lapsed = model_account("zk-claude", "zk-dev-2", None);
-    lapsed.account.state = model::State::Lapsed("the model answered 403".into());
-    let mut failed = model_account("zk-claude", "zk-dev-3", None);
+fn the_strip_badges_each_account_as_model_holds_it_and_says_how_it_picks() {
+    let mut failed = model_account("models", "gone", None);
     failed.account.state = model::State::Failed("the sealed value does not open".into());
     let net = Net {
-        budget,
-        models: vec![model_account("zk-claude", "zk-dev-1", None), lapsed, failed],
+        budget: report(),
+        models: vec![model_account("models", "work", None), failed],
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
-    let shown = cx.texts();
-    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
-    assert_eq!(count("Ready"), 1, "{shown:?}");
-    assert_eq!(count("Lapsed"), 1, "{shown:?}");
-    assert_eq!(count("Failed"), 1, "{shown:?}");
+    for text in ["Ready", "Failed", BUDGET_ORDER] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
 }

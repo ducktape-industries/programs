@@ -176,57 +176,6 @@
       }
     ],
     [
-      "AccountBudget",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "account",
-                "String"
-              ],
-              [
-                "label",
-                "Option<String>"
-              ],
-              [
-                "organization",
-                "Option<String>"
-              ],
-              [
-                "status",
-                "Option<String>"
-              ],
-              [
-                "fallback",
-                "Option<String>"
-              ],
-              [
-                "error",
-                "Option<String>"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
-                "u64"
-              ],
-              [
-                "windows",
-                "Vec<WindowOutlook>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Activity",
       {
         "struct": {
@@ -1280,10 +1229,6 @@
               [
                 "services",
                 "Vec<ServicePace>"
-              ],
-              [
-                "accounts",
-                "Vec<AccountBudget>"
               ],
               [
                 "reads",
@@ -3895,6 +3840,11 @@
               72,
               "MovePictures",
               "Op__MovePictures"
+            ],
+            [
+              73,
+              "RetireBudgets",
+              "Op__RetireBudgets"
             ]
           ]
         }
@@ -4459,6 +4409,21 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RetireBudgets",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -13139,19 +13104,6 @@
       }
     ],
     [
-      "Vec<AccountBudget>",
-      {
-        "sequence": {
-          "elements": "AccountBudget",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Activity>",
       {
         "sequence": {
@@ -13893,19 +13845,6 @@
       }
     ],
     [
-      "Vec<WindowOutlook>",
-      {
-        "sequence": {
-          "elements": "WindowOutlook",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<WithheldFrame>",
       {
         "sequence": {
@@ -14413,45 +14352,6 @@
               "Window__Tokens"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "WindowOutlook",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "utilization",
-                "String"
-              ],
-              [
-                "used",
-                "u64"
-              ],
-              [
-                "reset",
-                "u64"
-              ],
-              [
-                "status",
-                "Option<String>"
-              ],
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "runs_out",
-                "Option<u64>"
-              ]
-            ]
-          }
         }
       }
     ],

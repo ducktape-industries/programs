@@ -8,6 +8,7 @@ mod kept;
 mod reply;
 mod split;
 mod taking;
+mod usage;
 
 use abi::role::halo::Event;
 use contract::{Ask, Delivery, Op, Row};
@@ -56,7 +57,8 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
     halo_queue::placed_follow_assigned(ctx, contract::PROGRAM, &placement.node).await?;
-    halo_queue::placed_follow(ctx, &taking::following(&placement.node)).await
+    halo_queue::placed_follow(ctx, &taking::following(&placement.node)).await?;
+    halo_queue::placed_follow(ctx, &usage::following()).await
 }
 
 async fn answered(ctx: &Ctx, mut assigned: Assigned) -> Result<(), Error> {
@@ -99,6 +101,14 @@ impl Awaiting for ModelHalo {
                 let placement = hosted::placement(&ctx).await?;
                 taking::unanswered(&ctx, &placement.node, &writes, why).await
             }
+            Event::Changed {
+                id: usage::FOLLOWED,
+                ..
+            } => usage::read(&ctx).await,
+            Event::Seeded {
+                id: usage::FOLLOWED,
+                ..
+            } => Ok(()),
             event => match halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,
                 None => Ok(()),

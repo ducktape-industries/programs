@@ -43,13 +43,7 @@ fn asked_and_answered_by_a(chain: &MockChain, thread: u64, turn: u64) -> Value {
         cache_read: 0,
         cache_write: 0,
     };
-    replied(
-        chain,
-        &row,
-        said,
-        usage,
-        answer_headers("a", "0.1", "allowed"),
-    );
+    replied(chain, &row, said, usage, answer_headers("a"));
     sent
 }
 

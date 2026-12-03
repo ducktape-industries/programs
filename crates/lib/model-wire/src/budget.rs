@@ -1,25 +1,19 @@
-//! The model budget in harness's own words, on every answer the adapter gives beside the provider's
-//! own headers: each window's share used (a fraction), its reset (seconds since the epoch) and
-//! status, the account's status and id, the login a gate names and the accounts it serves now.
-pub const WINDOW: &str = "x-harness-window-";
-pub const STATUS: &str = "x-harness-status";
+//! The harness words model's node puts on every answer beside the provider's own headers: the
+//! account that answered, the login a gate names and the accounts it serves now; and a provider's
+//! own usage windows, read only for when a limited account is asked again.
 pub const ACCOUNT: &str = "x-harness-account";
 pub const IDENTITY: &str = "x-harness-identity";
 pub const POOL: &str = "x-harness-pool";
-const USED: &str = "-used";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Window {
     pub name: String,
     pub used: String,
     pub reset: u64,
-    pub status: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Budget {
-    pub windows: Vec<Window>,
-    pub status: Option<String>,
     pub account: Option<String>,
     pub identity: Option<String>,
     pub pool: Option<Vec<String>>,
@@ -42,55 +36,17 @@ fn members(text: &str) -> Vec<String> {
 
 impl Budget {
     pub fn headers(&self) -> Vec<(String, String)> {
-        let mut headers = Vec::new();
-        for window in &self.windows {
-            let named = |part: &str| format!("{WINDOW}{}-{part}", window.name);
-            headers.push((named("used"), window.used.clone()));
-            headers.push((named("reset"), window.reset.to_string()));
-            if let Some(status) = &window.status {
-                headers.push((named("status"), status.clone()));
-            }
-        }
-        let status = self
-            .status
-            .iter()
-            .map(|status| (STATUS.to_owned(), status.clone()));
-        headers.extend(status);
         let account = self.account.iter();
-        headers.extend(account.map(|account| (ACCOUNT.to_owned(), account.clone())));
+        let account = account.map(|account| (ACCOUNT.to_owned(), account.clone()));
         let identity = self.identity.iter();
-        headers.extend(identity.map(|identity| (IDENTITY.to_owned(), identity.clone())));
+        let identity = identity.map(|identity| (IDENTITY.to_owned(), identity.clone()));
         let pool = self.pool.iter();
-        headers.extend(pool.map(|pool| (POOL.to_owned(), pool.join(", "))));
-        headers
+        let pool = pool.map(|pool| (POOL.to_owned(), pool.join(", ")));
+        account.chain(identity).chain(pool).collect()
     }
 
     pub fn read(headers: &[(String, String)]) -> Budget {
-        let mut windows: Vec<Window> = Vec::new();
-        for (key, value) in headers {
-            let key = key.to_ascii_lowercase();
-            let named = key.strip_prefix(WINDOW);
-            let Some(name) = named.and_then(|rest| rest.strip_suffix(USED)) else {
-                continue;
-            };
-            let reset = header(headers, &format!("{WINDOW}{name}-reset"));
-            let Some(reset) = reset.and_then(|reset| reset.parse().ok()) else {
-                continue;
-            };
-            if name.is_empty() || windows.iter().any(|window| window.name == name) {
-                continue;
-            }
-            let status = header(headers, &format!("{WINDOW}{name}-status"));
-            windows.push(Window {
-                name: name.to_owned(),
-                used: value.trim().to_owned(),
-                reset,
-                status: status.map(str::to_owned),
-            });
-        }
         Budget {
-            windows,
-            status: header(headers, STATUS).map(str::to_owned),
             account: header(headers, ACCOUNT).map(str::to_owned),
             identity: header(headers, IDENTITY).map(str::to_owned),
             pool: header(headers, POOL).map(members),
@@ -143,10 +99,12 @@ mod tests {
     #[test]
     fn the_pool_names_each_account_a_gate_serves_and_no_word_reads_as_none() {
         let served = Budget {
+            account: Some("zk-dev-2".into()),
             pool: Some(vec!["zk-dev-2".into(), "zk-dev-3".into()]),
             ..Budget::default()
         };
         let headers = served.headers();
+        assert_eq!(header(&headers, ACCOUNT), Some("zk-dev-2"));
         assert_eq!(header(&headers, POOL), Some("zk-dev-2, zk-dev-3"));
         assert_eq!(Budget::read(&headers), served);
         let spaced = pairs(&[("X-Harness-Pool", " zk-dev-2 ,, zk-dev-3 ")]);

@@ -78,7 +78,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
             events: 1,
             end: model::End::Complete(abi::encode(&http::Response {
                 status: 200,
-                headers: answer_headers("a", "1", "rejected"),
+                headers: answer_headers("a"),
                 body: Vec::new(),
             })),
         },

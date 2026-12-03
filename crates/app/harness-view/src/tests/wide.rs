@@ -3,7 +3,7 @@
 use super::*;
 
 const WIDE: (f32, f32) = (2400., 900.);
-const NO_BUDGET: &str = "No model answer has named its usage windows yet.";
+const NO_BUDGET: &str = "Model holds no account yet.";
 const USAGE: &str = "Metrics";
 const TWELVE_HUNDRED: (f32, f32) = (1200., 900.);
 

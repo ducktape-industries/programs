@@ -93,3 +93,20 @@ pub(crate) fn serving() -> Op {
 pub(crate) fn migrate() -> Op {
     Op::Migrate { limit: 64 }
 }
+
+pub(crate) fn ask_usage() -> Op {
+    Op::AskUsage
+}
+
+pub(crate) fn usage() -> Op {
+    Op::Usage(vec![Used {
+        provider: "anthropic".into(),
+        name: "team".into(),
+        reading: Reading::Windows(vec![UsageWindow {
+            name: "five_hour".into(),
+            used: 70_000,
+            reset: 1_796_300_000_000,
+        }]),
+        at: 1_796_290_000_000,
+    }])
+}

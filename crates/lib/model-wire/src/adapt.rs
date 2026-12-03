@@ -249,18 +249,6 @@ pub fn carries_sealed(provider: Provider, request: &Request) -> bool {
     })
 }
 
-pub fn budget(
-    provider: Provider,
-    headers: &[(String, String)],
-    account: Option<String>,
-    pool: Option<Vec<String>>,
-) -> Vec<(String, String)> {
-    let mut budget = crate::budget_of(provider.word(), headers);
-    budget.account = account;
-    budget.pool = pool;
-    budget.headers()
-}
-
 pub fn known(provider: Provider, ask: &Ask) -> Option<Model> {
     match (provider, ask) {
         (Provider::Codex, Ask::Model { .. }) => Some(Model {

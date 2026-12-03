@@ -14,7 +14,7 @@ use ::program::{
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use model_wire::adapt::Provider;
-use store::{Map, Set};
+use store::{Item, Map, Set};
 
 pub use contract::*;
 
@@ -22,6 +22,16 @@ pub use contract::*;
 pub struct Held {
     pub account: Account,
     pub limited: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AccountUse {
+    pub provider: String,
+    pub name: String,
+    pub reading: Option<Reading>,
+    pub at: u64,
+    pub answered: u64,
+    pub limited: u64,
 }
 
 #[derive(
@@ -63,6 +73,9 @@ pub enum Query {
     #[ask(Reply::Call(Option<Row>))]
     #[tool_query(description = "A call still open, with the node it is named to; null once it ended.", example = crate::examples::call)]
     Call { id: u64 },
+    #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
+    #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never), and how many calls it answered with a 2xx and times its provider limited it since model began counting; a page at a time.", example = crate::examples::usage)]
+    Usage { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -76,6 +89,7 @@ pub enum Reply {
     Ready(u64),
     Delivering(bool),
     Call(Option<Row>),
+    Usage(PageResponse<AccountUse>),
 }
 
 type Key = (String, String);
@@ -113,6 +127,21 @@ const USED: Map<Key, u64> = Map::new("used/");
 const UNHEARD: Set<Vec<u8>> = Set::new("unheard/");
 const BEFORE: Map<Key, Before> = Map::new("account/");
 const MEMBERS: Set<Vec<u8>> = Set::new("members/");
+const USAGE: Map<Key, LastRead> = Map::new("usage/");
+const COUNTS: Map<Key, Counts> = Map::new("counts/");
+pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct LastRead {
+    reading: Reading,
+    at: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Counts {
+    answered: u64,
+    limited: u64,
+}
 
 pub struct Model;
 
@@ -132,6 +161,9 @@ impl Program for Model {
         UNHEARD.table(),
         BEFORE.table(),
         MEMBERS.table(),
+        USAGE.table(),
+        COUNTS.table(),
+        USAGE_ASKED.table(),
     ];
 
     fn tools() -> Tools {
@@ -157,6 +189,7 @@ impl Program for Model {
                 ctx, &requester, &delivery,
             )?)),
             Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
+            Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
         }
     }
 }
@@ -212,7 +245,7 @@ impl Awaiting for Model {
             }
             Op::Answer { id, answer } => {
                 if let Answer::Output(response) = &answer {
-                    clear_the_limit_once_its_provider_answered(&ctx, id, response)?;
+                    heard_its_provider_answer(&ctx, id, response)?;
                 }
                 halo_queue::answer(&ctx, id, answer).await
             }
@@ -222,7 +255,7 @@ impl Awaiting for Model {
             },
             Op::End { id, events, end } => {
                 if let End::Complete(response) = &end {
-                    clear_the_limit_once_its_provider_answered(&ctx, id, response)?;
+                    heard_its_provider_answer(&ctx, id, response)?;
                 }
                 halo_queue::end(&ctx, id, events, end).await
             }
@@ -231,6 +264,8 @@ impl Awaiting for Model {
             Op::Refused { id, why } => refused(&ctx, id, why).await,
             Op::Serving => serving(&ctx),
             Op::Migrate { limit } => migrate(&ctx, limit),
+            Op::AskUsage => ask_usage(&ctx),
+            Op::Usage(read) => heard_usage(&ctx, read),
         }
     }
 }
@@ -336,6 +371,8 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     WAITING.remove(ctx, &(kept.node, key.clone()));
     LIMITS.remove(ctx, &key);
     USED.remove(ctx, &key);
+    USAGE.remove(ctx, &key);
+    COUNTS.remove(ctx, &key);
     Ok(())
 }
 
@@ -563,19 +600,53 @@ fn provider_answered_2xx(response: &[u8]) -> bool {
     abi::decode::<Response>(response).is_ok_and(|response| (200..300).contains(&response.status))
 }
 
-fn clear_the_limit_once_its_provider_answered(
-    ctx: &Ctx,
-    id: u64,
-    response: &[u8],
-) -> Result<(), Error> {
+fn heard_its_provider_answer(ctx: &Ctx, id: u64, response: &[u8]) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
     let key = (ask.provider, ask.account);
-    let limited = LIMITS.get(ctx, &key)?.is_some();
-    if !limited {
+    if !provider_answered_2xx(response) {
         return Ok(());
     }
-    if provider_answered_2xx(response) {
+    let still_held = ACCOUNTS.get(ctx, &key)?.is_some();
+    if !still_held {
+        return Ok(());
+    }
+    if LIMITS.get(ctx, &key)?.is_some() {
         LIMITS.remove(ctx, &key);
+    }
+    count(ctx, &key, |counts| counts.answered += 1)
+}
+
+fn count(ctx: &ExecCtx, key: &Key, change: impl FnOnce(&mut Counts)) -> Result<(), Error> {
+    let mut counts = COUNTS.get(ctx, key)?.unwrap_or_default();
+    change(&mut counts);
+    COUNTS.put(ctx, key, &counts);
+    Ok(())
+}
+
+fn ask_usage(ctx: &ExecCtx) -> Result<(), Error> {
+    USAGE_ASKED.put(ctx, &ctx.env().height);
+    Ok(())
+}
+
+fn heard_usage(ctx: &ExecCtx, read: Vec<Used>) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(unauthorized(
+            "a node model is placed on gives the usage of the accounts it holds",
+        ));
+    }
+    for used in read {
+        let key = (used.provider, used.name);
+        let on_this_node = ACCOUNTS
+            .get(ctx, &key)?
+            .is_some_and(|kept| kept.node == node);
+        if on_this_node {
+            let last = LastRead {
+                reading: used.reading,
+                at: used.at,
+            };
+            USAGE.put(ctx, &key, &last);
+        }
     }
     Ok(())
 }
@@ -611,7 +682,11 @@ async fn expired(ctx: &Ctx, id: u64) -> Result<(), Error> {
 async fn limited(ctx: &Ctx, id: u64, until: Option<u64>) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
     let key = (ask.provider.clone(), ask.account.clone());
-    LIMITS.put(ctx, &key, &until.unwrap_or(u64::MAX));
+    let still_held = ACCOUNTS.get(ctx, &key)?.is_some();
+    if still_held {
+        LIMITS.put(ctx, &key, &until.unwrap_or(u64::MAX));
+        count(ctx, &key, |counts| counts.limited += 1)?;
+    }
     let none_ready = format!(
         "{LIMITED}: {} limited account {} and no other is ready",
         ask.provider, ask.account
@@ -656,6 +731,23 @@ fn accounts(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Held>, Er
     ACCOUNTS
         .range(ctx, &page)?
         .try_map(|(key, kept)| held(ctx, key, kept))
+}
+
+fn usage_of(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AccountUse>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    ACCOUNTS.range(ctx, &page)?.try_map(|(key, _)| {
+        let last = USAGE.get(ctx, &key)?;
+        let counts = COUNTS.get(ctx, &key)?.unwrap_or_default();
+        let (provider, name) = key;
+        Ok(AccountUse {
+            provider,
+            name,
+            at: last.as_ref().map_or(0, |last| last.at),
+            reading: last.map(|last| last.reading),
+            answered: counts.answered,
+            limited: counts.limited,
+        })
+    })
 }
 
 fn kept(ctx: &QueryCtx, key: &Key) -> Result<Kept, Error> {
@@ -714,6 +806,14 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Migrate { limit } => (
             format!("Move up to {limit} accounts into the one pool"),
             Vec::new(),
+        ),
+        Op::AskUsage => (
+            "Ask the nodes to read each account's usage".to_owned(),
+            Vec::new(),
+        ),
+        Op::Usage(read) => (
+            format!("Say what {} accounts have used", read.len()),
+            vec![field("accounts", Value::count(read.len() as u64))],
         ),
     };
     describe::Description { title, fields }

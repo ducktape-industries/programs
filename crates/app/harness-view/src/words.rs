@@ -2,15 +2,16 @@
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
 use access_contract::Writers;
-use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, PlacedTurn, WindowOutlook};
 use harness::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
     ThreadRow, Usage, Window,
 };
+use harness::{Awaited, BudgetFact, BudgetReport, PlacedTurn};
 use identity::{Ownership, Party};
+use model::{Reading, UsageWindow};
 use view::prelude::*;
 
-use crate::read::{Card, Detail, Roster, Transcript, Wait};
+use crate::read::{Account, Card, Detail, Roster, Transcript, Wait};
 use crate::ui::budget::{ended, shown_used};
 use crate::{Agents, State, agent_state, links, thread_state};
 
@@ -868,32 +869,45 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
 }
 
 pub(crate) const BUDGET_ORDER: &str = "A conversation asks the account that answered it last; a new one asks the ready account used longest ago. A limited account comes back at its reset.";
-pub(crate) const BUDGET_UNHELD: &str = "Not held by model";
-
 pub(crate) fn budget_window_label(name: &str) -> String {
     match name {
-        "5h" => "session".into(),
-        "7d" => "weekly".into(),
-        other => match other.strip_suffix("weekly_scoped").map(str::trim) {
-            Some("") => "scoped".into(),
-            Some(model) => model.to_owned(),
-            None => other.replace('_', " "),
-        },
+        "five_hour" => "5 hours".into(),
+        "seven_day" => "7 days".into(),
+        "seven_day_opus" => "7 days, Opus".into(),
+        "seven_day_sonnet" => "7 days, Sonnet".into(),
+        "primary_window" => "primary".into(),
+        "secondary_window" => "secondary".into(),
+        other => other.replace('_', " "),
     }
 }
 
-pub(crate) fn budget_name(row: &AccountBudget) -> String {
-    match row.account.is_empty() {
-        true => "An account the model did not name".to_owned(),
-        false => row.account.clone(),
-    }
-}
-
-pub(crate) fn budget_via(row: &AccountBudget, fact: Option<&BudgetFact>) -> String {
+pub(crate) fn budget_via(row: &Account, fact: Option<&BudgetFact>) -> String {
     match fact.and_then(|fact| fact.identity.as_deref()) {
-        Some(identity) => format!("{identity} · via {}", row.service),
-        None => format!("via {}", row.service),
+        Some(identity) => format!("{identity} · via {}", row.service()),
+        None => format!("via {}", row.service()),
     }
+}
+
+pub(crate) fn budget_read(row: &Account, now: u64) -> String {
+    let read = row
+        .usage
+        .as_ref()
+        .and_then(|usage| Some((usage.reading.as_ref()?, usage.at)));
+    match read {
+        None => "usage not read yet".to_owned(),
+        Some((Reading::Windows(_), at)) => format!("usage read {}", clock_from(now, at)),
+        Some((Reading::Unread(why), _)) => format!("usage unread: {why}"),
+    }
+}
+
+pub(crate) fn budget_counts(row: &Account) -> String {
+    let counted = row.usage.as_ref();
+    let (answered, limited) = counted.map_or((0, 0), |usage| (usage.answered, usage.limited));
+    format!(
+        "{} answered · limited {}",
+        design::plural(answered, "call", "calls"),
+        design::plural(limited, "time", "times")
+    )
 }
 
 fn clock_from(now: u64, then: u64) -> String {
@@ -909,12 +923,11 @@ pub(crate) fn budget_swapped(fact: &BudgetFact, now: u64) -> Option<String> {
     Some(format!("was {previous} until {}", clock_from(now, changed)))
 }
 
-pub(crate) fn budget_provider(provider: Option<&str>) -> String {
+pub(crate) fn budget_provider(provider: &str) -> String {
     match provider {
-        Some("anthropic") => "Anthropic".to_owned(),
-        Some("openai") => "OpenAI".to_owned(),
-        Some(other) => other.to_owned(),
-        None => "Other".to_owned(),
+        "anthropic" => "Anthropic".to_owned(),
+        "openai" => "OpenAI".to_owned(),
+        other => other.to_owned(),
     }
 }
 
@@ -954,7 +967,7 @@ pub(crate) fn budget_turns(
     Some(format!("{calls} {lead}: {}", each.join(", ")))
 }
 
-pub(crate) fn budget_percent(window: &WindowOutlook, now: u64) -> String {
+pub(crate) fn budget_percent(window: &UsageWindow, now: u64) -> String {
     format!("{}%", shown_used(window, now) / 10_000)
 }
 
@@ -968,14 +981,14 @@ fn resets_at(now: u64, then: u64) -> String {
     format!("{date}, {}", design::clock(then))
 }
 
-pub(crate) fn budget_resets(window: &WindowOutlook, now: u64) -> String {
+pub(crate) fn budget_resets(window: &UsageWindow, now: u64) -> String {
     if window.reset == 0 {
         return "reset not read".to_owned();
     }
     match ended(window, now) {
         true => "reset".to_owned(),
         false => {
-            let at = resets_at(now, window.reset.saturating_mul(1000));
+            let at = resets_at(now, window.reset);
             format!("resets {}", at.replace(' ', "\u{a0}"))
         }
     }

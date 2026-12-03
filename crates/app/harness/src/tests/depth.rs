@@ -83,7 +83,7 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
     chain.at(2, 0);
     model_read(chain);
     chain.at(3, 0);
-    says_as(chain, thread, "a", "0.25");
+    says_as(chain, thread, "a");
     assert_eq!(route_now(chain, thread), on("a"));
     let post = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), None),
@@ -217,7 +217,7 @@ fn a_retry_the_scheduler_refused_for_its_depth_is_asked_once_a_turn_on_its_servi
     let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let ranging = mention_of(&world, ranger, "m2", "anyone there?");
     chain.at(5, 0);
-    says_on(chain, SERVICE, ranging, "a", "0.1");
+    says_on(chain, SERVICE, ranging, "a");
     chain.at(7, 0);
     let open = turns_open(chain, thread);
     assert_eq!(open.len(), 1, "the answer on its service booked it");

@@ -58,6 +58,41 @@
       }
     ],
     [
+      "AccountUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "reading",
+                "Option<Reading>"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "limited",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -188,6 +223,25 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Counts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "limited",
+                "u64"
+              ]
             ]
           }
         }
@@ -463,6 +517,25 @@
       }
     ],
     [
+      "LastRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reading",
+                "Reading"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Method",
       {
         "enum": {
@@ -602,6 +675,16 @@
               12,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              13,
+              "AskUsage",
+              "Op__AskUsage"
+            ],
+            [
+              14,
+              "Usage",
+              "Op__Usage"
             ]
           ]
         }
@@ -677,6 +760,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__AskUsage",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -846,6 +937,38 @@
       }
     ],
     [
+      "Op__Usage",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Used>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Reading>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Reading"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Row>",
       {
         "enum": {
@@ -938,6 +1061,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<AccountUse>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AccountUse>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1053,6 +1199,11 @@
               8,
               "Call",
               "Query__Call"
+            ],
+            [
+              9,
+              "Usage",
+              "Query__Usage"
             ]
           ]
         }
@@ -1180,6 +1331,65 @@
       }
     ],
     [
+      "Query__Usage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reading",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Windows",
+              "Reading__Windows"
+            ],
+            [
+              1,
+              "Unread",
+              "Reading__Unread"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reading__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reading__Windows",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<UsageWindow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1219,6 +1429,11 @@
               8,
               "Call",
               "Reply__Call"
+            ],
+            [
+              9,
+              "Usage",
+              "Reply__Usage"
             ]
           ]
         }
@@ -1303,6 +1518,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Sealed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Usage",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<AccountUse>"
             ]
           }
         }
@@ -1539,6 +1766,68 @@
               [
                 "members/",
                 "()"
+              ],
+              [
+                "usage/",
+                "LastRead"
+              ],
+              [
+                "counts/",
+                "Counts"
+              ],
+              [
+                "usage-asked",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageWindow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "used",
+                "u64"
+              ],
+              [
+                "reset",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Used",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "reading",
+                "Reading"
+              ],
+              [
+                "at",
+                "u64"
               ]
             ]
           }
@@ -1550,6 +1839,19 @@
       {
         "sequence": {
           "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AccountUse>",
+      {
+        "sequence": {
+          "elements": "AccountUse",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1615,6 +1917,32 @@
       {
         "sequence": {
           "elements": "Sealed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageWindow>",
+      {
+        "sequence": {
+          "elements": "UsageWindow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Used>",
+      {
+        "sequence": {
+          "elements": "Used",
           "length_range": {
             "end": 4294967295,
             "start": 0

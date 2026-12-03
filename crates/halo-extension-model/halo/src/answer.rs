@@ -5,6 +5,7 @@ use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Op};
 use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
+use model_wire::budget::Budget;
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
     Target, event_data, sse, summary_sse,
@@ -114,8 +115,8 @@ pub(crate) fn body_of(parts: &[BlobId], read: Vec<Option<Blob>>) -> Result<Vec<u
 }
 
 pub(crate) fn reset_of(provider: Provider, headers: &[(String, String)]) -> Option<u64> {
-    let budget = model_wire::budget_of(provider.word(), headers);
-    let spent = budget.windows.into_iter().filter(|window| {
+    let windows = model_wire::windows_of(provider.word(), headers);
+    let spent = windows.into_iter().filter(|window| {
         let used: Option<f64> = window.used.parse().ok();
         used.is_some_and(|used| used >= 1.0)
     });
@@ -253,12 +254,10 @@ async fn answered(
     streams: bool,
     account: &str,
 ) -> Result<(), Error> {
-    let budget = adapt::budget(
-        asking.provider,
-        &opened.headers,
-        Some(account.to_owned()),
-        None,
-    );
+    let budget = Budget {
+        account: Some(account.to_owned()),
+        ..Budget::default()
+    };
     let headers: Vec<(String, String)> = opened
         .headers
         .iter()
@@ -268,7 +267,7 @@ async fn answered(
                 .any(|unrelayed| name.eq_ignore_ascii_case(unrelayed))
         })
         .cloned()
-        .chain(budget)
+        .chain(budget.headers())
         .collect();
     let streamed = opened.status == 200 && streams;
     if !streamed {

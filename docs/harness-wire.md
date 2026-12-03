@@ -30,7 +30,8 @@ account alone, `preferred {service, account}` that one first and another if it i
 
 ## Answer headers
 
-Each answer names its account and usage windows in harness's own words (model-wire `budget`):
-`x-harness-window-<length>-used`, `-reset`, `-status` for each window (`5h`, `7d`),
-`x-harness-status`, `x-harness-account` (the label a pin names) and `x-harness-pool` (the
-accounts the service could have answered with). harness reads them for its budget and pins.
+Each answer names its account in harness's own words (model-wire `budget`):
+`x-harness-account` (the label a pin names), `x-harness-identity` (the login behind it, where a
+gate names one) and `x-harness-pool` (the accounts the service could have answered with). harness
+reads them for its pins and the login facts it keeps. What an account has used is model's to read
+(`Usage`), never an answer header.

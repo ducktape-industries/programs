@@ -304,6 +304,7 @@ struct Net {
     // each thread's open settle window
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
+    model_usage: Vec<model::AccountUse>,
     runs_no_model: bool,
     halo: Vec<(Vec<u8>, Vec<&'static str>)>,
     here: Option<Vec<u8>>,
@@ -467,6 +468,7 @@ impl Default for Net {
             pending: vec![turn_request(41, 7, 9001)],
             budget: harness::BudgetReport::default(),
             facts: Vec::new(),
+            model_usage: Vec::new(),
             placed: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
@@ -957,6 +959,8 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     });
     cx.host()
         .handle::<Submit<access::Access>>(|_| Ok(applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<model::Model>>(|_| Ok(applied(Vec::new())));
     let shared = net.clone();
     cx.host()
         .handle::<Query<ownership::Ownership>>(move |query| {
@@ -1006,6 +1010,7 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         }
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
+            model::Query::Usage { .. } => model::Reply::Usage(page(net.model_usage.clone())),
             model::Query::Ready { provider } => {
                 let count = net
                     .serving
@@ -2416,106 +2421,96 @@ fn budget_fact(service: &str, account: &str, identity: Option<&str>) -> harness:
 }
 
 fn budgeted() -> Net {
-    fn window(name: &str, used: u64, hours: u64, runs_out: Option<u64>) -> harness::WindowOutlook {
-        let status = if used >= 1_000_000 {
-            "rejected"
-        } else {
-            "allowed"
-        };
-        harness::WindowOutlook {
+    fn window(name: &str, used: u64, hours: u64) -> model::UsageWindow {
+        model::UsageWindow {
             name: name.into(),
-            utilization: format!("{}", used as f64 / 1e6),
             used,
-            reset: (NOW + hours * 3_600_000) / 1000,
-            status: Some(status.into()),
-            since: NOW - 3_600_000,
-            runs_out,
+            reset: NOW + hours * 3_600_000,
         }
     }
-    fn account(
-        service: &str,
+    fn read(
+        provider: &str,
         name: &str,
         ago: u64,
-        windows: Vec<harness::WindowOutlook>,
-    ) -> harness::AccountBudget {
-        let spent = windows.iter().any(|window| window.used >= 1_000_000);
-        let status = if spent { "rejected" } else { "allowed" };
-        harness::AccountBudget {
-            service: service.into(),
-            account: name.into(),
-            label: Some(name.into()),
-            organization: None,
-            status: Some(status.into()),
-            fallback: None,
-            error: None,
-            height: 9000,
-            time: NOW - ago * 60_000,
-            windows,
+        windows: Vec<model::UsageWindow>,
+        (answered, limited): (u64, u64),
+    ) -> model::AccountUse {
+        model::AccountUse {
+            provider: provider.into(),
+            name: name.into(),
+            reading: Some(model::Reading::Windows(windows)),
+            at: NOW - ago * 60_000,
+            answered,
+            limited,
         }
     }
-    let scoped = "Fable weekly_scoped";
     let hour = 3_600_000;
-    let accounts = vec![
-        account(
+    let unread = model::Reading::Unread("the provider answered 401".into());
+    let usage = vec![
+        read(
             "models",
             "anthropic1-eph",
             900,
             vec![
-                window("5h", 0, 1, None),
-                window("7d", 780_000, 130, None),
-                window(scoped, 0, 130, None),
+                window("five_hour", 0, 1),
+                window("seven_day", 780_000, 130),
+                window("seven_day_opus", 0, 130),
             ],
+            (412, 0),
         ),
-        account(
+        read(
             "models",
             "anthropic3-eph",
             900,
             vec![
-                window("5h", 0, 1, None),
-                window("7d", 1_000_000, 7, None),
-                window(scoped, 0, 7, None),
+                window("five_hour", 0, 1),
+                window("seven_day", 1_000_000, 7),
+                window("seven_day_opus", 0, 7),
             ],
+            (1288, 3),
         ),
-        account(
+        read(
             "models",
             "jesse.claude.ext.5",
             120,
             vec![
-                window("5h", 0, 3, None),
-                window("7d", 460_000, 110, None),
-                window(scoped, 0, 110, None),
+                window("five_hour", 0, 3),
+                window("seven_day", 460_000, 110),
+                window("seven_day_opus", 0, 110),
             ],
+            (96, 0),
         ),
-        account(
+        read(
             "zk-claude",
             "zk-dev-1",
             0,
             vec![
-                window("5h", 160_000, 4, Some(NOW + 2 * hour)),
-                window("7d", 670_000, 89, None),
+                window("five_hour", 160_000, 4),
+                window("seven_day", 670_000, 89),
             ],
+            (2051, 1),
         ),
-        account(
+        read(
             "zk-claude",
             "zk-dev-2",
             0,
             vec![
-                window("5h", 480_000, 2, None),
-                window("7d", 490_000, 110, None),
+                window("five_hour", 480_000, 2),
+                window("seven_day", 490_000, 110),
             ],
+            (1730, 4),
         ),
-        account(
+        read(
             "zk-claude",
             "zk-dev-3",
             240,
-            vec![window("5h", 0, 1, None), window("7d", 990_000, 26, None)],
+            vec![window("five_hour", 0, 1), window("seven_day", 990_000, 26)],
+            (640, 0),
         ),
-        account(
-            "zk-claude",
-            "zk-dev-codex",
-            480,
-            vec![window("7d", 10_000, 147, None)],
-        ),
+        model::AccountUse {
+            reading: Some(unread),
+            ..read("zk-claude", "zk-dev-codex", 480, Vec::new(), (12, 0))
+        },
     ];
     let placed =
         |thread: u64, agent: u64, service: &str, account: Option<&str>| harness::PlacedTurn {
@@ -2534,7 +2529,6 @@ fn budgeted() -> Net {
                 last_minute: 21,
                 this_minute: 28,
             }],
-            accounts,
             reads: Vec::new(),
         },
         facts: vec![
@@ -2555,10 +2549,14 @@ fn budgeted() -> Net {
         ],
         models: vec![
             model_account("models", "anthropic1-eph", None),
+            model_account("models", "anthropic3-eph", None),
             model_account("models", "jesse.claude.ext.5", None),
             model_account("zk-claude", "zk-dev-1", None),
             model_account("zk-claude", "zk-dev-2", Some(NOW + 2 * hour)),
+            model_account("zk-claude", "zk-dev-3", None),
+            model_account("zk-claude", "zk-dev-codex", None),
         ],
+        model_usage: usage,
         placed: vec![
             placed(1, SCOUT, "zk-claude", Some("zk-dev-1")),
             placed(2, SCOUT, "zk-claude", Some("zk-dev-1")),

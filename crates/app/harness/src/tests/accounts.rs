@@ -1,13 +1,11 @@
-//! What harness shows of the accounts model answers a service from: the budget row each answer
-//! writes, the account a conversation names first, and a wait for a reset that another answer ends.
+//! What harness shows of the accounts model answers a service from: each service's pace and the
+//! login facts each answer keeps, the account a conversation names first, and a wait for a reset.
 use super::*;
 use model_wire::{Block, Class, Event, Lane, Stop};
 
 const FAR: u64 = 4_000_000_000;
 const OPENAI: &str = "openai";
 
-type Window = (String, String, u64, u64, u64);
-type Row = (String, String, Option<String>, u64, u64, Vec<Window>);
 type By = (String, Option<String>, bool);
 
 pub(super) fn offered(world: &mut World, accounts: &[&str]) {
@@ -104,22 +102,12 @@ pub(super) fn pinned_to(chain: &MockChain, row: &Called) -> Option<String> {
     }
 }
 
-pub(super) fn answer_headers(account: &str, used: &str, status: &str) -> Vec<(String, String)> {
-    let reset = FAR.to_string();
-    let headers = [
-        ("x-harness-account", account),
-        ("x-harness-window-5h-used", used),
-        ("x-harness-window-5h-reset", reset.as_str()),
-        ("x-harness-window-5h-status", status),
-        ("x-harness-status", status),
-    ];
-    let each = headers.iter();
-    each.map(|(key, value)| (key.to_string(), value.to_string()))
-        .collect()
+pub(super) fn answer_headers(account: &str) -> Vec<(String, String)> {
+    vec![("x-harness-account".to_owned(), account.to_owned())]
 }
 
 pub(super) fn limited_headers(account: &str) -> Vec<(String, String)> {
-    let mut headers = answer_headers(account, "1", "rejected");
+    let mut headers = answer_headers(account);
     headers.push(("retry-after".to_owned(), FAR.to_string()));
     headers
 }
@@ -160,11 +148,11 @@ pub(super) fn replied(
     from_node(chain, &ended);
 }
 
-pub(super) fn says_as(chain: &MockChain, thread: u64, account: &str, used: &str) {
-    says_on(chain, SERVICE, thread, account, used);
+pub(super) fn says_as(chain: &MockChain, thread: u64, account: &str) {
+    says_on(chain, SERVICE, thread, account);
 }
 
-pub(super) fn says_on(chain: &MockChain, service: &str, thread: u64, account: &str, used: &str) {
+pub(super) fn says_on(chain: &MockChain, service: &str, thread: u64, account: &str) {
     let (request, _) = turn_open_on(chain, service, thread);
     let said = vec![Block::Text {
         text: "hello back".into(),
@@ -176,7 +164,7 @@ pub(super) fn says_on(chain: &MockChain, service: &str, thread: u64, account: &s
         cache_read: 0,
         cache_write: 0,
     };
-    let headers = answer_headers(account, used, "allowed");
+    let headers = answer_headers(account);
     replied(chain, &request, said, usage, headers);
 }
 
@@ -206,35 +194,12 @@ fn budget_now(chain: &MockChain) -> BudgetReport {
     report.budget
 }
 
-fn rows(report: BudgetReport) -> Vec<Row> {
-    let row = |account: AccountBudget| {
-        let windows = account.windows.into_iter().map(|window| {
-            let used = (window.utilization, window.used);
-            (window.name, used.0, used.1, window.reset, window.since)
-        });
-        let at = (account.height, account.time);
-        let named = (account.service, account.account, account.label);
-        (named.0, named.1, named.2, at.0, at.1, windows.collect())
+fn facts_now(chain: &MockChain) -> Vec<(String, String)> {
+    let Reply::BudgetFacts(report) = chain.query(PROGRAM, &Query::BudgetFacts).unwrap() else {
+        panic!("the budget answers as one")
     };
-    report.accounts.into_iter().map(row).collect()
-}
-
-fn row(
-    account: &str,
-    (height, time): (u64, u64),
-    (used, millionths): (&str, u64),
-    since: u64,
-) -> Row {
-    let window = ("5h".to_owned(), used.to_owned(), millionths, FAR, since);
-    let named = Some(account.to_owned());
-    (
-        SERVICE.to_owned(),
-        account.to_owned(),
-        named,
-        height,
-        time,
-        vec![window],
-    )
+    let each = report.facts.into_iter();
+    each.map(|fact| (fact.service, fact.account)).collect()
 }
 
 pub(super) fn route_now(chain: &MockChain, thread: u64) -> Option<(String, Option<String>)> {
@@ -321,67 +286,41 @@ fn held_for_the_reset(chain: &MockChain, thread: u64) -> bool {
 }
 
 #[test]
-fn each_answer_writes_the_budget_row_of_the_account_its_service_names() {
+fn each_answer_keeps_the_facts_of_the_account_its_service_names() {
     let world = world();
     let chain = &world.chain;
     let first = world.mention("m1", "hello");
     chain.at(2, 10_000);
     model_read(chain);
     chain.at(3, 60_000);
-    says_as(chain, first, "a", "0.25");
-    let one = row("a", (3, 60_000), ("0.25", 250_000), 60_000);
-    assert_eq!(rows(budget_now(chain)), [one]);
+    says_as(chain, first, "a");
+    let a = (SERVICE.to_owned(), "a".to_owned());
+    assert_eq!(facts_now(chain), std::slice::from_ref(&a));
     world.mention("m2", "again");
     chain.at(4, 120_000);
-    says_as(chain, first, "a", "0.5");
+    says_as(chain, first, "a");
     new_thread_retiring_the_current_one(&world);
     let second = world.mention("m3", "a new one");
     assert_ne!(second, first);
     chain.at(5, 150_000);
-    says_as(chain, second, "b", "0.1");
-    assert_eq!(
-        rows(budget_now(chain)),
-        [
-            row("a", (4, 120_000), ("0.5", 500_000), 60_000),
-            row("b", (5, 150_000), ("0.1", 100_000), 150_000)
-        ]
-    );
+    says_as(chain, second, "b");
+    let b = (SERVICE.to_owned(), "b".to_owned());
+    assert_eq!(facts_now(chain), [a, b]);
 }
 
 #[test]
-fn the_budget_reply_says_each_services_pace_and_each_accounts_windows_and_when_they_run_out() {
+fn the_budget_reply_says_each_services_pace() {
     let world = world();
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 10_000);
     model_read(chain);
     chain.at(3, 60_000);
-    says_as(chain, thread, "a", "0.25");
+    says_as(chain, thread, "a");
     world.mention("m2", "again");
     chain.at(4, 90_000);
-    says_as(chain, thread, "a", "0.5");
+    says_as(chain, thread, "a");
     chain.at(5, 100_000);
-    let window = WindowOutlook {
-        name: "5h".into(),
-        utilization: "0.5".into(),
-        used: 500_000,
-        reset: FAR,
-        status: Some("allowed".into()),
-        since: 60_000,
-        runs_out: Some(150_000),
-    };
-    let account = AccountBudget {
-        service: SERVICE.into(),
-        account: "a".into(),
-        label: Some("a".into()),
-        organization: None,
-        status: Some("allowed".into()),
-        fallback: None,
-        error: None,
-        height: 4,
-        time: 90_000,
-        windows: vec![window],
-    };
     let pace = ServicePace {
         service: SERVICE.into(),
         last_minute: 1,
@@ -391,7 +330,6 @@ fn the_budget_reply_says_each_services_pace_and_each_accounts_windows_and_when_t
         time: 100_000,
         turns: 0,
         services: vec![pace],
-        accounts: vec![account],
         reads: Vec::new(),
     };
     assert_eq!(budget_now(chain), expected);
@@ -410,9 +348,9 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     assert_eq!(pinned, None, "a first call names no account");
     assert_eq!(
         call.ask.account, "a",
-        "model gives the first ready account by name"
+        "model gives its first ready account by name"
     );
-    says_as(chain, thread, "a", "0.25");
+    says_as(chain, thread, "a");
     assert_eq!(route_now(chain, thread), on("a"));
     world.mention("m2", "and now?");
     chain.at(4, 0);
@@ -422,21 +360,25 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
         Some("a"),
         "it prefers the account that answered it"
     );
-    limited_as(chain, thread, "a");
+    let (call, _) = turn_open(chain, thread);
+    chain.at(5, 0);
+    let limited = model::Op::Limited {
+        id: call.id,
+        until: Some(FAR),
+    };
+    from_node(chain, &limited);
     assert!(
         !held_for_the_reset(chain, thread),
         "another account has room"
     );
-    assert_eq!(
-        route_now(chain, thread),
-        on("a"),
-        "a refusal moves no route"
-    );
-    chain.at(5, 0);
+    assert_eq!(route_now(chain, thread), on("a"), "a limit moves no route");
     chain.at(6, 0);
-    let (_, pinned) = turn_open(chain, thread);
-    assert_eq!(pinned, None, "a refusal drops the account it named");
-    says_as(chain, thread, "b", "0.1");
+    let (call, _) = turn_open(chain, thread);
+    assert_eq!(
+        call.ask.account, "b",
+        "model hands the call to another ready account"
+    );
+    says_as(chain, thread, "b");
     assert_eq!(route_now(chain, thread), on("b"));
     let routed = (thread, SERVICE.to_owned(), Some("b".to_owned()));
     assert_eq!(routes_now(chain), [routed]);
@@ -444,12 +386,6 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
         answerers_now(chain, thread),
         [by("b", true), by("a", false)]
     );
-    let accounts = budget_now(chain).accounts.into_iter();
-    let used: Vec<(String, u64)> = accounts
-        .map(|row| (row.account, row.windows[0].used))
-        .collect();
-    let read = [("a".to_owned(), 1_000_000), ("b".to_owned(), 100_000)];
-    assert_eq!(used, read);
     world.mention("m4", "and again");
     chain.at(7, 0);
     let (_, pinned) = turn_open(chain, thread);
@@ -490,7 +426,7 @@ fn placed_lists_each_open_call_with_the_account_it_names_first() {
         [unnamed],
         "a first call names no account"
     );
-    says_as(chain, thread, "a", "0.25");
+    says_as(chain, thread, "a");
     assert!(placed_now(chain).is_empty(), "an answered call is not open");
     world.mention("m2", "and now?");
     chain.at(4, 0);
@@ -538,7 +474,7 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_of_its_provider_is_a
     chain.at(10, 0);
     model_read_on(chain, OPENAI, "gpt-test", OPENAI);
     chain.at(11, 0);
-    says_on(chain, OPENAI, scribing, "d", "0.1");
+    says_on(chain, OPENAI, scribing, "d");
     assert!(
         held_for_the_reset(chain, held),
         "another provider's room is not its own"
@@ -546,7 +482,7 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_of_its_provider_is_a
     let tracker = agent_on(&world, "Tracker", MODEL, PROVIDER);
     let tracking = mention_of(&world, tracker, "m5", "and you?");
     chain.at(12, 0);
-    says_on(chain, SERVICE, tracking, "e", "0.1");
+    says_on(chain, SERVICE, tracking, "e");
     assert!(
         !held_for_the_reset(chain, held),
         "room on its provider is its own"

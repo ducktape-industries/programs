@@ -1,6 +1,6 @@
-//! The provider routes, pool switches, preferred services and passed-over services kept before the
-//! one network pool, read only to let them go: RetireRoutes removes a bounded page of their rows a
-//! call, with the budget of each service a route named that is no provider, until none is left.
+//! Rows read only to let them go: RetireRoutes removes a bounded page of the routes, pool switches,
+//! preferred and passed-over services kept before the one network pool, with the budget of each
+//! service a route named that is no provider; RetireBudgets a page of the windows read from answers.
 use ::program::{Error, ExecCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -33,6 +33,36 @@ pub const SHARED_SERVICES: Set<(String, AccountNumber)> = Set::new("shared-servi
 pub const PREFERRED_SERVICES: Map<(AccountNumber, String), Vec<RouteService>> =
     Map::new("preferred-services/");
 pub const PASSED: Map<u64, Vec<String>> = Map::new("passed-services/");
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Budget {
+    pub label: Option<String>,
+    pub organization: Option<String>,
+    pub status: Option<String>,
+    pub fallback: Option<String>,
+    pub error: Option<String>,
+    pub windows: Vec<BudgetWindow>,
+    pub height: u64,
+    pub time: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct BudgetWindow {
+    pub name: String,
+    pub utilization: String,
+    pub used: u64,
+    pub reset: u64,
+    pub status: Option<String>,
+    pub since: Seen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Seen {
+    pub used: u64,
+    pub time: u64,
+}
+
+pub const BUDGETS: Map<(String, String), Budget> = Map::new("budget/");
 
 fn first(left: u64) -> PageRequest {
     PageRequest {
@@ -90,4 +120,15 @@ pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         )),
         _ => Ok(()),
     }
+}
+
+pub(crate) fn retire_budgets(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let rows = BUDGETS.range(ctx, &first(limit.max(1)))?.items;
+    if rows.is_empty() {
+        return Err(not_found("no budget window row is left"));
+    }
+    for (key, _) in rows {
+        BUDGETS.remove(ctx, &key);
+    }
+    Ok(())
 }

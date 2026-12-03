@@ -23,16 +23,16 @@ An answer that refuses the account itself rather than the one request (`adapt::a
 Anthropic's 401, or its 403 that the organization allows no OAuth login; OpenAI's 401) is not
 passed back: the placed code tells model the account was refused, and model marks it lapsed and
 hands the call to another ready account.
-Every answer also carries the budget in harness's own words (`budget`): for each usage window
-`x-harness-window-<name>-used` (the share used, a fraction), `-reset` (seconds since the epoch) and
-`-status`, then `x-harness-status` and `x-harness-account`: the account that answered, by the name
+Every answer also carries harness's own words (`budget`): `x-harness-account`, the account that answered, by the name
 a `pinned` or `preferred` target gives it where the service names its accounts, else the provider's own id for it,
 and `x-harness-identity` where the gate names the login that answers under that account (a provider
 account id or a short label the gate's owner picks, never an email), so a swap behind a name shows.
 A gate that knows which accounts it serves names them all on every answer in `x-harness-pool`:
 the names `x-harness-account` gives them, one per login, comma-separated, empty when it serves none.
-harness then keeps budget rows for those accounts only; an answer without it changes no rows.
-A window is named by its length (`5h`, `7d`), so every provider's windows read alike.
+harness then keeps login facts for those accounts only; an answer without it changes none.
+What an account has used is model's to read from its provider (model `Usage`), never an answer
+header. A provider's own rate-limit windows are read here (`windows_of`) only so the node tells
+model when a limited account's reset falls; a window is named by its length (`5h`, `7d`).
 There is no version anywhere: the vocabulary changes with harness, and this crate's tests hold both
 sides to it.
 

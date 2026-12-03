@@ -54,3 +54,7 @@ pub(crate) fn delivering() -> Query {
 pub(crate) fn call() -> Query {
     Query::Call { id: 7 }
 }
+
+pub(crate) fn usage() -> Query {
+    Query::Usage { page: page() }
+}

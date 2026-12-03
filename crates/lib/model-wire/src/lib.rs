@@ -22,11 +22,11 @@ pub fn model_path(name: &str) -> String {
     format!("{MODELS}{name}")
 }
 
-pub fn budget_of(provider: &str, headers: &[(String, String)]) -> budget::Budget {
+pub fn windows_of(provider: &str, headers: &[(String, String)]) -> Vec<budget::Window> {
     match provider {
-        anthropic::PROVIDER => anthropic::budget(headers),
-        codex::PROVIDER => codex::budget(headers),
-        _ => budget::Budget::default(),
+        anthropic::PROVIDER => anthropic::windows(headers),
+        codex::PROVIDER => codex::windows(headers),
+        _ => Vec::new(),
     }
 }
 

@@ -324,6 +324,8 @@ mod op {
         RecodeComputeWatches { after: Option<u64>, limit: u64 },
         #[tool_op(description = "Move at most limit rows of the pictures kept before a picture named its source (a files path at a snapshot, or a held blob) to the rows that name it. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_pictures)]
         MovePictures { limit: u64 },
+        #[tool_op(description = "Let go of the usage windows harness once read from model's answers, now model's to read: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_budgets)]
+        RetireBudgets { limit: u64 },
     }
 }
 pub use op::Op;
@@ -1157,15 +1159,11 @@ pub struct AgentTools {
     pub problems: Vec<String>,
 }
 
-// a whole usage window, in the millionths `WindowOutlook::used` counts
-pub const WHOLE_WINDOW: u64 = 1_000_000;
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct BudgetReport {
     pub time: u64,
     pub turns: u64,
     pub services: Vec<ServicePace>,
-    pub accounts: Vec<AccountBudget>,
     pub reads: Vec<StatusRead>,
 }
 
@@ -1192,34 +1190,6 @@ pub struct ServicePace {
     pub service: String,
     pub last_minute: u64,
     pub this_minute: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AccountBudget {
-    pub service: String,
-    pub account: String,
-    pub label: Option<String>,
-    pub organization: Option<String>,
-    pub status: Option<String>,
-    pub fallback: Option<String>,
-    pub error: Option<String>,
-    pub height: u64,
-    pub time: u64,
-    pub windows: Vec<WindowOutlook>,
-}
-
-// one usage window: used as sent and in millionths, its reset (seconds since the epoch), when
-// harness first saw this window (ms), and when it reaches all of its budget at the pace it
-// climbed at since (ms); none while it has not climbed or once its reset has passed
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct WindowOutlook {
-    pub name: String,
-    pub utilization: String,
-    pub used: u64,
-    pub reset: u64,
-    pub status: Option<String>,
-    pub since: u64,
-    pub runs_out: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1528,8 +1498,8 @@ pub enum Query {
         page: PageRequest,
     } = 37,
     #[ask(Reply::BudgetFacts(BudgetFactsReport))]
-    #[reads(state::BUDGETS, state::PACES, state::FLIGHTS, state::BUDGET_FACTS)]
-    #[tool_query(description = "Every model service account's usage windows, calls per minute and when it runs out, with what harness learned of each: the provider its calls were for, the login its gate names behind it, and the login before that with when it changed.", example = examples::budget_facts)]
+    #[reads(state::PACES, state::FLIGHTS, state::BUDGET_FACTS)]
+    #[tool_query(description = "Each model service's calls in the last whole minute and this one, and the turns in flight, with what harness learned of each account its answers named: the provider its calls were for, the login its gate names behind it, and the login before that with when it changed. What an account has used is model's Usage query.", example = examples::budget_facts)]
     BudgetFacts,
     #[ask(Reply::Agent(Option<AgentSetup>))]
     #[tool_query(description = "Card, as one conversation runs it: its agent's setup without the system prompt, with the model, max_tokens, thinking, compact_at, provider and service the conversation keeps from when it started laid over the agent's front matter, and that model's route and window; null for no such conversation.", example = examples::thread_card)]
@@ -2150,6 +2120,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Move at most {limit} pictures kept before they named their source"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RetireBudgets { limit } => (
+            "Let go of the usage windows read from answers".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2286,6 +2260,7 @@ fn op_variants_only_append() {
             "RetireRoutes",
             "RecodeComputeWatches",
             "MovePictures",
+            "RetireBudgets",
         ]
     );
 }

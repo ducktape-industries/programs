@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::budget::{self, Budget, Window, header};
+use crate::budget::{self, Window, header};
 use crate::{
     Block, Class, Event, Failure, Image, Lane, Message, Offered, Reply, Request, ServerTool, Shown,
     Stop, Thinking, Usage, UserBlock,
@@ -627,15 +627,10 @@ fn window(headers: &[(String, String)], family: &str, place: &str) -> Option<Win
         "codex" => length,
         family => format!("{family}_{length}"),
     };
-    Some(Window {
-        name,
-        used,
-        reset,
-        status: None,
-    })
+    Some(Window { name, used, reset })
 }
 
-pub fn budget(headers: &[(String, String)]) -> Budget {
+pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
     let mut windows: Vec<Window> = Vec::new();
     for (key, _) in headers {
         let key = key.to_ascii_lowercase();
@@ -647,10 +642,7 @@ pub fn budget(headers: &[(String, String)]) -> Budget {
             windows.extend(window(headers, family, place));
         }
     }
-    Budget {
-        windows,
-        ..Budget::default()
-    }
+    windows
 }
 
 pub fn refuses_account(status: u16) -> bool {

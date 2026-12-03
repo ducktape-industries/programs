@@ -2,7 +2,7 @@
 //! folds into the reply harness reads today, a request goes out as harness writes it today, and what
 //! another model or provider sealed is left out or goes as its words.
 use model_wire::anthropic::{self, Ask, Fold, Gather};
-use model_wire::budget::{Budget, Window};
+use model_wire::budget::Window;
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Pictures, Reply, Request, Shown, Stop, Thinking,
     Tool, Usage, UserBlock,
@@ -658,7 +658,7 @@ fn a_models_record_carries_anthropics_picture_limits() {
 }
 
 #[test]
-fn the_unified_windows_read_as_the_harness_budget() {
+fn the_unified_windows_read_with_their_share_and_reset() {
     let headers: Vec<(String, String)> = [
         ("anthropic-ratelimit-unified-5h-utilization", "0.53"),
         ("anthropic-ratelimit-unified-5h-reset", "1792362000"),
@@ -672,31 +672,18 @@ fn the_unified_windows_read_as_the_harness_budget() {
     .iter()
     .map(|(name, value)| (name.to_string(), value.to_string()))
     .collect();
-    let budget = anthropic::budget(&headers);
-    let expected = Budget {
-        windows: vec![
-            Window {
-                name: "5h".into(),
-                used: "0.53".into(),
-                reset: 1792362000,
-                status: Some("allowed".into()),
-            },
-            Window {
-                name: "7d".into(),
-                used: "0.27".into(),
-                reset: 1793048400,
-                status: None,
-            },
-        ],
-        status: Some("allowed_warning".into()),
-        account: Some("org-a".into()),
-        identity: None,
-        pool: None,
+    let window = |name: &str, used: &str, reset: u64| Window {
+        name: name.into(),
+        used: used.into(),
+        reset,
     };
-    assert_eq!(budget, expected);
-    assert_eq!(Budget::read(&budget.headers()), expected);
+    let expected = vec![
+        window("5h", "0.53", 1792362000),
+        window("7d", "0.27", 1793048400),
+    ];
+    assert_eq!(anthropic::windows(&headers), expected);
     assert_eq!(
-        model_wire::budget_of(anthropic::PROVIDER, &headers),
+        model_wire::windows_of(anthropic::PROVIDER, &headers),
         expected
     );
 }

@@ -676,6 +676,115 @@ fn a_2xx_from_the_provider_clears_its_accounts_limit_whole_or_streamed_and_no_ot
     assert_eq!(failed_whole.unwrap(), answered_with(500));
     assert_eq!(turned.unwrap(), answered_with(200));
     assert_eq!(streamed_answer.unwrap(), answered_with(200));
+    assert_eq!(
+        counts(&chain),
+        [("a".to_owned(), 1, 1), ("b".to_owned(), 1, 2)],
+        "a 2xx whole or streamed counts as answered, a 500 does not; each Limited counts"
+    );
+}
+
+fn usage_rows(chain: &MockChain) -> Vec<AccountUse> {
+    let asked = Query::Usage {
+        page: crate::PageRequest {
+            after: None,
+            limit: None,
+        },
+    };
+    let Reply::Usage(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Usage answers usage");
+    };
+    page.items
+}
+
+fn counts(chain: &MockChain) -> Vec<(String, u64, u64)> {
+    usage_rows(chain)
+        .into_iter()
+        .map(|row| (row.name, row.answered, row.limited))
+        .collect()
+}
+
+fn usage_asked(chain: &MockChain) -> Option<u64> {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    USAGE_ASKED.get(&ctx).unwrap()
+}
+
+fn used(name: &str, share: u64) -> Used {
+    Used {
+        provider: "anthropic".into(),
+        name: name.into(),
+        reading: Reading::Windows(vec![UsageWindow {
+            name: "five_hour".into(),
+            used: share,
+            reset: 0,
+        }]),
+        at: 9,
+    }
+}
+
+#[test]
+fn a_nodes_usage_read_is_kept_for_the_accounts_on_that_node_alone_and_goes_with_its_account() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    chain.at(2, 0);
+    node_says(&chain, NODE, &Op::AskUsage).unwrap();
+    let read = Op::Usage(vec![used("a", 70_000), used("b", 10)]);
+    node_says(&chain, NODE, &read).unwrap();
+    let rows = usage_rows(&chain);
+    let readings: Vec<(&str, Option<&Reading>, u64)> = rows
+        .iter()
+        .map(|row| (row.name.as_str(), row.reading.as_ref(), row.at))
+        .collect();
+    assert_eq!(
+        readings,
+        [("a", Some(&used("a", 70_000).reading), 9), ("b", None, 0)],
+        "b is on another node, so this node's read of it is dropped"
+    );
+    remove_as(&chain, OWNER_KEY, "anthropic", "a").unwrap();
+    let names: Vec<String> = usage_rows(&chain).into_iter().map(|row| row.name).collect();
+    assert_eq!(
+        names,
+        ["b"],
+        "a removed account takes its usage and counts with it"
+    );
+}
+
+#[test]
+fn a_call_answered_or_limited_after_its_account_was_removed_leaves_nothing_a_re_add_shows() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask(&chain, HARNESS, None);
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "a".to_owned()), (2, "a".to_owned())]
+    );
+    remove_as(&chain, OWNER_KEY, "anthropic", "a").unwrap();
+    chain.at(2, 0);
+    let whole = Op::Answer {
+        id: 1,
+        answer: Answer::Output(answered_with(200)),
+    };
+    node_says(&chain, NODE, &whole).unwrap();
+    let limited = Op::Limited {
+        id: 2,
+        until: Some(150_000),
+    };
+    node_says(&chain, NODE, &limited).unwrap();
+    chain.at(3, 0);
+    say(&chain, OWNER_KEY, NODE, "a");
+    assert_eq!(counts(&chain), [("a".to_owned(), 0, 0)]);
+    assert_eq!(limits(&chain), [None]);
+}
+
+#[test]
+fn usage_is_asked_again_whether_or_not_a_node_answered_the_last_ask() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    node_says(&chain, NODE, &Op::AskUsage).unwrap();
+    chain.at(2, 0);
+    node_says(&chain, NODE, &Op::AskUsage).unwrap();
+    assert_eq!(usage_asked(&chain), Some(2));
 }
 
 #[test]
@@ -945,7 +1054,7 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Add", "Remove", "-", "Account", "Request", "Answer", "Events", "End", "Limited",
-            "Expire", "Refused", "Serving", "Migrate",
+            "Expire", "Refused", "Serving", "Migrate", "AskUsage", "Usage",
         ]
     );
 }
@@ -962,6 +1071,7 @@ fn query_and_reply_variants_only_append() {
         "Ready",
         "Delivering",
         "Call",
+        "Usage",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

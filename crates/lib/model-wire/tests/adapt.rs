@@ -92,14 +92,6 @@ fn the_spelled_request_names_no_account_whatever_its_target() {
 }
 
 #[test]
-fn the_budget_names_the_answering_account_and_its_pool_in_harness_words() {
-    let pool = Some(vec!["a".to_owned(), "b".to_owned()]);
-    let headers = adapt::budget(Provider::Anthropic, &[], Some("a".into()), pool);
-    assert!(headers.contains(&("x-harness-account".into(), "a".into())));
-    assert!(headers.contains(&("x-harness-pool".into(), "a, b".into())));
-}
-
-#[test]
 fn an_anthropic_summary_streams_under_the_compaction_beta_and_reads_to_its_compaction() {
     let asked = request(Target::Unpinned);
     let ask = Ask::Summary;

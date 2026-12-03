@@ -73,7 +73,7 @@ fn the_phone_root_has_agents_model_budget_and_stats_tabs() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    let none = "No model answer has named its usage windows yet.";
+    let none = "Model holds no account yet.";
     assert!(!cx.has_text(none), "the budget has a tab of its own");
     cx.simulate_click("agents-tab-budget");
     cx.run_until_parked();

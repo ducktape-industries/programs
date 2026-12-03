@@ -85,7 +85,7 @@ pub(crate) fn budget_or_waiting(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    budget::strip(view, cx, theme, ladder)
+    budget::strip(view, theme, ladder)
         .map(|strip| strip.into_any_element())
         .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
         .unwrap_or_else(|| div().into_any_element())

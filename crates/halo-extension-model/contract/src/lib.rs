@@ -1,6 +1,6 @@
 //! The model extension's ops: the accounts of one network pool, each added sealed to a node model
 //! runs on and kept ready, lapsed or failed by that node, a model call harness asks in the harness
-//! wire, and the answers, events, ends and limits nodes send back.
+//! wire, and the answers, events, ends, limits and usage reads nodes send back.
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -46,6 +46,27 @@ pub struct Sealed {
     pub name: String,
     pub owner: u64,
     pub sealed: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UsageWindow {
+    pub name: String,
+    pub used: u64,
+    pub reset: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reading {
+    Windows(Vec<UsageWindow>),
+    Unread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Used {
+    pub provider: String,
+    pub name: String,
+    pub reading: Reading,
+    pub at: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -106,4 +127,8 @@ pub enum Op {
     Serving,
     #[tool_op(description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
     Migrate { limit: u64 },
+    #[tool_op(description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, as the accounts screen does when it opens.", example = crate::examples::ask_usage)]
+    AskUsage,
+    #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node.", example = crate::examples::usage)]
+    Usage(Vec<Used>),
 }

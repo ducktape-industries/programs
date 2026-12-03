@@ -271,6 +271,10 @@ pub(crate) fn recode_compute_watches() -> Op {
     }
 }
 
+pub(crate) fn retire_budgets() -> Op {
+    Op::RetireBudgets { limit: 64 }
+}
+
 pub(crate) fn set_context() -> Op {
     Op::SetContext {
         root: "/shared/network".into(),
