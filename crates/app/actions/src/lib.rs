@@ -30,7 +30,7 @@ pub const WORKFLOWS: &str = ".forge/workflows";
     "forge's CI: on a push, a change's Preview, a dispatch or a hand trigger it reads the repository's workflows in .forge/workflows at that commit, queues a check per job, offers each to the runners whose labels cover its runs-on, and records how the runner that claimed it says it ended, as a forge commit status."
 )]
 pub enum Op {
-    #[tool_op(description = "From forge only: one event it tells its watchers. A push starts the workflows that run on it and supersedes the branch's earlier runs and the unstarted checks of its changes' Previews built on an older tip, told once in each such change's room; a change opened or moved has its Preview built the block after; a merge or close supersedes the change's Preview runs.", example = crate::examples::watched)]
+    #[tool_op(description = "From forge only: one event it tells its watchers. A push starts the workflows that run on it and supersedes the branch's earlier runs, leaving one whose workflow sets on.supersede = \"unstarted\" to finish once a check of it has started; a dispatch does the same for its event type's earlier runs. Every other event changes nothing.", example = crate::examples::watched)]
     Watched(forge::Watched),
     #[tool_op(description = "Run every workflow of repo at commit but those whose on.trigger is false, as a Manual run by the sender.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String },
@@ -54,6 +54,8 @@ pub enum Op {
     Preview { repo: String, n: u64 },
     #[tool_op(description = "Record the files a running check produced, each by the blob that holds it, as its claimant says; saying it again replaces them. A check that needs its job reads them with the Outputs query to place them.", example = crate::examples::outputs)]
     Outputs { check: u64, files: Vec<Output> },
+    #[tool_op(description = "Let go of every output line held per repository, workflow, event, job and path before outputs were held per run: sent once, after the runs started before that ended. Open to anyone; once sent it lets go of nothing more.", example = crate::examples::release_old_outputs)]
+    ReleaseOldOutputs,
 }
 
 // What forge puts before each event it tells actions: `Op::Watched`'s tag.
@@ -343,6 +345,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Record check {id}'s outputs"),
             vec![check(id), field("files", Value::count(files.len() as u64))],
         ),
+        Op::ReleaseOldOutputs => ("Let go of the outputs held per lane".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -354,7 +357,15 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Watched", "Trigger", "Register", "Claim", "Report", "Rerun", "Preview", "Outputs"
+            "Watched",
+            "Trigger",
+            "Register",
+            "Claim",
+            "Report",
+            "Rerun",
+            "Preview",
+            "Outputs",
+            "ReleaseOldOutputs",
         ]
     );
 }

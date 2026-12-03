@@ -1236,16 +1236,6 @@ fn a_later_attempt_of_a_job_holds_its_output_on_the_line_the_earlier_one_held() 
             size: 5,
         }],
     };
-    let held = |world: &World| -> Vec<BlobId> {
-        world
-            .chain
-            .host(PROGRAM)
-            .borrow()
-            .lines
-            .values()
-            .copied()
-            .collect()
-    };
     let first = world.chain.put_blob("output", b"first".to_vec()).unwrap();
     world.act(&Op::Claim { check: 1 }).unwrap();
     world.act(&built(1, first)).unwrap();
@@ -1262,6 +1252,136 @@ fn a_later_attempt_of_a_job_holds_its_output_on_the_line_the_earlier_one_held() 
     world.act(&Op::Claim { check: 3 }).unwrap();
     world.act(&built(3, second)).unwrap();
     assert_eq!(held(&world), [second]);
+}
+
+#[test]
+fn releasing_old_outputs_lets_go_of_the_lines_held_per_lane_and_keeps_those_of_runs() {
+    let mut world = world();
+    let files = [("keeping.toml", KEEPING)];
+    let root = world.commit(&[], &files);
+    world.push(None, root, "main");
+    let old = world.chain.put_blob("output", b"old".to_vec()).unwrap();
+    let line = b"o-per-lane".to_vec();
+    world
+        .chain
+        .host(PROGRAM)
+        .borrow_mut()
+        .lines
+        .insert((PROGRAM.into(), line), old);
+    let new = world.chain.put_blob("output", b"new".to_vec()).unwrap();
+    built(&world, job_check(&world, root, "build").id, new);
+    assert_eq!(held(&world), [old, new]);
+    world.act(&Op::ReleaseOldOutputs).unwrap();
+    assert_eq!(held(&world), [new]);
+}
+
+fn held(world: &World) -> Vec<BlobId> {
+    world
+        .chain
+        .host(PROGRAM)
+        .borrow()
+        .lines
+        .values()
+        .copied()
+        .collect()
+}
+
+fn built(world: &World, check: u64, blob: BlobId) {
+    world.act(&Op::Claim { check }).unwrap();
+    let files = vec![Output {
+        path: "app.tar.gz".into(),
+        blob,
+        size: 5,
+    }];
+    world.act(&Op::Outputs { check, files }).unwrap();
+    let report = Op::Report {
+        check,
+        state: State::Passed,
+        summary: String::new(),
+        log: None,
+    };
+    world.act(&report).unwrap();
+}
+
+fn newest_attempt(world: &World, commit: Oid, job: &str) -> u64 {
+    world
+        .checks(commit)
+        .into_iter()
+        .filter(|check| check.job.id == job)
+        .max_by_key(|check| check.attempt)
+        .expect("the job has a check at the commit")
+        .id
+}
+
+#[test]
+fn two_runs_of_a_lane_hold_their_outputs_apart_until_the_newer_one_passes() {
+    let mut world = world();
+    let files = [("keeping.toml", KEEPING)];
+    let root = world.commit(&[], &files);
+    world.push(None, root, "main");
+    let first = world.chain.put_blob("output", b"first".to_vec()).unwrap();
+    built(&world, job_check(&world, root, "build").id, first);
+    let next = world.commit(&[root], &files);
+    world.push(Some(root), next, "main");
+    let second = world.chain.put_blob("output", b"second".to_vec()).unwrap();
+    built(&world, job_check(&world, next, "build").id, second);
+    assert_eq!(held(&world), [first, second]);
+    end(&world, job_check(&world, root, "publish").id, State::Passed);
+    assert_eq!(held(&world), [first, second], "no newer run has passed");
+    end(&world, job_check(&world, next, "publish").id, State::Passed);
+    assert_eq!(held(&world), [second]);
+}
+
+#[test]
+fn a_failed_run_keeps_its_outputs_for_a_rerun_and_lets_the_older_passed_run_go_once_it_passes() {
+    let mut world = world();
+    let files = [("keeping.toml", KEEPING)];
+    let root = world.commit(&[], &files);
+    world.push(None, root, "main");
+    let first = world.chain.put_blob("output", b"first".to_vec()).unwrap();
+    built(&world, job_check(&world, root, "build").id, first);
+    end(&world, job_check(&world, root, "publish").id, State::Passed);
+    let next = world.commit(&[root], &files);
+    world.push(Some(root), next, "main");
+    let second = world.chain.put_blob("output", b"second".to_vec()).unwrap();
+    built(&world, job_check(&world, next, "build").id, second);
+    let publish = job_check(&world, next, "publish").id;
+    end(&world, publish, State::Failed);
+    assert_eq!(
+        held(&world),
+        [first, second],
+        "a failed run lets nothing go"
+    );
+    world.act(&Op::Rerun { check: publish }).unwrap();
+    end(
+        &world,
+        newest_attempt(&world, next, "publish"),
+        State::Passed,
+    );
+    assert_eq!(held(&world), [second]);
+}
+
+#[test]
+fn a_run_whose_workflow_does_not_read_lets_no_held_run_go_when_a_newer_push_supersedes_it() {
+    let mut world = world();
+    let files = [("keeping.toml", KEEPING)];
+    let root = world.commit(&[], &files);
+    world.push(None, root, "main");
+    let first = world.chain.put_blob("output", b"first".to_vec()).unwrap();
+    built(&world, job_check(&world, root, "build").id, first);
+    end(&world, job_check(&world, root, "publish").id, State::Passed);
+    let next = world.commit(&[root], &files);
+    world.push(Some(root), next, "main");
+    let second = world.chain.put_blob("output", b"second".to_vec()).unwrap();
+    built(&world, job_check(&world, next, "build").id, second);
+    end(&world, job_check(&world, next, "publish").id, State::Failed);
+    let looped = KEEPING.replace("needs = [\"build\"]", "needs = [\"publish\"]");
+    let broken = world.commit(&[next], &[("keeping.toml", looped.as_str())]);
+    world.push(Some(next), broken, "main");
+    assert!(world.checks(broken).is_empty());
+    let last = world.commit(&[broken], &files);
+    world.push(Some(broken), last, "main");
+    assert_eq!(held(&world), [first, second], "nothing newer passed");
 }
 
 #[test]

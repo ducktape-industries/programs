@@ -17,6 +17,7 @@ commit's status. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Rerun { check }` | any account, once the check is neither queued nor waiting |
 | `Preview { repo, n }` | retired; always refuses |
 | `Outputs { check, files }` | the account that claimed the check, while it is running; who sent them is kept |
+| `ReleaseOldOutputs` | any account; sent once after the runs started before outputs were held per run have ended, it lets go of every line held per lane (prefix `o`), and of nothing after that |
 
 Every query is answered for anyone.
 
@@ -87,10 +88,12 @@ errored), anyone reruns it (a rerun is numbered one past the newest attempt of i
 so two reruns of one check never share an attempt; it waits again on the newest attempt of each job it
 needs, and an attempt that passes brings back, as its next attempt, each job of the run
 its failure had skipped); a runner records what a running check produced with `Outputs`
-(files by blob id, read back with `Query::Outputs`; actions holds each on the line of its
-run's repo, workflow, event and job and the file's path, refusing one no node can read, so
-once its putter ends its upload custody the next attempt or run of that job for that event
-lets the older output go from every node), and `Query::Needs` names, for each
+(files by blob id, read back with `Query::Outputs`; actions holds each on a line of its
+run, job and path, refusing one no node can read; the next attempt of that job in the run
+takes the line over, and once a run of the same repo, workflow and event ends with every
+job's newest attempt passed, each ended run older than it lets go of its lines, so once a
+putter ends its upload custody a lane keeps the outputs of its newest passed run, of the
+runs that ended after it and of the runs still going), and `Query::Needs` names, for each
 job a check needs, the passed check that met it, so a runner places a check's inputs
 from the network alone; and a red check of a push or a dispatch, or such a run that errs
 before it queues a check, is told in the workflow's channel, or a push's in the room forge-chat's rules give its branch

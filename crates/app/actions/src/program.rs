@@ -4,8 +4,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Wanted};
 
 use crate::rules::{
-    asks, check, checks, claim, needs, outputs, outputs_of, queued, register, replied, report,
-    rerun, run, runners, runs, time_limit, trigger, watched,
+    asks, check, checks, claim, needs, outputs, outputs_of, queued, register, release_old_outputs,
+    replied, report, rerun, run, runners, runs, time_limit, trigger, watched,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -46,6 +46,7 @@ impl Program for Actions {
                 "Preview is retired; trigger checks on an explicit source commit",
             )),
             Op::Outputs { check, files } => outputs(ctx, check, files),
+            Op::ReleaseOldOutputs => release_old_outputs(ctx),
         }
     }
 

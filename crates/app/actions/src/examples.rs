@@ -119,3 +119,7 @@ pub(crate) fn runs() -> Query {
 pub(crate) fn time_limit() -> Query {
     Query::TimeLimit { check: CHECK }
 }
+
+pub(crate) fn release_old_outputs() -> Op {
+    Op::ReleaseOldOutputs
+}

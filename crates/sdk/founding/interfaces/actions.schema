@@ -517,6 +517,11 @@
               7,
               "Outputs",
               "Op__Outputs"
+            ],
+            [
+              8,
+              "ReleaseOldOutputs",
+              "Op__ReleaseOldOutputs"
             ]
           ]
         }
@@ -591,6 +596,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__ReleaseOldOutputs",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

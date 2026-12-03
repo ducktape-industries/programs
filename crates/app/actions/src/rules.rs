@@ -9,8 +9,8 @@ use forge::{CheckState, Content, EntryKind, Watched};
 use store::Item;
 
 use crate::state::{
-    ASKS, BY_COMMIT, BY_EVENT, BY_RUN, CHECKS, KEEP_STARTED, LAST_CHECK, LAST_RUN, LINES, MET,
-    NAMED, NEEDS, OFFERING, OUTPUTS, QUEUED, RUNNERS, RUNS, TIME_LIMITS,
+    ASKS, BY_COMMIT, BY_EVENT, BY_RUN, CHECKS, HOLDING_OUTPUTS_BY_LANE, KEEP_STARTED, LAST_CHECK,
+    LAST_RUN, LINES, MET, NAMED, NEEDS, OFFERING, OUTPUTS, QUEUED, RUNNERS, RUNS, TIME_LIMITS,
 };
 use crate::workflow::{self, Planned};
 use crate::{
@@ -28,7 +28,8 @@ struct Started<'a> {
 
 const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
 
-const OUTPUT_LINE: &[u8] = b"o";
+const RUN_OUTPUT_LINE: &[u8] = b"r";
+const LANE_OUTPUT_LINE: &[u8] = b"o";
 
 pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
     ctx.env().sent_by(forge::PROGRAM)?;
@@ -423,9 +424,62 @@ fn release(ctx: &ExecCtx, run: u64) -> Result<(), Error> {
             moved = true;
         }
         if !moved {
-            return Ok(());
+            return keep_newest_passed_outputs(ctx, run, &checks);
         }
     }
+}
+
+fn ended(checks: &[CheckRow]) -> bool {
+    checks
+        .iter()
+        .all(|check| !matches!(check.state, State::Queued | State::Running | State::Waiting))
+}
+
+fn passed(checks: &[CheckRow]) -> bool {
+    !checks.is_empty()
+        && checks.iter().all(|check| {
+            let retried = checks
+                .iter()
+                .any(|other| other.job.id == check.job.id && other.attempt > check.attempt);
+            retried || check.state == State::Passed
+        })
+}
+
+fn keep_newest_passed_outputs(ctx: &ExecCtx, run: u64, checks: &[CheckRow]) -> Result<(), Error> {
+    if !ended(checks) {
+        return Ok(());
+    }
+    let row = RUNS
+        .get(ctx, &run)?
+        .ok_or_else(|| corrupt("r/", &run.to_be_bytes(), "a check's run is missing"))?;
+    let lane = lane(&row);
+    let mut ended_runs = vec![(run, passed(checks))];
+    let holding = HOLDING_OUTPUTS_BY_LANE.scan(ctx, HOLDING_OUTPUTS_BY_LANE.prefix_of(&lane))?;
+    for (_, holding_run) in holding {
+        if holding_run == run {
+            continue;
+        }
+        let holding_checks = of_run(ctx, holding_run)?;
+        if ended(&holding_checks) {
+            ended_runs.push((holding_run, passed(&holding_checks)));
+        }
+    }
+    let newest_passed = ended_runs
+        .iter()
+        .filter(|(_, run_passed)| *run_passed)
+        .map(|(id, _)| *id)
+        .max();
+    let Some(newest_passed) = newest_passed else {
+        return Ok(());
+    };
+    for (ended_run, _) in ended_runs {
+        if ended_run >= newest_passed {
+            continue;
+        }
+        ctx.blob_release_lines(lines_of_run(ended_run));
+        HOLDING_OUTPUTS_BY_LANE.remove(ctx, &(lane.clone(), ended_run));
+    }
+    Ok(())
 }
 
 fn of_run(ctx: &QueryCtx, run: u64) -> Result<Vec<CheckRow>, Error> {
@@ -627,6 +681,7 @@ fn supersede_earlier_runs(ctx: &ExecCtx, repo: &str, line: &[u8], why: &str) -> 
             CHECKS.put(ctx, &id, &check);
             report_commit_status(ctx, &check);
         }
+        keep_newest_passed_outputs(ctx, run, &of_run(ctx, run)?)?;
         LINES.remove(ctx, &(repo.to_owned(), line.to_vec(), run));
     }
     Ok(())
@@ -913,21 +968,31 @@ pub(crate) fn outputs(ctx: &ExecCtx, id: u64, files: Vec<Output>) -> Result<(), 
         .get(ctx, &check.run)?
         .ok_or_else(|| corrupt("r/", &check.run.to_be_bytes(), "a check's run is missing"))?;
     for output in &files {
-        ctx.blob_hold_on(output.blob, output_line(&run, &check.job.id, &output.path))?;
+        ctx.blob_hold_on(
+            output.blob,
+            output_line(run.id, &check.job.id, &output.path),
+        )?;
     }
+    HOLDING_OUTPUTS_BY_LANE.insert(ctx, &(lane(&run), run.id));
     OUTPUTS.put(ctx, &id, &OutputsRow { by, files });
     Ok(())
 }
 
-fn output_line(run: &RunRow, job: &str, path: &str) -> Vec<u8> {
-    let lane = (
-        run.repo.as_str(),
-        run.workflow.as_str(),
-        &run.event,
-        job,
-        path,
-    );
-    [OUTPUT_LINE, &abi::encode(&lane)].concat()
+fn lane(run: &RunRow) -> Vec<u8> {
+    abi::encode(&(run.repo.as_str(), run.workflow.as_str(), &run.event))
+}
+
+fn lines_of_run(run: u64) -> Vec<u8> {
+    [RUN_OUTPUT_LINE, &run.to_be_bytes()].concat()
+}
+
+fn output_line(run: u64, job: &str, path: &str) -> Vec<u8> {
+    [lines_of_run(run), abi::encode(&(job, path))].concat()
+}
+
+pub(crate) fn release_old_outputs(ctx: &ExecCtx) -> Result<(), Error> {
+    ctx.blob_release_lines(LANE_OUTPUT_LINE);
+    Ok(())
 }
 
 fn load(ctx: &QueryCtx, id: u64) -> Result<CheckRow, Error> {
