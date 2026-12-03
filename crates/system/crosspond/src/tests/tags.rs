@@ -26,7 +26,6 @@ const RETIRED_OPS: [i64; 2] = [6, 8];
 
 const LIVE_QUERIES: [(&str, i64); 15] = [
     ("Link", 0),
-    ("Outbound", 1),
     ("Receipts", 2),
     ("Status", 3),
     ("Ports", 4),
@@ -40,9 +39,10 @@ const LIVE_QUERIES: [(&str, i64); 15] = [
     ("Halos", 15),
     ("Offered", 16),
     ("Genesis", 17),
+    ("Outbound", 18),
 ];
 
-const RETIRED_QUERIES: [i64; 3] = [5, 6, 10];
+const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
 
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {
     let schema = ::program::schema::interface::<crate::Crosspond>();

@@ -30,6 +30,7 @@ use valset::{Genesis, Member, Valset};
 use crate::*;
 
 mod acks;
+mod close;
 mod deliver;
 mod described;
 mod founding;
@@ -295,8 +296,18 @@ pub(super) fn status_of(chain: &MockChain, to: LinkId, seq: u64) -> Option<Statu
 }
 
 pub(super) fn outbound(chain: &MockChain, to: LinkId, after: u64) -> Vec<Packet> {
-    ask(chain, &Query::Outbound { to, after }, |reply| match reply {
-        Reply::Outbound(packets) => Some(packets),
+    outbound_page(chain, to, after, None).0
+}
+
+pub(super) fn outbound_page(
+    chain: &MockChain,
+    to: LinkId,
+    after: u64,
+    limit: Option<u32>,
+) -> (Vec<Packet>, Option<u64>) {
+    let asked = Query::Outbound { to, after, limit };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Outbound { packets, next } => Some((packets, next)),
         _ => None,
     })
 }

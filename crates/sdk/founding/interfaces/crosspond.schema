@@ -1263,11 +1263,6 @@
               "Query__Link"
             ],
             [
-              1,
-              "Outbound",
-              "Query__Outbound"
-            ],
-            [
               2,
               "Receipts",
               "Query__Receipts"
@@ -1331,6 +1326,11 @@
               17,
               "Genesis",
               "Query__Genesis"
+            ],
+            [
+              18,
+              "Outbound",
+              "Query__Outbound"
             ]
           ]
         }
@@ -1461,6 +1461,10 @@
               [
                 "after",
                 "u64"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -1624,11 +1628,6 @@
               "Reply__Link"
             ],
             [
-              1,
-              "Outbound",
-              "Reply__Outbound"
-            ],
-            [
               2,
               "Receipts",
               "Reply__Receipts"
@@ -1687,6 +1686,11 @@
               17,
               "Genesis",
               "Reply__Genesis"
+            ],
+            [
+              18,
+              "Outbound",
+              "Reply__Outbound"
             ]
           ]
         }
@@ -1819,8 +1823,15 @@
       {
         "struct": {
           "fields": {
-            "unnamed_fields": [
-              "Vec<Packet>"
+            "named_fields": [
+              [
+                "packets",
+                "Vec<Packet>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -2014,8 +2025,21 @@
               2,
               "Done",
               "Status__Done"
+            ],
+            [
+              3,
+              "Closed",
+              "Status__Closed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Status__Closed",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

@@ -98,7 +98,7 @@ impl Described for Ops {
             ),
             op(
                 "Close",
-                "Close a link for good: it takes no send, header or delivery again, and a later Open makes a new link. The validators' vote, or the holder it named.",
+                "Close a link for good: it takes no send, header or delivery again, and a later Open makes a new link. Each Close, the first or a later one, also ends the lowest 64 packets the link still owes: each leaves the outbox with status Closed, and a SendFor's told op goes to its program with a Delivery refused wrong_state. Close again while Outbound answers packets. The validators' vote, or the holder it named.",
                 Op::Close { link: LINK },
             ),
             op(
@@ -121,7 +121,7 @@ impl Described for Ops {
             ),
             op(
                 "SendFor",
-                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that role as via. told, when given, is the start of an op of that program: once the packet's ack lands, crosspond sends it there with the borsh of a Delivery { to, seq, result } appended. That program alone. Returns the packet's sequence number.",
+                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that role as via. told, when given, is the start of an op of that program: once the packet's ack lands, or a Close of its link ends it, crosspond sends it there with the borsh of a Delivery { to, seq, result } appended. That program alone. Returns the packet's sequence number.",
                 Op::SendFor {
                     to: LINK,
                     port: "chat".into(),
@@ -255,8 +255,12 @@ impl Described for Queries {
             ),
             query(
                 "Outbound",
-                "The packets this network owes over a link, after a sequence number, in order.",
-                Query::Outbound { to: LINK, after: 0 },
+                "The packets this network owes over a link after sequence number after, in order, at most limit (64 if omitted or larger); next names the after to go on from while more are owed.",
+                Query::Outbound {
+                    to: LINK,
+                    after: 0,
+                    limit: None,
+                },
             ),
             query(
                 "Receipts",
@@ -268,7 +272,7 @@ impl Described for Queries {
             ),
             query(
                 "Status",
-                "A sent packet's status: Pending, Refused with the reason, or Done with the other network's result; null for none.",
+                "A sent packet's status: Pending, Refused with the reason, Done with the other network's result, or Closed when its link closed before its ack came back; null for none.",
                 Query::Status { to: LINK, seq: 1 },
             ),
             query(

@@ -19,8 +19,8 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Acked, Anchor, CertificateKind, Changed, Delivery, Door, Founding, Genesis,
-    Header, LinkId, NetworkId, Opened, Packet, Proven, ProvenLow, Relay, Settled, StateProof,
-    Status, Welcome, max_packet,
+    Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, Proven, ProvenLow, Relay, Settled,
+    StateProof, Status, Welcome, max_packet,
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -414,9 +414,25 @@ pub(crate) fn repin(
 pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     steward(ctx)?;
     let mut row = link(ctx, id)?;
-    row.closed = true;
-    LINKS.put(ctx, &id, &row);
-    OPENED.remove(ctx, &id);
+    let closing_now = !row.closed;
+    if closing_now {
+        row.closed = true;
+        LINKS.put(ctx, &id, &row);
+        OPENED.remove(ctx, &id);
+    }
+    let lowest_owed = OUTBOX.prefix_of(&id).limit(u64::from(MAX_PAGE));
+    for (key, packet) in OUTBOX.scan(ctx, lowest_owed)? {
+        OUTBOX.remove(ctx, &key);
+        let closed = Refusal::new(
+            code::WRONG_STATE,
+            format!(
+                "link {id} to {} closed before packet {}'s ack came back",
+                row.name, packet.seq
+            ),
+        );
+        tell(ctx, &packet, Err(closed))?;
+        changed(ctx, id, packet.seq, Status::Closed);
+    }
     Ok(())
 }
 

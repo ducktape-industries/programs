@@ -3,7 +3,7 @@ use crosspond_contract::{
     CertificateKind, Header, Link, LinkId, Op, Packet, Proven, Relay, StateProof, max_packet,
 };
 
-use crate::relay::{carried, delivered, dialable, fitted, undialable, unsent};
+use crate::relay::{carried, delivered, dialable, fitted, undialable};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
@@ -194,13 +194,6 @@ fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
         opened: proof(1),
     };
     assert!(!landable(&confirm, FAR));
-}
-
-#[test]
-fn what_the_far_end_already_took_is_not_sent_again() {
-    let owed = (3..7).map(|seq| packet(seq, Vec::new())).collect();
-    let seqs: Vec<u64> = unsent(owed, 5).iter().map(|packet| packet.seq).collect();
-    assert_eq!(seqs, [5, 6]);
 }
 
 #[test]

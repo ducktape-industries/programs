@@ -376,7 +376,7 @@ fn a_confirm_naming_a_peer_paired_here_before_is_refused() {
     );
 }
 
-fn relay(chain: &MockChain) -> MockHost {
+pub(super) fn relay(chain: &MockChain) -> MockHost {
     let relay = MockHost::default();
     let crosspond = chain.host(PROGRAM).clone();
     let scanned: ::program::Sibling = Box::new(move |_, request| {

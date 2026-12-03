@@ -174,8 +174,13 @@ fn peer_post(id: &str, text: &str, thread: Option<PeerMessage>) -> Op {
 }
 
 fn outbound(chain: &MockChain) -> Vec<Packet> {
-    let asked = role::Query::Outbound { to: LINK, after: 0 };
-    let role::Reply::Outbound(packets) = chain.query(crosspond::PROGRAM, &asked).unwrap() else {
+    let asked = role::Query::Outbound {
+        to: LINK,
+        after: 0,
+        limit: None,
+    };
+    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
+    else {
         panic!("Outbound answers packets");
     };
     packets

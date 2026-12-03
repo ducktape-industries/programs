@@ -332,7 +332,6 @@ fn the_crosspond_role_asks_and_answers_at_its_tags() {
     let link: LinkId = 4;
     let queries = [
         (0, Query::Link { link }),
-        (1, Query::Outbound { to: link, after: 0 }),
         (
             2,
             Query::Receipts {
@@ -370,18 +369,25 @@ fn the_crosspond_role_asks_and_answers_at_its_tags() {
             },
         ),
         (15, Query::Halos),
+        (
+            18,
+            Query::Outbound {
+                to: link,
+                after: 0,
+                limit: Some(2),
+            },
+        ),
     ];
     for (expected, query) in queries {
         assert_eq!(tag(&query), expected, "{query:?}");
         assert_eq!(abi::decode::<Query>(&abi::encode(&query)).unwrap(), query);
     }
-    for retired in [5u8, 6, 10] {
+    for retired in [1u8, 5, 6, 10] {
         assert!(abi::decode::<Query>(&[retired]).is_err(), "tag {retired}");
     }
     let refused = Refusal::new("invalid_input", "chat: Op did not decode");
     let replies = [
         (0, Reply::Link(None)),
-        (1, Reply::Outbound(vec![packet()])),
         (2, Reply::Receipts(Vec::new())),
         (3, Reply::Status(Some(Status::Done(Err(refused))))),
         (4, Reply::Ports(Default::default())),
@@ -404,6 +410,13 @@ fn the_crosspond_role_asks_and_answers_at_its_tags() {
         (12, Reply::Low(Some(2))),
         (13, Reply::Door(None)),
         (15, Reply::Halos(Vec::new())),
+        (
+            18,
+            Reply::Outbound {
+                packets: vec![packet()],
+                next: Some(1),
+            },
+        ),
     ];
     let holders = [
         Holder::Vote,
@@ -425,6 +438,7 @@ fn the_crosspond_role_asks_and_answers_at_its_tags() {
             reason: "crosspond: Op did not decode".into(),
         },
         Status::Done(Ok(Vec::new())),
+        Status::Closed,
     ];
     for (expected, status) in statuses.into_iter().enumerate() {
         assert_eq!(usize::from(tag(&status)), expected, "{status:?}");

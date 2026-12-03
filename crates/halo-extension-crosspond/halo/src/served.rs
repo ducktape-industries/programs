@@ -146,7 +146,7 @@ fn linked(ctx: &Ctx, link: LinkId) -> Result<Option<crosspond_contract::Link>, E
 }
 
 fn owed(ctx: &Ctx, link: LinkId) -> Result<Vec<u64>, Error> {
-    let packets = placed::outbound(ctx, &hosted::crosspond(ctx)?, link)?;
+    let (packets, _) = placed::outbound(ctx, &hosted::crosspond(ctx)?, link, 0, None)?;
     Ok(packets.iter().map(|packet| packet.seq).collect())
 }
 

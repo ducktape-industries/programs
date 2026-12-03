@@ -41,7 +41,7 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let Some(peer) = ours.peer else {
         return confirm(ctx, link, &ours, relays).await;
     };
-    let owed = outbound(ctx, link)?;
+    let owed = outbound(ctx, link, 0)?;
     let answered = answered(ctx, link)?;
     let fetches = undialable(&placed::halos(ctx, &hosted::crosspond(ctx)?)?);
     let idle = owed.is_empty() && answered.is_empty() && !fetches;
@@ -75,7 +75,7 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
         Some(_) => {}
     }
     let still: Vec<u64> = owed.iter().map(|packet| packet.seq).collect();
-    let unsent = unsent(owed, theirs.next_in);
+    let unsent = unsent(ctx, link, theirs.next_in)?;
     if let Some(op) = delivery(ctx, link, peer, &ours, &theirs, unsent).await? {
         land(ctx, &mut there, op).await?;
     }
@@ -136,7 +136,7 @@ pub(crate) async fn due_deliveries(
     let Some(peer) = ours.peer else {
         return Ok(None);
     };
-    let unsent = unsent(outbound(ctx, link)?, theirs.next_in);
+    let unsent = unsent(ctx, link, theirs.next_in)?;
     delivery(ctx, link, peer, &ours, theirs, unsent).await
 }
 
@@ -469,10 +469,8 @@ fn asked(key: Vec<u8>, value: Option<Vec<u8>>) -> Asked {
     }
 }
 
-pub fn unsent(owed: Vec<Packet>, next_in: u64) -> Vec<Packet> {
-    owed.into_iter()
-        .filter(|packet| packet.seq >= next_in)
-        .collect()
+fn unsent(ctx: &Ctx, link: LinkId, next_in: u64) -> Result<Vec<Packet>, Error> {
+    outbound(ctx, link, next_in.saturating_sub(1))
 }
 
 pub fn delivered(packets: Vec<Packet>, found: Vec<Found>) -> Vec<Proven> {
@@ -532,8 +530,9 @@ fn our_link(ctx: &Ctx, link: LinkId) -> Result<Link, Error> {
         .ok_or_else(|| program::wrong_state(format!("relays name link {link}, which is no link")))
 }
 
-fn outbound(ctx: &Ctx, link: LinkId) -> Result<Vec<Packet>, Error> {
-    placed::outbound(ctx, &hosted::crosspond(ctx)?, link)
+fn outbound(ctx: &Ctx, link: LinkId, after: u64) -> Result<Vec<Packet>, Error> {
+    let (owed, _) = placed::outbound(ctx, &hosted::crosspond(ctx)?, link, after, None)?;
+    Ok(owed)
 }
 
 fn answered(ctx: &Ctx, link: LinkId) -> Result<Vec<u64>, Error> {

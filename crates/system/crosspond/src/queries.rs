@@ -16,6 +16,7 @@ use crate::{
 pub type Relays = (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>);
 pub type Links = (Vec<LinkId>, Option<LinkId>);
 pub type Offers = (Vec<Anchor>, Option<NetworkId>);
+pub type Owed = (Vec<Packet>, Option<u64>);
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
@@ -50,7 +51,7 @@ pub(crate) fn link_of(row: LinkRow) -> Link {
     }
 }
 
-fn page(limit: Option<u32>) -> u64 {
+pub(crate) fn page(limit: Option<u32>) -> u64 {
     u64::from(limit.unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE))
 }
 
@@ -98,13 +99,28 @@ pub(crate) fn to(
     ))
 }
 
-pub(crate) fn outbound(ctx: &QueryCtx, to: LinkId, after: u64) -> Result<Vec<Packet>, Error> {
-    let after = OUTBOX.prefix_of(&to).after(OUTBOX.key(&(to, after)));
-    Ok(OUTBOX
-        .scan(ctx, after)?
-        .into_iter()
-        .map(|(_, packet)| packet)
-        .collect())
+pub(crate) fn owed_page(mut packets: Vec<Packet>, limit: u64) -> Owed {
+    let more = packets.len() as u64 > limit;
+    packets.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next = more
+        .then(|| packets.last().map(|packet| packet.seq))
+        .flatten();
+    (packets, next)
+}
+
+pub(crate) fn outbound(
+    ctx: &QueryCtx,
+    to: LinkId,
+    after: u64,
+    limit: Option<u32>,
+) -> Result<Owed, Error> {
+    let limit = page(limit);
+    let range = OUTBOX.prefix_of(&to).after(OUTBOX.key(&(to, after)));
+    let rows = OUTBOX.scan(ctx, range.limit(limit + 1))?;
+    Ok(owed_page(
+        rows.into_iter().map(|(_, packet)| packet).collect(),
+        limit,
+    ))
 }
 
 pub(crate) fn receipts(ctx: &QueryCtx, from: LinkId, after: u64) -> Result<Vec<Receipt>, Error> {

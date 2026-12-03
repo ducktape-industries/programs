@@ -7,11 +7,11 @@ use crate::admit::{Held, Joining, admitted, pinned};
 #[cfg(feature = "light")]
 use crate::{Op, light};
 
-use crate::queries::{Relays, link_of};
+use crate::queries::{Owed, Relays, link_of, owed_page, page};
 use crate::state::{
     DOOR, GENESIS, HALOS, HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, RECEIPTS, RELAYS,
 };
-use crate::{Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Packet, Receipt, Relay};
+use crate::{Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Receipt, Relay};
 
 pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {
     HOME.row_of(ctx, program)?
@@ -34,13 +34,20 @@ pub fn link(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Link>,
     Ok(LINKS.row_of(ctx, program, &link)?.map(link_of))
 }
 
-pub fn outbound(ctx: &QueryCtx, program: &str, to: LinkId) -> Result<Vec<Packet>, Error> {
-    let after = OUTBOX.prefix_of(&to).after(OUTBOX.key(&(to, 0u64)));
-    Ok(OUTBOX
-        .rows_of(ctx, program, after)?
-        .into_iter()
-        .map(|(_, packet)| packet)
-        .collect())
+pub fn outbound(
+    ctx: &QueryCtx,
+    program: &str,
+    to: LinkId,
+    after: u64,
+    limit: Option<u32>,
+) -> Result<Owed, Error> {
+    let limit = page(limit);
+    let range = OUTBOX.prefix_of(&to).after(OUTBOX.key(&(to, after)));
+    let rows = OUTBOX.rows_of(ctx, program, range.limit(limit + 1))?;
+    Ok(owed_page(
+        rows.into_iter().map(|(_, packet)| packet).collect(),
+        limit,
+    ))
 }
 
 pub fn receipts(ctx: &QueryCtx, program: &str, from: LinkId) -> Result<Vec<Receipt>, Error> {

@@ -69,7 +69,10 @@ impl Program for Crosspond {
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Link { link } => Ok(Reply::Link(link_row(ctx, link)?)),
-            Query::Outbound { to, after } => Ok(Reply::Outbound(outbound(ctx, to, after)?)),
+            Query::Outbound { to, after, limit } => {
+                let (packets, next) = outbound(ctx, to, after, limit)?;
+                Ok(Reply::Outbound { packets, next })
+            }
             Query::Receipts { from, after } => Ok(Reply::Receipts(receipts(ctx, from, after)?)),
             Query::Status { to, seq } => Ok(Reply::Status(status(ctx, to, seq)?)),
             Query::Ports => Ok(Reply::Ports(ports(ctx)?)),

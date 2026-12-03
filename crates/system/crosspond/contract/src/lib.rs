@@ -120,6 +120,7 @@ pub enum Status {
     Pending = 0,
     Refused { reason: String } = 1,
     Done(Result<Vec<u8>, Refusal>) = 2,
+    Closed = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -282,10 +283,6 @@ pub enum Query {
     Link {
         link: LinkId,
     } = 0,
-    Outbound {
-        to: LinkId,
-        after: u64,
-    } = 1,
     Receipts {
         from: LinkId,
         after: u64,
@@ -321,6 +318,11 @@ pub enum Query {
         limit: Option<u32>,
     } = 16,
     Genesis = 17,
+    Outbound {
+        to: LinkId,
+        after: u64,
+        limit: Option<u32>,
+    } = 18,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -328,7 +330,6 @@ pub enum Query {
 #[repr(u8)]
 pub enum Reply {
     Link(Option<Link>) = 0,
-    Outbound(Vec<Packet>) = 1,
     Receipts(Vec<Receipt>) = 2,
     Status(Option<Status>) = 3,
     Ports(BTreeMap<String, Vec<LinkId>>) = 4,
@@ -350,6 +351,10 @@ pub enum Reply {
         next: Option<NetworkId>,
     } = 16,
     Genesis(Option<Genesis>) = 17,
+    Outbound {
+        packets: Vec<Packet>,
+        next: Option<u64>,
+    } = 18,
 }
 
 pub const PROGRAM: &str = "crosspond";
