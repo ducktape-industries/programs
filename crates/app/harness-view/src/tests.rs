@@ -1018,7 +1018,7 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .map_or(0, |(_, count)| *count);
                 model::Reply::Ready(count as u64)
             }
-            model::Query::Pending { node, .. } => model::Reply::Pending(page(
+            model::Query::Calls { node, .. } => model::Reply::Calls(page(
                 net.pending
                     .iter()
                     .filter(|row| row.node == node)

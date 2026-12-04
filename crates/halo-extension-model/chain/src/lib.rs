@@ -59,8 +59,8 @@ pub enum Query {
     #[ask(Reply::Sealed(PageResponse<Sealed>))]
     #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::examples::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Pending(PageResponse<Call>))]
-    #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::pending)]
+    #[ask(Reply::Pending(PageResponse<Row>))]
+    #[tool_query(description = "The calls named to a node and not answered yet that were asked with an expiry, each with its expiry entry, a page at a time; Calls answers every call named to a node.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest } = 5,
     #[ask(Reply::Ready(u64))]
     #[tool_query(description = "How many of a provider's accounts a call to it may be named to now, each ready and held by a node model is placed on that has heard its calls: the unlimited ones, or with none, the one whose limit ends soonest; a call is named to a node while any is.", example = crate::examples::ready)]
@@ -80,6 +80,9 @@ pub enum Query {
     #[ask(Reply::Answerers(PageResponse<Vec<u8>>))]
     #[tool_query(description = "The nodes that answer model calls now, each holding at least one account and with model placed on it, by key, a page at a time; a node whose accounts span two pages is answered on both. A screenshot is sealed to these.", example = crate::examples::answerers)]
     Answerers { page: PageRequest },
+    #[ask(Reply::Calls(PageResponse<Call>))]
+    #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::calls)]
+    Calls { node: Vec<u8>, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -89,12 +92,13 @@ pub enum Reply {
     Accounts(PageResponse<Held>),
     Node(PageResponse<Held>),
     Sealed(PageResponse<Sealed>),
-    Pending(PageResponse<Call>) = 5,
+    Pending(PageResponse<Row>) = 5,
     Ready(u64),
     Delivering(bool),
     Call(Option<Call>),
     Usage(PageResponse<AccountUse>),
     Answerers(PageResponse<Vec<u8>>),
+    Calls(PageResponse<Call>),
 }
 
 type Key = (String, String);
@@ -184,9 +188,9 @@ impl Program for Model {
             Query::Accounts { page } => Ok(Reply::Accounts(accounts(ctx, &page)?)),
             Query::Node { node, page } => Ok(Reply::Node(on_node(ctx, &node, &page)?)),
             Query::Sealed { node, page } => Ok(Reply::Sealed(sealed(ctx, &node, &page)?)),
-            Query::Pending { node, page } => Ok(Reply::Pending(halo_queue::pending_calls(
-                ctx, &node, &page,
-            )?)),
+            Query::Pending { node, page } => {
+                Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
+            }
             Query::Ready { provider } => {
                 let destinations = request_destinations(ctx, &provider)?;
                 Ok(Reply::Ready(destinations.len() as u64))
@@ -200,6 +204,9 @@ impl Program for Model {
             Query::Call { id } => Ok(Reply::Call(halo_queue::call_of(ctx, id)?)),
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
             Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
+            Query::Calls { node, page } => {
+                Ok(Reply::Calls(halo_queue::pending_calls(ctx, &node, &page)?))
+            }
         }
     }
 }

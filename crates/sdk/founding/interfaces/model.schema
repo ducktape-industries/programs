@@ -1216,6 +1216,29 @@
       }
     ],
     [
+      "PageResponse<Row>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Row>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Sealed>",
       {
         "struct": {
@@ -1311,6 +1334,11 @@
               10,
               "Answerers",
               "Query__Answerers"
+            ],
+            [
+              11,
+              "Calls",
+              "Query__Calls"
             ]
           ]
         }
@@ -1355,6 +1383,25 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Calls",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1561,6 +1608,11 @@
               10,
               "Answerers",
               "Reply__Answerers"
+            ],
+            [
+              11,
+              "Calls",
+              "Reply__Calls"
             ]
           ]
         }
@@ -1603,6 +1655,18 @@
       }
     ],
     [
+      "Reply__Calls",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Call>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Delivering",
       {
         "struct": {
@@ -1632,7 +1696,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Call>"
+              "PageResponse<Row>"
             ]
           }
         }
@@ -1680,6 +1744,45 @@
         "struct": {
           "fields": {
             "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "expiry",
+                "u64"
+              ]
+            ]
           }
         }
       }
@@ -2004,6 +2107,19 @@
       {
         "sequence": {
           "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Row>",
+      {
+        "sequence": {
+          "elements": "Row",
           "length_range": {
             "end": 4294967295,
             "start": 0

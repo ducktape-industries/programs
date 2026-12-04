@@ -727,6 +727,19 @@ fn a_call_with_no_expiry_stays_open_past_any_height_until_its_node_answers() {
 }
 
 #[test]
+fn pending_answers_the_timed_calls_and_pending_calls_answers_every_call() {
+    let chain = chain();
+    ask(&chain, asked(NODE, Delivery::Whole, Some(3)));
+    call_with_no_expiry(&chain, untimed_call(NODE, Delivery::Whole));
+    assert_eq!(pending_ids(&chain), [1]);
+    let every: Vec<u64> = calls_on(&chain, NODE)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(every, [1, 2]);
+}
+
+#[test]
 fn a_request_moved_untimed_by_an_op_loses_its_expiry_and_keeps_its_node_and_ticket() {
     let chain = chain();
     ask(&chain, asked(NODE, Delivery::Whole, Some(3)));

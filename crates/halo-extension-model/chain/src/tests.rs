@@ -196,12 +196,12 @@ fn asked(
 }
 
 fn pending(chain: &MockChain, node: [u8; 32]) -> Vec<(u64, String)> {
-    let asked = Query::Pending {
+    let asked = Query::Calls {
         node: node.to_vec(),
         page: PageRequest::first(10),
     };
-    let Reply::Pending(page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Pending answers Pending");
+    let Reply::Calls(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Calls answers Calls");
     };
     (page.items.iter())
         .map(|row| (row.id, ask_of(row).unwrap().account))
@@ -1124,6 +1124,7 @@ fn query_and_reply_variants_only_append() {
         "Call",
         "Usage",
         "Answerers",
+        "Calls",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

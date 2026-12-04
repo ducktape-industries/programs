@@ -62,3 +62,10 @@ pub(crate) fn usage() -> Query {
 pub(crate) fn answerers() -> Query {
     Query::Answerers { page: page() }
 }
+
+pub(crate) fn calls() -> Query {
+    Query::Calls {
+        node: NODE.to_vec(),
+        page: page(),
+    }
+}

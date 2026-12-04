@@ -214,11 +214,11 @@ impl Net {
     }
 
     async fn called(&self) -> Vec<Called> {
-        let asked = model::Query::Pending {
+        let asked = model::Query::Calls {
             node: public(NODE),
             page: PageRequest::every(),
         };
-        let model::Reply::Pending(rows) = self.ask(model::PROGRAM, &asked).await else {
+        let model::Reply::Calls(rows) = self.ask(model::PROGRAM, &asked).await else {
             panic!()
         };
         rows.items

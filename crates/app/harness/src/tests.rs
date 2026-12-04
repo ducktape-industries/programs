@@ -566,11 +566,11 @@ struct Called {
 fn called(chain: &MockChain) -> Vec<Called> {
     let mut calls = Vec::new();
     for node in [NODE, BO_NODE] {
-        let asked = model::Query::Pending {
+        let asked = model::Query::Calls {
             node: node.to_vec(),
             page: store::PageRequest::every(),
         };
-        let model::Reply::Pending(rows) = chain.query(model::PROGRAM, &asked).unwrap() else {
+        let model::Reply::Calls(rows) = chain.query(model::PROGRAM, &asked).unwrap() else {
             panic!("model answers its calls")
         };
         calls.extend(rows.items.into_iter().map(|row| Called {

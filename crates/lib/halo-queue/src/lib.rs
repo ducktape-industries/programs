@@ -730,9 +730,18 @@ pub fn pending(
     page: &PageRequest,
 ) -> Result<PageResponse<Row>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
-    ASSIGNED
-        .range_of(ctx, &node.to_vec(), &page)?
-        .try_map(|(_, id)| current(ctx, open(ctx, id)?.row))
+    let assigned = ASSIGNED.range_of(ctx, &node.to_vec(), &page)?;
+    let mut timed = Vec::new();
+    for (_, id) in assigned.items {
+        if let Some(stored) = REQUESTS.get(ctx, &id)? {
+            timed.push(current(ctx, stored.row)?);
+        }
+    }
+    Ok(PageResponse {
+        height: assigned.height,
+        items: timed,
+        next: assigned.next,
+    })
 }
 
 pub fn pending_calls(

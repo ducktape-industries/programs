@@ -979,7 +979,7 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
     let mut waits = Vec::new();
     for node in nodes {
         let pending = host
-            .query_all(|after| model::ask::Pending {
+            .query_all(|after| model::ask::Calls {
                 node: node.clone(),
                 page: page(after),
             })

@@ -5,7 +5,7 @@ use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use abi::role::halo::http::{Head, Response};
-pub use halo_queue::{Answer, CUT, Call, Delivery, End, Event, NODE_LOST, WITHDRAWN};
+pub use halo_queue::{Answer, CUT, Call, Delivery, End, Event, NODE_LOST, Row, WITHDRAWN};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
