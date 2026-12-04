@@ -90,7 +90,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AdoptOwners { .. }
         | Op::ListModels { .. }
         | Op::RetireRoutes { .. }
-        | Op::RetireBudgets { .. }
         | Op::Revise { .. }
         | Op::Adopt { .. }
         | Op::AdoptContext { .. }

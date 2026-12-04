@@ -136,28 +136,3 @@ fn a_gate_naming_its_pool_leaves_only_its_members_each_read_or_not_yet() {
         "an answer naming no pool drops nothing"
     );
 }
-
-#[test]
-fn retire_budgets_lets_the_old_window_rows_go_a_page_at_a_time_until_none_is_left() {
-    let world = world();
-    let chain = &world.chain;
-    let budgets = crate::retired::BUDGETS;
-    let keys: Vec<Vec<u8>> = ["a", "b", "c"]
-        .iter()
-        .map(|account| budgets.key(&(SERVICE.to_owned(), account.to_string())))
-        .collect();
-    let row = abi::encode(&crate::retired::Budget::default());
-    let host = chain.host(PROGRAM);
-    for key in &keys {
-        host.borrow_mut().state.insert(key.clone(), row.clone());
-    }
-    let retire = || chain.submit(signed(ADA), PROGRAM, &Op::RetireBudgets { limit: 2 });
-    retire().unwrap();
-    let left = keys
-        .iter()
-        .filter(|key| host.borrow().state.contains_key(*key));
-    assert_eq!(left.count(), 1, "a page of two goes");
-    retire().unwrap();
-    let none = retire().unwrap_err();
-    assert_eq!(none.code, code::NOT_FOUND);
-}

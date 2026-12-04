@@ -1089,49 +1089,6 @@
       }
     ],
     [
-      "Budget",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "label",
-                "Option<String>"
-              ],
-              [
-                "organization",
-                "Option<String>"
-              ],
-              [
-                "status",
-                "Option<String>"
-              ],
-              [
-                "fallback",
-                "Option<String>"
-              ],
-              [
-                "error",
-                "Option<String>"
-              ],
-              [
-                "windows",
-                "Vec<BudgetWindow>"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "BudgetFact",
       {
         "struct": {
@@ -1233,41 +1190,6 @@
               [
                 "reads",
                 "Vec<StatusRead>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "BudgetWindow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "utilization",
-                "String"
-              ],
-              [
-                "used",
-                "u64"
-              ],
-              [
-                "reset",
-                "u64"
-              ],
-              [
-                "status",
-                "Option<String>"
-              ],
-              [
-                "since",
-                "Seen"
               ]
             ]
           }
@@ -3842,11 +3764,6 @@
               "Op__MovePictures"
             ],
             [
-              73,
-              "RetireBudgets",
-              "Op__RetireBudgets"
-            ],
-            [
               74,
               "Covers",
               "Op__Covers"
@@ -4437,21 +4354,6 @@
             "named_fields": [
               [
                 "thread",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetireBudgets",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
                 "u64"
               ]
             ]
@@ -10107,25 +10009,6 @@
       }
     ],
     [
-      "Seen",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "used",
-                "u64"
-              ],
-              [
-                "time",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "ServerTool",
       {
         "enum": {
@@ -11012,10 +10895,6 @@
               [
                 "report-dropped/",
                 "String"
-              ],
-              [
-                "budget/",
-                "Budget"
               ],
               [
                 "budget-facts/",
@@ -13273,19 +13152,6 @@
       {
         "sequence": {
           "elements": "BudgetFact",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<BudgetWindow>",
-      {
-        "sequence": {
-          "elements": "BudgetWindow",
           "length_range": {
             "end": 4294967295,
             "start": 0

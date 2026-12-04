@@ -249,9 +249,7 @@ its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node 
 and `Query::Usage { page }` reads each held account's last reading (its windows with their share
 used and reset, or why they could not be read, and when), with the calls it answered and the
 times its provider limited it since model began counting. harness keeps only how often it called
-each service and the login each answer names (`BudgetFacts`); the per-account windows it kept
-before (`budget/`) are let go by `RetireBudgets { limit }`, at most limit rows a call, run again
-until it is refused as not_found.
+each service and the login each answer names (`BudgetFacts`).
 `Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
 provider (as `service`) and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
