@@ -12,6 +12,7 @@ use identity::Identity;
 use view::methods::Query as Ask;
 use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
+mod cards;
 mod frame;
 mod gates;
 mod held;
@@ -70,7 +71,6 @@ struct Talk {
     replies: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
-    quoted: Rc<RefCell<Vec<MsgRow>>>,
 }
 
 impl Talk {
@@ -81,7 +81,6 @@ impl Talk {
             replies: Rc::default(),
             sealing: Rc::default(),
             posted: Rc::default(),
-            quoted: Rc::default(),
         }
     }
 
@@ -130,17 +129,15 @@ impl Talk {
                 title: format!("Block of page {}", resource.id),
                 path: vec![resource.id],
             })),
-            Query::Quotes { sources, .. } => {
-                let quoted = self.quoted.borrow();
-                Reply::Quoted(page(
-                    (sources.into_iter())
-                        .map(|(resource, seq)| {
-                            let row = quoted.iter().find(|row| row.seq == seq).cloned();
-                            ((resource, seq), row)
-                        })
-                        .collect(),
-                ))
-            }
+            Query::PlaceLabel { at } => Reply::Label(place_label(&at)),
+            Query::Quotes { sources, .. } => Reply::Quoted(page(
+                (sources.into_iter())
+                    .map(|source| {
+                        let quoted = quoted(&source);
+                        (source, quoted)
+                    })
+                    .collect(),
+            )),
             Query::Reactors { .. } => Reply::Reactors(Vec::new()),
             Query::Repliers { roots, .. } => {
                 Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
@@ -154,6 +151,25 @@ impl Talk {
             query => panic!("unexpected conversations query: {query:?}"),
         }
     }
+}
+
+fn a_page() -> conversations::Resource {
+    conversations::Resource::new("ducktape-industries/pages", "page", "7")
+}
+
+fn place_label(at: &Address) -> Option<conversations::Label> {
+    let names_block_nine = at.timeline().to_vec() == vec![conversations::Part::new("block", "9")];
+    let on_the_page = at.resource == a_page();
+    let named = names_block_nine & on_the_page;
+    named.then(|| conversations::Label {
+        title: "Ship the comment row".into(),
+        path: vec!["7".into(), "9".into()],
+    })
+}
+
+fn quoted(source: &(conversations::Resource, u64)) -> Option<MsgRow> {
+    let the_comment = *source == (a_page(), 2);
+    the_comment.then(|| row(2, 8, "looks right"))
 }
 
 fn quiet_methods(cx: &mut TestAppContext) {
@@ -272,14 +288,6 @@ fn open_on(
     talk: Talk,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>, Talk) {
-    open_at(talk, route(), prepare)
-}
-
-fn open_at(
-    talk: Talk,
-    route: String,
-    prepare: impl FnOnce(&mut TestAppContext),
-) -> (TestAppContext, Entity<Conversation>, Talk) {
     let mut cx = TestAppContext::new();
     configure(&mut cx, &talk);
     prepare(&mut cx);
@@ -287,7 +295,7 @@ fn open_at(
     cx.run_until_parked();
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
-    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<HostRoute>().send(route());
     cx.run_until_parked();
     (cx, view, talk)
 }

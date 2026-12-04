@@ -1,18 +1,21 @@
 //! Reader-scoped labels for links to conversations and their messages, each path read as a
-//! conversation's link (`link::of`) whose seq names a message of its resource at any part.
+//! conversation's link (`link::of`) whose seq names a message of its resource at any part, the
+//! place named as its resource's program names it (`opened::place_label`).
 use crate::reader::Reader;
-use crate::{MsgRow, Principal, Resource};
+use crate::{Address, MsgRow, Principal, Resource};
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
 
-fn parse(path: &[String]) -> Option<(Resource, Option<u64>)> {
+fn parse(path: &[String]) -> Option<(Address, Option<u64>)> {
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    let (at, seq) = crate::link::of(&path)?;
-    Some((at.resource, seq))
+    crate::link::of(&path)
 }
 
-fn named(resource: &Resource) -> String {
-    format!("{} {}", resource.kind, resource.id)
+fn named(ctx: &QueryCtx, at: &Address) -> Result<String, Error> {
+    Ok(match crate::opened::place_label(ctx, at)? {
+        Some(label) => label.title,
+        None => format!("{} {}", at.resource.kind, at.resource.id),
+    })
 }
 
 fn readable_row(
@@ -34,16 +37,16 @@ pub(crate) fn label(
     reader: &Reader,
     path: &[String],
 ) -> Result<Option<String>, Error> {
-    let Some((resource, Some(seq))) = parse(path) else {
+    let Some((at, Some(seq))) = parse(path) else {
         return Ok(None);
     };
-    let Some(row) = readable_row(ctx, reader, &resource, seq)? else {
+    let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
         return Ok(None);
     };
     let author = author_name(ctx, &row.author)?;
     Ok(Some(format!(
         "{} · {author}: {}",
-        named(&resource),
+        named(ctx, &at)?,
         first_line(&row)
     )))
 }
@@ -54,20 +57,20 @@ pub(crate) fn preview(
     path: &[String],
     lines: u64,
 ) -> Result<Option<Preview>, Error> {
-    let Some((resource, seq)) = parse(path) else {
+    let Some((at, seq)) = parse(path) else {
         return Ok(None);
     };
     let Some(seq) = seq else {
-        if !reader.may_read(ctx, &resource.key())? {
+        if !reader.may_read(ctx, &at.resource.key())? {
             return Ok(None);
         }
         return Ok(Some(Preview {
-            title: named(&resource),
+            title: named(ctx, &at)?,
             caption: "Conversation".into(),
             body: PreviewBody::Nothing,
         }));
     };
-    let Some(row) = readable_row(ctx, reader, &resource, seq)? else {
+    let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
         return Ok(None);
     };
     let author = author_name(ctx, &row.author)?;
@@ -78,7 +81,7 @@ pub(crate) fn preview(
         .collect();
     let words = first_lines(&blocks.join("\n"), lines).join("\n");
     Ok(Some(Preview {
-        title: format!("{} · {author}", named(&resource)),
+        title: format!("{} · {author}", named(ctx, &at)?),
         caption: format!("Message {seq}"),
         body: PreviewBody::Words(words),
     }))

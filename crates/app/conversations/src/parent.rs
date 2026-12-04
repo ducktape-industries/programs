@@ -1,12 +1,12 @@
 //! The activity notice a new message at a part of a resource leaves in the conversation one part
-//! above it, as the message's author, when the resource's program turned `NotifyParent` on.
+//! above it, as the message's author, when the resource's program turned `NotifyParent` on: no
+//! subject, so it reads as its link, the message's path on the reader's own chain.
 use ::program::{Error, ExecCtx};
 
 use crate::message::Status;
 use crate::{Address, Block, MsgRow, Notice, Switch};
 
 const ACTIVITY: &str = "activity";
-const COMMENTED: &str = "Commented";
 
 pub(crate) fn tell(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let Some(child) = Address::of_root_key(&row.root_key) else {
@@ -24,7 +24,7 @@ pub(crate) fn tell(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let notice = Notice {
         kind: ACTIVITY.to_owned(),
         group: row.message_id.clone(),
-        subject: COMMENTED.to_owned(),
+        subject: String::new(),
         link: ducklink::path(&program, &segments),
         status: Status::Note,
         detail: String::new(),

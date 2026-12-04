@@ -56,8 +56,6 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
-    pub(crate) parts: crate::parts::Parts,
-    #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
     pub(crate) answers_after_a_thread_closed: Thread,

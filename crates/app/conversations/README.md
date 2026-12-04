@@ -23,6 +23,15 @@ and op a program hands its old messages over through (below). A resource whose p
 registered nothing takes no post. `Delete` is its author's, or the resource's program's, which
 carries its moderators' deletes (chat's `DeleteMessage`).
 
+A program may also name what the parts of its resources are called with
+`RegisterPartLabel { part_label }`, sent as itself (a signer's is refused `unauthorized`): the
+tags of its query asked with a resource's kind and id and a part's anchor (the place without its
+thread), answering a `Label { title, path }`, the path being the program's own link to that part.
+Any program registers it for any kind of part, and conversations knows none of them.
+`Query::PlaceLabel { at }` brokers it: a place with no part is labelled by the resource's `label`
+hook, a part by its program's part label hook, and null where the program names none (pages
+answers a block with its first line and `[page, block]`).
+
 A program may also say who hears its resources by default with `RegisterHearing { hearing }`,
 sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
 conversations asks it on each post and on each unread count, and reads none: a program that
@@ -34,9 +43,11 @@ itself (a signer's is refused `unauthorized`); sent again it replaces the value,
 never turned reads as its default, which is how conversations behaved before switches. Both are
 judged in `place`, where every new message lands (`Post`, `PostText`, `Notify`, `Relay`).
 `NotifyParent` (off by default): a new message at a part of one of its resources (an anchor such
-as `block:5`) also leaves an `activity` notice, written as the message's author with the id
-`<conversations>:parent.<its id>`, in the conversation one part above it, linking the message by
-conversations' own link; it concerns no one and goes no higher. `Threads` (on by default): off, a
+as `block:5`) also leaves an activity row, written as the message's author with the id
+`<conversations>:parent.<its id>`, in the conversation one part above it: one notice of kind
+`activity` with no subject, whose link is the message's path on this network in conversations'
+own form (`ducklink::path`). A notice with no subject is its link, and readers draw it as that
+link, a message's link drawn as its place and the message. It concerns no one and goes no higher. `Threads` (on by default): off, a
 thread reply in any of its resources' conversations is refused `invalid_input`, and replies
 written before stay as they are. `Query::Switches { program }` answers each switch and whether it
 is on. pages turns `NotifyParent` on and `Threads` off; chat turns none.
@@ -461,10 +472,7 @@ conversations-view (`crates/app/conversations-view`) draws one conversation, ope
 and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
 open a thread (`ThreadOpen { at, root }`), answered `ThreadOpened::Opened` when it did and
-`Below` when the view should open it under its message; `PART_LABEL` asks the name of a part
-below the place (`PartLabel { at }`, answered `Option<String>`) and `PART_OPEN` asks the embedder
-to open a message there (`PartOpen { at, seq }`, answered `PartOpened::Opened` or `Elsewhere`), for
-the notice a message in that part leaves; `SHOWN` tells what is on screen
+`Below` when the view should open it under its message; `SHOWN` tells what is on screen
 (`Shown { at, read_to, threads }`) and is never answered. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.
@@ -474,7 +482,9 @@ a field or variant is only ever appended, never moved or removed, and each side 
 `LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`,
 the link_previews contract every program shares (`store::labels`).
 Each path is the decoded tail of a link addressed to this program, read as in Links; a seq
-names a message of the resource at whichever part it sits. Paths are sorted and
+names a message of the resource at whichever part it sits. A message's label is
+`<place> · <author>: <first line>`, its place named as `PlaceLabel` names it (else
+`<kind> <id>`). Paths are sorted and
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
@@ -482,5 +492,6 @@ Chat accepts `[channel, seq]` message paths and applies the same reader checks a
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it, under the same reader checks. A
-`[channel, seq]` message gives its room, author and at most `lines` of its first lines as
-words; a `[channel]` room its name; null for a missing, deleted or unreadable target.
+message gives its place (named as its label names it) and author as the title and at most
+`lines` of its first lines as words; a conversation its place's name; null for a missing,
+deleted or unreadable target.

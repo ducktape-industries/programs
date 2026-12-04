@@ -202,6 +202,9 @@ fn with_notify_parent_on_a_message_at_a_part_leaves_one_activity_notice_one_part
     let said = activity(commented);
     assert_eq!(said.kind, "activity");
     assert_eq!(said.status, Status::Note);
+    assert!(said.subject.is_empty());
+    let link = link_of(&block("5"), 3);
+    assert_eq!(crate::notice_text(said), format!("note ({link})"));
     assert!(said.concerns.is_empty());
     assert_eq!(said.link, Some(link_of(&block("5"), 3)));
     assert_eq!(noticed.author, ROOM_PROGRAM);

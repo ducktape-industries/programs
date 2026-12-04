@@ -83,13 +83,9 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
 }
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let asked = cx.listener(|pages: &mut Pages, asked: &view::FrameAsked, _, cx| {
-        pages.frame_asked(asked, cx)
-    });
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
             .given(view.framing())
-            .on_ask(asked)
             .flex_1()
             .min_h_0()
             .w_full()

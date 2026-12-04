@@ -105,6 +105,11 @@ pub(crate) fn pieces<'a>(
             at += 1;
             continue;
         }
+        if let Some(link) = pages.then(|| linked_notice(&blocks[at], chain)).flatten() {
+            out.push((at, Piece::Embed(link, 0)));
+            at += 1;
+            continue;
+        }
         let table = document::table(&blocks[at..], names, Mentions::PressThroughToAccount);
         if let Some((rows, taken)) = table {
             out.push((at, Piece::Markdown(markdown::Block::Table(rows))));
@@ -178,6 +183,17 @@ fn embeddable(url: &str, chain: &str) -> Option<String> {
     let link = ducklink::Link::parse(url).ok()?;
     let on_this_chain = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
     on_this_chain.then(|| url.to_owned())
+}
+
+fn linked_notice(block: &Block, chain: &str) -> Option<String> {
+    let Block::Notice(notice) = block else {
+        return None;
+    };
+    if !notice.subject.is_empty() {
+        return None;
+    }
+    let link = notice.link.as_deref()?;
+    embeddable(&crate::links::notice_link(chain, link)?, chain)
 }
 
 fn names_a_canvas(name: &str) -> bool {

@@ -274,6 +274,24 @@ pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }
 
+pub(crate) fn register_part_label() -> Op {
+    Op::RegisterPartLabel {
+        part_label: Tags {
+            query: 63,
+            reply: 53,
+        },
+    }
+}
+
+pub(crate) fn place_label() -> Query {
+    Query::PlaceLabel {
+        at: Address::at(
+            Resource::new("ducktape-industries/pages", "page", "7"),
+            vec![Part::new("block", "5")],
+        ),
+    }
+}
+
 pub(crate) fn switch() -> Op {
     Op::Switch {
         switch: crate::Switch::Threads,

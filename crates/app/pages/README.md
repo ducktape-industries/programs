@@ -154,9 +154,9 @@ this one.
   page with no `spot/` row last among its siblings, so the pages made before the tree keep their
   id order. Answers the cursor for `list.after`, null once the walk is done.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
-  there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, and the hand stream while pages holds notes
-  from before; its switches: `NotifyParent` on, so a block's comment leaves an activity notice in
-  the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
+  there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`,
+  and the hand stream while pages holds notes from before; its switches: `NotifyParent` on, so a
+  block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
   it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
   access there: anyone reads; anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
   (only `a`), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
@@ -194,7 +194,9 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 - For conversations: `Discussable { kind, id }` (a page's access, null for no such page),
   `MayPost { kind, id, sender }`, `Label { kind, id }` (the page's title and its link path,
   `[page]`), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
-  names its conversation), `Held { limit }` (the next rows of the hand stream) and
+  names its conversation), `PartLabel { kind, id, anchor }` (a block `[block:<id>]` of a live
+  page: its first line and its link path `[page, block]`; null for a removed page or block or any
+  other part), `Held { limit }` (the next rows of the hand stream) and
   `Holds { message_id }` (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say).

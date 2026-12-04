@@ -7,9 +7,9 @@ use ::program::{
 };
 
 use crate::state::{
-    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, POST_WATCHERS, SWITCHES,
+    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, POST_WATCHERS, SWITCHES,
 };
-use crate::{Access, AccountNumber, Hooks, Posted, Posting, Resource, Switch, Tags, Told};
+use crate::{Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Told};
 
 fn access_key(root_key: &str) -> String {
     crate::address::resource_key(root_key).to_owned()
@@ -32,6 +32,32 @@ pub(crate) fn register(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
     }
     HOOKS.put(ctx, &program.to_string(), &hooks);
     Ok(())
+}
+
+pub(crate) fn register_part_label(ctx: &ExecCtx, part_label: Tags) -> Result<(), Error> {
+    let Some(program) = program_of(ctx) else {
+        return Err(unauthorized(
+            "RegisterPartLabel comes from a program, as itself",
+        ));
+    };
+    PART_LABELS.put(ctx, &program.to_string(), &part_label);
+    Ok(())
+}
+
+pub(crate) fn place_label(ctx: &QueryCtx, at: &Address) -> Result<Option<crate::Label>, Error> {
+    let part = at.timeline();
+    if part.is_empty() {
+        return label(ctx, &at.resource);
+    }
+    let Some(tags) = PART_LABELS.get(ctx, &at.resource.program)? else {
+        return Ok(None);
+    };
+    let fields = abi::encode(&(
+        at.resource.kind.clone(),
+        at.resource.id.clone(),
+        part.to_vec(),
+    ));
+    ask(ctx, &at.resource.program, &tags, fields, "part label")
 }
 
 pub(crate) fn switch(ctx: &ExecCtx, switch: Switch, on: bool) -> Result<(), Error> {

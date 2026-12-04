@@ -192,8 +192,12 @@ pub fn agent(names: &Names, principal: &chat::Principal) -> bool {
 
 pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
     let link = (notice.link.as_deref()).and_then(|link| crate::links::notice_link(chain, link));
+    let text = match notice.subject.is_empty() {
+        true => link.clone().unwrap_or_default(),
+        false => notice.subject.clone(),
+    };
     let subject = Span {
-        text: notice.subject.clone(),
+        text,
         marks: link.into_iter().map(Mark::Link).collect(),
     };
     let mut spans = vec![subject];

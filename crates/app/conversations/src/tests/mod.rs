@@ -154,6 +154,12 @@ impl Default for Talk {
                 hooks: rooms::hooks(),
             },
         );
+        talk.ok(
+            &ROOM_PROGRAM,
+            Op::RegisterPartLabel {
+                part_label: rooms::part_label_tags(),
+            },
+        );
         talk
     }
 }
@@ -263,6 +269,7 @@ impl Talk {
             time: self.height * 1000,
             origin,
             sender,
+            roles: MockHost::roles(),
             ..MockHost::env(crate::PROGRAM)
         }
     }

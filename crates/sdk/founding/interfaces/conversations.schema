@@ -1459,6 +1459,11 @@
               32,
               "WatchPosts",
               "Op__WatchPosts"
+            ],
+            [
+              33,
+              "RegisterPartLabel",
+              "Op__RegisterPartLabel"
             ]
           ]
         }
@@ -1878,6 +1883,21 @@
             "named_fields": [
               [
                 "hearing",
+                "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterPartLabel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part_label",
                 "Tags"
               ]
             ]
@@ -3293,6 +3313,11 @@
               49,
               "Linked",
               "Query__Linked"
+            ],
+            [
+              50,
+              "PlaceLabel",
+              "Query__PlaceLabel"
             ]
           ]
         }
@@ -3856,6 +3881,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PlaceLabel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
               ]
             ]
           }
@@ -5673,6 +5713,10 @@
               ],
               [
                 "hearing/",
+                "Tags"
+              ],
+              [
+                "part-label/",
                 "Tags"
               ],
               [

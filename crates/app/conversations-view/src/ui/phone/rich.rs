@@ -196,7 +196,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &id, (link, row), None, body, cx, theme)
+                crate::quoting::card(chat, &id, (link, row), body, cx, theme)
             }
             None => div()
                 .border_l_2()
@@ -209,45 +209,27 @@ fn block_view(
         Block::Attachment(file) => {
             crate::ui::attachment::view(chat, id, file, whose.holder, cx, theme, ladder)
         }
-        Block::Notice(notice) => match chat.landed_quote(notice) {
-            Some((landed, row)) => {
-                let body = match row {
-                    Some(row) => drawn(
-                        chat,
-                        &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
-                        &row.blocks,
-                        Some(&row.author),
-                        cx,
-                        theme,
-                        ladder,
-                    ),
-                    None => Vec::new(),
-                };
-                let quoted = (landed.link.clone(), row);
-                crate::quoting::card(chat, &id, quoted, Some(&landed), body, cx, theme)
-            }
-            None => div()
-                .id(format!("{id}-notice"))
-                .flex()
-                .gap(design::space::XS)
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(crate::message::notice_tone(notice.status, theme))
-                        .child(crate::words::NOTICE_MARK),
-                )
-                .child(div().flex_1().min_w(px(0.)).child(runs(
-                    id.into(),
-                    &crate::message::notice_spans(notice, &chat.session.chain_id),
-                    names,
-                    &chat.custom,
-                    cx,
-                    theme,
-                )))
-                .into_any_element(),
-        },
+        Block::Notice(notice) => div()
+            .id(format!("{id}-notice"))
+            .flex()
+            .gap(design::space::XS)
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(crate::message::notice_tone(notice.status, theme))
+                    .child(crate::words::NOTICE_MARK),
+            )
+            .child(div().flex_1().min_w(px(0.)).child(runs(
+                id.into(),
+                &crate::message::notice_spans(notice, &chat.session.chain_id),
+                names,
+                &chat.custom,
+                cx,
+                theme,
+            )))
+            .into_any_element(),
         Block::Paragraph(spans) => match conversations::list_item(spans) {
             Some((marker, item)) => div()
                 .id(format!("{id}-item"))

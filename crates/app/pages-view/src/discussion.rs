@@ -323,58 +323,6 @@ impl Pages {
             .collect()
     }
 
-    pub(crate) fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
-        let Some(ask) = asked.ask else {
-            return;
-        };
-        let body = self.part_asked(&asked.kind, &asked.body);
-        cx.host()
-            .notify::<view::methods::FrameAnswer>(view::methods::FrameAnswering { ask, body });
-        cx.notify();
-    }
-
-    pub(crate) fn part_asked(&mut self, kind: &str, body: &[u8]) -> Vec<u8> {
-        use conversations::frame::{self, PartOpened};
-        match kind {
-            frame::PART_LABEL => {
-                let named = (frame::decode::<frame::PartLabel>(body))
-                    .and_then(|label| self.block_at(&label.at))
-                    .and_then(|block| self.first_line(block));
-                frame::encode(&named)
-            }
-            frame::PART_OPEN => {
-                let block = (frame::decode::<frame::PartOpen>(body))
-                    .and_then(|open| self.block_at(&open.at));
-                let opened = match block {
-                    Some(block) => {
-                        self.reveal_block(block);
-                        self.talk.open = Some(block);
-                        PartOpened::Opened
-                    }
-                    None => PartOpened::Elsewhere,
-                };
-                frame::encode(&opened)
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn block_at(&self, at: &conversations::Address) -> Option<BlockId> {
-        let page = self.doc.as_ref()?.page.id;
-        let [part] = at.anchor.as_slice() else {
-            return None;
-        };
-        let block: BlockId = part.id.parse().ok()?;
-        let ours = pages::discussed::block_address(page, block) == *at;
-        ours.then_some(block)
-    }
-
-    fn first_line(&self, block: BlockId) -> Option<String> {
-        let text = self.doc.as_ref()?.row(block)?.field.text();
-        let line = text.lines().next()?.trim();
-        (!line.is_empty()).then(|| line.to_owned())
-    }
-
     pub(crate) fn drag_comments(&mut self, dy: f32) {
         self.comments_h = Some((crate::ui::discussion::comments_h(self) + dy).max(0.));
     }
@@ -438,77 +386,6 @@ mod tests {
             part(vec![block("x")], 3),
         ]);
         assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2), (6, 1)]));
-    }
-
-    fn doc() -> crate::doc::Doc {
-        let block = |id, kind, text: &str, pos| pages::PageBlock {
-            id,
-            parent: None,
-            pos: vec![pos],
-            kind,
-            text: text.into(),
-            marks: Vec::new(),
-            checked: false,
-            rev: 1,
-            by: 15,
-        };
-        let page = pages::Page {
-            id: 1,
-            place: pages::Place::Shared,
-            parent: None,
-            by: 15,
-            made: 0,
-            seq: 0,
-        };
-        let tree = crate::sync::Tree::of(vec![
-            block(TITLE, pages::Kind::Title, "Plan", 1),
-            block(
-                2,
-                pages::Kind::Paragraph,
-                "Ship the beta\nwith its notes",
-                2,
-            ),
-        ]);
-        crate::doc::Doc::of(page, crate::sync::Sync::of(1, 0, tree), 100)
-    }
-
-    #[test]
-    fn a_frame_asking_after_a_block_of_this_page_gets_its_first_line_and_opens_its_comments() {
-        use conversations::frame::{self, PartLabel, PartOpen, PartOpened};
-        let mut view = Pages {
-            doc: Some(doc()),
-            ..Default::default()
-        };
-        let at = pages::discussed::block_address(1, 2);
-        let label = frame::encode(&PartLabel { at: at.clone() });
-        let named = view.part_asked(frame::PART_LABEL, &label);
-        assert_eq!(
-            frame::decode::<Option<String>>(&named),
-            Some(Some("Ship the beta".to_owned()))
-        );
-        let elsewhere = frame::encode(&PartOpen {
-            at: pages::discussed::block_address(9, 2),
-            seq: 4,
-        });
-        let opened = view.part_asked(frame::PART_OPEN, &elsewhere);
-        assert_eq!(frame::decode(&opened), Some(PartOpened::Elsewhere));
-        assert_eq!(
-            view.talk.open, None,
-            "another page's block opens nothing here"
-        );
-        let here = frame::encode(&PartOpen { at, seq: 4 });
-        let opened = view.part_asked(frame::PART_OPEN, &here);
-        assert_eq!(frame::decode(&opened), Some(PartOpened::Opened));
-        assert_eq!(view.talk.open, Some(2), "the block's comments are open");
-        assert_eq!(
-            view.reveal.map(|(block, _)| block),
-            Some(2),
-            "the page shows the block"
-        );
-        assert!(
-            view.part_asked("another.ask", &[]).is_empty(),
-            "an ask this page does not know is answered with nothing"
-        );
     }
 
     #[test]

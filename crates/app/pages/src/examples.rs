@@ -238,6 +238,14 @@ pub(crate) fn link() -> Query {
     }
 }
 
+pub(crate) fn part_label() -> Query {
+    Query::PartLabel {
+        kind: "page".into(),
+        id: "7".into(),
+        anchor: vec![conversations::Part::new("block", "5")],
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 100 }
 }

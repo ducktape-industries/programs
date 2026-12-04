@@ -1,6 +1,6 @@
 //! What a conversation's view and the view framing it say through the embed, in borsh: `Given`,
-//! `ThreadOpen` answered `ThreadOpened`, `PartLabel`, `PartOpen` answered `PartOpened`, and `Shown`.
-//! Fields and variants are only appended; `decode` reads the prefix its reader knows.
+//! `ThreadOpen` answered `ThreadOpened`, and `Shown`. A field or variant is only ever appended, and
+//! `decode` reads the prefix its reader knows, so an older side reads what a newer one sends.
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::Address;
@@ -39,25 +39,4 @@ pub struct Shown {
     pub at: Address,
     pub read_to: Option<u64>,
     pub threads: Vec<(u64, u64)>,
-}
-
-pub const PART_LABEL: &str = "conversations.part.label";
-
-pub const PART_OPEN: &str = "conversations.part.open";
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub struct PartLabel {
-    pub at: Address,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub struct PartOpen {
-    pub at: Address,
-    pub seq: u64,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PartOpened {
-    Opened,
-    Elsewhere,
 }

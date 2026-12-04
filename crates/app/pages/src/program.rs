@@ -3,7 +3,9 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::discussed::{discuss, discussable, follow, hearing, label, link, may_post, retell};
+use crate::discussed::{
+    discuss, discussable, follow, hearing, label, link, may_post, part_label, retell,
+};
 use crate::held::{handed, held, holds};
 use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
@@ -112,6 +114,9 @@ impl Program for Pages {
             Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
             Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
             Query::Link { tail } => Reply::Link(link(&tail)),
+            Query::PartLabel { kind, id, anchor } => {
+                Reply::Label(part_label(ctx, &kind, &id, &anchor)?)
+            }
         })
     }
 }

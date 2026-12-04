@@ -426,6 +426,7 @@ fn links(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Task
         let card = LinkCard {
             link,
             label: view.labels.label(link),
+            caption: None,
             unfolded: view.unfolded.contains(link),
             frame_h: px(view.frame_h),
         };

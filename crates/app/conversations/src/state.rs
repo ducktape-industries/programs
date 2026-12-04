@@ -16,6 +16,7 @@ type Seq = u64;
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
+pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
@@ -60,6 +61,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACCESS.table(),
     HOOKS.table(),
     HEARING.table(),
+    PART_LABELS.table(),
     HANDING.table(),
     FOLLOWING.table(),
     FOLLOWED.table(),

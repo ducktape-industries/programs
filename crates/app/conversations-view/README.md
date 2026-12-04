@@ -32,18 +32,21 @@ What the two say to each other is `conversations::frame`, each in borsh:
   refusal or no answer opens it below its message here.
 - `SHOWN` (`Shown { at, read_to, threads }`): told as the newest message on screen moves, so the
   embedder can move its read position. It is never answered.
-- `PART_LABEL` (`PartLabel { at }`): asked once for each part below this place that a notice on
-  screen links a message in, such as the block a page comment was left on. The answer, an
-  `Option<String>`, is the part's text, shortened, quoted on one line above the message.
-- `PART_OPEN` (`PartOpen { at, seq }`): asked when such a notice is pressed. `PartOpened::Opened`
-  means the embedder opened the part itself; `Elsewhere`, a refusal or no answer opens the link.
-
-A notice whose link names a message in a part below this place is drawn as a quote of that
-message as it reads now, read with the other quotes; nothing of it is copied into the notice.
 
 An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the
 prefix it knows, so an embedder and this view on different Sets still read each other.
+
+## Links to messages
+
+A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
+is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
+block reads as its first line), captioned by the message's author and text as it reads now
+(`Quotes`), and opened at the place's own link where the program gives one (a block opens its
+page at the block). A notice with no subject is its link, so it draws the same way where embeds
+draw, and as its link where they don't. A page's Discussion shows a block comment this way:
+conversations leaves an activity notice there with no subject and the comment's link, and
+nothing is copied into the row.
 
 ## What it holds
 

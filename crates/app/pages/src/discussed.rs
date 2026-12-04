@@ -1,6 +1,6 @@
-//! What pages answers conversations about its pages (who reads and posts on each, its title) and
-//! the ops it sends there: Register, RegisterHearing and its switches, a page's Retell, Follow for
-//! whom a page concerns, and the edit entry a run leaves when the page's editor changes.
+//! What pages answers conversations about its pages (who reads and posts on each, its title and
+//! its blocks' names) and the ops it sends there: Register, RegisterHearing, RegisterPartLabel and
+//! its switches, a page's Retell, Follow for whom a page concerns, and a run's edit entry.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags};
@@ -106,11 +106,28 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
         &Reply::Hearing(None),
     );
     send(ctx, &conversations::Op::RegisterHearing { hearing });
+    send(
+        ctx,
+        &conversations::Op::RegisterPartLabel {
+            part_label: part_label_tags(),
+        },
+    );
     let switches = [(Switch::NotifyParent, true), (Switch::Threads, false)];
     for (switch, on) in switches {
         send(ctx, &conversations::Op::Switch { switch, on });
     }
     Ok(())
+}
+
+pub(crate) fn part_label_tags() -> Tags {
+    tags(
+        &Query::PartLabel {
+            kind: String::new(),
+            id: String::new(),
+            anchor: Vec::new(),
+        },
+        &Reply::Label(None),
+    )
 }
 
 pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u64) {
@@ -250,5 +267,37 @@ pub(crate) fn label(
     Ok(Some(conversations::Label {
         title,
         path: vec![page.to_string()],
+    }))
+}
+
+pub(crate) fn part_label(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    anchor: &[conversations::Part],
+) -> Result<Option<conversations::Label>, Error> {
+    let Some(page) = page_of(kind, id) else {
+        return Ok(None);
+    };
+    let [part] = anchor else {
+        return Ok(None);
+    };
+    let names_a_block = part.kind == BLOCK;
+    if !names_a_block {
+        return Ok(None);
+    }
+    let Ok(block) = part.id.parse::<crate::BlockId>() else {
+        return Ok(None);
+    };
+    if rules::live(ctx, page)?.is_none() {
+        return Ok(None);
+    }
+    let Some(row) = BLOCKS.get(ctx, &(page, block))? else {
+        return Ok(None);
+    };
+    let first_line = row.text.lines().next().unwrap_or_default().to_owned();
+    Ok(Some(conversations::Label {
+        title: first_line,
+        path: vec![page.to_string(), block.to_string()],
     }))
 }

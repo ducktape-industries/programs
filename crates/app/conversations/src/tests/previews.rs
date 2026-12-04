@@ -55,7 +55,7 @@ fn a_link_preview_shows_a_readable_message_by_its_first_lines_and_nothing_else()
     };
     let message = preview(&CY, path(GENERAL, Some("1"))).unwrap();
     assert_eq!(message.body, PreviewBody::Words("one\ntwo".into()));
-    assert!(message.title.starts_with("room general"));
+    assert!(message.title.starts_with("Room general · "));
     let conversation = preview(&CY, path(GENERAL, None)).unwrap();
     assert_eq!(conversation.body, PreviewBody::Nothing);
     assert!(preview(&CY, path("dm-1-2", Some("1"))).is_none());

@@ -606,6 +606,14 @@ pub enum Query {
     #[ask(Reply::Link(Option<conversations::Linked>))]
     #[tool_query(description = "For conversations: the page a page link's tail, <page>, names.", example = crate::examples::link)]
     Link { tail: Vec<String> } = 25,
+    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
+    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block]; none for a removed page or block, or another part.", example = crate::examples::part_label)]
+    PartLabel {
+        kind: String,
+        id: String,
+        anchor: Vec<conversations::Part>,
+    } = 26,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -735,7 +743,8 @@ fn query_variants_only_append() {
             "Held",
             "Holds",
             "Hearing",
-            "Link"
+            "Link",
+            "PartLabel"
         ]
     );
 }

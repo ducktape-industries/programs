@@ -3326,6 +3326,25 @@
       }
     ],
     [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "enum": {
@@ -3574,6 +3593,11 @@
               25,
               "Link",
               "Query__Link"
+            ],
+            [
+              26,
+              "PartLabel",
+              "Query__PartLabel"
             ]
           ]
         }
@@ -3870,6 +3894,29 @@
               [
                 "page",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PartLabel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
               ]
             ]
           }
@@ -5486,6 +5533,19 @@
       {
         "sequence": {
           "elements": "PageBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -89,6 +89,11 @@ pub(super) enum RoomsQuery {
         kind: String,
         id: String,
     } = 7,
+    PartLabel {
+        kind: String,
+        id: String,
+        anchor: Vec<crate::Part>,
+    } = 8,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -122,6 +127,12 @@ pub(super) fn hooks() -> Hooks {
 
 pub(super) fn hearing_tags() -> Tags {
     Tags { query: 7, reply: 7 }
+}
+
+pub(super) const LINE: &str = "line";
+
+pub(super) fn part_label_tags() -> Tags {
+    Tags { query: 8, reply: 5 }
 }
 
 fn change(ctx: &ExecCtx, id: &str, edit: impl FnOnce(&mut Row)) -> Result<(), Error> {
@@ -237,6 +248,17 @@ impl Program for Rooms {
                     path: vec![id],
                 }))
             }
+            RoomsQuery::PartLabel { kind, id, anchor } => {
+                let known = kind == KIND && ROWS.has(ctx, &id);
+                let line = match anchor.as_slice() {
+                    [part] if part.kind == LINE => Some(part.id.clone()),
+                    _ => None,
+                };
+                RoomsReply::Label(line.filter(|_| known).map(|line| Label {
+                    title: format!("Line {line} of room {id}"),
+                    path: vec![id, line],
+                }))
+            }
             RoomsQuery::Holds { message_id } => RoomsReply::Holds(HELD.all(ctx)?.into_iter().any(
                 |(_, row)| matches!(row, Moved::Message { row, .. } if row.message_id == message_id),
             )),
@@ -267,6 +289,16 @@ pub(super) fn seat(chain: &mut MockChain) {
     let register = crate::Op::Register { hooks: hooks() };
     chain
         .submit(Origin::Program(ROOMS.into()), crate::PROGRAM, &register)
+        .unwrap();
+    let register_part_label = crate::Op::RegisterPartLabel {
+        part_label: part_label_tags(),
+    };
+    chain
+        .submit(
+            Origin::Program(ROOMS.into()),
+            crate::PROGRAM,
+            &register_part_label,
+        )
         .unwrap();
 }
 

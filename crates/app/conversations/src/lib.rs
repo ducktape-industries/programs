@@ -248,6 +248,8 @@ pub enum Op {
     Switch { switch: Switch, on: bool } = 31,
     #[tool_op(description = "From a program: be told every post at any resource, delivered as deliver followed by the borsh of Posted (the resource, the message's seq and id, its author, the first seq of its thread, its mentions, and whether it is a notice; not its blocks). An empty deliver stops it.", example = examples::watch_posts)]
     WatchPosts { deliver: Vec<u8> } = 32,
+    #[tool_op(description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
+    RegisterPartLabel { part_label: Tags } = 33,
 }
 
 #[derive(
@@ -644,6 +646,10 @@ pub enum Query {
     #[reads(state::HOOKS)]
     #[tool_query(description = "The resource a duck:// link of this network names, and the seq of the message it names where it names one: a message link as its program's link hook says, or a link in conversations' own form; null where it names none.", example = examples::linked)]
     Linked { link: String } = 49,
+    #[ask(Reply::Label(Option<Label>))]
+    #[reads(state::HOOKS, state::PART_LABELS)]
+    #[tool_query(description = "What a place is called and the path of the resource program's own link to it: the resource's label hook for its own timeline (anchor []), its program's part label hook for a part; null where it names none.", example = examples::place_label)]
+    PlaceLabel { at: Address } = 50,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1073,6 +1079,7 @@ fn op_variants_only_append() {
             "RegisterHearing",
             "Switch",
             "WatchPosts",
+            "RegisterPartLabel",
         ]
     );
 }

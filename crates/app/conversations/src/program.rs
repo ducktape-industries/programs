@@ -214,6 +214,9 @@ impl Program for Conversations {
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
+            Op::RegisterPartLabel { part_label } => {
+                crate::opened::register_part_label(ctx, part_label)
+            }
             Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
@@ -566,6 +569,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
         Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),
         Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),
         Query::Switches { program } => (
             Reply::Switches(crate::opened::switches(ctx, &program)?),

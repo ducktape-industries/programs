@@ -26,14 +26,14 @@ impl Quotes {
         self.wanted.clear();
     }
 
+    pub(crate) fn row(&self, source: &(String, u64)) -> Option<Option<&MsgRow>> {
+        self.rows.get(source).map(Option::as_ref)
+    }
+
     fn invalidate(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.pending = false;
         self.refresh = true;
-    }
-
-    pub(crate) fn row(&self, source: &(String, u64)) -> Option<Option<&MsgRow>> {
-        self.rows.get(source).map(Option::as_ref)
     }
 }
 
@@ -48,13 +48,12 @@ pub(crate) fn card(
     chat: &Conversation,
     key: &str,
     quoted: (String, Option<&MsgRow>),
-    landed: Option<&crate::parts::Landed>,
     body: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
     let (link, row) = quoted;
-    let author = match row {
+    let source = match row {
         Some(row) => chat
             .names
             .ready()
@@ -62,18 +61,7 @@ pub(crate) fn card(
             .unwrap_or_default(),
         None => "Quoted message · unavailable".to_owned(),
     };
-    let part = (landed.and_then(|landed| chat.part_name(&landed.place))).map(|part| {
-        div()
-            .id(format!("{key}-part"))
-            .truncate()
-            .child(part.to_owned())
-    });
-    let source = author;
-    let landed = landed.cloned();
-    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| match &landed {
-        Some(landed) => chat.open_landed(landed.clone(), cx),
-        None => chat.open_link(link.clone(), cx),
-    });
+    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
     let header = div()
         .id(format!("{key}-source"))
         .role(view::Role::Link)
@@ -101,7 +89,6 @@ pub(crate) fn card(
         .border_color(theme.border_strong)
         .pl_2()
         .text_color(theme.muted)
-        .children(part)
         .child(header)
         .child(body)
         .into_any_element()
@@ -123,17 +110,14 @@ impl Conversation {
         Some((link.clone(), row.as_ref()))
     }
 
-    pub(crate) fn quotes_seen(&self, blocks: &[Block]) -> Vec<(Option<MsgRow>, Option<String>)> {
+    pub(crate) fn quotes_seen(&self, blocks: &[Block]) -> Vec<Option<MsgRow>> {
         blocks
             .iter()
             .filter_map(|block| match block {
-                Block::Quote(spans) => self.quoted("", spans).map(|(_, row)| (row.cloned(), None)),
-                Block::Notice(notice) => self.landed_quote(notice).map(|(landed, row)| {
-                    let part = self.part_name(&landed.place).map(str::to_owned);
-                    (row.cloned(), part)
-                }),
+                Block::Quote(spans) => self.quoted("", spans),
                 _ => None,
             })
+            .map(|(_, row)| row.cloned())
             .collect()
     }
 
@@ -216,6 +200,7 @@ impl Conversation {
     }
 
     pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
+        let embedded = self.embedded_messages();
         let chain = &self.session.chain_id;
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         let unsealed = |key: &String| {
@@ -227,10 +212,8 @@ impl Conversation {
             .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
             .flat_map(|row| &row.blocks)
-            .filter_map(|block| {
-                let quoted = links::quoted_reference(chain, block).map(|(_, source)| source);
-                quoted.or_else(|| self.landed_in(block))
-            })
+            .filter_map(|block| links::quoted_reference(chain, block).map(|(_, source)| source))
+            .chain(embedded)
             .chain(
                 self.drafts
                     .iter()

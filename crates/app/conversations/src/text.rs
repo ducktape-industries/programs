@@ -43,7 +43,10 @@ pub(crate) fn plain_text_quoting(
 }
 
 pub fn notice_text(notice: &Notice) -> String {
-    let mut text = format!("{} {}", notice.subject, notice.status.word());
+    let mut text = match notice.subject.is_empty() {
+        true => notice.status.word().to_owned(),
+        false => format!("{} {}", notice.subject, notice.status.word()),
+    };
     if !notice.detail.is_empty() {
         text.push_str(" — ");
         text.push_str(&notice.detail);

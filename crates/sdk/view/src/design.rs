@@ -2931,10 +2931,12 @@ pub fn link(
         .child(label.into())
 }
 
-/// A link as a card: what it links, its label if known, whether its frame is unfolded and how tall.
+/// A link as a card: what it links, its label if known, the line under it (the link itself when
+/// none), whether its frame is unfolded and how tall.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
+    pub caption: Option<&'a str>,
     pub unfolded: bool,
     pub frame_h: Pixels,
 }
@@ -2968,8 +2970,9 @@ pub fn link_card(
         open,
     );
     let title = card.label.unwrap_or_else(|| last_name(card.link));
+    let caption = card.caption.unwrap_or(card.link);
     let words = row_words(row_title(title.to_owned(), ladder, theme)).child(row_caption(
-        card.link.to_owned(),
+        caption.to_owned(),
         ladder,
         theme,
     ));

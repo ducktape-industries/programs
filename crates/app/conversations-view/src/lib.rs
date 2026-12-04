@@ -4,6 +4,7 @@
 mod actions;
 mod attach;
 mod bursts;
+mod cards;
 mod compose;
 mod composer;
 mod copy_picture;
@@ -19,7 +20,6 @@ mod markup;
 mod message;
 mod names;
 mod origins;
-mod parts;
 mod peek;
 mod place;
 mod policies;
@@ -116,8 +116,8 @@ impl Render for Conversation {
         self.take_viewport(window);
         self.seat_drafts();
         self.settle_quotes(cx);
-        self.settle_parts(cx);
         self.settle_previews(cx);
+        self.settle_place_names(cx);
         self.stand_post_facts(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);

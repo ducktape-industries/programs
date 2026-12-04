@@ -50,10 +50,11 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
-    quotes: Vec<(Option<conversations::MsgRow>, Option<String>)>,
+    quotes: Vec<Option<conversations::MsgRow>>,
     links: Vec<Option<u64>>,
     embeds: (bool, f32),
     labels: Vec<Option<String>>,
+    cards: Vec<Option<crate::cards::MessageCard>>,
     opened: Vec<String>,
     threaded: bool,
     strip: bool,
@@ -148,6 +149,10 @@ impl Seen {
                     Some(&message.from),
                 ))
                 .map(|link| chat.preview_label(&link).map(str::to_owned))
+                .collect(),
+            cards: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
+                .into_iter()
+                .map(|link| chat.message_card(&link))
                 .collect(),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             threaded: chat.threaded(pane, seq),
@@ -1228,7 +1233,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &key, (link, row), None, body, cx, theme)
+                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
             }
             None => div()
                 .border_l_2()
@@ -1242,50 +1247,33 @@ fn block_view(
         Block::Attachment(file) => {
             crate::ui::attachment::view(chat, key, file, whose.holder, cx, theme, &design::POINTER)
         }
-        Block::Notice(notice) => match chat.landed_quote(notice) {
-            Some((landed, row)) => {
-                let body = match row {
-                    Some(row) => drawn(
-                        chat,
-                        &format!("{key}{}", crate::quoting::QUOTED_SOURCE),
-                        &row.blocks,
-                        Some(&row.author),
-                        cx,
-                        theme,
-                    ),
-                    None => Vec::new(),
-                };
-                let quoted = (landed.link.clone(), row);
-                crate::quoting::card(chat, &key, quoted, Some(&landed), body, cx, theme)
-            }
-            None => div()
-                .id(format!("{key}-notice"))
-                .flex()
-                .gap_2()
-                .cursor_text()
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(crate::message::notice_tone(notice.status, theme))
-                        .child(words::NOTICE_MARK),
+        Block::Notice(notice) => div()
+            .id(format!("{key}-notice"))
+            .flex()
+            .gap_2()
+            .cursor_text()
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.muted)
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(crate::message::notice_tone(notice.status, theme))
+                    .child(words::NOTICE_MARK),
+            )
+            .child(
+                rich_line(
+                    id,
+                    &crate::message::notice_spans(notice, &chat.session.chain_id),
+                    names,
+                    &chat.custom,
+                    found,
+                    cx,
+                    theme,
                 )
-                .child(
-                    rich_line(
-                        id,
-                        &crate::message::notice_spans(notice, &chat.session.chain_id),
-                        names,
-                        &chat.custom,
-                        found,
-                        cx,
-                        theme,
-                    )
-                    .flex_1()
-                    .min_w(px(0.)),
-                )
-                .into_any_element(),
-        },
+                .flex_1()
+                .min_w(px(0.)),
+            )
+            .into_any_element(),
         Block::Paragraph(spans) => match conversations::list_item(spans) {
             Some((marker, item)) => div()
                 .id(format!("{key}-item"))
