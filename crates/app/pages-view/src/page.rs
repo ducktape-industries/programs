@@ -2,6 +2,7 @@
 //! chain's heads; lists each place's pages, opens and makes them, sends what the page shows as one
 //! edit at a time, and hears what lands on it.
 use pages::{Change, Event, PageId, Place, Since, TITLE};
+use view::Pushed;
 use view::methods::{ChainHeads, Submitted};
 use view::prelude::*;
 use view::wire::{Mark, TextMark, TextRange};
@@ -24,16 +25,6 @@ impl Pages {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.open_link(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<pages::Pages>>((), |view, change, cx| match change {
-            Ok(_) => view.pages_moved(cx),
-            Err(refusal) => cx.log_refused("the pages' live heads", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<conversations::Conversations>>((), |view, change, cx| match change {
-            Ok(_) => view.read_parts(cx),
-            Err(refusal) => cx.log_refused("the conversations' live heads", &refusal),
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
@@ -72,22 +63,84 @@ impl Pages {
     }
 
     pub(crate) fn read_tree(&mut self, cx: &mut Context<Self>) {
-        let read = store::tree(cx.host(), Place::Shared);
-        cx.load_then(
+        cx.live_all(
             self,
-            read,
-            |view| &mut view.shared,
-            |view, _| view.unfold_pending(),
+            |view| &mut view.trees.0,
+            |after| store::tree_ask(Place::Shared, after),
+            |view, listed, cx| view.tree_landed(false, listed, cx),
+            |view, cx| view.read_tree_whole(Place::Shared, false, cx),
         );
-        if let Some(home) = self.home() {
-            let read = store::tree(cx.host(), home);
-            cx.load_then(
-                self,
-                read,
-                |view| &mut view.mine,
-                |view, _| view.unfold_pending(),
-            );
+        let Some(home) = self.home() else {
+            self.trees.1 = Default::default();
+            return;
+        };
+        let asked = home.clone();
+        cx.live_all(
+            self,
+            |view| &mut view.trees.1,
+            move |after| store::tree_ask(asked.clone(), after),
+            |view, listed, cx| view.tree_landed(true, listed, cx),
+            move |view, cx| view.read_tree_whole(home.clone(), true, cx),
+        );
+    }
+
+    fn read_tree_whole(&mut self, place: Place, home: bool, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let read = async move {
+            host.query_all(|after| store::tree_ask(place.clone(), after))
+                .await
+        };
+        cx.land(read, move |view, listed, cx| {
+            view.tree_landed(home, listed, cx)
+        })
+        .detach();
+    }
+
+    fn tree_landed(
+        &mut self,
+        home: bool,
+        listed: Result<Vec<pages::Listed>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let found = match listed {
+            Ok(listed) => Loadable::Ready(store::in_reading_order(listed)),
+            Err(refusal) => Loadable::Failed(refusal),
+        };
+        match home {
+            true => self.mine = found,
+            false => self.shared = found,
         }
+        self.unfold_pending();
+        cx.notify();
+    }
+
+    fn stand_page_row(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            self.page_row = None;
+            return;
+        };
+        let standing =
+            (self.page_row.as_ref()).is_some_and(|held| held.asks(pages::ask::Page { page }));
+        if standing {
+            return;
+        }
+        let row = cx.watch(
+            pages::ask::Page { page },
+            move |view, pushed, cx| match pushed {
+                Pushed::Answer(row) => {
+                    let held = view.doc.as_ref().filter(|doc| doc.page.id == page);
+                    let moved = held
+                        .zip(row)
+                        .is_some_and(|(doc, row)| row.seq > doc.sync.seq);
+                    if moved {
+                        view.pages_moved(cx);
+                    }
+                }
+                Pushed::Refused(refusal) => cx.log_refused("the page", &refusal),
+                Pushed::Moved | Pushed::Ended(_) => view.pages_moved(cx),
+            },
+        );
+        self.page_row = Some(row);
     }
 
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
@@ -301,6 +354,9 @@ impl Pages {
         self.side = crate::Side::None;
         self.talk = Default::default();
         self.history = Default::default();
+        self.editors = Default::default();
+        self.page_row = None;
+        self.cursor = None;
         cx.notify();
     }
 
@@ -320,6 +376,7 @@ impl Pages {
         self.saving = Saving::Saved;
         self.read_discussion(cx);
         self.read_cursor(cx);
+        self.stand_page_row(cx);
         if self.side == crate::Side::History {
             self.read_history(cx);
         }
@@ -1077,9 +1134,15 @@ mod tests {
     fn a_blocks_commenters_are_read_again_only_when_its_conversation_moves() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<pages::Pages>>();
+        let unasked = || view::host::malformed("not asked in this test".to_owned());
+        host.handle::<view::methods::Query<identity::Identity>>(move |_| Err(unasked()));
+        host.handle::<view::methods::Query<chat::Chat>>(move |_| Err(unasked()));
+        host.handle::<view::methods::Query<pages::Pages>>(move |_| Err(unasked()));
+        let _stood = (
+            host.stand::<identity::Identity>(),
+            host.stand::<chat::Chat>(),
+            host.stand::<pages::Pages>(),
+        );
         let block_five_head = Rc::new(Cell::new(1));
         let head = block_five_head.clone();
         host.handle::<view::methods::Query<conversations::Conversations>>(
@@ -1102,6 +1165,7 @@ mod tests {
                 _ => Err(view::host::malformed("not asked in this test".to_owned())),
             },
         );
+        let talk = host.stand::<conversations::Conversations>();
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
@@ -1110,10 +1174,14 @@ mod tests {
             view.read_parts(cx);
         });
         cx.run_until_parked();
-        cx.update(&pages, |view, _, cx| view.read_parts(cx));
+        assert_eq!(talk.standing(), 1, "the page's parts stand as one question");
+        cx.update(&pages, |view, _, _| {
+            assert!(view.talk.listing.stands(), "{:?}", view.talk.parts)
+        });
+        talk.moved();
         cx.run_until_parked();
         block_five_head.set(2);
-        cx.update(&pages, |view, _, cx| view.read_parts(cx));
+        talk.moved();
         cx.run_until_parked();
         let asked = cx
             .host()

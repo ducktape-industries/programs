@@ -8,10 +8,9 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use chat::Principal;
+use conversations::SavedMessage;
 use conversations::view::Names;
-use conversations::{PageRequest, SavedMessage};
 use serde::{Deserialize, Serialize};
-use view::methods::Change;
 use view::prelude::*;
 
 use crate::ChannelInfo;
@@ -40,6 +39,8 @@ pub struct Inbox {
     #[serde(skip)]
     pub(crate) saved: Loadable<Vec<SavedMessage>>,
     #[serde(skip)]
+    pub(crate) saved_standing: view::LiveAll<SavedMessage>,
+    #[serde(skip)]
     pub(crate) removed: Vec<SavedMessage>,
     #[serde(skip)]
     pub(crate) saved_cursor: usize,
@@ -65,11 +66,6 @@ impl View for Inbox {
         cx.follow::<HostSession>((), |desk, session, cx| match session {
             Ok(session) => desk.session_changed(session.account, session.chain_id, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<::conversations::Conversations>>((), |desk, change, cx| match change {
-            Ok(change) => desk.saved_moved(change.as_ref(), cx),
-            Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
         })
         .detach();
         cx.follow::<ChainHeads>((), |desk, head, cx| match head {
@@ -154,20 +150,6 @@ impl Inbox {
         }
         self.read_saved(cx);
         cx.notify();
-    }
-
-    fn saved_moved(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        let Some(me) = self.me else {
-            return;
-        };
-        let saved = conversations::ask::Saved {
-            account: me,
-            page: PageRequest::every(),
-        };
-        let moved = |change: &Change| change.touches::<::conversations::Conversations, _>(&saved);
-        if change.is_none_or(moved) {
-            self.read_saved(cx);
-        }
     }
 
     fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {

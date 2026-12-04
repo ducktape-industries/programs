@@ -23,17 +23,14 @@ pub(crate) struct Found {
     pub(crate) has_children: bool,
 }
 
-pub(crate) async fn tree(host: Host, place: Place) -> Result<Vec<Found>, Error> {
-    let listed: Vec<Listed> = host
-        .query_all(|after| pages::ask::Tree {
-            place: place.clone(),
-            list: pages::PageRequest {
-                after,
-                ..pages::PageRequest::every()
-            },
-        })
-        .await?;
-    Ok(in_reading_order(listed))
+pub(crate) fn tree_ask(place: Place, after: Option<Vec<u8>>) -> pages::ask::Tree {
+    pages::ask::Tree {
+        place,
+        list: pages::PageRequest {
+            after,
+            ..pages::PageRequest::every()
+        },
+    }
 }
 
 pub(crate) fn in_reading_order(listed: Vec<Listed>) -> Vec<Found> {

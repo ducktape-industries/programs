@@ -32,6 +32,8 @@ unicode-normalization.workspace = true
 # the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
 emojis = "0.9"
 identity = { path = "../../system/identity" }
+# the name of the link a user of another network comes over, read when the roster names a new one
+crosspond = { path = "../../system/crosspond" }
 access = { path = "../../system/access" }
 harness = { path = "../harness" }
 program = { path = "../../sdk/program", features = ["serde"] }

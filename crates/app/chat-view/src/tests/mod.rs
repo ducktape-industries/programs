@@ -44,6 +44,7 @@ mod gallery;
 mod held;
 mod history;
 mod huddles;
+mod idle;
 mod in_channel;
 mod inbox;
 mod joining;
@@ -260,6 +261,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
             _ => panic!("unexpected huddle question"),
         });
     let _ = cx.host().stand::<harness::Harness>();
+    let _ = cx.host().stand::<Identity>();
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
             harness::Query::PostFacts { .. } => {
@@ -1007,7 +1009,7 @@ fn a_block_whose_rereads_land_the_same_rows_draws_nothing() {
     let changes_talk = cx
         .host()
         .stream::<Changes<::conversations::Conversations>>();
-    let identity = cx.host().stream::<Changes<Identity>>();
+    let identity = cx.host().stand::<Identity>();
     assert!(cx.has_text("hello"), "{:?}", cx.texts());
     let asked_both = |cx: &TestAppContext| {
         cx.host().requests::<Ask<::chat::Chat>>().len()
@@ -1025,11 +1027,12 @@ fn a_block_whose_rereads_land_the_same_rows_draws_nothing() {
     );
     assert_eq!(cx.renders(), renders, "the same rows drew nothing");
     let named = cx.host().requests::<Ask<Identity>>().len();
-    identity.send(block(5, Vec::new()));
+    identity.moved();
     cx.run_until_parked();
-    assert!(
-        cx.host().requests::<Ask<Identity>>().len() > named,
-        "the names re-read"
+    assert_eq!(
+        cx.host().requests::<Ask<Identity>>().len(),
+        named,
+        "names stand: a block that moved no answer reads nothing"
     );
     assert_eq!(cx.renders(), renders, "the same names drew nothing");
 }

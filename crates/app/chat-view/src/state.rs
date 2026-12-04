@@ -86,9 +86,14 @@ pub struct Chat {
     /// number, as identity keeps it
     #[serde(skip)]
     pub(crate) ownerships: Loadable<BTreeMap<u64, identity::Ownership>>,
-    // each account's picture, read again on identity's heads
     #[serde(skip)]
     pub(crate) faces: Faces,
+    #[serde(skip)]
+    pub(crate) accounts: view::LiveAll<identity::Account>,
+    #[serde(skip)]
+    pub(crate) narrowed: view::LiveAll<(u64, identity::Ownership)>,
+    #[serde(skip)]
+    pub(crate) linked: BTreeMap<conversations::LinkId, String>,
     pub(crate) channels: Loadable<Vec<ChannelInfo>>,
     /// what the reader chose for each room's notices, read while the
     /// details are open; a room not named is at its default

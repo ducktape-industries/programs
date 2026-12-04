@@ -80,6 +80,7 @@ with these; the rest of this page is reference.
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
 | `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again. |
 | `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer or stands nothing. |
+| `LiveAll<T>`; `cx.live_all(self, \|view\| &mut view.slot, \|after\| ask, landed, Self::read)` | 0/6 | A cursored listing the node keeps current: each page stands at the cursor the page before it answered, and `landed` is handed the whole listing each time a page moves it. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
@@ -604,7 +605,14 @@ for something only the view can judge.
   read it), lands a refused run as `Failed`, and runs `Self::read`, the
   slot's own `cx.reread`, on `Moved` and once it ended. The view's change
   handler re-reads a slot only while `!slot.stands()`. Asking the same
-  question again keeps it standing; another one lets go of the old. In tests,
+  question again keeps it standing; another one lets go of the old.
+  `LiveAll<T>` is the form for a cursored listing:
+  `cx.live_all(self, |view| &mut view.slot, |after| ask, landed, Self::read)`
+  stands one question a page, each at the cursor the page before it answered,
+  and hands `landed` the whole listing (or a page's refusal) whenever a page
+  moves it; a page that grows or shrinks the listing stands or drops the pages
+  after it. `Self::read` reads the listing once on `Moved` and once it ended,
+  and asking again after it ended stands it again. In tests,
   `FakeHost` refuses `program.watch` `unsupported` unless the test calls
   `host.stand::<P>()`, which answers each question from the `Query<P>`
   handler and again on `moved()`, sending only answers whose bytes changed,

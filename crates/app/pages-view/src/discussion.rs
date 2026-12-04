@@ -19,6 +19,7 @@ pub(crate) struct Commenters {
 
 #[derive(Default)]
 pub(crate) struct Talk {
+    pub(crate) listing: view::LiveAll<conversations::PartHead>,
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
@@ -135,21 +136,84 @@ impl Pages {
         let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
-        let read = editing(cx.host(), page);
-        cx.load(self, read, |view| &mut view.editing);
+        cx.live_all(
+            self,
+            |view| &mut view.editors,
+            move |after| pages::ask::Editing {
+                page,
+                list: pages::PageRequest {
+                    after,
+                    ..pages::PageRequest::every()
+                },
+            },
+            move |view, editors, cx| view.editors_landed(page, editors, cx),
+            move |_, cx| {
+                let read = editing(cx.host(), page);
+                cx.land(read, move |view, editors, cx| {
+                    view.editors_landed(page, editors, cx)
+                })
+                .detach();
+            },
+        );
+    }
+
+    fn editors_landed(
+        &mut self,
+        page: PageId,
+        editors: Result<Vec<pages::Editor>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+            return;
+        }
+        self.editing = match editors {
+            Ok(editors) => Loadable::Ready(editors),
+            Err(refusal) => Loadable::Failed(refusal),
+        };
+        cx.notify();
     }
 
     pub(crate) fn read_parts(&mut self, cx: &mut Context<Self>) {
         let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
-        let read = parts(cx.host(), page);
-        cx.load_then(
+        let resource = pages::discussed::resource(page);
+        cx.live_all(
             self,
-            read,
-            |view| &mut view.talk.parts,
-            |view, cx| view.read_commenters(cx),
+            |view| &mut view.talk.listing,
+            move |after| conversations::ask::Parts {
+                resource: resource.clone(),
+                page: conversations::PageRequest {
+                    after,
+                    ..conversations::PageRequest::every()
+                },
+            },
+            move |view, parts, cx| view.parts_landed(page, parts, cx),
+            move |_, cx| {
+                let read = parts(cx.host(), page);
+                cx.land(read, move |view, parts, cx| {
+                    view.parts_landed(page, parts, cx)
+                })
+                .detach();
+            },
         );
+    }
+
+    fn parts_landed(
+        &mut self,
+        page: PageId,
+        parts: Result<Vec<conversations::PartHead>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+            return;
+        }
+        self.talk.parts = match parts {
+            Ok(parts) => Loadable::Ready(parts),
+            Err(refusal) => Loadable::Failed(refusal),
+        };
+        self.read_commenters(cx);
+        cx.notify();
     }
 
     fn read_commenters(&mut self, cx: &mut Context<Self>) {

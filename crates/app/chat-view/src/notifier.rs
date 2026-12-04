@@ -10,7 +10,6 @@ use chat::{PageRequest, Principal};
 use conversations::notice::Why;
 use conversations::view::Names;
 use conversations::{Followed, MsgRow, Notices};
-use identity::Identity;
 use view::methods::{
     NoticeWorded, NotifyOpened, NotifyOpening, NotifySealed, RecipientList, refusal,
 };
@@ -46,8 +45,8 @@ pub struct ChatNotices {
     hosting: Hosting,
     run: u64,
     names: Option<Rc<Names>>,
-    reading_names: bool,
-    names_again: bool,
+    accounts: view::LiveAll<identity::Account>,
+    linked: BTreeMap<conversations::LinkId, String>,
     rooms: Option<Rc<Vec<ChannelInfo>>>,
     moved: Moved,
     reading_rooms: bool,
@@ -172,11 +171,6 @@ impl Notifier for ChatNotices {
                 Err(refusal) => log_refused(cx, "conversations' live heads", &refusal),
             },
         )
-        .detach();
-        cx.follow::<Changes<Identity>>((), |notices, head, cx| match head {
-            Ok(_) => notices.load_names(cx),
-            Err(refusal) => log_refused(cx, "identity's live heads", &refusal),
-        })
         .detach();
         cx.follow::<StoreChanges>((), |notices, key, cx| match key {
             Ok(key) => notices.store_changed(&key, cx),
@@ -387,37 +381,67 @@ impl ChatNotices {
     }
 
     fn load_names(&mut self, cx: &mut Context<Self>) {
-        if self.reading_names {
-            self.names_again = true;
+        cx.live_all(
+            self,
+            |notices| &mut notices.accounts,
+            |after| identity::ask::List {
+                page: identity::PageRequest {
+                    after,
+                    ..identity::PageRequest::every()
+                },
+            },
+            Self::accounts_landed,
+            Self::read_accounts,
+        );
+    }
+
+    fn read_accounts(&mut self, cx: &mut Context<Self>) {
+        let read = crate::queries::accounts(cx.host());
+        self.load(read, Self::accounts_landed, cx);
+    }
+
+    fn accounts_landed(
+        &mut self,
+        rows: Result<Vec<identity::Account>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(refusal) => return self.names_refused(&refusal, cx),
+        };
+        let names = Names::from_accounts(rows);
+        let links = names.links();
+        if links.iter().all(|link| self.linked.contains_key(link)) {
+            self.names_landed(names, cx);
             return;
         }
-        self.reading_names = true;
-        let (host, links) = (cx.host(), cx.host());
-        let names =
-            ::conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask));
+        let read = crate::queries::link_names(cx.host(), links);
         self.load(
-            names,
-            |notices, names, cx| {
-                notices.reading_names = false;
-                match names {
-                    Ok(names) => {
-                        let names = Rc::new(names);
-                        notices.names = Some(names.clone());
-                        notices.lists_landed("the names", cx);
-                        notices
-                            .each_reader(cx, |reader, cx| reader.names_landed(names.clone(), cx));
-                    }
-                    Err(refusal) => {
-                        log_refused(cx, "the names", &refusal);
-                        notices.lists_refused("the names", &refusal, cx);
-                    }
+            read,
+            move |notices, read, cx| match read {
+                Ok(linked) => {
+                    notices.linked = linked;
+                    notices.names_landed(names, cx);
                 }
-                if std::mem::take(&mut notices.names_again) {
-                    notices.load_names(cx);
-                }
+                Err(refusal) => notices.names_refused(&refusal, cx),
             },
             cx,
         );
+    }
+
+    fn names_landed(&mut self, names: Names, cx: &mut Context<Self>) {
+        let names = Rc::new(names.with_links(&self.linked));
+        if self.names.as_deref() == Some(&*names) {
+            return;
+        }
+        self.names = Some(names.clone());
+        self.lists_landed("the names", cx);
+        self.each_reader(cx, |reader, cx| reader.names_landed(names.clone(), cx));
+    }
+
+    fn names_refused(&mut self, refusal: &Error, cx: &mut Context<Self>) {
+        log_refused(cx, "the names", refusal);
+        self.lists_refused("the names", refusal, cx);
     }
 
     fn load_rooms(&mut self, cx: &mut Context<Self>) {
