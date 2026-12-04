@@ -71,8 +71,8 @@ pub enum Query {
         requester: ProgramId,
         delivery: Delivery,
     },
-    #[ask(Reply::Call(Option<Call>))]
-    #[tool_query(description = "A call still open, with the node it is named to; null once it ended.", example = crate::examples::call)]
+    #[ask(Reply::Call(Option<Row>))]
+    #[tool_query(description = "A call asked with an expiry and still open, with its expiry entry; null once it ended or when it was asked without one. Calls answers every call named to a node.", example = crate::examples::call)]
     Call { id: u64 },
     #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
     #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never), and how many calls it answered with a 2xx and times its provider limited it since model began counting; a page at a time.", example = crate::examples::usage)]
@@ -95,7 +95,7 @@ pub enum Reply {
     Pending(PageResponse<Row>) = 5,
     Ready(u64),
     Delivering(bool),
-    Call(Option<Call>),
+    Call(Option<Row>),
     Usage(PageResponse<AccountUse>),
     Answerers(PageResponse<Vec<u8>>),
     Calls(PageResponse<Call>),
@@ -201,7 +201,7 @@ impl Program for Model {
             } => Ok(Reply::Delivering(halo_queue::delivering(
                 ctx, &requester, &delivery,
             )?)),
-            Query::Call { id } => Ok(Reply::Call(halo_queue::call_of(ctx, id)?)),
+            Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
             Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
             Query::Calls { node, page } => {

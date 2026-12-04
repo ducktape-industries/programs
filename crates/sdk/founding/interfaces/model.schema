@@ -1028,26 +1028,6 @@
       }
     ],
     [
-      "Option<Call>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Call"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Reading>",
       {
         "enum": {
@@ -1062,6 +1042,26 @@
               1,
               "Some",
               "Reading"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Row>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Row"
             ]
           ]
         }
@@ -1648,7 +1648,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Call>"
+              "Option<Row>"
             ]
           }
         }
