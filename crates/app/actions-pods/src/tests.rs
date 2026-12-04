@@ -33,6 +33,9 @@ const ASTRAY: u64 = 6;
 const BUILT: u64 = 11;
 const STRAYED: u64 = 12;
 const TRUSTING: u64 = 17;
+// A check whose job states cpu = "4", and one whose cpu is no whole count of cores.
+const CORED: u64 = 18;
+const UNCOUNTED: u64 = 19;
 
 const CLAIMED: Item<Vec<u64>> = Item::new("claimed");
 const REPORTS: Item<Vec<Report>> = Item::new("reports");
@@ -125,6 +128,7 @@ impl Program for Stand {
             }
             actions::Query::Needs { check } => Ok(actions::Reply::Needs(needs_of(check))),
             actions::Query::Outputs { check } => Ok(actions::Reply::Outputs(outputs_of(check))),
+            actions::Query::Asks { check } => Ok(actions::Reply::Asks(asks_of(check))),
             _ => Err(invalid("the stand-in answers checks")),
         }
     }
@@ -256,6 +260,18 @@ fn needs_of(check: u64) -> Vec<Need> {
         job: "build".into(),
         check: Some(met),
     }]
+}
+
+fn asks_of(check: u64) -> Option<actions::Asks> {
+    let cpu = match check {
+        CORED => "4",
+        UNCOUNTED => "500m",
+        _ => return None,
+    };
+    Some(actions::Asks {
+        cpu: Some(cpu.into()),
+        ..actions::Asks::default()
+    })
 }
 
 fn outputs_of(check: u64) -> Option<OutputsRow> {
@@ -656,6 +672,27 @@ fn a_check_whose_job_runs_on_a_mapped_label_asks_that_labels_want() {
         node.started(check);
         assert_eq!(node.ask().1.want, want);
     }
+}
+
+#[test]
+fn a_check_whose_job_states_cpu_asks_that_many_cores_and_one_stating_none_asks_the_machine() {
+    for (check, cores) in [(CORED, json!(4)), (1, Value::Null)] {
+        let mut node = node();
+        node.started(check);
+        assert_eq!(node.body()["cores"], cores);
+    }
+}
+
+#[test]
+fn a_check_whose_cpu_is_no_whole_count_of_cores_errs_and_asks_no_run() {
+    let mut node = node();
+    node.started(UNCOUNTED);
+    let why = "its job's cpu \"500m\" is not a whole count of cores above zero";
+    assert_eq!(
+        node.reports(),
+        [(UNCOUNTED, State::Errored, why.to_owned(), None)]
+    );
+    assert!(node.asked().is_empty() && node.held().is_empty());
 }
 
 #[test]

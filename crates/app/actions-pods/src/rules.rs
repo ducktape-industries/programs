@@ -120,9 +120,10 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
 
 fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, String> {
     let needed = needed(ctx, check.id)?;
+    let cores = cores_asked(ctx, check.id)?;
     let config = config(ctx).map_err(|refused| refused.message)?;
     let cache = line_for(&check.repo, &config.lines, |line| holds(ctx, check, line));
-    let body = run_body(check, needed, cache);
+    let body = run_body(check, needed, cache, cores);
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let want = config.want_for(&check.job.runs_on);
     let every = alive_every(block_ms)?;
@@ -325,7 +326,25 @@ pub(crate) fn alive_every(block_ms: u64) -> Result<u64, String> {
     Ok(lasts / 2 / 1000)
 }
 
-fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value) -> Value {
+fn cores_asked(ctx: &QueryCtx, check: u64) -> Result<Option<u32>, String> {
+    let asked = actions::Query::Asks { check };
+    let asks = match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked) {
+        Ok(actions::Reply::Asks(asks)) => asks,
+        Ok(other) => return Err(unexpected_reply(actions::PROGRAM, "Asks", &other).message),
+        Err(refused) => return Err(refused.message),
+    };
+    let Some(cpu) = asks.and_then(|asks| asks.cpu) else {
+        return Ok(None);
+    };
+    cores_of(&cpu).map(Some)
+}
+
+pub(crate) fn cores_of(cpu: &str) -> Result<u32, String> {
+    let cores = cpu.trim().parse::<u32>().ok().filter(|cores| *cores > 0);
+    cores.ok_or_else(|| format!("its job's cpu {cpu:?} is not a whole count of cores above zero"))
+}
+
+fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value, cores: Option<u32>) -> Value {
     let mut inputs = vec![json!({
         "path": check.repo,
         "forge": {"repo": check.repo, "commit": check.commit, "depth": 1},
@@ -347,6 +366,7 @@ fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value) -> Value {
         "keep": {"outputs": "blobs"},
         "label": label(check),
         "cache": cache,
+        "cores": cores,
     })
 }
 

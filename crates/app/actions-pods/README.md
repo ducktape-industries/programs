@@ -60,8 +60,11 @@ check's commit at `$WORK/<repo>`, each job input, and each output of a job it ne
 itself. `$CACHE` is the machine's cache line `<repo> <ref>` for the first ref of the params'
 `lines` whose history holds the check's commit (forge `Compare`, `ahead` 0), which the run writes
 when it passes; a check no such ref holds reads the first ref's line and leaves nothing in it.
-With no `lines`, a run keeps this runner's own line, as every requester's run does. A job's `cpu`, `memory` and `scratch` asks are not the machine's to honor: a run writes
-only its own folders. The repository is the check's commit alone (a forge input of `depth` 1:
+With no `lines`, a run keeps this runner's own line, as every requester's run does. A job's `cpu`
+(actions `Asks`) is the run's `cores`: a whole count above zero, which the machine admits, pins
+and sets as `CARGO_BUILD_JOBS` and `RUST_TEST_THREADS`; a job that states none holds the whole
+machine, and any other cpu errs the check. Its `memory` and `scratch` asks are not the machine's
+to honor: a run writes only its own folders. The repository is the check's commit alone (a forge input of `depth` 1:
 no history and no branch heads), so a job that compares with another commit fetches that commit
 itself, as `interfaces.toml` fetches dev's tip with `git fetch --depth=1 origin dev`.
 
