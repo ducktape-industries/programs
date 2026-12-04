@@ -1,13 +1,14 @@
 //! What conversations tells attribution as a message is posted, edited or deleted: who it is for
 //! (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's concerns),
-//! none of them where they turned the conversation off, and who watches it.
+//! none of them where they turned the conversation off (an agent in its direct room aside), and who
+//! watches it.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
 use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::listen::{listeners, room_agents, watchers};
+use crate::listen::{listeners, manager, room_agents, watchers};
 use crate::state::{MENTIONED, PARTICIPANTS, message};
 use crate::{AccountNumber, Block, Mark, MsgRow, Principal, RoomMention};
 
@@ -160,9 +161,11 @@ pub(crate) fn report(
     let related = |row: &MsgRow, muted: &BTreeSet<AccountNumber>| {
         relations(row, &peers, &thread, &listening, &agents, &watching, muted)
     };
+    let peer_agents = peer_agents(ctx, &peers)?;
     let asked: BTreeSet<AccountNumber> = related(row, &BTreeSet::new())
         .into_iter()
         .map(|relation| relation.recipient)
+        .filter(|recipient| !peer_agents.contains(recipient))
         .collect();
     let muted = crate::hearing::muted(ctx, &row.root_key, &asked)?;
     let after = related(row, &muted);
@@ -190,6 +193,16 @@ pub(crate) fn report(
         Reply::Wanted,
     );
     Ok(())
+}
+
+fn peer_agents(ctx: &QueryCtx, peers: &[AccountNumber]) -> Result<Vec<AccountNumber>, Error> {
+    let mut agents = Vec::new();
+    for &peer in peers {
+        if manager(ctx, peer)?.is_some() {
+            agents.push(peer);
+        }
+    }
+    Ok(agents)
 }
 
 fn held(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {

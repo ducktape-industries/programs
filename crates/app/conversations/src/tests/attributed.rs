@@ -318,6 +318,36 @@ fn a_listener_is_related_to_each_new_message_in_its_channel_it_relates_to_in_no_
     );
 }
 
+#[test]
+fn off_silences_a_person_in_a_direct_room_but_never_an_agent() {
+    let chain = chain();
+    chain.profile(Profile {
+        number: 4,
+        name: "Scout".into(),
+        kind: Kind::Program {
+            script: None,
+            manager: 1,
+            category: identity_contract::Category::Agent,
+            standing: identity_contract::Standing::Active,
+        },
+    });
+    let person = dm_on(&chain, 1, 2);
+    set_notices(&chain, BO, &person, Some(Notices::Off));
+    post(&chain, ADA, &person, "d1", "a word, <@2>");
+    assert_eq!(relations(&chain, chat_source("d1")), None);
+
+    let agent = dm_on(&chain, 2, 4);
+    let off = Op::ChooseForMany {
+        accounts: vec![4],
+        resource: room(&agent),
+        listening: false,
+        notices: Some(Notices::Off),
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &off).unwrap();
+    post(&chain, BO, &agent, "d2", "a word");
+    assert_eq!(held(&chain, chat_source("d2")), [(4, direct())]);
+}
+
 fn set_notices(chain: &MockChain, key: &[u8], channel: &str, notices: Option<Notices>) {
     let op = Op::SetNotices {
         resource: room(channel),
