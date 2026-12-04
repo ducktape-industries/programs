@@ -5,10 +5,10 @@
 //! seen, is the program's to decide here, in its own crate. The host only
 //! carries it (`notify.post`, `notify.seen`, `host.badge`).
 //!
-//! A notifier is the view's own crate built with its `notifier` feature: a
-//! wasm module of its own, with no element tree, no layout and no input,
-//! which a founding packs into the program's code as the `ducktape.notify`
-//! section beside the view. It is written as a view is, on the same
+//! A notifier lives in its view's own module: `export_notifier!` beside
+//! `export_view!` adds its two entries and its manifest to the view's one
+//! build, with no element tree, no layout and no input of its own. It is
+//! written as a view is, on the same
 //! [`Context`]: `cx.follow::<Changes<P>>` for what it watches,
 //! `cx.host().query(..)` and `cx.land(..)` for what it reads,
 //! `store::get`/`store::set` for what it keeps, and `cx.host().notify::<NotifyPost>(..)`
@@ -116,10 +116,6 @@ impl<N: Notifier> NotifierDriver<N> {
     }
 }
 
-/// The manifest section and the wasm32 exports ([`crate::wire::notifier`])
-/// for a notifier, from what its [`Notifier`] impl says:
-/// `export_notifier!(ChatNotices);`. A crate exports a notifier in the
-/// build its `notifier` feature turns on and a view in the other.
 #[macro_export]
 macro_rules! export_notifier {
     ($notifier:ty) => {
@@ -128,7 +124,7 @@ macro_rules! export_notifier {
 
         #[cfg_attr(
             target_arch = "wasm32",
-            unsafe(link_section = "ducktape.view.manifest")
+            unsafe(link_section = "ducktape.notify.manifest")
         )]
         #[used]
         static NOTIFIER_MANIFEST: [u8; NOTIFIER_MANIFEST_LEN] =
@@ -138,18 +134,13 @@ macro_rules! export_notifier {
         mod notifier_exports {
             use super::*;
 
-            #[unsafe(export_name = "alloc")]
-            extern "C" fn alloc(len: u32) -> u32 {
-                $crate::exports::alloc(len)
-            }
-
-            #[unsafe(export_name = "init")]
-            extern "C" fn init() {
+            #[unsafe(export_name = "notify_init")]
+            extern "C" fn notify_init() {
                 $crate::exports::notifier_init::<$notifier>()
             }
 
-            #[unsafe(export_name = "tick")]
-            extern "C" fn tick(ptr: u32, len: u32) -> u64 {
+            #[unsafe(export_name = "notify_tick")]
+            extern "C" fn notify_tick(ptr: u32, len: u32) -> u64 {
                 $crate::exports::notifier_tick::<$notifier>(ptr, len)
             }
         }

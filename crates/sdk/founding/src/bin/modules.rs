@@ -1,5 +1,5 @@
-//! `modules PROGRAM`: the view and notifier crates a founding packs into PROGRAM, as the make
-//! variables `make wasm-program` narrows `wasm-views` and `wasm-notifiers` to.
+//! `modules PROGRAM`: the view crate a founding packs into PROGRAM, as the make variable
+//! `make wasm-program` narrows `wasm-views` to.
 
 use std::process::ExitCode;
 
@@ -9,11 +9,10 @@ fn main() -> ExitCode {
         eprintln!("usage: modules PROGRAM");
         return ExitCode::FAILURE;
     };
-    let Some((view, notifier)) = founding::modules(program) else {
+    let Some(view) = founding::modules(program) else {
         eprintln!("modules: {program} is not a program a founding packs");
         return ExitCode::FAILURE;
     };
-    let krate = |module: Option<&str>| module.unwrap_or_default().replace('_', "-");
-    println!("VIEWS={} NOTIFIERS={}", krate(view), krate(notifier));
+    println!("VIEWS={}", view.unwrap_or_default().replace('_', "-"));
     ExitCode::SUCCESS
 }

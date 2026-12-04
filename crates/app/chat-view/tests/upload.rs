@@ -1,7 +1,6 @@
 //! A picture posted from the composer over the fake node, the real chat, files and ownership
 //! programs behind it, its commit answered with a prediction before its block lands: the post
 //! names the snapshot files minted, and every app draws the picture from that one files address.
-#![cfg(not(feature = "notifier"))]
 use chat::{Op, PostPolicy};
 use chat_view::Chat;
 use conversations::Block;

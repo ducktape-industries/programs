@@ -9,141 +9,80 @@
 //! text field.
 //!
 //! What becomes a notice is chat's NOTIFIER's (`notifier.rs`): the host runs
-//! it once per network, open panes or none, and a pane posts nothing. The
-//! `notifier` feature builds it alone, with the modules it reads
-//! (`links`, `message`, `names`), in place of the view.
-#![cfg_attr(feature = "notifier", allow(dead_code))]
-#[cfg(not(feature = "notifier"))]
+//! it once per network, open panes or none, and a pane posts nothing.
 mod actions;
-#[cfg(not(feature = "notifier"))]
 mod activity;
-#[cfg(not(feature = "notifier"))]
 mod armored;
-#[cfg(not(feature = "notifier"))]
-#[cfg(not(feature = "notifier"))]
 mod attach;
-#[cfg(not(feature = "notifier"))]
 mod bursts;
-#[cfg(not(feature = "notifier"))]
 mod channel_meta;
-#[cfg(not(feature = "notifier"))]
 mod compose;
-#[cfg(not(feature = "notifier"))]
 mod composer;
-#[cfg(not(feature = "notifier"))]
 mod copy_picture;
-#[cfg(not(feature = "notifier"))]
 mod custom;
-#[cfg(not(feature = "notifier"))]
 mod emoji;
-#[cfg(not(feature = "notifier"))]
 mod filters;
-#[cfg(not(feature = "notifier"))]
 mod find;
-#[cfg(not(feature = "notifier"))]
 mod folds;
 mod heard;
-#[cfg(not(feature = "notifier"))]
 mod huddles;
-#[cfg(not(feature = "notifier"))]
 mod inbox;
-#[cfg(not(feature = "notifier"))]
 mod joining;
-#[cfg(not(feature = "notifier"))]
 mod kept;
 mod links;
 mod listed;
-#[cfg(not(feature = "notifier"))]
 mod listing;
-#[cfg(not(feature = "notifier"))]
 mod markup;
 mod member;
 mod message;
 mod names;
-#[cfg(not(feature = "notifier"))]
 mod notices;
 mod notifier;
-#[cfg(not(feature = "notifier"))]
 mod origins;
-#[cfg(not(feature = "notifier"))]
 mod peek;
 mod place;
-#[cfg(not(feature = "notifier"))]
 mod policies;
-#[cfg(not(feature = "notifier"))]
 mod post_debug;
-#[cfg(not(feature = "notifier"))]
 mod previews;
-#[cfg(not(feature = "notifier"))]
 mod program_schema;
-#[cfg(not(feature = "notifier"))]
 mod proposals;
-#[cfg(not(feature = "notifier"))]
 mod queries;
-#[cfg(not(feature = "notifier"))]
 mod questions;
-#[cfg(not(feature = "notifier"))]
 mod quoting;
 mod read;
-#[cfg(not(feature = "notifier"))]
 mod room;
-#[cfg(not(feature = "notifier"))]
 mod room_list;
-#[cfg(not(feature = "notifier"))]
 mod room_menu;
 mod rooms;
-#[cfg(not(feature = "notifier"))]
 mod rules;
-#[cfg(not(feature = "notifier"))]
 mod saved;
-#[cfg(not(feature = "notifier"))]
 mod sealing;
-#[cfg(not(feature = "notifier"))]
 mod search;
-#[cfg(not(feature = "notifier"))]
 mod session;
-#[cfg(not(feature = "notifier"))]
 mod settings;
-#[cfg(not(feature = "notifier"))]
 mod shortcuts;
-#[cfg(not(feature = "notifier"))]
 mod snippets;
-#[cfg(not(feature = "notifier"))]
 mod specs;
-#[cfg(not(feature = "notifier"))]
 mod stamped;
-#[cfg(not(feature = "notifier"))]
 mod state;
-#[cfg(not(feature = "notifier"))]
 mod switches;
-#[cfg(not(feature = "notifier"))]
 mod threads_open;
-#[cfg(not(feature = "notifier"))]
 mod titles;
-#[cfg(not(feature = "notifier"))]
 mod trail;
-#[cfg(not(feature = "notifier"))]
 mod typing;
-#[cfg(not(feature = "notifier"))]
 mod ui;
-#[cfg(not(feature = "notifier"))]
 mod watch;
-#[cfg(not(feature = "notifier"))]
 mod widget;
 mod words;
 
 pub use listed::ChannelInfo;
 pub use notifier::ChatNotices;
-#[cfg(feature = "notifier")]
 view::export_notifier!(ChatNotices);
 
-#[cfg(not(feature = "notifier"))]
 pub use state::*;
 
-#[cfg(not(feature = "notifier"))]
 use view::prelude::*;
 
-#[cfg(not(feature = "notifier"))]
 impl View for Chat {
     const NAME: &'static str = words::CHAT;
     const ORDER: Option<u32> = Some(1);
@@ -214,7 +153,6 @@ impl View for Chat {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // the panes clamp to it before the frame that shows them
@@ -257,7 +195,6 @@ impl Render for Chat {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Chat {
     // The pane's size, as the host lays the frame out.
     fn take_viewport(&mut self, window: &Window) {
@@ -267,8 +204,7 @@ impl Chat {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 export_view!(Chat);
 
-#[cfg(all(test, not(feature = "notifier")))]
+#[cfg(test)]
 mod tests;

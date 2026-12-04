@@ -1,5 +1,4 @@
 //! A personal Telegram connection from this device, deployed later by SetView.
-#![cfg_attr(feature = "notifier", allow(dead_code))]
 mod auth;
 mod chat_actions;
 mod chats;
@@ -634,9 +633,7 @@ impl Render for Telegram {
         ui::render(self, window, cx)
     }
 }
-#[cfg(not(feature = "notifier"))]
 export_view!(Telegram);
-#[cfg(feature = "notifier")]
 view::export_notifier!(notifier::TelegramNotices);
 
 #[cfg(test)]

@@ -145,7 +145,7 @@ strip = true
 
 # A view's redraw is fuel per instruction, and a view redraws on every
 # event: the views and the SDK crates only they link are built for speed.
-# One a notifier links goes in `[profile.notify]` too, back at size.
+# A view's notifier is in the view's module, built with it.
 [profile.release.package.chat-view]
 opt-level = 3
 [profile.release.package.conversations-view]
@@ -171,6 +171,14 @@ opt-level = 3
 [profile.release.package.compute-view]
 opt-level = 3
 [profile.release.package.task-view]
+opt-level = 3
+[profile.release.package.pages-view]
+opt-level = 3
+[profile.release.package.speech-view]
+opt-level = 3
+[profile.release.package.huddle-view]
+opt-level = 3
+[profile.release.package.telegram-view]
 opt-level = 3
 [profile.release.package.view]
 opt-level = 3
@@ -219,27 +227,6 @@ opt-level = 3
 inherits = "release"
 lto = false
 codegen-units = 16
-
-# `make wasm-notifiers`: a notifier runs on an event, not per frame, and
-# stays resident for every program on every network, so its bytes count
-# and its fuel far less: the release profile, with the crates above that a
-# notifier links back at size. Its own output dir.
-[profile.notify]
-inherits = "release"
-[profile.notify.package.chat-view]
-opt-level = "z"
-[profile.notify.package.forge-view]
-opt-level = "z"
-[profile.notify.package.view]
-opt-level = "z"
-[profile.notify.package.view-wire]
-opt-level = "z"
-[profile.notify.package.forge]
-opt-level = "z"
-[profile.notify.package.gitcore]
-opt-level = "z"
-[profile.notify.package.view-gpui]
-opt-level = "z"
 
 # `make wasm-why`: the release bytes with their names, so twiggy can say
 # whose they are. Its own output dir; nothing ships from it.

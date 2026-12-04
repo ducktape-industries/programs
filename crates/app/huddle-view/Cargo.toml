@@ -9,12 +9,6 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-# Builds huddle's notifier alone (`notifier.rs`, `export_notifier!`) in
-# place of the view: what a founding packs as the program's
-# `ducktape.notify` section. Never on in the view's build.
-notifier = []
-
 [dependencies]
 view = { path = "../../sdk/view" }
 # `relative` for the view's line height, which the SDK does not re-export

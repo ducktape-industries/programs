@@ -1,43 +1,28 @@
 //! Huddle discovery, explicit device checks, private invitations and live rooms.
-#[cfg(not(feature = "notifier"))]
 use std::collections::BTreeMap;
 
-#[cfg(not(feature = "notifier"))]
 use identity::Profile;
-#[cfg(not(feature = "notifier"))]
 use serde::{Deserialize, Serialize};
-#[cfg(not(feature = "notifier"))]
 use view::prelude::*;
 
-#[cfg(not(feature = "notifier"))]
 use crate::call::{AtTheDoor, Call};
-#[cfg(not(feature = "notifier"))]
 use crate::words::Device;
 
-#[cfg(not(feature = "notifier"))]
 mod call;
-#[cfg(not(feature = "notifier"))]
 mod entry;
-#[cfg(not(feature = "notifier"))]
 mod look;
 mod notifier;
-#[cfg(not(feature = "notifier"))]
 mod people;
-#[cfg(not(feature = "notifier"))]
 mod sharing;
-#[cfg(not(feature = "notifier"))]
 mod ui;
 // the notifier says three of the view's words: the rest, and the kinds
 // they name, lie dead in its build
-#[cfg_attr(feature = "notifier", allow(dead_code))]
 mod words;
 
 pub use notifier::HuddleNotices;
-#[cfg(feature = "notifier")]
 view::export_notifier!(HuddleNotices);
 
 /// The wire level whose hosts draw a screen piece: below it Share screen is not offered.
-#[cfg(not(feature = "notifier"))]
 pub const SCREEN_WIRE_LEVEL: u32 = 16;
 pub const AGENT_WIRE_LEVEL: u32 = 45;
 
@@ -46,7 +31,6 @@ pub const RECORD_SECONDS: u8 = 5;
 
 /// The float Join asks for: the room laid out 320 by 200, never under 240
 /// by 150, kept above other windows.
-#[cfg(not(feature = "notifier"))]
 pub const FLOAT: Float = Float {
     width: 320,
     height: 200,
@@ -55,7 +39,6 @@ pub const FLOAT: Float = Float {
     on_top: true,
 };
 
-#[cfg(not(feature = "notifier"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Screen {
     #[default]
@@ -66,7 +49,6 @@ pub(crate) enum Screen {
 
 /// Where someone at a call's door stands: about to ask, waiting for an
 /// answer, turned away, or unanswered.
-#[cfg_attr(feature = "notifier", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DoorStage {
     Asking,
@@ -77,7 +59,6 @@ pub(crate) enum DoorStage {
 
 /// What a pick picks: a camera, a microphone or a speaker, or a person to
 /// ring.
-#[cfg_attr(feature = "notifier", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Camera,
@@ -89,7 +70,6 @@ pub(crate) enum Kind {
 /// Which menu: one kind's, the room's sound menu, which lists the
 /// microphones and then the speakers, a phone's routes, or the people to
 /// invite.
-#[cfg_attr(feature = "notifier", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
     Kind(Kind),
@@ -102,7 +82,6 @@ pub(crate) enum Which {
 }
 
 /// How a menu orders its devices.
-#[cfg_attr(feature = "notifier", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Order {
     /// The system's default first, the rest as the host listed them: a
@@ -115,7 +94,6 @@ enum Order {
     Listed,
 }
 
-#[cfg_attr(feature = "notifier", allow(dead_code))]
 impl Which {
     /// The kinds it lists, in order.
     pub(crate) fn kinds(&self) -> &[Kind] {
@@ -137,7 +115,6 @@ impl Which {
 
 /// An open device menu: which, the row the arrows are on, and the id of
 /// the control that opened it, which takes the keys back.
-#[cfg(not(feature = "notifier"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Menu {
     pub(crate) which: Which,
@@ -145,7 +122,6 @@ pub(crate) struct Menu {
     pub(crate) opener: &'static str,
 }
 
-#[cfg(not(feature = "notifier"))]
 #[derive(Default, Serialize, Deserialize)]
 pub struct Huddle {
     #[serde(skip)]
@@ -266,7 +242,6 @@ pub struct Huddle {
     pub(crate) no_keep_on_top_line: bool,
 }
 
-#[cfg(not(feature = "notifier"))]
 impl View for Huddle {
     const NAME: &'static str = words::HUDDLE;
     const GROUP: &'static str = "More";
@@ -333,18 +308,15 @@ impl View for Huddle {
 
 /// Whether the host does not answer that kind of request at all: a host
 /// without camera and microphone, or one that cannot float a pane.
-#[cfg(not(feature = "notifier"))]
 fn unknown(error: &Error) -> bool {
     error.code == refusal::UNKNOWN_REQUEST
 }
 
 /// A device that is not starting or live, said as the view says it.
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn trouble(state: &MediaState) -> bool {
     !matches!(state.status, MediaStatus::Starting | MediaStatus::Live)
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Huddle {
     /// The device lists, read again (the lists on screen stay meanwhile).
     pub(crate) fn list(&mut self, cx: &mut Context<Self>) {
@@ -966,7 +938,6 @@ impl Huddle {
 }
 
 /// One row of a device menu.
-#[cfg(not(feature = "notifier"))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Row {
     pub(crate) kind: Kind,
@@ -980,14 +951,12 @@ pub(crate) struct Row {
 
 /// What a menu reads of a device: a camera and a microphone or speaker
 /// alike.
-#[cfg(not(feature = "notifier"))]
 pub(crate) trait Listed {
     fn id(&self) -> &str;
     fn name(&self) -> &str;
     fn default(&self) -> bool;
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Listed for CameraDevice {
     fn id(&self) -> &str {
         &self.id
@@ -1000,7 +969,6 @@ impl Listed for CameraDevice {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Listed for AudioDevice {
     fn id(&self) -> &str {
         &self.id
@@ -1015,7 +983,6 @@ impl Listed for AudioDevice {
 
 /// The rows of `kind`'s `devices` in `order`, the one in use (`picked`,
 /// else the default) checked; `nothing` alone where there are none.
-#[cfg(not(feature = "notifier"))]
 fn rows<D: Listed>(
     (kind, order): (Kind, Order),
     devices: &[D],
@@ -1049,7 +1016,6 @@ fn rows<D: Listed>(
 }
 
 /// The device `pick` names, else the system's default.
-#[cfg(not(feature = "notifier"))]
 fn in_use<'a, D: Listed>(devices: &'a [D], pick: Option<&str>) -> Option<&'a D> {
     devices
         .iter()
@@ -1059,7 +1025,6 @@ fn in_use<'a, D: Listed>(devices: &'a [D], pick: Option<&str>) -> Option<&'a D> 
 
 /// Whether `devices` lists the device `pick` names (no pick, the system's
 /// default, always is).
-#[cfg(not(feature = "notifier"))]
 fn holds<D: Listed>(devices: &[D], pick: &Option<String>) -> bool {
     pick.as_deref()
         .is_none_or(|id| devices.iter().any(|device| device.id() == id))
@@ -1067,7 +1032,6 @@ fn holds<D: Listed>(devices: &[D], pick: &Option<String>) -> bool {
 
 /// What a menu says where `list` holds no device: that it is still being
 /// asked, the host's refusal, or that there is none.
-#[cfg(not(feature = "notifier"))]
 fn nothing<T>(list: &Loadable<T>) -> &str {
     match list {
         Loadable::Idle | Loadable::Loading(_) => words::LISTING,
@@ -1080,7 +1044,6 @@ fn nothing<T>(list: &Loadable<T>) -> &str {
 /// do), the end of its id that tells the two apart: past the last `:`
 /// (`alsa:plughw:CARD=Loopback,DEV=1` is `CARD=Loopback,DEV=1`), at most
 /// 20 characters.
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn twin<D: Listed>(devices: &[D], device: &D) -> Option<String> {
     let shared = devices
         .iter()
@@ -1099,7 +1062,6 @@ pub(crate) fn twin<D: Listed>(devices: &[D], device: &D) -> Option<String> {
     })
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Render for Huddle {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let size = window.viewport_size();
@@ -1114,9 +1076,7 @@ impl Render for Huddle {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 export_view!(Huddle);
 
-#[cfg(not(feature = "notifier"))]
 #[cfg(test)]
 mod tests;

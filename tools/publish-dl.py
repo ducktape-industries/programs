@@ -36,7 +36,7 @@ REPO = "programs"
 PROFILES = {"dev": "fast", "main": "release"}
 IMMUTABLE = "public, max-age=31536000, immutable"
 LATEST = "public, max-age=60"
-# view_wire::manifest: the section every view and notifier carries, and the place of the
+# view_wire::manifest: the section every view carries, and the place of the
 # wire id among its lines (`LINES`)
 MANIFEST_SECTION = b"ducktape.view.manifest"
 WIRE_ID_LINE = 5

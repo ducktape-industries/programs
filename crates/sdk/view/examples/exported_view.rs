@@ -1,9 +1,10 @@
-//! The smallest `View` that invokes `export_view!` at a crate root; the
-//! wasm32 probe for the entity-and-listeners shape.
+//! The smallest `View` and `Notifier` exported from one crate root (`export_view!`,
+//! `export_notifier!`): the wasm32 probe for the entity-and-listeners shape and for one module
+//! carrying both.
 
 use serde::{Deserialize, Serialize};
 use view::{
-    ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Render,
+    ClickEvent, Context, InteractiveElement, IntoElement, Notifier, ParentElement, Render,
     StatefulInteractiveElement, View, Window, div,
 };
 
@@ -31,3 +32,14 @@ impl Render for Exported {
 }
 
 view::export_view!(Exported);
+
+pub struct ExportedNotices;
+
+impl Notifier for ExportedNotices {
+    const NAME: &'static str = "Exported";
+    fn new(_: &mut Context<Self>) -> Self {
+        ExportedNotices
+    }
+}
+
+view::export_notifier!(ExportedNotices);

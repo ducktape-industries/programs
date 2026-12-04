@@ -7,11 +7,6 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
-[features]
-# Builds Telegram's notifier alone (`notifier.rs`, `export_notifier!`) in place of the view:
-# what `make wasm-telegram-view` embeds in the view as its `ducktape.notify` section.
-notifier = []
-
 [dependencies]
 view = { path = "../../sdk/view" }
 # a notice's link to its chat

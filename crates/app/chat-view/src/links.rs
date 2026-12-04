@@ -68,14 +68,12 @@ pub fn route_target(route: &str) -> Option<(String, u64)> {
 }
 
 /// A route the host handed: the place it opens, the seq it lands on, and whether a frame embeds it.
-#[cfg(not(feature = "notifier"))]
 pub struct Opened {
     pub place: String,
     pub seq: u64,
     pub framed: bool,
 }
 
-#[cfg(not(feature = "notifier"))]
 pub fn opened(route: &str) -> Option<Opened> {
     let path: Vec<&str> = route.split('/').collect();
     let embedded = conversations::link::of_chat(conversations::link::CHAT_EMBEDDED, &path);

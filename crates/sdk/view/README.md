@@ -849,12 +849,12 @@ posted once however many panes there are, and with none.
 
 A notifier is a `Notifier` (`NAME`, `CAPABILITIES`, `new`)
 built with the view's own `Context`: it follows, lands, asks the host and
-keeps a store as a view does, and draws nothing. `export_notifier!(N)`
-writes its three exports (`alloc`/`init`/`tick`: borsh answers in, a borsh
-`Turn` out, `view-wire/src/notifier.rs`) and the same manifest section.
-The view crate builds it alone under a `notifier` cargo feature, and a
-founding packs it into the program's code blob as `ducktape.notify`. It
-may not declare what needs a person in front of it (`op`, `invite`,
+keeps a store as a view does, and draws nothing. `export_notifier!(N)`,
+called beside `export_view!` in the view's crate, writes its two exports
+(`notify_init`/`notify_tick`: borsh answers in, a borsh `Turn` out,
+`view-wire/src/notifier.rs`) and its manifest (`ducktape.notify.manifest`)
+into the view's own module, which shares its `alloc`: one build, one
+module, the program's `ducktape.view`. It may not declare what needs a person in front of it (`op`, `invite`,
 `link`, `clipboard`, `web`, `artifact`): the app refuses to start it.
 
 Two host methods are its signals: `store.changes` (a key another instance

@@ -87,8 +87,9 @@ only in memory has no notices. The view writes `account` once the key store
 answered its write of `keys`, and the notifier reads both again on that change.
 
 Build the deployable module with `make wasm-telegram-view CARGO='cargo --locked'`.
-It builds the notifier too and embeds it in the view module as its
-`ducktape.notify` section (founding's `embed-notify`).
+The notifier is part of that one module: it exports `notify_init` and
+`notify_tick` beside the view's entries and carries its manifest in the
+`ducktape.notify.manifest` section.
 It uses the same release profile, path remapping, optimization and ABI gate as
 `wasm-views`. The crate stays outside `VIEWS` and genesis; it deploys by SetView.
 `view-wasm-check` checks its normal dependency graph and builds the deployable

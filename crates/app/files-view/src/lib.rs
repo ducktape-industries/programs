@@ -78,10 +78,8 @@ impl Render for Files {
 }
 
 pub use lists::FilesLists;
-#[cfg(feature = "notifier")]
 view::export_notifier!(FilesLists);
 
-#[cfg(not(feature = "notifier"))]
 export_view!(Files);
 
 #[cfg(test)]

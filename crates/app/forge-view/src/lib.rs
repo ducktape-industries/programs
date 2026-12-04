@@ -18,65 +18,39 @@
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
 //
 // What becomes a notice is forge's NOTIFIER's (`notifier.rs`): the host runs it once per
-// network, open panes or none. The `notifier` feature builds it alone in place of the view.
+// network, open panes or none.
 mod notifier;
-#[cfg(not(feature = "notifier"))]
 mod policies;
 pub use notifier::ForgeNotices;
-#[cfg(feature = "notifier")]
 view::export_notifier!(ForgeNotices);
 
-#[cfg(not(feature = "notifier"))]
 mod api;
-#[cfg(not(feature = "notifier"))]
 mod blob;
-#[cfg(not(feature = "notifier"))]
 mod commit;
-#[cfg(not(feature = "notifier"))]
 mod editor;
-#[cfg(not(feature = "notifier"))]
 mod labels;
-#[cfg(not(feature = "notifier"))]
 mod list;
-#[cfg(not(feature = "notifier"))]
 mod markdown;
-#[cfg(not(feature = "notifier"))]
 mod queries;
-#[cfg(not(feature = "notifier"))]
 mod resolve;
-#[cfg(not(feature = "notifier"))]
 mod select;
-#[cfg(not(feature = "notifier"))]
 mod sources;
-#[cfg(not(feature = "notifier"))]
 mod state;
-#[cfg(not(feature = "notifier"))]
 mod sync;
-#[cfg(not(feature = "notifier"))]
 mod tree;
-#[cfg(not(feature = "notifier"))]
 mod words;
 
-#[cfg(not(feature = "notifier"))]
 mod actions;
-#[cfg(not(feature = "notifier"))]
 mod navigate;
-#[cfg(not(feature = "notifier"))]
 mod review;
-#[cfg(not(feature = "notifier"))]
 mod ui;
 
-#[cfg(not(feature = "notifier"))]
 use view::prelude::*;
 
-#[cfg(not(feature = "notifier"))]
 use identity::Identity;
-#[cfg(not(feature = "notifier"))]
 pub(crate) use select::Stage;
-#[cfg(not(feature = "notifier"))]
 pub use state::Forge;
 
-#[cfg(not(feature = "notifier"))]
 impl View for Forge {
     const NAME: &'static str = "Forge";
     const ORDER: Option<u32> = Some(6);
@@ -157,7 +131,6 @@ impl View for Forge {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Render for Forge {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let viewport = window.viewport_size();
@@ -185,12 +158,10 @@ impl Render for Forge {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn id(text: impl Into<String>) -> ElementId {
     ElementId::Name(text.into().into())
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Forge {
     fn settle_title(&mut self, cx: &mut Context<Self>) {
         let title = match (&self.nav.repo, self.nav.change) {
@@ -216,9 +187,7 @@ impl Forge {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 export_view!(Forge);
 
 #[cfg(test)]
-#[cfg(not(feature = "notifier"))]
 mod tests;

@@ -35,12 +35,6 @@ HOST_RANDOM_GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(she
 # wasm32 so its `export_view!` cannot rot.
 VIEWS := $(call crates_with,^ships = true)
 
-# The shipped views whose crate also builds its program's notifier (a
-# `notifier` feature, `export_notifier!`): `wasm-notifiers` builds each as
-# <view>.notify.wasm, and a founding packs it as the program's
-# `ducktape.notify` section.
-NOTIFIERS := $(filter $(VIEWS),$(call crates_with,^notifier = \[))
-
 # What a wasm32 view may link. A crate a view links must never reach the
 # signing/identity graph (blst does not build for wasm32, and a view has no
 # business holding keys). Every program crate is here, since a view may read
@@ -63,7 +57,7 @@ BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 WASM_PROFILE = release
 WASM_OUT = $(BUILD_TARGET)/wasm32-unknown-unknown/$(WASM_PROFILE)
 # The artifacts wasm-modules leaves there (the target dir may hold others).
-ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools) $(foreach v,$(NOTIFIERS),$(subst -,_,$(v)).notify.wasm) $(foreach g,$(GUESTS),$(g).halo.wasm)
+ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools) $(foreach g,$(GUESTS),$(g).halo.wasm)
 
 # A wasm artifact is the same bytes from any checkout on any machine of one
 # host triple: panic locations would otherwise carry this checkout's, cargo's
@@ -105,8 +99,8 @@ VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 PROGRAM_TARGET = $(BUILD_TARGET)/programs/$1
 program_artifact = $(call PROGRAM_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$1).wasm
 program_build = $(WASM_BUILD) --target-dir $(call PROGRAM_TARGET,$1) -p $1 --features program
-# The programs, their describe modules, the views and the notifiers build one target each
-# (wasm-programs/<name>, wasm-describes/<name>, wasm-views/<view>, wasm-notifiers/<view>),
+# The programs, their describe modules and the views build one target each
+# (wasm-programs/<name>, wasm-describes/<name>, wasm-views/<view>),
 # each in a target dir of its own, so `make -j` builds them at once. A `+` recipe hands cargo
 # make's jobserver: the cargo runs share make's -j instead of each taking every core.
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
@@ -115,7 +109,7 @@ place = cp $1 $2.part && mv -f $2.part $2
 export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT
 
 .PHONY: dev wasm-why new-program new-view scaffold-check
-.PHONY: program-wasm-check wasm-programs wasm-views wasm-notifiers view-wasm-check test
+.PHONY: program-wasm-check wasm-programs wasm-views view-wasm-check test
 
 # `make dev P=forge` / `V=forge-view` narrow the loop to one artifact.
 DEV_PROGRAMS = $(if $(or $P,$V),$P,$(PROGRAMS))
@@ -224,9 +218,9 @@ wasm-schemas:
 SOURCE_COMMIT = $(shell test -z "$$(git status --porcelain 2>/dev/null)" && git rev-parse HEAD 2>/dev/null)
 STAMP = $(if $(SOURCE_COMMIT),--commit $(SOURCE_COMMIT))
 
-## builds every program, its describe module and schema, every view and every
-## notifier under $(WASM_OUT)/, unpacked.
-wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-notifiers wasm-guests
+## builds every program, its describe module and schema, and every view (with
+## its notifier, when it has one) under $(WASM_OUT)/, unpacked.
+wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-guests
 	@cd $(WASM_OUT) && ls -l $(ARTIFACTS)
 
 ## packs what wasm-modules built as a founding (crates/sdk/founding):
@@ -250,20 +244,20 @@ wasm-founding: wasm-modules
 ## builds programs' code as wasm-founding packs it, into
 ## $(WASM_OUT)/program/<P>.wasm: `make wasm-program P=chat`, or several at once
 ## with `make -j wasm-program P="chat forge"`. It builds only what those programs
-## carry (each program, its describe module and schema, and the view and
-## notifier `founding`'s `modules` names for it) with the recipes wasm-modules
+## carry (each program, its describe module and schema, and the view
+## `founding`'s `modules` names for it) with the recipes wasm-modules
 ## runs, so its bytes are founding/<P>.wasm's. A deploy of programs builds this,
 ## not the whole founding. A standalone view ships as wasm-views builds it:
 ## `make wasm-views VIEWS=explorer-view`.
 wasm-program:
 	@test -n "$(P)" || { echo "usage: make wasm-program P='<program>...'"; exit 1; }
-	+@views=""; notifiers=""; \
+	+@views=""; \
 	  for p in $(P); do \
 	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p) || exit 1; \
-	    set -- $$modules; views="$$views $${1#VIEWS=}"; notifiers="$$notifiers $${2#NOTIFIERS=}"; \
+	    views="$$views $${modules#VIEWS=}"; \
 	  done; \
-	  $(MAKE) --no-print-directory wasm-programs wasm-describes wasm-schemas wasm-views wasm-notifiers \
-	    PROGRAMS="$(P)" VIEWS="$$views" NOTIFIERS="$$notifiers"
+	  $(MAKE) --no-print-directory wasm-programs wasm-describes wasm-schemas wasm-views \
+	    PROGRAMS="$(P)" VIEWS="$$views"
 	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
 	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(WASM_OUT) $(WASM_OUT)/program $(P)
 	@cd $(WASM_OUT)/program && sha256sum $(addsuffix .wasm,$(P))
@@ -311,18 +305,12 @@ wasm-reproducible:
 	done; echo "no program or view embeds a path of this checkout, home or toolchain"
 
 # Telegram is deployed later by SetView, outside VIEWS and genesis. view-gate
-# keeps the backend symbol internal before applying the five-export ABI gate.
-# Its notifier builds as every notifier does, with the host-random cfg, and is
-# embedded in the view module as its `ducktape.notify` section.
+# keeps the backend symbol internal before applying the ABI gate, its
+# notifier's two exports included.
 .PHONY: wasm-telegram-view
 wasm-telegram-view:
 	@$(HOST_RANDOM_BUILD) --locked --target-dir $(BUILD_TARGET) -p telegram-view
 	@$(VIEW_GATE) telegram-view $(WASM_OUT)/telegram_view.wasm
-	+@$(call notifier_build,telegram-view,$(HOST_RANDOM_CFG)) && \
-	  $(call place,$(call notifier_artifact,telegram-view),$(WASM_OUT)/telegram_view.notify.wasm) && \
-	  tools/view-gate.sh telegram-view.notify $(WASM_OUT)/telegram_view.notify.wasm notifier
-	@$(CARGO) run --locked -q --release --target-dir $(BUILD_TARGET)/founding -p founding --bin embed-notify -- \
-	  $(WASM_OUT)/telegram_view.wasm $(WASM_OUT)/telegram_view.notify.wasm $(WASM_OUT)/telegram_view.wasm
 
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
@@ -359,33 +347,8 @@ $(foreach v,$(VIEWS),$(eval $(call view_rules,$(v))))
 .PHONY: FORCE
 FORCE:
 
-# Each notifier builds in a target dir of its own, for the reason
-# `PROGRAM_TARGET` gives: the view crate with `notifier` on is another unit.
-# A notifier stays resident for every program on every network and runs on
-# an event, not per frame, so it is built for size whatever WASM_PROFILE
-# says: the `notify` profile, wasm-opt always, and a cdylib alone, since
-# cargo runs no LTO for a crate that is an rlib too. Its stack is 64 KiB,
-# not rustc's 1 MiB: chat's catch-up over 100 rooms and 5,600 notices
-# went 6 KiB deep.
-NOTIFY_TARGET = $(BUILD_TARGET)/notify/$1
-# tools/pack.sh reads this line too, so out-of-tree notifiers get the same stack.
-NOTIFY_STACK = 65536
-notifier_build = RUSTFLAGS="$(WASM_RUSTFLAGS) $2" $(CARGO) rustc --target wasm32-unknown-unknown --profile notify \
-  --target-dir $(call NOTIFY_TARGET,$1) -p $1 --features notifier --lib --crate-type cdylib -- -C link-arg=-zstack-size=$(NOTIFY_STACK)
-notifier_artifact = $(call NOTIFY_TARGET,$1)/wasm32-unknown-unknown/notify/$(subst -,_,$1).wasm
-
-## builds every notifier into $(WASM_OUT)/<view>.notify.wasm, optimized,
-## ABI-checked (alloc/init/tick) and its size printed.
-wasm-notifiers: $(addprefix wasm-notifiers/,$(sort $(NOTIFIERS)))
-
-.PHONY: $(addprefix wasm-notifiers/,$(sort $(NOTIFIERS)))
-$(addprefix wasm-notifiers/,$(sort $(NOTIFIERS))): wasm-notifiers/%:
-	@mkdir -p $(WASM_OUT)
-	+@$(call notifier_build,$*,$(call view_cfg,$*)) && $(call place,$(call notifier_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).notify.wasm) && \
-	  tools/view-gate.sh $*.notify $(WASM_OUT)/$(subst -,_,$*).notify.wasm notifier
-
 ## builds every VIEW_LINKABLE crate for wasm32-unknown-unknown, plus the
-## exported view probe of view, the example view and every notifier, then fails
+## exported view probe of view and the example view, then fails
 ## if the normal wasm32 dependency tree of any of them names a VIEW_FORBIDDEN crate.
 view-wasm-check:
 	@for crate in $(filter-out $(HOST_RANDOM),$(VIEW_LINKABLE)); do \
@@ -396,12 +359,6 @@ view-wasm-check:
 	done; \
 	$(CARGO) build --target wasm32-unknown-unknown -p view --example exported_view || exit 1; \
 	$(CARGO) build --target wasm32-unknown-unknown -p example-view || exit 1; \
-	for view in $(filter-out $(HOST_RANDOM),$(NOTIFIERS)); do \
-	  $(CARGO) build --target wasm32-unknown-unknown --target-dir $(call NOTIFY_TARGET,check) -p $$view --features notifier || exit 1; \
-	done; \
-	for view in $(filter $(HOST_RANDOM),$(NOTIFIERS)); do \
-	  RUSTFLAGS="$(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown --target-dir $(call NOTIFY_TARGET,check) -p $$view --features notifier || exit 1; \
-	done; \
 	reached=""; \
 	for crate in $(VIEW_LINKABLE); do \
 	  tree=$$($(CARGO) tree --target wasm32-unknown-unknown -e normal -p $$crate --prefix none) || exit 1; \

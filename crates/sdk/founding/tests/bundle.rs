@@ -98,8 +98,6 @@ fn release(dir: &Path) {
     for (program, view) in founding::PROGRAMS {
         fs::write(dir.join(format!("{program}.wasm")), module(program)).unwrap();
         fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
-        let notify = format!("{view}.notify");
-        fs::write(dir.join(format!("{notify}.wasm")), module(&notify)).unwrap();
         let describe = format!("{program}.describe");
         fs::write(dir.join(format!("{describe}.wasm")), module(&describe)).unwrap();
     }
@@ -108,13 +106,8 @@ fn release(dir: &Path) {
         fs::write(dir.join(format!("{stem}.wasm")), module(program)).unwrap();
         let describe = format!("{stem}.describe");
         fs::write(dir.join(format!("{describe}.wasm")), module(&describe)).unwrap();
-        let (view, notifier) = founding::modules(program).unwrap();
-        if let Some(view) = view {
+        if let Some(view) = founding::modules(program).unwrap() {
             fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
-        }
-        if let Some(view) = notifier {
-            let notify = format!("{view}.notify");
-            fs::write(dir.join(format!("{notify}.wasm")), module(&notify)).unwrap();
         }
     }
     for view in founding::VIEWS {
@@ -153,20 +146,11 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
             section(&packed, founding::SCHEMA_SECTION),
             [schema(program)]
         );
-        let notifier = founding::NOTIFIERS
-            .iter()
-            .find(|(name, _)| *name == program)
-            .map(|(_, view)| module(&format!("{view}.notify")));
-        assert_eq!(
-            section(&packed, founding::NOTIFY_SECTION),
-            Vec::from_iter(notifier)
-        );
     }
     for program in founding::UNVIEWED {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert!(section(&packed, founding::VIEW_SECTION).is_empty());
-        assert!(section(&packed, founding::NOTIFY_SECTION).is_empty());
         let describe = module(&format!("{}.describe", program.replace('-', "_")));
         assert_eq!(section(&packed, founding::DESCRIBE_SECTION), [describe]);
         assert_eq!(
@@ -299,35 +283,18 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         let packed = founding::pack(built.path(), program, Some(&source)).unwrap();
         assert_eq!(packed, bundled);
     }
-    assert_eq!(
-        founding::modules("chat"),
-        Some((Some("chat_view"), Some("chat_view")))
-    );
-    assert_eq!(
-        founding::modules("files"),
-        Some((Some("files_view"), Some("files_view")))
-    );
-    assert_eq!(
-        founding::modules("pages"),
-        Some((Some("pages_view"), Some("pages_view")))
-    );
-    assert_eq!(founding::modules("egress"), Some((None, None)));
-    assert_eq!(
-        founding::modules("compute"),
-        Some((Some("compute_view"), None))
-    );
+    assert_eq!(founding::modules("chat"), Some(Some("chat_view")));
+    assert_eq!(founding::modules("files"), Some(Some("files_view")));
+    assert_eq!(founding::modules("pages"), Some(Some("pages_view")));
+    assert_eq!(founding::modules("egress"), Some(None));
+    assert_eq!(founding::modules("compute"), Some(Some("compute_view")));
     for program in founding::UNFOUNDED {
-        let (view, notifier) = founding::modules(program).unwrap();
+        let view = founding::modules(program).unwrap();
         let packed = founding::pack(built.path(), program, None).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert_eq!(
             section(&packed, founding::VIEW_SECTION),
             Vec::from_iter(view.map(module))
-        );
-        let notify = notifier.map(|view| module(&format!("{view}.notify")));
-        assert_eq!(
-            section(&packed, founding::NOTIFY_SECTION),
-            Vec::from_iter(notify)
         );
         let file = format!("{program}.wasm");
         assert_eq!(out.path().join(&file).exists(), offered.contains(&file));

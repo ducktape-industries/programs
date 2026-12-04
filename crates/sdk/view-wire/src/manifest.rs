@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::methods::Capability;
 
 pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
+pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
 
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
@@ -276,12 +277,29 @@ pub fn read_order(bytes: &[u8]) -> Option<u32> {
 }
 
 #[cfg(feature = "manifest")]
+pub fn read_notifier_manifest(bytes: &[u8]) -> Option<Manifest> {
+    Manifest::parse(section_text(bytes, NOTIFIER_MANIFEST_SECTION)?)
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_notifier_hosts(bytes: &[u8]) -> Vec<String> {
+    section_text(bytes, NOTIFIER_MANIFEST_SECTION)
+        .map(hosts)
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
 pub fn read_stills(bytes: &[u8]) -> bool {
     manifest_section_text(bytes).is_some_and(stills)
 }
 
 #[cfg(feature = "manifest")]
 fn manifest_section_text(bytes: &[u8]) -> Option<&str> {
+    section_text(bytes, MANIFEST_SECTION)
+}
+
+#[cfg(feature = "manifest")]
+fn section_text<'a>(bytes: &'a [u8], name: &str) -> Option<&'a str> {
     let mut payloads = wasmparser::Parser::new(0).parse_all(bytes);
     let Some(Ok(wasmparser::Payload::Version {
         encoding: wasmparser::Encoding::Module,
@@ -293,7 +311,7 @@ fn manifest_section_text(bytes: &[u8]) -> Option<&str> {
     let mut manifest = None;
     for payload in payloads {
         if let wasmparser::Payload::CustomSection(section) = payload.ok()?
-            && section.name() == MANIFEST_SECTION
+            && section.name() == name
         {
             if manifest.is_some() {
                 return None;
@@ -435,6 +453,31 @@ mod tests {
             read_manifest(b"\0asm\x0d\0\x01\0").is_none(),
             "component accepted"
         );
+    }
+
+    #[cfg(feature = "manifest")]
+    #[test]
+    fn a_view_module_carries_its_notifiers_manifest_in_a_section_of_its_own() {
+        let custom = |name: &str, text: &[u8]| {
+            let mut section = vec![0, (1 + name.len() + text.len()) as u8, name.len() as u8];
+            section.extend_from_slice(name.as_bytes());
+            section.extend_from_slice(text);
+            section
+        };
+        let view = b"ducktape.view.manifest\nSized\n\n\n640\n0123abcd\n\n\nnone\n";
+        let notifier = b"ducktape.view.manifest\nNotices\n\n\n640\n0123abcd\n\n\nnone\n";
+        let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+        bytes.extend_from_slice(&custom(MANIFEST_SECTION, view));
+        assert!(read_notifier_manifest(&bytes).is_none());
+        bytes.extend_from_slice(&custom(NOTIFIER_MANIFEST_SECTION, notifier));
+        assert_eq!(read_manifest(&bytes).unwrap().name, "Sized");
+        assert_eq!(read_notifier_manifest(&bytes).unwrap().name, "Notices");
+        let alone = [
+            &b"\0asm\x01\0\0\0"[..],
+            &custom(NOTIFIER_MANIFEST_SECTION, notifier),
+        ]
+        .concat();
+        assert!(read_manifest(&alone).is_none());
     }
 
     #[test]

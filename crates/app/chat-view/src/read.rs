@@ -1,15 +1,11 @@
 //! Read only loaded visible places, keeping a thread independent from its timeline.
-#[cfg(not(feature = "notifier"))]
 use crate::{Chat, state::Page};
-#[cfg(not(feature = "notifier"))]
 use conversations::ReadCount;
 use conversations::ReadPosition;
-#[cfg(not(feature = "notifier"))]
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
 
-#[cfg(not(feature = "notifier"))]
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Places {
     pub(crate) positions: BTreeMap<String, ReadPosition>,
@@ -33,7 +29,6 @@ pub(crate) struct Places {
     pub(crate) screen: String,
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Places {
     fn loaded(positions: BTreeMap<String, ReadPosition>, persisted: bool) -> Self {
         Self {
@@ -51,7 +46,6 @@ impl Places {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 fn dot_position(position: &ReadPosition, seen: Option<u64>) -> ReadPosition {
     let mut dot = position.clone();
     dot.join(&ReadPosition::at(seen.unwrap_or(0)));
@@ -86,7 +80,6 @@ pub(crate) async fn load_positions(
     ))
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Chat {
     pub(crate) fn load_reads(&mut self, cx: &mut Context<Self>) {
         let token = std::rc::Rc::new(());
@@ -433,7 +426,6 @@ pub(crate) fn resource_places(
         .collect()
 }
 
-#[cfg(not(feature = "notifier"))]
 fn on_screen_below(
     timeline: &crate::state::Drawn,
     room: &crate::Room,

@@ -16,7 +16,6 @@ pub struct Crates {
     pub programs: BTreeSet<String>,
     pub rides: BTreeMap<String, String>,
     pub alone: BTreeSet<String>,
-    pub notifiers: BTreeSet<String>,
     pub manifests: Vec<PathBuf>,
 }
 
@@ -27,7 +26,6 @@ pub struct Lists {
     pub unfounded: Vec<String>,
     pub rides: Vec<(String, String)>,
     pub alone: Vec<String>,
-    pub notifiers: Vec<(String, String)>,
 }
 
 pub fn read(crates: &Path) -> Result<Crates, String> {
@@ -113,9 +111,6 @@ impl Crates {
                 self.alone.insert(name.clone());
             }
         }
-        if feature("notifier") {
-            self.notifiers.insert(name);
-        }
         Ok(())
     }
 }
@@ -176,12 +171,6 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
         .map(|(program, view)| ((*program).to_owned(), module(view)))
         .collect();
     lists.alone = crates.alone.iter().map(|view| module(view)).collect();
-    for view in &crates.notifiers {
-        let program = crates.rides.get(view).ok_or_else(|| {
-            format!("{view} builds a notifier but rides no program: a founding packs a notifier into the program its view rides")
-        })?;
-        lists.notifiers.push((program.clone(), module(view)));
-    }
     Ok(lists)
 }
 
@@ -230,11 +219,6 @@ pub fn rust(lists: &Lists) -> String {
             "pub const VIEWS: [&str; {}] = [{}];\n",
             lists.alone.len(),
             names(&lists.alone)
-        ),
-        format!(
-            "pub const NOTIFIERS: [(&str, &str); {}] = [{}];\n",
-            lists.notifiers.len(),
-            pairs(&lists.notifiers)
         ),
     ]
     .concat()
@@ -292,8 +276,7 @@ mod tests {
         write(path, "system/base", "base", PROGRAM);
         write(path, "app/chat", "chat", PROGRAM);
         write(path, "app/lone", "lone", PROGRAM);
-        let notifier = format!("[features]\nnotifier = []\n{RIDES_CHAT}");
-        write(path, "app/chat-view", "chat-view", &notifier);
+        write(path, "app/chat-view", "chat-view", RIDES_CHAT);
         let alone = "[package.metadata.ducktape]\nships = true\n";
         write(path, "app/explorer-view", "explorer-view", alone);
         write(path, "app/example-view", "example-view", "[dependencies]\n");
@@ -318,7 +301,6 @@ mod tests {
         assert_eq!(lists.unfounded, ["lone"]);
         assert_eq!(lists.rides, [pair("chat", "chat_view")]);
         assert_eq!(lists.alone, ["explorer_view"]);
-        assert_eq!(lists.notifiers, [pair("chat", "chat_view")]);
     }
 
     #[test]
@@ -417,17 +399,5 @@ mod tests {
         let refused = read(root.path()).unwrap_err();
         let why = "halo-extension-odd sits in another folder; an extension's chain crate is named by its extension";
         assert!(refused.ends_with(why), "{refused}");
-    }
-
-    #[test]
-    fn a_notifier_needs_the_program_its_view_rides() {
-        let root = tree();
-        let alone = "[features]\nnotifier = []\n[package.metadata.ducktape]\nships = true\n";
-        write(root.path(), "app/explorer-view", "explorer-view", alone);
-        let refused = derived(root.path()).unwrap_err();
-        assert!(
-            refused.starts_with("explorer-view builds a notifier but rides no program"),
-            "{refused}"
-        );
     }
 }

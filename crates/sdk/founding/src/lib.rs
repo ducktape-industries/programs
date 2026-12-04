@@ -1,5 +1,5 @@
 //! Packs what `make wasm-modules` builds into a founding: each program with its describe module,
-//! its schema, any view and any notifier embedded, its programs' params, and a
+//! its schema and any view embedded, its programs' params, and a
 //! founding file `ducktape init` reads, and the onboarding the app's Start seeds a network with.
 
 pub mod agents;
@@ -31,9 +31,6 @@ pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub const VIEW_SECTION: &str = "ducktape.view";
 pub const DESCRIBE_SECTION: &str = "ducktape.describe";
-/// A program's notifier: the headless module of its view crate the app runs
-/// once per network to post the program's notices (`view::Notifier`).
-pub const NOTIFY_SECTION: &str = "ducktape.notify";
 pub const SCHEMA_SECTION: &str = program::schema::SECTION;
 pub const SOURCE_SECTION: &str = program::source::SECTION;
 pub const TOOLS_SECTION: &str = program::tools::SECTION;
@@ -246,33 +243,26 @@ pub fn bundle(
     Ok(())
 }
 
-// The view and the notifier a founding packs into `program`, by the module names
-// `make wasm-modules` builds them as; `None` for a program no founding holds.
-pub fn modules(program: &str) -> Option<(Option<&'static str>, Option<&'static str>)> {
-    let notifier = NOTIFIERS
-        .iter()
-        .find(|(name, _)| *name == program)
-        .map(|(_, view)| *view);
+// The view a founding packs into `program`, by the module name `make wasm-modules` builds it
+// as; `None` for a program no founding holds.
+pub fn modules(program: &str) -> Option<Option<&'static str>> {
     let view = RIDES
         .iter()
         .find(|(name, _)| *name == program)
         .map(|(_, view)| *view);
     let founded = PROGRAMS.iter().any(|(name, _)| *name == program);
     let packed = founded || UNVIEWED.contains(&program) || UNFOUNDED.contains(&program);
-    packed.then_some((view, notifier))
+    packed.then_some(view)
 }
 
 // One program's code as the bundle writes it: what `make wasm-modules` built for it under
-// `release`, with its view, describe module, schema, tools and notifier embedded, and stamped with
+// `release`, with its view, describe module, schema and tools embedded, and stamped with
 // `source` when the build names the commit it ran at.
 pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Vec<u8>> {
-    let (view, notifier) =
+    let view =
         modules(program).ok_or_else(|| format!("{program} is not a program a founding packs"))?;
     let stem = program.replace('-', "_");
     let view = view.map(|view| read(release, view, "wasm")).transpose()?;
-    let notify = notifier
-        .map(|view| read(release, &format!("{view}.notify"), "wasm"))
-        .transpose()?;
     pack_parts(&Parts {
         code: &read(release, &stem, "wasm")?,
         view: view.as_deref(),
@@ -280,7 +270,6 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         schema: &read(release, program, "schema")?,
         tools: &read(release, program, "tools")?,
         flushes: &read(release, program, "flushes")?,
-        notify: notify.as_deref(),
         source,
     })
 }
@@ -302,7 +291,6 @@ pub struct Parts<'a> {
     pub schema: &'a [u8],
     pub tools: &'a [u8],
     pub flushes: &'a [u8],
-    pub notify: Option<&'a [u8]>,
     pub source: Option<&'a Source>,
 }
 
@@ -317,9 +305,6 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     let flushes_any = !parts.flushes.is_empty();
     if flushes_any {
         packed = embed_section(&packed, FLUSHES_SECTION, parts.flushes)?;
-    }
-    if let Some(notifier) = parts.notify {
-        packed = embed_notify(&packed, notifier)?;
     }
     if let Some(source) = parts.source {
         packed = embed_source(&packed, source)?;
@@ -371,11 +356,6 @@ pub fn strip_section(program: &[u8], name: &str) -> Result<Vec<u8>> {
 pub fn embed(program: &[u8], view: &[u8]) -> Result<Vec<u8>> {
     validate(view)?;
     embed_section(program, VIEW_SECTION, view)
-}
-
-pub fn embed_notify(program: &[u8], notifier: &[u8]) -> Result<Vec<u8>> {
-    validate(notifier)?;
-    embed_section(program, NOTIFY_SECTION, notifier)
 }
 
 pub fn embed_describe(program: &[u8], module: &[u8]) -> Result<Vec<u8>> {

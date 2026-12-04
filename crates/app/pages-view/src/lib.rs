@@ -288,8 +288,6 @@ impl Render for Pages {
 }
 
 pub use lists::PagesLists;
-#[cfg(feature = "notifier")]
 view::export_notifier!(PagesLists);
 
-#[cfg(not(feature = "notifier"))]
 export_view!(Pages);

@@ -114,7 +114,6 @@ pub(crate) fn unnamed(peer: &Principal) -> String {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl crate::Chat {
     pub(crate) fn dm_peer(&self) -> Option<(String, bool)> {
         let room = self.room.as_ref()?;

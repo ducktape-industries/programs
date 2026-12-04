@@ -4,8 +4,8 @@ The Chat view: channels, direct messages, threads, search and widgets over the
 `chat` program, on the desktop (`ui/`) and the phone (`ui/phone/`, the Expo
 app's screens). `lib.rs` picks the design once per frame by `window.touch()`;
 `render` never mutates, and what an event changes lands in `room`, `actions`,
-`search`, `compose` and `policies`. The `notifier` feature builds chat's
-NOTIFIER (`notifier.rs`) alone, in place of the view.
+`search`, `compose` and `policies`. Chat's NOTIFIER (`notifier.rs`) is
+exported from the same module.
 
 ## Panes and screens
 - A room window shows the room alone: the app's global sidebar (`crates/app/sidebar`) holds the

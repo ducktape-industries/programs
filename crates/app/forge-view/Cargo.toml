@@ -11,12 +11,6 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-# Builds forge's notifier alone (`notifier.rs`, `export_notifier!`) in place
-# of the view: what a founding packs as the program's `ducktape.notify`
-# section. Never on in the view's build.
-notifier = []
-
 [dependencies]
 view = { path = "../../sdk/view" }
 abi.workspace = true

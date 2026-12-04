@@ -26,12 +26,10 @@ mod tests;
 mod ui;
 
 pub use notifier::VoiceNotices;
-#[cfg(feature = "notifier")]
 view::export_notifier!(VoiceNotices);
 
 use talk::{Heard, Talk};
 
-#[cfg(not(feature = "notifier"))]
 export_view!(Voice);
 
 pub const CHANNEL: &str = "oai-events";

@@ -32,7 +32,7 @@ make new-view NAME=$name-view
 lists=$(printf "lists:\n\t@echo \$(PROGRAMS) / \$(VIEWS)\n" | make -s --no-print-directory -f Makefile -f - lists)
 case " $lists " in *" $name "*" / "*" $name-view "*) ;; *) echo "the Makefile's lists miss $name or $name-view: $lists" >&2; exit 1 ;; esac
 modules=$(${CARGO:-cargo} run -q -p founding --bin modules -- "$name")
-test "$modules" = "VIEWS=$name-view NOTIFIERS=" || { echo "founding packs $name with $modules, not its view" >&2; exit 1; }
+test "$modules" = "VIEWS=$name-view" || { echo "founding packs $name with $modules, not its view" >&2; exit 1; }
 make dev P=$name V=$name-view
 make wasm-describes PROGRAMS=$name
 echo "scaffold-check: $name and $name-view build, gate and test"

@@ -163,8 +163,7 @@ Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
 nothing built is committed. `make dev` and a view's `--example live` build
 with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
-units and no wasm-opt (a notifier is built for size, through wasm-opt,
-whatever the profile), into `wasm32-unknown-unknown/fast/`, for the edit
+units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop and for garage, the network that runs dev; a founding, and every
 program a hosted network (duckpond) runs, is always the release profile's
 bytes. A hosted network's trusted build machines, or eddy-claude (account 24), build
@@ -210,20 +209,19 @@ validator-only changes to chief's standing and manager, before opting in.
 `SHA256SUMS` covers these assets recursively as well as the founding programs.
 
 A program built outside this repository packs to code the same way:
-`tools/pack.sh [--view VIEW_CRATE [--notifier]] PROGRAM_CRATE OUT`, run from a
+`tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT`, run from a
 checkout of the program's own repository, builds the program (`program`), its
-describe module (`describe`), its interface and any view and notifier, embeds
+describe module (`describe`), its interface and any view (with its notifier,
+when the view crate exports one), embeds
 each as a founding does (`founding::pack_parts`, through founding's `pack`
 bin), stamps the checkout's HEAD as built from the forge repository `REPO`
 names when git sees no change there, and prints its code id
 (`founding::code_id`: the id the blobs contract gives the code framed as a
 `program` blob, never the file's own sha256). The crate writes its interface with an `examples/interface.rs` whose whole
 `main` is `borsh_json::tools::interface_main::<poll::Poll>()`, `borsh-json` a
-dev-dependency, and its workspace's `[profile.release]` (and `[profile.notify]`
-for a notifier) are this one's.
+dev-dependency, and its workspace's `[profile.release]` is this one's.
 
-`make dev`'s view gate requires `wasm-tools` and Python 3; view releases,
-and every notifier build (`make wasm-modules`, `fast` too), also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
+`make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing
 `name  bytes`. Each view is a make target of its own (`wasm-views/<view>`),
 built in a target dir of its own (`target/views/<view>`), so `make -j` builds

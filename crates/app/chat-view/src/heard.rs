@@ -37,7 +37,6 @@ impl<'a> Heard<'a> {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Heard<'_> {
     pub(crate) fn touches(self, read: &dyn program::Reads) -> bool {
         match self {

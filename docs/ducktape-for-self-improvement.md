@@ -391,11 +391,10 @@ Run it from your program's own checkout, with the programs checkout at the commi
 
 1. builds the program with `program` on and its describe module with `describe` on, and checks the describe module's ABI;
 2. writes the interface: `cargo run --example interface`, whose whole `main` is `borsh_json::tools::interface_main::<tally::Tally>()` ([`examples/tally/examples/interface.rs`](../examples/tally/examples/interface.rs));
-3. builds the view and puts it through the view gate (wasm-opt, then the ABI check);
-4. with `--notifier`, builds the program's notifier, the view crate with `notifier` on;
-5. embeds every part as a founding embeds it (founding's `pack`);
-6. stamps the commit when git sees no change in the checkout and `REPO` names the forge repository, so `Sources` will name it;
-7. prints the code id.
+3. builds the view, with its notifier when the view crate exports one (`export_notifier!`), and puts it through the view gate (wasm-opt, then the ABI check);
+4. embeds every part as a founding embeds it (founding's `pack`);
+5. stamps the commit when git sees no change in the checkout and `REPO` names the forge repository, so `Sources` will name it;
+6. prints the code id.
 
 The code id is the sha256 of the blob as the network frames it: `program <length>`, a NUL, then the bytes. It is never the file's own sha256.
 

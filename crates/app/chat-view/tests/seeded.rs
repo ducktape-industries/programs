@@ -2,7 +2,6 @@
 //! person sees read off it, another's post reaching the open room through
 //! `program.changes`, and a composer post landing as the signed-in account.
 // the view's tests: the notifier build (`--features notifier`) has no view
-#![cfg(not(feature = "notifier"))]
 use chat::{Op, PostPolicy};
 use chat_view::Chat;
 use conversations::Block;

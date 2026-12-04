@@ -10,12 +10,6 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-# Builds chat's notifier alone (`notifier.rs`, `export_notifier!`) in place
-# of the view: what a founding packs as the program's `ducktape.notify`
-# section. Never on in the view's build.
-notifier = []
-
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
 # the @ picker every view shares: its choices, matching, menu and token

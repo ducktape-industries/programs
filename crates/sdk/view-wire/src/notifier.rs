@@ -1,25 +1,30 @@
-//! The calling convention between the host and a NOTIFIER: the small
-//! headless module a program ships beside its view (the `ducktape.notify`
-//! section of its code) and the host runs once per network, whether or not
+//! The calling convention between the host and a NOTIFIER: the headless
+//! half of a program's view, exported from the view's own module beside the
+//! view's five exports, which the host runs once per network, whether or not
 //! a pane shows the view. It draws nothing and hears no input: it follows
 //! what it names, asks what it asks, and posts what its program decides is
-//! a notice. A plain core wasm module, bytes through its own memory, as a
-//! view's ([`crate::abi`]):
+//! a notice. It shares the view's `alloc`, memory and panic import
+//! ([`crate::abi`]), and its manifest is the custom section
+//! `ducktape.notify.manifest` (`manifest::NOTIFIER_MANIFEST_SECTION`):
 //!
 //! ```text
-//! import ducktape_view.panicked(ptr: u32, len: u32)
-//! export alloc(len: u32) -> u32
-//! export init()
-//! export tick(ptr: u32, len: u32) -> u64
+//! export notify_init()
+//! export notify_tick(ptr: u32, len: u32) -> u64
 //! ```
 //!
-//! `tick` takes the borsh of `Vec<`[`Answer`]`>` (the answers and stream
+//! `notify_tick` takes the borsh of `Vec<`[`Answer`]`>` (the answers and stream
 //! items owed to it, in order) and answers the borsh of a [`Turn`], packed
 //! as a view's answer is ([`crate::abi::pack`]). Borsh both ways, the codec
 //! a method's data is in: a notifier links neither the tree nor the events
 //! a view's frame codec carries. There is no snapshot: what a notifier keeps
 //! across runs it keeps in its store (`store.set`), and a new deployment
 //! starts it again.
+//!
+//! Code packed before this carries its notifier as a module of its own, the
+//! `ducktape.notify` section of the program's code, exporting `alloc`,
+//! `init` and a `tick` of this shape, its manifest in
+//! `ducktape.view.manifest`. A host reads both, and runs the view module's
+//! notifier when that module carries the notifier manifest.
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::{Error, Request};

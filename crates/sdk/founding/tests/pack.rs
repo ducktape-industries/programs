@@ -17,7 +17,7 @@ fn module(tag: &str) -> Vec<u8> {
 }
 
 fn built(dir: &Path) {
-    for name in ["chat", "chat_view", "chat.describe", "chat_view.notify"] {
+    for name in ["chat", "chat_view", "chat.describe"] {
         fs::write(dir.join(format!("{name}.wasm")), module(name)).unwrap();
     }
     founding::write_schemas(dir, &["chat"]).unwrap();
@@ -62,10 +62,6 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
     let mut args = parts(dir.path());
     for (flag, value) in [
         ("--view", dir.path().join("chat_view.wasm").into_os_string()),
-        (
-            "--notify",
-            dir.path().join("chat_view.notify.wasm").into_os_string(),
-        ),
         ("--commit", COMMIT.into()),
         ("--repo", founding::REPO.into()),
     ] {

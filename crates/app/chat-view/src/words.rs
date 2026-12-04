@@ -3,9 +3,7 @@
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
 use chat::ChannelRow;
 
-#[cfg(not(feature = "notifier"))]
 use crate::notifier::Choice;
-#[cfg(not(feature = "notifier"))]
 use crate::session::Gate;
 pub(crate) const SEND: &str = "Send";
 pub(crate) const CANCEL: &str = "Cancel";
@@ -255,7 +253,6 @@ pub(crate) fn unreadable_names(why: &str) -> String {
 
 pub(crate) const MESSAGE_DELETED: &str = "Message deleted";
 
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn gate(gate: Gate) -> &'static str {
     match gate {
         Gate::Archived => {
@@ -390,7 +387,6 @@ pub(crate) const ALL_AGENTS: &str = "All agents";
 pub(crate) const ALL_AGENTS_HEAR: &str = "What your agents hear";
 pub(crate) const MIXED: &str = "Mixed";
 
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn choice(choice: Choice, dm: bool) -> (&'static str, &'static str) {
     match choice {
         Choice::All => ("All", "Every new message, in every thread too"),
@@ -403,7 +399,6 @@ pub(crate) fn choice(choice: Choice, dm: bool) -> (&'static str, &'static str) {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn managed_choice(choice: Choice) -> (&'static str, &'static str) {
     match choice {
         Choice::All => ("All", "Every new message, in every thread too"),
@@ -415,7 +410,6 @@ pub(crate) fn managed_choice(choice: Choice) -> (&'static str, &'static str) {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn managed_notices(name: &str) -> String {
     format!("What {name} hears")
 }

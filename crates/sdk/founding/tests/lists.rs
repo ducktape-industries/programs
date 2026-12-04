@@ -1,4 +1,4 @@
-//! The Makefile's PROGRAMS, VIEWS and NOTIFIERS are founding's lists: both read them from the
+//! The Makefile's PROGRAMS and VIEWS are founding's lists: both read them from the
 //! crates' folders, so what the one finds the other finds too.
 
 use std::io::Write;
@@ -60,12 +60,10 @@ fn make_finds_the_programs_founding_finds() {
 }
 
 #[test]
-fn make_finds_the_views_and_notifiers_founding_packs() {
+fn make_finds_the_views_founding_packs() {
     let views = founding::RIDES
         .iter()
         .map(|(_, view)| *view)
         .chain(founding::VIEWS);
     assert_eq!(make("VIEWS"), crates(views));
-    let notifiers = founding::NOTIFIERS.iter().map(|(_, view)| *view);
-    assert_eq!(make("NOTIFIERS"), crates(notifiers));
 }

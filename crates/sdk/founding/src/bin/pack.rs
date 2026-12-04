@@ -1,5 +1,5 @@
 //! `pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--view WASM]
-//! [--notify WASM] [--commit ID --repo NAME] OUT`: one program's code with every section a founding
+//! [--commit ID --repo NAME] OUT`: one program's code with every section a founding
 //! embeds, for a program built outside this repository (`tools/pack.sh`), and its code id.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use founding::{Parts, Source};
 
-const USAGE: &str = "usage: pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--view WASM] [--notify WASM] [--commit ID --repo NAME] OUT";
+const USAGE: &str = "usage: pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--view WASM] [--commit ID --repo NAME] OUT";
 
 fn main() -> ExitCode {
     let args: Result<Vec<String>, _> = std::env::args_os()
@@ -36,7 +36,6 @@ fn run(args: &[String]) -> founding::Result<()> {
     let tools = read(&required(&mut flags, "tools")?)?;
     let flushes = read(&required(&mut flags, "flushes")?)?;
     let view = flags.remove("view").map(|path| read(&path)).transpose()?;
-    let notify = flags.remove("notify").map(|path| read(&path)).transpose()?;
     let source = match (flags.remove("commit"), flags.remove("repo")) {
         (Some(commit), Some(repo)) => Some(Source { repo, commit }),
         (None, None) => None,
@@ -52,7 +51,6 @@ fn run(args: &[String]) -> founding::Result<()> {
         schema: &schema,
         tools: &tools,
         flushes: &flushes,
-        notify: notify.as_deref(),
         source: source.as_ref(),
     })?;
     let id = founding::code_id(&packed)?;

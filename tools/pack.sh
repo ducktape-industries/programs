@@ -1,19 +1,14 @@
 #!/bin/sh
 # Packs a program crate kept outside this repository as a founding packs its own programs, and
 # prints its code id. Run it from a checkout of the program's repository.
-#   tools/pack.sh [--view VIEW_CRATE [--notifier]] PROGRAM_CRATE OUT
+#   tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT
 set -eu
-usage() { echo "usage: tools/pack.sh [--view VIEW_CRATE [--notifier]] PROGRAM_CRATE OUT" >&2; exit 2; }
+usage() { echo "usage: tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }
 view_crate=
-notifier=
 if [ "${1:-}" = --view ]; then
     [ $# -ge 2 ] || usage
     view_crate=$2
     shift 2
-    if [ "${1:-}" = --notifier ]; then
-        notifier=yes
-        shift
-    fi
 fi
 [ $# -eq 2 ] || usage
 program_crate=$1
@@ -72,18 +67,6 @@ if [ -n "$view_crate" ]; then
     cp "$target/view/$release/$view_stem.wasm" "$target/$view_stem.wasm"
     sh "$sdk/tools/view-gate.sh" "$view" "$target/$view_stem.wasm"
     set -- "$@" --view "$target/$view_stem.wasm"
-    if [ -n "$notifier" ]; then
-        notify_stack=$(sed -n 's/^NOTIFY_STACK = //p' "$sdk/Makefile")
-        if [ -z "$notify_stack" ]; then
-            echo "pack.sh: $sdk/Makefile sets no NOTIFY_STACK" >&2
-            exit 2
-        fi
-        wasm rustc --locked --target wasm32-unknown-unknown --profile notify --target-dir "$target/notify" \
-            -p "$view" --features notifier --lib --crate-type cdylib -- -C link-arg=-zstack-size="$notify_stack"
-        cp "$target/notify/wasm32-unknown-unknown/notify/$view_stem.wasm" "$target/$view_stem.notify.wasm"
-        sh "$sdk/tools/view-gate.sh" "$view.notify" "$target/$view_stem.notify.wasm" notifier
-        set -- "$@" --notify "$target/$view_stem.notify.wasm"
-    fi
 fi
 
 source="none: REPO names no forge repository"

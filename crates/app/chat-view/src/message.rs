@@ -6,7 +6,6 @@ use conversations::{Block, Mark, MsgRow, Notice, Reaction, Span};
 use view::HighlightStyle;
 use view::prelude::*;
 
-#[cfg(not(feature = "notifier"))]
 use crate::Chat;
 use crate::names::mention_token;
 use crate::words;
@@ -536,13 +535,11 @@ impl Run {
 
 /// A line of a message's text as a frame draws it: its runs in one text, or, where it names a
 /// custom emoji, its words and pictures flowing in a wrapping row.
-#[cfg(not(feature = "notifier"))]
 pub(crate) enum Line {
     Text(InteractiveText),
     Flow(view::Stateful<view::Div>),
 }
 
-#[cfg(not(feature = "notifier"))]
 impl Styled for Line {
     fn style(&mut self) -> &mut view::StyleRefinement {
         match self {
@@ -552,7 +549,6 @@ impl Styled for Line {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 impl IntoElement for Line {
     type Element = AnyElement;
 
@@ -564,7 +560,6 @@ impl IntoElement for Line {
     }
 }
 
-#[cfg(not(feature = "notifier"))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drawn_line(
     id: ElementId,
@@ -619,7 +614,6 @@ pub(crate) fn drawn_line(
     Line::Flow(flow)
 }
 
-#[cfg(not(feature = "notifier"))]
 fn word(
     id: ElementId,
     text: String,
@@ -647,7 +641,6 @@ fn word(
     word.on_click(vec![range], open)
 }
 
-#[cfg(not(feature = "notifier"))]
 pub(crate) fn marked_line(
     id: ElementId,
     spans: &[Span],
@@ -700,7 +693,6 @@ pub(crate) fn marked_line(
         .on_click(clickable, open)
 }
 
-#[cfg(not(feature = "notifier"))]
 fn code_mark(range: std::ops::Range<usize>) -> view::wire::TextMark {
     view::wire::TextMark {
         range: range.into(),

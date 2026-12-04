@@ -101,7 +101,7 @@ def main():
         files = {
             "chat.wasm": b"\0asm\x01\0\0\0",
             "chat_view.wasm": view("Chat"),
-            "chat_view.notify.wasm": view("Chat notices"),
+            "files_view.wasm": view("Files"),
             "chat.schema": b"schema",
             "founding.tar.gz": b"founding",
         }
@@ -153,10 +153,10 @@ def main():
         check(list(manifest["artifacts"]) == sorted(files), "the artifacts are sorted by name")
         check(publish("stage", "main", "fast").returncode != 0, "main refuses the fast profile's bytes")
         check(publish("stage", "dev", "release").returncode != 0, "dev refuses the release profile's bytes")
-        (build / "chat_view.notify.wasm").write_bytes(view("Chat notices", "fedcba9876543210"))
+        (build / "files_view.wasm").write_bytes(view("Files", "fedcba9876543210"))
         run = publish("stage", "dev", "fast")
         check(run.returncode != 0 and "one wire" in run.stderr, f"views of two wires are refused: {run.stderr}")
-        (build / "chat_view.notify.wasm").write_bytes(files["chat_view.notify.wasm"])
+        (build / "files_view.wasm").write_bytes(files["files_view.wasm"])
         elsewhere = scratch / "elsewhere"
         elsewhere.mkdir()
         (elsewhere / "notes").write_text("mine")
