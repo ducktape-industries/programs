@@ -29,8 +29,16 @@ pub struct Picture {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum PictureSource {
-    File { path: String, snapshot: BlobId },
-    Blob { blob: BlobId, len: u64 },
+    File {
+        path: String,
+        snapshot: BlobId,
+    },
+    Sealed {
+        blob: BlobId,
+        len: u64,
+        agent: u64,
+        node: Vec<u8>,
+    },
 }
 
 impl Picture {
@@ -40,8 +48,8 @@ impl Picture {
                 let at = abi::hex(snapshot.digest());
                 format!("{} (files {path} at snapshot {at})", self.name)
             }
-            PictureSource::Blob { blob, .. } => {
-                format!("{} (blob {})", self.name, abi::hex(blob.digest()))
+            PictureSource::Sealed { blob, .. } => {
+                format!("{} (sealed blob {})", self.name, abi::hex(blob.digest()))
             }
         }
     }
@@ -75,6 +83,12 @@ pub(crate) enum Look {
         label: String,
         media: String,
         part: BlobId,
+    },
+    Sealed {
+        label: String,
+        blob: BlobId,
+        agent: u64,
+        node: Vec<u8>,
     },
     Words(String),
 }
@@ -286,7 +300,7 @@ pub(crate) fn forked(ctx: &ExecCtx, from: u64, to: u64, frames: &[Frame]) -> Res
 
 fn held_from(ctx: &ExecCtx, thread: u64, pictures: &[Picture]) -> Result<(), Error> {
     for picture in pictures {
-        if let PictureSource::Blob { blob, .. } = &picture.source {
+        if let PictureSource::Sealed { blob, .. } = &picture.source {
             let line = [b"picture-blob/".as_slice(), &abi::encode(blob)].concat();
             ctx.blob_hold_on(*blob, held_on(thread, &line))?;
         }
@@ -394,7 +408,10 @@ pub(crate) fn unshown(
         let key = (thread.id, seq);
         let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
         let words = PICTURE_WORDS.get(ctx, &key)?.unwrap_or_default();
-        for index in (0u64..).take(pictures.len()) {
+        for (index, picture) in (0u64..).zip(&pictures) {
+            if matches!(picture.source, PictureSource::Sealed { .. }) {
+                continue;
+            }
             let imaged = parts
                 .iter()
                 .any(|part| part.wire == wire && part.index == index);
@@ -533,7 +550,7 @@ pub(crate) fn marks(looks: &Looks) -> Vec<(String, BlobId)> {
         .flatten()
         .filter_map(|look| match look {
             Look::Image { part, .. } => Some((crate::reading::mark(part), *part)),
-            Look::Words(_) => None,
+            Look::Words(_) | Look::Sealed { .. } => None,
         })
         .collect()
 }
@@ -591,6 +608,24 @@ fn kept_look(
     hidden: Option<&Hidden>,
     kept: &mut Vec<PicturePart>,
 ) -> Result<Look, Error> {
+    if let PictureSource::Sealed {
+        blob, agent, node, ..
+    } = &picture.source
+    {
+        let label = picture.label();
+        return Ok(match hidden {
+            Some(hidden) => Look::Words(format!(
+                "{label}: not shown, as the model refused a request with it: {}",
+                hidden.why
+            )),
+            None => Look::Sealed {
+                label,
+                blob: *blob,
+                agent: *agent,
+                node: node.clone(),
+            },
+        });
+    }
     let shown_before = kept
         .iter()
         .find(|part| part.wire == at.wire && part.index == at.index)
@@ -707,12 +742,8 @@ fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<I
     let limits = decoding_limits(wire);
     let (bytes, size, read_at_head) = match &picture.source {
         PictureSource::File { path, snapshot } => file(ctx, thread, path, snapshot, &limits)?,
-        PictureSource::Blob { blob, len } => {
-            fits(*len, &limits)?;
-            let bytes = ctx
-                .blob_read(*blob, 0, *len)
-                .ok_or("the node no longer holds its blob")?;
-            (bytes, *len, false)
+        PictureSource::Sealed { .. } => {
+            return Err("it is sealed to the model nodes, which open it themselves".into());
         }
     };
     let format = format(&bytes).ok_or("it is not a png, jpeg, gif or webp image")?;

@@ -190,6 +190,7 @@ fn shown(shown: &Shown) -> Option<Value> {
     match shown {
         Shown::Text { text } => text_block(text),
         Shown::Image { media, data } => Some(image(media, data)),
+        Shown::SealedImage { .. } => None,
     }
 }
 
@@ -215,6 +216,7 @@ fn user_block(block: &UserBlock) -> Vec<Value> {
     match block {
         UserBlock::Text { text } => text_block(text).into_iter().collect(),
         UserBlock::Image { media, data } => vec![image(media, data)],
+        UserBlock::SealedImage { .. } => Vec::new(),
         UserBlock::Result {
             call,
             failed: true,

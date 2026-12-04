@@ -999,7 +999,7 @@ fn screen_png(width: u32, height: u32) -> Vec<u8> {
 }
 
 #[test]
-fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_with_its_result() {
+fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_node_sealed() {
     let world = workspaced(world());
     let chain = &world.chain;
     let thread = world.opened("m1", "look at the screen", Some(WINDOW));
@@ -1038,17 +1038,47 @@ fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_wit
         json!({ "ok": true, "shot": said })
     );
     chain.at(6, 0);
-    let messages = sent_messages(chain);
-    let content = messages.last().unwrap()["content"]
-        .as_array()
-        .unwrap()
-        .clone();
-    let image = content
-        .iter()
+    let (request, _) = open_request(chain);
+    let wired = body(chain, &request);
+    let shown: Vec<Value> = (wired["messages"].as_array().unwrap().iter())
+        .flat_map(|message| message["blocks"].as_array().cloned().unwrap_or_default())
         .flat_map(|block| block["content"].as_array().cloned().unwrap_or_default())
-        .find(|part| part["type"] == "image")
-        .unwrap_or_else(|| panic!("the screenshot reaches the model: {content:?}"));
-    assert_eq!(image["source"]["media_type"], "image/png");
+        .collect();
+    let sealed = json!({
+        "kind": "sealed_image",
+        "media": "image/png",
+        "blob": abi::hex(blob.digest()),
+        "agent": abi::decode::<workspace::Calling>(&row.ask).unwrap().agent,
+        "node": abi::hex(&row.node),
+    });
+    assert!(
+        shown.contains(&sealed),
+        "the screenshot reaches the model node sealed: {shown:?}"
+    );
+    let read = (shown.iter()).any(|part| part["kind"] == "image");
+    assert!(!read, "harness never reads the screenshot: {shown:?}");
+}
+
+#[test]
+fn a_step_that_would_keep_or_stream_a_screenshot_is_refused_and_asks_no_node() {
+    let node = abi::hex(&WORKSPACE_NODE);
+    for taken in ["stream = true\n", "keep = \"/home/Scout/kept/shot\"\n"] {
+        let world = workspaced(world());
+        let chain = &world.chain;
+        let tool = format!(
+            "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"screenshot\"\n{taken}"
+        );
+        commit(chain, ADA, "/home/Scout/tools/screenshot.toml", &tool);
+        let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+        turn(chain, 3, &[("s1", "screenshot", json!({}))]);
+        chain.at(5, 0);
+        let said = refusal(chain, thread, "s1");
+        assert!(
+            said.contains("neither keeps nor streams"),
+            "{taken}: {said}"
+        );
+        assert!(workspace_rows(chain).is_empty(), "{taken}");
+    }
 }
 
 #[test]

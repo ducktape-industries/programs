@@ -166,8 +166,11 @@ as = "read"
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, paced by the call's
 `every` where a service request gets the `every` header, its events taken from `workspace` alone.
-A screenshot answers a blob the node put: harness holds it for the conversation and shows it to the
-model with the result, and `as` holds `{blob, size, width, height}`.
+A screenshot answers a blob the node put, sealed to the nodes that answer model calls and bound to
+the program, agent and node the call came from: harness holds it for the conversation without
+reading it, beside the agent and node it called, and the model node that answers opens it and shows
+it to the model with the result only where those match; and `as` holds `{blob, size, width, height, display}`. A step that takes a
+screenshot neither keeps nor streams it.
 
 ## A step that runs on a compute machine
 

@@ -1127,6 +1127,11 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
             }
             Sends::Workspace { node, stream } => {
                 let tool = step.program.clone();
+                if tool == "screenshot" && (keep.is_some() || *stream) {
+                    return Err(invalid(format!(
+                        "{label}: a screenshot is sealed to the model nodes and shown to the model alone, so a step that takes one neither keeps nor streams it"
+                    )));
+                }
                 let mut named = Map::new();
                 let mut body = body.unwrap_or_else(|| json!({}));
                 if let ("screenshot", Some(fields)) = (tool.as_str(), body.as_object_mut()) {
@@ -1152,6 +1157,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                         about,
                     });
                 }
+                let called = node.clone();
                 let op = workspace::Op::Call {
                     node: node.clone(),
                     call,
@@ -1171,7 +1177,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     }
                     let answer = answered(output)
                         .and_then(|response| match screenshot_answered(&response) {
-                            true => screenshot(&response),
+                            true => screenshot(&response, called),
                             false => served(&about, response),
                         })
                         .map_err(|error| labelled(&label, error))?;
@@ -1211,7 +1217,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
 enum Served {
     Said(Value),
     Image(Vec<u8>, Format),
-    Blob(workspace::Screenshot),
+    Blob(workspace::Screenshot, Vec<u8>),
 }
 
 fn answered(output: &[u8]) -> Result<http::Response, Error> {
@@ -1232,9 +1238,9 @@ fn screenshot_answered(response: &http::Response) -> bool {
     (200..300).contains(&response.status) && media(response) == workspace::SCREENSHOT
 }
 
-fn screenshot(response: &http::Response) -> Result<Served, Error> {
+fn screenshot(response: &http::Response, node: Vec<u8>) -> Result<Served, Error> {
     abi::decode::<workspace::Screenshot>(&response.body)
-        .map(Served::Blob)
+        .map(|shot| Served::Blob(shot, node))
         .map_err(|fault| {
             let why = format!("the answer is no screenshot: {}", fault.sentence);
             Error::new(code::UNEXPECTED_REPLY, why)
@@ -1285,7 +1291,9 @@ fn heard_back(
             bind(&mut walk.bound, name, value);
             return self::walk(ctx, walk);
         }
-        Served::Blob(shot) => return screenshot_shown(ctx, walk, index, name, shot),
+        Served::Blob(shot, node) => {
+            return screenshot_shown(ctx, walk, index, name, shot, node);
+        }
         Served::Image(bytes, format) => (bytes, format),
     };
     let profile = crate::agents::profile(ctx, walk.agent)?
@@ -1481,6 +1489,7 @@ fn screenshot_shown(
     index: usize,
     name: Option<String>,
     shot: workspace::Screenshot,
+    node: Vec<u8>,
 ) -> Result<Run, Error> {
     let said = json!({
         "blob": super::blob(&shot.blob),
@@ -1491,9 +1500,11 @@ fn screenshot_shown(
     });
     let picture = Picture {
         name: format!("{}-{}-{} screenshot", walk.thread, walk.call, index + 1),
-        source: pictures::PictureSource::Blob {
+        source: pictures::PictureSource::Sealed {
             blob: shot.blob,
             len: shot.len,
+            agent: walk.agent,
+            node,
         },
     };
     pictures::added(ctx, walk.thread, &walk.call, picture)?;

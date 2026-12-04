@@ -6,6 +6,7 @@ mod answer;
 mod hosted;
 mod kept;
 mod reply;
+mod sealed;
 mod split;
 mod taking;
 mod usage;
@@ -44,7 +45,7 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
             return replying(&row).failed(ctx, why).await;
         }
     };
-    match answer::answer(ctx, row.id, &ask, replying(&row)).await {
+    match answer::answer(ctx, row.id, &row.requester, &ask, replying(&row)).await {
         Ok(()) => Ok(()),
         Err(error) => replying(&row).failed(ctx, error.message).await,
     }

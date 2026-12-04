@@ -112,6 +112,22 @@ fn shown(look: &Look) -> Vec<Shown> {
                 data: crate::reading::placeholder(part),
             },
         ],
+        Look::Sealed {
+            label,
+            blob,
+            agent,
+            node,
+        } => vec![
+            Shown::Text {
+                text: label.clone(),
+            },
+            Shown::SealedImage {
+                media: crate::pictures::Format::Png.media().to_owned(),
+                blob: abi::hex(blob.digest()),
+                agent: *agent,
+                node: abi::hex(node),
+            },
+        ],
         Look::Words(text) => vec![Shown::Text { text: text.clone() }],
     }
 }
@@ -120,6 +136,17 @@ fn user_block(shown: Shown) -> UserBlock {
     match shown {
         Shown::Text { text } => UserBlock::Text { text },
         Shown::Image { media, data } => UserBlock::Image { media, data },
+        Shown::SealedImage {
+            media,
+            blob,
+            agent,
+            node,
+        } => UserBlock::SealedImage {
+            media,
+            blob,
+            agent,
+            node,
+        },
     }
 }
 

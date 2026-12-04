@@ -1160,6 +1160,29 @@
       }
     ],
     [
+      "PageResponse<Vec<u8>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1204,6 +1227,11 @@
               9,
               "Usage",
               "Query__Usage"
+            ],
+            [
+              10,
+              "Answerers",
+              "Query__Answerers"
             ]
           ]
         }
@@ -1211,6 +1239,21 @@
     ],
     [
       "Query__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Answerers",
       {
         "struct": {
           "fields": {
@@ -1434,6 +1477,11 @@
               9,
               "Usage",
               "Reply__Usage"
+            ],
+            [
+              10,
+              "Answerers",
+              "Reply__Answerers"
             ]
           ]
         }
@@ -1446,6 +1494,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Held>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Answerers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Vec<u8>>"
             ]
           }
         }
@@ -1943,6 +2003,19 @@
       {
         "sequence": {
           "elements": "Used",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

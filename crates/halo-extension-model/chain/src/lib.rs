@@ -76,6 +76,9 @@ pub enum Query {
     #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
     #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never), and how many calls it answered with a 2xx and times its provider limited it since model began counting; a page at a time.", example = crate::examples::usage)]
     Usage { page: PageRequest },
+    #[ask(Reply::Answerers(PageResponse<Vec<u8>>))]
+    #[tool_query(description = "The nodes that answer model calls now, each holding at least one account and with model placed on it, by key, a page at a time; a node whose accounts span two pages is answered on both. A screenshot is sealed to these.", example = crate::examples::answerers)]
+    Answerers { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -90,6 +93,7 @@ pub enum Reply {
     Delivering(bool),
     Call(Option<Row>),
     Usage(PageResponse<AccountUse>),
+    Answerers(PageResponse<Vec<u8>>),
 }
 
 type Key = (String, String);
@@ -190,6 +194,7 @@ impl Program for Model {
             )?)),
             Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
+            Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
         }
     }
 }
@@ -761,6 +766,27 @@ fn on_node(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageRespon
     ON_NODE
         .range_of(ctx, &node.to_vec(), &page)?
         .try_map(|(_, key)| held(ctx, key.clone(), kept(ctx, &key)?))
+}
+
+fn answerers(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Vec<u8>>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    let found = ON_NODE.range(ctx, &page)?;
+    let mut nodes: Vec<Vec<u8>> = Vec::new();
+    let mut seen: Option<&Vec<u8>> = None;
+    for (node, _) in &found.items {
+        if seen == Some(node) {
+            continue;
+        }
+        seen = Some(node);
+        if halo_queue::placed_on(ctx, node)?.is_some() {
+            nodes.push(node.clone());
+        }
+    }
+    Ok(PageResponse {
+        height: found.height,
+        items: nodes,
+        next: found.next,
+    })
 }
 
 fn sealed(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageResponse<Sealed>, Error> {

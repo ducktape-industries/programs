@@ -35,7 +35,7 @@ pub(crate) enum Outcome {
     Shown(desktop::Shown),
 }
 
-async fn routed(ctx: &Ctx, tool: Tool, beats: bool) -> Result<Outcome, Refused> {
+async fn routed(ctx: &Ctx, tool: Tool, beats: bool, bound: Vec<u8>) -> Result<Outcome, Refused> {
     let whole = match tool {
         Tool::Bash {
             command,
@@ -81,7 +81,9 @@ async fn routed(ctx: &Ctx, tool: Tool, beats: bool) -> Result<Outcome, Refused> 
         }
         Tool::Glob { pattern, path } => search::glob(ctx, pattern, path).await?,
         Tool::Screenshot { longest } => {
-            return Ok(Outcome::Shown(desktop::screenshot(ctx, longest).await?));
+            return Ok(Outcome::Shown(
+                desktop::screenshot(ctx, longest, bound).await?,
+            ));
         }
         tool @ (Tool::Move { .. }
         | Tool::Click { .. }
@@ -97,6 +99,7 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
     let streamed = !matches!(row.delivery, Delivery::Whole);
     let answering = Answering::new(row.id, streamed);
     let Calling {
+        agent,
         call: Call { tool, every },
         ..
     } = match abi::decode(&row.ask) {
@@ -108,7 +111,8 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
                 .await;
         }
     };
-    match routed(ctx, tool, streamed & every.is_some()).await {
+    let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
+    match routed(ctx, tool, streamed & every.is_some(), bound).await {
         Ok(Outcome::Whole(whole)) => answering.whole(ctx, &whole).await,
         Ok(Outcome::Streamed(command)) => runs::streamed(ctx, answering, command, every).await,
         Ok(Outcome::Shown(shown)) => {

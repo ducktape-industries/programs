@@ -123,7 +123,13 @@ pub(crate) fn reset_of(provider: Provider, headers: &[(String, String)]) -> Opti
     spent.map(|window| window.reset.saturating_mul(1000)).max()
 }
 
-pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) -> Result<(), Error> {
+pub(crate) async fn answer(
+    ctx: &Ctx,
+    id: u64,
+    requester: &str,
+    ask: &Ask,
+    replying: Replying,
+) -> Result<(), Error> {
     let failed = |failure: &Failure| response(400, Vec::new(), JSON, adapt::failed(failure));
     let body = match parts(ctx, ask).await {
         Ok(body) => body,
@@ -143,6 +149,7 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) ->
             .respond(ctx, response(200, Vec::new(), JSON, body))
             .await;
     }
+    crate::sealed::opened(ctx, &mut asking.request, requester).await?;
     asking.request.target = Target::Pinned {
         service: ask.provider.clone(),
         account: ask.account.clone(),

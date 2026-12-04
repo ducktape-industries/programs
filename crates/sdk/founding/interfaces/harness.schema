@@ -6453,29 +6453,10 @@
             ],
             [
               1,
-              "Blob",
-              "PictureSource__Blob"
+              "Sealed",
+              "PictureSource__Sealed"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "PictureSource__Blob",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "blob",
-                "BlobId"
-              ],
-              [
-                "len",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -6492,6 +6473,33 @@
               [
                 "snapshot",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PictureSource__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }

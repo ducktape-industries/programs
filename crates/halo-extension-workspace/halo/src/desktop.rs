@@ -1,5 +1,6 @@
-//! The desktop tools: a screenshot put as a blob in a bundle of its own, whose custody the call
-//! releases on every end of it, and the mouse and keyboard, through the screen and input host calls.
+//! The desktop tools: a screenshot sealed to the nodes model answers calls on, bound to the call's
+//! program, agent and node, put as a blob in a bundle of its own whose custody the call releases on
+//! every end of it, and the mouse and keyboard.
 use abi::role::halo::{
     BLOBS_PUT, BlobsAsk, BlobsPut, Button as Pressed, INPUT, InputAsk, Key, LAND, Pixel, QUERY,
     QueryAsk, SCREEN, ScreenAsk, Seen, Shot,
@@ -18,12 +19,22 @@ pub(crate) struct Shown {
     pub(crate) bundle: u64,
 }
 
-pub(crate) async fn screenshot(ctx: &Ctx, longest: Option<u32>) -> Result<Shown, Refused> {
-    let asked = abi::encode(&ScreenAsk { longest });
+pub(crate) async fn screenshot(
+    ctx: &Ctx,
+    longest: Option<u32>,
+    bound: Vec<u8>,
+) -> Result<Shown, Refused> {
+    let to = answerers(ctx).await?;
+    let asked = abi::encode(&ScreenAsk {
+        longest,
+        to,
+        opener: model::PROGRAM.to_owned(),
+        bound,
+    });
     let shot: Shot = hosted::awaited(ctx, SCREEN, asked, "screen answer").await?;
-    let len = shot.png.len() as u64;
+    let len = shot.sealed.len() as u64;
     let ask = BlobsAsk {
-        blobs: vec![(KIND.to_owned(), shot.png)],
+        blobs: vec![(KIND.to_owned(), shot.sealed)],
     };
     let put: BlobsPut = hosted::awaited(ctx, BLOBS_PUT, abi::encode(&ask), "blobs answer").await?;
     let Some(bundle) = put.bundle else {
@@ -168,6 +179,37 @@ fn character(name: &str) -> Option<Key> {
     let mut chars = name.chars();
     let first = chars.next()?;
     chars.next().is_none().then(|| Key::Char(first.to_string()))
+}
+
+async fn answerers(ctx: &Ctx) -> Result<Vec<[u8; 32]>, Refused> {
+    let mut nodes = std::collections::BTreeSet::new();
+    let mut after = None;
+    loop {
+        let page = model::PageRequest { after, limit: None };
+        let asked = QueryAsk {
+            program: model::PROGRAM.to_owned(),
+            query: abi::encode(&model::Query::Answerers { page }),
+        };
+        let answer = hosted::awaited(ctx, QUERY, abi::encode(&asked), "model answer").await?;
+        let model::Reply::Answerers(found) = answer else {
+            return Err(Refused::new(
+                500,
+                "model answered Answerers with another reply",
+            ));
+        };
+        nodes.extend((found.items.into_iter()).filter_map(|node| <[u8; 32]>::try_from(node).ok()));
+        match found.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    match nodes.is_empty() {
+        true => Err(Refused::new(
+            503,
+            "no node answers model calls now, so a screenshot has no one to be sealed to",
+        )),
+        false => Ok(nodes.into_iter().collect()),
+    }
 }
 
 pub(crate) async fn let_go(ctx: &Ctx, bundle: u64) -> Result<(), Error> {

@@ -6,6 +6,7 @@ pub mod anthropic;
 pub mod budget;
 pub mod codex;
 pub mod fit;
+pub mod unseal;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -193,14 +194,31 @@ pub enum UserBlock {
         failed: bool,
         content: Vec<Shown>,
     },
+    SealedImage {
+        media: String,
+        blob: String,
+        agent: u64,
+        node: String,
+    },
 }
 
 // what a tool result shows: its text, and the images it carries
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Shown {
-    Text { text: String },
-    Image { media: String, data: String },
+    Text {
+        text: String,
+    },
+    Image {
+        media: String,
+        data: String,
+    },
+    SealedImage {
+        media: String,
+        blob: String,
+        agent: u64,
+        node: String,
+    },
 }
 
 // an assistant's block; `sealed` and `citations` hold what the provider issued and takes back
