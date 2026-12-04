@@ -69,6 +69,7 @@ struct Talk {
     replies: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
+    quoted: Rc<RefCell<Vec<MsgRow>>>,
 }
 
 impl Talk {
@@ -79,6 +80,7 @@ impl Talk {
             replies: Rc::default(),
             sealing: Rc::default(),
             posted: Rc::default(),
+            quoted: Rc::default(),
         }
     }
 
@@ -127,6 +129,17 @@ impl Talk {
                 title: format!("Block of page {}", resource.id),
                 path: vec![resource.id],
             })),
+            Query::Quotes { sources, .. } => {
+                let quoted = self.quoted.borrow();
+                Reply::Quoted(page(
+                    (sources.into_iter())
+                        .map(|(resource, seq)| {
+                            let row = quoted.iter().find(|row| row.seq == seq).cloned();
+                            ((resource, seq), row)
+                        })
+                        .collect(),
+                ))
+            }
             Query::Reactors { .. } => Reply::Reactors(Vec::new()),
             Query::Repliers { roots, .. } => {
                 Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
@@ -261,6 +274,14 @@ fn open_on(
     talk: Talk,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>, Talk) {
+    open_at(talk, route(), prepare)
+}
+
+fn open_at(
+    talk: Talk,
+    route: String,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>, Talk) {
     let mut cx = TestAppContext::new();
     configure(&mut cx, &talk);
     prepare(&mut cx);
@@ -268,7 +289,7 @@ fn open_on(
     cx.run_until_parked();
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
-    cx.host().stream::<HostRoute>().send(route());
+    cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     (cx, view, talk)
 }

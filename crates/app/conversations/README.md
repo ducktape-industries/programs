@@ -461,7 +461,10 @@ conversations-view (`crates/app/conversations-view`) draws one conversation, ope
 and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
 open a thread (`ThreadOpen { at, root }`), answered `ThreadOpened::Opened` when it did and
-`Below` when the view should open it under its message; `SHOWN` tells what is on screen
+`Below` when the view should open it under its message; `PART_LABEL` asks the name of a part
+below the place (`PartLabel { at }`, answered `Option<String>`) and `PART_OPEN` asks the embedder
+to open a message there (`PartOpen { at, seq }`, answered `PartOpened::Opened` or `Elsewhere`), for
+the notice a message in that part leaves; `SHOWN` tells what is on screen
 (`Shown { at, read_to, threads }`) and is never answered. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.

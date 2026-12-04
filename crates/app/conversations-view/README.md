@@ -32,6 +32,14 @@ What the two say to each other is `conversations::frame`, each in borsh:
   refusal or no answer opens it below its message here.
 - `SHOWN` (`Shown { at, read_to, threads }`): told as the newest message on screen moves, so the
   embedder can move its read position. It is never answered.
+- `PART_LABEL` (`PartLabel { at }`): asked once for each part below this place that a notice on
+  screen links a message in, such as the block a page comment was left on. The answer, an
+  `Option<String>`, is the part's text, shortened, quoted on one line above the message.
+- `PART_OPEN` (`PartOpen { at, seq }`): asked when such a notice is pressed. `PartOpened::Opened`
+  means the embedder opened the part itself; `Elsewhere`, a refusal or no answer opens the link.
+
+A notice whose link names a message in a part below this place is drawn as a quote of that
+message as it reads now, read with the other quotes; nothing of it is copied into the notice.
 
 An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the

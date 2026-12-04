@@ -50,7 +50,7 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
-    quotes: Vec<Option<conversations::MsgRow>>,
+    quotes: Vec<(Option<conversations::MsgRow>, Option<String>)>,
     links: Vec<Option<u64>>,
     embeds: (bool, f32),
     labels: Vec<Option<String>>,
@@ -1188,7 +1188,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
+                crate::quoting::card(chat, &key, (link, row), None, body, cx, theme)
             }
             None => div()
                 .border_l_2()
@@ -1202,33 +1202,50 @@ fn block_view(
         Block::Attachment(file) => {
             crate::ui::attachment::view(chat, key, file, whose.holder, cx, theme, &design::POINTER)
         }
-        Block::Notice(notice) => div()
-            .id(format!("{key}-notice"))
-            .flex()
-            .gap_2()
-            .cursor_text()
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(crate::message::notice_tone(notice.status, theme))
-                    .child(words::NOTICE_MARK),
-            )
-            .child(
-                rich_line(
-                    id,
-                    &crate::message::notice_spans(notice, &chat.session.chain_id),
-                    names,
-                    &chat.custom,
-                    found,
-                    cx,
-                    theme,
+        Block::Notice(notice) => match chat.landed_quote(notice) {
+            Some((landed, row)) => {
+                let body = match row {
+                    Some(row) => drawn(
+                        chat,
+                        &format!("{key}{}", crate::quoting::QUOTED_SOURCE),
+                        &row.blocks,
+                        Some(&row.author),
+                        cx,
+                        theme,
+                    ),
+                    None => Vec::new(),
+                };
+                let quoted = (landed.link.clone(), row);
+                crate::quoting::card(chat, &key, quoted, Some(&landed), body, cx, theme)
+            }
+            None => div()
+                .id(format!("{key}-notice"))
+                .flex()
+                .gap_2()
+                .cursor_text()
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.muted)
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(crate::message::notice_tone(notice.status, theme))
+                        .child(words::NOTICE_MARK),
                 )
-                .flex_1()
-                .min_w(px(0.)),
-            )
-            .into_any_element(),
+                .child(
+                    rich_line(
+                        id,
+                        &crate::message::notice_spans(notice, &chat.session.chain_id),
+                        names,
+                        &chat.custom,
+                        found,
+                        cx,
+                        theme,
+                    )
+                    .flex_1()
+                    .min_w(px(0.)),
+                )
+                .into_any_element(),
+        },
         Block::Paragraph(spans) => match conversations::list_item(spans) {
             Some((marker, item)) => div()
                 .id(format!("{key}-item"))

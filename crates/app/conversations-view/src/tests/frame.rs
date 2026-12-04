@@ -1,8 +1,11 @@
 //! The embed contract: what the frame is handed (`host.framed`), what it tells its embedder
 //! (`host.frame_tell`) and the thread it asks it to open (`host.frame_ask`).
 use super::*;
-use conversations::frame::{Given, SHOWN, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened};
-use view::methods::{FrameAsk, FrameAsking, FrameGiven, FrameTell, Framed};
+use conversations::frame::{
+    Given, PART_LABEL, PART_OPEN, PartOpen, PartOpened, SHOWN, Shown, THREAD_OPEN, ThreadOpen,
+    ThreadOpened,
+};
+use view::methods::{FrameAsk, FrameAsking, FrameGiven, FrameTell, Framed, LinkOpen};
 
 fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
     let told = Rc::new(RefCell::new(Vec::new()));
@@ -172,5 +175,84 @@ fn a_frame_lands_on_the_message_its_link_names_and_a_link_conversations_refuses_
             Some(_) => assert!(cx.has_text("hi there"), "{route}"),
             None => assert!(cx.has_text(words::NO_CONVERSATION), "{route}"),
         }
+    }
+}
+
+fn the_page() -> Address {
+    Address::of(at().resource)
+}
+
+fn commented() -> MsgRow {
+    let path = conversations::link::path(&at(), Some(2));
+    let segments: Vec<&str> = path.iter().map(String::as_str).collect();
+    let notice = conversations::Notice {
+        kind: "activity".into(),
+        group: "m2".into(),
+        subject: "Commented".into(),
+        link: ducklink::path(conversations::PROGRAM, &segments),
+        status: conversations::message::Status::Note,
+        detail: String::new(),
+        concerns: Vec::new(),
+    };
+    MsgRow {
+        root_key: the_page().root_key(),
+        seq: 4,
+        message_id: "parent.m2".into(),
+        height: 1,
+        blocks: vec![conversations::Block::Notice(notice)],
+        text: "Commented".into(),
+        ..MsgRow::by(Principal::Account(8))
+    }
+}
+
+fn parts_answered(cx: &mut TestAppContext, opened: PartOpened) -> Rc<RefCell<Vec<FrameAsking>>> {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let heard = asked.clone();
+    cx.host().handle::<FrameAsk>(move |asking| {
+        let answer = match asking.kind.as_str() {
+            PART_LABEL => borsh::to_vec(&Some("Ship the beta".to_owned())),
+            PART_OPEN => borsh::to_vec(&opened),
+            _ => Ok(Vec::new()),
+        };
+        heard.borrow_mut().push(asking);
+        Ok(answer.expect("an answer encodes"))
+    });
+    asked
+}
+
+#[test]
+fn a_comment_below_reads_as_its_quote_under_the_parts_name_and_opens_where_the_embedder_says() {
+    for (opened, opens_the_link) in [(PartOpened::Opened, false), (PartOpened::Elsewhere, true)] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = vec![commented()];
+        *talk.quoted.borrow_mut() = vec![row(2, 7, "the beta needs a date")];
+        let mut asked_by = None;
+        let page = conversations::link::path(&the_page(), None).join("/");
+        let (mut cx, _view, _) =
+            open_at(talk, page, |cx| asked_by = Some(parts_answered(cx, opened)));
+        let asked = asked_by.expect("the frame's asks are answered");
+        let _ = told(&mut cx);
+        framed(&mut cx, None, true);
+        assert!(
+            cx.has_text("Ship the beta"),
+            "the block's text, as its embedder shortens it, above the comment"
+        );
+        assert!(cx.has_text("eddy"), "the comment's author");
+        assert!(
+            cx.has_text("the beta needs a date"),
+            "the comment reads as it reads now"
+        );
+        cx.simulate_click("chat-message-parent.m2-block-0-source");
+        cx.run_until_parked();
+        let open: Vec<PartOpen> = (asked.borrow().iter())
+            .filter(|asking| asking.kind == PART_OPEN)
+            .map(|asking| borsh::from_slice(&asking.body).expect("a part open decodes"))
+            .collect();
+        assert_eq!(open, [PartOpen { at: at(), seq: 2 }]);
+        assert_eq!(
+            !cx.host().requests::<LinkOpen>().is_empty(),
+            opens_the_link,
+            "the link opens only where the embedder did not"
+        );
     }
 }
