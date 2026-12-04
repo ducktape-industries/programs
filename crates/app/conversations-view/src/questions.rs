@@ -159,6 +159,7 @@ impl Conversation {
     fn tail_answered(&mut self, id: &str, page: PageResponse<MsgRow>, cx: &mut Context<Self>) {
         self.catch_ups_asked += 1;
         let asked = self.catch_ups_asked;
+        let screenful = self.screenful();
         let Some(room) = (self.room.as_mut()).filter(|room| room.id == id && !room.landed) else {
             return;
         };
@@ -175,7 +176,7 @@ impl Conversation {
         if let Some(oldest) = fresh.first() {
             *from = oldest.seq;
         }
-        room.tail_landed(fresh, more, asked, cx);
+        room.tail_landed(fresh, more, asked, screenful, cx);
     }
 
     fn span_answered(

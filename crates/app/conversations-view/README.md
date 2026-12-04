@@ -20,7 +20,8 @@ the conversation is a linear comment list. It fills the box its embedder lays ou
 the one thing that scrolls: the rows grow inside it and overflow, its list state owns the offset,
 and nothing measures the content to set a height. A room's parts stay out
 of it: no Jump to latest. A thread an older post holds draws its
-replies as rows under their root, in the same list.
+replies as rows under their root, in the same list. Only the posts on screen read their
+replies, and the replies leave with their post.
 
 What the two say to each other is `conversations::frame`, each in borsh:
 
@@ -35,6 +36,14 @@ What the two say to each other is `conversations::frame`, each in borsh:
 An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the
 prefix it knows, so an embedder and this view on different Sets still read each other.
+
+## What it holds
+
+Only what is open. Rows more than two screenfuls from where the reader stands go as they
+scroll, and a room followed at its tail holds a window off its head however much lands. A thread
+the reader opened keeps its root and the rows between it and the window; a comment list's replies
+keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
+a session.
 
 ## Writing
 

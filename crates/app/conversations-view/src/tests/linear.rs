@@ -108,6 +108,8 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
     framed(&mut cx);
     cx.update(&view, |_, _, cx| cx.notify());
     cx.run_until_parked();
+    cx.simulate_viewport(10);
+    cx.run_until_parked();
     let open =
         view.read(|chat| (chat.room.as_ref()).is_some_and(|room| room.threads.contains_key(&2)));
     assert!(open, "a root with replies opens its thread below it");
@@ -116,5 +118,32 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
     assert!(
         cx.find("chat-thread-messages").is_none(),
         "the replies are rows of the conversation, not a list of their own"
+    );
+}
+
+#[test]
+fn only_the_comments_on_screen_read_their_replies() {
+    let talk = Talk::new();
+    (talk.rows.borrow_mut()).extend((4..=80).map(|seq| row(seq, 7, &format!("comment {seq}"))));
+    talk.replies.borrow_mut().extend([
+        reply(81, 2, 8, "a reply far above"),
+        reply(82, 79, 8, "a reply on screen"),
+    ]);
+    let (mut cx, view, _) = open_on(talk, |_| {});
+    cx.simulate_resize(800., 440.);
+    framed(&mut cx);
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
+    cx.simulate_range("chat-message-list", 74..80);
+    cx.run_until_parked();
+    let read: Vec<u64> = view.read(|chat| {
+        (chat.room.iter())
+            .flat_map(|room| room.threads.keys().copied())
+            .collect()
+    });
+    assert_eq!(
+        read,
+        vec![79],
+        "a comment far above the screen reads no replies"
     );
 }

@@ -762,7 +762,7 @@ impl Conversation {
                     return;
                 };
                 match rows {
-                    Ok((fresh, has_older)) => room.tail_landed(fresh, has_older, asked, cx),
+                    Ok((fresh, has_older)) => room.tail_landed(fresh, has_older, asked, first, cx),
                     Err(refusal) => {
                         room.unread.roots = true;
                         cx.log_refused("the room", &refusal)
@@ -1102,11 +1102,16 @@ impl Conversation {
         let Some(room) = self.room.as_ref().filter(|_| self.flat()) else {
             return;
         };
+        let drawn = self.timeline_drawn.borrow();
+        let keys = drawn.keys.as_slice();
+        let on_screen = &keys[drawn.shown.start.min(keys.len())..drawn.shown.end.min(keys.len())];
         let roots: Vec<u64> = (room.messages.ready().into_iter().flatten())
             .filter(|row| row.thread.is_none() && row.reply_count > 0)
             .filter(|row| !room.threads.contains_key(&row.seq))
+            .filter(|row| on_screen.contains(&row.message_id))
             .map(|row| row.seq)
             .collect();
+        drop(drawn);
         for root in roots {
             self.read_thread(root, false, 0, cx);
         }
@@ -1630,7 +1635,10 @@ impl Room {
             return false;
         }
         let kept = above[above.len() - page];
-        let kept = (self.threads.keys().next()).map_or(kept, |root| kept.min(*root));
+        let kept = self
+            .opened_roots()
+            .next()
+            .map_or(kept, |root| kept.min(root));
         let going = rows.partition_point(|row| row.seq < kept);
         if going == 0 {
             return false;
@@ -1654,7 +1662,7 @@ impl Room {
             return None;
         }
         let kept = below[page.saturating_sub(1)];
-        let kept = (self.threads.keys().next_back()).map_or(kept, |root| kept.max(*root));
+        let kept = (self.opened_roots().next_back()).map_or(kept, |root| kept.max(root));
         let newest = rows.last()?.seq;
         (newest > kept).then_some(kept)
     }
@@ -1671,6 +1679,11 @@ impl Room {
         self.read_to = 0;
         self.newer = None;
         self.settle();
+    }
+
+    fn opened_roots(&self) -> impl DoubleEndedIterator<Item = u64> + '_ {
+        let place_opens_threads = crate::place::threads(&self.id);
+        (self.threads.keys().copied()).filter(move |_| place_opens_threads)
     }
 
     pub(crate) fn held_rows(&self) -> impl Iterator<Item = &MsgRow> {
@@ -1696,6 +1709,13 @@ impl Room {
     /// Fresh rows landed or a send was held: a pending send the index
     /// serves leaves, so the room never lists a message twice.
     pub(crate) fn settle(&mut self) {
+        let flat_place = !crate::place::threads(&self.id);
+        let roots_held_in_a_flat_place: Option<BTreeSet<u64>> = (self.messages.ready())
+            .filter(|_| flat_place)
+            .map(|rows| rows.iter().map(|row| row.seq).collect());
+        if let Some(roots) = roots_held_in_a_flat_place {
+            self.threads.retain(|root, _| roots.contains(root));
+        }
         let shown = |id: &str, rows: Option<&Stamped<Vec<MsgRow>>>| {
             rows.is_some_and(|rows| rows.iter().any(|row| row.message_id == id))
         };
@@ -1755,6 +1775,7 @@ impl Room {
         fresh: Vec<MsgRow>,
         has_older: bool,
         asked: u64,
+        page: usize,
         cx: &mut Context<Conversation>,
     ) {
         if asked < self.tail_read_at {
@@ -1797,7 +1818,12 @@ impl Room {
             (false, older) => older,
         };
         self.has_older = older;
-        self.landed_some(moved, marks, cx);
+        let newest = (self.messages.ready())
+            .and_then(|rows| rows.last())
+            .map(|row| row.seq);
+        let trimmed_above =
+            self.at_tail && newest.is_some_and(|newest| self.hold_from(newest, page));
+        self.landed_some(moved || trimmed_above, marks, cx);
     }
 
     // Rows read again by seq: each one held, in the room or its thread,

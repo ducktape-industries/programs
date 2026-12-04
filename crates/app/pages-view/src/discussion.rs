@@ -323,4 +323,25 @@ mod tests {
         ]);
         assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2), (6, 1)]));
     }
+
+    #[test]
+    fn the_pages_own_comments_count_for_the_page_and_never_as_a_block() {
+        let part = |anchor, count| conversations::PartHead {
+            anchor,
+            count,
+            head: count,
+        };
+        let block = |id: &str| conversations::Part::new(pages::discussed::BLOCK, id);
+        let mut view = Pages::default();
+        view.talk.parts = Loadable::Ready(vec![part(vec![block("5")], 2)]);
+        assert_eq!(view.only_on_blocks(), Some(2), "comments on blocks alone");
+        let on_the_page = pages::discussed::block_address(1, TITLE).anchor;
+        view.talk.parts = Loadable::Ready(vec![part(on_the_page, 3), part(vec![block("5")], 2)]);
+        assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2)]));
+        assert_eq!(
+            view.only_on_blocks(),
+            None,
+            "the page's own are on the page"
+        );
+    }
 }
