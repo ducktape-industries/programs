@@ -299,7 +299,7 @@ async fn request(
 ) -> Result<Vec<u8>, Error> {
     let op = model::Op::Request {
         provider: asked.service.clone(),
-        prefer: asked.account.clone(),
+        prefer: None,
         head,
         body,
         delivery,
