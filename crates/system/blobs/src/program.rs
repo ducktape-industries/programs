@@ -3,7 +3,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::rules::{bundle, held, put, receipt, release, taken};
+use crate::rules::{bundle, held, index, put, receipt, release, taken};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Blobs;
@@ -24,6 +24,7 @@ impl Program for Blobs {
             Op::Receipt { bundle } => receipt(ctx, bundle),
             Op::Taken { blobs } => taken(ctx, blobs),
             Op::Release { from, to, kind } => release(ctx, from, to, kind),
+            Op::Index { limit } => index(ctx, limit),
         }
     }
 

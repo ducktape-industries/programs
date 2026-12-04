@@ -1,14 +1,14 @@
-// The rules: an account puts a numbered bundle and indexes each blob to it, a current validator's
-// key receipts it once, a quorum's receipt marks it held, and its putter's Taken (a blob a program
-// holds) or Release (a kind over a range) unindexes a blob and unnames it from its bundles.
+// The rules: an account puts a numbered bundle and indexes each blob and its putter to it, a current
+// validator's key receipts it once, a quorum's receipt marks it held, and its putter's Taken (a blob a
+// program holds) or Release (a kind over a range of its own bundles) unindexes a blob and unnames it.
 
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::BlobId;
+use abi::{AccountNumber, BlobId};
 use blob::contract::{
-    Bundle, Custody, Entry, Holding, NEXT, bundle_key, bundle_of, index_key, index_prefix,
+    BUNDLES, Bundle, Custody, Entry, Holding, NEXT, bundle_key, bundle_of, index_key, index_prefix,
     indexed_bundle, quorum,
 };
 use valset_contract as validators;
@@ -17,8 +17,29 @@ use crate::Released;
 
 pub(crate) const RELEASE_PAGE: u64 = 1024;
 
+const PUTTERS: &[u8] = b"p/";
+const INDEXED: &[u8] = b"indexed";
+
+fn putter_prefix(putter: AccountNumber) -> Vec<u8> {
+    [PUTTERS, &putter.to_be_bytes()].concat()
+}
+
+pub(crate) fn putter_key(putter: AccountNumber, n: u64) -> Vec<u8> {
+    [putter_prefix(putter), n.to_be_bytes().to_vec()].concat()
+}
+
+fn put_by(key: &[u8], putter: AccountNumber) -> Option<u64> {
+    let number = key.strip_prefix(putter_prefix(putter).as_slice())?;
+    Some(u64::from_be_bytes(number.try_into().ok()?))
+}
+
 pub(crate) fn bundle(ctx: &QueryCtx, n: u64) -> Result<Option<Bundle>, Error> {
     ctx.record(bundle_key(n))
+}
+
+fn recorded_bundle(n: u64, value: &[u8]) -> Result<Bundle, Error> {
+    abi::decode(value)
+        .map_err(|refusal| wrong_state(format!("bundle {n} does not decode: {}", refusal.sentence)))
 }
 
 pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
@@ -33,6 +54,7 @@ pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
     for entry in &blobs {
         ctx.set(index_key(&entry.id, n), Vec::new());
     }
+    ctx.set(putter_key(putter, n), Vec::new());
     let bundle = Bundle {
         putter,
         height: ctx.env().height,
@@ -144,11 +166,11 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
     let mut next = None;
     let mut walked = Vec::new();
     if from < to {
-        let page = Range::new(bundle_key(from), Some(bundle_key(to))).limit(RELEASE_PAGE + 1);
-        walked = ctx.scan(page);
+        let own = Range::new(putter_key(sender, from), Some(putter_key(sender, to)));
+        walked = ctx.scan(own.limit(RELEASE_PAGE + 1));
     }
     for entry in walked {
-        let Some(n) = bundle_of(&entry.key) else {
+        let Some(n) = put_by(&entry.key, sender) else {
             continue;
         };
         if spent >= RELEASE_PAGE {
@@ -156,13 +178,9 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
             break;
         }
         spent += 1;
-        let put: Bundle = abi::decode(&entry.value).map_err(|refusal| {
-            wrong_state(format!("bundle {n} does not decode: {}", refusal.sentence))
-        })?;
-        let put_by_the_sender = put.putter == sender;
-        if !put_by_the_sender {
+        let Some(put) = bundle(ctx, n)? else {
             continue;
-        }
+        };
         for entry in put.blobs.iter().filter(|entry| entry.kind == kind) {
             spent += 1;
             let key = index_key(&entry.id, n);
@@ -178,6 +196,29 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
     Ok(())
 }
 
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let mut page = Range::prefix(BUNDLES).limit(limit);
+    let reached: Option<u64> = ctx.record(INDEXED)?;
+    if let Some(last) = reached {
+        page = page.after(bundle_key(last));
+    }
+    let walked = ctx.scan(page);
+    let walked_to_the_last_bundle = (walked.len() as u64) < limit;
+    let reached_now = walked.last().and_then(|entry| bundle_of(&entry.key));
+    for entry in &walked {
+        let Some(n) = bundle_of(&entry.key) else {
+            continue;
+        };
+        let put = recorded_bundle(n, &entry.value)?;
+        ctx.set(putter_key(put.putter, n), Vec::new());
+    }
+    if let Some(last) = reached_now {
+        ctx.put(INDEXED, &last);
+    }
+    ctx.set_return_data(abi::encode(&walked_to_the_last_bundle));
+    Ok(())
+}
+
 fn unname(ctx: &ExecCtx, n: u64, mut put: Bundle, ended: impl Fn(&Entry) -> bool) {
     let named = put.blobs.len();
     put.blobs.retain(|entry| !ended(entry));
@@ -187,6 +228,7 @@ fn unname(ctx: &ExecCtx, n: u64, mut put: Bundle, ended: impl Fn(&Entry) -> bool
     }
     if put.blobs.is_empty() {
         ctx.delete(bundle_key(n));
+        ctx.delete(putter_key(put.putter, n));
     } else {
         ctx.put(bundle_key(n), &put);
     }

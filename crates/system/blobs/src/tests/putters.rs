@@ -1,0 +1,118 @@
+// Release reads only the sender's own bundles through their index by putter, and Index brings the
+// bundles recorded before that index into it, a bounded page a frame.
+use super::*;
+use crate::rules::putter_key;
+
+fn as_account(account: u64, height: u64) -> Env {
+    Env {
+        sender: Some(::program::Principal::Account(account)),
+        ..at(height)
+    }
+}
+
+fn put_as(host: &MockHost, account: u64, blobs: Vec<Entry>) -> u64 {
+    host.attempt(|| Blobs::execute(&host.exec(as_account(account, 5)), Op::Put { blobs }))
+        .unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+fn recorded_before_the_index(host: &MockHost, putter: u64, n: u64) {
+    host.attempt(|| {
+        host.exec(at(6)).delete(putter_key(putter, n));
+        Ok::<(), Error>(())
+    })
+    .unwrap();
+}
+
+fn index(host: &MockHost, limit: u64) -> bool {
+    host.attempt(|| Blobs::execute(&host.exec(at(20)), Op::Index { limit }))
+        .unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+#[test]
+fn release_reads_only_the_senders_bundles_however_many_others_put() {
+    let host = host(&[1]);
+    let others = 2 * RELEASE_PAGE;
+    for n in 0..others {
+        put_as(&host, 2, vec![entry("screenshot", &n.to_be_bytes())]);
+    }
+    let own = put_as(&host, 1, vec![entry("screenshot", b"OWN")]);
+    let walked = release_page(&host, at(10), 0, u64::MAX, "screenshot");
+    assert_eq!(
+        walked,
+        Released {
+            released: 1,
+            next: None,
+        },
+        "the other account's bundles cost the page nothing"
+    );
+    assert_eq!(bundle(&host, own), None);
+    assert!(bundle(&host, 0).is_some(), "another account's bundle stays");
+}
+
+#[test]
+fn release_pages_the_senders_bundles_and_names_its_own_next_bundle() {
+    let host = host(&[1]);
+    let mine: Vec<u64> = (0..RELEASE_PAGE + 1)
+        .map(|n| {
+            put_as(&host, 2, vec![entry("chunk", &(2 * n).to_be_bytes())]);
+            put_as(&host, 1, vec![entry("other", &n.to_be_bytes())])
+        })
+        .collect();
+    let first = release_page(&host, at(10), 0, u64::MAX, "screenshot");
+    assert_eq!(
+        first,
+        Released {
+            released: 0,
+            next: Some(mine[RELEASE_PAGE as usize]),
+        },
+        "next is the sender's bundle past the page, not a number another account holds"
+    );
+}
+
+#[test]
+fn index_brings_older_bundles_into_release_a_page_at_a_time() {
+    let host = host(&[1]);
+    let older: Vec<u64> = (0..5u64)
+        .map(|n| {
+            put_as(&host, 2, vec![entry("chunk", &n.to_be_bytes())]);
+            put_as(&host, 1, vec![entry("screenshot", &n.to_be_bytes())])
+        })
+        .collect();
+    for n in 0..10 {
+        let put = bundle(&host, n).unwrap();
+        recorded_before_the_index(&host, put.putter, n);
+    }
+    assert_eq!(
+        release(&host, at(10), 0, u64::MAX, "screenshot"),
+        0,
+        "a bundle the walk has not reached is not seen"
+    );
+    assert!(!index(&host, 0), "a walk of no bundles reaches nothing");
+    assert!(!index(&host, 4));
+    assert_eq!(release(&host, at(11), 0, u64::MAX, "screenshot"), 2);
+    assert!(!index(&host, 6));
+    assert!(index(&host, 6), "the walk reaches the last bundle");
+    assert!(
+        index(&host, 6),
+        "running it again after the end changes nothing"
+    );
+    assert_eq!(release(&host, at(12), 0, u64::MAX, "screenshot"), 3);
+    for n in older {
+        assert_eq!(bundle(&host, n), None);
+    }
+    assert!(bundle(&host, 0).is_some(), "another account's bundle stays");
+}
+
+#[test]
+fn a_bundle_left_naming_nothing_leaves_its_putters_index() {
+    let host = host(&[1]);
+    let n = put_as(&host, 1, vec![entry("screenshot", b"ONE")]);
+    assert_eq!(release(&host, at(10), n, n + 1, "screenshot"), 1);
+    assert_eq!(bundle(&host, n), None);
+    let unindexed = host
+        .attempt(|| Ok::<bool, Error>(host.exec(at(11)).get(putter_key(1, n)).is_none()))
+        .unwrap();
+    assert!(unindexed);
+}

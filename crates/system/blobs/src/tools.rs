@@ -39,6 +39,7 @@ impl Described for Ops {
         returns::<u64>("Put"),
         returns::<u64>("Taken"),
         returns::<Released>("Release"),
+        returns::<bool>("Index"),
     ];
     const ABOUT: &'static str = "Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
 
@@ -69,12 +70,17 @@ impl Described for Ops {
             ),
             op(
                 "Release",
-                "End the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Those bundles name no blob of kind any more, and one left naming nothing is deleted. Bundles another account put are left as they are. One frame spends a page of 1024 on the bundles that exist in the range, one for each bundle it reads and one for each blob of kind it ends, and stops after the bundle that reaches it. Returns released, how many claims the sender's bundles dropped, and next, the bundle to send as from to go on, or null once the range is walked.",
+                "End the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Those bundles name no blob of kind any more, and one left naming nothing is deleted. It reads only the sender's own bundles, through their index by putter, so bundles another account put cost it nothing; a bundle recorded before that index is found once Index has reached it. One frame spends a page of 1024 on the sender's bundles in the range, one for each bundle it reads and one for each blob of kind it ends, and stops after the bundle that reaches it. Returns released, how many claims the sender's bundles dropped, and next, the bundle to send as from to go on, or null once the range is walked.",
                 Op::Release {
                     from: 0,
                     to: 100,
                     kind: "output".into(),
                 },
+            ),
+            op(
+                "Index",
+                "Index by putter the bundles recorded before blobs indexed each bundle as it was put, at most limit of them after the last this walk reached, so Release finds them. Anyone; running it again after the end changes nothing. Returns whether the walk reached the last bundle.",
+                Op::Index { limit: 1024 },
             ),
         ]
     }

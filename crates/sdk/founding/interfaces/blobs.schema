@@ -227,8 +227,28 @@
               3,
               "Release",
               "Op__Release"
+            ],
+            [
+              4,
+              "Index",
+              "Op__Index"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -490,6 +510,10 @@
               [
                 "Release",
                 "Released"
+              ],
+              [
+                "Index",
+                "bool"
               ]
             ]
           }
@@ -585,6 +609,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

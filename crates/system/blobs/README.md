@@ -19,11 +19,13 @@ up to but not including `to`, on every blob of `kind` they name, whether or not 
 holds it, and returns how many it dropped: a putter lets go of what its older bundles still
 keep a range at a time, and every node drops a blob nothing else holds once its last claim
 goes. `Put` is any account's, `Receipt` a current validator's node key's, `Taken` and
-`Release` any account's for its own bundles.
+`Release` any account's for its own bundles, and `Index` anyone's.
 
-One `Release` frame spends a page of 1024 on the bundles that exist in its range, one for each
-bundle it reads and one for each blob of `kind` it ends, and stops after the bundle that
-reaches it, so a frame's work is a page and at most one bundle's however wide the range. It
+`Release` reads only the sender's own bundles: each bundle is indexed by its putter as it is
+put, and Release walks that index, so however many bundles other accounts put, they cost it
+nothing. One `Release` frame spends a page of 1024 on the sender's bundles in its range, one
+for each bundle it reads and one for each blob of `kind` it ends, and stops after the bundle
+that reaches it, so a frame's work is a page and at most one bundle's however wide the range. It
 returns `released` with `next`: the bundle to send as `from` to go on, or null once the range
 is walked. A putter releases a long run of
 bundles as one stream of these frames.
@@ -32,3 +34,9 @@ Either one also takes the blob out of the bundle's record, and a bundle left nam
 is deleted. A node wants what the records still name and it lacks, so a blob whose custody
 ended is never pulled again, at a start or while it runs. A `Release` over bundles whose
 claims an earlier `Release` already dropped still takes those blobs out of their records.
+
+`Index { limit }` indexes by putter the bundles recorded before blobs kept that index, `limit`
+of them a frame after the last one the walk reached, and returns whether it reached the last
+bundle. Until it has, `Release` does not see an older bundle it has not reached yet; that
+bundle's claims are found by a `Release` sent after the walk passes it. Anyone sends it, and
+sending it again after the end only re-indexes the bundles put since, which changes nothing.

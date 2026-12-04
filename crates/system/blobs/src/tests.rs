@@ -8,6 +8,8 @@ use crate::rules::RELEASE_PAGE;
 use crate::{Blobs, Bundle, Custody, Entry, Holding, Op, PROGRAM, Query, Released, Reply};
 use blob::contract::index_key;
 
+mod putters;
+
 fn key(n: u8) -> Vec<u8> {
     vec![n; 32]
 }

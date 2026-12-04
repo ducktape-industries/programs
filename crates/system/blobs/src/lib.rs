@@ -41,6 +41,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("kind", Value::Text(kind.clone())),
             ],
         ),
+        Op::Index { limit } => (
+            format!("Index · {limit} bundles"),
+            vec![field("limit", Value::Text(limit.to_string()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -51,6 +55,6 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Put", "Receipt", "Taken", "Release"]
+        ["Put", "Receipt", "Taken", "Release", "Index"]
     );
 }
