@@ -283,18 +283,6 @@ pub(crate) fn covers() -> Op {
     }
 }
 
-pub(crate) fn covers() -> Op {
-    let page = ::conversations::Resource::new("ducktape-industries/pages", "page", "17");
-    Op::Covers {
-        resource: ::conversations::Resource::new("ducktape-industries/task", "task", "1167"),
-        place: crate::Place::Resource {
-            resource: page,
-            root: None,
-        },
-        covered: true,
-    }
-}
-
 pub(crate) fn set_context() -> Op {
     Op::SetContext {
         root: "/shared/network".into(),
