@@ -28,7 +28,7 @@ impl std::ops::Deref for Facts {
 
 impl PartialEq for Facts {
     fn eq(&self, other: &Self) -> bool {
-        crate::activity::same_page(&self.0, &other.0, PartialEq::eq)
+        crate::working::same_page(&self.0, &other.0, PartialEq::eq)
     }
 }
 

@@ -43,6 +43,15 @@ pub struct PostedWork {
     pub posting: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Working {
+    pub conversation: u64,
+    pub agent: u64,
+    pub place: Place,
+    pub state: ActivityState,
+    pub text: String,
+}
+
 pub(crate) fn posted(
     ctx: &ExecCtx,
     conversation: u64,
@@ -79,9 +88,13 @@ pub(crate) fn input(
     source: Option<&str>,
     continuation: bool,
 ) -> Result<(), Error> {
-    let place = match continuation {
+    let heard = match continuation {
         true => crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?,
         false => input_place(source),
+    };
+    let place = match heard {
+        Some(place) => Some(place),
+        None => answered_where_bound(ctx, row)?,
     };
     let public = place
         .as_ref()
@@ -102,6 +115,14 @@ pub(crate) fn input(
         ACTIVITY_PLACES.put(ctx, &(place.room(), row.id), &place);
     }
     Ok(())
+}
+
+fn answered_where_bound(ctx: &ExecCtx, row: &ThreadRow) -> Result<Option<Place>, Error> {
+    let Some(bound) = crate::conversations::binding(ctx, row)? else {
+        return Ok(None);
+    };
+    let answered = ACTIVITY_PLACES.get(ctx, &(bound.room(), row.id))?;
+    Ok(Some(answered.unwrap_or(bound)))
 }
 
 pub(crate) fn begin(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
@@ -238,17 +259,28 @@ pub(crate) fn current_work(
     thread: Option<u64>,
     asked: &PageRequest,
 ) -> Result<PageResponse<Activity>, Error> {
-    current(ctx, channel, thread, asked)?.try_map(|(activity, _)| Ok(activity))
+    in_place(ctx, channel, thread, asked)?.try_map(|(activity, _)| Ok(activity))
 }
 
-fn current(
+fn in_place(
     ctx: &QueryCtx,
     channel: &str,
     thread: Option<u64>,
     asked: &PageRequest,
 ) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
-    let channel = channel.to_owned();
-    let scope = PageRequest::scope_of(&("current-work", &channel, thread));
+    let scope = PageRequest::scope_of(&("current-work", channel, thread));
+    let place = Place::at(channel, thread)?;
+    current(ctx, channel, scope, |at| *at == place, asked)
+}
+
+fn current(
+    ctx: &QueryCtx,
+    room: &str,
+    scope: Vec<u8>,
+    within: impl Fn(&Place) -> bool,
+    asked: &PageRequest,
+) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
+    let channel = room.to_owned();
     let cursor = asked.open(&scope)?;
     let listing = page(asked).listing(ctx, scope)?;
     let mut rows = Vec::new();
@@ -259,7 +291,6 @@ fn current(
             ..cursor
         })
     });
-    let place = Place::at(&channel, thread)?;
     loop {
         let slice = ACTIVITY_PLACES.range_of(
             ctx,
@@ -275,7 +306,7 @@ fn current(
                 ActivityState::Preparing | ActivityState::Answering
             ) || activity.state == ActivityState::Tools
                 && !activity.tools.items.is_empty();
-            let local = activity.place == place && working;
+            let local = within(&activity.place) && working;
             if local {
                 rows.push((
                     ACTIVITY_PLACES.key(&(channel.clone(), conversation)),
@@ -317,13 +348,40 @@ pub(crate) fn posted_work(
     thread: Option<u64>,
     page: &PageRequest,
 ) -> Result<PageResponse<PostedWork>, Error> {
-    current(ctx, channel, thread, page)?.try_map(|(activity, posting)| {
+    in_place(ctx, channel, thread, page)?.try_map(|(activity, posting)| {
         let message = crate::state::ACTIVITY_POSTS
             .get(ctx, &(activity.conversation, activity.place.key()))?;
         Ok(PostedWork {
             activity,
             message,
             posting,
+        })
+    })
+}
+
+pub(crate) fn working(
+    ctx: &QueryCtx,
+    at: &::conversations::Address,
+    asked: &PageRequest,
+) -> Result<PageResponse<Working>, Error> {
+    let timeline = ::conversations::Address::at(at.resource.clone(), at.timeline().to_vec());
+    let room = crate::rooms::of(&timeline);
+    let scope = PageRequest::scope_of(&("working", &room));
+    current(ctx, &room, scope, |_| true, asked)?.try_map(|(activity, _)| {
+        let Activity {
+            conversation,
+            agent,
+            place,
+            state,
+            text,
+            tools: _,
+        } = activity;
+        Ok(Working {
+            conversation,
+            agent,
+            place,
+            state,
+            text,
         })
     })
 }

@@ -36,6 +36,8 @@ identity = { path = "../../system/identity" }
 crosspond = { path = "../../system/crosspond" }
 access = { path = "../../system/access" }
 harness = { path = "../harness" }
+# an agent's writing/thinking mark beside the message it answers, every conversation view's
+working-view = { path = "../../sdk/working-view" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
 # a custom emoji's picture, decoded and shrunk before it is put

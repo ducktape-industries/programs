@@ -6234,6 +6234,29 @@
       }
     ],
     [
+      "PageResponse<Working>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Working>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Part",
       {
         "struct": {
@@ -7192,6 +7215,11 @@
               77,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              78,
+              "Working",
+              "Query__Working"
             ]
           ]
         }
@@ -8370,6 +8398,25 @@
       }
     ],
     [
+      "Query__Working",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ran",
       {
         "struct": {
@@ -8804,6 +8851,11 @@
               65,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              66,
+              "Working",
+              "Reply__Working"
             ]
           ]
         }
@@ -9440,6 +9492,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<WithheldFrame>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Working",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Working>"
             ]
           }
         }
@@ -13806,6 +13870,19 @@
       }
     ],
     [
+      "Vec<Working>",
+      {
+        "sequence": {
+          "elements": "Working",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u64>",
       {
         "sequence": {
@@ -14393,6 +14470,37 @@
               [
                 "size",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Working",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "state",
+                "ActivityState"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }

@@ -2,7 +2,6 @@
 //! its messages, threads below them and composer, in a pane of its own or framed by the view whose
 //! place it is (`read.rs` and `conversations::frame` say what the two hand each other).
 mod actions;
-mod activity;
 mod attach;
 mod bursts;
 mod compose;
@@ -47,6 +46,7 @@ mod typing;
 mod ui;
 mod watch;
 mod words;
+mod working;
 
 pub use state::*;
 

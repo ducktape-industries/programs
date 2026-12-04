@@ -1,0 +1,10 @@
+[package]
+name = "working-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+view = { path = "../view" }
+# who works at a conversation: harness's Working read and its place
+harness = { path = "../../app/harness" }

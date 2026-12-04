@@ -174,7 +174,7 @@ exported from the same module.
   Message links and Find reveal the original target inside its group. Folding
   changes neither the stored messages nor read acknowledgments.
 - Answering (`ui/answering.rs`): human typing follows authorized live tracks,
-  deduplicated by author and thread; agent public answers follow harness Activity.
+  deduplicated by author and thread; agents' marks follow harness Working (Agent marks).
   Explicit Busy holds show their starting block and Break for room writers,
   independently of typing. Input from empty to words starts one publication;
   emptying, sending or leaving drops it. Cached words never start publication,
@@ -439,26 +439,7 @@ says so where its size goes: "Reading…" while its read is out or waits its tur
 file" once one failed, and "Missing from files" while files holds nothing at its
 path; its Save stays faint until then.
 
-Harness CurrentWork is a standing, sanitized place-scoped query, not a timer or inferred liveness.
-Timeline and thread keep independent questions and fallback reads; the producer filters
-active work in that exact place before paging.
-Each conversation has its own stable row in the same pane as its chat input or public
-post. Desktop and phone show only model calls, public answer streams and running tools, never
-Waiting, retry backoff or stopped rows. Activity uses the next message's face and content
-column, with the same pane padding. Each entry separates the agent name from its muted
-current-work line and owns the public text below it. The list uses one message-sized
-gap between entries, with tight spacing inside each entry; updates preserve conversation
-identity and order, and each completed conversation disappears independently. A quiet thinking… nudge becomes one current tool call on that same line, then
-the next running call. Completed, failed and voided tools disappear immediately. Public answer text uses Markdown.
-Only public chat-post text is rendered. Hosts without standing questions reread on
-harness change events. Failed activity reads show no error row or diagnostic text;
-normal activity resumes on successful event-driven reads. A continuation offers
-Show more activity only when a page of working conversations has a continuation.
-No working conversations means no nudge or continuation-only control.
-When two or more working conversations have no public text yet, they share one row:
-their agents' faces overlap beside one Thinking…, and hovering it (a long press on a
-phone) lists each conversation's agent and current work. A conversation writing a public
-answer keeps its own row; a lone quiet conversation keeps its own row.
+See Agent marks below for who is writing or thinking where.
 
 ## Follows
 The session, routes, visibility, the chain's heads, and the live heads of
@@ -477,7 +458,7 @@ list still reads each room the block wrote (`Channel`). When the node can't
 answer a question this block, the room reads it itself; a host or node that
 stands none ends them, and the room reads each block as before.
 
-Public agent answers are sourced from harness Activity, not chat draft rows.
+Agents' marks are sourced from harness Working, not chat draft rows.
 Human presence is independent of posted-message identity and association.
 
 ## Tests
@@ -577,7 +558,7 @@ randomly identified typing track only after user input, not on cached draft
 load. Clearing, sending, leaving or losing write permission drops it. Device
 publications are independent; rendering deduplicates by author and thread.
 Waiting grants are prepared with chat PrepareLive. No typing text, draft row,
-local cleanup debt or automatic hold is stored. Agent Activity remains separate.
+local cleanup debt or automatic hold is stored. Agents' marks remain separate.
 
 ## Destination-owned link previews
 
@@ -629,15 +610,17 @@ attached picture is, text as a text attachment's first lines (`snippets::preview
 `type · size`. A row redraws when
 its link's read lands (`Seen.links`), and a redraw reads nothing again.
 
-## Agent current work
+## Agent marks
 
-The current-work line uses harness's PostedWork standing question independently
-for the timeline and open thread. A successfully posted message from that active
-turn shows `Still working · <current tool>` beneath its body, or
-`Still working · thinking…` between tools. Its cached row depends on that live
-status. A settled turn shows no continuation label; a different conversation by
-the same author cannot attach to it. Before a post, or when the linked post is
-not loaded, the existing per-conversation Activity row remains at the pane's foot.
-A public answer forming for a later post remains there too. The attached line and
-the foot row share current-tool selection; neither reveals private reasoning,
-arguments or results, and neither uses timers or additional model output.
+While an agent works in the room, a small mark at the right of the message it answers says
+`<name> · thinking…` (asking its model or running a tool) or `<name> · writing…` (writing a
+post). The message answered is the root of the thread the agent's post goes to, from its draft's
+`at` and `reply_to`, or, before a draft, the thread of the input that woke it. A mark answering no
+message, or one the room has not loaded, stands at the end of the pane; an open thread pane
+shows the marks answering that thread at its end. Pressing a mark opens its draft under it, the
+post as written so far, and pressing it again closes it.
+
+The room reads harness's `Working` for its whole conversation as one standing question
+(`working.rs`), reread on harness change events; where a mark stands and how it is drawn is
+`working-view`'s, shared with conversations-view. A page holds as many marks as the pane has
+rows, and Show more asks for more only when the page has a continuation.

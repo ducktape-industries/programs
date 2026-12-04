@@ -95,7 +95,7 @@ pub use store::{PageRequest, PageResponse};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
-pub use public_activity::{Activity, ActivityState, ActivityTool, PostedWork};
+pub use public_activity::{Activity, ActivityState, ActivityTool, PostedWork, Working};
 pub use state::{Written, written};
 
 // The owned tables: the keys ownership records an agent's conversations under.
@@ -1827,6 +1827,28 @@ pub enum Query {
         example = examples::link_previews
     )]
     LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Working(PageResponse<Working>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
+        state::BOUND,
+        state::ALSO,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::PARTIALS,
+        state::PIECES,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::CALL_POSITIONS,
+        state::FRAMES
+    )]
+    #[tool_query(description = "Who is working now at one conversation, in it or in any thread under it: each active conversation's agent, the place it answers (its root is the message it answers; none answers the conversation itself), whether it is preparing, running a tool or writing a post, and that post's text so far. Waiting, retrying and stopped conversations are left out before paging; no private model text, tool inputs or results.", example = examples::working)]
+    Working {
+        at: ::conversations::Address,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1886,6 +1908,7 @@ pub enum Reply {
     Inherited(u64),
     WaitsNotOver(WaitsNotOver) = 64,
     LinkPreviews(::store::labels::Labels),
+    Working(PageResponse<Working>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2378,6 +2401,7 @@ fn query_variants_only_append() {
             "-",
             "WaitsNotOver",
             "LinkPreviews",
+            "Working",
         ]
     );
 }

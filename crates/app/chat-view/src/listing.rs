@@ -79,7 +79,7 @@ pub(crate) fn listing(
                 .is_some_and(|replies| replies.is_empty())
         });
     let answering = chat.answering(pane);
-    let activity = crate::activity::visible(chat, pane);
+    let activity = crate::working::ends(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),
         busy => (None, busy),
@@ -90,7 +90,7 @@ pub(crate) fn listing(
         .chain(messages.iter().map(|message| message.id.clone()))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
-        .chain(activity.then_some("agent-activity".to_owned()))
+        .chain(activity.then_some("agent-working".to_owned()))
         .chain(busy.as_ref().map(|_| "busy".to_owned()))
         .collect::<Vec<_>>();
     let landing = || match shape {

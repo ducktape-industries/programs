@@ -41,15 +41,12 @@ impl Conversation {
             }
             match change {
                 Ok(_)
-                    if chat.room.as_ref().is_some_and(|room| {
-                        !room.activity.stands()
-                            || room
-                                .threads
-                                .values()
-                                .any(|thread| !thread.activity.stands())
-                    }) =>
+                    if chat
+                        .room
+                        .as_ref()
+                        .is_some_and(|room| !room.working.stands()) =>
                 {
-                    chat.read_activity(cx);
+                    chat.read_working(cx);
                 }
                 Ok(_) => {}
                 Err(refusal) => cx.log_refused("harness's live heads", &refusal),

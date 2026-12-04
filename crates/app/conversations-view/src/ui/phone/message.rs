@@ -121,7 +121,8 @@ pub(super) fn row(
                     profile(avatar, message, cx, theme, ladder)
                 })),
         )
-        .child(content(chat, message, pane, cx, theme, ladder));
+        .child(content(chat, message, pane, cx, theme, ladder))
+        .children(marks(chat, message, pane, cx, theme, ladder));
     let row = design::dense(row);
     match message.pending {
         true => row.into_any_element(),
@@ -140,6 +141,35 @@ pub(super) fn row(
                 .into_any_element()
         }
     }
+}
+
+fn marks(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<view::Stateful<view::Div>> {
+    let marks = crate::working::beside(chat, pane, message.seq);
+    if marks.is_empty() {
+        return None;
+    }
+    let faces: Vec<_> = (marks.iter())
+        .map(|shown| {
+            let id = format!("chat-message-{}-mark-{}", message.id, shown.conversation);
+            crate::working::pressable(id, shown, cx, theme, ladder)
+        })
+        .collect();
+    let column = div()
+        .id(format!("chat-message-{}-marks", message.id))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .items_end()
+        .gap(design::space::XXS)
+        .children(faces);
+    Some(column)
 }
 
 // the face over a draft, in the column a post's face takes
@@ -194,8 +224,8 @@ fn content(
         .child(body(chat, message, pane, cx, theme, ladder))
         .children(proposal_controls(chat, message, pane, cx, theme, ladder))
         .children(crate::ui::link_card::cards(chat, message, theme, ladder))
-        .children(crate::activity::draw_under(
-            chat, pane, message, theme, ladder,
+        .children(crate::working::draft_under(
+            chat, pane, message, cx, theme, ladder,
         ))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
         .children(threaded.then(|| {

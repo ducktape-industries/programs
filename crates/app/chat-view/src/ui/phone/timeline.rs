@@ -193,17 +193,9 @@ fn rows(
                         crate::ui::answering::row(seen, draft, look, frame, face, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {
-                        crate::activity::draw(
-                            chat,
-                            pane,
-                            &theme,
-                            &ladder,
-                            cx,
-                            |row| row.px(design::space::BLOCK),
-                            |chat, author, cx| {
-                                message::still_face(chat, author, cx, &theme, &ladder)
-                            },
-                        )
+                        crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| {
+                            row.px(design::space::BLOCK)
+                        })
                     }
                     None => match &busy {
                         Some(holder) => {

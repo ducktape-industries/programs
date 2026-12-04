@@ -99,13 +99,11 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
                         .collect(),
                     })
                 }
-                harness::Query::PostedWork { .. } => {
-                    harness::Reply::PostedWork(harness::PageResponse {
-                        height: 1,
-                        next: None,
-                        items: vec![],
-                    })
-                }
+                harness::Query::Working { .. } => harness::Reply::Working(harness::PageResponse {
+                    height: 1,
+                    next: None,
+                    items: vec![],
+                }),
                 other => panic!("unexpected {other:?}"),
             })
         });

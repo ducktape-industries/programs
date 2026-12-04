@@ -38,14 +38,13 @@ pub fn list(
     if messages.is_empty()
         && let Some(nothing) = nothing_yet(chat, pane, theme)
     {
-        return content.child(nothing).child(crate::activity::draw(
+        return content.child(nothing).child(crate::working::draw_end(
             chat,
             pane,
             theme,
             ladder,
             cx,
             |row| row.px_4(),
-            |chat, author, cx| message::still_face(chat, author, cx, theme),
         ));
     }
     let timeline = pane == Pane::Timeline;
@@ -271,15 +270,7 @@ fn rows(
                         super::answering::row(seen, draft, look, frame, face, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {
-                        crate::activity::draw(
-                            chat,
-                            pane,
-                            &theme,
-                            &ladder,
-                            cx,
-                            |row| row.px_4(),
-                            |chat, author, cx| message::still_face(chat, author, cx, &theme),
-                        )
+                        crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| row.px_4())
                     }
                     None => match &busy {
                         Some(holder) => {

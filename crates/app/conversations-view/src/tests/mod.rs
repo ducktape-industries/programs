@@ -17,6 +17,7 @@ mod gates;
 mod held;
 mod linear;
 mod phone;
+mod working;
 mod writing;
 
 const KEY: &str = "ducktape-industries/pages page 7\0block:5";
@@ -186,10 +187,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<harness::Harness>>(|asked| match asked {
             harness::Query::PostFacts { .. } => Ok(harness::Reply::PostFacts(empty())),
-            harness::Query::PostedWork { .. } => Ok(harness::Reply::PostedWork(empty())),
-            harness::Query::Activity { .. } | harness::Query::CurrentWork { .. } => {
-                Ok(harness::Reply::Activity(empty()))
-            }
+            harness::Query::Working { .. } => Ok(harness::Reply::Working(empty())),
             _ => panic!("unexpected harness question"),
         });
     cx.host().handle::<Ask<Identity>>(|query| match query {

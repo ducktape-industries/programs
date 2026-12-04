@@ -414,6 +414,13 @@ pub(crate) fn posted_work() -> Query {
     }
 }
 
+pub(crate) fn working() -> Query {
+    Query::Working {
+        at: ::conversations::Address::of(chat::room("general")),
+        page: page(),
+    }
+}
+
 pub(crate) fn post_facts() -> Query {
     Query::PostFacts {
         messages: vec!["harness-11-post".into()],

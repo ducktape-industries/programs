@@ -53,6 +53,14 @@ the reader opened keeps its root and the rows between it and the window; a comme
 keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
 a session.
 
+## Agent marks
+
+While an agent works in the conversation, a small mark at the right of the message it answers
+says `<name> · thinking…` or `<name> · writing…`; one answering no message, or one not loaded,
+stands at the end. Pressing it opens the agent's draft under it. The view reads harness's
+`Working` for the whole conversation as one standing question (`working.rs`); where a mark stands
+and how it is drawn is `working-view`'s, shared with chat-view.
+
 ## Writing
 
 A post goes to `conversations::Op::Post` at the open address, a reply at its root's thread

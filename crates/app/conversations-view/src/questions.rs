@@ -71,7 +71,7 @@ where
 
 impl Conversation {
     pub(crate) fn settle_questions(&mut self, cx: &mut Context<Self>) {
-        self.stand_activity(cx);
+        self.stand_working(cx);
         self.stand_rows(cx);
         let roots: Vec<u64> = (self.room.iter())
             .flat_map(|room| room.threads.keys().copied())

@@ -11,7 +11,6 @@
 //! What becomes a notice is chat's NOTIFIER's (`notifier.rs`): the host runs
 //! it once per network, open panes or none, and a pane posts nothing.
 mod actions;
-mod activity;
 mod armored;
 mod attach;
 mod bursts;
@@ -74,6 +73,7 @@ mod ui;
 mod watch;
 mod widget;
 mod words;
+mod working;
 
 pub use listed::ChannelInfo;
 pub use notifier::ChatNotices;

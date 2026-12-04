@@ -788,6 +788,16 @@ not inferred from the author or message text. It clears with that turn's activit
 including a terminal wait, close and new-turn boundary. No tool input or result is
 published. Existing Activity, ActivityTools and CurrentWork replies are unchanged.
 
+`Working { at, page }` is available to anyone and answers who works now at one conversation,
+named by its conversations address (a message anchor in it is dropped), in it or in any thread
+under it: the same active-only selection as CurrentWork, over every place in that conversation
+rather than one. Each item is the conversation, its agent, the place it answers (a thread's
+root is the message answered; none answers the conversation itself), its state (Answering while
+a post is being written, else Preparing or Tools) and the post's text so far. A conversation
+bound to a place that is given input with no place of its own (a handoff, a run's result)
+keeps the place it last answered in its bound conversation, or works at its bound place when
+it has answered nothing there.
+
 ## Interval usage evidence
 
 `Usage { agent, from, to, page }` reads canonical lightweight evidence in the half-open

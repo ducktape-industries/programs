@@ -18,7 +18,6 @@ use view::methods::{Changes, HostId, HostSession, HostVisible, Session, Submit};
 
 use threads_below::beside_the_room;
 
-mod activity;
 mod agents;
 mod answering;
 mod archived;
@@ -80,6 +79,7 @@ mod threads_below;
 mod typing;
 mod walk;
 mod widgets;
+mod working;
 mod writing;
 
 // a room many screens tall: the size the frame-cost guards were taken on
@@ -271,20 +271,11 @@ fn quiet_methods(cx: &mut TestAppContext) {
                     next: None,
                 }))
             }
-            harness::Query::PostedWork { .. } => {
-                Ok(harness::Reply::PostedWork(harness::PageResponse {
-                    height: 0,
-                    items: vec![],
-                    next: None,
-                }))
-            }
-            harness::Query::Activity { .. } | harness::Query::CurrentWork { .. } => {
-                Ok(harness::Reply::Activity(harness::PageResponse {
-                    height: 0,
-                    items: vec![],
-                    next: None,
-                }))
-            }
+            harness::Query::Working { .. } => Ok(harness::Reply::Working(harness::PageResponse {
+                height: 0,
+                items: vec![],
+                next: None,
+            })),
             _ => panic!("unexpected harness question"),
         });
 

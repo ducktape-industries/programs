@@ -72,13 +72,11 @@ fn each_agent_post_names_the_conversation_that_wrote_it_on_both_shells() {
                         items,
                     })
                 }
-                harness::Query::PostedWork { .. } => {
-                    harness::Reply::PostedWork(harness::PageResponse {
-                        height: 1,
-                        next: None,
-                        items: vec![],
-                    })
-                }
+                harness::Query::Working { .. } => harness::Reply::Working(harness::PageResponse {
+                    height: 1,
+                    next: None,
+                    items: vec![],
+                }),
                 other => panic!("unexpected {other:?}"),
             })
         });
