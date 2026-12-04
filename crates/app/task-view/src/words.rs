@@ -1,7 +1,23 @@
 //! How a task is named on screen and the route that opens one.
 
+use crate::Word;
+
 pub fn task_title(id: u32, title: &str) -> String {
     format!("T-{id} · {title}")
+}
+
+pub fn tab_title(status: Word, id: u32, title: &str) -> String {
+    format!("{} {}", mark(status), task_title(id, title))
+}
+
+fn mark(status: Word) -> &'static str {
+    match status {
+        Word::Todo => "📝",
+        Word::Active => "🛠️",
+        Word::Waiting => "⏳",
+        Word::Done => "🚢",
+        Word::Cancelled => "🚫",
+    }
 }
 
 pub fn route_of(route: &str) -> Option<u32> {
@@ -19,5 +35,20 @@ mod tests {
         assert_eq!(route_of("/1112/"), Some(1112));
         assert_eq!(route_of(""), None);
         assert_eq!(route_of("tasks"), None);
+    }
+
+    #[test]
+    fn a_tab_title_leads_with_its_status() {
+        assert_eq!(
+            tab_title(Word::Active, 1111, "Op cards"),
+            "🛠️ T-1111 · Op cards"
+        );
+        assert_eq!(
+            tab_title(Word::Done, 1105, "Design boards"),
+            "🚢 T-1105 · Design boards"
+        );
+        assert_eq!(tab_title(Word::Todo, 1, "a"), "📝 T-1 · a");
+        assert_eq!(tab_title(Word::Waiting, 1, "a"), "⏳ T-1 · a");
+        assert_eq!(tab_title(Word::Cancelled, 1, "a"), "🚫 T-1 · a");
     }
 }

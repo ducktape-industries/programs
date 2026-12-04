@@ -17,7 +17,7 @@ use view::prelude::*;
 
 use crate::read::{links_page, people_page, read_brief, read_head, river_page, steps_page};
 pub use crate::river::Period;
-use crate::words::{route_of, task_title};
+use crate::words::{route_of, tab_title};
 
 pub const PAGE: u64 = 20;
 
@@ -393,7 +393,7 @@ impl Tasks {
 
     pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
         let title = match (self.opened, self.opened_task()) {
-            (Some(_), Some(task)) => task_title(task.id, &task.title),
+            (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),
             (None, _) => "Tasks".to_owned(),
         };

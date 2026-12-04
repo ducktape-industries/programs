@@ -374,7 +374,10 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
         let _ = cx.style(person);
     }
     let titles = cx.host().requests::<HostTitle>();
-    assert_eq!(titles.last().map(String::as_str), Some("T-1111 · Op cards"));
+    assert_eq!(
+        titles.last().map(String::as_str),
+        Some("🛠️ T-1111 · Op cards")
+    );
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
     has(&cx, &["T-1112 · halo light proof"]);
