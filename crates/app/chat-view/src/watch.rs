@@ -5,7 +5,6 @@
 use view::prelude::*;
 
 use crate::{Chat, heard::Heard, links};
-use identity::Identity;
 
 impl Chat {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
@@ -106,14 +105,6 @@ impl Chat {
         cx.follow::<HostVisible>((), |chat, visible, cx| match visible {
             Ok(visible) => chat.visibility_changed(visible, cx),
             Err(refusal) => cx.log_refused("visibility", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<Identity>>((), |chat, head, cx| match head {
-            Ok(_) => {
-                chat.load_names(cx);
-                chat.load_avatars(cx);
-            }
-            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<ownership::Ownership>>((), |chat, head, cx| match head {

@@ -1031,10 +1031,10 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         Some((row, key)) => (row, key, false),
         None => route(ctx, &agent, &places, place)?,
     };
-    if let Some(row) = &posted {
-        if crate::covers::told_already(ctx, &thread, row, covered)? {
-            return Ok(Hearing::default());
-        }
+    if let Some(row) = &posted
+        && crate::covers::told_already(ctx, &thread, row, covered)?
+    {
+        return Ok(Hearing::default());
     }
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
     if let Some(row) = queued {

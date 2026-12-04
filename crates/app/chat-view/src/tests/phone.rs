@@ -1681,9 +1681,7 @@ fn at_lists_every_match_in_the_room_above_the_band() {
         &cx,
         (0..40).map(|n| account(person(100 + n, &format!("ann{n:02}")))),
     );
-    cx.host()
-        .stream::<Changes<Identity>>()
-        .send(block(9, Vec::new()));
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     placed(&mut cx);
     cx.simulate_input("draft-general/editor", "@ann");

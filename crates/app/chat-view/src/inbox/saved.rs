@@ -55,6 +55,16 @@ pub(crate) fn without_files(blocks: &[conversations::Block]) -> Vec<conversation
         .collect()
 }
 
+fn saved_page(account: u64, after: Option<Vec<u8>>) -> conversations::ask::Saved {
+    conversations::ask::Saved {
+        account,
+        page: chat::PageRequest {
+            after,
+            limit: Some(crate::inbox::PAGE),
+        },
+    }
+}
+
 pub(crate) fn attached(blocks: &[conversations::Block]) -> Option<String> {
     conversations::every_block(blocks).find_map(|block| match block {
         conversations::Block::Attachment(file) => Some(file.name.clone()),
@@ -67,40 +77,40 @@ impl Inbox {
         let Some(account) = self.me else {
             return;
         };
+        cx.live_all(
+            self,
+            |desk| &mut desk.saved_standing,
+            move |after| saved_page(account, after),
+            Self::saved_landed,
+            Self::read_saved_once,
+        );
+    }
+
+    pub(crate) fn read_saved_once(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.me else {
+            return;
+        };
         let host = cx.host();
-        let read = async move {
-            let page = |after| conversations::ask::Saved {
-                account,
-                page: chat::PageRequest {
-                    after,
-                    limit: Some(crate::inbox::PAGE),
-                },
-            };
-            host.query_all(page).await
-        };
-        let task = cx.land(read, |desk, saved, cx| {
-            let landed = match saved {
-                Ok(saved) => Loadable::Ready(saved.into_iter().filter(in_a_room).collect()),
-                Err(refusal) => {
-                    cx.log_refused("the messages the reader saved", &refusal);
-                    Loadable::Failed(refusal)
-                }
-            };
-            let same = landed.ready().is_some() && desk.saved.ready() == landed.ready();
-            desk.saved = landed;
-            if same {
-                return;
+        let read = async move { host.query_all(|after| saved_page(account, after)).await };
+        cx.land(read, Self::saved_landed).detach();
+    }
+
+    fn saved_landed(&mut self, saved: Result<Vec<SavedMessage>, Error>, cx: &mut Context<Self>) {
+        let landed = match saved {
+            Ok(saved) => Loadable::Ready(saved.into_iter().filter(in_a_room).collect()),
+            Err(refusal) => {
+                cx.log_refused("the messages the reader saved", &refusal);
+                Loadable::Failed(refusal)
             }
-            let last = desk.saved_shown().len().saturating_sub(1);
-            desk.saved_cursor = desk.saved_cursor.min(last);
-            cx.notify();
-        });
-        self.saved = match self.saved.take() {
-            Loadable::Ready(saved) | Loadable::Reloading(saved, _) => {
-                Loadable::Reloading(saved, task)
-            }
-            _ => Loadable::Loading(task),
         };
+        let same = landed.ready().is_some() && self.saved.ready() == landed.ready();
+        self.saved = landed;
+        if same {
+            return;
+        }
+        let last = self.saved_shown().len().saturating_sub(1);
+        self.saved_cursor = self.saved_cursor.min(last);
+        cx.notify();
     }
 
     pub(crate) fn saved_shown(&self) -> Vec<Shown<'_>> {

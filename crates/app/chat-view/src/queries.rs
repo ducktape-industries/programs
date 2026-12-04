@@ -55,16 +55,37 @@ pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
     ::conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
 }
 
-pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {
-    let narrowed = host
-        .query_all(|after| identity::ask::Narrowed {
-            page: identity::PageRequest {
-                after,
-                ..identity::PageRequest::every()
-            },
-        })
-        .await?;
-    Ok(narrowed.into_iter().collect())
+pub(crate) async fn accounts(host: Host) -> Result<Vec<identity::Account>, Error> {
+    host.query_all(|after| identity::ask::List {
+        page: identity::PageRequest {
+            after,
+            ..identity::PageRequest::every()
+        },
+    })
+    .await
+}
+
+pub(crate) async fn narrowed(host: Host) -> Result<Vec<(u64, Ownership)>, Error> {
+    host.query_all(|after| identity::ask::Narrowed {
+        page: identity::PageRequest {
+            after,
+            ..identity::PageRequest::every()
+        },
+    })
+    .await
+}
+
+pub(crate) async fn link_names(
+    host: Host,
+    links: std::collections::BTreeSet<::conversations::LinkId>,
+) -> Result<BTreeMap<::conversations::LinkId, String>, Error> {
+    let mut named = BTreeMap::new();
+    for link in links {
+        if let Some(row) = host.query(crosspond::ask::Link { link }).await? {
+            named.insert(link, row.name);
+        }
+    }
+    Ok(named)
 }
 
 pub(crate) async fn reactors(

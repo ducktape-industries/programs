@@ -897,6 +897,7 @@ fn the_window_is_named_for_the_open_room() {
     assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General", ""]);
     cx.update(&view, |chat, _, cx| {
         cx.notify();
+        chat.accounts = Default::default();
         chat.load_names(cx);
     });
     cx.run_until_parked();

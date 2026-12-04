@@ -108,6 +108,14 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) editing: Loadable<Vec<pages::Editor>>,
     #[serde(skip)]
+    pub(crate) editors: view::LiveAll<pages::Editor>,
+    #[serde(skip)]
+    pub(crate) trees: (view::LiveAll<pages::Listed>, view::LiveAll<pages::Listed>),
+    #[serde(skip)]
+    pub(crate) page_row: Option<view::Standing>,
+    #[serde(skip)]
+    pub(crate) cursor: Option<view::Standing>,
+    #[serde(skip)]
     pub(crate) shared: Loadable<Vec<Found>>,
     #[serde(skip)]
     pub(crate) mine: Loadable<Vec<Found>>,
@@ -195,6 +203,10 @@ impl Default for Pages {
             names: Names::new(),
             roster: conversations::view::Names::empty(),
             editing: Loadable::Idle,
+            editors: Default::default(),
+            trees: Default::default(),
+            page_row: None,
+            cursor: None,
             shared: Loadable::Idle,
             mine: Loadable::Idle,
             search: TextField::default(),

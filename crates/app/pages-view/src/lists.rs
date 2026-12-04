@@ -1,14 +1,15 @@
 //! Pages' notifier: it posts no notices, and answers `notify.lists` and `notify.titles` with the
-//! pages the view's trees hold, everyone's then the reader's own, in reading order (`store::tree`),
-//! read again as pages moves while an ask is open.
+//! pages the trees hold, everyone's then the reader's own, in reading order, each tree a standing
+//! question while an ask is open.
 use std::collections::BTreeMap;
 
-use view::Notifier;
+use pages::Listed;
 use view::methods::{
     AnswerList, AnswerTitles, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
     WatchTitleAsks, refusal,
 };
 use view::prelude::*;
+use view::{LiveAll, Notifier};
 
 use pages::Place;
 
@@ -20,9 +21,16 @@ pub struct PagesLists {
     account: Option<Option<u64>>,
     asks: ListAsks,
     title_asks: TitleAsks,
+    shared: LiveAll<Listed>,
+    home: LiveAll<Listed>,
+    trees: Trees,
     rows: Option<Result<Vec<ListRow>, String>>,
-    reading: bool,
-    again: bool,
+}
+
+#[derive(Default)]
+struct Trees {
+    shared: Option<Result<Vec<Listed>, String>>,
+    home: Option<Result<Vec<Listed>, String>>,
 }
 
 impl Notifier for PagesLists {
@@ -63,57 +71,95 @@ impl Notifier for PagesLists {
                 .log(format!("Pages: the title asks refused: {refused}")),
         })
         .detach();
-        cx.follow::<Changes<pages::Pages>>((), |lists, change, cx| match change {
-            Ok(_) => lists.moved(cx),
-            Err(refusal) => cx
-                .host()
-                .log(format!("Pages: pages' live heads refused: {refusal}")),
-        })
-        .detach();
         Self::default()
     }
 }
 
 impl PagesLists {
     fn asked(&mut self, cx: &mut Context<Self>) {
-        match self.rows {
-            Some(_) => self.answer(cx),
-            None => self.read(cx),
+        let nothing_asked = self.asks.is_empty() & self.title_asks.is_empty();
+        if nothing_asked {
+            return self.let_go();
         }
+        self.stand(cx);
+        self.answer(cx);
     }
 
     fn moved(&mut self, cx: &mut Context<Self>) {
-        self.rows = None;
-        self.read(cx);
+        self.let_go();
+        self.asked(cx);
     }
 
-    fn read(&mut self, cx: &mut Context<Self>) {
+    fn let_go(&mut self) {
+        self.shared = LiveAll::default();
+        self.home = LiveAll::default();
+        self.trees = Trees::default();
+        self.rows = None;
+    }
+
+    fn stand(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.account else {
             return;
         };
-        let nothing_asked = self.asks.is_empty() & self.title_asks.is_empty();
-        if nothing_asked {
-            return;
+        cx.live_all(
+            self,
+            |lists| &mut lists.shared,
+            |after| tree(Place::Shared, after),
+            |lists, listed, cx| lists.tree_landed(false, listed, cx),
+            |lists, cx| lists.read_tree(Place::Shared, false, cx),
+        );
+        if let Some(me) = account {
+            cx.live_all(
+                self,
+                |lists| &mut lists.home,
+                move |after| tree(Place::Home(me), after),
+                |lists, listed, cx| lists.tree_landed(true, listed, cx),
+                move |lists, cx| lists.read_tree(Place::Home(me), true, cx),
+            );
         }
-        if self.reading {
-            self.again = true;
-            return;
-        }
-        self.reading = true;
+    }
+
+    fn read_tree(&mut self, place: Place, home: bool, cx: &mut Context<Self>) {
         let host = cx.host();
-        let read = async move { rows(&host, account).await };
-        cx.land(read, move |lists, read, cx| {
-            lists.reading = false;
-            let current = lists.account == Some(account);
-            if current {
-                lists.rows = Some(read.map_err(|refusal| refusal.to_string()));
-                lists.answer(cx);
-            }
-            if std::mem::take(&mut lists.again) || !current {
-                lists.read(cx);
-            }
+        let read = async move { host.query_all(|after| tree(place.clone(), after)).await };
+        cx.land(read, move |lists, listed, cx| {
+            lists.tree_landed(home, listed, cx)
         })
         .detach();
+    }
+
+    fn tree_landed(
+        &mut self,
+        home: bool,
+        listed: Result<Vec<Listed>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let listed = Some(listed.map_err(|refusal| refusal.to_string()));
+        match home {
+            true => self.trees.home = listed,
+            false => self.trees.shared = listed,
+        }
+        self.rows = self.rows_of();
+        self.answer(cx);
+    }
+
+    fn rows_of(&self) -> Option<Result<Vec<ListRow>, String>> {
+        let shared = self.trees.shared.clone()?;
+        let home = match self.account {
+            Some(Some(_)) => self.trees.home.clone()?,
+            _ => Ok(Vec::new()),
+        };
+        let (shared, home) = match (shared, home) {
+            (Ok(shared), Ok(home)) => (shared, home),
+            (Err(why), _) | (_, Err(why)) => return Some(Err(why)),
+        };
+        let mut found = store::in_reading_order(shared);
+        found.extend(store::in_reading_order(home));
+        let rows = found.into_iter().map(|found| ListRow {
+            item: found.page.to_string(),
+            title: words::shown_title(&found.title),
+        });
+        Some(Ok(rows.collect()))
     }
 
     fn answer(&mut self, cx: &mut Context<Self>) {
@@ -139,18 +185,14 @@ impl PagesLists {
     }
 }
 
-async fn rows(host: &Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> {
-    let mut found = store::tree(host.clone(), Place::Shared).await?;
-    if let Some(account) = account {
-        found.extend(store::tree(host.clone(), Place::Home(account)).await?);
+fn tree(place: Place, after: Option<Vec<u8>>) -> pages::ask::Tree {
+    pages::ask::Tree {
+        place,
+        list: pages::PageRequest {
+            after,
+            ..pages::PageRequest::every()
+        },
     }
-    Ok(found
-        .into_iter()
-        .map(|found| ListRow {
-            item: found.page.to_string(),
-            title: words::shown_title(&found.title),
-        })
-        .collect())
 }
 
 #[cfg(test)]
@@ -160,8 +202,8 @@ mod tests {
 
     use pages::{Listed, PageResponse, Place, Query, Reply};
     use view::methods::{
-        AnswerList, AnswerTitles, Change, Changes, HostSession, ListAsked, ListRow, Listing,
-        Session, TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks,
+        AnswerList, AnswerTitles, HostSession, ListAsked, ListRow, Listing, Session, TitleAnswer,
+        TitleAsked, WatchListAsks, WatchTitleAsks,
     };
     use view::testing::TestNotifier;
 
@@ -210,7 +252,7 @@ mod tests {
                 next: None,
             }))
         });
-        let changes = host.stream::<Changes<pages::Pages>>();
+        let node = host.stand::<pages::Pages>();
         let list_asks = host.stream::<WatchListAsks>();
         let title_asks = host.stream::<WatchTitleAsks>();
         notifier.start();
@@ -244,10 +286,7 @@ mod tests {
         assert_eq!(page.rows, both, "the list rows carry the same titles");
 
         shared.borrow_mut()[0] = listed(7, "Spec, shipped");
-        changes.send(Some(Change {
-            height: 4,
-            keys: Vec::new(),
-        }));
+        node.moved();
         notifier.run_until_parked();
         assert_eq!(
             host.requests::<AnswerTitles>().last(),

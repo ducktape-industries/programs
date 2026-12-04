@@ -788,6 +788,7 @@ dependencies = [
  "chat",
  "conversations",
  "criterion",
+ "crosspond",
  "delivery",
  "ducklink",
  "emojis",

@@ -6,10 +6,10 @@ use pages::{
     After, Before, BlockId, FrozenBlock, Hash, Op, PageId, PageRequest, Run, Shape, Version,
     shape_hash,
 };
-use view::TextField;
 use view::design;
 use view::methods::Submit;
 use view::prelude::*;
+use view::{Pushed, Standing, TextField};
 
 use crate::sync::{Node, Tree};
 use crate::{Pages, Side};
@@ -225,6 +225,25 @@ impl Pages {
             return;
         };
         let page = doc.page.id;
+        let asked = || pages::ask::Cursor { account: me, page };
+        let held = self.cursor.as_ref().filter(|held| held.asks(asked()));
+        match held.map(Standing::stands) {
+            Some(true) => return,
+            Some(false) => return self.read_cursor_once(page, me, cx),
+            None => {}
+        }
+        let cursor = cx.watch(asked(), move |view, pushed, cx| match pushed {
+            Pushed::Answer(seq) => {
+                view.read_through(page, seq);
+                cx.notify();
+            }
+            Pushed::Refused(refusal) => cx.log_refused("the page's read cursor", &refusal),
+            Pushed::Moved | Pushed::Ended(_) => view.read_cursor_once(page, me, cx),
+        });
+        self.cursor = Some(cursor);
+    }
+
+    fn read_cursor_once(&mut self, page: PageId, me: u64, cx: &mut Context<Self>) {
         let host = cx.host();
         let read = async move { host.query(pages::ask::Cursor { account: me, page }).await };
         cx.land(read, move |view, answer, cx| {

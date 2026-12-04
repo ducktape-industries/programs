@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use chat::{ChannelRow, PageResponse, PostPolicy, Query, Reply};
 use conversations::{Block, Mark, Span};
+use identity::Identity;
 use view::methods::{
     self, Change, Changes, HostScreen, HostSession, NotifyPostAbout, NotifySeen, Query as Ask,
     Session, StoreChanges, StoreGet, StoreSet,

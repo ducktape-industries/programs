@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::notifier::{Choice, choices};
-use crate::queries::{channels, ownerships, roster};
+use crate::queries::{accounts, channels, link_names, narrowed, roster};
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,8 +69,9 @@ impl Chat {
         if reader_changed {
             self.order.clear();
             self.order_kept = None;
+            self.accounts = Default::default();
+            self.narrowed = Default::default();
             self.load_names(cx);
-            self.load_avatars(cx);
             self.load_emojis(cx);
             self.choices = Loadable::Idle;
             self.managed_choices = Loadable::Idle;
@@ -118,32 +119,110 @@ impl Chat {
         }
     }
 
-    // The roster's names and every agent that narrowed whom it answers,
-    // read again with the ones on screen kept.
     pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        cx.load(self, roster(host.clone()), |chat| &mut chat.names);
-        cx.load(self, ownerships(host), |chat| &mut chat.ownerships);
-    }
-
-    // Each account's picture, read again; what is on screen stays until a
-    // different set lands.
-    pub(crate) fn load_avatars(&mut self, cx: &mut Context<Self>) {
         if self.faces.pictures.is_none() {
             self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
-        let host = cx.host();
-        let read = identity::view::avatars(move |ask| host.query(ask));
-        cx.land(read, |chat, read, cx| match read {
-            Ok(avatars) => {
-                if *chat.faces.avatars != avatars {
-                    chat.faces.avatars = std::rc::Rc::new(avatars);
+        cx.live_all(
+            self,
+            |chat| &mut chat.accounts,
+            |after| identity::ask::List {
+                page: identity::PageRequest {
+                    after,
+                    ..identity::PageRequest::every()
+                },
+            },
+            Self::accounts_landed,
+            Self::read_accounts,
+        );
+        cx.live_all(
+            self,
+            |chat| &mut chat.narrowed,
+            |after| identity::ask::Narrowed {
+                page: identity::PageRequest {
+                    after,
+                    ..identity::PageRequest::every()
+                },
+            },
+            Self::narrowed_landed,
+            Self::read_narrowed,
+        );
+    }
+
+    fn read_accounts(&mut self, cx: &mut Context<Self>) {
+        cx.land(accounts(cx.host()), Self::accounts_landed).detach();
+    }
+
+    fn read_narrowed(&mut self, cx: &mut Context<Self>) {
+        cx.land(narrowed(cx.host()), Self::narrowed_landed).detach();
+    }
+
+    fn accounts_landed(
+        &mut self,
+        rows: Result<Vec<identity::Account>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(refusal) => {
+                self.names = Loadable::Failed(refusal);
+                return cx.notify();
+            }
+        };
+        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (rows.iter())
+            .filter_map(|account| Some((account.number, account.card.avatar?)))
+            .collect();
+        if *self.faces.avatars != avatars {
+            self.faces.avatars = std::rc::Rc::new(avatars);
+            cx.notify();
+        }
+        let names = Names::from_accounts(rows);
+        let links = names.links();
+        if links.iter().all(|link| self.linked.contains_key(link)) {
+            self.names_landed(names, cx);
+            return;
+        }
+        cx.land(
+            link_names(cx.host(), links),
+            move |chat, read, cx| match read {
+                Ok(linked) => {
+                    chat.linked = linked;
+                    chat.names_landed(names, cx);
+                }
+                Err(refusal) => {
+                    chat.names = Loadable::Failed(refusal);
                     cx.notify();
                 }
-            }
-            Err(refusal) => cx.log_refused("the pictures", &refusal),
-        })
+            },
+        )
         .detach();
+    }
+
+    fn names_landed(&mut self, names: Names, cx: &mut Context<Self>) {
+        let names = names.with_links(&self.linked);
+        if self.names.ready() != Some(&names) {
+            self.names = Loadable::Ready(names);
+            cx.notify();
+        }
+    }
+
+    fn narrowed_landed(
+        &mut self,
+        rows: Result<Vec<(u64, identity::Ownership)>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(refusal) => {
+                self.ownerships = Loadable::Failed(refusal);
+                return cx.notify();
+            }
+        };
+        let ownerships = rows.into_iter().collect();
+        if self.ownerships.ready() != Some(&ownerships) {
+            self.ownerships = Loadable::Ready(ownerships);
+            cx.notify();
+        }
     }
 
     // The open direct room's other person's picture, once read.
