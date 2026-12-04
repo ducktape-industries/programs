@@ -4,6 +4,7 @@ pub mod discussed;
 mod examples;
 mod held;
 mod history;
+pub mod markdown;
 mod notes;
 pub mod order;
 mod program;
@@ -18,6 +19,8 @@ mod tests_held;
 mod tests_history;
 #[cfg(test)]
 mod tests_labels;
+#[cfg(test)]
+mod tests_markdown;
 #[cfg(test)]
 mod tests_tree;
 pub mod text;
@@ -453,6 +456,14 @@ pub enum Op {
     Discuss = 13,
     #[tool_op(description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
     Handed { through: Vec<u8> } = 14,
+    #[tool_op(description = "Write markdown into a page as new blocks under parent (null: the top level), after its child after (null: first), in one edit that lands whole or not at all: headings, lists (a sub-list one level under the item it is indented under), to-dos (- [x] lands checked), quotes, callouts (> [!NOTE]), <details> toggles, fenced code, tables, images, dividers and raw HTML, with **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url) links, bare https:// and duck:// links and <@N> mentions (shown by the account's identity name) as marks over their words. A leading # heading is a heading block; the page's title stays its own. pages picks the new blocks' ids above every block id the page holds or has removed, and answers them in document order. tag is given back on the page's feed. Anyone who may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
+    WriteMarkdown {
+        page: PageId,
+        parent: Option<BlockId>,
+        after: Option<BlockId>,
+        tag: u64,
+        text: String,
+    } = 15,
 }
 
 #[derive(
@@ -658,6 +669,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Let go of the notes conversations took".to_owned(),
             Vec::new(),
         ),
+        Op::WriteMarkdown { page, .. } => ("Write markdown".to_owned(), vec![page_field(page)]),
     };
     describe::Description { title, fields }
 }
@@ -683,7 +695,8 @@ fn op_variants_only_append() {
             "-",
             "-",
             "Discuss",
-            "Handed"
+            "Handed",
+            "WriteMarkdown"
         ]
     );
 }

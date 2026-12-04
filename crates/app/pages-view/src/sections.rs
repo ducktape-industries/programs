@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use pages::{BlockId, Editor, PageId};
 
 use crate::Pages;
+use crate::block::Kind;
 use crate::doc::Row;
-use crate::md::Kind;
 
 /// One heading's section: its blocks and who else is editing in them now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

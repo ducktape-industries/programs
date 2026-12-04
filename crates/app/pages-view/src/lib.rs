@@ -1,6 +1,7 @@
 //! Pages: the program's pages, edited block by block, each edit sent as it is made and others' heard
 //! as they land, with history, versions and conversations. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
 //! the program `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
+mod block;
 mod blocks;
 mod byline;
 mod discussion;
@@ -10,7 +11,6 @@ mod history;
 mod inline;
 mod keys;
 mod lists;
-mod md;
 mod more;
 mod page;
 mod pointer;

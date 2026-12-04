@@ -5,7 +5,7 @@ use view::Modifiers;
 use view::wire::keyboard::{Key, KeyState, Named};
 use view::wire::{Edge, KeyClaim, Mark};
 
-use crate::md::Kind;
+use crate::block::Kind;
 
 /// What a block's open menu takes of its keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,10 +141,7 @@ pub(crate) const KINDS: [(&str, &str, Make); 13] = [
         indent: 0,
         number: 1,
     }),
-    ("To-do", "square-check", || Kind::Todo {
-        indent: 0,
-        done: false,
-    }),
+    ("To-do", "square-check", || Kind::Todo { indent: 0 }),
     ("Toggle", "chevron-right", || Kind::Toggle { open: true }),
     ("Quote", "quote", || Kind::Quote),
     ("Callout", "info", || Kind::Callout("NOTE".into())),

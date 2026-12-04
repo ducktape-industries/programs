@@ -6,10 +6,10 @@ use view::methods::{ChainHeads, Submitted};
 use view::prelude::*;
 use view::wire::{Mark, TextMark, TextRange};
 
+use crate::block::Kind;
 use crate::doc::Doc;
 use crate::edit::{Landing, Target};
 use crate::inline::Inline;
-use crate::md::Kind;
 use crate::store::{self, Found};
 use crate::sync::Sync;
 use crate::{Making, Pages, Saving, words};
@@ -139,9 +139,9 @@ impl Pages {
                     continue;
                 };
                 let text = row.field.text();
-                let bare = crate::inline::bare_links(&text).into_iter();
+                let bare = pages::markdown::bare_links(&text).into_iter();
                 links.extend(bare.map(|range| text[range].to_owned()));
-                if let crate::md::Kind::Embed {
+                if let crate::block::Kind::Embed {
                     link,
                     show: pages::Show::Card,
                 } = &row.block.kind

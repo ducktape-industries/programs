@@ -2465,6 +2465,11 @@
               14,
               "Handed",
               "Op__Handed"
+            ],
+            [
+              15,
+              "WriteMarkdown",
+              "Op__WriteMarkdown"
             ]
           ]
         }
@@ -2647,6 +2652,37 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WriteMarkdown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "tag",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }
@@ -4411,6 +4447,10 @@
               [
                 "IndexTree",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "WriteMarkdown",
+                "Vec<u64>"
               ]
             ]
           }
@@ -5072,6 +5112,10 @@
               [
                 "answered/",
                 "Vec<u64>"
+              ],
+              [
+                "highest/",
+                "u64"
               ],
               [
                 "handed-through",

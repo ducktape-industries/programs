@@ -5,7 +5,7 @@ use view::design::{self, Nav, space};
 use view::prelude::*;
 use view::wire::Mark;
 
-use crate::md::Kind;
+use crate::block::Kind;
 use crate::{Cx, Kit, Pages, Side, words};
 
 const DETENTS: [f32; 2] = [0.5, 1.0];
@@ -237,13 +237,7 @@ fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
             "pages-bar-todo",
             "square-check",
             words::TODO,
-            turn(
-                Kind::Todo {
-                    indent: 0,
-                    done: false,
-                },
-                cx,
-            ),
+            turn(Kind::Todo { indent: 0 }, cx),
         ))
         .child(tool(
             "pages-bar-comment",

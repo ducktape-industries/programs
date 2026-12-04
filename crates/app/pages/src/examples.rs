@@ -241,3 +241,13 @@ pub(crate) fn holds() -> Query {
         message_id: "pages-7-1-0".into(),
     }
 }
+
+pub(crate) fn write_markdown() -> Op {
+    Op::WriteMarkdown {
+        page: 7,
+        parent: None,
+        after: None,
+        tag: 1,
+        text: "## Sources\n\n- [NSA advisory](https://www.nsa.gov/)\n- [x] read it".into(),
+    }
+}

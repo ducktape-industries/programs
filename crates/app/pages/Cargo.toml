@@ -27,6 +27,8 @@ ownership = { path = "../../system/ownership" }
 describe = { path = "../../sdk/describe" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
 ducklink = { path = "../../sdk/ducklink" }
+# the name a markdown mention shows: the mentioned account's card
+identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # a block shape's hash, the same in the program and in the view

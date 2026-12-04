@@ -9,7 +9,10 @@ use ::program::{
 use store::{PageRequest, PageResponse};
 
 use crate::history;
-use crate::state::{AUTHORS, BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed};
+use crate::markdown::{self, Names, Node};
+use crate::state::{
+    AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed,
+};
 use crate::text::{self, Misfit};
 use crate::tree;
 use crate::{
@@ -150,6 +153,109 @@ pub(crate) fn edit(
     tag: u64,
     edits: Vec<BlockEdit>,
 ) -> Result<(), Error> {
+    let revs = apply_edits(ctx, page, tag, edits)?;
+    ctx.set_return_data(abi::encode(&revs));
+    Ok(())
+}
+
+pub(crate) fn write_markdown(
+    ctx: &ExecCtx,
+    page: PageId,
+    (parent, after): (Option<BlockId>, Option<BlockId>),
+    tag: u64,
+    text: &str,
+) -> Result<(), Error> {
+    editor(ctx, page)?;
+    let names = names_of(ctx, &markdown::mentioned(text))?;
+    let mut next = next_block(ctx, page)?;
+    let mut edits = Vec::new();
+    let mut made = Vec::new();
+    let mut previous = after;
+    for node in markdown::read(text, &names) {
+        let placed = inserted(node, (parent, previous), &mut next, &mut edits, &mut made)?;
+        previous = Some(placed);
+    }
+    if !edits.is_empty() {
+        apply_edits(ctx, page, tag, edits)?;
+    }
+    ctx.set_return_data(abi::encode(&made));
+    Ok(())
+}
+
+fn names_of(ctx: &ExecCtx, accounts: &BTreeSet<AccountNumber>) -> Result<Names, Error> {
+    let mut names = Names::new();
+    for account in accounts {
+        let asked = identity_contract::Query::Get { number: *account };
+        let identity_contract::Reply::Account(found) = ctx.query("identity", &asked)? else {
+            return Err(invalid("identity answered Get with another reply"));
+        };
+        if let Some(found) = found {
+            names.insert(*account, found.card.name);
+        }
+    }
+    Ok(names)
+}
+
+fn next_block(ctx: &QueryCtx, page: PageId) -> Result<BlockId, Error> {
+    let highest_kept = HIGHEST_BLOCK.get(ctx, &page)?.unwrap_or(TITLE);
+    let newest = BLOCKS.prefix_of(&page).reverse().limit(1);
+    let highest_standing = (BLOCKS.scan(ctx, newest)?.first())
+        .map(|((_, block), _)| *block)
+        .unwrap_or(TITLE);
+    highest_kept
+        .max(highest_standing)
+        .checked_add(1)
+        .ok_or_else(|| invalid(format!("page {page} has no block id left")))
+}
+
+fn inserted(
+    node: Node,
+    (parent, after): (Option<BlockId>, Option<BlockId>),
+    next: &mut BlockId,
+    edits: &mut Vec<BlockEdit>,
+    made: &mut Vec<BlockId>,
+) -> Result<BlockId, Error> {
+    let block = *next;
+    *next = block
+        .checked_add(1)
+        .ok_or_else(|| invalid("the page has no block id left"))?;
+    made.push(block);
+    edits.push(BlockEdit::Insert {
+        block,
+        parent,
+        after,
+        kind: node.kind,
+        text: node.text,
+        marks: node.marks,
+    });
+    if node.checked {
+        edits.push(BlockEdit::SetChecked {
+            block,
+            checked: true,
+        });
+    }
+    let mut previous = None;
+    for child in node.children {
+        previous = Some(inserted(child, (Some(block), previous), next, edits, made)?);
+    }
+    Ok(block)
+}
+
+fn raise_highest(ctx: &ExecCtx, page: PageId, block: BlockId) -> Result<(), Error> {
+    let kept = HIGHEST_BLOCK.get(ctx, &page)?;
+    let raises = kept.is_none_or(|kept| block > kept);
+    if raises {
+        HIGHEST_BLOCK.put(ctx, &page, &block);
+    }
+    Ok(())
+}
+
+fn apply_edits(
+    ctx: &ExecCtx,
+    page: PageId,
+    tag: u64,
+    edits: Vec<BlockEdit>,
+) -> Result<Vec<u64>, Error> {
     let (sender, mut row) = editor(ctx, page)?;
     let history = history::plan(ctx, page, sender, row.seq + 1, &edits)?;
     let touched = history::touched(ctx, page, &edits)?;
@@ -183,8 +289,7 @@ pub(crate) fn edit(
     FEED.put(ctx, &(page, row.seq), &event);
     PAGES.put(ctx, &page, &row);
     editing.prune_feed()?;
-    ctx.set_return_data(abi::encode(&revs));
-    Ok(())
+    Ok(revs)
 }
 
 fn mentions_of(
@@ -330,6 +435,7 @@ impl Editing<'_> {
         };
         ORDER.put(self.ctx, &(self.page, parent, pos), &block);
         BLOCKS.put(self.ctx, &(self.page, block), &row);
+        raise_highest(self.ctx, self.page, block)?;
         Ok((Change::Inserted(row), 0))
     }
 
@@ -486,6 +592,7 @@ impl Editing<'_> {
                 gone.push(child);
             }
             BLOCKS.remove(self.ctx, &(self.page, id));
+            raise_highest(self.ctx, self.page, id)?;
             for ((_, _, rev), _) in LOG.scan(self.ctx, LOG.prefix_of(&(self.page, id)))? {
                 LOG.remove(self.ctx, &(self.page, id, rev));
             }

@@ -8,7 +8,9 @@ use crate::held::{handed, held, holds};
 use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
 };
-use crate::rules::{blocks, create_page, edit, link_label, page, pages, remove_page, since};
+use crate::rules::{
+    blocks, create_page, edit, link_label, page, pages, remove_page, since, write_markdown,
+};
 use crate::seen::{behind, cursor, seen};
 use crate::tree::{index_tree, move_page, tree};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -59,6 +61,13 @@ impl Program for Pages {
             Op::IndexTree { list } => index_tree(ctx, list),
             Op::Discuss => discuss(ctx),
             Op::Handed { through } => handed(ctx, through),
+            Op::WriteMarkdown {
+                page,
+                parent,
+                after,
+                tag,
+                text,
+            } => write_markdown(ctx, page, (parent, after), tag, &text),
         }
     }
 

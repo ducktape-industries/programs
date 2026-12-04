@@ -83,6 +83,7 @@ pub const TREE: Map<(Place, Option<PageId>, Vec<u8>), PageId> = Map::new("tree/"
 pub const SPOT: Map<PageId, Vec<u8>> = Map::new("spot/");
 pub const FOLLOWERS: Set<(PageId, AccountNumber)> = Set::new("follower/");
 pub const ANSWERED: Map<(PageId, u64), Vec<AccountNumber>> = Map::new("answered/");
+pub const HIGHEST_BLOCK: Map<PageId, BlockId> = Map::new("highest/");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -110,5 +111,6 @@ pub const TABLES: &[::program::schema::Table] = &[
     SPOT.table(),
     FOLLOWERS.table(),
     ANSWERED.table(),
+    HIGHEST_BLOCK.table(),
     crate::held::HANDED_THROUGH.table(),
 ];

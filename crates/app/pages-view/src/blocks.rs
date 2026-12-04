@@ -1,73 +1,15 @@
 //! A page's blocks between the pages program and the editor: the rows the blocks heard make, the
-//! blocks the rows want, and each kind, mark and mention in either's terms.
+//! blocks the rows want, the markdown nodes a paste reads and a copy writes, and each mark and
+//! mention in either's terms.
+use pages::markdown::Node;
 use pages::text::set_style;
 use pages::{BlockId, Marked, Style, TITLE};
 use view::wire::{Mark, TextMark, TextRange, TextToken};
 
+use crate::block::{Block, Kind, Shape};
 use crate::doc::{Lines, Row};
 use crate::inline::Inline;
-use crate::md::{Block, Kind};
 use crate::sync::{Tree, Want};
-
-pub(crate) fn kind_out(kind: &Kind) -> (pages::Kind, bool) {
-    let out = match kind {
-        Kind::Title => pages::Kind::Title,
-        Kind::Paragraph => pages::Kind::Paragraph,
-        Kind::Heading(level) => pages::Kind::Heading(*level),
-        Kind::Bullet { indent } => pages::Kind::Bullet { indent: *indent },
-        Kind::Numbered { indent, number } => pages::Kind::Numbered {
-            indent: *indent,
-            number: *number,
-        },
-        Kind::Todo { indent, done } => return (pages::Kind::Todo { indent: *indent }, *done),
-        Kind::Quote => pages::Kind::Quote,
-        Kind::Callout(of) => pages::Kind::Callout(of.clone()),
-        Kind::Toggle { open } => pages::Kind::Toggle { open: *open },
-        Kind::Code { lang } => pages::Kind::Code { lang: lang.clone() },
-        Kind::Divider => pages::Kind::Divider,
-        Kind::Table { aligns } => pages::Kind::Table {
-            aligns: aligns.clone(),
-        },
-        Kind::Image { url } => pages::Kind::Image { url: url.clone() },
-        Kind::Raw => pages::Kind::Raw,
-        Kind::Embed { link, show } => pages::Kind::Embed {
-            link: link.clone(),
-            show: *show,
-        },
-    };
-    (out, false)
-}
-
-pub(crate) fn kind_in(kind: &pages::Kind, checked: bool) -> Kind {
-    match kind {
-        pages::Kind::Title => Kind::Title,
-        pages::Kind::Heading(level) => Kind::Heading(*level),
-        pages::Kind::Bullet { indent } => Kind::Bullet { indent: *indent },
-        pages::Kind::Numbered { indent, number } => Kind::Numbered {
-            indent: *indent,
-            number: *number,
-        },
-        pages::Kind::Todo { indent } => Kind::Todo {
-            indent: *indent,
-            done: checked,
-        },
-        pages::Kind::Quote => Kind::Quote,
-        pages::Kind::Callout(of) => Kind::Callout(of.clone()),
-        pages::Kind::Toggle { open } => Kind::Toggle { open: *open },
-        pages::Kind::Code { lang } => Kind::Code { lang: lang.clone() },
-        pages::Kind::Divider => Kind::Divider,
-        pages::Kind::Table { aligns } => Kind::Table {
-            aligns: aligns.clone(),
-        },
-        pages::Kind::Image { url } => Kind::Image { url: url.clone() },
-        pages::Kind::Raw => Kind::Raw,
-        pages::Kind::Embed { link, show } => Kind::Embed {
-            link: link.clone(),
-            show: *show,
-        },
-        pages::Kind::Paragraph | pages::Kind::Row | pages::Kind::Cell => Kind::Paragraph,
-    }
-}
 
 fn style_of(mark: &Mark) -> Option<Style> {
     match mark {
@@ -124,16 +66,68 @@ pub(crate) fn inline_in(text: &str, marks: &[Marked]) -> Inline {
     inline.tidy()
 }
 
+pub(crate) fn standing_kind(kind: &Kind) -> Kind {
+    match kind {
+        Kind::Row | Kind::Cell => Kind::Paragraph,
+        other => other.clone(),
+    }
+}
+
+fn words_of(kind: &Kind, text: &str, marks: &[Marked]) -> Inline {
+    match kind.has_inline() {
+        true => inline_in(text, marks),
+        false => Inline::plain(text),
+    }
+}
+
+pub(crate) fn block_of_node(node: &Node) -> Block {
+    let kind = standing_kind(&node.kind);
+    let mut block = Block::new(kind.clone(), words_of(&kind, &node.text, &node.marks));
+    block.checked = node.checked;
+    match kind {
+        Kind::Table { .. } => {
+            block.rows = (node.children.iter())
+                .map(|row| {
+                    (row.children.iter())
+                        .map(|cell| inline_in(&cell.text, &cell.marks))
+                        .collect()
+                })
+                .collect();
+        }
+        _ => block.children = node.children.iter().map(block_of_node).collect(),
+    }
+    block
+}
+
+pub(crate) fn node_of(block: &Block) -> Node {
+    let marks = match block.kind.has_inline() {
+        true => marks_out(&block.inline),
+        false => Vec::new(),
+    };
+    let mut node = Node::new(block.kind.clone(), (block.inline.text.clone(), marks));
+    node.checked = block.checked;
+    node.children = match block.kind {
+        Kind::Table { .. } => (block.rows.iter())
+            .map(|cells| {
+                let mut row = Node::empty(Kind::Row);
+                row.children = (cells.iter())
+                    .map(|cell| Node::new(Kind::Cell, (cell.text.clone(), marks_out(cell))))
+                    .collect();
+                row
+            })
+            .collect(),
+        _ => block.children.iter().map(node_of).collect(),
+    };
+    node
+}
+
 fn block_of(tree: &Tree, id: BlockId) -> Option<(Block, Lines)> {
     let node = tree.nodes.get(&id)?;
-    let kind = kind_in(&node.kind, node.checked);
-    let inline = match kind.has_inline() {
-        true => inline_in(&node.text, &node.marks),
-        false => Inline::plain(node.text.clone()),
-    };
-    let mut block = Block::new(kind, inline);
+    let kind = standing_kind(&node.kind);
+    let mut block = Block::new(kind.clone(), words_of(&kind, &node.text, &node.marks));
+    block.checked = node.checked;
     let mut lines = Vec::new();
-    if let pages::Kind::Table { .. } = node.kind {
+    if let Kind::Table { .. } = node.kind {
         for line in tree.children(Some(id)) {
             let cells = tree.children(Some(line));
             let inlines = cells
@@ -207,7 +201,7 @@ fn want_table(row: &mut Row, next: &mut u64, out: &mut Vec<Want>) {
             id: *line,
             parent: Some(row.id),
             after: after_line,
-            kind: pages::Kind::Row,
+            kind: Kind::Row,
             text: String::new(),
             marks: Vec::new(),
             checked: false,
@@ -219,7 +213,7 @@ fn want_table(row: &mut Row, next: &mut u64, out: &mut Vec<Want>) {
                 id: *id,
                 parent: Some(*line),
                 after: after_cell,
-                kind: pages::Kind::Cell,
+                kind: Kind::Cell,
                 text: cell.text.clone(),
                 marks: marks_out(cell),
                 checked: false,
@@ -232,7 +226,6 @@ fn want_table(row: &mut Row, next: &mut u64, out: &mut Vec<Want>) {
 fn want_rows(rows: &mut [Row], parent: Option<BlockId>, next: &mut u64, out: &mut Vec<Want>) {
     let mut after = None;
     for row in rows.iter_mut() {
-        let (kind, checked) = kind_out(&row.block.kind);
         let marks = match row.block.kind.has_inline() {
             true => marks_out(&row.block.inline),
             false => Vec::new(),
@@ -241,14 +234,15 @@ fn want_rows(rows: &mut [Row], parent: Option<BlockId>, next: &mut u64, out: &mu
         if is_the_title {
             row.id = TITLE;
         }
+        let is_a_todo = matches!(row.block.kind, Kind::Todo { .. });
         out.push(Want {
             id: row.id,
             parent: parent.filter(|_| !is_the_title),
             after: after.filter(|_| !is_the_title),
-            kind,
+            kind: row.block.kind.clone(),
             text: row.block.inline.text.clone(),
             marks,
-            checked,
+            checked: row.block.checked & is_a_todo,
         });
         if is_the_title {
             continue;

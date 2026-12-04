@@ -4,9 +4,9 @@ use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
+use crate::block::Kind;
 use crate::doc::{Caret, field_id};
 use crate::inline::Inline;
-use crate::md::Kind;
 use crate::store;
 use crate::{Menu, MenuKind, Pages, Selection, Side, words};
 

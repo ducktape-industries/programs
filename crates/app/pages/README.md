@@ -35,6 +35,9 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
   last edit to the block.
 - `author/` — each standing block's authors by account, each with the seq of its last edit to
   the block and the run that edit was in; a block's rows go when it is removed.
+- `highest/` — each page's highest block id ever inserted or removed: every `Insert` and `Remove`
+  raises it and nothing lowers it, so `WriteMarkdown` never gives a new block the id a removed
+  block had (its comments and links stay with that block).
 - `tree/`, `spot/` — each place's pages by the page they are under and their position among its
   pages (a byte key between their neighbours', as in `order/`), and each page's position.
   `CreatePage` puts a page last among its siblings and `MovePage` rewrites the moved page's rows
@@ -121,6 +124,13 @@ this one.
   run is another's, or while the page has none, leaves one `edit` notice in the page's
   conversation, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`,
   which `LinkPreviews` names by the page's title: one entry each time the page's editor changes.
+- `WriteMarkdown { page, parent, after, tag, text }` — whoever may edit the page. Reads `text`
+  with `markdown::read`, the reader the view's paste uses too, and lands its blocks as one edit
+  under `parent` after `after`: `Insert`s (tables as their rows and cells, toggles with their
+  blocks) and a `SetChecked` for each `- [x]` to-do, through the same path, history and feed as
+  `Edit`. A `<@N>` mention shows account N's name from identity (`Get`), or N when it has none.
+  pages picks the ids, from one past the higher of `highest/` and the page's highest block, and
+  answers them in document order; markdown that reads as no blocks writes nothing.
 - `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.

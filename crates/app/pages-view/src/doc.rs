@@ -3,14 +3,15 @@
 //! sends one itself.
 use std::collections::BTreeMap;
 
+use pages::markdown;
 use pages::text::{self as splices, transform};
 use pages::{BlockEdit, BlockId, Change, Event, Marked, Splice, Style};
 use view::TextField;
 use view::wire::{Mark, TextChange, WidgetCommand, carry_marks};
 
+use crate::block::{Block, Kind, Shape};
 use crate::blocks;
-use crate::inline::{self, Inline, Names};
-use crate::md::{self, Block, Kind, Page};
+use crate::inline::{Inline, Names};
 use crate::sync::{Gap, Shown, Sync, Tree, splice_between};
 
 /// One block on screen: its kind, its field, its table's cells and a toggle's blocks.
@@ -227,7 +228,7 @@ impl Row {
             return (linked, command);
         }
         let typed_end = start + edit.len as usize;
-        let in_link = (inline::bare_links(&change.text).iter())
+        let in_link = (markdown::bare_links(&change.text).iter())
             .any(|link| (link.start < typed_end) & (typed_end <= link.end));
         if self.block.kind.has_inline() & in_link & (edit.len > 0) {
             self.typing = Some(typed_end);
@@ -273,16 +274,11 @@ impl Doc {
         }
     }
 
-    pub(crate) fn page(&self) -> Page {
-        Page {
-            blocks: self.rows.iter().map(Row::block).collect(),
-            tail: "\n".into(),
-            ..Page::default()
-        }
-    }
-
     pub(crate) fn markdown(&self) -> String {
-        md::write(&self.page())
+        let nodes: Vec<_> = (self.rows.iter())
+            .map(|row| blocks::node_of(&row.block()))
+            .collect();
+        format!("{}\n", markdown::write(&nodes))
     }
 
     pub(crate) fn send(&mut self, tag: u64) -> Option<Vec<BlockEdit>> {
@@ -544,7 +540,8 @@ impl Doc {
         let Some(node) = self.sync.shadow.nodes.get(&id) else {
             return;
         };
-        let kind = blocks::kind_in(&node.kind, node.checked);
+        let kind = blocks::standing_kind(&node.kind);
+        let checked = node.checked;
         let Some(row) = self.row_mut(id) else {
             return;
         };
@@ -552,7 +549,10 @@ impl Doc {
             matches!(kind, Kind::Table { .. }) | matches!(row.block.kind, Kind::Table { .. });
         match tables {
             true => self.rebuild(id),
-            false => row.block.kind = kind,
+            false => {
+                row.block.kind = kind;
+                row.block.checked = checked;
+            }
         }
     }
 
@@ -740,7 +740,7 @@ impl Doc {
         let into_toggle = matches!(kind, Kind::Toggle { open: true }) & (at == inline.text.len());
         let next = match &kind {
             Kind::Bullet { .. } | Kind::Todo { .. } | Kind::Quote | Kind::Callout(_) => {
-                continued(&kind)
+                kind.clone()
             }
             Kind::Numbered { indent, number } => Kind::Numbered {
                 indent: *indent,
@@ -862,7 +862,10 @@ impl Doc {
         let was_inline = row.block.kind.has_inline();
         let inline = match (was_inline, kind.has_inline(), &kind) {
             (_, _, Kind::Embed { .. }) => Inline::default(),
-            (true, false, _) => Inline::plain(inline::write(&row.block.inline)),
+            (true, false, _) => Inline::plain(markdown::write_inline(
+                &row.block.inline.text,
+                &blocks::marks_out(&row.block.inline),
+            )),
             (false, true, _) => Inline::plain(row.block.inline.text.clone()),
             _ => row.block.inline.clone(),
         };
@@ -976,27 +979,21 @@ impl Doc {
     }
 
     pub(crate) fn check(&mut self, id: u64) {
-        let kind = self.row_mut(id).map(|row| &mut row.block.kind);
-        if let Some(Kind::Todo { done, .. }) = kind {
-            *done = !*done;
+        let Some(row) = self.row_mut(id) else {
+            return;
+        };
+        if let Kind::Todo { .. } = row.block.kind {
+            row.block.checked = !row.block.checked;
         }
     }
 
     pub(crate) fn copy(&self, ids: &[u64]) -> String {
-        let blocks: Vec<Block> = ids
+        let nodes: Vec<_> = ids
             .iter()
             .filter_map(|id| self.row(*id))
-            .map(|row| {
-                let mut block = row.block();
-                block.read = None;
-                block.gap = None;
-                block
-            })
+            .map(|row| blocks::node_of(&row.block()))
             .collect();
-        md::write(&Page {
-            blocks,
-            ..Page::default()
-        })
+        markdown::write(&nodes)
     }
 
     pub(crate) fn copy_words(&self, id: u64, range: std::ops::Range<usize>) -> Option<String> {
@@ -1010,7 +1007,11 @@ impl Doc {
             return None;
         }
         match row.block.kind.has_inline() {
-            true => Some(inline::write(&row.block.inline.slice(range))),
+            true => {
+                let words = row.block.inline.slice(range);
+                let marks = blocks::marks_out(&words);
+                Some(markdown::write_inline(&words.text, &marks))
+            }
             false => Some(text[range].to_owned()),
         }
     }
@@ -1040,18 +1041,16 @@ impl Doc {
                 vec![command],
             ));
         }
-        let mut pasted = md::parse(&text, names);
-        for block in &mut pasted.blocks {
-            if block.kind == Kind::Title {
-                block.kind = Kind::Heading(1);
-            }
-        }
+        let pasted: Vec<Block> = (markdown::read(&text, names).iter())
+            .map(blocks::block_of_node)
+            .collect();
         let one_line = !text.trim_end().contains('\n');
         let inline = row.block.inline.clone();
         let start = range.start.min(inline.text.len());
         let end = range.end.min(inline.text.len()).max(start);
         if one_line {
-            let words = inline::parse(text.trim_end(), names);
+            let (words, marks) = markdown::read_inline(text.trim_end(), names);
+            let words = blocks::inline_in(&words, &marks);
             let mut joined = inline.slice(0..start);
             joined.append(&words);
             let at = joined.text.len();
@@ -1063,7 +1062,7 @@ impl Doc {
         }
         let tail = inline.slice(end..inline.text.len());
         let mut head = inline.slice(0..start);
-        let mut blocks = pasted.blocks.into_iter();
+        let mut blocks = pasted.into_iter();
         let first = blocks.next()?;
         let mut last_id = id;
         let mut rest: Vec<Block> = Vec::new();
@@ -1083,9 +1082,7 @@ impl Doc {
             }
         }
         rest.extend(blocks);
-        for mut block in rest {
-            block.read = None;
-            block.gap = None;
+        for block in rest {
             let row = self.fresh(block);
             last_id = self.insert_after(last_id, row)?;
         }
@@ -1125,6 +1122,7 @@ impl Doc {
             .slice(caret_at..row.block.inline.text.len());
         row.block.inline = words;
         row.block.kind = kind.clone();
+        row.block.checked = typed == "[x] ";
         let mut commands = vec![command];
         if kind == Kind::Divider {
             commands.clear();
@@ -1153,16 +1151,6 @@ pub(crate) fn inserted(change: &TextChange) -> Option<&str> {
     change.text.get(start..start + edit.len as usize)
 }
 
-fn continued(kind: &Kind) -> Kind {
-    match kind {
-        Kind::Todo { indent, .. } => Kind::Todo {
-            indent: *indent,
-            done: false,
-        },
-        other => other.clone(),
-    }
-}
-
 pub(crate) fn with_indent(kind: &Kind, indent: u8) -> Kind {
     match kind {
         Kind::Bullet { .. } => Kind::Bullet { indent },
@@ -1170,10 +1158,7 @@ pub(crate) fn with_indent(kind: &Kind, indent: u8) -> Kind {
             indent,
             number: *number,
         },
-        Kind::Todo { done, .. } => Kind::Todo {
-            indent,
-            done: *done,
-        },
+        Kind::Todo { .. } => Kind::Todo { indent },
         other => other.clone(),
     }
 }
@@ -1184,14 +1169,7 @@ pub(crate) fn marker(typed: &str) -> Option<Kind> {
         "## " => Kind::Heading(2),
         "### " => Kind::Heading(3),
         "- " | "* " | "+ " => Kind::Bullet { indent: 0 },
-        "[] " | "[ ] " => Kind::Todo {
-            indent: 0,
-            done: false,
-        },
-        "[x] " => Kind::Todo {
-            indent: 0,
-            done: true,
-        },
+        "[] " | "[ ] " | "[x] " => Kind::Todo { indent: 0 },
         "> " => Kind::Quote,
         "``` " => Kind::Code {
             lang: String::new(),
@@ -1241,9 +1219,12 @@ mod tests {
 
     fn doc(text: &str) -> Doc {
         let mut next = 0;
-        let rows = md::parse(text, &Names::new())
-            .blocks
-            .into_iter()
+        let mut nodes = markdown::read(text, &Names::new());
+        if let Some(Kind::Heading(1)) = nodes.first().map(|node| &node.kind) {
+            nodes[0].kind = Kind::Title;
+        }
+        let rows = (nodes.iter())
+            .map(blocks::block_of_node)
             .map(|block| Row::new(&mut next, block))
             .collect();
         Doc {
@@ -1599,13 +1580,7 @@ mod tests {
     #[test]
     fn a_marker_and_a_space_turn_a_paragraph_into_its_block() {
         assert_eq!(marker("## "), Some(Kind::Heading(2)));
-        assert_eq!(
-            marker("[] "),
-            Some(Kind::Todo {
-                indent: 0,
-                done: false
-            })
-        );
+        assert_eq!(marker("[] "), Some(Kind::Todo { indent: 0 }));
         assert_eq!(
             marker("3. "),
             Some(Kind::Numbered {

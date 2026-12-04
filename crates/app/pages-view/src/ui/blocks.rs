@@ -11,10 +11,10 @@ use view::{
     Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Stateful, Textarea,
 };
 
+use crate::block::{Kind, Shape};
 use crate::byline::Byline;
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
-use crate::md::Kind;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 
@@ -281,7 +281,7 @@ struct RowLook {
 
 #[derive(PartialEq)]
 struct RowSeen {
-    block: crate::md::Block,
+    block: crate::block::Block,
     field: view::TextField,
     cells: Vec<Vec<view::TextField>>,
     children: Vec<u64>,
@@ -582,14 +582,14 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
     match &row.block.kind {
         Kind::Bullet { .. } => Some(mark("•".into())),
         Kind::Numbered { number, .. } => Some(mark(format!("{number}."))),
-        Kind::Todo { done, .. } => {
+        Kind::Todo { .. } => {
             let check =
                 cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.check(id, cx));
             Some(
                 design::tick_box(
                     ElementId::Name(format!("pages-check-{id}").into()),
                     words::TODO,
-                    *done,
+                    row.block.checked,
                     true,
                     &k.ladder,
                     &theme,
@@ -641,7 +641,7 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
 
 #[derive(PartialEq)]
 struct WordsLook {
-    block: crate::md::Block,
+    block: crate::block::Block,
     field: view::TextField,
     cells: Vec<Vec<view::TextField>>,
     focused: bool,
@@ -803,7 +803,9 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                 Kind::Raw => area
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_size(design::text::MONO),
-                Kind::Todo { done: true, .. } => area.text_color(theme.muted).line_through(),
+                Kind::Todo { .. } if row.block.checked => {
+                    area.text_color(theme.muted).line_through()
+                }
                 _ => area,
             };
             let boxed = div().flex_1().min_w_0().child(styled.w_full());
@@ -1196,10 +1198,7 @@ mod tests {
 
     #[test]
     fn under_a_finger_a_todos_first_line_sits_centred_in_its_boxs_hit() {
-        let todo = Kind::Todo {
-            indent: 0,
-            done: false,
-        };
+        let todo = Kind::Todo { indent: 0 };
         let ladder = design::TOUCH;
         let drop = todo_drop(&todo, &ladder).expect("the hit is taller than a line");
         let line = ladder.body.line.expect("a finger's body has a line");
@@ -1217,8 +1216,8 @@ mod row_tests {
     use view::wire::Node;
     use view::wire::keyboard::{Key, Named};
 
+    use crate::block::Kind;
     use crate::doc::Doc;
-    use crate::md::Kind;
     use crate::sync::{Sync, Tree};
     use crate::{Menu, MenuKind, Pages};
 
@@ -1756,7 +1755,7 @@ mod row_tests {
         assert_eq!(
             kind,
             (
-                crate::md::Kind::Embed {
+                crate::block::Kind::Embed {
                     link: FRAME_LINK.into(),
                     show: pages::Show::Picture,
                 },
