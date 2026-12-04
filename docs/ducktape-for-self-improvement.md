@@ -477,7 +477,6 @@ impl Program for P {
     type Op;
     type Query;
     type Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
     fn tools() -> Tools { Tools::of::<Op, Query>() }
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error>;
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>;

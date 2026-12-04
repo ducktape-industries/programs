@@ -1,7 +1,6 @@
 //! The program: forge watched from `init`, then one match over every op and one over every query,
 //! each handed to its rule; a change event goes to the change's own room, then to its mirror.
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Wanted};
 
 use crate::rooms::{index, room_changes};
@@ -18,7 +17,6 @@ impl Program for ForgeChat {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

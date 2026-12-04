@@ -19,9 +19,6 @@ impl Program for Halo {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [::program::schema::Return] = &[::program::schema::returns::<
-        Vec<crate::Migrated>,
-    >("Migrate")];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()

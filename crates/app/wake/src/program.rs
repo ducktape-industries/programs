@@ -1,7 +1,6 @@
 //! The program: every op and query handed to its rule. An op that schedules, cancels or asks egress
 //! awaits it; attribution's refusal to hear an end is kept on the wake (`rules::replied`).
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
@@ -17,7 +16,6 @@ impl Program for Wake {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

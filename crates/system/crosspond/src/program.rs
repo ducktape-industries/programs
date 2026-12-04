@@ -1,5 +1,4 @@
 //! The program: every op and every query, each handed to its rule.
-use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
 #[cfg(feature = "program")]
 use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
@@ -17,7 +16,7 @@ use crate::rules::{
     open_offered, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
     take_header,
 };
-use crate::{LinkId, Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply};
 use abi::carrier;
 
 pub struct Crosspond;
@@ -27,13 +26,6 @@ impl Program for Crosspond {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[
-        returns::<LinkId>("Open"),
-        returns::<u64>("Send"),
-        returns::<u64>("SendFor"),
-        returns::<LinkId>("Join"),
-        returns::<LinkId>("Link"),
-    ];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()

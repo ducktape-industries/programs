@@ -1,5 +1,7 @@
 //! What the scheduler tells an agent of its ops and queries. Its `Op` meets the scheduler role's at
 //! each tag and its `Query` is the role's, so markers carry each variant's words and a working value.
+use ::program::EntryId;
+use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
 use crate::{Op, Query};
@@ -24,6 +26,7 @@ fn told<T: borsh::BorshSerialize>(
 }
 
 impl Described for Ops {
+    const RETURNS: &'static [Return] = &[returns::<EntryId>("Schedule"), returns::<bool>("Index")];
     const ABOUT: &'static str = "Runs an op at a later height: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block and keeps its receipt.";
 
     fn tools() -> Vec<Tool> {

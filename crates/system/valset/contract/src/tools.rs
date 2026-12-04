@@ -1,8 +1,9 @@
 //! What valset tells an agent of its ops and queries. Its Op is the validators role's, defined in
 //! abi, so a marker carries each variant's words and a working value of it.
+use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Motion, Op, PageRequest, Query};
+use crate::{Motion, Op, PageRequest, Query, Voted};
 
 pub struct Ops;
 
@@ -19,6 +20,7 @@ fn told(variant: &'static str, description: &'static str, value: Op) -> Tool {
 }
 
 impl Described for Ops {
+    const RETURNS: &'static [Return] = &[returns::<Voted>("Vote")];
     const ABOUT: &'static str = "Who validates and who resides on the network, by ed25519 key: a key enrolls as a resident through an open door or with a validator's invite, and the validators' vote, by more than two thirds of them, promotes, demotes or removes a member, opens or closes the door, or sends a role's program an op.";
 
     fn tools() -> Vec<Tool> {

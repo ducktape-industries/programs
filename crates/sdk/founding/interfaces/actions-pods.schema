@@ -604,7 +604,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Migrate",
+                "u32"
+              ]
+            ]
           }
         }
       }

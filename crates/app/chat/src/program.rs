@@ -20,8 +20,6 @@ impl Program for Chat {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [::program::schema::Return] =
-        <Op as ::program::tools::Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {

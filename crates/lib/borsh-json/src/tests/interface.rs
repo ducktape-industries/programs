@@ -1,4 +1,5 @@
-use ::program::schema::{Return, interface, returns};
+use ::program::schema::{interface, returns};
+use ::program::tools::Tools;
 use ::program::{Error, Program, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde_json::json;
@@ -19,7 +20,13 @@ impl Program for Counter {
     type Op = Op;
     type Query = u8;
     type Reply = Option<u64>;
-    const RETURNS: &'static [Return] = &[returns::<u64>("Count"), returns::<()>("Reset")];
+
+    fn tools() -> Tools {
+        Tools {
+            returns: const { &[returns::<u64>("Count"), returns::<()>("Reset")] },
+            ..Tools::default()
+        }
+    }
 
     fn query(_: &QueryCtx, _: u8) -> Result<Option<u64>, Error> {
         Ok(None)

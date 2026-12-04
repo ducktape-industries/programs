@@ -19,11 +19,12 @@ pub struct Tool {
     pub deprecated: Option<&'static str>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct Tools {
     pub about: &'static str,
     pub ops: Vec<Tool>,
     pub queries: Vec<Tool>,
+    pub returns: &'static [Return],
 }
 
 impl Tools {
@@ -38,6 +39,7 @@ impl Tools {
             about,
             ops: O::tools(),
             queries: Q::tools(),
+            returns: O::RETURNS,
         }
     }
 
@@ -47,7 +49,7 @@ impl Tools {
 }
 
 // What `#[derive(Described)]` writes for an enum. `RETURNS` lists each op variant whose
-// `#[tool_op(returns = T)]` says what it returns, for `Program::RETURNS` to name.
+// `#[tool_op(returns = T)]` says what it returns, which `Tools::of` carries to the schema.
 pub trait Described {
     const ABOUT: &'static str = "";
     const RETURNS: &'static [Return] = &[];

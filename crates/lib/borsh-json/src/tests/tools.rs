@@ -1,5 +1,5 @@
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::schema::{Return, interface};
+use program::schema::interface;
 use program::tools::{Described as _, Tools};
 use program::{Error, Program, QueryCtx};
 use serde_json::json;
@@ -58,7 +58,6 @@ impl Program for Poll {
     type Op = PollOp;
     type Query = PollQuery;
     type Reply = PollReply;
-    const RETURNS: &'static [Return] = PollOp::RETURNS;
 
     fn query(_: &QueryCtx, _: PollQuery) -> Result<PollReply, Error> {
         Ok(PollReply::Poll(None))

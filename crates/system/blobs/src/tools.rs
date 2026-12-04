@@ -1,9 +1,10 @@
 //! What blobs tells an agent of its ops and queries. Both enums are blob's contract, defined in
 //! the blob crate, so markers carry each variant's words and a working value of it.
+use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 use abi::BlobId;
 
-use crate::{Entry, Op, Query};
+use crate::{Entry, Op, Query, Released};
 
 pub(crate) struct Ops;
 
@@ -34,6 +35,11 @@ fn blob() -> BlobId {
 }
 
 impl Described for Ops {
+    const RETURNS: &'static [Return] = &[
+        returns::<u64>("Put"),
+        returns::<u64>("Taken"),
+        returns::<Released>("Release"),
+    ];
     const ABOUT: &'static str = "Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
 
     fn tools() -> Vec<Tool> {

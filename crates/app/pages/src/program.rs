@@ -1,7 +1,6 @@
 //! The program: every op acts as the account the host resolved, and every op and query is handed
 //! to its rule.
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::discussed::{discuss, discussable, follow, hearing, label, may_post, retell};
@@ -21,7 +20,6 @@ impl Program for Pages {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {

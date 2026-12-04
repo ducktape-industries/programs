@@ -1,8 +1,7 @@
 //! The program: every op and every query, each handed to its rule.
 
-use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
-use ::program::{EntryId, Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::kernel;
 
 use crate::rules::{cancel, due, entry, index, migrate, ran, renamed, schedule};
@@ -15,7 +14,6 @@ impl Program for Scheduler {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<EntryId>("Schedule"), returns::<bool>("Index")];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()

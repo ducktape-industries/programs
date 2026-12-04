@@ -98,11 +98,13 @@ bytes), and a tool file's or a widget's path names a reply's variant in
 snake_case too: a Rust name is refused.
 
 **Each op that returns something says what.** An op's output
-(`ctx.set_return_data`) is bytes no type ties down, so `impl Program` names
-the type each op variant's output is the borsh of:
-`const RETURNS: &'static [Return] = &[returns::<u64>("Open")];`
-(`program::schema::{Return, returns}`). The interface carries them as its
-`returns`, a name that is no variant of `Op` fails it, and `network_call`
+(`ctx.set_return_data`) is bytes no type ties down, so the op's tool
+declaration names the type each op variant's output is the borsh of:
+`#[tool_op(returns = u64)]` on the variant (below), or, in a `Described`
+written by hand, `const RETURNS: &'static [Return] = &[returns::<u64>("Open")];`
+(`program::schema::{Return, returns}`). `Tools::of` carries them as
+`Tools::returns`, and nothing else declares them. The interface carries them
+as its `returns`, a name that is no variant of `Op` fails it, and `network_call`
 reads such an op's output back as JSON. An op left out (or one whose output
 is no one borsh type) answers its bytes as hex.
 
@@ -125,9 +127,9 @@ pub enum Op {
 
 `description` says what the variant does, who may send it and what it means,
 in plain sentences. `returns` names the type an op's output is the borsh of:
-the derive lists it as `Op::RETURNS`, which `impl Program` names
-(`const RETURNS: &'static [Return] = Op::RETURNS;`), so the schema's
-`returns` and `network_call`'s reading of the output come from it. A query
+the derive lists it as `Op::RETURNS`, which `Tools::of::<Op, Query>()`
+carries, so the schema's `returns` and `network_call`'s reading of the output
+come from it. A query
 needs none: the `Reply` variant its `#[ask(..)]` names is what it returns.
 `example` is a real value of the variant: a path names a fn that makes one, any
 other expression is one, so the compiler checks it. Each is optional; a

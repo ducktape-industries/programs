@@ -101,9 +101,6 @@ impl Program for Compute {
         migrate::OFFERED.table(),
     ];
 
-    const RETURNS: &'static [::program::schema::Return] =
-        <Op as ::program::tools::Described>::RETURNS;
-
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

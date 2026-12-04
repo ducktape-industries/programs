@@ -1,6 +1,5 @@
 //! The program: one match over every op and one over every query, each handed to its rule.
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
@@ -15,7 +14,6 @@ impl Program for Secrets {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {

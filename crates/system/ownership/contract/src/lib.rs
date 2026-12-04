@@ -117,7 +117,7 @@ pub struct ScopeDefault {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties). Returns its id.", example = crate::examples::create)]
+    #[tool_op(description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties). Returns its id.", returns = PolicyId, example = crate::examples::create)]
     Create { name: String, write: Writers } = 1,
     #[tool_op(description = "Rename a policy the sender owns and change who may write its items. A built-in policy (Open, Only me) never changes.", example = crate::examples::edit)]
     Edit {
@@ -154,7 +154,7 @@ pub enum Op {
     Migrate { height: u64, rows: Rows },
     #[tool_op(description = "Index the policies and defaults kept before ownership indexed which programs each names (a policy's owner and the parties it lists, a default's program scope), limit of each table's rows after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
-    #[tool_op(description = "Make a group: a name, its manager (an account, a group or the validators' vote, which the sender acts as) and the accounts it starts with, each one that exists. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", example = crate::examples::create_group)]
+    #[tool_op(description = "Make a group: a name, its manager (an account, a group or the validators' vote, which the sender acts as) and the accounts it starts with, each one that exists. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", returns = GroupId, example = crate::examples::create_group)]
     CreateGroup {
         name: String,
         manager: Party,
@@ -172,7 +172,7 @@ pub enum Op {
         add: Vec<AccountNumber>,
         remove: Vec<AccountNumber>,
     },
-    #[tool_op(description = "Make a policy owned by a party that exists and that the sender acts as (themselves, a group that lists them; the vote acts as every party): a name and who besides the owner may write its items. Returns its id.", example = crate::examples::create_for)]
+    #[tool_op(description = "Make a policy owned by a party that exists and that the sender acts as (themselves, a group that lists them; the vote acts as every party): a name and who besides the owner may write its items. Returns its id.", returns = PolicyId, example = crate::examples::create_for)]
     CreateFor {
         owner: Party,
         name: String,

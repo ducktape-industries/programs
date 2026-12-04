@@ -27,8 +27,8 @@ pub struct Stateful<O, Q, R, T, S> {
     pub tables: S,
 }
 
-// One op variant and the type its output is the borsh of, as `Program::RETURNS` lists them.
-#[derive(Clone, Copy)]
+// One op variant and the type its output is the borsh of, as `Tools::returns` lists them.
+#[derive(Clone, Copy, Debug)]
 pub struct Return {
     pub op: &'static str,
     pub of: fn(&mut BTreeMap<Declaration, Definition>) -> Declaration,
@@ -69,7 +69,7 @@ pub const fn longer_table<T: BorshSchema>(name: &'static str) -> Table {
     }
 }
 
-// A struct with a field per op variant `P::RETURNS` names, of the type that op returns.
+// A struct with a field per op variant `P::tools()` says returns, of the type that op returns.
 pub struct Returns<P>(PhantomData<P>);
 
 impl<P: Program> BorshSchema for Returns<P>
@@ -80,7 +80,7 @@ where
         P::Op::add_definitions_recursively(definitions);
         let variants = variants(definitions, &P::Op::declaration());
         let mut fields: Vec<(String, Declaration)> = Vec::new();
-        for Return { op, of } in P::RETURNS {
+        for Return { op, of } in P::tools().returns {
             let program = P::NAME;
             let named = variants.iter().any(|variant| variant == op);
             assert!(
@@ -240,6 +240,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::tools::Tools;
     use crate::{Error, QueryCtx};
 
     struct Timer;
@@ -249,7 +250,12 @@ mod tests {
         type Op = Op;
         type Query = ();
         type Reply = ();
-        const RETURNS: &'static [Return] = &[returns::<u64>("Schedule")];
+        fn tools() -> Tools {
+            Tools {
+                returns: const { &[returns::<u64>("Schedule")] },
+                ..Tools::default()
+            }
+        }
 
         fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
             Ok(())
@@ -323,7 +329,12 @@ mod tests {
         type Op = Op;
         type Query = ();
         type Reply = ();
-        const RETURNS: &'static [Return] = &[returns::<u64>("Shedule")];
+        fn tools() -> Tools {
+            Tools {
+                returns: const { &[returns::<u64>("Shedule")] },
+                ..Tools::default()
+            }
+        }
 
         fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
             Ok(())
@@ -337,7 +348,12 @@ mod tests {
         type Op = Op;
         type Query = ();
         type Reply = ();
-        const RETURNS: &'static [Return] = &[returns::<u64>("Cancel"), returns::<()>("Cancel")];
+        fn tools() -> Tools {
+            Tools {
+                returns: const { &[returns::<u64>("Cancel"), returns::<()>("Cancel")] },
+                ..Tools::default()
+            }
+        }
 
         fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
             Ok(())

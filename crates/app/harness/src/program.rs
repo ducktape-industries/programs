@@ -1,8 +1,7 @@
 //! The program: every op and query handed to its function. An attribution may start a thread's
 //! loop, which awaits the model and each tool call. At its init harness registers with
 //! attribution for every change about an account whose script calls harness.
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 
 use crate::agents::{attributed, card, close, setup};
@@ -22,7 +21,6 @@ impl Program for Harness {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {

@@ -25,11 +25,6 @@ pub trait Program {
     type Query: BorshSerialize + BorshDeserialize + Debug;
     type Reply: BorshSerialize + BorshDeserialize;
 
-    // What each op variant's output is the borsh of, for whoever reads the program's schema
-    // (`Op::RETURNS`, from each `#[tool_op(returns = T)]`, or `schema::returns::<T>("Variant")`).
-    // An op left out returns bytes no schema names.
-    const RETURNS: &'static [crate::schema::Return] = &[];
-
     const TABLES: &'static [crate::schema::Table] = &[];
 
     const FLUSHES: &'static [&'static str] = &[];

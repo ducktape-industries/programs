@@ -47,8 +47,6 @@ impl Program for Conversations {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [::program::schema::Return] =
-        <Op as ::program::tools::Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const FLUSHES: &'static [&'static str] = &[
         "Post",

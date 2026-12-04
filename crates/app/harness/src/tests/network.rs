@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use ::program::schema::{Return, interface, returns, roots};
+use ::program::schema::{interface, returns, roots};
+use ::program::tools::Tools;
 use ::program::{Error, Program, QueryCtx, invalid};
 use borsh::schema::{BorshSchemaContainer, Definition, Fields};
 use programs::Programs;
@@ -408,7 +409,7 @@ fn before_returns(schema: BorshSchemaContainer) -> BorshSchemaContainer {
     BorshSchemaContainer::new("Interface".to_owned(), definitions)
 }
 
-// files' op, query and reply, with what `RETURNS` says its ops return.
+// files' op, query and reply, with tools that say nothing of what its ops return.
 pub(super) struct Unsaid;
 
 impl Program for Unsaid {
@@ -429,7 +430,13 @@ impl Program for Misread {
     type Op = files::Op;
     type Query = files::Query;
     type Reply = files::Reply;
-    const RETURNS: &'static [Return] = &[returns::<u8>("Commit")];
+
+    fn tools() -> Tools {
+        Tools {
+            returns: const { &[returns::<u8>("Commit")] },
+            ..Tools::default()
+        }
+    }
 
     fn query(_: &QueryCtx, _: files::Query) -> Result<files::Reply, Error> {
         Err(invalid("only its schema is listed"))

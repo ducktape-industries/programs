@@ -1,5 +1,6 @@
 //! What crosspond tells an agent of its ops and queries. Its Op and Query are the crosspond role's,
 //! defined in abi, so markers carry each variant's words and a working value of it.
+use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
@@ -69,6 +70,13 @@ fn header() -> Header {
 }
 
 impl Described for Ops {
+    const RETURNS: &'static [Return] = &[
+        returns::<LinkId>("Open"),
+        returns::<u64>("Send"),
+        returns::<u64>("SendFor"),
+        returns::<LinkId>("Join"),
+        returns::<LinkId>("Link"),
+    ];
     const ABOUT: &'static str = "Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
 
     fn tools() -> Vec<Tool> {

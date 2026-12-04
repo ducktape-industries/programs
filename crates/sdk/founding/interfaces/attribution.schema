@@ -1163,7 +1163,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Index",
+                "bool"
+              ]
+            ]
           }
         }
       }
@@ -1412,6 +1417,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

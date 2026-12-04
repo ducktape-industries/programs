@@ -1,8 +1,7 @@
 //! The program: one match over every op and one over every query, each handed to its rule; at
 //! init it registers its hooks with conversations, subscribes to the events it hears and keeps
 //! the numbering it has.
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::attributed::index;
@@ -22,7 +21,6 @@ impl Program for Task {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {

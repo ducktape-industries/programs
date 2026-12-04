@@ -1,7 +1,6 @@
 //! The program: every op and every query, each handed to its rule.
 
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::{carrier, kernel};
 
@@ -22,7 +21,6 @@ impl Program for Identity {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

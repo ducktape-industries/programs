@@ -1,7 +1,6 @@
 //! The program: every op acts as the account the host resolved, and every op and
 //! query is handed to its function in `ops.rs`, `commit.rs` or `queries.rs`.
-use ::program::schema::Return;
-use ::program::tools::{Described, Tools};
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::commit::commit;
@@ -16,7 +15,6 @@ impl Program for Files {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         if let Op::Watch { deliver } = op {

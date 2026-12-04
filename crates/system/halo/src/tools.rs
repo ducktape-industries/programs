@@ -1,8 +1,9 @@
 //! What halo tells an agent of its ops and queries. Both enums are the halo role's, defined in
 //! abi, so markers carry each variant's words and a working value of it.
+use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Code, Op, Query, Terms};
+use crate::{Capability, Class, Code, Migrated, Op, Query, Terms};
 
 pub(crate) struct Ops;
 
@@ -46,6 +47,7 @@ fn node_key() -> Vec<u8> {
 }
 
 impl Described for Ops {
+    const RETURNS: &'static [Return] = &[returns::<Vec<Migrated>>("Migrate")];
     const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with the grants each one's computer accepts, and the slots the network places on them, each running its program's code as the validators' vote approved it, with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under; the placement ACL or the vote decides what runs where, and a node's owner is only the record of who admitted it.";
 
     fn tools() -> Vec<Tool> {

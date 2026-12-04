@@ -1,6 +1,5 @@
 //! The program: every op and every query, each handed to its rule.
 
-use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::{carrier, kernel};
@@ -18,7 +17,6 @@ impl Program for Valset {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<crate::Voted>("Vote")];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, Query>()

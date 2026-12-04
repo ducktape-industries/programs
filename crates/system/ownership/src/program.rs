@@ -1,12 +1,11 @@
 //! The program: every op and every query, each handed to its rule.
 
-use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::kernel;
 
 use crate::rules::{self, create, edit, relink, retire, set_default, switch, transfer};
-use crate::{GroupId, Op, PROGRAM, PolicyId, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Ownership;
 
@@ -15,12 +14,6 @@ impl Program for Ownership {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[
-        returns::<PolicyId>("Create"),
-        returns::<bool>("Index"),
-        returns::<GroupId>("CreateGroup"),
-        returns::<PolicyId>("CreateFor"),
-    ];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
