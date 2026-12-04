@@ -271,10 +271,6 @@ pub(crate) fn recode_compute_watches() -> Op {
     }
 }
 
-pub(crate) fn retire_budgets() -> Op {
-    Op::RetireBudgets { limit: 64 }
-}
-
 pub(crate) fn covers() -> Op {
     let page = ::conversations::Resource::new("ducktape-industries/pages", "page", "17");
     Op::Covers {

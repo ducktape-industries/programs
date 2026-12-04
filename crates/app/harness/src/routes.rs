@@ -1,6 +1,6 @@
-//! A model call goes to program model naming the thread's provider and its preferred account, the
-//! one that last answered it; model picks from the one pool and hands a failed call on itself, so a
-//! thread keeps only the account that answered it and the answers each account gave.
+//! A model call goes to program model naming the thread's provider alone; model picks from the one
+//! pool and hands a failed call on itself. A thread keeps the account that last answered it, which
+//! its next call is written for, and the answers each account gave.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::role::halo::http;
 use store::{PageRequest, PageResponse};

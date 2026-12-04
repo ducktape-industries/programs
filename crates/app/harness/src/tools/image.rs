@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 use super::files::{read_all, resolved, snapshot, snapshot_schema, stat};
 use super::{Run, Seat, Tool, blob, held_for, object};
 use crate::pictures::{self, Picture};
-use crate::resume::header;
 use crate::wire::Answered;
 use crate::{TURN_WAIT, Wire};
 
@@ -165,8 +164,8 @@ impl Tool for Generate {
         };
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
-            let listed = turn_model(&service, output)?;
-            drawing(ctx, service, listed, line, args, given)
+            let model = turn_model(&service, output)?;
+            drawing(ctx, service, model, line, args, given)
         };
         Ok(Run::Model {
             request,
@@ -175,13 +174,8 @@ impl Tool for Generate {
     }
 }
 
-struct Listed {
-    model: String,
-    account: Option<String>,
-}
-
-// the model the answering account's catalog ranks highest, with that account, else why there is none
-fn turn_model(service: &str, output: &[u8]) -> Result<Listed, Error> {
+// the model the answering account's catalog ranks highest, else why there is none
+fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
         let said = String::from_utf8_lossy(&response.body);
@@ -203,13 +197,7 @@ fn turn_model(service: &str, output: &[u8]) -> Result<Listed, Error> {
             "no image was drawn: {service} ranks none of its models to draw with"
         )));
     };
-    let account = header(&response, model_wire::budget::ACCOUNT)
-        .filter(|account| !account.is_empty())
-        .map(str::to_owned);
-    Ok(Listed {
-        model: first.id,
-        account,
-    })
+    Ok(first.id)
 }
 
 fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Given, Error> {
@@ -250,12 +238,11 @@ fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Giv
 fn drawing(
     ctx: &ExecCtx,
     service: String,
-    listed: Listed,
+    model: String,
     line: Vec<u8>,
     args: GenerateArgs,
     given: Given,
 ) -> Result<Run, Error> {
-    let Listed { model, account } = listed;
     let image = model_wire::Image {
         size: args.size,
         quality: args.quality,
@@ -283,7 +270,7 @@ fn drawing(
     let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
     let request = model::Op::Request {
         provider: service,
-        prefer: account,
+        prefer: None,
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
         delivery: model::Delivery::Whole,

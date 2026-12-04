@@ -229,8 +229,8 @@ The pictures harness kept before each named its source (a files path at a snapsh
 held for the conversation, as a workspace screenshot is) move to the rows that name it by
 `MovePictures { limit }`, at most limit rows a call, run again until it is refused as not_found.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
-as `prefer` the account that last answered the conversation. model gives the call to the
-provider's first ready account by name, whatever `prefer` names, so calls stay on one account
+no account (`prefer` is `None`). model gives the call to the
+provider's first ready account by name, so calls stay on one account
 until its provider limits it and the pool never splits between two, and assigns it to that account's node. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
 node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
 same request and folds the same events, whoever serves it. A frame or summary stored under a
@@ -248,9 +248,7 @@ its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node 
 and `Query::Usage { page }` reads each held account's last reading (its windows with their share
 used and reset, or why they could not be read, and when), with the calls it answered and the
 times its provider limited it since model began counting. harness keeps only how often it called
-each service and the login each answer names (`BudgetFacts`); the per-account windows it kept
-before (`budget/`) are let go by `RetireBudgets { limit }`, at most limit rows a call, run again
-until it is refused as not_found.
+each service and the login each answer names (`BudgetFacts`).
 `Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
 provider (as `service`) and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
@@ -258,7 +256,7 @@ that allowance across account and service moves and ordinary Resume calls. Each 
 goes on the next block, or once the model's own named wait ends. A call the node answering it
 lost (model's `NODE_LOST`, `queue_node_lost`: its halo restarted) is asked again, as a refusal
 at capacity is. A failure that moves the call and is not a 429 (a 5xx, a broken stream, an
-unreached node) drops the preference as a 429 does, so model hands the next attempt to another
+unreached node) drops the preference as a 429 does, and model hands the next attempt to another
 ready account of the provider. The fourth failure spends the allowance: harness
 keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page }` reads every
 agent's, by agent then conversation) with its notice/frame provenance, retains the

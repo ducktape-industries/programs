@@ -325,14 +325,12 @@ mod op {
         RecodeComputeWatches { after: Option<u64>, limit: u64 },
         #[tool_op(description = "Move at most limit rows of the pictures kept before a picture named its source (a files path at a snapshot, or a held blob) to the rows that name it. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_pictures)]
         MovePictures { limit: u64 },
-        #[tool_op(description = "Let go of the usage windows harness once read from model's answers, now model's to read: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_budgets)]
-        RetireBudgets { limit: u64 },
         #[tool_op(description = "Say whether a resource covers a place (a chat channel or thread, or a resource's conversation, a part of one or a thread in it): a conversation bound to the resource whole then hears what reaches its agent there and posts, reacts and waits there as at its own place. Routing takes a message's places from the most specific (its thread, its place, the whole resource of a part) and, at each, a conversation bound to the place itself before one whose resource covers it. Sent by the program the resource names, as itself (task, for each place a task's links name); covered false lets the place go. It writes the state it is sent, so sending it again changes nothing.", example = examples::covers)]
         Covers {
             resource: ::conversations::Resource,
             place: Place,
             covered: bool,
-        },
+        } = 74,
     }
 }
 pub use op::Op;
@@ -2155,10 +2153,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Move at most {limit} pictures kept before they named their source"),
             vec![field("limit", Value::count(*limit))],
         ),
-        Op::RetireBudgets { limit } => (
-            "Let go of the usage windows read from answers".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2295,7 +2289,7 @@ fn op_variants_only_append() {
             "RetireRoutes",
             "RecodeComputeWatches",
             "MovePictures",
-            "RetireBudgets",
+            "-",
             "Covers",
         ]
     );

@@ -523,7 +523,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SWEEP_AT.table(),
     REPORTS.table(),
     DROPPED.table(),
-    crate::retired::BUDGETS.table(),
     BUDGET_FACTS.table(),
     PACES.table(),
     COUNT.table(),
