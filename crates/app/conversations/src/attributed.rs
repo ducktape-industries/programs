@@ -243,8 +243,8 @@ pub(crate) fn reaction(
         Err(_) => return Ok(None),
     };
     let related = held.as_ref().is_some_and(|held| !held.relations.is_empty());
-    let author_hears = !crate::hearing::muted(ctx, &row.root_key, &BTreeSet::from([*author]))?
-        .contains(author);
+    let author_hears =
+        !crate::hearing::muted(ctx, &row.root_key, &BTreeSet::from([*author]))?.contains(author);
     let relates = on && author_hears;
     if related == relates {
         return Ok(None);

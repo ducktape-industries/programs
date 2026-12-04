@@ -545,10 +545,16 @@ fn index_lists_the_relations_reported_before_attribution_kept_them_by_account() 
     report(&chain, update("v", 1, vec![owner(1)], Vec::new())).unwrap();
     report(&chain, update("v", 2, Vec::new(), Vec::new())).unwrap();
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    for held in crate::state::LIVE.scan(&ctx, crate::state::LIVE.prefix_of(&())).unwrap() {
+    for held in crate::state::LIVE
+        .scan(&ctx, crate::state::LIVE.prefix_of(&()))
+        .unwrap()
+    {
         crate::state::LIVE.remove(&ctx, &held);
     }
-    assert!(live_to(&chain, 1).is_empty(), "as before the rows were kept");
+    assert!(
+        live_to(&chain, 1).is_empty(),
+        "as before the rows were kept"
+    );
 
     let index = || {
         let out = chain

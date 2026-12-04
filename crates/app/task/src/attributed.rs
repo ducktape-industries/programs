@@ -21,8 +21,8 @@ pub fn relations(task: &TaskRow) -> Vec<Relation> {
         detail: Vec::new(),
     };
     let owner = task.owner.map(|owner| related(owner, Reason::Assignment));
-    let requester = (task.requester)
-        .map(|requester| related(requester, Reason::Defined(REQUESTER.into())));
+    let requester =
+        (task.requester).map(|requester| related(requester, Reason::Defined(REQUESTER.into())));
     owner.into_iter().chain(requester).collect()
 }
 

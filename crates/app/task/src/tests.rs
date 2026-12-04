@@ -1074,15 +1074,34 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
         ]
     );
 
-    send(&host, ORTHORY, Op::Assign { task: 1, owner: Some(17) }).unwrap();
+    send(
+        &host,
+        ORTHORY,
+        Op::Assign {
+            task: 1,
+            owner: Some(17),
+        },
+    )
+    .unwrap();
     let reassigned = attributed(&host);
     assert_eq!(
         held(&reassigned[0]),
-        [(17, attribution::Reason::Assignment), (ORTHORY, requester.clone())]
+        [
+            (17, attribution::Reason::Assignment),
+            (ORTHORY, requester.clone())
+        ]
     );
     assert!(reassigned[0].revision > opened[0].revision);
 
-    send(&host, 17, Op::SetNow { task: 1, now: "building".into() }).unwrap();
+    send(
+        &host,
+        17,
+        Op::SetNow {
+            task: 1,
+            now: "building".into(),
+        },
+    )
+    .unwrap();
     assert!(attributed(&host).is_empty(), "NOW changes no relation");
 
     let done = Op::SetStatus {
@@ -1104,7 +1123,9 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
 
 fn attribution_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     let Ok(attribution::Query::Relations { source }) = abi::decode(asked) else {
-        return Err(::program::invalid("this attribution answers Relations alone"));
+        return Err(::program::invalid(
+            "this attribution answers Relations alone",
+        ));
     };
     let held = (source.object.id == "2").then(|| attribution::Relations {
         source,
@@ -1150,7 +1171,10 @@ fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_progra
     }
     assert!(ended, "the walk ends once it passes every open status");
     let to = ProgramId::from(attribution::PROGRAM);
-    assert!(emitted.iter().all(|sent| sent.message.target == to), "no notice, no wake");
+    assert!(
+        emitted.iter().all(|sent| sent.message.target == to),
+        "no notice, no wake"
+    );
     let reported: Vec<attribution::Update> = emitted
         .iter()
         .flat_map(|sent| match abi::decode(&sent.message.payload) {
@@ -1158,11 +1182,17 @@ fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_progra
             other => panic!("{other:?}"),
         })
         .collect();
-    let ids: Vec<&str> = reported.iter().map(|update| update.object.id.as_str()).collect();
+    let ids: Vec<&str> = reported
+        .iter()
+        .map(|update| update.object.id.as_str())
+        .collect();
     assert_eq!(ids, ["1", "4"], "held and finished tasks are not reported");
     let requester = attribution::Reason::Defined(REQUESTER.into());
     for update in &reported {
-        assert_eq!(update.actor, attribution::Actor::Program(ProgramId::from(PROGRAM)));
+        assert_eq!(
+            update.actor,
+            attribution::Actor::Program(ProgramId::from(PROGRAM))
+        );
         let id: TaskId = update.object.id.parse().unwrap();
         assert_eq!(update.revision, u64::from(task(&host, id).steps));
         assert_eq!(

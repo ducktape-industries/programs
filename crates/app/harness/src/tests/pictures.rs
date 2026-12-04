@@ -628,7 +628,7 @@ fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_it
     };
     let call = (1, "c1".to_owned());
     {
-        let ctx = chain.host(&harness()).exec(chain.env(&harness()));
+        let ctx = chain.host(&harness()).exec(chain.env(harness()));
         FILE_PICTURES.put(&ctx, &(1, 4), &vec![kept("a.png")]);
         HELD_FILE_PICTURES.put(&ctx, &(1, 0), &vec![kept("b.png")]);
         CALL_FILE_PICTURES.put(&ctx, &call, &vec![kept("c.png")]);
@@ -636,7 +636,7 @@ fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_it
     }
     let moved = Op::MovePictures { limit: 2 };
     chain.submit(signed(ADA), PROGRAM, &moved).unwrap();
-    let ctx = chain.host(&harness()).query(chain.env(&harness()));
+    let ctx = chain.host(&harness()).query(chain.env(harness()));
     assert_eq!(
         PICTURES.get(&ctx, &(1, 4)).unwrap(),
         Some(vec![named("a.png")])
@@ -650,7 +650,7 @@ fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_it
         "two rows a call of two"
     );
     chain.submit(signed(ADA), PROGRAM, &moved).unwrap();
-    let ctx = chain.host(&harness()).query(chain.env(&harness()));
+    let ctx = chain.host(&harness()).query(chain.env(harness()));
     assert_eq!(
         CALL_PICTURES.get(&ctx, &call).unwrap(),
         Some(vec![named("c.png"), named("d.png")]),

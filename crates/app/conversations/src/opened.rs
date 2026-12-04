@@ -354,8 +354,8 @@ pub(crate) fn follows(ctx: &QueryCtx, root_key: &str, account: AccountNumber) ->
 }
 
 pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate::Label>, Error> {
-    let a_message = resource.program == ctx.env().program
-        && resource.kind == crate::attributed::MESSAGE;
+    let a_message =
+        resource.program == ctx.env().program && resource.kind == crate::attributed::MESSAGE;
     if a_message {
         return message_label(ctx, &resource.id);
     }

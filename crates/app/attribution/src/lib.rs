@@ -288,7 +288,13 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Attribute", "AttributeBatch", "Register", "Migrate", "Index"]
+        [
+            "Attribute",
+            "AttributeBatch",
+            "Register",
+            "Migrate",
+            "Index"
+        ]
     );
 }
 

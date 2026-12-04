@@ -631,11 +631,20 @@ fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
 fn a_check_writes_the_first_line_whose_ref_holds_its_commit_and_else_reads_the_first() {
     let lines = ["refs/heads/dev".to_owned(), "refs/heads/main".to_owned()];
     let on_main = crate::rules::line_for("app", &lines, |line| line == "refs/heads/main");
-    assert_eq!(on_main, json!({"line": "app refs/heads/main", "writes": true}));
+    assert_eq!(
+        on_main,
+        json!({"line": "app refs/heads/main", "writes": true})
+    );
     let on_both = crate::rules::line_for("app", &lines, |_| true);
-    assert_eq!(on_both, json!({"line": "app refs/heads/dev", "writes": true}));
+    assert_eq!(
+        on_both,
+        json!({"line": "app refs/heads/dev", "writes": true})
+    );
     let nowhere = crate::rules::line_for("app", &lines, |_| false);
-    assert_eq!(nowhere, json!({"line": "app refs/heads/dev", "writes": false}));
+    assert_eq!(
+        nowhere,
+        json!({"line": "app refs/heads/dev", "writes": false})
+    );
     let unlined = crate::rules::line_for("app", &[], |_| true);
     assert_eq!(unlined, serde_json::Value::Null);
 }
@@ -664,7 +673,10 @@ fn a_run_that_ends_passed_passes_the_check_with_the_outputs_it_kept() {
     assert_eq!(node.outputs(), [(1, vec![output])]);
     assert!(node.held().is_empty() && node.asked().is_empty());
     let row = node.run(1).unwrap();
-    assert_eq!((row.machine, row.block_ms, row.every), (crate::Machine::LetGo(Some(1)), 2_000, 64));
+    assert_eq!(
+        (row.machine, row.block_ms, row.every),
+        (crate::Machine::LetGo(Some(1)), 2_000, 64)
+    );
 }
 
 #[test]
@@ -673,20 +685,38 @@ fn a_held_run_reads_as_queued_for_a_machine_until_a_machine_claims_it() {
     node.started(1);
     let (id, _) = node.ask();
     let check = node.held()[0];
-    assert_eq!(node.run(check).unwrap().machine, crate::Machine::QueuedForAMachine);
-    assert_eq!(node.machines(), [(check, crate::Machine::QueuedForAMachine)]);
+    assert_eq!(
+        node.run(check).unwrap().machine,
+        crate::Machine::QueuedForAMachine
+    );
+    assert_eq!(
+        node.machines(),
+        [(check, crate::Machine::QueuedForAMachine)]
+    );
     node.claim(id);
     node.beat(id, 0, json!({"bytes": 0, "line": ""}));
-    assert_eq!(node.run(check).unwrap().machine, crate::Machine::Claimed(id));
+    assert_eq!(
+        node.run(check).unwrap().machine,
+        crate::Machine::Claimed(id)
+    );
     assert_eq!(node.machines(), [(check, crate::Machine::Claimed(id))]);
     let lost = json!({"run": id, "node": "ada", "why": "its node left"});
     let line = format!("run {id} was lost by node ada (its node left) and is queued again");
     node.say(id, 1, "note", json!({"line": line, "requeued": lost}));
-    assert_eq!(node.run(check).unwrap().machine, crate::Machine::QueuedForAMachine);
-    assert_eq!(node.machines(), [(check, crate::Machine::QueuedForAMachine)]);
+    assert_eq!(
+        node.run(check).unwrap().machine,
+        crate::Machine::QueuedForAMachine
+    );
+    assert_eq!(
+        node.machines(),
+        [(check, crate::Machine::QueuedForAMachine)]
+    );
     node.claim(id);
     node.beat(id, 2, json!({"bytes": 9, "line": "compiling"}));
-    assert_eq!(node.run(check).unwrap().machine, crate::Machine::Claimed(id));
+    assert_eq!(
+        node.run(check).unwrap().machine,
+        crate::Machine::Claimed(id)
+    );
     assert_eq!(node.machines(), [(check, crate::Machine::Claimed(id))]);
 }
 

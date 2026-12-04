@@ -36,7 +36,9 @@ impl Program for ActionsPods {
                 let held = PODS.get(ctx, &check)?.is_some();
                 let on_a_machine = ON_A_MACHINE.get(ctx, &check)?;
                 let row = RUNS.get(ctx, &check)?;
-                Ok(Reply::Run(row.map(|row| RunView::of(row, held, on_a_machine))))
+                Ok(Reply::Run(
+                    row.map(|row| RunView::of(row, held, on_a_machine)),
+                ))
             }
             Query::Pods { page } => {
                 let pods = PODS.range(ctx, &page)?.try_map(|(check, row)| {

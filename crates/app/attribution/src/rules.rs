@@ -57,7 +57,10 @@ fn newest_first(seq: u64) -> u64 {
     u64::MAX - seq
 }
 
-fn added_at(ctx: &QueryCtx, key: &ObjectKey) -> Result<BTreeMap<(AccountNumber, Reason), u64>, Error> {
+fn added_at(
+    ctx: &QueryCtx,
+    key: &ObjectKey,
+) -> Result<BTreeMap<(AccountNumber, Reason), u64>, Error> {
     let mut added = BTreeMap::new();
     for (_, _, _, seq) in OF.scan(ctx, OF.prefix_of(key))? {
         let change = change(ctx, seq)?;
