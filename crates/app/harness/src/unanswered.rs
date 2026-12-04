@@ -143,7 +143,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
         };
         let places = places_of(&queued.channel, queued.thread)?;
         let place = Place::at(&queued.channel, None)?.key();
-        let (row, at) = route(ctx, &runs, &places, place)?;
+        let (row, at, _) = route(ctx, &runs, &places, place)?;
         THREADS.put(ctx, &row.id, &row);
         PLACES.put(ctx, &(agent, at), &row.id);
         reached.entry(row.id).or_default().push((seq, queued));

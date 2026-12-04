@@ -14,7 +14,7 @@ its own queries and ops conversations calls. `discussable` answers a resource's 
 reads, who posts, whether it is moving) as its conversation opens and whenever the program
 `Retell`s it; `may_post` answers one sender for a resource that asks; `told` is the op the
 program takes for each write that lands (a post, an edit, a delete, a reaction); `link` maps a
-link's tail to the resource and seq it names, which `Query::Linked { link }` brokers for a
+link's tail to the resource it names and, for a message, its seq (a `Linked { kind, id, seq }`), which `Query::Linked { link }` brokers for a
 whole link of this network beside a link in conversations' own form; `label` answers a resource's title and link path,
 which `Query::Label { resource }` brokers for readers such as harness and the app's notifications.
 For this program's own `message` kind (the object attribution's changes name, by message id) it

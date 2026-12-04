@@ -64,7 +64,11 @@ impl<'a> Quoting<'a> {
         if link.chain != *here {
             return None;
         }
-        let (resource, seq) = crate::opened::linked(ctx, &link.program, &link.tail).ok()??;
+        let (resource, Some(seq)) =
+            crate::opened::linked(ctx, &link.program, &link.tail).ok()??
+        else {
+            return None;
+        };
         Some((resource.key(), seq))
     }
 

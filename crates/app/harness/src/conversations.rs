@@ -64,16 +64,32 @@ pub(crate) fn route(
     agent: &Agent,
     places: &[String],
     place: String,
-) -> Result<(ThreadRow, String), Error> {
+) -> Result<(ThreadRow, String, bool), Error> {
     if crate::agents::keeps_one(ctx, &agent.path) {
         let row = conversation(ctx, agent, &place)?;
-        return Ok((row, place));
+        return Ok((row, place, false));
     }
-    if let Some(found) = bound_at(ctx, agent.number, places)? {
+    if let Some(found) = heard_at(ctx, agent.number, places)? {
         return Ok(found);
     }
     let row = conversation(ctx, agent, &place)?;
-    Ok((row, place))
+    Ok((row, place, false))
+}
+
+pub(crate) fn heard_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    places: &[String],
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
+    for key in places {
+        if let Some((row, key)) = bound_at(ctx, agent, std::slice::from_ref(key))? {
+            return Ok(Some((row, key, false)));
+        }
+        if let Some(row) = crate::covers::covering(ctx, agent, key)? {
+            return Ok(Some((row, key.clone(), true)));
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) fn review_requested(
@@ -568,10 +584,12 @@ pub(crate) fn in_place(
         let Some((channel, thread, posting)) = written_in(ctx, row.agent, write) else {
             continue;
         };
-        if posting {
+        let (covered, within) = covers_post(ctx, row, &places, &channel, thread)?;
+        if posting && !covered {
             held_elsewhere(ctx, row, &channel, thread)?;
         }
-        if places.is_empty() || places.iter().any(|place| place.room() == channel) {
+        let own_room = places.iter().any(|place| place.room() == channel);
+        if places.is_empty() || covered || within || own_room {
             continue;
         }
         let reads_a_whole_place = !posting && whole_of(&places, &channel)?;
@@ -602,11 +620,7 @@ fn held_elsewhere(
     channel: &str,
     thread: Option<u64>,
 ) -> Result<(), Error> {
-    let mut places = vec![Place::at(channel, None)?];
-    if let Some(seq) = thread {
-        let root = root_of(ctx, row.agent, channel, seq)?;
-        places.insert(0, Place::at(channel, Some(root))?);
-    }
+    let places = keyed(ctx, row.agent, channel, thread)?;
     let keys: Vec<String> = places.iter().map(Place::key).collect();
     let Some((bound, key)) = bound_at(ctx, row.agent, &keys)? else {
         return Ok(());
@@ -629,6 +643,46 @@ fn held_elsewhere(
         "{place} is bound to conversation {} of agent {}: post there from that conversation, not from conversation {}",
         bound.id, row.agent, row.id
     )))
+}
+
+fn keyed(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    room: &str,
+    thread: Option<u64>,
+) -> Result<Vec<Place>, Error> {
+    let at = Place::at(room, None)?;
+    let whole = at.whole();
+    let mut places = vec![at.clone()];
+    if whole != at {
+        places.push(whole);
+    }
+    if let Some(seq) = thread {
+        let root = root_of(ctx, agent, room, seq)?;
+        places.insert(0, Place::at(room, Some(root))?);
+    }
+    Ok(places)
+}
+
+fn covers_post(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    places: &[Place],
+    room: &str,
+    thread: Option<u64>,
+) -> Result<(bool, bool), Error> {
+    let wholes: Vec<Place> = (places.iter())
+        .filter(|place| place.root().is_none())
+        .cloned()
+        .collect();
+    if wholes.is_empty() {
+        return Ok((false, false));
+    }
+    let keys: Vec<String> = (keyed(ctx, row.agent, room, thread)?.iter())
+        .map(Place::key)
+        .collect();
+    let within = wholes.iter().any(|whole| keys.contains(&whole.key()));
+    Ok((crate::covers::covered_by(ctx, &wholes, &keys), within))
 }
 
 fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> Result<u64, Error> {

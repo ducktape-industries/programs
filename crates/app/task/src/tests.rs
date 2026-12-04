@@ -1206,3 +1206,88 @@ fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_progra
     let after: Vec<u32> = (1..=4).map(|id| task(&host, id).steps).collect();
     assert_eq!(after, before, "Index writes no step");
 }
+
+fn covered(host: &MockHost, id: TaskId) -> Vec<(harness::Place, bool)> {
+    sent_to(host, harness::PROGRAM)
+        .into_iter()
+        .filter_map(|payload| match abi::decode::<harness::Op>(&payload) {
+            Ok(harness::Op::Covers {
+                resource,
+                place,
+                covered,
+            }) if resource == crate::resource(id) => Some((place, covered)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn the_page() -> conversations::Resource {
+    conversations::Resource::new("ducktape-industries/pages", "page", "1795920001")
+}
+
+#[test]
+fn a_link_naming_a_place_covers_it_in_harness_until_it_is_unlinked_or_the_task_finishes() {
+    let host = host_numbered_from(1104);
+    let op = Op::Open {
+        title: "spec".into(),
+        owner: Some(TECH),
+        requester: Some(ORTHORY),
+        now: String::new(),
+        links: vec![PAGE_TALK.into(), MESSAGE.into(), CHANGE.into(), PAGE.into()],
+        brief: String::new(),
+    };
+    send(&host, ORTHORY, op).unwrap();
+    let page = harness::Place::Resource {
+        resource: the_page(),
+        root: None,
+    };
+    let thread = harness::Place::Thread {
+        channel: "general".into(),
+        root: 3,
+    };
+    let opened = covered(&host, 1104);
+    assert_eq!(
+        opened.len(),
+        2,
+        "a change, and a link no program names, cover nothing"
+    );
+    assert!(opened.contains(&(page.clone(), true)));
+    assert!(opened.contains(&(thread.clone(), true)));
+    let unlink = Op::Unlink {
+        task: 1104,
+        link: MESSAGE.into(),
+    };
+    send(&host, TECH, unlink).unwrap();
+    assert_eq!(covered(&host, 1104), [(thread.clone(), false)]);
+    let done = Op::SetStatus {
+        task: 1104,
+        status: Status::Done,
+    };
+    send(&host, TECH, done).unwrap();
+    assert_eq!(covered(&host, 1104), [(page.clone(), false)]);
+    let reopened = Op::SetStatus {
+        task: 1104,
+        status: Status::Active,
+    };
+    send(&host, TECH, reopened).unwrap();
+    assert_eq!(covered(&host, 1104), [(page, true)]);
+}
+
+#[test]
+fn the_notice_of_a_post_in_a_linked_place_names_the_message() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, PAGE_TALK);
+    let post = post_in(the_page(), Some(2), REVIEWER, Vec::new(), false);
+    from_program(&host, conversations::PROGRAM, post).unwrap();
+    let woken = told_owner(&host);
+    let [notice] = &woken[..] else {
+        panic!("one notice wakes the owner, not {woken:?}");
+    };
+    let link = notice.link.clone().expect("the notice names the message");
+    let parsed = ducklink::Link::parse(&link).unwrap();
+    assert_eq!(parsed.program, conversations::PROGRAM);
+    let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
+    let message = (conversations::Address::of(the_page()), Some(4));
+    assert_eq!(conversations::link::of(&tail), Some(message));
+    assert_eq!(last(&host, id), said_in(Some(PAGE_TALK), Some(2)));
+}

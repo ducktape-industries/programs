@@ -3,7 +3,8 @@
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 pub mod access;
 pub use access::{
-    Access, Carried, Event, Hand, Hooks, Label, Posted, Posting, Readers, Switch, Tags, Told,
+    Access, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers, Switch, Tags,
+    Told,
 };
 pub mod address;
 pub use address::{Address, Part, Resource};

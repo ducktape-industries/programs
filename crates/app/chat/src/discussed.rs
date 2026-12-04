@@ -205,11 +205,17 @@ pub(crate) fn may_post(
     Ok(room.admits(sender, seated))
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<(String, String, u64)> {
-    match tail {
-        [room, seq] => Some((ROOM.to_owned(), room.clone(), seq.parse().ok()?)),
-        _ => None,
-    }
+pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+    let (room, seq) = match tail {
+        [room] => (room, None),
+        [room, seq] => (room, Some(seq.parse().ok()?)),
+        _ => return None,
+    };
+    Some(conversations::Linked {
+        kind: ROOM.to_owned(),
+        id: room.clone(),
+        seq,
+    })
 }
 
 pub(crate) fn told(ctx: &ExecCtx, told: Told) -> Result<(), Error> {

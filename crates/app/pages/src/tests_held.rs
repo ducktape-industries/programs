@@ -113,6 +113,39 @@ fn a_page_is_heard_by_default_by_whoever_made_it() {
     assert_eq!(hearing("404".into()), None);
 }
 
+#[test]
+fn a_page_link_names_its_page_and_nothing_else() {
+    let fresh = MockHost::default();
+    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
+    let to = ::program::ProgramId::from(conversations::PROGRAM);
+    let link_registered = (fresh.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == to)
+        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
+        .any(|op| matches!(op, conversations::Op::Register { hooks } if hooks.link.is_some()));
+    assert!(link_registered);
+    let host = seeded();
+    let link = |tail: &[&str]| match ask(
+        &host,
+        Query::Link {
+            tail: tail.iter().map(|part| part.to_string()).collect(),
+        },
+    )
+    .unwrap()
+    {
+        Reply::Link(named) => named,
+        other => panic!("Link answers what a page link names, not {other:?}"),
+    };
+    let page = Some(conversations::Linked {
+        kind: "page".to_owned(),
+        id: PAGE.to_string(),
+        seq: None,
+    });
+    assert_eq!(link(&[&PAGE.to_string()]), page);
+    assert_eq!(link(&["seven"]), None);
+    assert_eq!(link(&[&PAGE.to_string(), "run", "3"]), None);
+    assert_eq!(link(&[]), None);
+}
+
 fn seeded() -> MockHost {
     let host = MockHost::default();
     let made = Op::CreatePage {
