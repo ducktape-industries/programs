@@ -30,7 +30,7 @@ the agent said in public.
 
 A graph runs one job at a time, oldest first: a harvest, or one consolidation step, which every
 applied harvest queues after it. `Work { agent }` runs the next one unless one still waits on
-its model (`Busy` until its request's wait, harness `TURN_WAIT`, has passed).
+its model (`Busy` until that job ends, or 720 blocks after it began when its run was cut off).
 
 A job renders its request with the library's own driver (`harvest::run`,
 `consolidate::auto_step`) and asks the model the conversation itself runs on: harness

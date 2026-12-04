@@ -1,10 +1,10 @@
 //! The host calls the model placement makes: http opened and read a chunk at a time, its secrets
 //! (the accounts it holds, their refreshed grants, and an account sealed to it opened), this
-//! placement, and the node's own ops.
+//! placement, the node's own ops, HOLD and a grant's lock.
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, PLACEMENT, Placement, SECRETS, SUBMIT,
-    SecretAsk,
+    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LOCK, Lock, LockAsk, PLACEMENT, Placement,
+    SECRETS, SUBMIT, SecretAsk,
 };
 use abi::{Blob, BlobId};
 use borsh::BorshDeserialize;
@@ -77,4 +77,19 @@ pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
 
 pub(crate) async fn hold(ctx: &Ctx) -> Result<(), Error> {
     ctx.call_raw(HOLD, Vec::new()).await.map(drop)
+}
+
+pub(crate) async fn lock(ctx: &Ctx, name: &str) -> Result<Lock, Error> {
+    let ask = LockAsk::Take {
+        name: name.as_bytes().to_vec(),
+    };
+    let answer = ctx.call_raw(LOCK, abi::encode(&ask)).await?;
+    read("Lock", &answer)
+}
+
+pub(crate) async fn unlock(ctx: &Ctx, name: &str) -> Result<(), Error> {
+    let ask = LockAsk::Release {
+        name: name.as_bytes().to_vec(),
+    };
+    ctx.call_raw(LOCK, abi::encode(&ask)).await.map(drop)
 }

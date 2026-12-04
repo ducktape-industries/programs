@@ -4,7 +4,7 @@ use ::program::{Error, QueryCtx};
 
 use crate::agents::thread;
 use crate::bookings::{Reach, reach};
-use crate::state::{ARMED, BOOKED, BOOKINGS, FLIGHTS, RETRIES, STREAMING};
+use crate::state::{ARMED, BOOKED, BOOKINGS, FLIGHTS, MODEL_ASKS, RETRIES, STREAMING};
 use crate::{Asking, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
@@ -20,7 +20,7 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     if open > 0 {
         wakes.push(Wake::Calls { open });
     }
-    if FLIGHTS.get(ctx, &id)?.is_some() {
+    if FLIGHTS.get(ctx, &id)?.is_some() || MODEL_ASKS.get(ctx, &id)?.is_some() {
         wakes.push(Wake::Flight);
     }
     if let Some(retry) = RETRIES.get(ctx, &id)? {

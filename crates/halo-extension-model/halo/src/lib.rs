@@ -1,6 +1,6 @@
 //! The model extension's placed code: it follows the calls model names to this node and answers each
-//! new one as the accounts it holds, takes the accounts added to it and renews their grants under
-//! HOLD; a load fails what was left half answered, and a run left unanswered fails its own.
+//! new one as the accounts it holds, takes the accounts added to it and renews their grants; a load
+//! fails what was left half answered, and a run left unanswered fails its own.
 mod accounts;
 mod answer;
 mod hosted;
@@ -12,7 +12,7 @@ mod taking;
 mod usage;
 
 use abi::role::halo::Event;
-use contract::{Ask, Delivery, Op, Row};
+use contract::{Ask, Call, Delivery};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
@@ -33,11 +33,11 @@ impl Program for ModelHalo {
     }
 }
 
-fn replying(row: &Row) -> Replying {
+fn replying(row: &Call) -> Replying {
     Replying::new(row.id, !matches!(row.delivery, Delivery::Whole))
 }
 
-async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
+async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
     let ask: Ask = match abi::decode(&row.ask) {
         Ok(ask) => ask,
         Err(fault) => {
@@ -62,7 +62,7 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow(ctx, &usage::following()).await
 }
 
-async fn answered(ctx: &Ctx, mut assigned: Assigned) -> Result<(), Error> {
+async fn answered(ctx: &Ctx, mut assigned: Assigned<Call>) -> Result<(), Error> {
     let lost = assigned.lost(RESTARTED);
     let lost = program::all(
         lost.iter()
@@ -78,7 +78,6 @@ impl Awaiting for ModelHalo {
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 followed(&ctx).await?;
-                hosted::submit(&ctx, &Op::Serving).await?;
                 accounts::renew(&ctx).await
             }
             Event::Head { .. } => accounts::renew(&ctx).await,
@@ -110,7 +109,7 @@ impl Awaiting for ModelHalo {
                 id: usage::FOLLOWED,
                 ..
             } => Ok(()),
-            event => match halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)? {
+            event => match halo_queue::placed_calls_assigned(&ctx, contract::PROGRAM, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,
                 None => Ok(()),
             },

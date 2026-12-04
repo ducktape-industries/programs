@@ -1,6 +1,6 @@
-//! The model extension on a MockChain: an account any account adds to a node model runs on, of the
-//! provider its base calls, waiting sealed until its node says it ready and moved by its adder alone;
-//! a call handed past limited, refused or unheard accounts, none ready failing; the move into the pool.
+//! The model extension on a MockChain: accounts added to a node model runs on, sealed until the node
+//! says them ready; a call handed past limited or refused accounts with no clock, ended by its node,
+//! withdrawn by its asker, or handed on or lost once its node is unplaced; the move into the pool.
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
@@ -426,12 +426,6 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
         .unwrap();
     let idle = add_as(&chain, OTHER_KEY, unplaced, "y", BASE).unwrap_err();
     assert!(idle.message.contains("not placed"), "{}", idle.message);
-    let unserved = node_says(&chain, unplaced, &Op::Serving).unwrap_err();
-    assert!(
-        unserved.message.contains("not placed"),
-        "{}",
-        unserved.message
-    );
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();
     remove_as(&chain, OTHER_KEY, "anthropic", "mine").unwrap();
     let names: Vec<String> = held(&chain)
@@ -807,33 +801,134 @@ fn a_429_on_the_soonest_limited_account_limits_it_again_and_fails_the_call() {
 }
 
 #[test]
-fn a_streamed_call_its_node_left_unheard_goes_on_and_that_node_is_passed_over_until_it_signs_again()
-{
+fn a_call_waits_with_no_clock_whatever_wait_it_names_until_its_node_ends_it() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
     asked(&chain, HARNESS, Some("a"), streamed(), Some(3));
     assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
-    chain.at(5, 0);
-    assert!(pending(&chain, NODE).is_empty());
-    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    chain.at(500, 0);
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    assert!(pending(&chain, OTHER).is_empty(), "no node is passed over");
     assert!(
         answers(&chain, HARNESS).is_empty(),
-        "the call goes on, unanswered"
+        "no clock ends the call"
     );
-    assert_eq!(ready_count(&chain), Reply::Ready(1));
-    ask(&chain, HARNESS, Some("a"));
-    assert_eq!(
-        pending(&chain, OTHER),
-        [(1, "b".to_owned()), (2, "b".to_owned())],
-        "a's node left a call unheard"
-    );
-    chain.at(6, 0);
-    node_says(&chain, NODE, &Op::Serving).unwrap();
     assert_eq!(ready_count(&chain), Reply::Ready(2));
+    let ended = Op::End {
+        id: 1,
+        events: 0,
+        end: End::Complete(answered_with(200)),
+    };
+    node_says(&chain, NODE, &ended).unwrap();
+    let [answered] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(answered.unwrap(), answered_with(200));
+}
+
+#[test]
+fn a_delivery_its_asker_refuses_leaves_the_nodes_events_heard_and_the_call_ends_at_its_end() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask_delivered(&chain, HARNESS, Some("a"), streamed());
+    chain.at(2, 0);
+    let events = Op::Events(vec![Event {
+        id: 1,
+        seq: 0,
+        data: b"event: ping".to_vec(),
+    }]);
+    node_says(&chain, NODE, &events).unwrap();
+    let ended = Op::End {
+        id: 1,
+        events: 1,
+        end: End::Complete(answered_with(200)),
+    };
+    node_says(&chain, NODE, &ended).unwrap();
+    let [answered] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(answered.unwrap(), answered_with(200));
+    assert!(pending(&chain, NODE).is_empty());
+}
+
+#[test]
+fn expire_ends_no_call_and_serving_is_refused() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
     ask(&chain, HARNESS, Some("a"));
-    assert_eq!(pending(&chain, NODE), [(3, "a".to_owned())]);
-    chain.at(7, 0);
+    chain.at(2, 0);
+    node_says(&chain, NODE, &Op::Expire { id: 1 }).unwrap();
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    assert!(answers(&chain, HARNESS).is_empty());
+    let serving = node_says(&chain, NODE, &Op::Serving).unwrap_err();
+    assert_eq!(serving.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn only_the_program_that_asked_a_call_withdraws_it_by_the_delivery_it_named() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask_delivered(&chain, HARNESS, Some("a"), streamed());
+    let withdrawing = |delivery| Fake::Call(Op::Withdraw { delivery });
+    let by = |from: &str, delivery| {
+        chain
+            .submit(
+                Origin::Signed(OWNER_KEY.to_vec()),
+                from,
+                &withdrawing(delivery),
+            )
+            .unwrap();
+    };
+    by(STRANGER, streamed());
+    by(STRANGER, Delivery::Whole);
+    let refused: Vec<_> = (answers(&chain, STRANGER).into_iter())
+        .map(|answer| answer.unwrap_err().code)
+        .collect();
+    assert_eq!(refused, [code::NOT_FOUND, code::INVALID_INPUT]);
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    by(HARNESS, streamed());
+    let ended: Vec<Result<Vec<u8>, String>> = (answers(&chain, HARNESS).into_iter())
+        .map(|answer| answer.map_err(|error| error.code.as_str().to_owned()))
+        .collect();
+    assert!(ended.contains(&Err(WITHDRAWN.to_owned())), "{ended:?}");
+    assert_eq!(
+        ended.len(),
+        2,
+        "the call ends withdrawn and the withdraw answers"
+    );
+    assert!(pending(&chain, NODE).is_empty());
+}
+
+fn unplaced(chain: &MockChain, node: [u8; 32]) {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let placed = halo_queue::placed_on(&ctx, &node).unwrap().unwrap();
+    let unplace = halo::Op::Unplace { id: placed.id };
+    chain
+        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &unplace)
+        .unwrap();
+}
+
+fn lost(chain: &MockChain, node: [u8; 32]) -> Result<Vec<u8>, Error> {
+    let op = Op::Lost {
+        node: node.to_vec(),
+        limit: 10,
+    };
+    chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op)
+}
+
+#[test]
+fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_to_another_ready_account() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, Some("a"));
+    let placed = lost(&chain, NODE).unwrap_err();
+    assert_eq!(placed.code, code::WRONG_STATE);
+    unplaced(&chain, NODE);
+    lost(&chain, NODE).unwrap();
+    assert!(pending(&chain, NODE).is_empty());
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    assert!(answers(&chain, HARNESS).is_empty());
+    let none_left = lost(&chain, NODE).unwrap_err();
+    assert_eq!(none_left.code, code::NOT_FOUND);
+    chain.at(2, 0);
     let done = Op::Answer {
         id: 1,
         answer: Answer::Output(b"turned".to_vec()),
@@ -844,70 +939,15 @@ fn a_streamed_call_its_node_left_unheard_goes_on_and_that_node_is_passed_over_un
 }
 
 #[test]
-fn an_unheard_call_with_no_other_ready_account_expires_and_its_nodes_late_end_serves_it_again() {
+fn a_call_with_no_other_ready_account_is_lost_with_its_unplaced_node() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
-    asked(&chain, HARNESS, Some("a"), streamed(), Some(3));
-    chain.at(5, 0);
-    let [expired] = answers(&chain, HARNESS).try_into().unwrap();
-    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
-    assert_eq!(ready_count(&chain), Reply::Ready(0));
-    chain.at(6, 0);
-    let late = Op::End {
-        id: 1,
-        events: 0,
-        end: End::Complete(answered_with(200)),
-    };
-    node_says(&chain, NODE, &late).unwrap();
-    assert_eq!(
-        ready_count(&chain),
-        Reply::Ready(1),
-        "a node that ends a call late is heard"
-    );
-    assert_eq!(answers(&chain, HARNESS).len(), 1, "its late end is dropped");
-}
-
-#[test]
-fn a_whole_call_past_its_wait_expires_once_and_leaves_its_node_served() {
-    let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "a");
-    say(&chain, OWNER_KEY, OTHER, "b");
-    asked(&chain, HARNESS, Some("a"), Delivery::Whole, Some(3));
-    chain.at(5, 0);
-    let [expired] = answers(&chain, HARNESS).try_into().unwrap();
-    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
-    assert!(
-        pending(&chain, OTHER).is_empty(),
-        "a whole call is not run again elsewhere"
-    );
-    assert_eq!(ready_count(&chain), Reply::Ready(2));
-}
-
-#[test]
-fn a_node_that_answers_a_call_handed_on_from_it_is_served_again_and_its_answer_dropped() {
-    let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "a");
-    say(&chain, OWNER_KEY, OTHER, "b");
-    asked(&chain, HARNESS, Some("a"), streamed(), Some(3));
-    chain.at(5, 0);
-    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
-    assert_eq!(ready_count(&chain), Reply::Ready(1));
-    chain.at(6, 0);
-    let ended = |status| Op::End {
-        id: 1,
-        events: 0,
-        end: End::Complete(answered_with(status)),
-    };
-    node_says(&chain, NODE, &ended(500)).unwrap();
-    assert_eq!(ready_count(&chain), Reply::Ready(2));
-    assert!(
-        answers(&chain, HARNESS).is_empty(),
-        "the late end is dropped"
-    );
-    chain.at(7, 0);
-    node_says(&chain, OTHER, &ended(200)).unwrap();
-    let [answered] = answers(&chain, HARNESS).try_into().unwrap();
-    assert_eq!(answered.unwrap(), answered_with(200));
+    ask(&chain, HARNESS, Some("a"));
+    unplaced(&chain, NODE);
+    lost(&chain, NODE).unwrap();
+    let [ended] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(ended.unwrap_err().code.as_str(), NODE_LOST);
+    assert!(pending(&chain, NODE).is_empty());
 }
 
 #[test]
@@ -1039,6 +1079,17 @@ fn migrate_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provid
 }
 
 #[test]
+fn migrate_forgets_the_nodes_a_past_model_passed_over() {
+    let chain = chain();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    UNHEARD.insert(&ctx, &NODE.to_vec());
+    migrate(&chain, 1).unwrap();
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(!UNHEARD.has(&ctx, &NODE.to_vec()));
+    assert_eq!(migrate(&chain, 1).unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
 fn migrate_refuses_to_move_an_account_onto_anothers_name() {
     let chain = chain();
     add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
@@ -1054,7 +1105,7 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Add", "Remove", "-", "Account", "Request", "Answer", "Events", "End", "Limited",
-            "Expire", "Refused", "Serving", "Migrate", "AskUsage", "Usage",
+            "Expire", "Refused", "Serving", "Migrate", "AskUsage", "Usage", "Withdraw", "Lost",
         ]
     );
 }

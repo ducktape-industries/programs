@@ -87,6 +87,7 @@ pub const UNCLAIMED: Map<(AccountNumber, u64), Change> = Map::new("unclaimed/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
 pub const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
+pub const MODEL_ASKS: Map<u64, ModelAsk> = Map::new("model_ask/");
 pub const RETRIES: Map<u64, Retry> = Map::new("retry/");
 pub const MODEL_FAILURES: Map<u64, u32> = Map::new("model-failures/");
 pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
@@ -198,8 +199,8 @@ impl Kind for Conversations {
     const KIND: &'static str = "harness.agent-conversation";
 }
 
-// a model call in flight: egress answers it by its deadline, and `watch` is the run harness
-// scheduled past that
+// a watched egress stream in flight: egress answers it by its deadline, and `watch` is the run
+// harness scheduled past that; flight/ holds the model asks made before they had no deadline
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Flight {
     pub made: u64,
@@ -207,6 +208,12 @@ pub struct Flight {
     pub wait: u64,
     pub config: Option<BlobId>,
     pub watch: Option<EntryId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ModelAsk {
+    pub made: u64,
+    pub config: BlobId,
 }
 
 // a tool call's write awaiting its answer since block `height`: harness's code then, as a code
@@ -437,7 +444,12 @@ pub fn written(key: &[u8]) -> Option<Written> {
             return Some(Written::Agent(agent));
         }
     }
-    let budget = [BUDGET_FACTS.key(&()), PACES.key(&()), FLIGHTS.key(&())];
+    let budget = [
+        BUDGET_FACTS.key(&()),
+        PACES.key(&()),
+        FLIGHTS.key(&()),
+        MODEL_ASKS.key(&()),
+    ];
     if budget.iter().any(|prefix| key.starts_with(prefix)) {
         return Some(Written::Budget);
     }
@@ -516,6 +528,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WAIT_WAKES.table(),
     WAKE_WAITS.table(),
     FLIGHTS.table(),
+    MODEL_ASKS.table(),
     RETRIES.table(),
     MODEL_FAILURES.table(),
     COMPACTION_GAVE_UP.table(),

@@ -336,8 +336,8 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     shut(ctx, id).await
 }
 
-// a closed conversation's turn ends at once when its model call was cut off, else once the call's
-// answer comes back
+// a closed conversation withdraws the model call it waits on, and its turn ends once that call
+// answers withdrawn
 async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     if thread.closed {
@@ -352,10 +352,14 @@ async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::covers::released(ctx, thread.id)?;
     crate::unanswered::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
-    if thread.asking == crate::Asking::Idle {
+    let asking = thread.asking != crate::Asking::Idle;
+    if !asking {
         crate::turns::let_go(ctx, &mut thread)?;
     }
     THREADS.put(ctx, &id, &thread);
+    if asking {
+        crate::resume::withdraw(ctx, id).await?;
+    }
     converse(ctx, id).await;
     if let Some(told) = told {
         converse(ctx, told).await;

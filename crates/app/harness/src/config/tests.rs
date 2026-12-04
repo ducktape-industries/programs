@@ -12,7 +12,7 @@ mod tool_continuation;
 use super::*;
 
 const SCOUT: &str =
-    "+++\nmodel = \"sonnet\"\nmax_tokens = 4096\nwait = 600\n+++\n\nYou keep notes in /shared.\n";
+    "+++\nmodel = \"sonnet\"\nmax_tokens = 4096\n+++\n\nYou keep notes in /shared.\n";
 
 #[test]
 fn a_file_parses_into_its_front_matter_and_its_system_prompt() {
@@ -21,7 +21,7 @@ fn a_file_parses_into_its_front_matter_and_its_system_prompt() {
         Ok(Config {
             model: "sonnet".into(),
             max_tokens: 4096,
-            wait: Some(600),
+            wait: None,
             thinking: None,
             server_tools: Vec::new(),
             listen: Vec::new(),
@@ -35,9 +35,9 @@ fn a_file_parses_into_its_front_matter_and_its_system_prompt() {
         Config::parse(crlf.as_bytes()).map(|config| config.max_tokens),
         Ok(4096)
     );
-    let no_wait = "+++\nmodel = \"sonnet\"\nmax_tokens = 1\n+++";
+    let bare = "+++\nmodel = \"sonnet\"\nmax_tokens = 1\n+++";
     assert_eq!(
-        Config::parse(no_wait.as_bytes()),
+        Config::parse(bare.as_bytes()),
         Ok(Config {
             model: "sonnet".into(),
             max_tokens: 1,
@@ -95,15 +95,7 @@ fn what_it_writes_parses_back_to_itself() {
     };
     assert_eq!(
         Config::parse(config.write(&Pin::default()).as_bytes()),
-        Ok(config.clone())
-    );
-    let waits = Config {
-        wait: Some(30),
-        ..config
-    };
-    assert_eq!(
-        Config::parse(waits.write(&Pin::default()).as_bytes()),
-        Ok(waits)
+        Ok(config)
     );
 }
 
@@ -121,10 +113,6 @@ fn a_malformed_file_says_what_is_wrong() {
             front("model = \"sonnet\"\nmax_tokens = 0\n").into_bytes(),
             Malformed::NoTokens,
         ),
-        (
-            front("model = \"sonnet\"\nmax_tokens = 1\nwait = 0\n").into_bytes(),
-            Malformed::NoWait,
-        ),
     ];
     for (bytes, malformed) in cases {
         assert_eq!(Config::parse(&bytes), Err(malformed));
@@ -133,6 +121,7 @@ fn a_malformed_file_says_what_is_wrong() {
         "model = \"sonnet\"\n",
         "max_tokens = 1\n",
         "model = \"sonnet\"\nmax_tokens = 1\nwiat = 3\n",
+        "model = \"sonnet\"\nmax_tokens = 1\nwait = 30\n",
         "model = sonnet\nmax_tokens = 1\n",
         "model = \"sonnet\"\nmax_tokens = -1\n",
     ] {
@@ -145,7 +134,8 @@ fn a_malformed_file_says_what_is_wrong() {
 }
 
 #[test]
-fn removed_settle_error_keeps_other_malformed_tags() {
+fn removed_errors_keep_the_other_malformed_tags() {
+    assert!(abi::decode::<Malformed>(&[5]).is_err());
     assert!(abi::decode::<Malformed>(&[6]).is_err());
     assert_eq!(abi::encode(&Malformed::NoCompactAt), [7]);
 }

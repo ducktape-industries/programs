@@ -10,6 +10,8 @@ use memory::consolidate;
 use memory::harvest::{self, HarvestInput};
 use memory::llm::{Callback, Request};
 use memory::model::Graph;
+
+const BUSY_FOR: u64 = 720;
 use store::{Item, Map, PageRequest, PageResponse};
 
 use crate::{Asked, Busy, Job, Op, Outcome, Receipt, Work};
@@ -233,7 +235,7 @@ pub(crate) async fn work(ctx: &Ctx, agent: u64) -> Result<(), Error> {
 fn claim(ctx: &Ctx, agent: u64, job: u64) -> Result<bool, Error> {
     let ours = BUSY.get(ctx, &agent)?.is_some_and(|busy| busy.job == job);
     if ours {
-        let until = ctx.env().height + harness::TURN_WAIT + 1;
+        let until = ctx.env().height + BUSY_FOR + 1;
         BUSY.put(ctx, &agent, &Busy { job, until });
     }
     Ok(ours)
@@ -256,7 +258,7 @@ async fn work_on(ctx: &Ctx, agent: u64) -> Result<(), Error> {
         return Ok(());
     };
     QUEUE.remove(ctx, &(agent, number));
-    let until = height + harness::TURN_WAIT + 1;
+    let until = height + BUSY_FOR + 1;
     BUSY.put(ctx, &agent, &Busy { job: number, until });
     let (asked, outcome) = run(ctx, agent, number, &job).await;
     let ours = BUSY

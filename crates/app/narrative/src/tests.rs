@@ -563,7 +563,7 @@ fn a_job_asks_the_model_program_preferring_the_account_its_route_pins() {
     assert_eq!(head.target, model_wire::TURN);
     assert_eq!(parts, vec![body]);
     assert!(matches!(delivery, model::Delivery::Whole));
-    assert_eq!(wait, Some(harness::TURN_WAIT));
+    assert_eq!(wait, None);
     let unpinned = crate::asking::Route {
         target: model_wire::Target::Unpinned,
         ..pinned

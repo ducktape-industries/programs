@@ -204,37 +204,19 @@ fn fields(
                 theme,
             ))
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(space::LG)
-                    .child(
-                        labelled(
-                            "Max output tokens",
-                            "The most one answer writes.",
-                            input(
-                                Input::new(
-                                    "create-max-tokens",
-                                    &draft.max_tokens,
-                                    "Max output tokens",
-                                ),
-                                theme,
-                            )
-                            .placeholder("4096"),
+                div().flex().flex_wrap().gap(space::LG).child(
+                    labelled(
+                        "Max output tokens",
+                        "The most one answer writes.",
+                        input(
+                            Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens"),
                             theme,
                         )
-                        .w(px(200.)),
+                        .placeholder("4096"),
+                        theme,
                     )
-                    .child(
-                        labelled(
-                            "Wait",
-                            "Blocks model waits for the answer.",
-                            input(Input::new("create-wait", &draft.wait, "Wait"), theme)
-                                .placeholder("harness's default"),
-                            theme,
-                        )
-                        .w(px(200.)),
-                    ),
+                    .w(px(200.)),
+                ),
             )
     })
     .child(labelled(

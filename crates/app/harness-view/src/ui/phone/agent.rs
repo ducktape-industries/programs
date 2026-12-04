@@ -21,7 +21,7 @@ use crate::words::{
     PROBLEM_CAPTION, agent_sentence, answers, compacts_line, conversation_label, file_link, lower,
     may_change, model_more, no_node_words, no_sessions, prompt, prompt_words, quoted, reach,
     read_at, removes, renames, revokes, starts, thinking_words, thread_words, tools_words,
-    upper_first, wait_words, window_words,
+    upper_first, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle, thread_state};
@@ -480,13 +480,6 @@ fn model_part(
                 "part-max-output",
                 "Max output",
                 format!("{} tokens", design::grouped(config.max_tokens.into())),
-                theme,
-                ladder,
-            ))
-            .child(fact(
-                "part-wait",
-                "Wait",
-                wait_words(config.wait),
                 theme,
                 ladder,
             ))

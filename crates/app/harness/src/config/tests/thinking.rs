@@ -31,7 +31,7 @@ fn every_thinking_level_writes_and_parses_back() {
     let plain = Config {
         model: "sonnet".into(),
         max_tokens: 64,
-        wait: Some(9),
+        wait: None,
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),

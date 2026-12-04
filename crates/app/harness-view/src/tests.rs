@@ -300,7 +300,7 @@ struct Net {
     topics: Vec<(u64, String)>,
     bound: Vec<u64>,
     // model's calls not answered yet, each named to its node
-    pending: Vec<model::Row>,
+    pending: Vec<model::Call>,
     // each thread's open settle window
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
@@ -337,26 +337,25 @@ fn model_account(provider: &str, name: &str, limited: Option<u64>) -> model::Hel
 }
 
 // One of harness's model calls, named to the node since block `made`.
-fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -> model::Row {
+fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -> model::Call {
     let ask = model::Ask {
         account: "team".into(),
         provider: ANTHROPIC.into(),
         head,
         body: Vec::new(),
     };
-    model::Row {
+    model::Call {
         id,
         requester: harness::PROGRAM.into(),
         ask: abi::encode(&ask),
         node: NODE_KEY.to_vec(),
         delivery,
         assigned: made,
-        expiry: 0,
     }
 }
 
 // Thread `thread`'s turn, asking for its reply as events.
-fn turn_request(id: u64, thread: u64, made: u64) -> model::Row {
+fn turn_request(id: u64, thread: u64, made: u64) -> model::Call {
     let head = model::Head {
         method: abi::role::halo::http::Method::Post,
         target: "/v1/messages".into(),
@@ -1764,18 +1763,13 @@ fn a_path_typed_in_the_form_is_the_one_committed_and_scripted() {
     cx.simulate_input("create-name", "Rover");
     cx.simulate_input("create-path", "/home/Eddy/rover.md");
     fill(&mut cx);
-    cx.simulate_input("create-wait", "600");
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    let waits = Config {
-        wait: Some(600),
-        ..rover()
-    };
     assert_eq!(
         commits(&cx),
         [edit_of(
             "/home/Eddy/rover.md",
-            &waits,
+            &rover(),
             None,
             "Configure agent Rover (account 31)".into()
         )]
@@ -2080,7 +2074,6 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
         " · anthropic · 1 account ready",
         "200,000 tokens",
         "4,096 tokens",
-        "harness's default",
         "Its manager only",
         "/home/Eddy/agents/scout.md",
         " · only Eddy may change it",

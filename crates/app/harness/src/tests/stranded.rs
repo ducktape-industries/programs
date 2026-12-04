@@ -10,7 +10,7 @@ use crate::wire::tests::{TEXT, events};
 const PODS: &str = "pods";
 const AGAIN: &str = "It may have run: check, and run it again if it is still needed";
 
-fn listed_world() -> World {
+pub(super) fn listed_world() -> World {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     listed(&world.chain, &codes(b"1"));
@@ -26,7 +26,7 @@ fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 3] {
     ]
 }
 
-fn updated(chain: &MockChain, at: u64) {
+pub(super) fn updated(chain: &MockChain, at: u64) {
     chain.at(at, 0);
     listed(chain, &codes(b"2"));
 }
@@ -385,11 +385,14 @@ fn a_reply_that_streams_whole_after_a_switch_is_recorded_as_it_ends() {
     reply_streams(chain, &request, TEXT);
     assert_eq!(turns(chain, thread), 1, "its end records it");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    let [open]: [Called; 1] = called(chain).try_into().unwrap();
-    assert_eq!(open.id, request.id, "nothing is asked again");
+    let open: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
+    assert!(
+        !open.iter().any(|id| *id != request.id),
+        "nothing is asked again: {open:?}"
+    );
     chain.at(5, 0);
     assert_eq!(turns(chain, thread), 1, "the switch's wake adds nothing");
-    assert_eq!(called(chain).len(), 1);
+    assert!(called(chain).iter().all(|row| row.id == request.id));
 }
 
 #[test]
@@ -422,7 +425,7 @@ fn closing_a_conversation_whose_call_a_switch_cut_off_ends_its_turn_and_its_reco
     let world = listed_world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
-    let (request, _) = open_request(chain);
+    open_request(chain);
     updated(chain, 3);
     chain.cancel_parked(PROGRAM);
     chain
@@ -443,7 +446,10 @@ fn closing_a_conversation_whose_call_a_switch_cut_off_ends_its_turn_and_its_reco
         .filter(|row| row.delivery == its_own)
         .map(|row| row.id)
         .collect();
-    assert_eq!(asked, [request.id], "a closed conversation asks nothing");
+    assert!(
+        asked.is_empty(),
+        "closing withdraws its call, and a closed conversation asks nothing: {asked:?}"
+    );
 }
 
 #[test]
@@ -451,9 +457,9 @@ fn new_code_ends_the_turn_a_closed_conversation_lost_to_an_older_switch() {
     let world = listed_world();
     let chain = &world.chain;
     let stuck = world.opened("m1", "hello", Some(WINDOW));
+    chain.cancel_parked(PROGRAM);
     let close = Op::Close { thread: stuck };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
-    chain.cancel_parked(PROGRAM);
     let asking = thread_row(chain, stuck).asking;
     assert!(matches!(asking, Asking::Asked { .. }), "{asking:?}");
     updated(chain, 9);

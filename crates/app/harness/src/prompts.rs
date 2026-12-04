@@ -408,7 +408,7 @@ async fn repass(
             head: crate::wire::turn_head(wire),
             body: parts,
             delivery: model::Delivery::Whole,
-            wait: Some(crate::TURN_WAIT),
+            wait: None,
         };
         let answer = ctx.call_raw(model::PROGRAM, abi::encode(&request)).await;
         ctx.blob_release_lines(line.to_vec());

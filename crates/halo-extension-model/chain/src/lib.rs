@@ -1,6 +1,7 @@
 //! The model extension's chain side: one network pool of accounts, each added sealed to a node model
 //! runs on, of the provider its base calls, and removed or moved by its adder alone; a call goes to an
-//! unlimited ready account's node, else the soonest-limited one's, past nodes that left a call unheard.
+//! unlimited ready account's node, else the soonest-limited one's, and stays open with no expiry
+//! until its node, its requester or halo's word that the node lost its placement ends it.
 mod examples;
 #[cfg(test)]
 mod tests;
@@ -8,8 +9,8 @@ mod tests;
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, already_exists, invalid,
-    not_found, unauthorized, wrong_state,
+    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, ProgramId, QueryCtx,
+    already_exists, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -58,7 +59,7 @@ pub enum Query {
     #[ask(Reply::Sealed(PageResponse<Sealed>))]
     #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::examples::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Pending(PageResponse<Row>))]
+    #[ask(Reply::Pending(PageResponse<Call>))]
     #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest } = 5,
     #[ask(Reply::Ready(u64))]
@@ -70,7 +71,7 @@ pub enum Query {
         requester: ProgramId,
         delivery: Delivery,
     },
-    #[ask(Reply::Call(Option<Row>))]
+    #[ask(Reply::Call(Option<Call>))]
     #[tool_query(description = "A call still open, with the node it is named to; null once it ended.", example = crate::examples::call)]
     Call { id: u64 },
     #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
@@ -88,10 +89,10 @@ pub enum Reply {
     Accounts(PageResponse<Held>),
     Node(PageResponse<Held>),
     Sealed(PageResponse<Sealed>),
-    Pending(PageResponse<Row>) = 5,
+    Pending(PageResponse<Call>) = 5,
     Ready(u64),
     Delivering(bool),
-    Call(Option<Row>),
+    Call(Option<Call>),
     Usage(PageResponse<AccountUse>),
     Answerers(PageResponse<Vec<u8>>),
 }
@@ -174,14 +175,18 @@ impl Program for Model {
         Tools::of::<Op, Query>()
     }
 
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Accounts { page } => Ok(Reply::Accounts(accounts(ctx, &page)?)),
             Query::Node { node, page } => Ok(Reply::Node(on_node(ctx, &node, &page)?)),
             Query::Sealed { node, page } => Ok(Reply::Sealed(sealed(ctx, &node, &page)?)),
-            Query::Pending { node, page } => {
-                Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
-            }
+            Query::Pending { node, page } => Ok(Reply::Pending(halo_queue::pending_calls(
+                ctx, &node, &page,
+            )?)),
             Query::Ready { provider } => {
                 let destinations = request_destinations(ctx, &provider)?;
                 Ok(Reply::Ready(destinations.len() as u64))
@@ -192,7 +197,7 @@ impl Program for Model {
             } => Ok(Reply::Delivering(halo_queue::delivering(
                 ctx, &requester, &delivery,
             )?)),
-            Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
+            Query::Call { id } => Ok(Reply::Call(halo_queue::call_of(ctx, id)?)),
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
             Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
         }
@@ -201,8 +206,9 @@ impl Program for Model {
 
 impl Awaiting for Model {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        let expiring = |id| Op::Expire { id };
-        heard_from_its_signer(&ctx)?;
+        for id in calls_named(&op) {
+            halo_queue::untimed(&ctx, id).await?;
+        }
         match op {
             Op::Add {
                 node,
@@ -223,7 +229,7 @@ impl Awaiting for Model {
                 head,
                 body,
                 delivery,
-                wait,
+                wait: _,
             } => {
                 let (account, node) = picked_for_request(&ctx, &provider)?;
                 let ask = Ask {
@@ -232,13 +238,12 @@ impl Awaiting for Model {
                     head,
                     body,
                 };
-                let asked = halo_queue::Asked {
+                let called = halo_queue::Called {
                     ask: abi::encode(&ask),
                     node,
                     delivery,
-                    wait,
                 };
-                halo_queue::request(&ctx, asked, expiring).await.map(drop)
+                halo_queue::call(&ctx, called).map(drop)
             }
             Op::Answer { id, .. }
             | Op::End { id, .. }
@@ -255,7 +260,7 @@ impl Awaiting for Model {
                 halo_queue::answer(&ctx, id, answer).await
             }
             Op::Events(events) => match still_its(&ctx, events)? {
-                Some(events) => halo_queue::events(&ctx, events, expiring).await,
+                Some(events) => halo_queue::events(&ctx, events, |id| Op::Expire { id }).await,
                 None => Ok(()),
             },
             Op::End { id, events, end } => {
@@ -265,24 +270,30 @@ impl Awaiting for Model {
                 halo_queue::end(&ctx, id, events, end).await
             }
             Op::Limited { id, until } => limited(&ctx, id, until).await,
-            Op::Expire { id } => expired(&ctx, id).await,
+            Op::Expire { .. } => Ok(()),
             Op::Refused { id, why } => refused(&ctx, id, why).await,
-            Op::Serving => serving(&ctx),
+            Op::Serving => Err(invalid(
+                "Serving is retired: model passes no node over, so no node serves again",
+            )),
             Op::Migrate { limit } => migrate(&ctx, limit),
             Op::AskUsage => ask_usage(&ctx),
             Op::Usage(read) => heard_usage(&ctx, read),
+            Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
+            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
         }
     }
 }
 
-fn heard_from_its_signer(ctx: &ExecCtx) -> Result<(), Error> {
-    let Ok(signer) = ctx.env().signer() else {
-        return Ok(());
-    };
-    if UNHEARD.has(ctx, &signer) {
-        UNHEARD.remove(ctx, &signer);
+fn calls_named(op: &Op) -> Vec<u64> {
+    match op {
+        Op::Answer { id, .. }
+        | Op::End { id, .. }
+        | Op::Limited { id, .. }
+        | Op::Refused { id, .. }
+        | Op::Expire { id } => vec![*id],
+        Op::Events(events) => events.iter().map(|event| event.id).collect(),
+        _ => Vec::new(),
     }
-    Ok(())
 }
 
 fn still_its(ctx: &ExecCtx, events: Vec<Event>) -> Result<Option<Vec<Event>>, Error> {
@@ -404,17 +415,6 @@ fn became(ctx: &ExecCtx, key: Key, state: State) -> Result<(), Error> {
     Ok(())
 }
 
-fn serving(ctx: &ExecCtx) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
-        return Err(wrong_state(format!(
-            "model is not placed on node {}: only a node it runs on serves its calls",
-            abi::hex(&node)
-        )));
-    }
-    Ok(())
-}
-
 fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     let page = PageRequest {
         after: None,
@@ -453,7 +453,22 @@ fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     for (key, _) in last_picks {
         USED.remove(ctx, &key);
     }
-    if moved + cleared + let_go == 0 {
+    let room_for_passed_over = room_for_last_picks.saturating_sub(let_go);
+    let passed_over = match room_for_passed_over {
+        0 => Vec::new(),
+        _ => {
+            let passed_over_page = PageRequest {
+                after: None,
+                limit: Some(room_for_passed_over),
+            };
+            UNHEARD.range(ctx, &passed_over_page)?.items
+        }
+    };
+    let forgotten = passed_over.len() as u64;
+    for node in passed_over {
+        UNHEARD.remove(ctx, &node);
+    }
+    if moved + cleared + let_go + forgotten == 0 {
         return Err(not_found("no account is left to move into the pool"));
     }
     Ok(())
@@ -522,7 +537,8 @@ fn ready_ones(
     let mut placed = Vec::new();
     for (key, kept) in provider_accounts(ctx, provider)? {
         let passed = passing == Some(key.1.as_str());
-        if passed || UNHEARD.has(ctx, &kept.node) || !ready(ctx, &key, &kept)? {
+        let unready = !ready(ctx, &key, &kept)?;
+        if passed | unready {
             continue;
         }
         if halo_queue::placed_on(ctx, &kept.node)?.is_some() {
@@ -541,7 +557,7 @@ fn soonest_limited_ready_one(
         let Some(until) = LIMITS.get(ctx, &key)? else {
             continue;
         };
-        if kept.state == State::Ready && !UNHEARD.has(ctx, &kept.node) {
+        if kept.state == State::Ready {
             limited_ones.push((until, key, kept.node));
         }
     }
@@ -589,16 +605,20 @@ fn used_for_the_call(
     Ok((key.1, node))
 }
 
-fn ask_of(row: &Row) -> Result<Ask, Error> {
-    abi::decode(&row.ask).map_err(error_from)
+fn ask_of(call: &Call) -> Result<Ask, Error> {
+    abi::decode(&call.ask).map_err(error_from)
+}
+
+fn open_call(ctx: &QueryCtx, id: u64) -> Result<Call, Error> {
+    halo_queue::call_of(ctx, id)?.ok_or_else(|| not_found(format!("no open call {id}")))
 }
 
 fn this_nodes_call(ctx: &Ctx, id: u64) -> Result<Ask, Error> {
-    let row = halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open call {id}")))?;
-    if row.node != ctx.env().signer()? {
+    let call = open_call(ctx, id)?;
+    if call.node != ctx.env().signer()? {
         return Err(unauthorized(format!("call {id} is another node's")));
     }
-    ask_of(&row)
+    ask_of(&call)
 }
 
 fn provider_answered_2xx(response: &[u8]) -> bool {
@@ -666,22 +686,55 @@ async fn handed_on(ctx: &Ctx, id: u64, ask: Ask, none_ready: String) -> Result<(
     }
 }
 
-async fn expired(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    let Some(row) = halo_queue::unheard(ctx, id)? else {
-        return halo_queue::expire(ctx, id);
-    };
-    UNHEARD.insert(ctx, &row.node);
-    let ask = ask_of(&row)?;
-    match picked_to_hand_on(ctx, &ask.provider, &ask.account) {
-        Ok((account, node)) => {
-            let handed = abi::encode(&Ask { account, ..ask });
-            let expiring = |id| Op::Expire { id };
-            halo_queue::hand_unheard(ctx, id, node, handed, expiring)
-                .await
-                .map(drop)
-        }
-        Err(_) => halo_queue::expire(ctx, id),
+async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
+    let sender = ctx.env().sending_program()?;
+    let page = PageRequest::first(u64::from(MAX_PAGE));
+    let ids = halo_queue::delivering_calls(ctx, &sender, &delivery, &page)?.items;
+    if ids.is_empty() {
+        return Err(not_found(format!(
+            "{sender} has no open call delivered as it names"
+        )));
     }
+    for id in ids {
+        halo_queue::cut(ctx, id, format!("{sender} withdrew call {id}")).await?;
+    }
+    Ok(())
+}
+
+async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let hex = abi::hex(&node);
+    if halo_queue::placed_on(ctx, &node)?.is_some() {
+        return Err(wrong_state(format!(
+            "node {hex} still holds model's placement: its calls end by what it sends"
+        )));
+    }
+    let page = PageRequest {
+        after: None,
+        limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
+    };
+    let calls = halo_queue::pending_calls(ctx, &node, &page)?.items;
+    if calls.is_empty() {
+        return Err(not_found(format!("no open call is named to node {hex}")));
+    }
+    for call in calls {
+        halo_queue::untimed(ctx, call.id).await?;
+        let ask = ask_of(&call)?;
+        let to = match halo_queue::delivered(ctx, call.id)? {
+            true => None,
+            false => picked_to_hand_on(ctx, &ask.provider, &ask.account).ok(),
+        };
+        match to {
+            Some((account, to)) => {
+                let handed = abi::encode(&Ask { account, ..ask });
+                halo_queue::hand_over(ctx, call.id, to, handed)?;
+            }
+            None => {
+                let why = format!("node {hex} holds model's placement no more");
+                halo_queue::lose(ctx, call.id, why).await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 async fn limited(ctx: &Ctx, id: u64, until: Option<u64>) -> Result<(), Error> {
@@ -826,11 +879,19 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::End { id, .. } => call(format!("End call {id}'s stream"), *id),
         Op::Limited { id, .. } => call(format!("Say call {id}'s account is limited"), *id),
-        Op::Expire { id } => call(format!("Expire call {id}"), *id),
+        Op::Expire { id } => call(format!("Take call {id}'s expiry off"), *id),
         Op::Refused { id, .. } => call(format!("Say call {id}'s account was refused"), *id),
-        Op::Serving => ("Say this node serves calls again".to_owned(), Vec::new()),
+        Op::Serving => ("Retired: say this node serves again".to_owned(), Vec::new()),
         Op::Migrate { limit } => (
             format!("Move up to {limit} accounts into the one pool"),
+            Vec::new(),
+        ),
+        Op::Withdraw { .. } => (
+            "Withdraw the calls delivered as named".to_owned(),
+            Vec::new(),
+        ),
+        Op::Lost { node, limit } => (
+            format!("End up to {limit} calls of node {}", abi::hex(node)),
             Vec::new(),
         ),
         Op::AskUsage => (

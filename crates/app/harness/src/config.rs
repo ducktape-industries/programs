@@ -125,7 +125,6 @@ pub enum Malformed {
     NoClosingFence,
     FrontMatter(String),
     NoTokens,
-    NoWait,
     NoCompactAt = 7,
 }
 
@@ -144,7 +143,6 @@ impl fmt::Display for Malformed {
             }
             Malformed::FrontMatter(reason) => write!(f, "its front matter is not valid: {reason}"),
             Malformed::NoTokens => f.write_str("max_tokens is at least 1"),
-            Malformed::NoWait => f.write_str("wait, when given, is at least 1 block"),
             Malformed::NoCompactAt => f.write_str("compact_at, when given, is at least 1 token"),
         }
     }
@@ -155,7 +153,6 @@ impl fmt::Display for Malformed {
 struct FrontMatter {
     model: String,
     max_tokens: u32,
-    wait: Option<u64>,
     thinking: Option<Thinking>,
     #[serde(default)]
     server_tools: Vec<ServerTool>,
@@ -201,9 +198,6 @@ impl PromptConfig {
         if matter.max_tokens == 0 {
             return Err(Malformed::NoTokens);
         }
-        if matter.wait == Some(0) {
-            return Err(Malformed::NoWait);
-        }
         if matter.compact_at == Some(0) {
             return Err(Malformed::NoCompactAt);
         }
@@ -230,7 +224,7 @@ impl PromptConfig {
         let config = Config {
             model: matter.model,
             max_tokens: matter.max_tokens,
-            wait: matter.wait,
+            wait: None,
             thinking: matter.thinking,
             server_tools,
             listen: matter.listen,
@@ -292,9 +286,6 @@ impl Config {
     fn front(&self, pin: &Pin) -> String {
         let model = toml::Value::String(self.model.clone());
         let mut front = format!("model = {model}\nmax_tokens = {}\n", self.max_tokens);
-        if let Some(wait) = self.wait {
-            front.push_str(&format!("wait = {wait}\n"));
-        }
         if let Some(thinking) = self.thinking {
             front.push_str(&format!("thinking = \"{}\"\n", thinking.word()));
         }

@@ -115,7 +115,7 @@ pub(crate) fn request(route: &Route, body: BlobId) -> model::Op {
         },
         body: vec![body],
         delivery: model::Delivery::Whole,
-        wait: Some(harness::TURN_WAIT),
+        wait: None,
     }
 }
 

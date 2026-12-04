@@ -1,9 +1,7 @@
-//! Turns and tool calls a node restart or a harness update cut off. A model call, a tool call's
-//! write or model call and a watched egress stream keep their deadline, and new code's first run wakes each turn
-//! under way before it: harness records what streamed whole, reruns, fails or asks again.
-use ::program::{
-    BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, ProgramId, QueryCtx, all, code,
-};
+//! Turns and tool calls a node restart or a harness update cut off. A tool call's egress write and
+//! a watched egress stream keep their deadline, a model call none, and new code's first run wakes
+//! each turn under way before it: harness records what streamed whole, reruns, fails or asks again.
+use ::program::{BlobId, Cause, Ctx, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
 use egress_contract::{self as egress, DEFAULT_WAIT, http};
 use identity_contract::AccountNumber;
@@ -17,8 +15,8 @@ use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
     ASKED, AWAITED, Awaited, CALLS, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, Flight,
-    MODEL_FAILURES, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES, RUNNING, Retry,
-    STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
+    MODEL_ASKS, MODEL_FAILURES, ModelAsk, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES,
+    RUNNING, Retry, STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
 use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
@@ -115,9 +113,16 @@ impl Failure {
 
     // egress's refusal: only what never succeeds unchanged is final (docs/programs.md, section 4)
     pub fn unreached(error: &Error) -> Failure {
-        let text = format!("the model was not reached: {}", refusal(error));
+        let said = refusal(error);
+        let text = match error.code.as_str() {
+            model::WITHDRAWN => format!("harness withdrew the model call: {said}"),
+            model::NODE_LOST => format!("the model call was lost with its node: {said}"),
+            _ => format!("the model was not reached: {said}"),
+        };
         let unchanged = error.code == code::INVALID_INPUT || error.code == code::UNAUTHORIZED;
-        let framed = error.code == code::CAPACITY || error.code == model::NODE_LOST;
+        let framed = error.code == code::CAPACITY
+            || error.code == model::NODE_LOST
+            || error.code == model::WITHDRAWN;
         let failure = match (unchanged, framed) {
             (true, _) => Failure::last(text),
             (false, true) => Failure::lost(text),
@@ -149,21 +154,19 @@ pub(crate) fn wake(id: u64) -> Op {
     Op::Resume { thread: id }
 }
 
-pub(crate) async fn watch(ctx: &Ctx, id: u64, wait: Option<u64>, config: Option<BlobId>) {
+pub(crate) fn asking(ctx: &ExecCtx, id: u64, config: BlobId) {
+    FLIGHTS.remove(ctx, &id);
     let made = ctx.env().height;
-    let mut flight = Flight {
-        made,
-        moved: made,
-        wait: wait.unwrap_or(DEFAULT_WAIT),
-        config,
-        watch: None,
-    };
-    let after = deadline(&flight).saturating_add(1);
-    flight.watch = ctx
-        .schedule(after, &ctx.env().program, &wake(id))
-        .await
-        .ok();
-    FLIGHTS.put(ctx, &id, &flight);
+    MODEL_ASKS.put(ctx, &id, &ModelAsk { made, config });
+}
+
+fn asked_at(ctx: &QueryCtx, id: u64) -> Result<Option<(u64, Option<BlobId>)>, Error> {
+    if let Some(asked) = MODEL_ASKS.get(ctx, &id)? {
+        return Ok(Some((asked.made, Some(asked.config))));
+    }
+    Ok(FLIGHTS
+        .get(ctx, &id)?
+        .map(|flight| (flight.made, flight.config)))
 }
 
 pub(crate) async fn awaiting(ctx: &Ctx, id: u64, call: &str, writes: &[Write]) {
@@ -188,12 +191,10 @@ pub(crate) async fn awaiting(ctx: &Ctx, id: u64, call: &str, writes: &[Write]) {
 
 fn answered_by(ctx: &QueryCtx, height: u64, writes: &[Write]) -> Option<u64> {
     let egress = ctx.env().roles.get(abi::role::EGRESS).cloned();
-    let model = ProgramId::from(model::PROGRAM);
     let mut blocks = 0u64;
     for write in writes {
         let wait = match &write.target {
             target if Some(target) == egress.as_ref() => egress_wait(&write.payload)?,
-            target if *target == model => model_wait(&write.payload)?,
             _ => return None,
         };
         blocks = blocks.saturating_add(wait);
@@ -211,20 +212,6 @@ fn egress_wait(payload: &[u8]) -> Option<u64> {
         return None;
     };
     Some(wait.unwrap_or(DEFAULT_WAIT))
-}
-
-// a model call's own wait: one that names none waits as model's queue has it, which harness does
-// not hold, so it keeps no deadline
-fn model_wait(payload: &[u8]) -> Option<u64> {
-    let model::Op::Request {
-        delivery: model::Delivery::Whole,
-        wait,
-        ..
-    } = abi::decode::<model::Op>(payload).ok()?
-    else {
-        return None;
-    };
-    wait
 }
 
 fn lost_why(awaited: &Awaited, code: Option<BlobId>, height: u64) -> Option<String> {
@@ -402,22 +389,6 @@ async fn unheard(
         let next = height.saturating_add(1);
         let _ = ctx.schedule(next, &ctx.env().program, &wake(told)).await;
     }
-    Ok(())
-}
-
-pub(crate) fn moved(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    let height = ctx.env().height;
-    let Some(flight) = FLIGHTS
-        .get(ctx, &id)?
-        .filter(|flight| flight.moved < height)
-    else {
-        return Ok(());
-    };
-    let moved = Flight {
-        moved: height,
-        ..flight
-    };
-    FLIGHTS.put(ctx, &id, &moved);
     Ok(())
 }
 
@@ -622,11 +593,13 @@ fn could_be_under_way(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
         .all(ctx)?
         .into_iter()
         .map(|(_, newest)| u64::MAX - newest);
-    let asking = FLIGHTS.all(ctx)?.into_iter().map(|(id, _)| id);
+    let flying = FLIGHTS.all(ctx)?.into_iter().map(|(id, _)| id);
+    let asking = MODEL_ASKS.all(ctx)?.into_iter().map(|(id, _)| id);
     let listening = STREAMING.all(ctx)?.into_iter().map(|((id, _), _)| id);
     let awaiting = AWAITED.all(ctx)?.into_iter().map(|((id, _), _)| id);
     let calling = WITH_OPEN_CALLS.all(ctx)?.into_iter();
     let threads: std::collections::BTreeSet<u64> = open
+        .chain(flying)
         .chain(asking)
         .chain(listening)
         .chain(awaiting)
@@ -679,9 +652,7 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
         }
         crate::kept::switched(ctx, &mut fronts, &row)?;
         crate::sessions::switched(ctx, &row);
-        let before = FLIGHTS
-            .get(ctx, &id)?
-            .is_none_or(|flight| flight.made < since);
+        let before = asked_at(ctx, id)?.is_none_or(|(made, _)| made < since);
         let listened = !STREAMING.scan(ctx, STREAMING.prefix_of(&id))?.is_empty();
         let unfinished = row.open_calls > 0;
         let looking = crate::state::LOOKING.get(ctx, &id)?.is_some();
@@ -714,16 +685,19 @@ fn still_streaming(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     held_by_model(ctx, row.id)
 }
 
-fn held_by_model(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    let deliveries = [
+pub(crate) fn deliveries(id: u64) -> [model::Delivery; 2] {
+    [
         model::Delivery::Events {
             deliver: streamed_as(id),
         },
         model::Delivery::Batches {
             deliver: crate::streamed_batch_as(id),
         },
-    ];
-    for delivery in deliveries {
+    ]
+}
+
+fn held_by_model(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    for delivery in deliveries(id) {
         let asked = model::Query::Delivering {
             requester: ctx.env().program.clone(),
             delivery,
@@ -735,6 +709,19 @@ fn held_by_model(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
         }
     }
     Ok(false)
+}
+
+pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
+    let mut withdrew = false;
+    for delivery in deliveries(id) {
+        let op = model::Op::Withdraw { delivery };
+        match ctx.call_raw(model::PROGRAM, abi::encode(&op)).await {
+            Ok(_) => withdrew = true,
+            Err(error) if error.code == code::NOT_FOUND => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(withdrew)
 }
 
 fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
@@ -778,31 +765,20 @@ pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, E
     if row.asking == Asking::Idle {
         return Ok(calls);
     }
-    let flight = FLIGHTS.get(ctx, &id)?;
-    let height = ctx.env().height;
-    let lapsed = flight
-        .as_ref()
-        .is_none_or(|flight| height > deadline(flight));
-    let switch = since.filter(|since| flight.as_ref().is_some_and(|flight| flight.made < *since));
-    let cut = match (lapsed, switch) {
-        (true, _) => true,
-        (false, Some(_)) => !still_streaming(ctx, &row)?,
-        (false, None) => false,
+    let asked = asked_at(ctx, id)?;
+    let made = asked.map(|(made, _)| made);
+    let Some(since) = since.filter(|since| made.is_none_or(|made| made < *since)) else {
+        return Ok(calls);
     };
-    if !cut {
+    if still_streaming(ctx, &row)? {
         return Ok(calls);
     }
-    let text = match (&flight, switch) {
-        (Some(flight), Some(since)) if !lapsed => format!(
-            "the model call made at block {} was cut off: harness's code changed by block {since}",
-            flight.made
+    withdraw(ctx, id).await?;
+    let text = match made {
+        Some(made) => format!(
+            "the model call made at block {made} was cut off: harness's code changed by block {since}"
         ),
-        (Some(flight), _) => format!(
-            "the model call made at block {} was cut off: harness heard no answer by block {}",
-            flight.made,
-            deadline(flight)
-        ),
-        (None, _) => "the model call was cut off by a harness update".to_owned(),
+        None => "the model call was cut off by a harness update".to_owned(),
     };
     match row.asking {
         Asking::Idle => {}
@@ -821,7 +797,7 @@ pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, E
             again(ctx, id, Failure::lost(text)).await?;
         }
         Asking::Asked { upto } => {
-            let config = match flight.and_then(|flight| flight.config) {
+            let config = match asked.and_then(|(_, config)| config) {
                 Some(config) => config,
                 None => configured_now(ctx, &row)?,
             };
@@ -983,9 +959,10 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
         ));
     }
     let failed = crate::failures::unresolved(&ctx, &row)?;
-    if !failed {
+    let withdrew = !failed && withdraw(&ctx, id).await?;
+    if !failed && !withdrew {
         return Err(wrong_state(
-            "Retry picks up a conversation whose model ask failed and this one has none; use Resume to kick one that stopped, or ChangeModel again to retry a failed model change",
+            "Retry picks up a conversation whose model ask failed or still waits on the model, and this one does neither; use Resume to kick one that stopped, or ChangeModel again to retry a failed model change",
         ));
     }
     MODEL_FAILURES.remove(&ctx, &id);
@@ -998,7 +975,6 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     if crate::external::is_external(&ctx, id) {
         return Ok(());
     }
-    rewatch(&ctx, id).await;
     repace(&ctx, id).await;
     crate::idle_compaction::checked(&ctx, id).await?;
     let_go(&ctx, id);
@@ -1037,22 +1013,6 @@ fn picked_up(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     crate::failures::picked_up(ctx, &mut row)?;
     THREADS.put(ctx, &id, &row);
     Ok(())
-}
-
-async fn rewatch(ctx: &Ctx, id: u64) {
-    let Ok(Some(flight)) = FLIGHTS.get(ctx, &id) else {
-        return;
-    };
-    let own = matches!(ctx.env().cause, Cause::Scheduled { entry } if Some(entry) == flight.watch);
-    let after = deadline(&flight).saturating_add(1);
-    if !(own && after > ctx.env().height) {
-        return;
-    }
-    let watch: Option<EntryId> = ctx
-        .schedule(after, &ctx.env().program, &wake(id))
-        .await
-        .ok();
-    FLIGHTS.put(ctx, &id, &Flight { watch, ..flight });
 }
 
 pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error> {

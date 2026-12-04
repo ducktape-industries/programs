@@ -183,15 +183,6 @@ fn fields(
             )
             .label("Max output tokens"),
         )
-        .child(
-            design::field(
-                Input::new("create-wait", &draft.wait, "Wait").placeholder("harness's default"),
-                ladder,
-                theme,
-            )
-            .label("Wait")
-            .caption("Blocks model waits for the answer."),
-        )
     })
     .child(
         design::field(

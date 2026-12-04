@@ -61,6 +61,44 @@ fn a_grant_expires_a_minute_early() {
 }
 
 #[test]
+fn a_refresh_is_kept_over_the_grant_it_began_from_or_an_earlier_one_but_never_a_later_one() {
+    let from = grant(false);
+    let renewed = |access: &str, expires_at: u64| Grant {
+        access: access.to_owned(),
+        expires_at,
+        ..grant(false)
+    };
+    let refreshed = renewed("new", 200_000);
+    assert!(accounts::supersedes(&refreshed, &from, Some(&from)));
+    let rotated_earlier = renewed("rotated", 150_000);
+    assert!(accounts::supersedes(
+        &refreshed,
+        &from,
+        Some(&rotated_earlier)
+    ));
+    let rotated_later = renewed("rotated", 300_000);
+    assert!(!accounts::supersedes(
+        &refreshed,
+        &from,
+        Some(&rotated_later)
+    ));
+    let refused = Grant {
+        refused: Some("invalid_grant".to_owned()),
+        ..refreshed.clone()
+    };
+    assert!(!accounts::supersedes(
+        &refused,
+        &from,
+        Some(&rotated_earlier)
+    ));
+    assert!(accounts::supersedes(&refused, &from, Some(&from)));
+    assert!(
+        !accounts::supersedes(&refreshed, &from, None),
+        "a removed grant stays removed"
+    );
+}
+
+#[test]
 fn a_form_refresh_is_percent_encoded_and_a_json_one_is_an_object() {
     let (kind, body) = accounts::refresh_body(&grant(true));
     assert_eq!(kind, "application/x-www-form-urlencoded");

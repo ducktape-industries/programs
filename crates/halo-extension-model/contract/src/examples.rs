@@ -41,7 +41,7 @@ pub(crate) fn request() -> Op {
         },
         body: vec![abi::BlobId::Sha256([1; 32])],
         delivery: Delivery::Events { deliver: vec![4] },
-        wait: Some(DEFAULT_WAIT),
+        wait: None,
     }
 }
 
@@ -92,6 +92,19 @@ pub(crate) fn serving() -> Op {
 
 pub(crate) fn migrate() -> Op {
     Op::Migrate { limit: 64 }
+}
+
+pub(crate) fn withdraw() -> Op {
+    Op::Withdraw {
+        delivery: Delivery::Events { deliver: vec![4] },
+    }
+}
+
+pub(crate) fn lost() -> Op {
+    Op::Lost {
+        node: vec![7; 32],
+        limit: 64,
+    }
 }
 
 pub(crate) fn ask_usage() -> Op {

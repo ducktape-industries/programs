@@ -192,7 +192,7 @@ mod op {
         Renew { thread: u64 },
         #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
         RetirePromises { after: Option<u64>, limit: u64 },
-        #[tool_op(description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. Anyone may, as with Resume; closed conversations, inactive agents and conversations with no failed ask cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
+        #[tool_op(description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. A conversation still waiting on its model call has that call withdrawn, and its turn asks again. Anyone may, as with Resume; closed conversations, inactive agents and conversations neither failed nor waiting on the model cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
         Retry { thread: u64 },
         #[tool_op(
             description = "Request an in-place model change. Anyone may. The expected kept settings prevent stale replacement, and a destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
@@ -334,7 +334,6 @@ mod op {
     }
 }
 pub use op::Op;
-pub use turns::TURN_WAIT;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Place {
@@ -1490,6 +1489,7 @@ pub enum Query {
     #[reads(
         state::THREADS,
         state::FLIGHTS,
+        state::MODEL_ASKS,
         state::RETRIES,
         state::ARMED,
         state::STREAMING,
@@ -1520,7 +1520,7 @@ pub enum Query {
         page: PageRequest,
     } = 37,
     #[ask(Reply::BudgetFacts(BudgetFactsReport))]
-    #[reads(state::PACES, state::FLIGHTS, state::BUDGET_FACTS)]
+    #[reads(state::PACES, state::FLIGHTS, state::MODEL_ASKS, state::BUDGET_FACTS)]
     #[tool_query(description = "Each model service's calls in the last whole minute and this one, and the turns in flight, with what harness learned of each account its answers named: the provider its calls were for, the login its gate names behind it, and the login before that with when it changed. What an account has used is model's Usage query.", example = examples::budget_facts)]
     BudgetFacts,
     #[ask(Reply::Agent(Option<AgentSetup>))]

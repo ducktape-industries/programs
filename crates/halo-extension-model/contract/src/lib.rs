@@ -5,7 +5,7 @@ use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use abi::role::halo::http::{Head, Response};
-pub use halo_queue::{Answer, CUT, DEFAULT_WAIT, Delivery, EXPIRED, End, Event, NODE_LOST, Row};
+pub use halo_queue::{Answer, CUT, Call, Delivery, End, Event, NODE_LOST, WITHDRAWN};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
@@ -81,7 +81,7 @@ pub struct Ask {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account by name, whatever account the call names, so calls stay on one account until its provider limits it, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a node that leaves a call unheard is passed over until it signs again."
+    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account by name, whatever account the call names, so calls stay on one account until its provider limits it, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a call stays open until its node answers, fails or loses it, its requester withdraws it, or halo says its node holds model's placement no more, and no number of blocks ends it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -102,7 +102,7 @@ pub enum Op {
         name: String,
         state: State,
     } = 3,
-    #[tool_op(description = "harness alone asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered and how many blocks it may go unheard. The call answers with the provider's answer.", example = crate::examples::request)]
+    #[tool_op(description = "harness alone asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
     Request {
         provider: String,
         prefer: Option<String>,
@@ -119,11 +119,11 @@ pub enum Op {
     End { id: u64, events: u64, end: End },
     #[tool_op(description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and hands this call to another unlimited ready account's node, or fails it when none is.", example = crate::examples::limited)]
     Limited { id: u64, until: Option<u64> },
-    #[tool_op(description = "model's own scheduled run alone: a streamed call its node sent no event of for its whole wait goes to another ready account's node, and that node is passed over until it signs a model op again; with none ready, or for a call answered whole, the call expires, refusing harness.", example = crate::examples::expire)]
+    #[tool_op(description = "model's own run that a call asked before calls waited with no expiry booked: the call goes on waiting for its node, now with no expiry. Anyone sending it does the same.", example = crate::examples::expire)]
     Expire { id: u64 },
     #[tool_op(description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and hands the call to another ready account's node, or fails it when none is ready.", example = crate::examples::refused)]
     Refused { id: u64, why: String },
-    #[tool_op(description = "A node model is placed on says, with its own key, that it serves calls again: model stops passing over its accounts. Any model op the node signs says the same, and one on a call that is no longer its own is dropped.", example = crate::examples::serving)]
+    #[tool_op(description = "Retired and refused: model passes no node over, so no node says it serves again.", example = crate::examples::serving)]
     Serving,
     #[tool_op(description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
     Migrate { limit: u64 },
@@ -131,4 +131,8 @@ pub enum Op {
     AskUsage,
     #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node.", example = crate::examples::usage)]
     Usage(Vec<Used>),
+    #[tool_op(description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A call delivered whole is named by no delivery.", example = crate::examples::withdraw)]
+    Withdraw { delivery: Delivery },
+    #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another ready account's node, or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends.", example = crate::examples::lost)]
+    Lost { node: Vec<u8>, limit: u64 },
 }

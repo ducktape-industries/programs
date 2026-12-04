@@ -6,7 +6,7 @@ use abi::role::halo::http;
 use model_wire::budget as harness_words;
 
 use crate::resume::header;
-use crate::state::{BUDGET_FACTS, BudgetFacts, FLIGHTS, PACES, Pace};
+use crate::state::{BUDGET_FACTS, BudgetFacts, FLIGHTS, MODEL_ASKS, PACES, Pace};
 use crate::{BudgetFact, BudgetFactsReport, BudgetReport, ServicePace};
 
 pub(crate) const ORGANIZATION: &str = "anthropic-organization-id";
@@ -150,7 +150,7 @@ pub(crate) fn report(ctx: &QueryCtx) -> Result<BudgetReport, Error> {
         .collect();
     Ok(BudgetReport {
         time,
-        turns: FLIGHTS.all(ctx)?.len() as u64,
+        turns: (FLIGHTS.all(ctx)?.len() + MODEL_ASKS.all(ctx)?.len()) as u64,
         services,
         reads: Vec::new(),
     })

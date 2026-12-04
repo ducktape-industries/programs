@@ -103,29 +103,22 @@ fn a_summary_the_service_failed_retries_the_same_prefix() {
 }
 
 #[test]
-fn an_expired_summary_reports_once_instead_of_backing_off_and_retrying() {
+fn a_silent_summary_waits_with_no_deadline() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
-    let before = thread_row(chain, thread);
     let (request, _) = open_request(chain);
-    world.mention("held", "a held mention must not restart a failed summary");
-    assert_eq!(thread_row(chain, thread).held, 1);
-    chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
-    let failed = thread_row(chain, thread);
-    assert_eq!(failed.asking, Asking::Idle);
-    assert_eq!(failed.base, before.base);
-    assert_eq!(failed.summary, before.summary);
-    assert_eq!(failed.compact_before, before.compact_before);
-    assert_eq!(failed.held, 0);
-    assert_eq!(failed.seen, failed.last_input);
-    assert!(called(chain).is_empty());
-    let failures = errors(&world);
-    assert_eq!(failures.len(), 1, "the failed compaction is visible");
-    assert_eq!((failures[0].thread, failures[0].count), (thread, 1));
-    chain.at(request.made + 2 * egress::DEFAULT_WAIT + 1, 0);
-    assert_eq!(errors(&world), failures);
-    assert!(called(chain).is_empty());
+    chain.at(request.made + 10_000, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    assert!(matches!(
+        thread_row(chain, thread).asking,
+        Asking::Compacting { .. }
+    ));
+    let held: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
+    assert_eq!(held, [request.id]);
+    assert!(errors(&world).is_empty());
 }
 
 #[test]
@@ -476,22 +469,20 @@ fn a_summary_after_a_tool_result_the_model_did_not_make_waits_for_retry_which_as
 }
 
 #[test]
-fn an_expired_summary_waits_for_retry_which_asks_it_again() {
+fn retry_withdraws_a_silent_summary_and_asks_it_again() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
     let (request, _) = open_request(chain);
-    chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
-    assert_eq!(errors(&world).len(), 1);
-    assert!(called(chain).is_empty());
-    chain.at(request.made + egress::DEFAULT_WAIT + 2, 0);
-    by_node(chain, &model::Op::Serving).unwrap();
+    chain.at(request.made + 1, 0);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
         .unwrap();
+    chain.at(request.made + 3, 0);
     let (again, head) = open_request(chain);
+    assert_ne!(again.id, request.id, "the withdrawn summary is asked again");
     assert_eq!(path(&head), model_wire::SUMMARY);
     chain.at(again.made + 1, 0);
-    summarized(chain, "summary after the expiry");
+    summarized(chain, "summary after the withdrawal");
     assert!(thread_row(chain, thread).summary.is_some());
 }

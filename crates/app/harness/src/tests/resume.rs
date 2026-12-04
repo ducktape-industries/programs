@@ -1,4 +1,5 @@
 //! Scheduled model retries retain their input and respect a finite allowance.
+use super::stranded::{listed_world, updated};
 use super::*;
 use crate::state::THREADS;
 use crate::wire::tests::{TOOL_USE, events};
@@ -147,28 +148,24 @@ fn a_call_the_model_refused_is_not_asked_again_and_held_input_asks_next() {
 }
 
 #[test]
-fn a_swap_that_cut_off_an_unanswered_call_asks_again_once_egress_has_answered_it() {
-    let world = world();
+fn a_swap_that_cut_off_an_unanswered_call_waits_for_model_to_answer_it() {
+    let world = listed_world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let (request, _) = open_request(chain);
+    updated(chain, request.made + 1);
     chain.cancel_parked(PROGRAM);
-    let deadline = request.made + egress::DEFAULT_WAIT;
-    chain.at(deadline + 1, 0);
-    assert!(notices(chain, thread).is_empty(), "egress answers by then");
-    serves_again(chain, &[SERVICE, RELAY]);
-    let serving = model::Op::Serving;
-    chain
-        .submit(signed(&NODE), model::PROGRAM, &serving)
-        .unwrap();
-    chain.at(deadline + 2, 0);
-    let [told]: [String; 1] = notices(chain, thread).try_into().unwrap();
-    let cut = format!("the model call made at block {} was cut off", request.made);
-    assert!(told.starts_with(&cut), "{told}");
-    let again = format!("again at block {} (attempt 1)", deadline + 2);
-    assert!(told.ends_with(&again), "{told}");
-    chain.at(deadline + 3, 0);
+    chain.at(request.made + 3, 0);
+    assert!(
+        notices(chain, thread).is_empty(),
+        "model still holds the call"
+    );
+    let asking = thread_row(chain, thread).asking;
+    assert!(matches!(asking, Asking::Asked { .. }), "{asking:?}");
     model_says(chain, hello(), "end_turn");
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
     assert_eq!(turns(chain, thread), 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 }
@@ -182,8 +179,8 @@ fn read_tool() -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
-    let world = world();
+fn a_swap_mid_reply_records_what_streamed_whole_and_places_its_call_once() {
+    let world = listed_world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
@@ -196,9 +193,13 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
     }
     let [call]: [CallRow; 1] = calls(chain, thread).try_into().unwrap();
     assert_eq!(call.state, CallState::Relaying);
+    updated(chain, 4);
     chain.cancel_parked(PROGRAM);
-    let deadline = 3 + egress::DEFAULT_WAIT;
-    chain.at(deadline + 2, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let switched = 4;
+    chain.at(switched + 2, 0);
     assert_eq!(turns(chain, thread), 1, "what streamed whole is the turn");
     assert_eq!(calls(chain, thread).len(), 1, "its call is placed once");
     assert_eq!(
@@ -206,17 +207,10 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
         Asking::Idle,
         "its call is receipted and nothing asks until its result"
     );
-    assert!(called(chain).is_empty());
-    chain.at(deadline + 4, 0);
-    let_call_run(chain, "toolu_1");
-    chain.at(deadline + 6, 0);
-    let results = frames(chain, thread)
-        .into_iter()
-        .filter(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_1"))
-        .count();
-    assert_eq!(results, 1);
-    let (_, head) = open_request(chain);
-    assert_eq!(path(&head), model_wire::TURN);
+    assert!(
+        called(chain).is_empty(),
+        "the call model still held for it is withdrawn"
+    );
 }
 
 #[test]

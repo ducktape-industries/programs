@@ -279,8 +279,8 @@ fn recovery_runs_cut_off_calls_before_releasing_sync() {
 }
 
 #[test]
-fn a_cut_off_whole_stream_records_its_calls_and_waits_for_their_results() {
-    let world = world();
+fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results() {
+    let world = super::stranded::listed_world();
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
     let thread = world.opened("m1", "read", Some(WINDOW));
@@ -304,16 +304,15 @@ fn a_cut_off_whole_stream_records_its_calls_and_waits_for_their_results() {
             .unwrap();
     }
     assert_eq!(calls(chain, thread)[0].state, CallState::Relaying);
+    super::stranded::updated(chain, 4);
     chain.cancel_parked(PROGRAM);
-    let deadline = 3 + egress::DEFAULT_WAIT;
-    chain.at(deadline + 2, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let switched = 4;
+    chain.at(switched + 2, 0);
     assert_waiting(chain, thread, 1);
     assert_eq!(calls(chain, thread).len(), 1);
-    chain.at(deadline + 3, 0);
-    let_call_run(chain, "toolu_1");
-    chain.at(deadline + 5, 0);
-    assert_eq!(in_place(chain, "toolu_1")["tool_use_id"], json!("toolu_1"));
-    assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
 #[test]

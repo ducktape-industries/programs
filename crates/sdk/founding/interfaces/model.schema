@@ -229,6 +229,41 @@
       }
     ],
     [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Counts",
       {
         "struct": {
@@ -685,6 +720,16 @@
               14,
               "Usage",
               "Op__Usage"
+            ],
+            [
+              15,
+              "Withdraw",
+              "Op__Withdraw"
+            ],
+            [
+              16,
+              "Lost",
+              "Op__Lost"
             ]
           ]
         }
@@ -841,6 +886,25 @@
       }
     ],
     [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Migrate",
       {
         "struct": {
@@ -949,6 +1013,41 @@
       }
     ],
     [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "delivery",
+                "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Call>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Call"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Reading>",
       {
         "enum": {
@@ -963,26 +1062,6 @@
               1,
               "Some",
               "Reading"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Row>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Row"
             ]
           ]
         }
@@ -1091,6 +1170,29 @@
       }
     ],
     [
+      "PageResponse<Call>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Call>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Held>",
       {
         "struct": {
@@ -1103,29 +1205,6 @@
               [
                 "items",
                 "Vec<Held>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Row>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Row>"
               ],
               [
                 "next",
@@ -1517,7 +1596,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Row>"
+              "Option<Call>"
             ]
           }
         }
@@ -1553,7 +1632,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Row>"
+              "PageResponse<Call>"
             ]
           }
         }
@@ -1601,45 +1680,6 @@
         "struct": {
           "fields": {
             "named_fields": []
-          }
-        }
-      }
-    ],
-    [
-      "Row",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "requester",
-                "String"
-              ],
-              [
-                "ask",
-                "Vec<u8>"
-              ],
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "delivery",
-                "Delivery"
-              ],
-              [
-                "assigned",
-                "u64"
-              ],
-              [
-                "expiry",
-                "u64"
-              ]
-            ]
           }
         }
       }
@@ -1934,6 +1974,19 @@
       }
     ],
     [
+      "Vec<Call>",
+      {
+        "sequence": {
+          "elements": "Call",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Event>",
       {
         "sequence": {
@@ -1951,19 +2004,6 @@
       {
         "sequence": {
           "elements": "Held",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Row>",
-      {
-        "sequence": {
-          "elements": "Row",
           "length_range": {
             "end": 4294967295,
             "start": 0

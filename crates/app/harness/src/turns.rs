@@ -18,9 +18,9 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED_WITH_SETTLED_RECEIPTS,
-    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, SPLICES_CHECKED, THREADS,
-    WITHHELD,
+    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
+    PAIRED_WITH_SETTLED_RECEIPTS, PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS,
+    SHOWN, SPLICES_CHECKED, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
@@ -35,7 +35,6 @@ struct Asked {
     service: String,
     account: Option<String>,
     thread: u64,
-    wait: Option<u64>,
     config: BlobId,
 }
 
@@ -166,6 +165,7 @@ pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     }
     thread.asking = Asking::Idle;
     FLIGHTS.remove(ctx, &thread.id);
+    MODEL_ASKS.remove(ctx, &thread.id);
     if thread.closed {
         let_go(ctx, thread)?;
     }
@@ -303,12 +303,10 @@ async fn request(
         head,
         body,
         delivery,
-        wait: asked.wait,
+        wait: None,
     };
     ctx.call_raw(model::PROGRAM, abi::encode(&op)).await
 }
-
-pub const TURN_WAIT: u64 = 720;
 
 async fn call_model(
     ctx: &Ctx,
@@ -1006,7 +1004,7 @@ async fn work(ctx: &Ctx, id: u64, work: Work) -> Result<Calls, Error> {
 
 async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
     if let Some(asked) = step.asked() {
-        resume::watch(ctx, id, asked.wait, Some(asked.config)).await;
+        resume::asking(ctx, id, asked.config);
     }
     match step {
         Step::Learn { asked, model } => learn(ctx, id, asked, model).await?,
@@ -1149,7 +1147,6 @@ fn plan(
         service: pick.service,
         account: pick.account,
         thread: thread.id,
-        wait: Some(config.wait.unwrap_or(TURN_WAIT)),
         config: snapshot,
     };
     let learnt = (model.window != Window::Unasked).then(|| model.provider.clone());
@@ -1462,7 +1459,7 @@ async fn compact(
             let terminal = failure
                 .cause
                 .as_ref()
-                .is_some_and(|error| matches!(error.code.as_str(), model::EXPIRED | model::CUT));
+                .is_some_and(|error| error.code == model::CUT);
             match terminal {
                 true => crate::summaries::failed(ctx, &mut thread, failure.text)?,
                 false => again = failed(ctx, &mut thread, failure)?,

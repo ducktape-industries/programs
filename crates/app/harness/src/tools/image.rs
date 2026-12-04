@@ -14,10 +14,10 @@ use serde_json::{Value, json};
 
 use super::files::{read_all, resolved, snapshot, snapshot_schema, stat};
 use super::{Run, Seat, Tool, blob, held_for, object};
+use crate::Wire;
 use crate::pictures::{self, Picture};
 use crate::resume::header;
 use crate::wire::Answered;
-use crate::{TURN_WAIT, Wire};
 
 #[derive(Deserialize)]
 pub(crate) struct ViewArgs {
@@ -161,7 +161,7 @@ impl Tool for Generate {
             },
             body: Vec::new(),
             delivery: model::Delivery::Whole,
-            wait: Some(TURN_WAIT),
+            wait: None,
         };
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
@@ -287,7 +287,7 @@ fn drawing(
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
         delivery: model::Delivery::Whole,
-        wait: Some(TURN_WAIT),
+        wait: None,
     };
     let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, model);
     Ok(Run::Model {

@@ -173,7 +173,7 @@ fn scout() -> Config {
     Config {
         model: MODEL.into(),
         max_tokens: 1024,
-        wait: Some(egress::DEFAULT_WAIT),
+        wait: None,
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
@@ -1937,71 +1937,74 @@ fn a_failed_model_call_is_noticed_once_and_the_next_input_asks_again() {
 }
 
 #[test]
-fn a_model_turn_whose_configuration_names_no_wait_waits_a_whole_turn() {
+fn a_model_turn_waits_with_no_deadline_until_its_node_answers() {
     let world = world();
     let chain = &world.chain;
-    let unnamed = Config {
-        wait: None,
-        ..scout()
-    };
-    commit(chain, ADA, CONFIG, &md(&unnamed));
-    world.opened("m1", "hello", Some(WINDOW));
-    let (request, head) = open_request(chain);
-    assert_eq!(path(&head), model_wire::TURN);
-    chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
-    let held: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
-    assert_eq!(
-        held,
-        [request.id],
-        "a silent turn outlives egress's default wait"
-    );
-    chain.at(request.made + crate::turns::TURN_WAIT + 1, 0);
-    let held: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
-    assert!(
-        !held.contains(&request.id),
-        "and ends after a whole turn's wait"
-    );
-}
-
-#[test]
-fn a_model_call_waits_the_blocks_its_configuration_names_then_ends_with_the_expired_error() {
-    let world = world();
-    let chain = &world.chain;
-    const WAIT: u64 = 30;
-    let waits = Config {
-        wait: Some(WAIT),
-        ..scout()
-    };
-    commit(chain, ADA, CONFIG, &md(&waits));
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
-    chain.at(request.made + WAIT, 0);
+    assert_eq!(
+        request.delivery,
+        model::Delivery::Batches {
+            deliver: crate::streamed_batch_as(thread)
+        }
+    );
+    chain.at(request.made + 10_000, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let held: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
+    assert_eq!(held, [request.id], "no clock ends a silent turn");
     assert!(notices(chain, thread).is_empty());
-    chain.at(request.made + WAIT + 1, 0);
+    answer(
+        chain,
+        &request,
+        Answer::Output(reply(json!([]), "end_turn", 10)),
+    );
+    assert!(called(chain).is_empty());
+    assert!(notices(chain, thread).is_empty());
+}
+
+#[test]
+fn retry_withdraws_the_call_a_turn_waits_on_and_the_turn_asks_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let (request, _) = open_request(chain);
+    chain.at(request.made + 1, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    chain.at(request.made + 3, 0);
+    let asked: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
     assert!(
-        called(chain).is_empty(),
-        "an expired call is asked again from the next block on"
+        asked.len() == 1 && asked[0] != request.id,
+        "the withdrawn call is gone and the turn asked again: {asked:?}"
     );
     let told = notices(chain, thread);
-    let expired = format!("request {} expired after {WAIT} blocks", request.id);
-    assert_eq!(told.len(), 1);
-    assert!(told[0].contains(&expired), "{}", told[0]);
+    assert!(
+        told.iter()
+            .any(|text| text.contains("harness withdrew the model call")),
+        "{told:?}"
+    );
     let late = model::Op::Answer {
         id: request.id,
         answer: Answer::Output(reply(json!([]), "end_turn", 10)),
     };
-    chain
-        .submit(Origin::Signed(NODE.to_vec()), model::PROGRAM, &late)
-        .unwrap();
+    by_node(chain, &late).unwrap();
+    let asked_after: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
     assert_eq!(
-        notices(chain, thread).len(),
-        1,
-        "the node's late answer is dropped, and serves it again"
+        asked_after, asked,
+        "the withdrawn call's late answer is dropped"
     );
-    world.mention("m2", "again");
-    let (_, head) = open_request(chain);
-    assert_eq!(path(&head), model_wire::TURN);
+    let (again, _) = open_request(chain);
+    answer(
+        chain,
+        &again,
+        Answer::Output(reply(json!([]), "end_turn", 10)),
+    );
+    let nothing = chain.submit(signed(ADA), PROGRAM, &Op::Retry { thread });
+    assert_eq!(nothing.unwrap_err().code, code::WRONG_STATE);
 }
 
 fn too_long() -> Vec<u8> {
@@ -2097,7 +2100,7 @@ fn an_idle_thread_closed_or_retired_holds_no_line() {
 }
 
 #[test]
-fn a_threads_request_parts_leave_its_lines_at_compaction_and_at_its_close() {
+fn a_threads_request_parts_leave_its_lines_at_compaction_and_when_its_close_withdraws_the_call() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "remember the plan", Some(2_000));
@@ -2134,23 +2137,25 @@ fn a_threads_request_parts_leave_its_lines_at_compaction_and_at_its_close() {
         "the compaction lets go of the part it summarized"
     );
 
+    assert_ne!(thread_row(chain, thread).asking, crate::Asking::Idle);
     let close = Op::Close { thread };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
-    assert!(
-        !held(b"").is_empty(),
-        "the open request still needs its parts"
+    let its = crate::resume::deliveries(thread).map(|delivery| abi::encode(&delivery));
+    let open: Vec<u64> = called(chain)
+        .iter()
+        .filter(|call| its.contains(&abi::encode(&call.delivery)))
+        .map(|call| call.id)
+        .collect();
+    assert_eq!(
+        open,
+        Vec::<u64>::new(),
+        "closing withdraws the thread's model call"
     );
-    chain.at(5, 0);
-    model_says_after(
-        chain,
-        json!([{ "type": "text", "text": "Done." }]),
-        "end_turn",
-        300,
-    );
+    assert_eq!(thread_row(chain, thread).asking, crate::Asking::Idle);
     assert_eq!(
         held(b""),
         Vec::<BlobId>::new(),
-        "a closed thread holds no part"
+        "a closed thread holds no part once its withdrawn call ends"
     );
 }
 

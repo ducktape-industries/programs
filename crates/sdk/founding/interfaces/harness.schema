@@ -3143,11 +3143,6 @@
               "Malformed__NoTokens"
             ],
             [
-              5,
-              "NoWait",
-              "Malformed__NoWait"
-            ],
-            [
               7,
               "NoCompactAt",
               "Malformed__NoCompactAt"
@@ -3194,14 +3189,6 @@
     ],
     [
       "Malformed__NoTokens",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Malformed__NoWait",
       {
         "struct": {
           "fields": "empty"
@@ -3334,6 +3321,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ModelAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "config",
+                "BlobId"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -10867,6 +10873,10 @@
               [
                 "flight/",
                 "Flight"
+              ],
+              [
+                "model_ask/",
+                "ModelAsk"
               ],
               [
                 "retry/",

@@ -122,9 +122,7 @@ agents that consensus runs, nothing outside it driving. An agent is a program ac
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
 matter, between `+++` lines, names the model as its vendor names it and its `provider`
-(both required), `max_tokens`, an optional `wait` (the blocks egress waits for a model
-call; absent, harness asks with 720 blocks, long enough for a whole turn that is silent
-before its first event or between events) and an
+(both required), `max_tokens`, an
 optional `thinking` (`off`, `low`, `medium`, `high` or `max`; absent leaves the model's
 default, and the Anthropic wire sends `off` as thinking disabled and a level as adaptive
 thinking at that effort), and an optional `compact_at` (tokens: once a thread's measured
@@ -268,13 +266,14 @@ manager harness runs a report identifying the conversation, the error and `Retry
 its canonical conversation; a person who manages is sent nothing, reads `FinalErrors`, and no
 chat notice of a failure concerns them. Scheduler/board wakes, notifications and Resume don't ask spent work
 before its next ceiling retry. A valid answered turn resets the allowance. A step that gives up (a final
-answer, a failed or expired summary, a configuration harness can't read) is listed in
+answer, a failed or cut summary, a configuration harness can't read) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation until new input
 comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
 failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
 on is asked again, and a failed idle compaction compacts again, its listing cleared once the
-summary lands. A conversation with no failed
-ask is refused. Anyone may, as with `Resume`. A `Resume` someone sends asks the input a step gave
+summary lands. A conversation still waiting on its model call has that call withdrawn from
+model (by the delivery harness asked it for), and the turn or summary asks again at once. A
+conversation neither failed nor waiting on the model is refused. Anyone may, as with `Resume`. A `Resume` someone sends asks the input a step gave
 up on again too, but never replenishes a spent allowance.
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
@@ -285,7 +284,11 @@ any text the model said. A second refusal in a row gives the input up as a final
 `FinalErrors` holds it, an agent manager gets the report, and that room hears it as a failed notice;
 the conversation answers its next input. A refusal after the turn's tool calls started keeps the
 turn's whole blocks for their results, with the same notice, and goes on from them.
-A call a harness update or a node restart cut off stays where it was. A retry whose
+A call a harness update or a node restart cut off stays where it was.
+A model call has no deadline: it waits until model answers it, which ends it with the
+provider's answer, as withdrawn, or as lost with its node once halo no longer places model there,
+each told to the conversation as it ended. Only a harness update ends a turn whose model call
+model no longer holds. `Close` withdraws the call a conversation waits on. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
 the next answer for its provider books it, or `Op::Sweep`, a standing run every
 `DEFAULT_WAIT` (64) blocks that anyone may start, does. The conversation keeps its model
@@ -601,8 +604,8 @@ compaction, its tools still defined and `tool_choice` none, so the model answers
 summary; Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
 names the wire that wrote it, and another wire is handed only its text. A summary asks for streamed delivery: a provider
 that streams compaction forwards upstream progress to keep the request alive, and
-harness commits only its completed summary after the stream ends successfully. An
-expired, broken or invalid summary leaves the conversation idle with a final error; it
+harness commits only its completed summary after the stream ends successfully. A
+cut, broken or invalid summary leaves the conversation idle with a final error; it
 is not treated as a context overflow. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
 retries a smaller settled prefix, and exhausting those prefixes reports a final error.

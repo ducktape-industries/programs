@@ -7,13 +7,19 @@ use program::Ticket;
 use scheduler_contract::EntryId;
 use store::{Item, Map, Set};
 
-use crate::{End, Queued, Row};
+use crate::{Call, End, Queued, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Stored {
     pub(crate) row: Row,
     pub(crate) ticket: Ticket,
     pub(crate) wait: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Held {
+    pub(crate) call: Call,
+    pub(crate) ticket: Ticket,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -39,3 +45,4 @@ pub(crate) const STREAMS: Map<u64, Stream> = Map::new("queue/stream/");
 pub(crate) const EARLY: Map<(u64, u64), Vec<u8>> = Map::new("queue/early/");
 pub(crate) const EXPIRIES: Map<u64, u64> = Map::new("queue/expiry/");
 pub(crate) const DELIVERING: Set<(Vec<u8>, u64)> = Set::new("queue/delivering/");
+pub(crate) const CALLS: Map<u64, Held> = Map::new("queue/call/");

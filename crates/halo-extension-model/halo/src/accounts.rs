@@ -1,6 +1,8 @@
 //! The accounts this node answers model calls as: its `accounts` secret, the JSON it took sealed
-//! from the chain, and each grant's newest form in its own `grant-<name>` secret, renewed a minute
-//! before it expires by one run at a time under HOLD; a refresh its token URL refuses is kept refused.
+//! from the chain, and each grant's newest form in its own `grant-<name>` secret, refreshed a minute
+//! before it expires by the one run holding its lock, outside HOLD, and kept under HOLD only over
+//! the grant it began from or an older one.
+use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
 use model_wire::adapt::{Credential, Provider};
 use program::{Ctx, Error, invalid};
@@ -252,32 +254,68 @@ async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error
     answered_refresh(grant, opened.status, &answered, now_ms)
 }
 
+async fn grant_of(ctx: &Ctx, name: &str) -> Result<Option<Grant>, Error> {
+    let granted = granted(ctx).await?;
+    let named = granted.into_iter().find(|(kept, _)| kept == name);
+    Ok(named.map(|(_, grant)| grant))
+}
+
 pub(crate) async fn renew(ctx: &Ctx) -> Result<(), Error> {
     let now_ms = ctx.env().time;
-    let granted_now = granted(ctx).await?;
-    if !granted_now.iter().any(|(_, grant)| due(grant, now_ms)) {
-        return Ok(());
-    }
-    hosted::hold(ctx).await?;
+    let mut refreshes = Vec::new();
     let mut failed = None;
     for (name, grant) in granted(ctx).await? {
         if !due(&grant, now_ms) {
             continue;
         }
-        let grant = match refreshed(ctx, &grant, now_ms).await {
-            Ok(grant) => grant,
-            Err(error) => {
-                failed.get_or_insert(error);
-                continue;
-            }
+        let lock = grant_secret(&name);
+        let another_run_refreshes = hosted::lock(ctx, &lock).await? == Lock::Busy;
+        if another_run_refreshes {
+            continue;
+        }
+        let still_due = grant_of(ctx, &name)
+            .await?
+            .filter(|grant| due(grant, now_ms));
+        let Some(from) = still_due else {
+            hosted::unlock(ctx, &lock).await?;
+            continue;
         };
-        let text = serde_json::to_vec_pretty(&grant).unwrap_or_default();
-        hosted::keep(ctx, &grant_secret(&name), text).await?;
+        match refreshed(ctx, &from, now_ms).await {
+            Ok(grant) => refreshes.push((name, from, grant)),
+            Err(error) => {
+                hosted::unlock(ctx, &lock).await?;
+                failed.get_or_insert(error);
+            }
+        }
+    }
+    if !refreshes.is_empty() {
+        hosted::hold(ctx).await?;
+        let now = granted(ctx).await?;
+        for (name, from, grant) in refreshes {
+            let kept = now
+                .iter()
+                .find(|(kept, _)| *kept == name)
+                .map(|(_, kept)| kept);
+            if supersedes(&grant, &from, kept) {
+                let text = serde_json::to_vec_pretty(&grant).unwrap_or_default();
+                hosted::keep(ctx, &grant_secret(&name), text).await?;
+            }
+            hosted::unlock(ctx, &grant_secret(&name)).await?;
+        }
     }
     match failed {
         Some(error) => Err(error),
         None => Ok(()),
     }
+}
+
+pub(crate) fn supersedes(refreshed: &Grant, from: &Grant, kept: Option<&Grant>) -> bool {
+    let Some(kept) = kept else {
+        return false;
+    };
+    let unchanged = kept == from;
+    let renewed_later = refreshed.refused.is_none() && refreshed.expires_at > kept.expires_at;
+    unchanged | renewed_later
 }
 
 pub(crate) fn reached(account: &Account, now_ms: u64) -> Reached {

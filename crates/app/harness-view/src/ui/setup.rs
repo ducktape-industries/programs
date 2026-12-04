@@ -133,13 +133,6 @@ pub(crate) fn editor(
             "The most one answer writes.",
             "4096",
         ))
-        .child(number(
-            "setup-wait",
-            &draft.wait,
-            "Wait",
-            "Blocks model waits for the answer; empty: harness's default.",
-            "harness's default",
-        ))
         .child(labelled(
             "Server tools",
             div().flex().flex_col().gap(space::XS).children(tools),

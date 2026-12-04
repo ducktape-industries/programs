@@ -25,7 +25,6 @@ pub(crate) struct Draft {
     #[serde(default)]
     pub provider: Option<String>,
     pub max_tokens: TextField,
-    pub wait: TextField,
     pub thinking: Option<Thinking>,
     pub system: TextField,
     // an edit's prompt as it opened: the body is written only once the field moves from it
@@ -208,18 +207,10 @@ impl Draft {
             Ok(max) if max > 0 => max,
             _ => return Err("Max output tokens is a whole number, at least 1.".into()),
         };
-        let wait = self.wait.text().trim().to_owned();
-        let wait = match wait.is_empty() {
-            true => None,
-            false => match wait.parse::<u64>() {
-                Ok(blocks) if blocks > 0 => Some(blocks),
-                _ => return Err("Wait is a whole number of blocks, at least 1, or empty.".into()),
-            },
-        };
         Ok(Config {
             model,
             max_tokens,
-            wait,
+            wait: None,
             thinking: self.thinking,
             server_tools: Vec::new(),
             listen: Vec::new(),

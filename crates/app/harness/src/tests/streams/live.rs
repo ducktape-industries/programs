@@ -558,11 +558,11 @@ fn a_post_still_forming_when_its_thread_closes_never_posts_and_fails() {
         .unwrap();
     from(chain, &request, &events, 5);
     end(chain, &request, events.len() as u64);
-    ran(chain, "toolu_p");
     let id = format!("harness-{thread}-toolu_p");
-    assert!(message(chain, &id).is_none(), "nothing was posted");
-    let (text, failed) = result_of(chain, thread, "toolu_p");
-    assert!(failed && text.contains("closed"), "{text}");
+    assert!(
+        message(chain, &id).is_none(),
+        "closing withdrew the call, so the rest of the post never came and nothing was posted"
+    );
     let its_own = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };

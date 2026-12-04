@@ -223,23 +223,6 @@ fn a_drawing_service_that_ranks_no_model_fails_the_call_naming_it() {
 }
 
 #[test]
-fn a_drawing_turn_an_update_cut_off_fails_past_its_wait_and_says_why() {
-    let world = world();
-    let chain = &world.chain;
-    let (thread, row) = asked_to_draw(&world, "draw", a_duck());
-    chain.cancel_parked(PROGRAM);
-    let deadline = row.made + crate::TURN_WAIT;
-    chain.at(deadline + 2, 0);
-    let (text, failed) = result_of(chain, thread, "draw");
-    assert!(failed, "{text}");
-    let why = format!(
-        "harness heard no answer by block {deadline}, the deadline of what this call sent at block {}",
-        row.made
-    );
-    assert!(text.starts_with(&why), "{text}");
-}
-
-#[test]
 fn every_option_asked_reaches_the_drawing_turn_with_the_references_ahead_of_the_prompt() {
     let world = world();
     let chain = &world.chain;

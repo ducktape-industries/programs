@@ -20,7 +20,6 @@ pub(crate) struct SetupDraft {
     pub vendor: TextField,
     pub provider: Option<String>,
     pub max_tokens: TextField,
-    pub wait: TextField,
     pub thinking: Option<Thinking>,
     pub server_tools: Vec<ServerTool>,
     // the channel ids it hears every message of
@@ -99,7 +98,6 @@ impl SetupDraft {
             vendor: TextField::new(config.model.clone()),
             provider: provider_of(&setup.configured),
             max_tokens: TextField::new(config.max_tokens.to_string()),
-            wait: field(config.wait),
             thinking: config.thinking,
             server_tools: config.server_tools.clone(),
             listen: config.listen.clone(),
@@ -118,10 +116,6 @@ impl SetupDraft {
             Ok(max) if max > 0 => max,
             _ => return Err("Max output tokens is a whole number, at least 1.".into()),
         };
-        let wait = optional_positive_integer(
-            &self.wait,
-            "Wait is a whole number of blocks, at least 1, or empty.",
-        )?;
         let compact_at = optional_positive_integer(
             &self.compact_at,
             "Compacts at is a whole number of tokens, at least 1, or empty.",
@@ -129,7 +123,7 @@ impl SetupDraft {
         Ok(Config {
             model,
             max_tokens,
-            wait,
+            wait: None,
             thinking: self.thinking,
             server_tools: self.server_tools.clone(),
             listen: self.listen.clone(),

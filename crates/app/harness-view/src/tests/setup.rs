@@ -156,10 +156,10 @@ fn on_a_phone_the_model_page_edits_the_front_matter() {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
-    cx.simulate_input("setup-wait", "600");
+    cx.simulate_input("setup-max-tokens", "8192");
     cx.simulate_click("setup-save");
     cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nwait = 600\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
+    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 8192\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
     assert!(cx.find("part-model").is_some(), "{:?}", cx.texts());
 }

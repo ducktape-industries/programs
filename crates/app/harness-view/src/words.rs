@@ -379,13 +379,6 @@ pub(crate) fn model_more(setup: &AgentSetup, roster: &Roster) -> Option<String> 
     Some(format!(" · {} · {ready} ready", reached.provider))
 }
 
-pub(crate) fn wait_words(wait: Option<u64>) -> String {
-    wait.map_or_else(
-        || "harness's default".to_owned(),
-        |wait| design::plural(wait, "block", "blocks"),
-    )
-}
-
 pub(crate) fn configured_words(configured: &Configured) -> String {
     match configured {
         Configured::Provided { .. } => "Ready".to_owned(),

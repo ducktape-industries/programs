@@ -67,7 +67,6 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
     let compacting = row.is_some_and(|row| matches!(row.asking, Asking::Compacting { .. }));
     if compacting {
         crate::summaries::streamed(ctx, thread, event)?;
-        crate::resume::moved(ctx, thread)?;
         return Ok(None);
     }
     let asked = THREADS
@@ -95,7 +94,6 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
         crate::refusals::stopped(ctx, thread, folded.wire, &event.data);
     }
     crate::replies::keep(ctx, thread, event.seq, &partial, &folded)?;
-    crate::resume::moved(ctx, thread)?;
     crate::public_activity::wrote(ctx, thread, &folded);
     let stepped = step(&partial, &folded, restarted);
     Ok(Some(Segment {

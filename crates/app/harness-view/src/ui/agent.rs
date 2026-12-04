@@ -23,7 +23,7 @@ use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, ago, answers, compacts_words, context_short,
     conversation_label, file_link, full, may_change, model_more, no_sessions, prompt, prompt_words,
     quoted, reach, read_at, removes, renames, revokes, starts, thinking_words, thread_words,
-    threshold_source, tools_words, upper_first, wait_words, window_words,
+    threshold_source, tools_words, upper_first, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
 use crate::{
@@ -252,7 +252,6 @@ fn setup_fold(
                 )
                 .w(FACT),
             )
-            .child(fact("Wait", wait_words(config.wait), &theme).w(FACT))
             .child(
                 fact(
                     "Server tools",

@@ -91,13 +91,13 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
         blocks: ::conversations::parse_message(&format!("<@{}> merged", world.agent)),
         in_timeline: false,
     };
-    chain.submit(signed(ADA), RELAY, &(HOPS, post)).unwrap();
+    chain.submit(signed(ADA), RELAY, &(HOPS + 1, post)).unwrap();
     let told = notices(chain, thread);
-    let again = "harness asks the model again at block 4 (attempt 1)";
-    let refused = told.last().is_some_and(|text| {
-        text.starts_with("the model was not reached: capacity") && text.ends_with(again)
-    });
+    let refused = told
+        .last()
+        .is_some_and(|text| text.starts_with("the model was not reached: capacity"));
     assert!(refused, "{told:?}");
+    chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
     chain.at(5, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
