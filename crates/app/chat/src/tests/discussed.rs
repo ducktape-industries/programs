@@ -132,16 +132,23 @@ fn archiving_closes_a_room_and_retells_it() {
 }
 
 #[test]
-fn a_chat_link_names_its_room_and_seq() {
+fn a_chat_link_names_its_room_and_a_message_link_its_seq() {
     let chat = Chat::with_channel(PostPolicy::Open);
     let link = |tail: &[&str]| {
         chat.ask(Query::Link {
             tail: tail.iter().map(|part| part.to_string()).collect(),
         })
     };
-    let named = Some(("room".to_owned(), "general".to_owned(), 7));
-    assert_eq!(link(&["general", "7"]), Reply::Link(named));
-    assert_eq!(link(&["general"]), Reply::Link(None));
+    let named = |seq| {
+        Some(conversations::Linked {
+            kind: "room".to_owned(),
+            id: "general".to_owned(),
+            seq,
+        })
+    };
+    assert_eq!(link(&["general", "7"]), Reply::Link(named(Some(7))));
+    assert_eq!(link(&["general"]), Reply::Link(named(None)));
+    assert_eq!(link(&["general", "7", "8"]), Reply::Link(None));
     assert_eq!(link(&["general", "seven"]), Reply::Link(None));
 }
 

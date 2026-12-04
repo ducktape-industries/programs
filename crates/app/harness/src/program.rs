@@ -297,6 +297,11 @@ impl Awaiting for Harness {
             Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
             Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),
             Op::RetireBudgets { limit } => crate::retired::retire_budgets(&ctx, limit),
+            Op::Covers {
+                resource,
+                place,
+                covered,
+            } => crate::covers::covers(&ctx, resource, place, covered),
             Op::Book {
                 height,
                 target,

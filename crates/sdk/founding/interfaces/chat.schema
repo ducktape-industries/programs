@@ -30,18 +30,6 @@
       }
     ],
     [
-      "(String, String, u64)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "String",
-            "u64"
-          ]
-        }
-      }
-    ],
-    [
       "(String, u64)",
       {
         "tuple": {
@@ -959,6 +947,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Linked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "seq",
+                "Option<u64>"
               ]
             ]
           }
@@ -2370,26 +2381,6 @@
       }
     ],
     [
-      "Option<(String, String, u64)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(String, String, u64)"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Access>",
       {
         "enum": {
@@ -2484,6 +2475,26 @@
               1,
               "Some",
               "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Linked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Linked"
             ]
           ]
         }
@@ -3948,7 +3959,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<(String, String, u64)>"
+              "Option<Linked>"
             ]
           }
         }

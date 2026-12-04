@@ -349,6 +349,7 @@ async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::sessions::closed(ctx, &thread);
     crate::extensions::settled(ctx, thread.id)?;
     crate::routes::released(ctx, thread.id);
+    crate::covers::released(ctx, thread.id)?;
     crate::unanswered::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
     if thread.asking == crate::Asking::Idle {
@@ -389,6 +390,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     crate::sessions::closed(ctx, &old);
     crate::extensions::settled(ctx, old.id)?;
     crate::routes::released(ctx, old.id);
+    crate::covers::released(ctx, old.id)?;
     if old.asking == crate::Asking::Idle {
         crate::turns::let_go(ctx, &mut old)?;
     }
@@ -581,11 +583,16 @@ pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
 }
 
 pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Result<Vec<String>, Error> {
-    let whole = Place::at(room, None)?;
-    let Some(root) = thread else {
-        return Ok(vec![whole.key()]);
-    };
-    Ok(vec![Place::at(room, Some(root))?.key(), whole.key()])
+    let at = Place::at(room, None)?;
+    let whole = at.whole();
+    let mut places = vec![at.key()];
+    if whole != at {
+        places.push(whole.key());
+    }
+    if let Some(root) = thread {
+        places.insert(0, Place::at(room, Some(root))?.key());
+    }
+    Ok(places)
 }
 
 fn designation(
@@ -1016,10 +1023,15 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
     };
-    let (mut thread, reached) = match review {
-        Some(found) => found,
+    let (mut thread, reached, covered) = match review {
+        Some((row, key)) => (row, key, false),
         None => route(ctx, &agent, &places, place)?,
     };
+    if let Some(row) = &posted {
+        if crate::covers::told_already(ctx, &thread, row, covered)? {
+            return Ok(Hearing::default());
+        }
+    }
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
     if let Some(row) = queued {
         crate::unanswered::kept(ctx, agent.number, change.seq, row, &text, thread.id);

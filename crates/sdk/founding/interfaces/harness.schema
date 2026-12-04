@@ -3845,6 +3845,11 @@
               73,
               "RetireBudgets",
               "Op__RetireBudgets"
+            ],
+            [
+              74,
+              "Covers",
+              "Op__Covers"
             ]
           ]
         }
@@ -4073,6 +4078,29 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Covers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "covered",
+                "bool"
               ]
             ]
           }
@@ -10796,6 +10824,18 @@
               [
                 "also/",
                 "Place"
+              ],
+              [
+                "covers/",
+                "Place"
+              ],
+              [
+                "covered/",
+                "()"
+              ],
+              [
+                "once/",
+                "bool"
               ],
               [
                 "frame-blob/",

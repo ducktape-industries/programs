@@ -114,6 +114,23 @@ pub struct Hooks {
     Deserialize,
     Debug,
     Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Linked {
+    pub kind: String,
+    pub id: String,
+    pub seq: Option<u64>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
     Copy,
     PartialEq,
     Eq,

@@ -55,7 +55,7 @@ pub(crate) fn recorded(
     woke_by: &What,
 ) {
     TASKS.put(ctx, &task.id, task);
-    wake(ctx, task, at, told, woke_by);
+    wake(ctx, task, at, told, woke_by, None);
 }
 
 fn kept(ctx: &ExecCtx, task: &TaskRow, at: Stamp, told: &[AccountNumber], woke_by: &What) {

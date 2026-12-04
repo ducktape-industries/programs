@@ -98,7 +98,7 @@ pub(super) enum RoomsReply {
     Discussable(Option<Access>) = 0,
     MayPost(bool) = 1,
     Heard(Vec<Told>) = 2,
-    Link(Option<(String, String, u64)>) = 3,
+    Link(Option<crate::Linked>) = 3,
     Held(Held) = 4,
     Label(Option<Label>) = 5,
     Holds(bool) = 6,
@@ -210,10 +210,16 @@ impl Program for Rooms {
                     .is_some_and(|row| row.opener == sender || row.posters.contains(&sender)),
             ),
             RoomsQuery::Link { tail } => RoomsReply::Link(match tail.as_slice() {
-                [id, seq] => seq
-                    .parse()
-                    .ok()
-                    .map(|seq| (KIND.to_owned(), id.clone(), seq)),
+                [id] => Some(crate::Linked {
+                    kind: KIND.to_owned(),
+                    id: id.clone(),
+                    seq: None,
+                }),
+                [id, seq] => seq.parse().ok().map(|seq| crate::Linked {
+                    kind: KIND.to_owned(),
+                    id: id.clone(),
+                    seq: Some(seq),
+                }),
                 _ => None,
             }),
             RoomsQuery::Held { limit } => {

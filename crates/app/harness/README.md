@@ -354,13 +354,24 @@ conversation that opened it (or that one's heir) is told, with the topic it set.
 keeps that tie.
 Each message reaches one conversation of the agent: one that ends a message wait reaches
 the waiting conversation alone, as its wake, and no other conversation is told it; else it
-goes to the conversation bound to its place (a thread's, then its channel's), else to the
-canonical one.
+goes to the conversation bound to its place, else to the canonical one. Its places run from
+the most specific (a thread, then its channel or part, then the whole resource of a part),
+and at each a conversation bound to the place itself comes before one bound to a resource
+that covers it (`Covers`, below).
+`Covers { resource, place, covered }`, sent by the program the resource names as itself,
+says whether a resource covers a place (task, for each place an open task's links name):
+a conversation bound to the resource whole hears the place as above and posts, reacts and
+waits there as at its own, even where another conversation of its agent is bound to it. It
+writes the state it is sent, so a repeat changes nothing. A message heard through coverage
+and a notice whose `link` names that message reach the conversation once, whichever comes
+first: the second of the pair is not told, and the message heard again (an edit that relates
+it anew) is told as before.
 A conversation bound to a place posts, reacts, listens and waits for messages there alone:
 a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
 wait, for another channel is
 refused naming its places (a change room it opened counts as its own). It also posts, edits
-and deletes messages (no more) in each channel its agent's front matter lists in
+and deletes messages (no more) in each part of a resource it is bound to whole, in each place
+a resource it is bound to covers, and in each channel its agent's front matter lists in
 `also_posts_in = [channel ids]` (default empty), such as a network's release log. The
 canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
 thread reply, edit or delete into a place bound to another open conversation of the same

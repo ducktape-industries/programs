@@ -45,7 +45,7 @@ pub(crate) fn hooks(handing: bool) -> Hooks {
             &Reply::MayPost(false),
         )),
         told: None,
-        link: None,
+        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
         hand: handing.then(|| Hand {
             held: tags(
                 &Query::Held { limit: 0 },
@@ -64,6 +64,18 @@ pub(crate) fn hooks(handing: bool) -> Hooks {
         }),
         label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
     }
+}
+
+pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+    let [page] = tail else {
+        return None;
+    };
+    let page: PageId = page.parse().ok()?;
+    Some(conversations::Linked {
+        kind: PAGE.to_owned(),
+        id: page.to_string(),
+        seq: None,
+    })
 }
 
 pub fn resource(page: PageId) -> conversations::Resource {

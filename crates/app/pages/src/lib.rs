@@ -603,6 +603,9 @@ pub enum Query {
     #[reads(state::PAGES)]
     #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 24,
+    #[ask(Reply::Link(Option<conversations::Linked>))]
+    #[tool_query(description = "For conversations: the page a page link's tail, <page>, names.", example = crate::examples::link)]
+    Link { tail: Vec<String> } = 25,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -630,6 +633,7 @@ pub enum Reply {
     Held(conversations::Held) = 21,
     Holds(bool) = 22,
     Hearing(Option<conversations::Hearing>) = 23,
+    Link(Option<conversations::Linked>) = 24,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -730,7 +734,8 @@ fn query_variants_only_append() {
             "Label",
             "Held",
             "Holds",
-            "Hearing"
+            "Hearing",
+            "Link"
         ]
     );
 }
@@ -763,7 +768,8 @@ fn reply_variants_only_append() {
             "Label",
             "Held",
             "Holds",
-            "Hearing"
+            "Hearing",
+            "Link"
         ]
     );
 }

@@ -1554,6 +1554,29 @@
       }
     ],
     [
+      "Linked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Listed",
       {
         "struct": {
@@ -2809,6 +2832,26 @@
       }
     ],
     [
+      "Option<Linked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Linked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Page>",
       {
         "enum": {
@@ -3526,6 +3569,11 @@
               24,
               "Hearing",
               "Query__Hearing"
+            ],
+            [
+              25,
+              "Link",
+              "Query__Link"
             ]
           ]
         }
@@ -3757,6 +3805,21 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Link",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tail",
+                "Vec<String>"
               ]
             ]
           }
@@ -4146,6 +4209,11 @@
               23,
               "Hearing",
               "Reply__Hearing"
+            ],
+            [
+              24,
+              "Link",
+              "Reply__Link"
             ]
           ]
         }
@@ -4278,6 +4346,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Linked>"
             ]
           }
         }

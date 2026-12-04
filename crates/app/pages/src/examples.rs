@@ -232,6 +232,12 @@ pub(crate) fn hearing() -> Query {
     }
 }
 
+pub(crate) fn link() -> Query {
+    Query::Link {
+        tail: vec!["7".into()],
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 100 }
 }

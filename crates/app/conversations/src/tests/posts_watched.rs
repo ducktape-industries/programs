@@ -87,7 +87,7 @@ fn linked(chat: &Talk, link: &str) -> Option<(Resource, Option<u64>)> {
 }
 
 #[test]
-fn a_link_names_the_resource_and_seq_its_program_says_on_this_network_alone() {
+fn a_link_names_the_resource_and_any_seq_its_program_says_on_this_network_alone() {
     let chat = Talk::with_room(Posting::Anyone);
     let mut genesis = [0u8; 32];
     genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
@@ -106,8 +106,12 @@ fn a_link_names_the_resource_and_seq_its_program_says_on_this_network_alone() {
         Some((general.clone(), Some(7)))
     );
     let own_form = format!("{here}/@ducktape-industries/conversations/{ROOMS}/{KIND}/general");
-    assert_eq!(linked(&chat, &own_form), Some((general, None)));
-    assert_eq!(linked(&chat, &format!("{here}/rooms/general")), None);
+    assert_eq!(linked(&chat, &own_form), Some((general.clone(), None)));
+    assert_eq!(
+        linked(&chat, &format!("{here}/rooms/general")),
+        Some((general, None))
+    );
+    assert_eq!(linked(&chat, &format!("{here}/rooms/general/7/8")), None);
     assert_eq!(linked(&chat, "duck://net-00000000/rooms/general/7"), None);
     assert_eq!(linked(&chat, &format!("{here}/elsewhere/general")), None);
     assert_eq!(linked(&chat, "not a link"), None);

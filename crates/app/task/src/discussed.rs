@@ -1,6 +1,6 @@
 //! What task answers conversations about a task's conversation (it exists, anyone reads it, it
 //! closes to posts once the task is finished, its title) and the ops it sends there and to
-//! harness: Register, Follow, Retell, the notice that wakes an owner, and CloseBound.
+//! harness: Register, Follow, Retell, the notice that wakes an owner, Covers and CloseBound.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Tags};
@@ -108,6 +108,7 @@ pub(crate) fn wake(
     at: Stamp,
     said_to: &[AccountNumber],
     what: &What,
+    about: Option<String>,
 ) {
     let Some(owner) = task.owner else {
         return;
@@ -119,9 +120,10 @@ pub(crate) fn wake(
     if stays_asleep {
         return;
     }
-    let link = match what {
-        What::Happened { link, .. } => link.clone(),
-        _ => None,
+    let link = match (about, what) {
+        (Some(message), _) => Some(message),
+        (None, What::Happened { link, .. }) => link.clone(),
+        (None, _) => None,
     };
     let op = conversations::Op::Notify {
         at: Address::of(resource(task.id)),
@@ -139,6 +141,21 @@ pub(crate) fn wake(
         text: None,
     };
     send(ctx, CONVERSATIONS, &op);
+}
+
+pub(crate) fn cover(
+    ctx: &ExecCtx,
+    task: TaskId,
+    at: &conversations::Resource,
+    seq: Option<u64>,
+    covered: bool,
+) {
+    let op = harness::Op::Covers {
+        resource: resource(task),
+        place: harness::Place::of(Address::of(at.clone()), seq),
+        covered,
+    };
+    send(ctx, HARNESS, &op);
 }
 
 pub(crate) fn close_bound(ctx: &ExecCtx, task: TaskId) {

@@ -271,8 +271,8 @@ pub enum Query {
         id: String,
         sender: Principal,
     } = 60,
-    #[ask(Reply::Link(Option<(String, String, u64)>))]
-    #[tool_query(description = "For conversations: the room and seq a chat link's tail, <room>/<seq>, names.", example = examples::link_tail)]
+    #[ask(Reply::Link(Option<conversations::Linked>))]
+    #[tool_query(description = "For conversations: the room a chat link's tail names, <room>, and with <room>/<seq> the message's seq.", example = examples::link_tail)]
     Link { tail: Vec<String> } = 61,
     #[ask(Reply::Held(conversations::Held))]
     #[tool_query(description = "For conversations alone: the next limit rows of the message history chat kept before conversations, rows led by an account or a name first, then each room whole, busiest first.", example = examples::held)]
@@ -303,7 +303,7 @@ pub enum Reply {
     Deliveries(Vec<(String, PeerDelivery)>) = 51,
     Discussable(Option<conversations::Access>) = 58,
     MayPost(bool) = 59,
-    Link(Option<(String, String, u64)>) = 60,
+    Link(Option<conversations::Linked>) = 60,
     Held(conversations::Held) = 61,
     Label(Option<conversations::Label>) = 62,
     Holds(bool) = 63,

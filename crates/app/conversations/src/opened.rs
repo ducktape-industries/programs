@@ -161,16 +161,16 @@ pub(crate) fn linked(
     ctx: &QueryCtx,
     program: &str,
     tail: &[String],
-) -> Result<Option<(Resource, u64)>, Error> {
+) -> Result<Option<(Resource, Option<u64>)>, Error> {
     let Some(hooks) = HOOKS.get(ctx, &program.to_owned())? else {
         return Ok(None);
     };
     let Some(tags) = hooks.link else {
         return Ok(None);
     };
-    let named: Option<(String, String, u64)> =
+    let named: Option<crate::Linked> =
         ask(ctx, program, &tags, abi::encode(&tail.to_vec()), "link")?;
-    Ok(named.map(|(kind, id, seq)| (Resource::new(program, &kind, &id), seq)))
+    Ok(named.map(|linked| (Resource::new(program, &linked.kind, &linked.id), linked.seq)))
 }
 
 pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, Option<u64>)>, Error> {
@@ -185,8 +185,7 @@ pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, Opti
         let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
         return Ok(crate::link::of(&tail).map(|(at, seq)| (at.resource, seq)));
     }
-    let named = linked(ctx, &link.program, &link.tail)?;
-    Ok(named.map(|(resource, seq)| (resource, Some(seq))))
+    linked(ctx, &link.program, &link.tail)
 }
 
 pub(crate) fn told(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {

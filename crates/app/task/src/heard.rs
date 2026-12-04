@@ -6,15 +6,23 @@ use ::program::{Error, ExecCtx, Principal, QueryCtx, code, unauthorized};
 use conversations::Posted;
 use forge::{CheckState, Verdict, Watched};
 
-use crate::discussed::TASK;
-use crate::rules::{recorded, step};
+use crate::discussed::{TASK, cover};
+use crate::rules::step;
 use crate::state::{CHANGES_LINKED, HEARD, LINKS, PLACES_LINKED, TASKS, THREADS_LINKED};
 use crate::{AccountNumber, Happened, Op, PageRequest, Stamp, TaskId, What};
 
 enum Named {
-    Change { repo: String, n: u64 },
-    Place { key: String },
-    Thread { key: String, seq: u64 },
+    Change {
+        repo: String,
+        n: u64,
+    },
+    Place {
+        resource: conversations::Resource,
+    },
+    Thread {
+        resource: conversations::Resource,
+        seq: u64,
+    },
 }
 
 fn named(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
@@ -42,13 +50,8 @@ fn placed(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
         other => return Err(unexpected_reply(program, "Linked", &other)),
     };
     Ok(named.map(|(resource, seq)| match seq {
-        Some(seq) => Named::Thread {
-            key: resource.key(),
-            seq,
-        },
-        None => Named::Place {
-            key: resource.key(),
-        },
+        Some(seq) => Named::Thread { resource, seq },
+        None => Named::Place { resource },
     }))
 }
 
@@ -73,8 +76,14 @@ pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), 
     let kept = address.to_owned();
     match named(ctx, address)? {
         Some(Named::Change { repo, n }) => CHANGES_LINKED.put(ctx, &(repo, n, id), &kept),
-        Some(Named::Place { key }) => PLACES_LINKED.put(ctx, &(key, id), &kept),
-        Some(Named::Thread { key, seq }) => THREADS_LINKED.put(ctx, &(key, seq, id), &kept),
+        Some(Named::Place { resource }) => {
+            PLACES_LINKED.put(ctx, &(resource.key(), id), &kept);
+            cover(ctx, id, &resource, None, true);
+        }
+        Some(Named::Thread { resource, seq }) => {
+            THREADS_LINKED.put(ctx, &(resource.key(), seq, id), &kept);
+            cover(ctx, id, &resource, Some(seq), true);
+        }
         None => {}
     }
     Ok(())
@@ -83,8 +92,14 @@ pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), 
 pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), Error> {
     match named(ctx, address)? {
         Some(Named::Change { repo, n }) => CHANGES_LINKED.remove(ctx, &(repo, n, id)),
-        Some(Named::Place { key }) => PLACES_LINKED.remove(ctx, &(key, id)),
-        Some(Named::Thread { key, seq }) => THREADS_LINKED.remove(ctx, &(key, seq, id)),
+        Some(Named::Place { resource }) => {
+            PLACES_LINKED.remove(ctx, &(resource.key(), id));
+            cover(ctx, id, &resource, None, false);
+        }
+        Some(Named::Thread { resource, seq }) => {
+            THREADS_LINKED.remove(ctx, &(resource.key(), seq, id));
+            cover(ctx, id, &resource, Some(seq), false);
+        }
         None => {}
     }
     Ok(())
@@ -154,32 +169,44 @@ fn from(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
     Ok(())
 }
 
+fn message_link(ctx: &QueryCtx, resource: &conversations::Resource, seq: u64) -> Option<String> {
+    let chain = conversations::this_chain(ctx)?;
+    let at = conversations::Address::of(resource.clone());
+    let tail = conversations::link::path(&at, Some(seq));
+    let link = ducklink::Link::new(chain, conversations::PROGRAM, tail).ok()?;
+    Some(link.to_string())
+}
+
+struct Heard<'a> {
+    happened: Happened,
+    at: Stamp,
+    told: &'a [AccountNumber],
+    about: Option<String>,
+}
+
 fn happened_on(
     ctx: &ExecCtx,
     id: TaskId,
     link: Option<String>,
-    happened: Happened,
-    at: Stamp,
-    told: &[AccountNumber],
+    heard: &Heard,
 ) -> Result<(), Error> {
     let Some(mut task) = TASKS.get(ctx, &id)? else {
         return Ok(());
     };
-    let what = What::Happened { link, happened };
-    step(ctx, &mut task, at, what.clone());
-    recorded(ctx, &task, at, told, &what);
+    let what = What::Happened {
+        link,
+        happened: heard.happened.clone(),
+    };
+    step(ctx, &mut task, heard.at, what.clone());
+    TASKS.put(ctx, &task.id, &task);
+    let about = heard.about.clone();
+    crate::discussed::wake(ctx, &task, heard.at, heard.told, &what, about);
     Ok(())
 }
 
-fn happened(
-    ctx: &ExecCtx,
-    linking: Vec<(TaskId, String)>,
-    happened: Happened,
-    at: Stamp,
-    told: &[AccountNumber],
-) -> Result<(), Error> {
+fn happened(ctx: &ExecCtx, linking: Vec<(TaskId, String)>, heard: &Heard) -> Result<(), Error> {
     for (id, address) in linking {
-        happened_on(ctx, id, Some(address), happened.clone(), at, told)?;
+        happened_on(ctx, id, Some(address), heard)?;
     }
     Ok(())
 }
@@ -187,7 +214,13 @@ fn happened(
 fn on_change(ctx: &ExecCtx, repo: String, n: u64, what: Happened, at: Stamp) -> Result<(), Error> {
     let rows = CHANGES_LINKED.scan(ctx, CHANGES_LINKED.prefix_of(&(repo, n)))?;
     let linking = rows.into_iter().map(|((_, _, id), address)| (id, address));
-    happened(ctx, linking.collect(), what, at, &[])
+    let heard = Heard {
+        happened: what,
+        at,
+        told: &[],
+        about: None,
+    };
+    happened(ctx, linking.collect(), &heard)
 }
 
 fn verdict_word(verdict: &Verdict) -> &'static str {
@@ -265,8 +298,13 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
                 context: status.context,
                 state: status.state.word().to_owned(),
             };
-            let at = stamped(ctx, Some(&status.reporter))?;
-            happened(ctx, linking, checked, at, &[])
+            let heard = Heard {
+                happened: checked,
+                at: stamped(ctx, Some(&status.reporter))?,
+                told: &[],
+                about: None,
+            };
+            happened(ctx, linking, &heard)
         }
         Watched::Moved { .. } | Watched::Dispatched { .. } | Watched::Edited { .. } => Ok(()),
     }
@@ -286,8 +324,12 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
     if notice {
         return Ok(());
     }
-    let at = stamped(ctx, Some(&author))?;
-    let said = Happened::Said { seq, thread };
+    let heard = Heard {
+        happened: Happened::Said { seq, thread },
+        at: stamped(ctx, Some(&author))?,
+        told: &mentions,
+        about: message_link(ctx, &resource, seq),
+    };
     let is_this_program = resource.program == ctx.env().program;
     let is_a_task_room = resource.kind == TASK;
     let own_room = is_this_program && is_a_task_room;
@@ -295,7 +337,7 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
         let Ok(id) = resource.id.parse::<TaskId>() else {
             return Ok(());
         };
-        return happened_on(ctx, id, None, said, at, &mentions);
+        return happened_on(ctx, id, None, &heard);
     }
     let key = resource.key();
     let places = PLACES_LINKED.scan(ctx, PLACES_LINKED.prefix_of(&key))?;
@@ -311,7 +353,7 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
                 .map(|((_, _, id), address)| (id, address)),
         );
     }
-    happened(ctx, linking, said, at, &mentions)
+    happened(ctx, linking, &heard)
 }
 
 pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {

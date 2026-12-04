@@ -14,6 +14,7 @@ pub mod config;
 mod context_shares;
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 mod conversations;
+mod covers;
 mod deploy;
 mod examples;
 mod extensions;
@@ -326,6 +327,12 @@ mod op {
         MovePictures { limit: u64 },
         #[tool_op(description = "Let go of the usage windows harness once read from model's answers, now model's to read: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_budgets)]
         RetireBudgets { limit: u64 },
+        #[tool_op(description = "Say whether a resource covers a place (a chat channel or thread, or a resource's conversation, a part of one or a thread in it): a conversation bound to the resource whole then hears what reaches its agent there and posts, reacts and waits there as at its own place. Routing takes a message's places from the most specific (its thread, its place, the whole resource of a part) and, at each, a conversation bound to the place itself before one whose resource covers it. Sent by the program the resource names, as itself (task, for each place a task's links name); covered false lets the place go. It writes the state it is sent, so sending it again changes nothing.", example = examples::covers)]
+        Covers {
+            resource: ::conversations::Resource,
+            place: Place,
+            covered: bool,
+        },
     }
 }
 pub use op::Op;
@@ -428,6 +435,23 @@ impl Place {
                 crate::rooms::of(&::conversations::Address::of(resource.clone()))
             }
             Place::Part { at, .. } => crate::rooms::of(at),
+        }
+    }
+
+    pub fn whole(&self) -> Place {
+        match self {
+            Place::Channel { .. } => self.clone(),
+            Place::Thread { channel, .. } => Place::Channel {
+                channel: channel.clone(),
+            },
+            Place::Resource { resource, .. } => Place::Resource {
+                resource: resource.clone(),
+                root: None,
+            },
+            Place::Part { at, .. } => Place::Resource {
+                resource: at.resource.clone(),
+                root: None,
+            },
         }
     }
 
@@ -2116,6 +2140,17 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Recode at most {limit} compute watches"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::Covers {
+            resource,
+            place,
+            covered,
+        } => (
+            match covered {
+                true => format!("{} covers {}", resource.key(), place.words()),
+                false => format!("{} covers {} no more", resource.key(), place.words()),
+            },
+            vec![field("place", Value::text(place.key()))],
+        ),
         Op::MovePictures { limit } => (
             format!("Move at most {limit} pictures kept before they named their source"),
             vec![field("limit", Value::count(*limit))],
@@ -2261,6 +2296,7 @@ fn op_variants_only_append() {
             "RecodeComputeWatches",
             "MovePictures",
             "RetireBudgets",
+            "Covers",
         ]
     );
 }
