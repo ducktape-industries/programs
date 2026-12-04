@@ -6389,10 +6389,34 @@
             ],
             [
               1,
+              "Blob",
+              "PictureSource__Blob"
+            ],
+            [
+              2,
               "Sealed",
               "PictureSource__Sealed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "PictureSource__Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

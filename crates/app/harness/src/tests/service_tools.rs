@@ -998,17 +998,10 @@ fn screen_png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-#[test]
-fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_node_sealed() {
-    let world = workspaced(world());
-    let chain = &world.chain;
-    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+fn screenshot_answered(chain: &MockChain) -> (workspace::Row, BlobId, Vec<u8>) {
     turn(chain, 3, &[("s1", "screenshot", json!({}))]);
     chain.at(5, 0);
     let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
-    let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
-    let longest = Some(crate::wire::longest_image_side_any_wire_looks_at());
-    assert_eq!(call.tool, workspace::Tool::Screenshot { longest });
     let png = screen_png(64, 40);
     let blob = chain.put_blob("screenshot", png.clone()).unwrap();
     let shot = workspace::Screenshot {
@@ -1026,6 +1019,18 @@ fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_nod
         answer: workspace::Answer::Output(output),
     };
     as_workspace(chain, &answer);
+    (row, blob, png)
+}
+
+#[test]
+fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_node_sealed() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+    let (row, blob, png) = screenshot_answered(chain);
+    let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
+    let longest = Some(crate::wire::longest_image_side_any_wire_looks_at());
+    assert_eq!(call.tool, workspace::Tool::Screenshot { longest });
     let said = json!({
         "blob": abi::hex(blob.digest()),
         "size": png.len(),
@@ -1057,6 +1062,60 @@ fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_nod
     );
     let read = (shown.iter()).any(|part| part["kind"] == "image");
     assert!(!read, "harness never reads the screenshot: {shown:?}");
+}
+
+#[test]
+fn a_screenshot_kept_before_sealing_still_reads_and_reaches_the_model_as_words() {
+    use crate::pictures::{Picture, PictureSource};
+    use crate::state::{CALL_PICTURES, PICTURES};
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+    let (_, blob, png) = screenshot_answered(chain);
+    let unsealed = |pictures: Vec<Picture>| -> Vec<Picture> {
+        (pictures.into_iter())
+            .map(|picture| Picture {
+                source: PictureSource::Blob {
+                    blob,
+                    len: png.len() as u64,
+                },
+                ..picture
+            })
+            .collect()
+    };
+    {
+        let ctx = chain.host(&harness()).exec(chain.env(harness()));
+        let kept = PICTURES.scan(&ctx, PICTURES.prefix_of(&thread)).unwrap();
+        let called = CALL_PICTURES
+            .scan(&ctx, CALL_PICTURES.prefix_of(&thread))
+            .unwrap();
+        assert!(
+            !kept.is_empty() || !called.is_empty(),
+            "the screenshot is kept"
+        );
+        for (key, pictures) in kept {
+            PICTURES.put(&ctx, &key, &unsealed(pictures));
+        }
+        for (key, pictures) in called {
+            CALL_PICTURES.put(&ctx, &key, &unsealed(pictures));
+        }
+    }
+    chain.at(6, 0);
+    let (request, _) = open_request(chain);
+    let refused = json!({
+        "type": "error",
+        "error": { "type": "invalid_request_error", "message": "messages.0.content.2.image" },
+    });
+    answer(chain, &request, Answer::Output(response(400, refused)));
+    chain.at(7, 0);
+    let (request, _) = open_request(chain);
+    let wired = body(chain, &request).to_string();
+    assert!(
+        wired.contains("taken before screenshots were sealed"),
+        "{wired}"
+    );
+    assert!(!wired.contains("sealed_image"), "{wired}");
+    assert!(!wired.contains("\"kind\":\"image\""), "{wired}");
 }
 
 #[test]

@@ -28,17 +28,23 @@ pub struct Picture {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum PictureSource {
     File {
         path: String,
         snapshot: BlobId,
-    },
+    } = 0,
+    Blob {
+        blob: BlobId,
+        len: u64,
+    } = 1,
     Sealed {
         blob: BlobId,
         len: u64,
         agent: u64,
         node: Vec<u8>,
-    },
+    } = 2,
 }
 
 impl Picture {
@@ -47,6 +53,13 @@ impl Picture {
             PictureSource::File { path, snapshot } => {
                 let at = abi::hex(snapshot.digest());
                 format!("{} (files {path} at snapshot {at})", self.name)
+            }
+            PictureSource::Blob { blob, .. } => {
+                format!(
+                    "{} (screenshot blob {})",
+                    self.name,
+                    abi::hex(blob.digest())
+                )
             }
             PictureSource::Sealed { blob, .. } => {
                 format!("{} (sealed blob {})", self.name, abi::hex(blob.digest()))
@@ -409,7 +422,10 @@ pub(crate) fn unshown(
         let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
         let words = PICTURE_WORDS.get(ctx, &key)?.unwrap_or_default();
         for (index, picture) in (0u64..).zip(&pictures) {
-            if matches!(picture.source, PictureSource::Sealed { .. }) {
+            if matches!(
+                picture.source,
+                PictureSource::Blob { .. } | PictureSource::Sealed { .. }
+            ) {
                 continue;
             }
             let imaged = parts
@@ -608,6 +624,12 @@ fn kept_look(
     hidden: Option<&Hidden>,
     kept: &mut Vec<PicturePart>,
 ) -> Result<Look, Error> {
+    if let PictureSource::Blob { .. } = &picture.source {
+        return Ok(Look::Words(format!(
+            "{}: not shown, as it was taken before screenshots were sealed; take it again",
+            picture.label()
+        )));
+    }
     if let PictureSource::Sealed {
         blob, agent, node, ..
     } = &picture.source
@@ -742,6 +764,9 @@ fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<I
     let limits = decoding_limits(wire);
     let (bytes, size, read_at_head) = match &picture.source {
         PictureSource::File { path, snapshot } => file(ctx, thread, path, snapshot, &limits)?,
+        PictureSource::Blob { .. } => {
+            return Err("it was taken before screenshots were sealed".into());
+        }
         PictureSource::Sealed { .. } => {
             return Err("it is sealed to the model nodes, which open it themselves".into());
         }
