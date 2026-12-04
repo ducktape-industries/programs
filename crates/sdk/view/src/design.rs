@@ -2931,6 +2931,80 @@ pub fn link(
         .child(label.into())
 }
 
+/// A link as a card: what it links, its label if known, whether its frame is unfolded and how tall.
+pub struct LinkCard<'a> {
+    pub link: &'a str,
+    pub label: Option<&'a str>,
+    pub unfolded: bool,
+    pub frame_h: Pixels,
+}
+
+pub fn link_card(
+    id: &str,
+    card: LinkCard,
+    ladder: &Ladder,
+    theme: &Theme,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let (glyph, said) = match card.unfolded {
+        true => ("chevron-down", "Hide it"),
+        false => ("chevron-right", "Show it here"),
+    };
+    let unfold = icon_button(
+        format!("{id}-unfold"),
+        icon(glyph, ladder.icon),
+        said,
+        ladder,
+        theme,
+        toggle,
+    );
+    let pane = icon_button(
+        format!("{id}-open"),
+        icon("maximize-2", ladder.icon),
+        "Open separately",
+        ladder,
+        theme,
+        open,
+    );
+    let title = card.label.unwrap_or_else(|| last_name(card.link));
+    let words = row_words(row_title(title.to_owned(), ladder, theme)).child(row_caption(
+        card.link.to_owned(),
+        ladder,
+        theme,
+    ));
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .p(space::XS)
+        .child(unfold)
+        .child(words)
+        .child(pane);
+    let frame = card.unfolded.then(|| {
+        div().w_full().h(card.frame_h).flex().flex_col().child(
+            crate::embed(id.to_owned(), card.link.to_owned())
+                .flex_1()
+                .min_h_0()
+                .w_full(),
+        )
+    });
+    div()
+        .id(format!("{id}-card"))
+        .w_full()
+        .flex()
+        .flex_col()
+        .border_1()
+        .border_color(theme.border)
+        .child(head)
+        .children(frame)
+}
+
+fn last_name(link: &str) -> &str {
+    let trimmed = link.trim_end_matches('/');
+    trimmed.rsplit('/').next().unwrap_or(trimmed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

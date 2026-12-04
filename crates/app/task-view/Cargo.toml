@@ -16,6 +16,8 @@ view = { path = "../../sdk/view" }
 # names it by, no host import.
 task = { path = "../task" }
 identity = { path = "../../system/identity" }
+# the task's own conversation, drawn in the side panel by conversations-view
+conversations = { path = "../conversations" }
 # a row opens its task by the task's duck:// link
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true

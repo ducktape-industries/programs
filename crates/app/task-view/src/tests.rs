@@ -1,9 +1,9 @@
-//! The task views against a fake host: the list grid and its river, the period choice, a row
-//! opening its task through the host, and a task's window with its brief, participants, links
-//! and steps.
+//! The task view against a fake host: the list and its river, the period choice, a row opening
+//! its task beside the list or in its place, the task with its brief, participants, link cards,
+//! steps and conversation panel, at a desktop's width and a phone's.
 use ::task::{BriefRow, Happened, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What};
 use view::methods::{
-    ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkOpen, NodeStatus, Session,
+    ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkPane, NodeStatus, Session,
 };
 use view::prelude::{Changes, Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -83,11 +83,10 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             at: at(15, 90 * DAY),
         }))),
         Query::Brief { .. } => Ok(Reply::Brief(None)),
-        Query::LinkStamps { task: 1111, .. } => Ok(Reply::LinkStamps(page(vec![
-            (CHANGE.into(), Some(at(21, 91 * DAY))),
-            (PAGE_LINK.into(), None),
-        ]))),
-        Query::LinkStamps { .. } => Ok(Reply::LinkStamps(page(Vec::new()))),
+        Query::Links { task: 1111, .. } => {
+            Ok(Reply::Links(page(vec![CHANGE.into(), PAGE_LINK.into()])))
+        }
+        Query::Links { .. } => Ok(Reply::Links(page(Vec::new()))),
         Query::Participants { .. } => Ok(Reply::Accounts(page(vec![15, 17, 21]))),
         Query::NewestSteps { task: 1111, .. } => Ok(Reply::Steps(page(vec![
             step(
@@ -154,7 +153,6 @@ fn answer_the_host(cx: &TestAppContext) {
             ..NodeStatus::default()
         })
     });
-    cx.host().handle::<LinkOpen>(|_| Ok(()));
     cx.host()
         .handle::<Asked<programs_contract::Contract>>(|query| match query {
             programs_contract::Query::Program(_) => Ok(programs_contract::Reply::Program {
@@ -238,7 +236,6 @@ fn the_list_shows_every_task_newest_first_each_row_its_item_and_its_bar() {
     has(
         &cx,
         &[
-            "Task",
             "All",
             "Week",
             "T-1112 · halo light proof",
@@ -285,16 +282,15 @@ fn the_axis_runs_from_the_earliest_shown_opening_to_now_and_a_period_narrows_it(
 }
 
 #[test]
-fn pressing_a_row_asks_the_host_to_open_its_task() {
+fn pressing_a_row_opens_its_task_beside_the_list() {
     let mut cx = opened_with(false, false);
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    let opened = cx.host().requests::<LinkOpen>();
-    assert_eq!(
-        opened,
-        ["duck://duckpond-725bcad1/@ducktape-industries/task/1111"]
-    );
-    has(&cx, &["T-1112 · halo light proof"]);
+    has(&cx, &["Ops read as cards", "T-1112 · halo light proof"]);
+    let showing = cx.host().requests::<HostShowing>();
+    assert_eq!(showing.last().map(String::as_str), Some("1111"));
 }
 
 #[test]
@@ -345,7 +341,9 @@ fn every_row_keeps_its_content_height_after_more_load() {
 
 #[test]
 fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first() {
-    let cx = routed(false, "1111");
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
     has(
         &cx,
         &[
@@ -353,8 +351,10 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
             "Ops read as cards",
             "NOW",
             "Links",
-            "forge · programs/change/1490",
-            "ducktape-industries/pages · 1796200001",
+            "1490",
+            CHANGE,
+            "1796200001",
+            PAGE_LINK,
             "Steps",
             "reviewed: approve",
             "Status Active",
@@ -367,11 +367,8 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
     );
     let linked = format!("linked by tech · {}", view::design::date(91 * DAY));
     let reviewed = format!("reviewer · {}", view::design::date(92 * DAY));
-    has(&cx, &[&head, &linked, &reviewed]);
-    lacks(
-        &cx,
-        &[CHANGE, PAGE_LINK, "linked before links kept who and when"],
-    );
+    has(&cx, &[&head, &reviewed]);
+    lacks(&cx, &[&linked]);
     let _ = cx.style("step-link-0");
     for person in ["person-15", "person-17", "person-21"] {
         let _ = cx.style(person);
@@ -380,7 +377,60 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
     assert_eq!(titles.last().map(String::as_str), Some("T-1111 · Op cards"));
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
+    has(&cx, &["T-1112 · halo light proof"]);
+}
+
+#[test]
+fn a_link_card_unfolds_its_link_in_place_and_opens_it_in_a_pane() {
+    let mut cx = routed(false, "1111");
+    assert!(cx.find("link-0").is_none());
+    cx.simulate_click("link-0-unfold");
+    cx.run_until_parked();
+    assert!(cx.find("link-0").is_some(), "the card unfolds its frame");
+    cx.simulate_click("link-0-open");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<LinkPane>(), [CHANGE]);
+}
+
+#[test]
+fn a_wide_body_docks_the_conversation_beside_the_task() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    cx.simulate_click("task-talk-toggle");
+    cx.run_until_parked();
+    assert!(cx.find("task-talk-frame").is_some());
+    assert!(cx.find("task-talk-over").is_none());
+    has(&cx, &["T-1112 · halo light proof", "Ops read as cards"]);
+    cx.simulate_click("task-talk-close");
+    cx.run_until_parked();
+    assert!(cx.find("task-talk").is_none());
+}
+
+#[test]
+fn a_phone_width_shows_the_list_then_the_task_with_back_and_the_conversation_over_it() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    has(&cx, &["T-1112 · halo light proof", "reading the schema"]);
+    cx.simulate_click("task-1111");
+    cx.run_until_parked();
+    has(&cx, &["Ops read as cards"]);
     lacks(&cx, &["T-1112 · halo light proof"]);
+    cx.simulate_click("task-talk-toggle");
+    cx.run_until_parked();
+    assert!(
+        cx.find("task-talk-over").is_some(),
+        "the panel opens over the task"
+    );
+    assert!(cx.find("task-talk-frame").is_some());
+    cx.simulate_click("task-talk-close");
+    cx.run_until_parked();
+    assert!(cx.find("task-talk-over").is_none());
+    cx.simulate_back();
+    cx.run_until_parked();
+    has(&cx, &["T-1112 · halo light proof"]);
+    lacks(&cx, &["Ops read as cards"]);
 }
 
 #[test]
@@ -422,11 +472,13 @@ fn no_task_says_how_one_appears() {
 }
 
 #[test]
-fn a_phone_draws_each_rows_river_under_its_item_and_opens_a_task_by_its_link() {
+fn a_phone_draws_each_rows_river_under_its_item_and_opens_a_task_in_its_place() {
     let mut cx = opened_with(false, true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
     has(&cx, &["T-1111 · Op cards", "reading the schema", "All"]);
     let _ = cx.style("bar-1111");
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+    has(&cx, &["Ops read as cards"]);
 }

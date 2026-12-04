@@ -1,6 +1,6 @@
-//! Tasks: the list window (every task newest first, each row its item beside its bar on one time
-//! axis) and one task's window (its head, participants, brief, NOW, links and steps), each read a
-//! page at a time and again whenever task writes.
+//! Tasks: every task newest first, each row its item over its bar on one time axis, the task
+//! picked beside the list (its head, participants, brief, NOW, links and steps) and its
+//! conversation in a side panel, each read a page at a time and again whenever task writes.
 mod read;
 mod river;
 #[cfg(test)]
@@ -8,11 +8,11 @@ mod tests;
 mod ui;
 mod words;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 use view::Paged;
-use view::methods::{ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkOpen};
+use view::methods::{ChainStatus, HostRoute, HostSession, HostShowing, HostTitle};
 use view::prelude::*;
 
 use crate::read::{links_page, people_page, read_brief, read_head, river_page, steps_page};
@@ -27,14 +27,20 @@ pub struct Tasks {
     pub(crate) period: Period,
     pub(crate) task: Reread<Option<Head>>,
     pub(crate) brief: Reread<Option<Said>>,
+    #[serde(default)]
+    pub(crate) talk: bool,
     #[serde(skip)]
     pub(crate) rows: Option<Listed<Row>>,
     #[serde(skip)]
-    pub(crate) links: Option<Listed<Card>>,
+    pub(crate) links: Option<Listed<String>>,
     #[serde(skip)]
     pub(crate) people: Option<Listed<u64>>,
     #[serde(skip)]
     pub(crate) steps: Option<Listed<Said>>,
+    #[serde(skip)]
+    pub(crate) unfolded: BTreeSet<String>,
+    #[serde(skip)]
+    pub(crate) frame_h: f32,
     #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
@@ -100,13 +106,6 @@ pub struct Said {
     pub sets_now: bool,
 }
 
-/// One linked address: the address, and who linked it and when where that was kept.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Card {
-    pub link: String,
-    pub linked: Option<(u64, u64)>,
-}
-
 /// A listing of task read a page at a time, the view drawn again as its pages land.
 pub(crate) struct Listed<T> {
     pages: Entity<Paged<T>>,
@@ -169,7 +168,7 @@ pub(crate) fn held<T: Clone + PartialEq + 'static>(listed: Option<&Listed<T>>) -
 impl View for Tasks {
     const NAME: &'static str = "Tasks";
     const DESCRIPTION: &'static str =
-        "Every task on one time axis, and each task's links, steps and brief.";
+        "Every task on one time axis, and each task's links, steps, brief and conversation.";
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
@@ -253,40 +252,40 @@ impl Tasks {
     }
 
     fn list(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        match self.opened {
-            None => {
-                self.links = None;
-                self.people = None;
-                self.steps = None;
-                self.rows = Some(Listed::new(
-                    move |after| river_page(host.clone(), after),
-                    cx,
-                ));
-            }
-            Some(task) => {
-                self.rows = None;
-                self.links = Some(Listed::new(
-                    move |after| links_page(host.clone(), task, after),
-                    cx,
-                ));
-                let host = cx.host();
-                self.people = Some(Listed::new(
-                    move |after| people_page(host.clone(), task, after),
-                    cx,
-                ));
-                let host = cx.host();
-                self.steps = Some(Listed::new(
-                    move |after| steps_page(host.clone(), task, after),
-                    cx,
-                ));
-            }
+        if self.rows.is_none() {
+            let host = cx.host();
+            self.rows = Some(Listed::new(
+                move |after| river_page(host.clone(), after),
+                cx,
+            ));
         }
+        self.links = None;
+        self.people = None;
+        self.steps = None;
+        let Some(task) = self.opened else {
+            return;
+        };
+        let host = cx.host();
+        self.links = Some(Listed::new(
+            move |after| links_page(host.clone(), task, after),
+            cx,
+        ));
+        let host = cx.host();
+        self.people = Some(Listed::new(
+            move |after| people_page(host.clone(), task, after),
+            cx,
+        ));
+        let host = cx.host();
+        self.steps = Some(Listed::new(
+            move |after| steps_page(host.clone(), task, after),
+            cx,
+        ));
     }
 
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
             self.opened = task;
+            self.unfolded.clear();
             *self.task = Loadable::Idle;
             *self.brief = Loadable::Idle;
             self.reread_task(cx);
@@ -296,36 +295,55 @@ impl Tasks {
         cx.notify();
     }
 
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        self.open(None, cx);
+    }
+
     pub(crate) fn pick_period(&mut self, period: Period, cx: &mut Context<Self>) {
         self.period = period;
         cx.notify();
     }
 
-    pub(crate) fn open_task(&mut self, task: u32, cx: &mut Context<Self>) {
-        let Some(chain) = &self.chain else {
-            return;
+    pub(crate) fn toggle_talk(&mut self, cx: &mut Context<Self>) {
+        self.talk = !self.talk;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(link) {
+            self.unfolded.insert(link.to_owned());
+        }
+        cx.notify();
+    }
+
+    fn task_link(&self) -> Option<String> {
+        let chain = self.chain.as_ref()?;
+        let number = self.opened?.to_string();
+        ducklink::mint(chain, ::task::PROGRAM, &[number.as_str()])
+    }
+
+    pub(crate) fn talk_link(&self) -> Option<String> {
+        let chain = self.chain.as_ref()?;
+        let at = conversations::Address {
+            resource: ::task::resource(self.opened?),
+            anchor: Vec::new(),
         };
-        let number = task.to_string();
-        let Some(link) = ducklink::mint(chain, ::task::PROGRAM, &[number.as_str()]) else {
-            return;
-        };
-        let opened = cx.host().ask::<LinkOpen>(link);
-        cx.land(opened, |_, opened, cx| {
-            if let Err(refused) = opened {
-                cx.log_refused("the task", &refused);
-            }
-        })
-        .detach();
+        let path = conversations::link::path(&at, None);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(chain, conversations::PROGRAM, &path)
+    }
+
+    pub(crate) fn open_apart(&mut self, cx: &mut Context<Self>) {
+        if let Some(link) = self.task_link() {
+            cx.host().open_link_pane(&link);
+        }
     }
 
     pub(crate) fn show_labels(&mut self, cx: &mut Context<Self>) {
         let Some(chain) = self.chain.clone() else {
             return;
         };
-        let cards = held(self.links.as_ref())
-            .rows
-            .into_iter()
-            .map(|card| card.link);
+        let cards = held(self.links.as_ref()).rows.into_iter();
         let steps = held(self.steps.as_ref())
             .rows
             .into_iter()

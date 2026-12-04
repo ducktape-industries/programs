@@ -1,15 +1,16 @@
-//! How tasks read on screen. The list window is one grid of rows: the head row holds the time axis
-//! and the period choice, and each task row is one element whose item half and river half share
-//! its height; on a phone the river is a strip under the item. A task's window shows its head and
-//! participants, brief, NOW, links and steps.
-use view::design::{Ladder, Nav, Page, Tone};
+//! How tasks read on screen: the list (each row its item over its river, under the time axis), the
+//! opened task beside it (head, people, brief and NOW, links as cards, steps) and its conversation
+//! in a side panel; a body too narrow for them shows one at a time, the panel over the task.
+use view::design::{Ladder, LinkCard, Nav, Page, Tone};
 use view::prelude::*;
-use view::{Div, Stateful, relative};
+use view::{Div, FontWeight, Stateful, relative};
 
 use crate::read::status_word;
 use crate::river::{Axis, Period, axis};
 use crate::words::task_title;
-use crate::{Card, Head, Held, Row, Tasks, Word, held};
+use crate::{Head, Held, Row, Tasks, Word, held};
+
+const LIST_SHARE: f32 = 0.35;
 
 fn tone(word: Word) -> Tone {
     match word {
@@ -191,29 +192,24 @@ fn task_row(
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
     let id = row.id;
+    let picked = view.opened == Some(id);
     let pressed =
-        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open_task(id, cx));
+        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open(Some(id), cx));
     let item = item(view, row, now, ladder, theme, cx);
-    let river = river_track(row, axis, theme);
     let element = design::row(format!("task-{id}"), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_none()
-        .py(design::space::MD);
-    let element = match ladder.touch {
-        true => element
-            .flex_col()
-            .items_stretch()
-            .gap(design::space::SM)
-            .child(item)
-            .child(river),
-        false => element
-            .items_center()
-            .child(item.w_1_2().flex_none().pr(design::space::BLOCK))
-            .child(div().w_1_2().flex_none().child(river)),
-    };
+        .py(design::space::MD)
+        .flex_col()
+        .items_stretch()
+        .gap(design::space::SM)
+        .when(picked, |element| element.bg(theme.accent_soft))
+        .child(item)
+        .child(river_track(row, axis, theme));
     design::pressed(element, ladder)
-        .role(Role::Button)
+        .role(Role::ListBoxOption)
         .aria_label(format!("Open task {id}"))
+        .aria_selected(picked)
         .focusable()
         .on_click(pressed)
 }
@@ -229,31 +225,26 @@ fn list(
         .now
         .unwrap_or_else(|| rows.rows.iter().map(|row| row.updated).max().unwrap_or(0));
     let axis = axis(rows.rows.iter().map(|row| row.opened), now, view.period);
-    let head = axis_head(view, &axis, ladder, theme, cx);
-    let head = match ladder.touch {
-        true => div().p(design::space::BLOCK).child(head),
-        false => div()
-            .flex()
-            .items_end()
-            .p(design::space::BLOCK)
-            .border_b_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .w_1_2()
-                    .flex_none()
-                    .child(caption("Task", ladder, theme)),
-            )
-            .child(div().w_1_2().flex_none().child(head)),
-    };
-    let mut grid =
-        (div().id("tasks-list").flex().flex_col().overflow_y_scroll()).child(head.flex_none());
+    let head = div()
+        .flex_none()
+        .p(design::space::BLOCK)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(axis_head(view, &axis, ladder, theme, cx));
+    let mut grid = (div().id("tasks-list").flex().flex_col().flex_1())
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .child(head);
     if let Some(state) = listing_state(rows, theme) {
         grid = grid.child(state);
     }
+    let mut options = (div().id("tasks-options").flex().flex_col().flex_none())
+        .role(Role::ListBox)
+        .aria_label("Tasks");
     for row in &rows.rows {
-        grid = grid.child(task_row(view, row, &axis, now, ladder, theme, cx));
+        options = options.child(task_row(view, row, &axis, now, ladder, theme, cx));
     }
+    grid = grid.child(options);
     if rows.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_rows(cx));
         grid = grid.child(more_button("more-tasks", ladder, theme, more).flex_none());
@@ -261,15 +252,40 @@ fn list(
     grid
 }
 
-fn section(title: &'static str, theme: &Theme, ladder: &Ladder) -> Div {
+fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Page {
+    let rows = held(view.rows.as_ref());
+    let page = design::page("tasks-page", "Tasks", Nav::Child, ladder, theme);
+    let read_and_empty = !rows.loading && rows.rows.is_empty();
+    match &rows.failed {
+        Some(refusal) if rows.rows.is_empty() => {
+            let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
+            page.child(design::refused(
+                "tasks",
+                design::sentence(refusal),
+                ladder,
+                theme,
+                retry,
+            ))
+        }
+        _ if read_and_empty => page.child(design::empty_state(
+            "tasks-empty",
+            "list-checks",
+            "No tasks",
+            "A task shows here once someone opens one.",
+            ladder,
+            theme,
+        )),
+        _ => page.child(list(view, &rows, ladder, theme, cx)),
+    }
+}
+
+fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
-        .border_b_1()
-        .border_color(theme.border)
         .child(caption(title, ladder, theme))
 }
 
@@ -277,57 +293,17 @@ fn stamp(view: &mut Tasks, by: u64, time: u64, cx: &mut Context<Tasks>) -> Strin
     format!("{} · {}", view.who(Some(by), cx), design::date(time))
 }
 
-fn linked_link(
-    view: &Tasks,
-    id: String,
-    link: &str,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Stateful<Div> {
-    design::link(id, view.labels.shown(link), link.to_owned(), ladder, theme)
-}
-
-fn card(
-    view: &mut Tasks,
-    card: &Card,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Div {
-    let kept = card.linked.map(|(by, time)| {
-        caption(
-            format!("linked by {}", stamp(view, by, time, cx)),
-            ladder,
-            theme,
-        )
-    });
-    div()
-        .flex()
-        .flex_col()
-        .child(linked_link(
-            view,
-            format!("link-{}", card.link),
-            &card.link,
-            ladder,
-            theme,
-        ))
-        .children(kept)
-}
-
-fn body(
+fn head(
     view: &mut Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    view.show_labels(cx);
     let owner = view.who(task.owner, cx);
     let requester = view.who(task.requester, cx);
     let opened = stamp(view, task.opened.by, task.opened.time, cx);
     let people = held(view.people.as_ref());
-    let links = held(view.links.as_ref());
-    let steps = held(view.steps.as_ref());
     let mut stack = div()
         .id("participants")
         .flex()
@@ -346,7 +322,40 @@ fn body(
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
         stack = stack.child(design::button("more-people", "More", ladder, theme, more).small());
     }
-    let head = div()
+    let talk = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_talk(cx));
+    let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
+    let title = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(div().flex_1().min_w(px(0.)).child(design::row_title(
+            task_title(task.id, &task.title),
+            ladder,
+            theme,
+        )))
+        .child(design::status(
+            "task-status",
+            status_word(task.status),
+            tone(task.status),
+            theme,
+        ))
+        .child(design::icon_button(
+            "task-talk-toggle",
+            design::icon("message-square", ladder.icon),
+            "Conversation",
+            ladder,
+            theme,
+            talk,
+        ))
+        .child(design::icon_button(
+            "task-open",
+            design::icon("maximize-2", ladder.icon),
+            "Open separately",
+            ladder,
+            theme,
+            apart,
+        ));
+    div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
@@ -354,40 +363,34 @@ fn body(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(design::space::SM)
-                .child(design::row_title(
-                    task_title(task.id, &task.title),
-                    ladder,
-                    theme,
-                ))
-                .child(design::status(
-                    "task-status",
-                    status_word(task.status),
-                    tone(task.status),
-                    theme,
-                )),
-        )
+        .child(title)
         .child(design::row_caption(
             format!("owner {owner} · asked by {requester} · opened by {opened}"),
             ladder,
             theme,
         ))
-        .child(stack);
+        .child(stack)
+}
+
+fn said_now(
+    view: &mut Tasks,
+    task: &Head,
+    steps: &Held<crate::Said>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let side = px(design::width::SIDE as f32);
     let brief = match view.opened_brief().cloned() {
         Some(brief) => {
             let by = stamp(view, brief.by, brief.time, cx);
-            section("Brief", theme, ladder)
+            section("Brief", ladder, theme)
                 .child(div().child(brief.what))
                 .child(caption(by, ladder, theme))
         }
-        None => section("Brief", theme, ladder).child(design::quiet("No brief yet.", theme)),
+        None => section("Brief", ladder, theme).child(design::quiet("No brief yet.", theme)),
     };
-    let mut now = section("NOW", theme, ladder);
+    let mut now = section("NOW", ladder, theme);
     now = match task.now.is_empty() {
         true => now.child(design::quiet("Nothing said yet.", theme)),
         false => now.child(div().child(task.now.clone())),
@@ -395,25 +398,69 @@ fn body(
     if let Some(at) = steps.rows.iter().find(|step| step.sets_now).cloned() {
         now = now.child(caption(stamp(view, at.by, at.time, cx), ladder, theme));
     }
-    let mut linked = section("Links", theme, ladder);
+    div()
+        .flex()
+        .flex_wrap()
+        .border_b_1()
+        .border_color(theme.border)
+        .child(brief.flex_1().min_w(side))
+        .child(now.flex_1().min_w(side))
+}
+
+fn links(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let links = held(view.links.as_ref());
+    let mut linked = section("Links", ladder, theme)
+        .border_b_1()
+        .border_color(theme.border);
     if let Some(state) = listing_state(&links, theme) {
         linked = linked.child(state);
     }
-    for each in &links.rows {
-        linked = linked.child(card(view, each, ladder, theme, cx));
+    for (index, link) in links.rows.iter().enumerate() {
+        let toggled = link.clone();
+        let toggle = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| {
+            view.toggle_card(&toggled, cx)
+        });
+        let paned = link.clone();
+        let open = cx
+            .listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&paned));
+        let card = LinkCard {
+            link,
+            label: view.labels.label(link),
+            unfolded: view.unfolded.contains(link),
+            frame_h: px(view.frame_h),
+        };
+        let id = format!("link-{index}");
+        linked = linked.child(design::link_card(&id, card, ladder, theme, toggle, open));
     }
     if links.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
         linked = linked.child(more_button("more-links", ladder, theme, more));
     }
-    let mut said = section("Steps", theme, ladder);
-    if let Some(state) = listing_state(&steps, theme) {
+    linked
+}
+
+fn steps(
+    view: &mut Tasks,
+    steps: &Held<crate::Said>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let mut said = section("Steps", ladder, theme);
+    if let Some(state) = listing_state(steps, theme) {
         said = said.child(state);
     }
     for (index, step) in steps.rows.iter().enumerate() {
         let by = stamp(view, step.by, step.time, cx);
-        let about = (step.link.as_deref())
-            .map(|link| linked_link(view, format!("step-link-{index}"), link, ladder, theme));
+        let about = (step.link.as_deref()).map(|link| {
+            design::link(
+                format!("step-link-{index}"),
+                view.labels.shown(link),
+                link.to_owned(),
+                ladder,
+                theme,
+            )
+        });
         let words = div()
             .flex()
             .flex_wrap()
@@ -433,14 +480,25 @@ fn body(
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_steps(cx));
         said = said.child(more_button("more-steps", ladder, theme, more));
     }
+    said
+}
+
+fn body(
+    view: &mut Tasks,
+    task: &Head,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    view.show_labels(cx);
+    let held_steps = held(view.steps.as_ref());
     div()
         .flex()
         .flex_col()
-        .child(head)
-        .child(brief)
-        .child(now)
-        .child(linked)
-        .child(said)
+        .child(head(view, task, ladder, theme, cx))
+        .child(said_now(view, task, &held_steps, ladder, theme, cx))
+        .child(links(view, ladder, theme, cx))
+        .child(steps(view, &held_steps, ladder, theme, cx))
 }
 
 fn opened(
@@ -472,60 +530,155 @@ fn opened(
     }
 }
 
+fn talk(view: &Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let close = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_talk(cx));
+    let head = div()
+        .flex_none()
+        .px(design::space::MD)
+        .py(design::space::SM)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .flex_1()
+                .font_weight(FontWeight::MEDIUM)
+                .child("Conversation"),
+        )
+        .child(design::icon_button(
+            "task-talk-close",
+            design::icon("x", ladder.icon_row),
+            "Close",
+            ladder,
+            theme,
+            close,
+        ));
+    let frame = view.talk_link().map(|link| {
+        view::embed("task-talk-frame", link)
+            .given(conversations::frame::encode(
+                &conversations::frame::Given::default(),
+            ))
+            .flex_1()
+            .min_h_0()
+            .w_full()
+    });
+    div()
+        .id("task-talk")
+        .h_full()
+        .min_h(px(0.))
+        .flex()
+        .flex_col()
+        .bg(theme.background)
+        .child(head)
+        .children(frame)
+}
+
+fn task_page(
+    view: &mut Tasks,
+    id: u32,
+    beside: bool,
+    talk_over: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Page {
+    let title = match view.opened_task() {
+        Some(task) => task_title(task.id, &task.title),
+        None => format!("T-{id}"),
+    };
+    let nav = match beside {
+        true => Nav::Child,
+        false => Nav::back(
+            1,
+            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.back(cx)),
+        ),
+    };
+    let scrolled = div()
+        .id("task-body")
+        .size_full()
+        .overflow_y_scroll()
+        .child(opened(view, id, ladder, theme, cx));
+    let over =
+        talk_over.then(|| design::over("task-talk-over", talk(view, ladder, theme, cx), theme));
+    design::page("task-page", title, nav, ladder, theme).child(
+        div()
+            .relative()
+            .flex_1()
+            .min_h(px(0.))
+            .child(scrolled)
+            .children(over),
+    )
+}
+
 impl Render for Tasks {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let touch = window.touch();
-        let ladder = &design::ladder(touch);
+        let ladder = &design::ladder(window.touch());
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width);
+        self.frame_h = f32::from(viewport.height) / 3.;
         self.settle(cx);
-        let page: Page = match self.opened {
-            Some(id) => {
-                let title = match self.opened_task() {
-                    Some(task) => task_title(task.id, &task.title),
-                    None => format!("T-{id}"),
-                };
-                design::page("task-page", title, Nav::Child, ladder, &theme).child(
-                    div()
-                        .id("task-body")
-                        .flex_1()
-                        .min_h(px(0.))
-                        .overflow_y_scroll()
-                        .child(opened(self, id, ladder, &theme, cx)),
-                )
-            }
-            None => {
-                let rows = held(self.rows.as_ref());
-                let listing = design::page("tasks-page", "Tasks", Nav::Child, ladder, &theme);
-                let read_and_empty = !rows.loading && rows.rows.is_empty();
-                match &rows.failed {
-                    Some(refusal) if rows.rows.is_empty() => {
-                        let retry =
-                            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
-                        listing.child(design::refused(
-                            "tasks",
-                            design::sentence(refusal),
-                            ladder,
-                            &theme,
-                            retry,
-                        ))
-                    }
-                    _ if read_and_empty => listing.child(design::empty_state(
-                        "tasks-empty",
-                        "list-checks",
-                        "No tasks",
-                        "A task shows here once someone opens one.",
-                        ladder,
-                        &theme,
-                    )),
-                    _ => listing.child(list(self, &rows, ladder, &theme, cx)),
-                }
-            }
-        };
+        let side = design::width::SIDE as f32;
+        let beside = design::docks(width, design::width::DETAIL as f32, side);
+        let list_w = side.max(width * LIST_SHARE);
+        let task_keeps = design::width::DETAIL as f32 + if beside { list_w } else { 0. };
+        let talk_docks = design::docks(width, task_keeps, side);
+        let shows_list = beside || self.opened.is_none();
+        let list_pane = shows_list.then(|| {
+            let pane = div().h_full().flex().flex_col();
+            let pane = match (beside, self.opened.is_some()) {
+                (true, true) => pane
+                    .w(relative(LIST_SHARE))
+                    .min_w(px(side))
+                    .flex_none()
+                    .border_r_1()
+                    .border_color(theme.border),
+                _ => pane.flex_1().min_w(px(0.)),
+            };
+            pane.child(listing(self, ladder, &theme, cx))
+        });
+        let talk_open = self.talk;
+        let task_pane = self.opened.map(|id| {
+            let page = task_page(
+                self,
+                id,
+                beside,
+                talk_open && !talk_docks,
+                ladder,
+                &theme,
+                cx,
+            );
+            div()
+                .h_full()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .child(page)
+        });
+        let docked_talk = (self.opened.is_some() && talk_open && talk_docks).then(|| {
+            div()
+                .h_full()
+                .w(px(side))
+                .flex_none()
+                .border_l_1()
+                .border_color(theme.border)
+                .child(talk(self, ladder, &theme, cx))
+        });
+        let pushed = !beside && self.opened.is_some();
         div()
             .id("tasks")
             .size_full()
+            .flex()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .child(page)
+            .when(pushed, |root| {
+                root.on_back(cx.listener(|view: &mut Tasks, _: &BackEvent, _, cx| view.back(cx)))
+            })
+            .children(list_pane)
+            .children(task_pane)
+            .children(docked_talk)
     }
 }

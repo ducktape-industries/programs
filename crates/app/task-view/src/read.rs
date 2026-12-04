@@ -3,7 +3,7 @@
 //! task's own row and brief.
 use view::prelude::*;
 
-use crate::{Card, Head, PAGE, Row, Said, Word};
+use crate::{Head, PAGE, Row, Said, Word};
 use ::task::{Happened, PageRequest, Status, Step, TaskRow, What};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
@@ -54,18 +54,14 @@ pub(crate) async fn links_page(
     host: Host,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<Card>, Error> {
+) -> Result<Page<String>, Error> {
     let found = host
-        .query(::task::ask::LinkStamps {
+        .query(::task::ask::Links {
             task,
             page: after(cursor),
         })
         .await?;
-    let card = |(link, linked): (String, Option<::task::Stamp>)| Card {
-        link,
-        linked: linked.map(|stamp| (stamp.by, stamp.time)),
-    };
-    Ok((found.items.into_iter().map(card).collect(), found.next))
+    Ok((found.items, found.next))
 }
 
 pub(crate) async fn people_page(
