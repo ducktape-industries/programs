@@ -106,7 +106,7 @@ pub struct Kept {
 pub enum Op {
     #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds, the ports a run may connect to and its cache bound; no offer withdraws it.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> },
-    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once claimed, and how many it may wait unclaimed (none: until a node claims it or it is cancelled). The call answers when the run ends.", example = crate::examples::run)]
+    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs, and cores: how many of its node's cores it holds while it runs, every core when it names none), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once claimed, and how many it may wait unclaimed (none: until a node claims it or it is cancelled). The call answers when the run ends.", example = crate::examples::run)]
     Run {
         body: Vec<u8>,
         want: Want,
@@ -118,7 +118,7 @@ pub enum Op {
     },
     #[tool_op(description = "The run's account or the program that asked it stops it: a queued run is withdrawn, a claimed one stops at its node's next beat and ends cancelled.", example = crate::examples::cancel)]
     Cancel { id: u64 },
-    #[tool_op(description = "A placed node that offers runs and whose compute slot's terms take a queued run's want (every label it names, a reserved slot only a want naming some, and its account when the terms name callers) takes it; its host admits runs by what its computer has free.", example = crate::examples::claim)]
+    #[tool_op(description = "A placed node that offers runs and whose compute slot's terms take a queued run's want (every label it names, a reserved slot only a want naming some, and its account when the terms name callers) takes it; its host admits runs in queue order while the cores each holds are free.", example = crate::examples::claim)]
     Claim { id: u64 },
     #[tool_op(description = "The node running a run sends its beats and notes, delivered to the caller in order.", example = crate::examples::events)]
     Events(Vec<Event>),
