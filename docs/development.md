@@ -118,9 +118,8 @@ input simulation, and tree assertions. See `examples/exported_view.rs` in
 explorer: `src/tests/`) for its tests.
 
 Snapshot/restore transfers the root view's serde state, not entity identities.
-Snapshots wait for ordinary work to settle; host streams start in
-`View::attach`, which runs on a first mount and on a restore alike. Keep independent writes in separate tasks: an opaque joined
-future sharing a stream waiter cannot expose whether its other work is pending.
+A snapshot is taken mid-work: tasks do not cross, and host streams and reads start in
+`View::attach`, which runs on a first mount and on a restore alike.
 The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
 
 ## Loop

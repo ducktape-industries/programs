@@ -97,7 +97,7 @@ fn held_streams_remain_open_and_dropping_tasks_cancels_them() {
 }
 
 #[test]
-fn snapshot_refuses_unsettled_writes_and_failed_restore_keeps_old_view() {
+fn a_view_mid_write_hands_its_state_over_and_its_restore_asks_again_for_what_it_follows() {
     use wire::methods::{HostId, Method};
     let (mut cx, _) = opened::<Probe>();
     cx.host().never::<HostId>();
@@ -107,24 +107,20 @@ fn snapshot_refuses_unsettled_writes_and_failed_restore_keeps_old_view() {
         })
         .detach();
     cx.tick(vec![]);
-    assert!(cx.snapshot().is_err());
-    let write = cx
-        .last_frame()
-        .requests
-        .iter()
-        .find(|request| request.kind == HostId::KIND)
-        .unwrap()
-        .id;
-    cx.tick(vec![Event::Response {
-        id: write,
-        result: Ok(HostId::encode_reply(&"write-1".into())),
-        done: true,
-    }]);
-    let snapshot = cx.snapshot().unwrap();
+    let snapshot = cx
+        .snapshot()
+        .expect("a view mid-write hands its state over");
     assert!(cx.restore::<Probe>(&[]).is_err());
     assert_eq!(cx.snapshot().unwrap(), snapshot);
     cx.restore::<Probe>(&snapshot).unwrap();
-    assert_eq!(cx.last_frame().requests.len(), 2);
+    let asked: Vec<String> = cx
+        .last_frame()
+        .requests
+        .iter()
+        .map(|request| request.kind.clone())
+        .collect();
+    assert_eq!(asked.len(), 2, "attach follows again: {asked:?}");
+    assert!(!asked.iter().any(|kind| kind == HostId::KIND));
 }
 
 #[test]
@@ -602,7 +598,7 @@ fn a_self_waking_future_keeps_the_frame_busy() {
     assert!(first > 0);
     assert!(cx.tick(vec![]).busy);
     assert!(polls.get() > first, "the next tick polls it again");
-    assert!(cx.snapshot().is_err());
+    assert!(cx.snapshot().is_ok(), "a busy view hands its state over");
     drop(task);
     assert!(!cx.tick(vec![]).busy);
 }

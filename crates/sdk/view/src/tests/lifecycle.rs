@@ -54,23 +54,24 @@ fn opened() -> (TestAppContext, crate::Entity<Streams>) {
 }
 
 #[test]
-fn snapshots_allow_parked_streams_and_reject_ordinary_pending_futures() {
+fn a_snapshot_is_taken_whatever_work_is_pending() {
     let (mut cx, _) = opened();
-    assert!(cx.snapshot().is_ok());
+    let quiet = cx.snapshot().unwrap();
     let task = cx
         .app_mut()
         .spawn(async |_| futures::future::pending::<()>().await);
-    assert!(cx.snapshot().is_err(), "unpolled work is not quiescent");
+    assert_eq!(
+        cx.snapshot().unwrap(),
+        quiet,
+        "unpolled work does not cross"
+    );
     cx.tick(vec![]);
-    assert!(cx.snapshot().is_err());
+    assert_eq!(cx.snapshot().unwrap(), quiet);
     drop(task);
-    cx.tick(vec![]);
-    assert!(cx.snapshot().is_ok());
-    assert!(cx.snapshot().is_ok());
 }
 
 #[test]
-fn a_stream_task_awaiting_other_work_is_not_safe_to_snapshot() {
+fn a_stream_task_awaiting_other_work_still_hands_its_state_over() {
     let (mut cx, streams) = opened();
     let feed = cx.host().stream::<Changes<Probe>>();
     cx.update(&streams, |view, _, cx| {
@@ -83,7 +84,7 @@ fn a_stream_task_awaiting_other_work_is_not_safe_to_snapshot() {
     }));
     cx.tick(vec![]);
     streams.read(|view| assert_eq!(view.values, [1]));
-    assert!(cx.snapshot().is_err());
+    assert!(cx.snapshot().is_ok());
 }
 
 #[test]

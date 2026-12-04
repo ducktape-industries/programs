@@ -376,25 +376,6 @@ impl Host {
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {
         self.0.borrow().diagnostics.get(&id).cloned()
     }
-    pub(crate) fn pending_requests(&self) -> bool {
-        self.0
-            .borrow()
-            .pending
-            .values()
-            .any(|slot| !slot.borrow().stream)
-    }
-    pub(crate) fn waiting_stream(&self, waker: &Waker) -> bool {
-        self.0.borrow().pending.values().any(|slot| {
-            let slot = slot.borrow();
-            slot.stream
-                && !slot.closed
-                && slot.answers.is_empty()
-                && slot
-                    .waker
-                    .as_ref()
-                    .is_some_and(|waiting| waiting.will_wake(waker))
-        })
-    }
     pub(crate) fn shape(&self, id: u64) -> Shape {
         match self.0.borrow().pending.get(&id) {
             Some(slot) if slot.borrow().stream => Shape::Subscription,

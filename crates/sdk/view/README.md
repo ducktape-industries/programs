@@ -664,8 +664,10 @@ first mount (`Default::default()` unless the view says otherwise), and
 snapshot, and starts what the view follows and reads. Subscribe in `attach`,
 never in `new`: a restored view is not built again, and only what `attach`
 starts follows the host after a redeploy. The snapshot is the view's own serde
-as named MessagePack (`src/snapshot.rs`), refused while work is
-pending. Derive `Default`/`Serialize`/`Deserialize`
+as named MessagePack (`src/snapshot.rs`), taken whenever the host asks,
+mid-work too: a `Task` does not cross, so `attach` asks again for what the
+state says it wants (`Loadable` snapshots a read in flight as one to read
+again), and a mark that a write is in flight is `#[serde(skip)]`. Derive `Default`/`Serialize`/`Deserialize`
 and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field

@@ -85,12 +85,6 @@ pub(crate) fn task<R: 'static>(future: impl Future<Output = R> + 'static) -> (Ta
 pub(crate) fn ready(tasks: &[Running]) -> bool {
     tasks.iter().any(|task| task.woken.0.load(Ordering::SeqCst))
 }
-pub(crate) fn snapshot_ready(tasks: &[Running], host: &crate::Host) -> bool {
-    tasks.iter().all(|task| {
-        !task.woken.0.load(Ordering::SeqCst)
-            && host.waiting_stream(&Waker::from(task.woken.clone()))
-    })
-}
 pub(crate) fn begin_tick(tasks: &mut [Running]) {
     for task in tasks {
         task.woke_itself = false;

@@ -204,6 +204,7 @@ impl Section {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Form {
     pub(crate) text: TextField,
+    #[serde(skip)]
     pub(crate) busy: bool,
     pub(crate) problem: Option<Problem>,
 }
@@ -235,4 +236,19 @@ pub(crate) struct PolicyForm {
     pub(crate) listed: Vec<ownership::Party>,
     pub(crate) names: BTreeMap<u64, String>,
     pub(crate) person: Form,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Form;
+
+    #[test]
+    fn a_form_handed_over_mid_write_is_not_busy_after_the_restore() {
+        let form = Form {
+            busy: true,
+            ..Form::default()
+        };
+        let restored: Form = serde_json::from_slice(&serde_json::to_vec(&form).unwrap()).unwrap();
+        assert!(!restored.busy);
+    }
 }

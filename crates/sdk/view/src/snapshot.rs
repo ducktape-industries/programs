@@ -3,12 +3,6 @@
 use crate::{App, Driver, View, wire};
 impl<V: View> Driver<V> {
     pub fn snapshot(&self) -> Result<Vec<u8>, String> {
-        if self.busy
-            || self.host().pending_requests()
-            || !crate::executor::snapshot_ready(&self.app.inner.tasks.borrow(), &self.host())
-        {
-            return Err("view has pending work; snapshot after it settles".into());
-        }
         self.entity.read(|view| wire::try_encode(view))
     }
     pub(crate) fn from_snapshot_in(app: App, bytes: &[u8]) -> Result<Self, String> {
