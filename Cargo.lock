@@ -817,6 +817,7 @@ dependencies = [
  "unicode-normalization",
  "valset",
  "view",
+ "words",
  "working-view",
 ]
 
@@ -5318,6 +5319,7 @@ dependencies = [
  "serde",
  "serde_json",
  "view",
+ "words",
 ]
 
 [[package]]

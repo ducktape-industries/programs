@@ -36,34 +36,6 @@ pub(crate) fn holds(blocks: &[conversations::Block], terms: &[String]) -> bool {
     !terms.is_empty() && terms.iter().all(|term| folded.contains(term.as_str()))
 }
 
-pub(crate) fn found_ranges(text: &str, terms: &[String]) -> Vec<Range<usize>> {
-    let mut folded = String::new();
-    let mut origin: Vec<Range<usize>> = Vec::new();
-    for (at, character) in text.char_indices() {
-        folded.extend(character.to_lowercase());
-        origin.resize(folded.len(), at..at + character.len_utf8());
-    }
-    let mut found: Vec<Range<usize>> = terms
-        .iter()
-        .filter(|term| !term.is_empty())
-        .flat_map(|term| {
-            let origin = &origin;
-            folded
-                .match_indices(term.as_str())
-                .map(move |(at, term)| origin[at].start..origin[at + term.len() - 1].end)
-        })
-        .collect();
-    found.sort_by_key(|range| range.start);
-    let mut merged: Vec<Range<usize>> = Vec::new();
-    for range in found {
-        match merged.last_mut() {
-            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
-            _ => merged.push(range),
-        }
-    }
-    merged
-}
-
 /// The words a message's lines mark, and how.
 #[derive(Default)]
 pub(crate) struct Found {
@@ -99,7 +71,7 @@ impl Found {
         text: &str,
         runs: Vec<(Range<usize>, HighlightStyle)>,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
-        let found = found_ranges(text, &self.terms);
+        let found = ::words::found_ranges(text, &self.terms);
         if found.is_empty() {
             return runs;
         }

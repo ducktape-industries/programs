@@ -14,6 +14,7 @@ mod lists;
 mod more;
 mod page;
 mod pointer;
+mod search;
 mod sections;
 mod store;
 mod sync;
@@ -122,6 +123,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) search: TextField,
     #[serde(skip)]
+    pub(crate) hits: search::Search,
+    #[serde(skip)]
     pub(crate) doc: Option<Doc>,
     #[serde(skip)]
     pub(crate) reading: Option<pages::PageId>,
@@ -210,6 +213,7 @@ impl Default for Pages {
             shared: Loadable::Idle,
             mine: Loadable::Idle,
             search: TextField::default(),
+            hits: Default::default(),
             doc: None,
             reading: None,
             making: None,

@@ -114,11 +114,17 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                  folder: Option<pages::Place>,
                  found: &Loadable<Vec<Found>>,
                  cx: Cx| {
-        let list = match (&folder, found.ready()) {
-            (Some(_), Some(found)) => tree::list(view, format!("{id}-list"), found, false, cx, k),
+        let searching = view.searching();
+        let mine = matches!(folder, Some(pages::Place::Home(_)));
+        let hits = (folder.is_some() & searching)
+            .then(|| tree::hits(view, format!("{id}-hits"), mine, cx, k));
+        let list = match (&folder, found.ready(), searching) {
+            (Some(_), Some(found), false) => {
+                tree::list(view, format!("{id}-list"), found, false, cx, k)
+            }
             _ => None,
         };
-        let empty = list.is_none();
+        let empty = list.is_none() & !searching;
         let new = folder.clone().map(|folder| {
             let make = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
                 view.new_page(folder.clone(), cx)
@@ -137,6 +143,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .flex_col()
             .child(design::section_head(id, label, &k.ladder, &theme).children(new))
             .children(list)
+            .children(hits)
             .when(empty, |list| {
                 list.child(
                     div()
@@ -147,8 +154,12 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 )
             })
     };
+    let changed =
+        cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| view.search_changed(cx));
     let search = design::field(
-        view::Input::new("pages-search", &view.search, words::SEARCH).placeholder(words::SEARCH),
+        view::Input::new("pages-search", &view.search, words::SEARCH)
+            .placeholder(words::SEARCH)
+            .on_change(changed),
         &k.ladder,
         &theme,
     )

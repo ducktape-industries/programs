@@ -125,10 +125,6 @@ pub(crate) fn destination(
 }
 
 impl Pages {
-    pub(crate) fn searching(&self) -> bool {
-        !self.search.text().trim().is_empty()
-    }
-
     pub(crate) fn fold(&mut self, page: PageId, cx: Cx) {
         let was_open = self.unfolded.remove(&page);
         if !was_open {
@@ -175,9 +171,6 @@ impl Pages {
     }
 
     pub(crate) fn hold_row(&mut self, at: Point<Pixels>, drawn: &[PageId]) {
-        if self.searching() {
-            return;
-        }
         self.drag = self
             .row_at(at, drawn)
             .map(|(page, _)| Drag { page, onto: None });

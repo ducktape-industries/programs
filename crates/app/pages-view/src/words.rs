@@ -6,6 +6,8 @@ pub(crate) const SEARCH: &str = "Search pages";
 pub(crate) const SHARED: &str = "Shared";
 pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";
+pub(crate) const NO_PAGES_MATCH: &str = "No pages match";
+pub(crate) const MORE_FOUND: &str = "More results";
 pub(crate) const UNTITLED: &str = "Untitled";
 
 pub(crate) fn shown_title(title: &str) -> String {

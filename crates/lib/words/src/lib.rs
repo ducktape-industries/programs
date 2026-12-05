@@ -3,6 +3,7 @@
 mod unspaced;
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -78,6 +79,34 @@ pub fn pieces(folded: &str) -> Vec<(&str, bool)> {
     found
 }
 
+pub fn found_ranges(text: &str, terms: &[String]) -> Vec<Range<usize>> {
+    let mut folded = String::new();
+    let mut origin: Vec<Range<usize>> = Vec::new();
+    for (at, character) in text.char_indices() {
+        folded.extend(character.to_lowercase());
+        origin.resize(folded.len(), at..at + character.len_utf8());
+    }
+    let mut found: Vec<Range<usize>> = terms
+        .iter()
+        .filter(|term| !term.is_empty())
+        .flat_map(|term| {
+            let origin = &origin;
+            folded
+                .match_indices(term.as_str())
+                .map(move |(at, term)| origin[at].start..origin[at + term.len() - 1].end)
+        })
+        .collect();
+    found.sort_by_key(|range| range.start);
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for range in found {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
+}
+
 /// The words a search asks for: each whole one, and the starts of the last and of a lone letter.
 pub struct Wanted {
     whole: BTreeSet<String>,
@@ -85,21 +114,18 @@ pub struct Wanted {
 }
 
 pub fn wanted(terms: &[String]) -> Result<Wanted, String> {
-    let mut asked: Vec<(String, bool)> = Vec::new();
-    for term in terms {
-        let before = asked.len();
-        let found = pieces(term).into_iter();
-        asked.extend(found.map(|(piece, whole)| (piece.to_owned(), whole)));
-        if asked.len() == before {
-            return Err(format!("{term} has no word to search for"));
-        }
-    }
-    let last = asked.pop().map(|(piece, _)| piece);
+    let mut asked: Vec<(String, bool)> = (terms.iter())
+        .flat_map(|term| pieces(term.as_str()))
+        .map(|(piece, whole)| (piece.to_owned(), whole))
+        .collect();
+    let Some((last, _)) = asked.pop() else {
+        return Err(format!("{} has no word to search for", terms.join(" ")));
+    };
     let (whole, started): (Vec<_>, Vec<_>) = asked.into_iter().partition(|(_, whole)| *whole);
     let whole: BTreeSet<String> = whole.into_iter().map(|(piece, _)| piece).collect();
     let covered = |start: &String| whole.iter().any(|word| word.starts_with(start.as_str()));
     let starts = (started.into_iter().map(|(piece, _)| piece))
-        .chain(last)
+        .chain([last])
         .filter(|start| !covered(start))
         .collect();
     Ok(Wanted { whole, starts })
@@ -156,5 +182,23 @@ mod tests {
         assert!(asked.held_by(&fold("rust ferry")));
         assert!(!asked.held_by(&fold("rusty ferry")));
         assert!(wanted(&search_terms("->")).is_err());
+    }
+
+    #[test]
+    fn a_term_with_no_word_is_skipped_and_only_a_search_with_none_is_refused() {
+        let asked = wanted(&search_terms("Q3 - plan")).unwrap();
+        assert!(asked.held_by(&fold("Q3 - planning")));
+        assert!(wanted(&search_terms("A & B")).is_ok());
+        assert!(wanted(&search_terms("- &")).is_err());
+    }
+
+    #[test]
+    fn found_ranges_name_each_term_where_it_stands_in_the_text_as_written() {
+        let terms = search_terms("rules 듣기");
+        let text = "The RULES of 듣기";
+        let marked: Vec<&str> = (found_ranges(text, &terms).into_iter())
+            .map(|range| &text[range])
+            .collect();
+        assert_eq!(marked, ["RULES", "듣기"]);
     }
 }

@@ -26,6 +26,8 @@ abi.workspace = true
 identity = { path = "../../system/identity" }
 # a page's and a comment's `duck://` link
 ducklink = { path = "../../sdk/ducklink" }
+# a search's terms and where they stand in a found block's text, as pages cuts them
+words = { path = "../../lib/words" }
 
 [dev-dependencies]
 view = { path = "../../sdk/view", features = ["rig"] }
