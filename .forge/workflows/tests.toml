@@ -12,7 +12,6 @@ channel = "ci"
 id = "crates"
 runs-on = ["pods"]
 image = "rust-1.96.1"
-cpu = "16"
 steps = ["""
 cargo test --locked --no-fail-fast -p founding -p settings-view -p files-view -p programs
 """]

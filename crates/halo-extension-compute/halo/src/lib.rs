@@ -1,5 +1,5 @@
 //! Compute's placed code: each head claims the queued runs its slot's terms take that the host admits
-//! by the cores each holds; it follows the runs claimed here and runs each new one confined,
+//! by what it holds; it follows the runs claimed here and runs each new one confined,
 //! beating and sending what it kept; a load puts back in the queue what an earlier run left.
 mod inputs;
 mod ran;
@@ -38,32 +38,21 @@ pub(crate) fn evicted_peak(ctx: &Ctx, id: u64) -> Result<Option<u64>, Error> {
     compute::EVICTED.row_of(ctx, compute::PROGRAM, &id)
 }
 
-pub fn cores_named(body: &[u8]) -> Option<u32> {
-    let body: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let cores = body.get("cores")?.as_u64()?;
-    u32::try_from(cores).ok().filter(|cores| *cores > 0)
-}
-
-fn wanting(ctx: &Ctx, id: u64, cores: Option<u32>) -> Result<Wanting, Error> {
+fn wanting(ctx: &Ctx, id: u64) -> Result<Wanting, Error> {
     let peak = evicted_peak(ctx, id)?;
+    let cores = None;
     Ok(Wanting { id, cores, peak })
-}
-
-fn claimed_wanting(ctx: &Ctx, row: &Row) -> Result<Wanting, Error> {
-    let run = abi::decode::<compute::Run>(&row.ask).ok();
-    let cores = run.and_then(|run| cores_named(&run.body));
-    wanting(ctx, row.id, cores)
 }
 
 pub fn covered(
     queued: Vec<halo_queue::Queued>,
     terms: &halo_queue::Terms,
-) -> Result<Vec<(u64, Option<u32>)>, Error> {
+) -> Result<Vec<u64>, Error> {
     let mut covered = Vec::new();
     for queued in queued {
         let run: compute::Run = abi::decode(&queued.ask).map_err(program::kernel::error_from)?;
         if terms.takes(&run.want.labels, Some(run.account)) {
-            covered.push((queued.id, cores_named(&run.body)));
+            covered.push(queued.id);
         }
     }
     Ok(covered)
@@ -81,10 +70,10 @@ async fn admitted(
         return Ok(Vec::new());
     }
     let queued = (covered.into_iter())
-        .map(|(id, cores)| wanting(ctx, id, cores))
+        .map(|id| wanting(ctx, id))
         .collect::<Result<_, _>>()?;
     let unstarted = (unstarted.iter())
-        .map(|row| claimed_wanting(ctx, row))
+        .map(|row| wanting(ctx, row.id))
         .collect::<Result<_, _>>()?;
     let admit = AdmitCores { unstarted, queued };
     process(ctx, &ProcessAsk::AdmitCores(admit)).await
@@ -233,27 +222,6 @@ mod covered_tests {
             queued(3, &["linux"]),
             queued(4, &["linux"]),
         ];
-        assert_eq!(covered(rows, &terms).unwrap(), [(3, None), (4, None)]);
-    }
-
-    #[test]
-    fn a_run_holds_the_count_of_cores_its_body_names_and_every_core_when_it_names_none() {
-        let terms = halo_queue::Terms {
-            labels: Vec::new(),
-            reserved: false,
-            callers: None,
-        };
-        let body = |text: &str| text.as_bytes().to_vec();
-        let rows = vec![
-            queued_with(1, &[], body(r#"{"command": ["x"], "cores": 8}"#)),
-            queued_with(2, &[], body(r#"{"command": ["x"]}"#)),
-            queued_with(3, &[], body(r#"{"command": ["x"], "cores": null}"#)),
-            queued_with(4, &[], body(r#"{"command": ["x"], "cores": 0}"#)),
-            queued_with(5, &[], body(r#"{"command": ["x"], "cores": "8"}"#)),
-        ];
-        let covered = covered(rows, &terms).unwrap();
-        let every_core = [(2, None), (3, None), (4, None), (5, None)];
-        assert_eq!(covered[0], (1, Some(8)));
-        assert_eq!(covered[1..], every_core);
+        assert_eq!(covered(rows, &terms).unwrap(), [3, 4]);
     }
 }

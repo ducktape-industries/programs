@@ -10,7 +10,6 @@ push = ["j-*"]
 id = "schema"
 runs-on = ["pods"]
 image = "rust-1.96.1"
-cpu = "16"
 steps = ["""
 if git fetch --quiet --no-tags --depth=1 origin dev; then
   changed=$(git diff --name-only FETCH_HEAD HEAD | grep -v '[.]md$' | grep -E '^(crates/|Cargo[.](toml|lock)$)' || true)
