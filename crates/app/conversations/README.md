@@ -237,9 +237,10 @@ line-break classes ID, CJ, NS, SA, H2, H3, JL, JV, JT, AK, AS and AP (Chinese, J
 Yi, Thai, Lao, Khmer, Myanmar, Tai Tham, Javanese, Balinese and the rest), and those scripts' own
 marks (CM, VI, VF of a script whose letters are mostly in those classes). A shared mark (a joiner,
 U+0345) is a letter or not as it is anywhere else. No character's class depends on its neighbours,
-so a term cuts the same way as the same text inside a message. `src/unspaced.rs` holds them as
-LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them; `tables/unspaced.py` makes that file
-from later ones. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
+so a term cuts the same way as the same text inside a message. The words library
+(`crates/lib/words`, which pages' search cuts by too) holds this rule: its `src/unspaced.rs` holds
+those letters as LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them, and its
+`tables/unspaced.py` makes that file from later ones. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
 messages whose `#tags` hold a tag the same way.
 
 Both read chat's word index (`word/`: each word of a message's text, and each of its tags as

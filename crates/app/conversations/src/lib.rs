@@ -58,7 +58,6 @@ mod state;
 mod tests;
 mod text;
 pub mod turn;
-mod unspaced;
 pub mod view;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};

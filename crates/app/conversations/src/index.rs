@@ -4,14 +4,14 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
-use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid};
+use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 use store::KeyCodec;
+use words::{Lists, pieces};
 
 use crate::reader::Reader;
 use crate::sealed::is_sealed;
 use crate::state::{ROOM_WORDS, Stored, WORDS, newest_first, stored};
 use crate::text::fold;
-use crate::unspaced::{UNSPACED_LETTERS, UNSPACED_MARKS};
 use crate::{Block, MsgRow, plain_text, tags};
 
 pub(crate) type Place = (u64, u64, String);
@@ -20,68 +20,6 @@ pub(crate) type Entry = (String, u64, u64, String);
 
 pub(crate) fn place(time: u64, seq: u64, root_key: &str) -> Place {
     (newest_first(time), newest_first(seq), root_key.to_owned())
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Class {
-    Between,
-    Unspaced,
-    Spaced,
-    Alone,
-}
-
-fn listed(table: &[(char, char)], c: char) -> bool {
-    let at = table.partition_point(|(_, last)| *last < c);
-    table.get(at).is_some_and(|(first, _)| *first <= c)
-}
-
-fn class(c: char) -> Class {
-    let separates = c.is_whitespace() || c.is_ascii_punctuation() || c.is_control();
-    if separates {
-        return Class::Between;
-    }
-    if listed(&UNSPACED_MARKS, c) {
-        return Class::Unspaced;
-    }
-    if !c.is_alphanumeric() {
-        return Class::Alone;
-    }
-    match listed(&UNSPACED_LETTERS, c) {
-        true => Class::Unspaced,
-        false => Class::Spaced,
-    }
-}
-
-fn classed(folded: &str) -> Vec<(usize, usize, Class)> {
-    let classes = (folded.char_indices()).map(|(at, c)| (at, at + c.len_utf8(), class(c)));
-    classes.collect()
-}
-
-pub(crate) fn pieces(folded: &str) -> Vec<(&str, bool)> {
-    let classes = classed(folded);
-    let class_at = |at: usize| classes.get(at).map(|(_, _, class)| *class);
-    let mut found = Vec::new();
-    let mut at = 0;
-    while let Some(&(start, end, class)) = classes.get(at) {
-        match class {
-            Class::Between => {}
-            Class::Alone => found.push((&folded[start..end], true)),
-            Class::Spaced => {
-                let mut last = at;
-                while class_at(last + 1) == Some(Class::Spaced) {
-                    last += 1;
-                }
-                found.push((&folded[start..classes[last].1], true));
-                at = last;
-            }
-            Class::Unspaced => match class_at(at + 1) == Some(Class::Unspaced) {
-                true => found.push((&folded[start..classes[at + 1].1], true)),
-                false => found.push((&folded[start..end], false)),
-            },
-        }
-        at += 1;
-    }
-    found
 }
 
 pub(crate) fn entries(at: &Place, blocks: &[Block]) -> BTreeSet<Entry> {
@@ -130,57 +68,6 @@ pub(crate) fn rewrite(
         mark(ctx, came, true);
     }
     Ok(())
-}
-
-pub(crate) struct Wanted {
-    whole: BTreeSet<String>,
-    starts: BTreeSet<String>,
-}
-
-pub(crate) fn wanted(terms: &[String]) -> Result<Wanted, Error> {
-    let mut asked: Vec<(String, bool)> = Vec::new();
-    for term in terms {
-        let before = asked.len();
-        let found = pieces(term).into_iter();
-        asked.extend(found.map(|(piece, whole)| (piece.to_owned(), whole)));
-        if asked.len() == before {
-            let why = format!("{term} has no word to search for");
-            return Err(invalid(why));
-        }
-    }
-    let last = asked.pop().map(|(piece, _)| piece);
-    let (whole, started): (Vec<_>, Vec<_>) = asked.into_iter().partition(|(_, whole)| *whole);
-    let whole: BTreeSet<String> = whole.into_iter().map(|(piece, _)| piece).collect();
-    let covered = |start: &String| whole.iter().any(|word| word.starts_with(start.as_str()));
-    let starts = (started.into_iter().map(|(piece, _)| piece))
-        .chain(last)
-        .filter(|start| !covered(start))
-        .collect();
-    Ok(Wanted { whole, starts })
-}
-
-impl Wanted {
-    pub(crate) fn held_by(&self, folded: &str) -> bool {
-        let held: BTreeSet<&str> = pieces(folded).into_iter().map(|(word, _)| word).collect();
-        let whole = self.whole.iter().all(|word| held.contains(word.as_str()));
-        let starts = self.starts.iter().all(|start| {
-            let next = held.range::<&str, _>(start.as_str()..).next();
-            next.is_some_and(|word| word.starts_with(start.as_str()))
-        });
-        whole && starts
-    }
-
-    pub(crate) fn lists(&self) -> Lists {
-        match self.whole.is_empty() {
-            true => Lists::Starting(self.starts.iter().cloned().collect()),
-            false => Lists::Words(self.whole.iter().cloned().collect()),
-        }
-    }
-}
-
-pub(crate) enum Lists {
-    Words(Vec<String>),
-    Starting(Vec<String>),
 }
 
 struct Scope {

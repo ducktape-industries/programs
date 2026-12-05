@@ -46,6 +46,8 @@ serde = { workspace = true }
 sha2.workspace = true
 store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }
+# how search cuts a message's text and a search's terms into words, shared with pages
+words = { path = "../../lib/words" }
 
 [dev-dependencies]
 # `conformance::labels`: link_previews read as a view reads it

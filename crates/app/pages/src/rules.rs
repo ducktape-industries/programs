@@ -10,6 +10,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::history;
 use crate::markdown::{self, Names, Node};
+use crate::search::Indexed;
 use crate::state::{
     AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed,
 };
@@ -118,6 +119,7 @@ pub(crate) fn create_page(
         by: sender,
     };
     BLOCKS.put(ctx, &(page, TITLE), &title);
+    Indexed::of(&row).rewrite(ctx, TITLE, "", &title.text);
     PLACED.insert(ctx, &(place.key(), page));
     tree::place_last(ctx, &place, parent, page)?;
     Ok(())
@@ -265,6 +267,7 @@ fn apply_edits(
         page,
         sender,
         height: ctx.env().height,
+        words: Indexed::of(&row),
     };
     let mut changes = Vec::new();
     let mut revs = Vec::new();
@@ -314,6 +317,7 @@ struct Editing<'a> {
     page: PageId,
     sender: AccountNumber,
     height: u64,
+    words: Indexed,
 }
 
 impl Editing<'_> {
@@ -435,6 +439,7 @@ impl Editing<'_> {
         };
         ORDER.put(self.ctx, &(self.page, parent, pos), &block);
         BLOCKS.put(self.ctx, &(self.page, block), &row);
+        self.words.rewrite(self.ctx, block, "", &row.text);
         raise_highest(self.ctx, self.page, block)?;
         Ok((Change::Inserted(row), 0))
     }
@@ -492,9 +497,11 @@ impl Editing<'_> {
         let mut row = self.block(block)?;
         let landed = self.landed_since(&row, rev)?;
         let carried = text::carry(&edits, landed.iter().map(Vec::as_slice));
+        let before = row.text.clone();
         let edits = text::apply_keeping_tokens_whole(&mut row.text, &mut row.marks, &carried)
             .map_err(misfit)?;
         let rev = self.logged(&mut row, edits.clone())?;
+        self.words.rewrite(self.ctx, block, &before, &row.text);
         Ok((Change::Text { block, rev, edits }, rev))
     }
 
@@ -591,6 +598,8 @@ impl Editing<'_> {
                 ORDER.remove(self.ctx, &(self.page, Some(id), pos));
                 gone.push(child);
             }
+            let standing = self.block(id)?;
+            self.words.rewrite(self.ctx, id, &standing.text, "");
             BLOCKS.remove(self.ctx, &(self.page, id));
             raise_highest(self.ctx, self.page, id)?;
             for ((_, _, rev), _) in LOG.scan(self.ctx, LOG.prefix_of(&(self.page, id)))? {

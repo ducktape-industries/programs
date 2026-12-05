@@ -33,6 +33,8 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # a block shape's hash, the same in the program and in the view
 sha2 = { workspace = true }
+# how a page's text and a search's terms are cut into words, as chat's search cuts them
+words = { path = "../../lib/words" }
 
 [dev-dependencies]
 # `conformance::labels`: link_previews read as a view reads it

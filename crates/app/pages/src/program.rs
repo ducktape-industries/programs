@@ -13,6 +13,7 @@ use crate::history::{
 use crate::rules::{
     blocks, create_page, edit, link_label, page, pages, remove_page, since, write_markdown,
 };
+use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
 use crate::tree::{index_tree, move_page, tree};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -70,6 +71,7 @@ impl Program for Pages {
                 tag,
                 text,
             } => write_markdown(ctx, page, (parent, after), tag, &text),
+            Op::IndexWords { list } => index_words(ctx, list),
         }
     }
 
@@ -117,6 +119,7 @@ impl Program for Pages {
             Query::PartLabel { kind, id, anchor } => {
                 Reply::Label(part_label(ctx, &kind, &id, &anchor)?)
             }
+            Query::Search { place, text, list } => Reply::Hits(search(ctx, &place, &text, &list)?),
         })
     }
 }

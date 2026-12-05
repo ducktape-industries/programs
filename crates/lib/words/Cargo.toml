@@ -1,0 +1,7 @@
+[package]
+name = "words"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+unicode-normalization = { workspace = true }

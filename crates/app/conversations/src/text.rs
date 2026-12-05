@@ -57,13 +57,8 @@ pub fn notice_text(notice: &Notice) -> String {
     text
 }
 
-pub(crate) fn fold(text: &str) -> String {
-    text.nfc().collect::<String>().to_lowercase()
-}
-
-pub fn search_terms(text: &str) -> Vec<String> {
-    fold(text).split_whitespace().map(str::to_owned).collect()
-}
+pub(crate) use words::fold;
+pub use words::search_terms;
 
 pub fn sentences_holding(text: &str, terms: &[String]) -> Vec<String> {
     sentences(text)

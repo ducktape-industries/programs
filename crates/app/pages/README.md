@@ -13,7 +13,8 @@ them, and only for the anchor window.
 
 ## State
 
-Every table is keyed by page first, so one page's rows are one prefix (`seen/` by account first).
+Every table is keyed by page first, so one page's rows are one prefix (`seen/` by account first,
+and the word index by place first).
 
 - `page/` — each page: its place (`Shared`, or `Home(account)`), the page it is under, who made it,
   and the seq of its latest edit.
@@ -38,6 +39,12 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
 - `highest/` — each page's highest block id ever inserted or removed: every `Insert` and `Remove`
   raises it and nothing lowers it, so `WriteMarkdown` never gives a new block the id a removed
   block had (its comments and links stay with that block).
+- `title-word/`, `word/` — the words search reads: each word of a page's title as (place, word,
+  the height the page was made at, newest first, page), and each word of its other blocks as the
+  same with the block. `CreatePage` writes the title's, and an `Insert`, `EditText` or `Remove`
+  (with the blocks under it) adds and drops only the words that changed. Words are cut by
+  `crates/lib/words`, as chat's search cuts them. A removed page keeps its rows and search leaves
+  it out.
 - `tree/`, `spot/` — each place's pages by the page they are under and their position among its
   pages (a byte key between their neighbours', as in `order/`), and each page's position.
   `CreatePage` puts a page last among its siblings and `MovePage` rewrites the moved page's rows
@@ -153,6 +160,10 @@ this one.
 - `IndexTree { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and puts each
   page with no `spot/` row last among its siblings, so the pages made before the tree keep their
   id order. Answers the cursor for `list.after`, null once the walk is done.
+- `IndexWords { list }` — anyone. Walks `block/` in page and block order, `list.limit` a call,
+  and writes each block's words into `title-word/` or `word/` as its text stands now, so an edit
+  between calls or a second walk leaves the index as the edits would have. It indexes the pages
+  made before the index. Answers the cursor for `list.after`, null once the walk is done.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`,
   and the hand stream while pages holds notes from before; its switches: `NotifyParent` on, so a
@@ -185,6 +196,13 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   its parent and title; pages under a removed one are left out, so a page of answers may hold
   fewer than its limit and still go on). `Tree { place, list }` (the same pages in tree order: grouped by the page they are under, and
   under each in the order they stand). `Page` answers null for a removed page.
+- `Search { place, text, list }` (the pages of a place holding every whitespace-separated term of
+  `text`: first those whose title holds them, `in_title`, then those with a block that holds them
+  all, with the first such block, each part newest page first). It joins one `title-word/` or
+  `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest
+  word sets the cost, and checks each candidate's text as typed. Words cut as in chat's
+  `TextSearch`: the last word may be a start, and a script written without spaces is found
+  inside words. A text with no word is refused; a removed page, or one under it, is left out.
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
   shapes asked for, a page of the hashes at a time).

@@ -1114,6 +1114,33 @@
       }
     ],
     [
+      "Hit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "Page"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "in_title",
+                "bool"
+              ],
+              [
+                "block",
+                "Option<PageBlock>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeptShape",
       {
         "struct": {
@@ -2493,6 +2520,11 @@
               15,
               "WriteMarkdown",
               "Op__WriteMarkdown"
+            ],
+            [
+              16,
+              "IndexWords",
+              "Op__IndexWords"
             ]
           ]
         }
@@ -2611,6 +2643,21 @@
     ],
     [
       "Op__IndexTree",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexWords",
       {
         "struct": {
           "fields": {
@@ -2866,6 +2913,26 @@
               1,
               "Some",
               "Page"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PageBlock>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PageBlock"
             ]
           ]
         }
@@ -3177,6 +3244,29 @@
               [
                 "items",
                 "Vec<FrozenBlock>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Hit>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Hit>"
               ],
               [
                 "next",
@@ -3598,6 +3688,11 @@
               26,
               "PartLabel",
               "Query__PartLabel"
+            ],
+            [
+              27,
+              "Search",
+              "Query__Search"
             ]
           ]
         }
@@ -3962,6 +4057,29 @@
       }
     ],
     [
+      "Query__Search",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Shapes",
       {
         "struct": {
@@ -4261,6 +4379,11 @@
               24,
               "Link",
               "Reply__Link"
+            ],
+            [
+              25,
+              "Hits",
+              "Reply__Hits"
             ]
           ]
         }
@@ -4369,6 +4492,18 @@
           "fields": {
             "unnamed_fields": [
               "Held"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Hit>"
             ]
           }
         }
@@ -4578,6 +4713,10 @@
               [
                 "WriteMarkdown",
                 "Vec<u64>"
+              ],
+              [
+                "IndexWords",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -5245,6 +5384,14 @@
                 "u64"
               ],
               [
+                "title-word/",
+                "()"
+              ],
+              [
+                "word/",
+                "()"
+              ],
+              [
                 "handed-through",
                 "HandedThrough"
               ]
@@ -5442,6 +5589,19 @@
       {
         "sequence": {
           "elements": "FrozenBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Hit>",
+      {
+        "sequence": {
+          "elements": "Hit",
           "length_range": {
             "end": 4294967295,
             "start": 0

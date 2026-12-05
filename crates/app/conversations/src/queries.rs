@@ -4,8 +4,9 @@
 use ::program::{Error, QueryCtx, invalid};
 use std::collections::BTreeSet;
 use store::{KeyCodec, PageRequest, PageResponse};
+use words::{Lists, Wanted};
 
-use crate::index::{Lists, Place, Wanted};
+use crate::index::Place;
 use crate::reader::Reader;
 use crate::state::{
     ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
@@ -128,7 +129,7 @@ pub(crate) fn text_search(
     page: &PageRequest,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let terms = terms(text)?;
-    let wanted = crate::index::wanted(&terms)?;
+    let wanted = words::wanted(&terms).map_err(invalid)?;
     let scope = PageRequest::scope_of(&(&terms, &root_key));
     let lists = wanted.lists();
     paged(ctx, reader, scope, root_key, page, lists, |row| {

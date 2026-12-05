@@ -1483,6 +1483,7 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "unicode-normalization",
+ "words",
 ]
 
 [[package]]
@@ -5299,6 +5300,7 @@ dependencies = [
  "program",
  "sha2 0.10.9",
  "store",
+ "words",
 ]
 
 [[package]]
@@ -8539,6 +8541,13 @@ dependencies = [
  "group 0.14.0",
  "hybrid-array",
  "primefield",
+]
+
+[[package]]
+name = "words"
+version = "0.1.0"
+dependencies = [
+ "unicode-normalization",
 ]
 
 [[package]]

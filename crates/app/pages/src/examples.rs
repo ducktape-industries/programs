@@ -195,6 +195,20 @@ pub(crate) fn tree() -> Query {
     }
 }
 
+pub(crate) fn index_words() -> Op {
+    Op::IndexWords {
+        list: PageRequest::first(200),
+    }
+}
+
+pub(crate) fn search() -> Query {
+    Query::Search {
+        place: Place::Shared,
+        text: "listening rules".into(),
+        list: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn discuss() -> Op {
     Op::Discuss
 }

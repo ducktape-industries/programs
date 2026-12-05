@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# chat's src/unspaced.rs from LineBreak.txt and Scripts.txt: the letters of scripts written without
+# words' src/unspaced.rs from LineBreak.txt and Scripts.txt: the letters of scripts written without
 # spaces, and those scripts' marks. Usage: unspaced.py LineBreak.txt Scripts.txt > ../src/unspaced.rs
 import bisect
 import re

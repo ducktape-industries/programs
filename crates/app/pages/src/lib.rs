@@ -9,6 +9,7 @@ mod notes;
 pub mod order;
 mod program;
 mod rules;
+mod search;
 mod seen;
 mod state;
 #[cfg(test)]
@@ -21,6 +22,8 @@ mod tests_history;
 mod tests_labels;
 #[cfg(test)]
 mod tests_markdown;
+#[cfg(test)]
+mod tests_search;
 #[cfg(test)]
 mod tests_tree;
 pub mod text;
@@ -246,6 +249,16 @@ pub struct Listed {
     pub title: String,
 }
 
+/// A page a search found: its title, whether the title holds every word, and else its first block
+/// that does.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Hit {
+    pub page: Page,
+    pub title: String,
+    pub in_title: bool,
+    pub block: Option<PageBlock>,
+}
+
 pub type Hash = [u8; 32];
 
 /// A block's whole contents as history keeps them: every field of a block but id, rev and by.
@@ -464,6 +477,8 @@ pub enum Op {
         tag: u64,
         text: String,
     } = 15,
+    #[tool_op(description = "Index the words of the pages made before pages kept a word index: a walk over every page's blocks in page and block order, list.limit blocks a call (20 when null), each block's words written as its text stands now, so an edit landing between calls or a walk run twice leaves the index as the edits would have. Answers the cursor to pass as list.after for the next call, null once every block is indexed. Anyone: it writes only what the blocks already say.", returns = Option<Vec<u8>>, example = crate::examples::index_words)]
+    IndexWords { list: PageRequest } = 16,
 }
 
 #[derive(
@@ -614,6 +629,20 @@ pub enum Query {
         id: String,
         anchor: Vec<conversations::Part>,
     } = 26,
+    #[ask(Reply::Hits(PageResponse<crate::Hit>))]
+    #[reads(
+        state::TITLE_WORDS,
+        state::WORDS,
+        state::PAGES,
+        state::BLOCKS,
+        state::REMOVED
+    )]
+    #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one, a letter of a script written without spaces is found inside words, and each term must stand in the text as typed. A text with no word is refused. A removed page or one under it is left out.", example = crate::examples::search)]
+    Search {
+        place: Place,
+        text: String,
+        list: PageRequest,
+    } = 27,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -642,6 +671,7 @@ pub enum Reply {
     Holds(bool) = 22,
     Hearing(Option<conversations::Hearing>) = 23,
     Link(Option<conversations::Linked>) = 24,
+    Hits(PageResponse<Hit>) = 25,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -682,6 +712,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::WriteMarkdown { page, .. } => ("Write markdown".to_owned(), vec![page_field(page)]),
+        Op::IndexWords { .. } => ("Index each page's words".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -708,7 +739,8 @@ fn op_variants_only_append() {
             "-",
             "Discuss",
             "Handed",
-            "WriteMarkdown"
+            "WriteMarkdown",
+            "IndexWords"
         ]
     );
 }
@@ -744,7 +776,8 @@ fn query_variants_only_append() {
             "Holds",
             "Hearing",
             "Link",
-            "PartLabel"
+            "PartLabel",
+            "Search"
         ]
     );
 }
@@ -778,7 +811,8 @@ fn reply_variants_only_append() {
             "Held",
             "Holds",
             "Hearing",
-            "Link"
+            "Link",
+            "Hits"
         ]
     );
 }
