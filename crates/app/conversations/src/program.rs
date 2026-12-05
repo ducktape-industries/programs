@@ -233,6 +233,7 @@ impl Program for Conversations {
                 first,
                 last,
             } => crate::watchers::migrate(ctx, height, first, last),
+            Op::FillResponders { from, limit } => crate::listen::fill_responders(ctx, from, limit),
         }
     }
 

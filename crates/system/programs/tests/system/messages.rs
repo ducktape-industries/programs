@@ -5,9 +5,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 
-use conversations::tables::{
-    HEADS, MESSAGE_IDS, MESSAGES, POSTED, POSTED_IN, ROOM_WORDS, ROOTS, WORDS,
-};
+use conversations::tables::{HEADS, MESSAGE_IDS, MESSAGES, POSTED_IN, ROOM_WORDS, ROOTS, WORDS};
 
 const ADA: u64 = 11;
 
@@ -61,13 +59,11 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_their_delta() {
         else {
             panic!("Ada's key holds an account");
         };
-        let author = conversations::Principal::Account(ada);
         let points = BTreeSet::from([
             row.clone(),
             MESSAGE_IDS.key(&"m1".to_owned()),
             HEADS.key(&room()),
             ROOTS.key(&(room(), u64::MAX - 1)),
-            POSTED.key(&(room(), author)),
             POSTED_IN.key(&(ada, room())),
         ]);
         let time = u64::MAX - net.time();

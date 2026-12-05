@@ -1464,6 +1464,11 @@
               33,
               "RegisterPartLabel",
               "Op__RegisterPartLabel"
+            ],
+            [
+              34,
+              "FillResponders",
+              "Op__FillResponders"
             ]
           ]
         }
@@ -1597,6 +1602,25 @@
               [
                 "base_rev",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillResponders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "Option<(String, u64)>"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -2170,6 +2194,26 @@
               1,
               "Some",
               "(Resource, Option<u64>)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(String, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, u64)"
             ]
           ]
         }
@@ -5320,6 +5364,10 @@
               [
                 "Move",
                 "bool"
+              ],
+              [
+                "FillResponders",
+                "Option<(String, u64)>"
               ]
             ]
           }
@@ -5762,6 +5810,14 @@
               [
                 "posted/",
                 "u64"
+              ],
+              [
+                "last-responder/",
+                "(u64, u64)"
+              ],
+              [
+                "turn/",
+                "Vec<u64>"
               ],
               [
                 "mentioned/",

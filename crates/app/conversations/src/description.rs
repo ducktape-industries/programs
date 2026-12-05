@@ -249,6 +249,10 @@ pub fn describe(op: &Op) -> Description {
             "Follow program renames",
             vec![field("height", Value::text(height.to_string()))],
         ),
+        Op::FillResponders { limit, .. } => (
+            "Note last responders",
+            vec![field("limit", Value::text(limit.to_string()))],
+        ),
     };
     Description {
         title: title.into(),

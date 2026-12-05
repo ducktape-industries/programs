@@ -144,8 +144,8 @@ while the app at the screen runs, a host that tells many accounts (`crates/pushd
 a count (`Unread`, `ReadCounts` and the queries built on them), which can't tell, counts it as
 `@channel`. `@agents` calls no person: a top-level post with it relates each agent (a program
 account) that listens to the room, holds a seat there or owns it, and relates to it in no other
-way, as `agents` (`attributed::AGENTS`), and harness wakes every agent such a post from a person
-reaches, each once (harness README). `Query::Concerned` names the room's members for a message
+way, as `agents` (`attributed::AGENTS`), and such a post from a person passes its turn to each of
+them but one that turned the room `Off` (conversations README, Whose turn a message is). `Query::Concerned` names the room's members for a message
 that calls its people, in a thread as well.
 
 ## Users of other networks

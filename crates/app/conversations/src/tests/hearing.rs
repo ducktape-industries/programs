@@ -1,5 +1,5 @@
-//! The hearing rule: a resource program's hearing hook makes its owner and its top-level posters
-//! hear every top-level post at the resource and its parts, until they choose otherwise there.
+//! The hearing rule: a resource program's hearing hook makes its owner hear every top-level post
+//! at the resource and its parts, until it chooses otherwise there; a poster hears by mentions.
 use super::*;
 use crate::{Level, Notices};
 
@@ -58,11 +58,13 @@ fn without_a_hearing_hook_the_owner_hears_no_untagged_post() {
 }
 
 #[test]
-fn a_top_level_poster_hears_later_posts_at_other_parts() {
+fn a_top_level_poster_hears_by_mentions_as_anyone_does() {
     let mut talk = hearing_by_default();
     post_at(&mut talk, &CY, block("5"), "five");
     let heard = post_at(&mut talk, &BO, block("6"), "six");
-    assert!(heard.contains(&3));
+    assert!(!heard.contains(&3));
+    let level = crate::hearing::level(&talk.reads(), 3, &key(GENERAL)).unwrap();
+    assert_eq!(level, Level::Mentions);
 }
 
 #[test]

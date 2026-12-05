@@ -116,8 +116,11 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     };
     assert!(page.items.is_empty(), "{:?}", page.items);
     world.post(BO, "general", "g9", "after it stopped");
-    assert_eq!(posts(chain, thread).len(), 3);
-    assert!(called(chain).is_empty());
+    assert_eq!(
+        posts(chain, thread).len(),
+        4,
+        "with no one listening, the agent that wrote last there takes a person's untagged post"
+    );
 }
 
 fn listened_to(chain: &MockChain, agent: AccountNumber) -> Vec<String> {
@@ -284,7 +287,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
 }
 
 #[test]
-fn a_thread_reply_reaches_only_an_agent_in_the_thread_and_a_follow_up_wakes_whom_it_tagged() {
+fn a_thread_reply_reaches_only_an_agent_that_answered_in_the_thread() {
     let world = world();
     let chain = &world.chain;
     let thread = listening(&world);
@@ -331,16 +334,10 @@ fn a_thread_reply_reaches_only_an_agent_in_the_thread_and_a_follow_up_wakes_whom
     model_says(chain, says("Mine."), "end_turn");
     block(chain, 8);
     reply("r3", "thanks");
-    assert_eq!(
-        called(chain).len(),
-        1,
-        "the follow-up answers the agent the message before it tagged"
-    );
-    let posted = matches!(told("thanks"), Some(Body::Post { .. }));
     assert!(
-        posted,
-        "it reaches the agent as a post: {:?}",
-        told("thanks")
+        called(chain).is_empty(),
+        "an agent tagged that never answered in the thread takes no untagged follow-up"
     );
+    assert_eq!(told("thanks"), None);
     assert_eq!(world.threads().len(), 1, "no other conversation opens");
 }

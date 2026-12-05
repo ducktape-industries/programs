@@ -8,8 +8,8 @@ use identity_contract as role;
 
 use crate::attributed::mentioned;
 use crate::state::{
-    FOLLOWING, LISTENERS, LISTENING, MENTIONED, NOTICES, PARTICIPANTS, POSTED, Stored, WATCHERS,
-    WATCHING, stored,
+    FOLLOWING, LAST_RESPONDERS, LISTENERS, LISTENING, MENTIONED, NOTICES, PARTICIPANTS, Stored,
+    WATCHERS, WATCHING, stored,
 };
 use crate::{
     AccountChoice, AccountNumber, Followed, MsgRow, Notices, PageRequest, PageResponse, Principal,
@@ -124,19 +124,23 @@ pub(crate) fn chooser(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Error
     )))
 }
 
+pub(crate) fn kind(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<role::Kind>, Error> {
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = role::Query::Profile { number: account };
+    match ctx.query::<role::Query, role::Reply>(identity, &asked)? {
+        role::Reply::Profile(profile) => Ok(profile.map(|profile| profile.kind)),
+        other => Err(unexpected_reply(identity, "Profile", &other)),
+    }
+}
+
 pub(crate) fn manager(
     ctx: &QueryCtx,
     account: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::Profile { number: account };
-    match ctx.query::<role::Query, role::Reply>(identity, &asked)? {
-        role::Reply::Profile(profile) => Ok(profile.and_then(|profile| match profile.kind {
-            role::Kind::Program { manager, .. } => Some(manager),
-            role::Kind::User | role::Kind::System(_) | role::Kind::Foreign { .. } => None,
-        })),
-        other => Err(unexpected_reply(identity, "Profile", &other)),
-    }
+    Ok(match kind(ctx, account)? {
+        Some(role::Kind::Program { manager, .. }) => Some(manager),
+        Some(role::Kind::User | role::Kind::System(_) | role::Kind::Foreign { .. }) | None => None,
+    })
 }
 
 pub(crate) fn watch(ctx: &ExecCtx, root_key: &str, watching: bool) -> Result<(), Error> {
@@ -209,10 +213,6 @@ pub(crate) fn notices_cut(
 
 pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) {
     let Some(root) = row.thread else {
-        let posted = (crate::state::seq_key(&row.root_key), row.author.clone());
-        if !POSTED.has(ctx, &posted) {
-            POSTED.put(ctx, &posted, &row.seq);
-        }
         if let Principal::Account(account) = row.author {
             crate::order::note_posted_in(ctx, account, &crate::state::seq_key(&row.root_key));
         }
@@ -228,6 +228,75 @@ pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) {
             MENTIONED.put(ctx, &key, &row.seq);
         }
     }
+}
+
+pub(crate) fn author_kind(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<role::Kind>, Error> {
+    match row.author {
+        Principal::Account(author) => kind(ctx, author),
+        Principal::Root => Ok(None),
+    }
+}
+
+pub(crate) fn responded(
+    ctx: &ExecCtx,
+    row: &MsgRow,
+    author: Option<&role::Kind>,
+) -> Result<(), Error> {
+    let Principal::Account(agent) = row.author else {
+        return Ok(());
+    };
+    let by_agent = matches!(author, Some(role::Kind::Program { .. }));
+    if !by_agent {
+        return Ok(());
+    }
+    let own_thread = row.thread.is_none().then_some(row.seq);
+    let parts = [Some(row.thread), own_thread.map(Some)];
+    for thread in parts.into_iter().flatten() {
+        let part = (row.root_key.clone(), thread);
+        let newest = (LAST_RESPONDERS.get(ctx, &part)?).is_none_or(|(_, seq)| seq < row.seq);
+        if newest {
+            LAST_RESPONDERS.put(ctx, &part, &(agent, row.seq));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn last_responder(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<AccountNumber>, Error> {
+    let part = (row.root_key.clone(), row.thread);
+    Ok(LAST_RESPONDERS.get(ctx, &part)?.map(|(agent, _)| agent))
+}
+
+pub(crate) fn fill_responders(
+    ctx: &ExecCtx,
+    from: Option<(String, u64)>,
+    limit: u32,
+) -> Result<(), Error> {
+    let mut range = crate::state::MESSAGES.prefix_of(&());
+    if let Some(from) = &from {
+        range.start = crate::state::MESSAGES.key(from);
+    }
+    let read = crate::state::MESSAGES.scan(ctx, range.limit(u64::from(limit) + 1))?;
+    let mut rows = read.into_iter();
+    let mut kinds = std::collections::BTreeMap::new();
+    for (_, kept) in rows.by_ref().take(limit as usize) {
+        let row = kept.row();
+        let Principal::Account(author) = row.author else {
+            continue;
+        };
+        let known = kinds.get(&author).cloned();
+        let author_kind = match known {
+            Some(kind) => kind,
+            None => {
+                let read = kind(ctx, author)?;
+                kinds.insert(author, read.clone());
+                read
+            }
+        };
+        responded(ctx, &row, author_kind.as_ref())?;
+    }
+    let next = rows.next().map(|(key, _)| key);
+    ctx.set_return_data(abi::encode(&next));
+    Ok(())
 }
 
 pub(crate) fn followed(

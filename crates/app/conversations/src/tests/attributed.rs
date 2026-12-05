@@ -12,7 +12,8 @@ use attribution::{
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Kind, Profile};
 
-use crate::attributed::{AGENTS, DIRECT, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH};
+use crate::attributed::{AGENTS, DIRECT, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, TURN, WATCH};
+use crate::state::LAST_RESPONDERS;
 use crate::{Followed, Notices};
 
 const ADA: &[u8] = b"ada-key";
@@ -115,6 +116,24 @@ fn post_in(
 
 fn direct() -> Reason {
     Reason::Defined(DIRECT.into())
+}
+
+fn turn() -> Reason {
+    Reason::Defined(TURN.into())
+}
+
+fn agent_on(chain: &MockChain, key: &[u8], number: u64) {
+    chain.hold(key.to_vec(), number);
+    chain.profile(Profile {
+        number,
+        name: format!("Agent {number}"),
+        kind: Kind::Program {
+            script: None,
+            manager: 1,
+            category: identity_contract::Category::Agent,
+            standing: identity_contract::Standing::Active,
+        },
+    });
 }
 
 fn in_thread() -> Reason {
@@ -345,7 +364,10 @@ fn off_silences_a_person_in_a_direct_room_but_never_an_agent() {
     };
     chain.submit(signed(ADA), crate::PROGRAM, &off).unwrap();
     post(&chain, BO, &agent, "d2", "a word");
-    assert_eq!(held(&chain, chat_source("d2")), [(4, direct())]);
+    assert_eq!(
+        held(&chain, chat_source("d2")),
+        [(4, direct()), (4, turn())]
+    );
 }
 
 fn set_notices(chain: &MockChain, key: &[u8], channel: &str, notices: Option<Notices>) {
@@ -453,6 +475,7 @@ fn where_an_account_is_comes_from_its_seat_and_what_mentioned_it() {
 #[test]
 fn a_post_stands_when_no_attribution_is_seated() {
     let mut chain = MockChain::default();
+    identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     super::rooms::seat(&mut chain);
@@ -1083,6 +1106,7 @@ fn a_reaction_tells_nothing_to_an_author_who_turned_the_conversation_off() {
 #[test]
 fn a_reaction_stands_when_no_attribution_is_seated() {
     let mut chain = MockChain::default();
+    identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     super::rooms::seat(&mut chain);
@@ -1400,11 +1424,72 @@ fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person(
     let agents = Reason::Defined(AGENTS.into());
     assert_eq!(
         held(&chain, chat_source("m1")),
-        [(2, listening()), (4, agents)]
+        [(2, listening()), (4, agents), (4, turn())]
     );
     post_in(&chain, ADA, "general", "m2", "@agents in a thread", Some(1));
     assert_eq!(
         held(&chain, chat_source("m2")),
         [(2, listening()), (4, listening())]
     );
+}
+
+#[test]
+fn an_untagged_reply_passes_its_turn_to_the_threads_last_agent_once_however_it_is_edited() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    agent_on(&chain, scout, 4);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, scout, "general", "answer", "an answer", Some(1));
+    assert!(!held(&chain, chat_source("answer")).contains(&(1, turn())));
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    assert!(held(&chain, chat_source("follow")).contains(&(4, turn())));
+    let edit = Op::Edit {
+        resource: room("general"),
+        seq: 3,
+        blocks: crate::parse_message("and then, really?"),
+        base_rev: Some(0),
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &edit).unwrap();
+    assert!(held(&chain, chat_source("follow")).contains(&(4, turn())));
+    let turns_to_scout = |kind: Changed| {
+        (changes_to(&chain, 4).into_iter())
+            .filter(|(_, reason, changed)| *reason == turn() && *changed == kind)
+            .count()
+    };
+    assert_eq!(turns_to_scout(Changed::Added), 1);
+    let delete = Op::Delete {
+        resource: room("general"),
+        seq: 3,
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &delete).unwrap();
+    assert_eq!(turns_to_scout(Changed::Withdrawn), 1);
+}
+
+#[test]
+fn fill_responders_notes_the_last_agent_of_each_part_kept_before_it_was_noted() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    agent_on(&chain, scout, 4);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, scout, "general", "answer", "an answer", Some(1));
+    {
+        let mut host = chain.host(crate::PROGRAM).borrow_mut();
+        host.state.retain(|key, _| !LAST_RESPONDERS.owns(key));
+    }
+    let mut from = None;
+    let mut sent = 0;
+    loop {
+        let fill = Op::FillResponders { from, limit: 1 };
+        let returned = chain.submit(signed(BO), crate::PROGRAM, &fill).unwrap();
+        sent += 1;
+        from = abi::decode::<Option<(String, u64)>>(&returned).unwrap();
+        if from.is_none() {
+            break;
+        }
+    }
+    assert_eq!(sent, 2);
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    assert!(held(&chain, chat_source("follow")).contains(&(4, turn())));
 }

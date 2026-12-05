@@ -11,8 +11,7 @@ use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 use crate::config::Pin;
 use crate::conversations::{binding, conversation, current, route};
 use crate::heard_text::heard_text;
-use crate::hearing::{Heard, Wake};
-use crate::listening::chosen;
+use crate::hearing::Heard;
 use crate::pictures::{self, Picture};
 use crate::resume;
 use crate::state::{LAST, PLACES, THREADS};
@@ -575,6 +574,7 @@ pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
             conversations::attributed::WATCH => Some(Heard::Watch),
             conversations::attributed::NOTICE => Some(Heard::Notice),
             conversations::attributed::REACTION => Some(Heard::Reaction),
+            conversations::attributed::TURN => Some(Heard::Turn),
             _ => None,
         },
         Reason::Authorship
@@ -645,54 +645,6 @@ fn designation(
         });
     };
     said_in(ctx, row, change.recipient, actor, heard)
-}
-
-fn tagged_agent_is_told(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    row: &conversations::MsgRow,
-    actor: &Principal,
-) -> Result<bool, Error> {
-    let Some(agent) = running(ctx, account)? else {
-        return Ok(false);
-    };
-    let direct = chat::is_direct(&crate::rooms::room(row));
-    let turned_off = matches!(
-        chosen(ctx, account, &crate::rooms::room(row))?,
-        (false, Some(conversations::Notices::Off))
-    );
-    let silenced = turned_off && !direct;
-    if silenced {
-        return Ok(false);
-    }
-    answers(ctx, &agent, actor)
-}
-
-fn with_also_tagged(
-    ctx: &QueryCtx,
-    text: String,
-    also_tagged: &[AccountNumber],
-    held_for_them: bool,
-) -> String {
-    if also_tagged.is_empty() {
-        return text;
-    }
-    let names: Vec<String> = also_tagged
-        .iter()
-        .map(|account| name_of(ctx, &Principal::Account(*account)))
-        .collect();
-    format!("{text}\n{}", also_tagged_note(&names, held_for_them))
-}
-
-pub(crate) fn also_tagged_note(names: &[String], held_for_them: bool) -> String {
-    let next = match held_for_them {
-        true => "Tag whoever should take it next: they get this message with your tag.",
-        false => "Mention whoever should take it next in your reply: your reply wakes them.",
-    };
-    format!(
-        "(Also tagged in this message, not woken: {}. {next})",
-        names.join(", ")
-    )
 }
 
 fn reacted_on(
@@ -814,7 +766,7 @@ fn said_in(
         Heard::Direct => "wrote to you directly",
         Heard::Thread => "continued a thread with you",
         Heard::Notice => "sent you a notice",
-        Heard::Listen | Heard::Watch | Heard::Waited => "wrote",
+        Heard::Listen | Heard::Watch | Heard::Waited | Heard::Turn => "wrote",
         Heard::Reaction => "reacted to your message",
         Heard::Agents => "called the room's agents",
     };
@@ -827,7 +779,8 @@ fn said_in(
         | Heard::Waited
         | Heard::Notice
         | Heard::Reaction
-        | Heard::Agents => "",
+        | Heard::Agents
+        | Heard::Turn => "",
     };
     let in_thread = match row.thread {
         Some(root) => format!(", in the thread of message {root} (reply_to {root})"),
@@ -914,7 +867,6 @@ pub(crate) fn own_posts(
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         let _ = crate::public_activity::posted(ctx, writer, &row);
-        let _ = crate::hearing::said_to_by(ctx, &row, Some(agent));
         let _ = crate::unanswered::answered(ctx, agent, &crate::rooms::room(&row), row.thread);
     }
 }
@@ -953,24 +905,16 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     };
     let posted = posted(ctx, &change)?;
-    let hearing = match &posted {
-        Some(row) => {
-            let takes_tag = |tagged| tagged_agent_is_told(ctx, tagged, row, &actor);
-            let chose_to_hear = chooses(ctx, &agent, &change, why)?.is_some();
-            let will_be_told = chose_to_hear && answers(ctx, &agent, &actor)?;
-            let hearer = crate::hearing::Hearer {
-                agent: agent.number,
-                will_be_told,
-            };
-            Some(crate::hearing::hear(ctx, row, why, hearer, takes_tag)?)
-        }
-        None => None,
+    let takes_turn = why == Heard::Turn;
+    let why = match &posted {
+        Some(row) if takes_turn => crate::hearing::taken(row, agent.number),
+        _ => why,
     };
     let woke = waited(ctx, &agent, &change, &actor, why)?;
     let seen = (change.source.clone(), change.revision);
-    // what the agent chose not to hear is never delivered: nothing of it is written, so another
-    // relation of the same message may still bring it
-    let Some(why) = chooses(ctx, &agent, &change, why)? else {
+    let said_elsewhere = posted.is_none();
+    let wakes = takes_turn || said_elsewhere;
+    if !wakes {
         if woke.is_some() {
             LAST.put(ctx, &agent.number, &seen);
         }
@@ -978,7 +922,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             woke,
             ..Hearing::default()
         });
-    };
+    }
     if !answers(ctx, &agent, &actor)? {
         let (reported, undelivered) = match woke {
             Some(_) => {
@@ -1013,16 +957,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             ..Hearing::default()
         });
     }
-    match hearing.as_ref().map_or(Wake::Now, |hearing| hearing.wake) {
-        Wake::Now => {}
-        Wake::Held => {
-            if let Some(row) = &posted {
-                crate::hearing::hold(ctx, agent.number, row, text)?;
-            }
-            return Ok(Hearing::default());
-        }
-        Wake::Not => return Ok(Hearing::default()),
-    }
     let review = match &posted {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
@@ -1043,19 +977,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
     }
-    if let Some(row) = &posted {
-        for tag in crate::hearing::take_held(ctx, agent.number, row)? {
-            let held = Body::Post {
-                author: tag.author,
-                text: tag.text,
-            };
-            say(ctx, &mut thread, held)?;
-        }
-    }
-    let also_tagged = hearing
-        .map(|hearing| hearing.also_tagged)
-        .unwrap_or_default();
-    let text = with_also_tagged(ctx, text, &also_tagged, posted.is_some());
     let body = Body::Post {
         author: actor,
         text,
@@ -1113,30 +1034,6 @@ fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::MsgRo
 
 fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
     Ok(posted(ctx, change)?.map(|row| crate::rooms::room(&row)))
-}
-
-// whether a chat message reaches the agent, by what it chose for the message's room in chat:
-// where it listens, every top-level message and a reply in a thread it takes part in; else a
-// mention or a reply in its thread by default, a mention alone when cut to mentions, nothing when
-// off. A direct message always reaches it, and what chat
-// relates to it only for a wait (`watch`) never does
-fn chooses(
-    ctx: &QueryCtx,
-    agent: &Agent,
-    change: &Change,
-    why: Heard,
-) -> Result<Option<Heard>, Error> {
-    if matches!(why, Heard::Watch | Heard::Waited) {
-        return Ok(None);
-    }
-    let Some(row) = posted(ctx, change)? else {
-        return Ok(Some(why));
-    };
-    if chat::is_direct(&crate::rooms::room(&row)) {
-        return Ok(Some(why));
-    }
-    let chosen = chosen(ctx, agent.number, &crate::rooms::room(&row))?;
-    Ok(crate::hearing::admitted(why, row.thread.is_some(), chosen))
 }
 
 // the first of the agent's message waits a chat message matches (its channel, its author if the
@@ -1215,7 +1112,8 @@ fn dropped(
         | Heard::Watch
         | Heard::Waited
         | Heard::Reaction
-        | Heard::Agents => {
+        | Heard::Agents
+        | Heard::Turn => {
             return Ok((None, None));
         }
     };

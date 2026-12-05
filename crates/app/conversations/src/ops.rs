@@ -161,7 +161,10 @@ fn store_placed(
         in_timeline,
     )?;
     note(ctx, &row);
+    let author = crate::listen::author_kind(ctx, &row)?;
+    crate::attributed::pass_turn(ctx, &row, author.as_ref())?;
     report(ctx, sender, None, &row)?;
+    crate::listen::responded(ctx, &row, author.as_ref())?;
     crate::leases::release(ctx, sender, &row.root_key, thread)?;
     tell(ctx, &row.author, &row, posted(ctx, &row)?)
 }

@@ -302,24 +302,17 @@ page }` records each turn and summary's service, account and move, and usage rec
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
 or what is wrong, and its current thread. Harness registers with `attribution` at
-its init, so a mention of the agent, a direct message to it, a chat notice that concerns
-it (which starts a turn at once, as a mention does), or a reply in a chat thread it
-started, replied in or was mentioned in reaches harness, and `hearing` decides from the
-message itself whether it wakes the agent: a message wakes one agent at most. Tagged, it
-wakes the first agent harness runs that it tags; a later tagged agent's copy is held
-(`held-tag/`) and comes with that agent's next wake in the same thread, and the first is told
-whom else it tagged, so it hands the message on by tagging them. A person's top-level `@agents` (chat's
-`RoomMention::Agents`, which chat relates as `agents` to each agent listening to, seated in or
-owning the room) wakes every agent it reaches, each once, tagged or not, and hands nothing on;
-an agent's wakes no one, as its untagged messages don't. `@channel`, `@all` and `@here` tag no
-one and wake no agent. So an agent's `post` that mentions no account (`<@N>` or an
+its init, so what conversations relates an agent to reaches harness. Of a chat message's
+relations only `turn` wakes the agent: conversations decides, by one rule (conversations README,
+Whose turn a message is), whom a new message passes its turn to, one account other than its
+author at most, or every agent of the place for a person's top-level `@agents`, and harness wakes
+the agent it names. Every other chat relation (a mention, a thread, a direct message, a notice's
+concern, listening, watching, a reaction) only ends a message wait; a relation from outside chat
+(a mention in a page's notes) wakes the agent as before. harness keeps no turn of its own and
+writes its `floor/` and `held-tag/` tables no more. `@channel`, `@all` and `@here` tag no
+one. So an agent's `post` that mentions no account (`<@N>` or an
 account's `@name`) and gives no `ask` is refused unless it sets `ends: true`: each agent post
-either hands the turn on or ends the chain on purpose. Untagged, it wakes only when
-a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
-thread, the agent it answers, kept per thread (`floor/`) from the messages harness hears and
-the agent's own posts: whom the message before it tagged, else that message's author, else,
-when the same author writes again, whom that one answered. An agent's untagged message wakes
-no one, and a reaction only ends a message wait; neither is delivered otherwise. A wake
+either hands the turn on or ends the chain on purpose. A wake
 continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place and

@@ -18,4 +18,5 @@ starts there. `Index` fills those rows for objects reported before attribution k
 them, `limit` objects a call, answering whether the walk is done. chat reports each
 message's mentions, in a direct message the counterpart (`chat::attributed::DIRECT`),
 and in a thread reply everyone who took part in the thread before it
-(`chat::attributed::THREAD`)
+(`chat::attributed::THREAD`), and whoever takes the message's turn
+(`conversations::attributed::TURN`)

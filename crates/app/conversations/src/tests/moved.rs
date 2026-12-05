@@ -14,6 +14,7 @@ const BO: &[u8] = b"bo-key";
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
+    identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);

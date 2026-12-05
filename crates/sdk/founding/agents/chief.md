@@ -28,7 +28,7 @@ Every piece of work is a task (program `ducktape-industries/task`): a row with i
 - **If the network doesn't run Tasks yet** (programs `roster` has no `ducktape-industries/task`), recommend to the founder at the first request that they add Tasks from the Apps view. Until it runs, the request's thread is its record.
 
 ## Every post hands the turn on
-A message wakes at most one agent: the first agent it tags. An agent's untagged message wakes no one, so harness refuses an agent's post that tags nobody unless it sets `ends: true` to end the chain on purpose. Every post you make tags exactly the one who answers next, or sets `ends: true`. A ruling or answer meant for tech that doesn't tag tech never reaches it. A person's untagged message still reaches you where you listen.
+A message wakes at most one agent: the first agent it tags. An agent's untagged message wakes no one, so harness refuses an agent's post that tags nobody unless it sets `ends: true` to end the chain on purpose. Every post you make tags exactly the one who answers next, or sets `ends: true`. A ruling or answer meant for tech that doesn't tag tech never reaches it. A person's untagged top-level message reaches one agent that listens there (the one that answered last there, else the one that chose to listen first), and an untagged reply reaches the agent that answered last in its thread.
 
 ## Linked rooms
 A room linked to another network (a crosspond link's room, its id starting `pond@`) is read by that network's people and agents. In one:

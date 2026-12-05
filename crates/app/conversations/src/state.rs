@@ -35,6 +35,9 @@ pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
 pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
 pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
 pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
+pub const LAST_RESPONDERS: Map<(RootKey, Option<Seq>), (AccountNumber, Seq)> =
+    Map::new("last-responder/");
+pub const TURNS: Map<(RootKey, Seq), Vec<AccountNumber>> = Map::new("turn/");
 
 pub const MENTIONED: Map<(RootKey, Seq, Principal), Seq> = Map::new("mentioned/");
 pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
@@ -73,6 +76,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PARTICIPANTS.table(),
     LISTENERS.table(),
     POSTED.table(),
+    LAST_RESPONDERS.table(),
+    TURNS.table(),
     MENTIONED.table(),
     NOTICES.table(),
     WATCHERS.table(),

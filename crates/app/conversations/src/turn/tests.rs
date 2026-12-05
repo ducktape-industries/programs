@@ -1,0 +1,278 @@
+use std::collections::BTreeMap;
+
+use ::program::Error;
+
+use super::{Hears, Place, Said, Turn, Who, passed};
+use crate::AccountNumber;
+
+const PERSON: AccountNumber = 15;
+const OTHER_PERSON: AccountNumber = 18;
+const PROGRAM: AccountNumber = 165;
+const TECH: AccountNumber = 21;
+const CHIEF: AccountNumber = 17;
+const REVIEWER: AccountNumber = 56;
+const GRACE: AccountNumber = 66;
+
+#[derive(Default)]
+struct Fake {
+    who: BTreeMap<AccountNumber, Who>,
+    listening: Vec<AccountNumber>,
+    last: Option<AccountNumber>,
+    agents: Vec<AccountNumber>,
+}
+
+impl Fake {
+    fn new() -> Fake {
+        let mut fake = Fake::default();
+        fake.who.insert(PERSON, Who::Person);
+        fake.who.insert(OTHER_PERSON, Who::Person);
+        fake.who.insert(PROGRAM, Who::Other);
+        for agent in [TECH, CHIEF, REVIEWER, GRACE] {
+            fake.who.insert(agent, Who::Agent(Hears::Unchosen));
+        }
+        fake
+    }
+
+    fn hears(mut self, agent: AccountNumber, hears: Hears) -> Fake {
+        self.who.insert(agent, Who::Agent(hears));
+        if hears == Hears::Listens {
+            self.listening.push(agent);
+        }
+        self
+    }
+
+    fn listens(self, agent: AccountNumber) -> Fake {
+        self.hears(agent, Hears::Listens)
+    }
+
+    fn person_listens(mut self, person: AccountNumber) -> Fake {
+        self.listening.push(person);
+        self
+    }
+
+    fn answered_last(mut self, agent: AccountNumber) -> Fake {
+        self.last = Some(agent);
+        self
+    }
+
+    fn in_room(mut self, accounts: &[AccountNumber]) -> Fake {
+        self.agents = accounts.to_vec();
+        self
+    }
+}
+
+impl Place for Fake {
+    fn who(&self, account: AccountNumber) -> Result<Who, Error> {
+        Ok(self.who.get(&account).copied().unwrap_or(Who::Other))
+    }
+
+    fn listening(&self) -> Result<Vec<AccountNumber>, Error> {
+        Ok(self.listening.clone())
+    }
+
+    fn last_responder(&self) -> Result<Option<AccountNumber>, Error> {
+        Ok(self.last)
+    }
+
+    fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
+        Ok(self.agents.clone())
+    }
+}
+
+fn top(author: AccountNumber) -> Said<'static> {
+    let by_person = [PERSON, OTHER_PERSON].contains(&author);
+    Said {
+        author: Some(author),
+        by_person,
+        top_level: true,
+        tags: &[],
+        calls_agents: false,
+        direct_peers: None,
+    }
+}
+
+fn reply(author: AccountNumber) -> Said<'static> {
+    Said {
+        top_level: false,
+        ..top(author)
+    }
+}
+
+fn turn(said: Said, place: &Fake) -> Turn {
+    passed(&said, place).unwrap()
+}
+
+#[test]
+fn a_direct_message_passes_to_the_other_peer_when_it_is_an_agent_whatever_it_chose() {
+    let place = Fake::new().hears(TECH, Hears::Off);
+    let peers = [PERSON, TECH];
+    let said = Said {
+        direct_peers: Some(&peers),
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::One(TECH));
+    let tagging = [CHIEF];
+    let between_agents = [TECH, CHIEF];
+    let said = Said {
+        direct_peers: Some(&between_agents),
+        tags: &tagging,
+        ..top(TECH)
+    };
+    assert_eq!(turn(said, &place), Turn::One(CHIEF));
+    let said = Said {
+        direct_peers: Some(&peers),
+        ..top(TECH)
+    };
+    assert_eq!(turn(said, &place), Turn::Nobody, "a person takes no turn");
+}
+
+#[test]
+fn a_persons_top_level_agents_call_passes_to_every_agent_of_the_place_but_those_off() {
+    let place = Fake::new()
+        .hears(GRACE, Hears::Off)
+        .in_room(&[TECH, CHIEF, GRACE]);
+    let tags = [REVIEWER];
+    let said = Said {
+        calls_agents: true,
+        tags: &tags,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::Agents(vec![TECH, CHIEF]));
+    let only_off = Fake::new().hears(GRACE, Hears::Off).in_room(&[GRACE]);
+    let said = Said {
+        calls_agents: true,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &only_off), Turn::Nobody);
+}
+
+#[test]
+fn an_agents_call_by_an_agent_is_no_tag_and_passes_nothing() {
+    let place = Fake::new().listens(CHIEF).in_room(&[TECH, CHIEF]);
+    let said = Said {
+        calls_agents: true,
+        ..top(TECH)
+    };
+    assert_eq!(turn(said, &place), Turn::Nobody);
+}
+
+#[test]
+fn a_persons_agents_call_in_a_thread_is_an_untagged_reply() {
+    let place = Fake::new()
+        .listens(CHIEF)
+        .answered_last(REVIEWER)
+        .in_room(&[TECH, CHIEF, REVIEWER]);
+    let said = Said {
+        calls_agents: true,
+        ..reply(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::One(REVIEWER));
+}
+
+#[test]
+fn a_tag_passes_to_the_first_tagged_agent_past_people_the_author_and_agents_off() {
+    let place = Fake::new()
+        .hears(CHIEF, Hears::Off)
+        .hears(REVIEWER, Hears::Mentions);
+    let tags = [OTHER_PERSON, TECH, CHIEF, REVIEWER, GRACE];
+    let said = Said {
+        tags: &tags,
+        ..top(TECH)
+    };
+    assert_eq!(turn(said, &place), Turn::One(REVIEWER));
+    let said = Said {
+        tags: &tags,
+        ..reply(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::One(TECH));
+}
+
+#[test]
+fn tags_naming_no_agent_pass_nothing_however_the_place_listens() {
+    let place = Fake::new().listens(TECH).answered_last(TECH);
+    let tags = [OTHER_PERSON];
+    let said = Said {
+        tags: &tags,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::Nobody);
+    let off = Fake::new().hears(TECH, Hears::Off);
+    let tags = [TECH];
+    let said = Said {
+        tags: &tags,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &off), Turn::Nobody);
+}
+
+#[test]
+fn a_notices_concerns_are_its_tags_whoever_sends_it() {
+    let place = Fake::new().listens(CHIEF);
+    let concerns = [PERSON, REVIEWER, TECH];
+    let said = Said {
+        tags: &concerns,
+        ..top(PROGRAM)
+    };
+    assert_eq!(turn(said, &place), Turn::One(REVIEWER));
+}
+
+#[test]
+fn an_untagged_message_not_by_a_person_passes_nothing() {
+    let place = Fake::new().listens(CHIEF).answered_last(REVIEWER);
+    assert_eq!(turn(top(TECH), &place), Turn::Nobody);
+    assert_eq!(turn(reply(TECH), &place), Turn::Nobody);
+    assert_eq!(turn(top(PROGRAM), &place), Turn::Nobody);
+    let by_root = Said {
+        author: None,
+        by_person: false,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(by_root, &place), Turn::Nobody);
+}
+
+#[test]
+fn a_persons_untagged_top_level_message_passes_to_the_listener_that_answered_last() {
+    let place = Fake::new()
+        .listens(TECH)
+        .listens(CHIEF)
+        .answered_last(CHIEF);
+    assert_eq!(turn(top(PERSON), &place), Turn::One(CHIEF));
+}
+
+#[test]
+fn else_to_the_agent_that_chose_listen_first() {
+    let place = Fake::new()
+        .person_listens(OTHER_PERSON)
+        .listens(TECH)
+        .listens(CHIEF)
+        .answered_last(REVIEWER);
+    assert_eq!(turn(top(PERSON), &place), Turn::One(TECH));
+    let unanswered = Fake::new().listens(CHIEF).listens(TECH);
+    assert_eq!(turn(top(PERSON), &unanswered), Turn::One(CHIEF));
+}
+
+#[test]
+fn with_no_listening_agent_a_top_level_message_passes_to_the_last_responder() {
+    let place = Fake::new()
+        .person_listens(OTHER_PERSON)
+        .answered_last(REVIEWER);
+    assert_eq!(turn(top(PERSON), &place), Turn::One(REVIEWER));
+    assert_eq!(turn(top(PERSON), &Fake::new()), Turn::Nobody);
+}
+
+#[test]
+fn a_persons_untagged_reply_passes_to_the_threads_last_responder_not_the_listeners() {
+    let place = Fake::new().listens(CHIEF).answered_last(TECH);
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
+    let unanswered = Fake::new().listens(CHIEF);
+    assert_eq!(turn(reply(PERSON), &unanswered), Turn::Nobody);
+}
+
+#[test]
+fn an_agent_cut_to_mentions_or_off_never_takes_an_untagged_message() {
+    for hears in [Hears::Mentions, Hears::Off] {
+        let place = Fake::new().hears(TECH, hears).answered_last(TECH);
+        assert_eq!(turn(top(PERSON), &place), Turn::Nobody, "{hears:?}");
+        assert_eq!(turn(reply(PERSON), &place), Turn::Nobody, "{hears:?}");
+    }
+}

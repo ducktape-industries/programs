@@ -226,7 +226,7 @@ fn edit(world: &World, channel: &str, seq: u64, text: &str) {
 }
 
 #[test]
-fn a_covered_message_heard_again_is_told_and_only_its_notice_pairs_with_it() {
+fn a_covered_message_edited_wakes_no_one_and_only_its_notice_pairs_with_it() {
     let world = schemed();
     let chain = &world.chain;
     greeted(&world);
@@ -240,8 +240,8 @@ fn a_covered_message_heard_again_is_told_and_only_its_notice_pairs_with_it() {
     let again = format!("<@{}> a review, yours again", world.agent);
     edit(&world, "eng", 1, &again);
     assert!(
-        heard(chain, task, "yours again"),
-        "the message heard again is not its notice"
+        !heard(chain, task, "yours again"),
+        "an edit passes no new turn"
     );
     let told = Some(message_link("eng", 1));
     notice_of(&world, "task", "n1", told, "told of the review again");

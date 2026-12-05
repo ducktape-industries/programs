@@ -57,6 +57,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod text;
+pub mod turn;
 mod unspaced;
 pub mod view;
 
@@ -242,7 +243,7 @@ pub enum Op {
     } = 28,
     #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
     Move { program: String, limit: u32 } = 29,
-    #[tool_op(description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner and everyone who posted at the top level of one of its resources then hear it at that level unless they chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
+    #[tool_op(description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
     #[tool_op(description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
@@ -250,6 +251,11 @@ pub enum Op {
     WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
+    #[tool_op(description = "Note each part's last responder (the agent that wrote last in a thread or at a place's top level, which an untagged message's turn reads) from the messages kept before conversations noted it: up to limit messages from the key from, in (place, seq) order; a newer one noted already stays. Returns the key to send next, none once every message is read. Anyone may.", returns = Option<(String, u64)>, example = examples::fill_responders)]
+    FillResponders {
+        from: Option<(String, u64)>,
+        limit: u32,
+    } = 34,
 }
 
 #[derive(
@@ -350,7 +356,6 @@ pub enum Query {
         state::ACCESS,
         state::FOLLOWING,
         state::MESSAGES,
-        state::POSTED,
         state::PARTICIPANTS,
         state::MENTIONED
     )]
@@ -401,7 +406,6 @@ pub enum Query {
         state::MESSAGES,
         state::ACCESS,
         state::FOLLOWING,
-        state::POSTED,
         state::PARTICIPANTS,
         state::MENTIONED,
         state::LISTENING,
@@ -421,7 +425,6 @@ pub enum Query {
         state::ANSWERED,
         state::ACCESS,
         state::FOLLOWING,
-        state::POSTED,
         state::PARTICIPANTS,
         state::MENTIONED,
         state::LISTENING,
@@ -441,7 +444,6 @@ pub enum Query {
         state::ANSWERED,
         state::ACCESS,
         state::FOLLOWING,
-        state::POSTED,
         state::PARTICIPANTS,
         state::MENTIONED,
         state::LISTENING,
@@ -460,7 +462,6 @@ pub enum Query {
         state::MESSAGES,
         state::ACCESS,
         state::FOLLOWING,
-        state::POSTED,
         state::PARTICIPANTS,
         state::MENTIONED,
         state::LISTENING,
@@ -479,7 +480,6 @@ pub enum Query {
         state::MESSAGES,
         state::ACCESS,
         state::FOLLOWING,
-        state::POSTED,
         state::PARTICIPANTS,
         state::MENTIONED,
         state::LISTENERS
@@ -1080,6 +1080,7 @@ fn op_variants_only_append() {
             "Switch",
             "WatchPosts",
             "RegisterPartLabel",
+            "FillResponders",
         ]
     );
 }

@@ -1,13 +1,14 @@
 //! Who hears a resource's conversation: an account's own choice there first, else the default its
-//! resource's program states through its hearing hook (its owner and its posters hear at the level
-//! it names, everyone else by mentions).
+//! resource's program states through its hearing hook (its owner hears at the level it names,
+//! everyone else by mentions).
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, unauthorized};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{HEARING, LISTENERS, LISTENING, NOTICES, POSTED};
+use crate::state::{HEARING, LISTENERS, LISTENING, NOTICES};
+use crate::turn::Hears;
 use crate::{Notices, Resource, Tags};
 
 #[derive(
@@ -54,7 +55,8 @@ pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
     Ok(())
 }
 
-fn stated(ctx: &QueryCtx, resource_key: &str) -> Result<Option<Hearing>, Error> {
+pub(crate) fn stated(ctx: &QueryCtx, root_key: &str) -> Result<Option<Hearing>, Error> {
+    let resource_key = crate::address::resource_key(root_key);
     let Some(resource) = Resource::of_key(resource_key) else {
         return Ok(None);
     };
@@ -80,17 +82,6 @@ fn chosen(
     }))
 }
 
-fn posters(ctx: &QueryCtx, resource_key: &str) -> Result<Vec<AccountNumber>, Error> {
-    let posted = POSTED.scan(ctx, POSTED.prefix_of(&resource_key.to_owned()))?;
-    Ok(posted
-        .into_iter()
-        .filter_map(|((_, author), _)| match author {
-            Principal::Account(number) => Some(number),
-            _ => None,
-        })
-        .collect())
-}
-
 pub(crate) fn level(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -101,7 +92,23 @@ pub(crate) fn level(
         return Ok(level);
     }
     let stated = stated(ctx, resource_key)?;
-    by_default(ctx, account, resource_key, stated.as_ref())
+    Ok(by_default(account, stated.as_ref()))
+}
+
+pub(crate) fn hears(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    root_key: &str,
+    stated: Option<&Hearing>,
+) -> Result<Hears, Error> {
+    let resource_key = crate::address::resource_key(root_key);
+    let chosen = chosen(ctx, account, resource_key)?;
+    Ok(match (chosen, by_default(account, stated)) {
+        (Some(Level::All), _) | (None, Level::All) => Hears::Listens,
+        (Some(Level::Mentions), _) => Hears::Mentions,
+        (Some(Level::Off), _) | (None, Level::Off) => Hears::Off,
+        (None, Level::Mentions) => Hears::Unchosen,
+    })
 }
 
 pub(crate) fn muted(
@@ -120,7 +127,7 @@ pub(crate) fn muted(
                     Some(stated) => stated,
                     None => said.insert(stated(ctx, resource_key)?),
                 };
-                by_default(ctx, account, resource_key, stated.as_ref())?
+                by_default(account, stated.as_ref())
             }
         };
         if level == Level::Off {
@@ -130,22 +137,14 @@ pub(crate) fn muted(
     Ok(muted)
 }
 
-fn by_default(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    resource_key: &str,
-    stated: Option<&Hearing>,
-) -> Result<Level, Error> {
+fn by_default(account: AccountNumber, stated: Option<&Hearing>) -> Level {
     let Some(stated) = stated else {
-        return Ok(Level::Mentions);
+        return Level::Mentions;
     };
-    let owns = stated.owner == Some(account);
-    let posted_there = POSTED.has(ctx, &(resource_key.to_owned(), Principal::Account(account)));
-    let hears_by_default = owns || posted_there;
-    Ok(match hears_by_default {
+    match stated.owner == Some(account) {
         true => stated.level,
         false => Level::Mentions,
-    })
+    }
 }
 
 pub(crate) fn hearing_all(
@@ -153,24 +152,34 @@ pub(crate) fn hearing_all(
     root_key: &str,
     height: u64,
 ) -> Result<BTreeSet<AccountNumber>, Error> {
+    let stated = stated(ctx, root_key)?;
+    Ok(listening(ctx, root_key, height, stated.as_ref())?
+        .into_iter()
+        .collect())
+}
+
+pub(crate) fn listening(
+    ctx: &QueryCtx,
+    root_key: &str,
+    height: u64,
+    stated: Option<&Hearing>,
+) -> Result<Vec<AccountNumber>, Error> {
     let resource_key = crate::address::resource_key(root_key).to_owned();
-    let listening = LISTENERS.scan(ctx, LISTENERS.prefix_of(&resource_key))?;
-    let mut all: BTreeSet<AccountNumber> = listening
+    let mut chose: Vec<(u64, AccountNumber)> = LISTENERS
+        .scan(ctx, LISTENERS.prefix_of(&resource_key))?
         .into_iter()
         .filter(|(_, since)| *since <= height)
-        .map(|((_, account), _)| account)
+        .map(|((_, account), since)| (since, account))
         .collect();
-    let Some(stated) = stated(ctx, &resource_key)? else {
-        return Ok(all);
-    };
-    if stated.level != Level::All {
-        return Ok(all);
-    }
-    let defaults = stated.owner.into_iter().chain(posters(ctx, &resource_key)?);
-    for account in defaults {
-        if chosen(ctx, account, &resource_key)?.is_none() {
-            all.insert(account);
+    chose.sort();
+    let owner_hears_all = stated.filter(|stated| stated.level == Level::All);
+    let mut listening = Vec::new();
+    if let Some(owner) = owner_hears_all.and_then(|stated| stated.owner) {
+        let owner_chose = chosen(ctx, owner, &resource_key)?.is_some();
+        if !owner_chose {
+            listening.push(owner);
         }
     }
-    Ok(all)
+    listening.extend(chose.into_iter().map(|(_, account)| account));
+    Ok(listening)
 }

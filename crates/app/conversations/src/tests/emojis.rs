@@ -17,6 +17,7 @@ fn handing() -> MockChain {
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.register(crate::PROGRAM, 900);
+    identity_contract::mock::answer_identity(&chain);
     super::rooms::seat(&mut chain);
     for (key, number) in [(ADA, 1), (BO, 2)] {
         chain.hold(key.to_vec(), number);

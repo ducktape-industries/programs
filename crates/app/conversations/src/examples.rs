@@ -345,6 +345,13 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
+pub(crate) fn fill_responders() -> Op {
+    Op::FillResponders {
+        from: None,
+        limit: 500,
+    }
+}
+
 pub(crate) fn by_id() -> Query {
     Query::MessageById {
         message_id: "design-1".into(),

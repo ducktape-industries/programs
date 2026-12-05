@@ -338,6 +338,8 @@ fn message(
     if !row.deleted {
         crate::listen::note(ctx, &row);
     }
+    let author = crate::listen::author_kind(ctx, &row)?;
+    crate::listen::responded(ctx, &row, author.as_ref())?;
     Ok(())
 }
 

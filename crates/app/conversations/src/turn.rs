@@ -1,0 +1,169 @@
+//! The turn a new message passes: the one rule saying which account, if any, it hands its
+//! conversation to, read from the message and what its place knows. Everything else only carries it.
+use ::program::Error;
+
+use crate::AccountNumber;
+
+/// What an account is, as the turn tells accounts apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Who {
+    /// A person: an account of kind user.
+    Person,
+    /// An agent: an account with a manager, with what it hears in the place.
+    Agent(Hears),
+    /// Anyone else: a program's own account, a foreign account, root.
+    Other,
+}
+
+/// What an agent hears in a place, by its own choice or by the place's default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hears {
+    /// It chose Listen, or owns a place its program has its owner hear whole.
+    Listens,
+    /// It chose nothing there.
+    Unchosen,
+    /// It chose mentions only.
+    Mentions,
+    /// It turned the place off.
+    Off,
+}
+
+/// The facts of one new message.
+#[derive(Clone, Copy, Debug)]
+pub struct Said<'a> {
+    /// Its author's account; none for root.
+    pub author: Option<AccountNumber>,
+    /// Whether its author is a person.
+    pub by_person: bool,
+    /// Whether it is said at its place's top level rather than in a thread.
+    pub top_level: bool,
+    /// The accounts it tags in order, or a notice's concerns.
+    pub tags: &'a [AccountNumber],
+    /// Whether it calls the room's agents (`@agents`).
+    pub calls_agents: bool,
+    /// A direct room's peers.
+    pub direct_peers: Option<&'a [AccountNumber]>,
+}
+
+/// What the turn reads of the message's place, asked only as a branch needs it.
+pub trait Place {
+    /// What an account is, and for an agent what it hears there.
+    fn who(&self, account: AccountNumber) -> Result<Who, Error>;
+    /// Who listens there, the earliest to choose first, the owner's default before any choice.
+    fn listening(&self) -> Result<Vec<AccountNumber>, Error>;
+    /// The agent that wrote last in the message's part: its thread, or its place's top level.
+    fn last_responder(&self) -> Result<Option<AccountNumber>, Error>;
+    /// The place's agents a person's `@agents` calls.
+    fn agents(&self) -> Result<Vec<AccountNumber>, Error>;
+}
+
+/// Whom a message passes the turn to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// No one.
+    Nobody,
+    /// One account.
+    One(AccountNumber),
+    /// The place's agents, for a person's top-level `@agents`.
+    Agents(Vec<AccountNumber>),
+}
+
+impl Turn {
+    pub fn takers(self) -> Vec<AccountNumber> {
+        match self {
+            Turn::Nobody => Vec::new(),
+            Turn::One(account) => vec![account],
+            Turn::Agents(agents) => agents,
+        }
+    }
+}
+
+pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+    let not_author = |account: &AccountNumber| Some(*account) != said.author;
+    if let Some(peers) = said.direct_peers {
+        let others: Vec<AccountNumber> = peers.iter().copied().filter(not_author).collect();
+        if let [peer] = others[..] {
+            return Ok(match place.who(peer)? {
+                Who::Agent(_) => Turn::One(peer),
+                Who::Person | Who::Other => Turn::Nobody,
+            });
+        }
+    }
+    let by_person = said.by_person;
+    let person_calls_agents = by_person && said.top_level && said.calls_agents;
+    if person_calls_agents {
+        return called(said, place);
+    }
+    if !said.tags.is_empty() {
+        return first_tagged_agent(said, place);
+    }
+    if !by_person {
+        return Ok(Turn::Nobody);
+    }
+    let last = place.last_responder()?.filter(not_author);
+    if said.top_level {
+        let listening = listening_agents(place)?;
+        if let Some(&earliest) = listening.first() {
+            let answered_last = last.filter(|account| listening.contains(account));
+            return Ok(Turn::One(answered_last.unwrap_or(earliest)));
+        }
+    }
+    let Some(last) = last else {
+        return Ok(Turn::Nobody);
+    };
+    let takes_untagged = matches!(
+        place.who(last)?,
+        Who::Agent(Hears::Listens | Hears::Unchosen)
+    );
+    Ok(match takes_untagged {
+        true => Turn::One(last),
+        false => Turn::Nobody,
+    })
+}
+
+fn takes_a_call(who: Who) -> bool {
+    matches!(who, Who::Agent(hears) if hears != Hears::Off)
+}
+
+fn called(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+    let mut agents = Vec::new();
+    for account in place.agents()? {
+        let is_author = Some(account) == said.author;
+        if is_author {
+            continue;
+        }
+        if takes_a_call(place.who(account)?) {
+            agents.push(account);
+        }
+    }
+    Ok(match agents.is_empty() {
+        true => Turn::Nobody,
+        false => Turn::Agents(agents),
+    })
+}
+
+fn first_tagged_agent(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+    for &account in said.tags {
+        let is_author = Some(account) == said.author;
+        if is_author {
+            continue;
+        }
+        if takes_a_call(place.who(account)?) {
+            return Ok(Turn::One(account));
+        }
+    }
+    Ok(Turn::Nobody)
+}
+
+fn listening_agents(place: &impl Place) -> Result<Vec<AccountNumber>, Error> {
+    let mut agents = Vec::new();
+    for account in place.listening()? {
+        if place.who(account)? == Who::Agent(Hears::Listens) {
+            agents.push(account);
+        }
+    }
+    Ok(agents)
+}
+
+#[cfg(test)]
+mod tests;

@@ -93,12 +93,12 @@ fn a_name_no_one_or_several_hold_stays_text_and_any_one_account_is_mentioned() {
 }
 
 #[test]
-fn a_message_with_no_typed_name_asks_identity_nothing() {
+fn a_message_with_no_typed_name_resolves_no_name() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.store
         .borrow_mut()
         .siblings
-        .retain(|program, _| program.as_str() == ROOMS);
+        .retain(|program, _| program.as_str() == ROOMS || program.as_str() == "identity");
     let text = "mail a@b.c, `@code` and <@2>";
     chat.post(&ADA, "m1", text, None);
     assert_eq!(chat.message(1).blocks, parse_message(text));

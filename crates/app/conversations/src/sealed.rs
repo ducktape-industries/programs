@@ -67,6 +67,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }
+        | Op::FillResponders { .. }
         | Op::Move { .. } => return None,
     };
     Some((resource, takes))

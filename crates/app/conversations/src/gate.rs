@@ -54,6 +54,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Retell { .. }
         | Op::Relay { .. }
         | Op::Migrate { .. }
+        | Op::FillResponders { .. }
         | Op::Move { .. } => Vec::new(),
     })
 }
