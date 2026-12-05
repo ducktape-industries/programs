@@ -1,5 +1,5 @@
 //! A workflow file, `.forge/workflows/<name>.toml`: the events that run it (`on.push` branches, a trailing `*` taking every branch that starts so,
-//! `on.change` "opened"/"updated", `on.dispatch`; `on.trigger`, `on.supersede`), its jobs, each one
+//! `on.change` "opened"/"updated", `on.dispatch`, `on.merge`; `on.trigger`, `on.supersede`), its jobs, each one
 //! check (`needs`, `image`, `cpu`, `memory`, `scratch`, `runners`), and `notify.channel`.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +34,8 @@ struct On {
     supersede: Option<String>,
     #[serde(default)]
     dispatch: Vec<String>,
+    #[serde(default)]
+    merge: bool,
 }
 
 fn by_trigger() -> bool {
@@ -78,6 +80,7 @@ pub(crate) struct Workflow {
     updated: bool,
     trigger: bool,
     dispatch: Vec<String>,
+    merge: bool,
     pub(crate) supersede: Supersede,
     pub(crate) jobs: Vec<Planned>,
 }
@@ -192,6 +195,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         updated: names("updated"),
         trigger: file.on.trigger,
         dispatch: file.on.dispatch,
+        merge: file.on.merge,
         supersede,
         push: file.on.push,
         jobs,
@@ -237,7 +241,7 @@ impl Workflow {
             }
             Event::Opened { .. } => self.opened,
             Event::Updated { .. } => self.updated,
-            Event::Preview { .. } => false,
+            Event::Preview { .. } => self.merge,
             Event::Manual => self.trigger,
             Event::Dispatch { event_type } => self.dispatch.contains(event_type),
         }

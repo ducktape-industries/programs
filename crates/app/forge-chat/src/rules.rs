@@ -143,9 +143,22 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
             commit,
             status,
         } => checked(ctx, &repo, &commit, &status),
+        Watched::Left {
+            repo, n, reason, ..
+        } => tell(ctx, &repo, n, |change| Line {
+            word: "left the merge line".into(),
+            status: Status::Failed,
+            detail: format!(
+                "left the merge line into {}: {reason}",
+                branch(&change.into)
+            ),
+            concerns: Vec::new(),
+            link: None,
+        }),
         Watched::Moved { .. }
         | Watched::Dispatched { .. }
         | Watched::Edited { .. }
+        | Watched::Staged { .. }
         | Watched::Head { .. } => Ok(()),
     }
 }

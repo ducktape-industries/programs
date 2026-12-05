@@ -20,9 +20,10 @@ only.
   other than the author, with `commit_oid` equal to the source; the target may
   have moved since the review. Each reviewer's latest non-comment decision controls;
   a later comment does not revoke it. Repositories default to no review gate. A repository
-  can also `RequireStatus`: both merge operations then refuse unless the source head carries
-  that context's status `Passed`, reported by the account the requirement names (anyone
-  reports a status under their own account). Repositories default to none. `Rebase` builds the same kind of commit for an open change on
+  can also `RequireStatus`: its changes then merge through their target's merge line
+  (`MergeAsk`), which lands a change's squash only once that commit carries each required
+  context's status `Passed` from the account the requirement names (anyone reports a status
+  under their own account), and both merge operations refuse. Repositories default to none. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
   number through a rebase. Callers review and test the source they pass to a
   merge; statuses report evidence without moving a branch.
@@ -254,7 +255,7 @@ change's key and the repository's; the author, or a repository writer, closes; r
 A repository's writers are whoever its list in the access program allows, at
 `forge::repo_key(repo)`: its owner alone unless the owner sets a list there
 (`access::Op::Set`). A repository created before forge kept that default (it has no row in
-`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch` and
+`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
 `Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
@@ -285,7 +286,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
-| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` at the source head for both merge APIs (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
+| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
@@ -339,11 +340,21 @@ that moves between reading `expected_into`/`expected_from` and the merge
 retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
 
-With `RequireStatus { context, reporter, required: true }`, both merge APIs refuse
-`wrong_state` unless `expected_from` carries a status in `context` reported by
-`reporter` whose state is `Passed`, naming the state they found (or `absent`). A
-status of the same context from anyone else does not count. The target may have
-moved since; a rebase makes a new source head, which needs the status again.
+With `RequireStatus { context, reporter, required: true }`, `Merge` and `SquashMerge` refuse
+`wrong_state`, pointing to the merge line. `MergeAsk { repo, n, expected_from }` (whoever the
+repository's policy admits, under the same review requirement as a merge) puts change `n` at the
+end of its target's line while its source is still at `expected_from`. forge sends itself
+`MergeStage { repo, into }` (forge's own op; anyone else is refused), which builds the squash of
+the line's front change on the target's current head, keeps it and tells watchers
+`Staged { repo, n, into, commit }`. When a status lands on that commit and every required context
+is `Passed` from its reporter, forge checks the review again, moves the target to the commit and
+marks the change merged; a status of the same context from anyone else does not count. A required
+status `Failed` or `Errored` there, a squash that cannot be built, a moved source, a close or
+`MergeLeave { repo, n }` (its author, or whom the repository's policy admits) takes the change out
+and tells `Left { repo, n, into, reason }`, and the next change is staged. A target that moves while
+a change is staged has its squash built again on the new head, and the old commit never lands.
+`MergeLine { repo, into, page }` reads the staged squash and the waiting changes, front first.
+One change per target is staged at a time, and nothing times a staged change out.
 
 An author opens with `reviewers` naming who should review; Forge sends those
 reviewers `Opened`, which forge-chat tells them in the change's room. A passing reviewer submits `ReviewSubmit` with

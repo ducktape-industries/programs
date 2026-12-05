@@ -39,8 +39,8 @@ impl Program for Forge {
         init(ctx, params)
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::line::replied(ctx, id, outcome)
     }
 
     /// Runs one op as the account the host resolved
@@ -239,6 +239,14 @@ impl Program for Forge {
                 height,
                 page: crate::checks::required_statuses(ctx, repo, &listing(page)?)?,
             },
+            Query::MergeLine { repo, into, page } => {
+                let (staged, page) = crate::line::waiting(ctx, repo, into, &listing(page)?)?;
+                Reply::MergeLine {
+                    height,
+                    staged,
+                    page,
+                }
+            }
             Query::Bounds => Reply::Bounds { height, bounds },
             Query::Collection { list, from, limit } => Reply::Collection {
                 height,
@@ -424,6 +432,13 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
+        Op::MergeAsk {
+            repo,
+            n,
+            expected_from,
+        } => crate::line::ask(ctx, actor, &repo, n, &expected_from).map(Some),
+        Op::MergeLeave { repo, n } => crate::line::leave(ctx, &repo, n).map(Some),
+        Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
     }?;
     if let Some(repo) = &governed {
         crate::state::kept(ctx, repo, changes_settings)?;

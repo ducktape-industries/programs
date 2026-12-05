@@ -145,8 +145,9 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::DeleteBranch { repo, .. }
         | Op::Rebase { repo, .. }
         | Op::Archive { repo, .. }
+        | Op::MergeAsk { repo, .. }
         | Op::Dispatch { repo, .. } => Some(repo),
-        Op::ChangeClose { repo, n } => {
+        Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
             let sender = ctx.env().sender.clone();
             let authored = load_change(ctx, repo, *n)
                 .is_ok_and(|change| sender.as_ref() == Some(&change.author));
@@ -163,6 +164,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::HandRooms { .. }
         | Op::Migrate { .. }
         | Op::Collect { .. }
+        | Op::MergeStage { .. }
         | Op::Tool(_) => None,
     }
 }
@@ -183,10 +185,11 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Stage { repo, .. }
         | Op::SquashMerge { repo, .. }
         | Op::DeleteBranch { repo, .. }
+        | Op::MergeAsk { repo, .. }
         | Op::Dispatch { repo, .. } => {
             vec![Need::write(repo_key(repo))]
         }
-        Op::ChangeClose { repo, n } => {
+        Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
             let sender = ctx.env().sender.clone();
             let authored = load_change(ctx, repo, *n)
                 .is_ok_and(|change| sender.as_ref() == Some(&change.author));
@@ -216,6 +219,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AdoptOwners { .. }
         | Op::HandRooms { .. }
         | Op::Migrate { .. }
+        | Op::MergeStage { .. }
         | Op::Collect { .. } => Vec::new(),
     };
     Ok(needs)

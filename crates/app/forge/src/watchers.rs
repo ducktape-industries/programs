@@ -91,7 +91,8 @@ pub(crate) fn head_moved(ctx: &ExecCtx, repo: &str, n: u64, head: &str) -> Resul
         head: head.to_owned(),
         by: ctx.env().sender.clone(),
     };
-    tell(ctx, &event)
+    tell(ctx, &event)?;
+    crate::line::source_moved(ctx, repo, n, head)
 }
 
 pub(crate) fn dispatch(

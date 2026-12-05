@@ -306,7 +306,11 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
             };
             happened(ctx, linking, &heard)
         }
-        Watched::Moved { .. } | Watched::Dispatched { .. } | Watched::Edited { .. } => Ok(()),
+        Watched::Moved { .. }
+        | Watched::Dispatched { .. }
+        | Watched::Edited { .. }
+        | Watched::Staged { .. }
+        | Watched::Left { .. } => Ok(()),
     }
 }
 

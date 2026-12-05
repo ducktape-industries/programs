@@ -1944,6 +1944,29 @@
       }
     ],
     [
+      "MergeWaiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "source",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mergeability",
       {
         "enum": {
@@ -2289,6 +2312,21 @@
               34,
               "HandRooms",
               "Op__HandRooms"
+            ],
+            [
+              35,
+              "MergeAsk",
+              "Op__MergeAsk"
+            ],
+            [
+              36,
+              "MergeLeave",
+              "Op__MergeLeave"
+            ],
+            [
+              37,
+              "MergeStage",
+              "Op__MergeStage"
             ]
           ]
         }
@@ -2745,6 +2783,67 @@
               [
                 "change",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MergeAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "expected_from",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MergeLeave",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MergeStage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "into",
+                "Vec<u8>"
               ]
             ]
           }
@@ -3356,6 +3455,26 @@
       }
     ],
     [
+      "Option<StagedMerge>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "StagedMerge"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -3748,6 +3867,29 @@
               [
                 "items",
                 "Vec<FileStat>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<MergeWaiting>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<MergeWaiting>"
               ],
               [
                 "next",
@@ -4262,6 +4404,11 @@
               40,
               "Boundaries",
               "Query__Boundaries"
+            ],
+            [
+              41,
+              "MergeLine",
+              "Query__MergeLine"
             ]
           ]
         }
@@ -4667,6 +4814,29 @@
               [
                 "exclude",
                 "Option<Revision>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MergeLine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "into",
+                "Vec<u8>"
               ],
               [
                 "page",
@@ -5240,6 +5410,11 @@
               37,
               "Boundaries",
               "Reply__Boundaries"
+            ],
+            [
+              38,
+              "MergeLine",
+              "Reply__MergeLine"
             ]
           ]
         }
@@ -5619,6 +5794,29 @@
               [
                 "page",
                 "PageResponse<CommitInfo>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MergeLine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "staged",
+                "Option<StagedMerge>"
+              ],
+              [
+                "page",
+                "PageResponse<MergeWaiting>"
               ]
             ]
           }
@@ -6060,6 +6258,14 @@
               [
                 "Tool",
                 "ToolSaid"
+              ],
+              [
+                "MergeAsk",
+                "OpReply"
+              ],
+              [
+                "MergeLeave",
+                "OpReply"
               ]
             ]
           }
@@ -6362,6 +6568,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "StagedMerge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "source",
+                "String"
+              ],
+              [
+                "base",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -7051,6 +7284,19 @@
       {
         "sequence": {
           "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<MergeWaiting>",
+      {
+        "sequence": {
+          "elements": "MergeWaiting",
           "length_range": {
             "end": 4294967295,
             "start": 0

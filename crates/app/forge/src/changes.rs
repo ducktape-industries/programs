@@ -154,6 +154,7 @@ pub(crate) fn close(
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);
     save_change(ctx, repo, &change)?;
+    crate::line::left(ctx, repo, n, "it was closed")?;
     let closed = Watched::Closed {
         repo: repo.to_owned(),
         n,
@@ -250,7 +251,7 @@ pub(crate) fn merge_heads(
         .map(|n| open_change_on_endpoints(ctx, repo, hash, n, ends))
         .transpose()?;
     require_review(ctx, repo, change.as_ref(), expected_from)?;
-    crate::checks::require_statuses(ctx, repo, &expected_from.to_hex())?;
+    crate::line::refuse_outside_the_line(ctx, repo)?;
     if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
@@ -266,7 +267,7 @@ pub(crate) fn merge_heads(
     })
 }
 
-fn require_review(
+pub(crate) fn require_review(
     ctx: &QueryCtx,
     repo: &str,
     change: Option<&Change>,
@@ -367,6 +368,7 @@ pub(crate) fn merged(
     touched(&mut change, &env);
     enforce_record_size(ctx, &change)?;
     save_change(ctx, repo, &change)?;
+    crate::line::left(ctx, repo, change.n, "it merged outside the line")?;
     let merged = Watched::Merged {
         repo: repo.to_owned(),
         n: change.n,
@@ -408,33 +410,15 @@ pub(crate) fn squash(
         None => None,
     };
     require_review(ctx, repo, change.as_ref(), expected_from)?;
-    crate::checks::require_statuses(ctx, repo, &expected_from.to_hex())?;
-    let message = squash_message(squash.message, change.as_ref())?;
-    let bounds = load_bounds(ctx)?;
-    let objects = ObjectWriter::new(ctx, hash);
-    let walk = cap(bounds.log_walk);
-    let base = gitcore::walk::squash_base(&objects, &expected_from, &expected_into, walk)
-        .map_err(refusal_of)?
-        .ok_or_else(|| {
-            wrong_state("the branches share no history: no merge base to squash from")
-        })?;
-    if base == expected_from {
-        return Err(wrong_state("merge does not advance the target"));
-    }
-    let committer = squash_signature_at_block_time(ctx, require_named(actor)?)?;
-    let author = match change.as_ref().and_then(|change| change.author.account()) {
-        Some(author) => squash_signature_at_block_time(ctx, author)?,
-        None => committer.clone(),
+    crate::line::refuse_outside_the_line(ctx, repo)?;
+    let of = SquashOf {
+        change: change.as_ref(),
+        message: squash.message,
+        committer: actor,
+        source: expected_from,
+        target: expected_into,
     };
-    let made = Squashed {
-        base,
-        ours: expected_into,
-        theirs: expected_from,
-        author,
-        committer,
-        message,
-    };
-    let id = write_squash(objects, &bounds, hash, made)?;
+    let id = build_squash(ctx, hash, of)?;
     if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
@@ -448,6 +432,62 @@ pub(crate) fn squash(
         oid: id.to_hex(),
         change: squash.change,
     })
+}
+
+struct SquashOf<'a> {
+    change: Option<&'a Change>,
+    message: Option<String>,
+    committer: &'a Principal,
+    source: Oid,
+    target: Oid,
+}
+
+fn build_squash(ctx: &ExecCtx, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
+    let message = squash_message(of.message, of.change)?;
+    let bounds = load_bounds(ctx)?;
+    let objects = ObjectWriter::new(ctx, hash);
+    let walk = cap(bounds.log_walk);
+    let base = gitcore::walk::squash_base(&objects, &of.source, &of.target, walk)
+        .map_err(refusal_of)?
+        .ok_or_else(|| {
+            wrong_state("the branches share no history: no merge base to squash from")
+        })?;
+    if base == of.source {
+        return Err(wrong_state("merge does not advance the target"));
+    }
+    let committer = squash_signature_at_block_time(ctx, require_named(of.committer)?)?;
+    let author = match of.change.and_then(|change| change.author.account()) {
+        Some(author) => squash_signature_at_block_time(ctx, author)?,
+        None => committer.clone(),
+    };
+    let made = Squashed {
+        base,
+        ours: of.target,
+        theirs: of.source,
+        author,
+        committer,
+        message,
+    };
+    write_squash(objects, &bounds, hash, made)
+}
+
+pub(crate) fn squash_for_line(
+    ctx: &ExecCtx,
+    repo: &str,
+    hash: Hash,
+    waiting: &MergeWaiting,
+    target: Oid,
+) -> Result<Oid, Error> {
+    let change = load_change(ctx, repo, waiting.n)?;
+    require_open(&change)?;
+    let of = SquashOf {
+        change: Some(&change),
+        message: None,
+        committer: &waiting.by,
+        source: parse_oid(hash, &waiting.source)?,
+        target,
+    };
+    build_squash(ctx, hash, of)
 }
 
 struct Squashed {
@@ -707,7 +747,7 @@ fn count_verdict(counts: &mut ReviewCounts, verdict: Verdict) -> Result<(), Erro
     Ok(())
 }
 
-fn require_open(change: &Change) -> Result<(), Error> {
+pub(crate) fn require_open(change: &Change) -> Result<(), Error> {
     if change.state != ChangeState::Open {
         return Err(wrong_state(
             "change is not open: open a new change for further work",

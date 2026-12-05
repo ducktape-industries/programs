@@ -161,6 +161,21 @@ pub fn describe(op: &Op) -> Description {
             ("Edit change", repo, fields)
         }
         Op::ChangeClose { repo, n } => ("Close change", repo, vec![change(n)]),
+        Op::MergeAsk {
+            repo,
+            n,
+            expected_from,
+        } => (
+            "Ask to merge change",
+            repo,
+            vec![change(n), field("head", Value::text(expected_from))],
+        ),
+        Op::MergeLeave { repo, n } => ("Take change out of its merge line", repo, vec![change(n)]),
+        Op::MergeStage { repo, into } => (
+            "Stage the merge line's front change",
+            repo,
+            vec![field("into", text(into))],
+        ),
         Op::Stage { repo, pack } => (
             "Stage objects",
             repo,

@@ -2318,3 +2318,184 @@ fn a_dispatch_a_taken_or_passed_run_at_its_commit_already_answers_starts_nothing
     world.forge(&dispatch("dev", b"another")).unwrap();
     assert_eq!(world.checks(root).len(), 6, "a failed run answers nothing");
 }
+
+const MERGE_GATES: &str =
+    "[on]\nmerge = true\n\n[[jobs]]\nid = \"unit\"\nruns-on = [\"pods\"]\nsteps = [\"true\"]\n";
+
+fn staged_merge(world: &World) -> Option<forge::StagedMerge> {
+    let asked = forge::Query::MergeLine {
+        repo: REPO.into(),
+        into: b"refs/heads/main".to_vec(),
+        page: PageRequest::default(),
+    };
+    let reply = world.chain.query(forge::PROGRAM, &asked).unwrap();
+    let forge::Reply::MergeLine { staged, .. } = reply else {
+        panic!("a merge line answers MergeLine: {reply:?}");
+    };
+    staged
+}
+
+fn ask_to_merge(world: &mut World, workflows: &[(&str, &str)]) -> Oid {
+    let require = forge::Op::RequireStatus {
+        repo: REPO.into(),
+        context: "merge".into(),
+        reporter: forge::Principal::Account(903),
+        required: true,
+    };
+    world.forge(&require).unwrap();
+    let root = world.commit(&[], workflows);
+    world.push(None, root, "main");
+    let feature = world.commit(&[root], workflows);
+    world.push(None, feature, "feature");
+    let open = forge::Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers: vec![forge::Principal::Account(STRANGER_ACCOUNT)],
+    };
+    world.forge(&open).unwrap();
+    let ask = forge::Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: feature.to_hex(),
+    };
+    world.forge(&ask).unwrap();
+    let staged = staged_merge(world).expect("the change's squash is staged");
+    Oid::from_hex(Hash::Sha1, staged.commit.as_bytes()).unwrap()
+}
+
+fn end_merge_check(world: &World, commit: Oid, state: State) {
+    let checks = world.checks(commit);
+    assert_eq!(checks.len(), 1, "one merge job");
+    world
+        .act(&Op::Claim {
+            check: checks[0].id,
+        })
+        .unwrap();
+    let report = Op::Report {
+        check: checks[0].id,
+        state,
+        summary: "exit code".into(),
+        log: None,
+    };
+    world.act(&report).unwrap();
+}
+
+#[test]
+fn a_staged_merge_commit_runs_the_merge_workflows_and_lands_once_they_pass() {
+    let mut world = world();
+    world.runner(&["pods"]);
+    let commit = ask_to_merge(&mut world, &[("merge.toml", MERGE_GATES)]);
+    assert_eq!(
+        world.statuses(commit),
+        [("merge.toml#unit".to_owned(), forge::CheckState::Pending)]
+    );
+    end_merge_check(&world, commit, State::Passed);
+    assert_eq!(
+        world.statuses(commit),
+        [
+            ("merge".to_owned(), forge::CheckState::Passed),
+            ("merge.toml#unit".to_owned(), forge::CheckState::Passed),
+        ]
+    );
+    assert_eq!(staged_merge(&world), None);
+}
+
+#[test]
+fn a_failed_merge_check_fails_the_merge_status_once() {
+    let mut world = world();
+    world.runner(&["pods"]);
+    let commit = ask_to_merge(&mut world, &[("merge.toml", MERGE_GATES)]);
+    end_merge_check(&world, commit, State::Failed);
+    assert_eq!(
+        world.statuses(commit),
+        [
+            ("merge".to_owned(), forge::CheckState::Failed),
+            ("merge.toml#unit".to_owned(), forge::CheckState::Failed),
+        ]
+    );
+    assert_eq!(staged_merge(&world), None);
+    let runs = world.runs(Event::Preview { n: 1 }, PageRequest::default());
+    assert_eq!(runs.items.len(), 1);
+}
+
+#[test]
+fn a_merge_workflow_that_does_not_read_errors_the_merge_status() {
+    let mut world = world();
+    let broken = "[on]\nmerge = true\nwhen = 1\n";
+    let require = forge::Op::RequireStatus {
+        repo: REPO.into(),
+        context: "merge".into(),
+        reporter: forge::Principal::Account(903),
+        required: true,
+    };
+    world.forge(&require).unwrap();
+    let root = world.commit(&[], &[("broken.toml", broken)]);
+    world.push(None, root, "main");
+    let feature = world.commit(&[root], &[("broken.toml", broken)]);
+    world.push(None, feature, "feature");
+    let open = forge::Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers: vec![forge::Principal::Account(STRANGER_ACCOUNT)],
+    };
+    world.forge(&open).unwrap();
+    let ask = forge::Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: feature.to_hex(),
+    };
+    world.forge(&ask).unwrap();
+    assert_eq!(staged_merge(&world), None, "the errored merge took it out");
+    let runs = world.runs(Event::Preview { n: 1 }, PageRequest::default());
+    let commit = Oid::from_hex(Hash::Sha1, runs.items[0].commit.as_bytes()).unwrap();
+    assert_eq!(
+        world.statuses(commit),
+        [
+            ("broken.toml".to_owned(), forge::CheckState::Errored),
+            ("merge".to_owned(), forge::CheckState::Errored),
+        ]
+    );
+}
+
+#[test]
+fn a_merge_commit_with_no_merge_workflow_passes_at_once() {
+    let mut world = world();
+    let require = forge::Op::RequireStatus {
+        repo: REPO.into(),
+        context: "merge".into(),
+        reporter: forge::Principal::Account(903),
+        required: true,
+    };
+    world.forge(&require).unwrap();
+    let root = world.commit(&[], &[("gates.toml", GATES)]);
+    world.push(None, root, "main");
+    let feature = world.commit(&[root], &[("gates.toml", GATES)]);
+    world.push(None, feature, "feature");
+    let open = forge::Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers: vec![forge::Principal::Account(STRANGER_ACCOUNT)],
+    };
+    world.forge(&open).unwrap();
+    let ask = forge::Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: feature.to_hex(),
+    };
+    world.forge(&ask).unwrap();
+    assert_eq!(staged_merge(&world), None, "it landed");
+    let runs = world.runs(Event::Preview { n: 1 }, PageRequest::default());
+    assert!(
+        runs.items.is_empty(),
+        "gates.toml runs on pushes, not merges"
+    );
+}

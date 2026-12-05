@@ -174,3 +174,24 @@ fn a_head_that_moves_on_a_change_with_no_one_to_tell_posts_nothing() {
         [line("opened project 1", "opened", &[BO_ACCOUNT])]
     );
 }
+
+#[test]
+fn a_change_that_leaves_its_merge_line_tells_its_author_why() {
+    let chain = world();
+    tell(&chain, opened(1, branch("j-7/teach"))).unwrap();
+    let left = Watched::Left {
+        repo: "project".into(),
+        n: 1,
+        into: b"refs/heads/dev".to_vec(),
+        reason: "merge failed on its merge commit 222222222222".into(),
+    };
+    tell(&chain, left).unwrap();
+    assert_eq!(
+        told(&chain, OWN).last(),
+        Some(&line(
+            "left the merge line project 1",
+            "left the merge line into dev: merge failed on its merge commit 222222222222",
+            &[ADA_ACCOUNT]
+        ))
+    );
+}

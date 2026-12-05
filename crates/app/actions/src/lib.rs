@@ -146,7 +146,7 @@ pub enum Event {
     Opened { n: u64 },
     Updated { n: u64 },
     Manual,
-    // change `n`'s Preview: the squash a merge would land, built by forge
+    // change `n`'s merge commit: the squash its merge line staged, which lands once it passes
     Preview { n: u64 },
     Dispatch { event_type: String },
 }
@@ -310,6 +310,14 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Watched(forge::Watched::Head { repo, n, .. }) => {
             (format!("Hear change {repo}#{n} move its head"), Vec::new())
         }
+        Op::Watched(forge::Watched::Staged { repo, n, .. }) => (
+            format!("Hear change {repo}#{n} staged to merge"),
+            Vec::new(),
+        ),
+        Op::Watched(forge::Watched::Left { repo, n, .. }) => (
+            format!("Hear change {repo}#{n} leave its merge line"),
+            Vec::new(),
+        ),
         Op::Trigger { repo, commit } => (
             format!("Run the workflows of {repo}"),
             vec![field("commit", Value::text(commit))],
