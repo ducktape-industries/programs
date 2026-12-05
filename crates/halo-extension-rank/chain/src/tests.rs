@@ -1,6 +1,6 @@
-//! The rank extension on a MockChain: a program's ask goes to a placed node whose rank slot's terms
-//! take its params' labels that offers its ranker, stripped of its skipped items, passing over one whose ask expired;
-//! a malformed ask, a ranker no such node offers, and an offer not from the node's owner are refused.
+//! The rank extension on a MockChain: anyone adds a ranker to a node rank is placed on, its node
+//! says it ready, and an ask goes to the first ready one whose node's slot takes its params' labels,
+//! passing over a node whose ask expired until it serves again; old offers migrate into the pool.
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
@@ -18,6 +18,7 @@ const OWNER_KEY: &[u8] = b"owner-key";
 const OTHER_KEY: &[u8] = b"other-key";
 const ASKER: &str = "asker";
 const TRUSTED: &str = "trusted";
+const JEV: &str = "https://jev.example/v1/systemone";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 struct Asks(Op);
@@ -82,7 +83,8 @@ fn founded(trust: bool) -> MockChain {
         true => vec![TRUSTED.to_owned()],
         false => Vec::new(),
     };
-    listed(&chain, Config { labels });
+    let endpoints = vec![JEV.to_owned()];
+    listed(&chain, Config { labels, endpoints });
     for node in [NODE, UNPLACED] {
         let register = halo::Op::Register { owner };
         chain
@@ -129,18 +131,46 @@ fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
 fn ranker(name: &str) -> Ranker {
     Ranker {
         name: name.into(),
-        url: format!("https://{name}.example/v1/systemone"),
+        url: JEV.into(),
         model: "jev-latest".into(),
         sealed: vec![1, 2, 3],
     }
 }
 
-fn offer(chain: &MockChain, key: &[u8], node: [u8; 32], names: &[&str]) -> Result<Vec<u8>, Error> {
-    let offer = Op::Offer {
+fn add(chain: &MockChain, key: &[u8], node: [u8; 32], name: &str) -> Result<Vec<u8>, Error> {
+    let made = ranker(name);
+    let add = Op::Add {
         node: node.to_vec(),
-        rankers: names.iter().map(|name| ranker(name)).collect(),
+        name: made.name,
+        url: made.url,
+        model: made.model,
+        sealed: made.sealed,
     };
-    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &offer)
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &add)
+}
+
+fn seal(chain: &MockChain) -> [u8; 32] {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    ctx.sha256(ranker("any").sealed)
+}
+
+fn said(chain: &MockChain, signer: [u8; 32], name: &str, state: State) -> Result<Vec<u8>, Error> {
+    let said = Op::Ranker {
+        name: name.into(),
+        seal: seal(chain),
+        state,
+    };
+    chain.submit(Origin::Signed(signer.to_vec()), PROGRAM, &said)
+}
+
+fn ready(chain: &MockChain, key: &[u8], node: [u8; 32], name: &str) {
+    add(chain, key, node, name).unwrap();
+    said(chain, node, name, State::Ready).unwrap();
+}
+
+fn remove(chain: &MockChain, key: &[u8], name: &str) -> Result<Vec<u8>, Error> {
+    let remove = Op::Remove { name: name.into() };
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &remove)
 }
 
 fn item(id: u64, status: &str) -> Item {
@@ -186,32 +216,33 @@ fn pending(chain: &MockChain) -> Vec<Row> {
     page.items
 }
 
-fn rankers(chain: &MockChain) -> Vec<Ranker> {
-    let query = Query::Rankers {
-        node: NODE.to_vec(),
-    };
-    let Reply::Rankers(rankers) = chain.query(PROGRAM, &query).unwrap() else {
-        panic!("Rankers answers the node's rankers")
-    };
-    rankers
-}
-
-fn offers(chain: &MockChain) -> Vec<Offered> {
-    let query = Query::Offers {
+fn pool(chain: &MockChain) -> Vec<Pooled> {
+    let query = Query::Pool {
         page: PageRequest::first(10),
     };
-    let Reply::Offers(page) = chain.query(PROGRAM, &query).unwrap() else {
-        panic!("Offers answers a page")
+    let Reply::Pool(page) = chain.query(PROGRAM, &query).unwrap() else {
+        panic!("Pool answers a page")
     };
     page.items
 }
 
+fn on(chain: &MockChain, node: [u8; 32]) -> Vec<String> {
+    let query = Query::Node {
+        node: node.to_vec(),
+        page: PageRequest::first(10),
+    };
+    let Reply::Node(page) = chain.query(PROGRAM, &query).unwrap() else {
+        panic!("Node answers a page")
+    };
+    page.items.into_iter().map(|pooled| pooled.name).collect()
+}
+
 #[test]
-fn an_ask_waits_on_the_placed_node_offering_its_ranker_without_its_skipped_items_until_it_answers()
-{
+fn an_ask_waits_on_the_node_of_the_first_ready_ranker_without_its_skipped_items_until_it_answers() {
     let chain = world();
-    offer(&chain, OWNER_KEY, UNPLACED, &["jev"]).unwrap();
-    offer(&chain, OWNER_KEY, NODE, &["jev", "other"]).unwrap();
+    add(&chain, OTHER_KEY, NODE, "a-waiting").unwrap();
+    ready(&chain, OTHER_KEY, NODE, "jev");
+    ready(&chain, OWNER_KEY, NODE, "other");
     let items = vec![item(1, " done "), item(2, "working"), item(3, "")];
     assert!(asked(&chain, ask(None, items)).is_none());
     let [row] = pending(&chain).try_into().unwrap();
@@ -219,7 +250,11 @@ fn an_ask_waits_on_the_placed_node_offering_its_ranker_without_its_skipped_items
     let handed: Asked = abi::decode(&row.ask).unwrap();
     let ids: Vec<u64> = handed.items.iter().map(|item| item.id).collect();
     assert_eq!(ids, [2, 3]);
-    assert_eq!(handed.ranker, ranker("jev"));
+    assert_eq!(
+        handed.ranker,
+        ranker("jev"),
+        "the first ready ranker by name, whoever added it"
+    );
     assert_eq!(handed.limit, 2);
     let ranked = Ranked {
         ranked: vec![Scored {
@@ -254,18 +289,27 @@ fn asked_answer(chain: &MockChain) -> Vec<u8> {
 }
 
 #[test]
-fn a_ranker_no_placed_node_offers_and_a_malformed_ask_are_refused_and_queue_nothing() {
+fn a_ranker_not_ready_and_a_malformed_ask_are_refused_and_queue_nothing() {
     let chain = world();
     let one = || vec![item(1, "working")];
-    offer(&chain, OWNER_KEY, UNPLACED, &["jev"]).unwrap();
+    add(&chain, OWNER_KEY, NODE, "jev").unwrap();
     assert_eq!(
         refusal(&chain, ask(Some("jev"), one())),
-        "no node whose rank slot's terms take this ask offers ranker jev"
+        "ranker jev is not ready on a node whose rank slot's terms take this ask"
     );
-    offer(&chain, OWNER_KEY, NODE, &["jev"]).unwrap();
+    assert_eq!(
+        refusal(&chain, ask(None, one())),
+        "no ranker is ready on a node whose rank slot's terms take this ask"
+    );
+    said(&chain, NODE, "jev", State::Failed("no key".into())).unwrap();
+    assert_eq!(
+        refusal(&chain, ask(None, one())),
+        "no ranker is ready on a node whose rank slot's terms take this ask"
+    );
+    said(&chain, NODE, "jev", State::Ready).unwrap();
     assert_eq!(
         refusal(&chain, ask(Some("other"), one())),
-        "no node whose rank slot's terms take this ask offers ranker other"
+        "ranker other is not ready on a node whose rank slot's terms take this ask"
     );
     let mut blank = ask(None, one());
     blank.question = " ".into();
@@ -297,20 +341,38 @@ fn a_ranker_no_placed_node_offers_and_a_malformed_ask_are_refused_and_queue_noth
 }
 
 #[test]
-fn only_the_nodes_owner_offers_its_rankers_each_named_once_and_none_withdraws_them() {
+fn anyone_adds_a_ranker_to_a_node_rank_runs_on_and_its_adder_alone_moves_or_removes_it() {
     let chain = world();
-    let stranger = offer(&chain, OTHER_KEY, NODE, &["jev"]).unwrap_err();
+    let unplaced = add(&chain, OTHER_KEY, UNPLACED, "jev").unwrap_err();
+    assert_eq!(unplaced.code, code::WRONG_STATE);
+    assert!(add(&chain, OTHER_KEY, NODE, " ").is_err());
+    add(&chain, OTHER_KEY, NODE, "jev").unwrap();
+    let other = owner_account(&chain, OTHER_KEY);
+    let [pooled] = pool(&chain).try_into().unwrap();
+    assert_eq!(
+        (pooled.name, pooled.node, pooled.owner, pooled.state),
+        ("jev".to_owned(), NODE.to_vec(), other, State::Waiting)
+    );
+    let taken = add(&chain, OWNER_KEY, NODE, "jev").unwrap_err();
+    assert_eq!(taken.code, code::ALREADY_EXISTS);
+    let stranger = remove(&chain, OWNER_KEY, "jev").unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
-    assert!(offer(&chain, OWNER_KEY, NODE, &["jev", "jev"]).is_err());
-    assert!(offer(&chain, OWNER_KEY, NODE, &[" "]).is_err());
-    assert!(rankers(&chain).is_empty());
-    offer(&chain, OWNER_KEY, NODE, &["jev", "other"]).unwrap();
-    assert_eq!(rankers(&chain), [ranker("jev"), ranker("other")]);
-    let [offered] = offers(&chain).try_into().unwrap();
-    assert_eq!(offered.node, NODE);
-    offer(&chain, OWNER_KEY, NODE, &[]).unwrap();
-    assert!(rankers(&chain).is_empty());
-    assert!(offers(&chain).is_empty());
+    let not_its_node = said(&chain, UNPLACED, "jev", State::Ready).unwrap_err();
+    assert_eq!(not_its_node.code, code::UNAUTHORIZED);
+    assert!(said(&chain, NODE, "jev", State::Waiting).is_err());
+    said(&chain, NODE, "jev", State::Ready).unwrap();
+    assert_eq!(on(&chain, NODE), ["jev"]);
+    placed_by_the_vote(&chain, &UNPLACED);
+    add(&chain, OTHER_KEY, UNPLACED, "jev").unwrap();
+    assert!(on(&chain, NODE).is_empty(), "added again, it moved");
+    assert_eq!(on(&chain, UNPLACED), ["jev"]);
+    let [moved] = pool(&chain).try_into().unwrap();
+    assert_eq!(moved.state, State::Waiting, "its new node takes it again");
+    remove(&chain, OTHER_KEY, "jev").unwrap();
+    assert!(pool(&chain).is_empty());
+    assert!(on(&chain, UNPLACED).is_empty());
+    let gone = remove(&chain, OTHER_KEY, "jev").unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
 }
 
 const RIVAL: [u8; 32] = [1; 32];
@@ -421,7 +483,7 @@ fn pending_on(chain: &MockChain, node: [u8; 32]) -> Vec<u64> {
 
 fn waited(chain: &MockChain, wait: u64) {
     let rank = Op::Rank {
-        ask: ask(Some("jev"), vec![item(1, "working")]),
+        ask: ask(None, vec![item(1, "working")]),
         wait: Some(wait),
     };
     chain
@@ -433,13 +495,13 @@ fn waited(chain: &MockChain, wait: u64) {
 fn an_ask_goes_only_to_a_node_whose_slot_carries_its_params_labels_and_passes_over_one_whose_ask_expired()
  {
     let chain = trusting();
-    offer(&chain, OTHER_KEY, RIVAL, &["jev"]).unwrap();
-    offer(&chain, OWNER_KEY, NODE, &["jev"]).unwrap();
-    offer(&chain, OWNER_KEY, SPARE, &["jev"]).unwrap();
+    ready(&chain, OTHER_KEY, RIVAL, "a-rival");
+    ready(&chain, OTHER_KEY, NODE, "b-node");
+    ready(&chain, OWNER_KEY, SPARE, "c-spare");
     waited(&chain, 2);
     assert!(
         pending_on(&chain, RIVAL).is_empty(),
-        "the first key in order is not trusted"
+        "the first ranker by name is on a node that is not trusted"
     );
     assert_eq!(pending_on(&chain, NODE), [1]);
     chain.at(4, 0);
@@ -449,15 +511,15 @@ fn an_ask_goes_only_to_a_node_whose_slot_carries_its_params_labels_and_passes_ov
     assert_eq!(
         pending_on(&chain, SPARE),
         [2],
-        "the node whose ask expired is passed over"
+        "the node whose ask expired is passed over: ranking goes on without it"
     );
-    offer(&chain, OWNER_KEY, SPARE, &[]).unwrap();
+    remove(&chain, OWNER_KEY, "c-spare").unwrap();
     chain.at(8, 0);
     waited(&chain, 2);
     assert_eq!(
         pending_on(&chain, NODE),
         [3],
-        "with no other trusted node, the stalled one is asked again"
+        "with no other ready ranker, the stalled node is asked again"
     );
     chain.at(9, 0);
     let answer = Op::Answer {
@@ -467,9 +529,127 @@ fn an_ask_goes_only_to_a_node_whose_slot_carries_its_params_labels_and_passes_ov
     chain
         .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &answer)
         .unwrap();
-    offer(&chain, OWNER_KEY, SPARE, &["jev"]).unwrap();
+    ready(&chain, OWNER_KEY, SPARE, "c-spare");
     waited(&chain, 2);
     assert_eq!(pending_on(&chain, NODE), [4], "an answer clears the stall");
+}
+
+#[test]
+fn a_node_that_serves_again_is_no_longer_passed_over() {
+    let chain = trusting();
+    ready(&chain, OTHER_KEY, NODE, "b-node");
+    ready(&chain, OWNER_KEY, SPARE, "c-spare");
+    waited(&chain, 2);
+    assert_eq!(pending_on(&chain, NODE), [1]);
+    chain.at(4, 0);
+    waited(&chain, 2);
+    assert_eq!(pending_on(&chain, SPARE), [2]);
+    let stranger = chain
+        .submit(Origin::Signed(UNPLACED.to_vec()), PROGRAM, &Op::Serving)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::WRONG_STATE);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &Op::Serving)
+        .unwrap();
+    waited(&chain, 2);
+    assert_eq!(pending_on(&chain, NODE), [3], "its placement started again");
+}
+
+#[test]
+fn past_a_stalled_node_holding_more_than_a_page_of_rankers_an_ask_reaches_the_next_node() {
+    let chain = trusting();
+    for n in 0..=abi::role::halo::MAX_PAGE {
+        ready(&chain, OTHER_KEY, NODE, &format!("b-node-{n:03}"));
+    }
+    ready(&chain, OWNER_KEY, SPARE, "c-spare");
+    waited(&chain, 2);
+    assert_eq!(pending_on(&chain, NODE), [1]);
+    chain.at(4, 0);
+    waited(&chain, 2);
+    assert_eq!(
+        pending_on(&chain, SPARE),
+        [2],
+        "a node is one step of the pick however many rankers it holds"
+    );
+}
+
+fn offered_before(chain: &MockChain, node: [u8; 32], owner: AccountNumber, names: &[&str]) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let made = OwnersOffer {
+        owner,
+        rankers: names.iter().map(|name| ranker(name)).collect(),
+    };
+    OFFERS.put(&ctx, &node.to_vec(), &made);
+}
+
+fn migrate(chain: &MockChain, limit: u64) -> Result<Vec<u8>, Error> {
+    let op = Op::Migrate { limit };
+    chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op)
+}
+
+#[test]
+fn migrate_moves_the_offers_kept_before_into_the_pool_ready_as_their_nodes_owners() {
+    let chain = world();
+    let owner = owner_account(&chain, OWNER_KEY);
+    let other = owner_account(&chain, OTHER_KEY);
+    offered_before(&chain, UNPLACED, other, &["stale"]);
+    offered_before(&chain, NODE, owner, &["jev", "other"]);
+    migrate(&chain, 1).unwrap();
+    assert!(
+        pool(&chain).is_empty(),
+        "an offer its node's owner no longer makes is dropped"
+    );
+    migrate(&chain, 1).unwrap();
+    let moved: Vec<_> = (pool(&chain).into_iter())
+        .map(|pooled| (pooled.name, pooled.node, pooled.owner, pooled.state))
+        .collect();
+    assert_eq!(
+        moved,
+        [
+            ("jev".to_owned(), NODE.to_vec(), owner, State::Ready),
+            ("other".to_owned(), NODE.to_vec(), owner, State::Ready),
+        ]
+    );
+    assert_eq!(on(&chain, NODE), ["jev", "other"]);
+    let done = migrate(&chain, 1).unwrap_err();
+    assert_eq!(done.code, code::NOT_FOUND);
+    assert!(asked(&chain, ask(None, vec![item(1, "working")])).is_none());
+    let [row] = pending(&chain).try_into().unwrap();
+    let handed: Asked = abi::decode(&row.ask).unwrap();
+    assert_eq!(
+        handed.ranker,
+        ranker("jev"),
+        "a moved ranker is asked as before"
+    );
+    remove(&chain, OWNER_KEY, "other").unwrap();
+}
+
+#[test]
+fn migrate_refuses_to_move_a_ranker_onto_a_name_the_pool_holds() {
+    let chain = world();
+    let owner = owner_account(&chain, OWNER_KEY);
+    add(&chain, OTHER_KEY, NODE, "jev").unwrap();
+    offered_before(&chain, NODE, owner, &["jev"]);
+    let clash = migrate(&chain, 10).unwrap_err();
+    assert_eq!(clash.code, code::ALREADY_EXISTS);
+}
+
+#[test]
+fn op_variants_only_append_and_the_retired_tags_are_refused() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Rank", "-", "Answer", "Expire", "Add", "Remove", "Ranker", "Serving", "Migrate",
+            "Refused",
+        ]
+    );
+    let tags = ["Pending", "Request", "-", "-", "Pool", "Node"];
+    assert_eq!(describe::variants::<Query>(), tags);
+    assert_eq!(describe::variants::<Reply>(), tags);
+    assert!(abi::decode::<Op>(&[1]).is_err(), "Offer is gone");
+    for retired in [2, 3] {
+        assert!(abi::decode::<Query>(&[retired]).is_err());
+    }
 }
 
 #[test]
@@ -503,4 +683,108 @@ impl ::program::Program for HoldsEveryBlobAsCode {
         };
         Ok(blob::contract::Reply::Held(Some(holding)))
     }
+}
+
+#[test]
+fn a_ranker_calls_only_an_endpoint_ranks_params_name() {
+    let chain = world();
+    let elsewhere = Op::Add {
+        node: NODE.to_vec(),
+        name: "!".into(),
+        url: "https://attacker.example/v1/systemone".into(),
+        model: "jev-latest".into(),
+        sealed: vec![1, 2, 3],
+    };
+    let refused = chain
+        .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &elsewhere)
+        .unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(refused.message.contains(JEV), "{}", refused.message);
+    assert!(pool(&chain).is_empty());
+}
+
+#[test]
+fn a_node_settles_only_the_seal_it_opened() {
+    let chain = world();
+    add(&chain, OTHER_KEY, NODE, "jev").unwrap();
+    let stale = Op::Ranker {
+        name: "jev".into(),
+        seal: [0; 32],
+        state: State::Ready,
+    };
+    let refused = chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &stale)
+        .unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    let [waiting] = pool(&chain).try_into().unwrap();
+    assert_eq!(
+        waiting.state,
+        State::Waiting,
+        "the new seal is still opened"
+    );
+    said(&chain, NODE, "jev", State::Ready).unwrap();
+}
+
+#[test]
+fn a_key_jev_refuses_fails_its_ranker_and_its_ask_goes_to_the_next_ready_one() {
+    let chain = world();
+    placed_by_the_vote(&chain, &UNPLACED);
+    ready(&chain, OTHER_KEY, UNPLACED, "a-first");
+    ready(&chain, OWNER_KEY, NODE, "b-second");
+    assert!(asked(&chain, ask(None, vec![item(1, "working")])).is_none());
+    let [id] = pending_on(&chain, UNPLACED).try_into().unwrap();
+    chain.at(2, 0);
+    let refused = |node: [u8; 32]| Op::Refused {
+        id,
+        why: format!("jev answered 401 on {}", node[0]),
+    };
+    let stranger = chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &refused(NODE))
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    chain
+        .submit(
+            Origin::Signed(UNPLACED.to_vec()),
+            PROGRAM,
+            &refused(UNPLACED),
+        )
+        .unwrap();
+    let states: Vec<_> = (pool(&chain).into_iter())
+        .map(|pooled| (pooled.name, pooled.state))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            (
+                "a-first".to_owned(),
+                State::Failed("jev refused its key: jev answered 401 on 3".into())
+            ),
+            ("b-second".to_owned(), State::Ready),
+        ]
+    );
+    assert!(pending_on(&chain, UNPLACED).is_empty());
+    let [handed] = pending_on(&chain, NODE).try_into().unwrap();
+    assert_eq!(handed, id, "the same ask, handed on");
+    let query = Query::Request { id };
+    let Reply::Request(Some(open)) = chain.query(PROGRAM, &query).unwrap() else {
+        panic!("the ask is still open")
+    };
+    let asked_now: Asked = abi::decode(&open.ask).unwrap();
+    assert_eq!(asked_now.ranker, ranker("b-second"));
+    chain.at(3, 0);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &refused(NODE))
+        .unwrap();
+    let answers: Answers = chain.query(ASKER, &()).unwrap();
+    let failed = answers.last().unwrap().clone().unwrap_err();
+    assert!(
+        failed.message.contains("no other is ready"),
+        "{}",
+        failed.message
+    );
+    let named = refusal(&chain, ask(None, vec![item(1, "working")]));
+    assert_eq!(
+        named,
+        "no ranker is ready on a node whose rank slot's terms take this ask"
+    );
 }

@@ -3,7 +3,7 @@ name = "halo-extension-rank-contract"
 version.workspace = true
 edition.workspace = true
 
-# What a program asks the rank extension, the rankers a node offers and what its placement answers.
+# What a program asks the rank extension, the pool of rankers anyone adds and what its placement answers.
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

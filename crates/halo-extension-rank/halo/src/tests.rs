@@ -1,10 +1,11 @@
 //! rank's placed code without a halo: what jev is asked, how its scores, refusals and token cap
 //! read, how too long an ask is halved, and the ranking.
 use abi::role::halo::http::Response;
-use contract::{Asked, Item, Ranker};
+use contract::{Asked, Item, Ranker, State};
 use serde_json::{Map, Value, json};
 
-use crate::jev::{Scoring, Unscored, head, ranked, refused, scored, too_long};
+use crate::jev::{Scoring, Unranked, Unscored, head, ranked, refused, scored, too_long};
+use crate::taking::state_of;
 
 fn item(id: u64, title: &str, status: &str, note: &str) -> Item {
     Item {
@@ -176,5 +177,48 @@ fn too_long_an_ask_is_asked_again_in_halves_until_one_item_is_still_too_long() {
     let mut single = Scoring::new(1);
     let only = single.next().unwrap();
     let refused = single.heard(only, too()).unwrap_err();
-    assert_eq!(refused, "jev answered 400: max_tokens_exceeded");
+    assert_eq!(
+        refused,
+        Unranked::Failed("jev answered 400: max_tokens_exceeded".into())
+    );
+}
+
+#[test]
+fn a_ranker_whose_key_opens_as_text_is_ready_and_one_whose_key_does_not_fails_saying_why() {
+    let opened = |bytes: Vec<u8>| state_of("jev", Ok(bytes));
+    assert_eq!(opened(b" key \n".to_vec()), State::Ready);
+    assert_eq!(
+        opened(b" ".to_vec()),
+        State::Failed("ranker jev's key is empty".into())
+    );
+    assert_eq!(
+        opened(vec![0xff, 0xfe]),
+        State::Failed("ranker jev's key is not text".into())
+    );
+    let sealed_to_another = state_of("jev", Err("no identity matched".into()));
+    assert_eq!(
+        sealed_to_another,
+        State::Failed("no identity matched".into())
+    );
+}
+
+#[test]
+fn jev_refusing_the_key_is_told_apart_from_any_other_failure() {
+    let asked = three(2);
+    let no_token = "{\"error\": \"invalid token\"}";
+    for status in [401, 403] {
+        let why = format!("jev answered {status}: invalid token");
+        assert_eq!(
+            scored(&asked.items, &answered(status, no_token)),
+            Err(Unscored::Refused(why.clone()))
+        );
+        let mut scoring = Scoring::new(3);
+        let whole = scoring.next().unwrap();
+        let heard = scoring.heard(whole, Err(Unscored::Refused(why.clone())));
+        assert_eq!(heard, Err(Unranked::Refused(why)));
+    }
+    assert_eq!(
+        scored(&asked.items, &answered(500, no_token)),
+        Err(Unscored::Failed("jev answered 500: invalid token".into()))
+    );
 }

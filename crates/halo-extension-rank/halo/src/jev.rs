@@ -1,6 +1,6 @@
 //! jev's words: each item as one line of the state and one noul question keyed by its id, the
-//! scores read back or jev's refusal in its own words, the halves asked again while jev finds the
-//! items too long, and the ranking the scores make.
+//! scores read back or jev's refusal in its own words, its key's refusal told apart, the halves asked
+//! again while jev finds the items too long, and the ranking the scores make.
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -13,6 +13,19 @@ use serde_json::{Map, Value, json};
 pub(crate) enum Unscored {
     TooLong(String),
     Failed(String),
+    Refused(String),
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Unranked {
+    Failed(String),
+    Refused(String),
+}
+
+impl From<String> for Unranked {
+    fn from(why: String) -> Unranked {
+        Unranked::Failed(why)
+    }
 }
 
 #[derive(Deserialize)]
@@ -49,7 +62,7 @@ impl Scoring {
         &mut self,
         part: Range<usize>,
         heard: Result<Vec<f64>, Unscored>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Unranked> {
         match heard {
             Ok(found) => {
                 self.scores[part].copy_from_slice(&found);
@@ -58,14 +71,15 @@ impl Scoring {
             Err(Unscored::TooLong(why)) => {
                 let half = part.len() / 2;
                 if half == 0 {
-                    return Err(why);
+                    return Err(Unranked::Failed(why));
                 }
                 let middle = part.start + half;
                 self.parts.push(middle..part.end);
                 self.parts.push(part.start..middle);
                 Ok(())
             }
-            Err(Unscored::Failed(why)) => Err(why),
+            Err(Unscored::Failed(why)) => Err(Unranked::Failed(why)),
+            Err(Unscored::Refused(why)) => Err(Unranked::Refused(why)),
         }
     }
 
@@ -127,9 +141,12 @@ pub(crate) fn scored(items: &[Item], response: &Response) -> Result<Vec<f64>, Un
     let said = String::from_utf8_lossy(&response.body);
     if !(200..300).contains(&response.status) {
         let why = refused(response.status, &said);
-        return match too_long(&said) {
-            true => Err(Unscored::TooLong(why)),
-            false => Err(Unscored::Failed(why)),
+        if too_long(&said) {
+            return Err(Unscored::TooLong(why));
+        }
+        return match response.status {
+            401 | 403 => Err(Unscored::Refused(why)),
+            _ => Err(Unscored::Failed(why)),
         };
     }
     let answer: Value = serde_json::from_str(&said)

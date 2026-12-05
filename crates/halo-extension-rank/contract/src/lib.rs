@@ -1,6 +1,6 @@
-//! The rank extension's words: a question asked over items, the rankers each node's owner offers
-//! there with their keys sealed to the node, the ask a node is handed, and the items it scores
-//! most relevant.
+//! The rank extension's words: a question asked over items, one network pool of rankers anyone adds
+//! to a node rank runs on with its key sealed to that node, the ask a node is handed, and the items
+//! it scores most relevant.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use halo_queue::{Answer, DEFAULT_WAIT, Delivery, EXPIRED, Row};
@@ -13,6 +13,7 @@ pub const PROGRAM: &str = "rank";
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub labels: Vec<String>,
+    pub endpoints: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -41,9 +42,20 @@ pub struct Ranker {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Offered {
+pub enum State {
+    Waiting,
+    Ready,
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Pooled {
+    pub name: String,
     pub node: Vec<u8>,
-    pub rankers: Vec<Ranker>,
+    pub url: String,
+    pub model: String,
+    pub owner: u64,
+    pub state: State,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -73,37 +85,63 @@ pub struct Ranked {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Ranks items against a question: a node's owner offers rankers there (each a jev endpoint, its model and its key sealed to the node), a program asks over its items, and the node rank names scores each item and answers the most relevant ones."
+    "Ranks items against a question from one network pool of rankers: anyone adds a ranker (one of the jev endpoints rank's params name, a model and a key sealed to the node) to any node rank is placed on, that node says it ready once its key opens, and a program's ask goes to the first ready ranker by name on a node whose rank slot's terms take it, passing over a node whose last ask expired while another is ready; that node scores each item and answers the most relevant ones, and a ranker whose key jev refuses fails and its ask goes to the next ready one."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "A program asks (harness for an agent's tool step): the items, without those whose status skip_status names, scored against the question by the ranker named, or by the first-listed ranker of the first offering node; it answers the limit items scored highest, with a line each in text.", returns = Ranked, example = crate::examples::rank)]
+    #[tool_op(description = "A program asks (harness for an agent's tool step): the items, without those whose status skip_status names, scored against the question by the ranker named, or by the first ready ranker by name; it answers the limit items scored highest, with a line each in text.", returns = Ranked, example = crate::examples::rank)]
     Rank { ask: Ask, wait: Option<u64> },
-    #[tool_op(description = "The node's owner says which rankers the node offers, each named once with its url, model and key sealed to the node for rank; none offers no ranker there.", example = crate::examples::offer)]
-    Offer { node: Vec<u8>, rankers: Vec<Ranker> },
     #[tool_op(description = "The node an ask names answers it whole, or fails it.", example = crate::examples::answer)]
-    Answer { id: u64, answer: Answer },
-    #[tool_op(description = "rank's own scheduled run alone: an ask unanswered for its whole wait expires, refusing its program.", example = crate::examples::expire)]
+    Answer { id: u64, answer: Answer } = 2,
+    #[tool_op(description = "rank's own scheduled run alone: an ask unanswered for its whole wait expires, refusing its program, and its node is passed over while another ready ranker's node is not.", example = crate::examples::expire)]
     Expire { id: u64 },
+    #[tool_op(description = "Anyone adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name, the jev url it calls (one of the endpoints rank's params name), the model it asks and its key sealed to the node's key. It is picked once the node says it ready.", example = crate::examples::add)]
+    Add {
+        node: Vec<u8>,
+        name: String,
+        url: String,
+        model: String,
+        sealed: Vec<u8>,
+    },
+    #[tool_op(description = "Remove a ranker: the account that added it alone.", example = crate::examples::remove)]
+    Remove { name: String },
+    #[tool_op(description = "The node a ranker is on, with its own key, says what became of the seal it opened, named by its sha256: ready once its key opened as text, failed with why it did not. A seal added again since is said of again.", example = crate::examples::ranker)]
+    Ranker {
+        name: String,
+        seal: [u8; 32],
+        state: State,
+    },
+    #[tool_op(description = "A node rank is placed on says, with its own key, that it serves asks again: rank stops passing it over. Any rank op the node signs says the same.", example = crate::examples::serving)]
+    Serving,
+    #[tool_op(description = "Anyone moves up to limit of the per-node offers kept before the one network pool into it: each ranker ready, added by the node's owner that offered it; an offer whose node changed owner since is dropped. Run it again until it says none are left.", example = crate::examples::migrate)]
+    Migrate { limit: u64 },
+    #[tool_op(description = "The node an ask names says jev refused its ranker's key, in jev's words: the ranker fails, and the ask goes to the next ready ranker's node, or fails when none is ready.", example = crate::examples::refused)]
+    Refused { id: u64, why: String },
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[tool_query(description = "The asks named to a node and not answered yet, a page at a time.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest },
     #[tool_query(description = "An ask still open, or null.", example = crate::examples::request)]
     Request { id: u64 },
-    #[tool_query(description = "The rankers a node offers, none when it offers none.", example = crate::examples::rankers)]
-    Rankers { node: Vec<u8> },
-    #[tool_query(description = "Every node's offer, by node key, a page at a time.", example = crate::examples::offers)]
-    Offers { page: PageRequest },
+    #[tool_query(description = "Every ranker of the pool, by name: its node, url, model, the account that added it and whether it waits for its node, is ready or failed; a page at a time.", example = crate::examples::pool)]
+    Pool { page: PageRequest } = 4,
+    #[tool_query(description = "The rankers one node holds, as Pool says them, a page at a time.", example = crate::examples::node)]
+    Node { node: Vec<u8>, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     Pending(PageResponse<Row>),
     Request(Option<Row>),
-    Rankers(Vec<Ranker>),
-    Offers(PageResponse<Offered>),
+    Pool(PageResponse<Pooled>) = 4,
+    Node(PageResponse<Pooled>),
 }

@@ -229,10 +229,7 @@ pub fn bundle(
         out.join("actions-pods.params"),
         abi::encode(&runner_labels()),
     )?;
-    fs::write(
-        out.join("rank.params"),
-        abi::encode(&rank::Config { labels: Vec::new() }),
-    )?;
+    fs::write(out.join("rank.params"), abi::encode(&rank_config()))?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(
         out.join("catalog.toml"),
@@ -459,4 +456,11 @@ fn embed_section(program: &[u8], name: &str, payload: &[u8]) -> Result<Vec<u8>> 
     output.push(section.id());
     section.encode(&mut output);
     Ok(output)
+}
+
+fn rank_config() -> rank::Config {
+    rank::Config {
+        labels: Vec::new(),
+        endpoints: vec!["https://api.typesafe.ai/v1/systemone".to_owned()],
+    }
 }

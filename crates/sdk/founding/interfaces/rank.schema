@@ -190,7 +190,7 @@
       }
     ],
     [
-      "Offered",
+      "Kept",
       {
         "struct": {
           "fields": {
@@ -200,8 +200,24 @@
                 "Vec<u8>"
               ],
               [
-                "rankers",
-                "Vec<Ranker>"
+                "url",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ],
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "state",
+                "State"
               ]
             ]
           }
@@ -220,11 +236,6 @@
               "Op__Rank"
             ],
             [
-              1,
-              "Offer",
-              "Op__Offer"
-            ],
-            [
               2,
               "Answer",
               "Op__Answer"
@@ -233,8 +244,69 @@
               3,
               "Expire",
               "Op__Expire"
+            ],
+            [
+              4,
+              "Add",
+              "Op__Add"
+            ],
+            [
+              5,
+              "Remove",
+              "Op__Remove"
+            ],
+            [
+              6,
+              "Ranker",
+              "Op__Ranker"
+            ],
+            [
+              7,
+              "Serving",
+              "Op__Serving"
+            ],
+            [
+              8,
+              "Migrate",
+              "Op__Migrate"
+            ],
+            [
+              9,
+              "Refused",
+              "Op__Refused"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Add",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "url",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -273,18 +345,14 @@
       }
     ],
     [
-      "Op__Offer",
+      "Op__Migrate",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "rankers",
-                "Vec<Ranker>"
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -307,6 +375,71 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Ranker",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "seal",
+                "[u8; 32]"
+              ],
+              [
+                "state",
+                "State"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Remove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Serving",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -449,7 +582,7 @@
       }
     ],
     [
-      "PageResponse<Offered>",
+      "PageResponse<Pooled>",
       {
         "struct": {
           "fields": {
@@ -460,7 +593,7 @@
               ],
               [
                 "items",
-                "Vec<Offered>"
+                "Vec<Pooled>"
               ],
               [
                 "next",
@@ -495,6 +628,41 @@
       }
     ],
     [
+      "Pooled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "url",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "state",
+                "State"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -511,25 +679,29 @@
               "Query__Request"
             ],
             [
-              2,
-              "Rankers",
-              "Query__Rankers"
+              4,
+              "Pool",
+              "Query__Pool"
             ],
             [
-              3,
-              "Offers",
-              "Query__Offers"
+              5,
+              "Node",
+              "Query__Node"
             ]
           ]
         }
       }
     ],
     [
-      "Query__Offers",
+      "Query__Node",
       {
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -559,14 +731,14 @@
       }
     ],
     [
-      "Query__Rankers",
+      "Query__Pool",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "node",
-                "Vec<u8>"
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -655,26 +827,26 @@
               "Reply__Request"
             ],
             [
-              2,
-              "Rankers",
-              "Reply__Rankers"
+              4,
+              "Pool",
+              "Reply__Pool"
             ],
             [
-              3,
-              "Offers",
-              "Reply__Offers"
+              5,
+              "Node",
+              "Reply__Node"
             ]
           ]
         }
       }
     ],
     [
-      "Reply__Offers",
+      "Reply__Node",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Offered>"
+              "PageResponse<Pooled>"
             ]
           }
         }
@@ -693,12 +865,12 @@
       }
     ],
     [
-      "Reply__Rankers",
+      "Reply__Pool",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<Ranker>"
+              "PageResponse<Pooled>"
             ]
           }
         }
@@ -798,6 +970,59 @@
       }
     ],
     [
+      "State",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Waiting",
+              "State__Waiting"
+            ],
+            [
+              1,
+              "Ready",
+              "State__Ready"
+            ],
+            [
+              2,
+              "Failed",
+              "State__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "State__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "State__Ready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<rank>>",
       {
         "struct": {
@@ -852,7 +1077,27 @@
                 "OwnersOffer"
               ],
               [
+                "pool/",
+                "Kept"
+              ],
+              [
+                "on/",
+                "()"
+              ],
+              [
+                "waiting/",
+                "()"
+              ],
+              [
+                "ready/",
+                "()"
+              ],
+              [
                 "stalled/",
+                "()"
+              ],
+              [
+                "ready_on/",
                 "()"
               ]
             ]
@@ -874,10 +1119,10 @@
       }
     ],
     [
-      "Vec<Offered>",
+      "Vec<Pooled>",
       {
         "sequence": {
-          "elements": "Offered",
+          "elements": "Pooled",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -948,6 +1193,19 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
         }
       }
     ],
