@@ -3,7 +3,7 @@
 //! steps and conversation panel, at a desktop's width and a phone's.
 use ::task::{BriefRow, Happened, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What};
 use view::methods::{
-    ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkPane, NodeStatus, Session,
+    ChainHeads, Head, HostRoute, HostSession, HostShowing, HostTitle, LinkPane, Session,
 };
 use view::prelude::{Changes, Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -141,18 +141,21 @@ fn opened_with(empty: bool, touch: bool) -> TestAppContext {
         chain_id: "duckpond-725bcad1".into(),
         ..Session::default()
     });
+    head_at(&mut cx, NOW);
     cx.simulate_touch(touch);
     cx.run_until_parked();
     cx
 }
 
-fn answer_the_host(cx: &TestAppContext) {
-    cx.host().handle::<ChainStatus>(|_| {
-        Ok(NodeStatus {
-            time: NOW,
-            ..NodeStatus::default()
-        })
+fn head_at(cx: &mut TestAppContext, time: u64) {
+    cx.host().stream::<ChainHeads>().send(Head {
+        time,
+        ..Head::default()
     });
+    cx.run_until_parked();
+}
+
+fn answer_the_host(cx: &TestAppContext) {
     cx.host()
         .handle::<Asked<programs_contract::Contract>>(|query| match query {
             programs_contract::Query::Program(_) => Ok(programs_contract::Reply::Program {
@@ -279,6 +282,24 @@ fn the_axis_runs_from_the_earliest_shown_opening_to_now_and_a_period_narrows_it(
         &[&view::design::clock(NOW - DAY), &view::design::clock(NOW)],
     );
     lacks(&cx, &[&view::design::day(60 * DAY)]);
+    let ticks = format!("{:?}", cx.style("ticks"));
+    assert!(ticks.contains("SpaceBetween"), "{ticks}");
+    for n in 0..5 {
+        let tick = format!("{:?}", cx.style(&format!("tick-{n}")));
+        assert!(
+            tick.contains("white_space: Some(Nowrap)"),
+            "tick-{n}: {tick}"
+        );
+        assert!(!tick.contains("Absolute"), "tick-{n}: {tick}");
+    }
+}
+
+#[test]
+fn the_axis_ends_at_the_newest_head() {
+    let mut cx = opened_with(false, false);
+    head_at(&mut cx, NOW + 2 * DAY);
+    has(&cx, &[&view::design::day(NOW + 2 * DAY)]);
+    lacks(&cx, &[&view::design::day(NOW)]);
 }
 
 #[test]

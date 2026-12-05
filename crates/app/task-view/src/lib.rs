@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 use view::Paged;
-use view::methods::{ChainStatus, HostRoute, HostSession, HostShowing, HostTitle};
+use view::methods::{ChainHeads, HostRoute, HostSession, HostShowing, HostTitle};
 use view::prelude::*;
 
 use crate::read::{links_page, people_page, read_brief, read_head, river_page, steps_page};
@@ -198,9 +198,16 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("task's changes", &refused),
         })
         .detach();
+        cx.follow::<ChainHeads>((), |view, head, cx| match head {
+            Ok(head) => {
+                view.now = Some(head.time);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("the chain's heads", &refused),
+        })
+        .detach();
         self.list(cx);
         self.reread_task(cx);
-        self.clock(cx);
     }
 }
 
@@ -221,7 +228,6 @@ impl Tasks {
             steps.reread(cx);
         }
         self.reread_task(cx);
-        self.clock(cx);
     }
 
     pub(crate) fn reread_task(&mut self, cx: &mut Context<Self>) {
@@ -237,18 +243,6 @@ impl Tasks {
             |view, cx| read_brief(cx.host(), view.opened),
             Self::reread_task,
         );
-    }
-
-    fn clock(&mut self, cx: &mut Context<Self>) {
-        let status = cx.host().ask::<ChainStatus>(());
-        cx.land(status, |view, status, cx| match status {
-            Ok(status) => {
-                view.now = Some(status.time);
-                cx.notify();
-            }
-            Err(refused) => cx.log_refused("the chain's time", &refused),
-        })
-        .detach();
     }
 
     fn list(&mut self, cx: &mut Context<Self>) {

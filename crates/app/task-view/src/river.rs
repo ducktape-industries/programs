@@ -80,13 +80,10 @@ impl Axis {
         })
     }
 
-    pub fn ticks(&self) -> Vec<(f32, u64)> {
+    pub fn ticks(&self) -> Vec<u64> {
         let span = self.to - self.from;
         (0..=TICKS)
-            .map(|step| {
-                let time = self.from + span * step / TICKS;
-                (self.at(time), time)
-            })
+            .map(|step| self.from + span * step / TICKS)
             .collect()
     }
 
@@ -139,9 +136,7 @@ mod tests {
     fn ticks_split_the_axis_evenly_from_end_to_end() {
         let axis = axis([96 * DAY], NOW, Period::All);
         let ticks = axis.ticks();
-        assert_eq!(ticks.first(), Some(&(0.0, 96 * DAY)));
-        assert_eq!(ticks.last(), Some(&(1.0, NOW)));
-        assert_eq!(ticks.len(), 5);
+        assert_eq!(ticks, [96 * DAY, 97 * DAY, 98 * DAY, 99 * DAY, NOW]);
         assert!(!axis.within_a_day());
         assert!(super::axis([], NOW, Period::Day).within_a_day());
     }

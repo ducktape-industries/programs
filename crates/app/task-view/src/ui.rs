@@ -124,14 +124,13 @@ fn axis_head(
             let _ = entity.update(cx, |view, cx| view.pick_period(period, cx));
         },
     );
-    let mut ticks = div().relative().w_full().h(ladder.row_tall / 2.);
-    for (at, time) in axis.ticks() {
-        let label = caption(when(time, axis), ladder, theme)
-            .absolute()
-            .top_0()
-            .left(relative(at));
-        ticks = ticks.child(label);
-    }
+    let ticks = (div().id("ticks").flex().justify_between().w_full()).children(
+        (axis.ticks().into_iter().enumerate()).map(|(n, time)| {
+            caption(when(time, axis), ladder, theme)
+                .id(format!("tick-{n}"))
+                .whitespace_nowrap()
+        }),
+    );
     div()
         .flex()
         .flex_col()
