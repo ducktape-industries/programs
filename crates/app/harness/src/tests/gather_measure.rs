@@ -9,7 +9,6 @@ fn measure(separate: bool, sync: bool, single: bool) {
         let prompt = crate::config::PromptConfig {
             config: scout(),
             pin: pin_of(PROVIDER),
-            compaction_instruction: None,
             tool_continuation: crate::config::ToolContinuation::Sync,
             also_posts_in: Vec::new(),
         };

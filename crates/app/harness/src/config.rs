@@ -1,5 +1,4 @@
-//! Agent Markdown configuration: model settings, route metadata and a summary instruction in
-//! TOML front matter, with the ordinary system prompt as the body. PromptConfig preserves the
+//! Agent Markdown configuration: model settings and route metadata in TOML front matter, with the ordinary system prompt as the body. PromptConfig preserves the
 //! file-only settings beside the public Config.
 use std::fmt;
 
@@ -33,7 +32,6 @@ pub struct Pin {
 pub struct PromptConfig {
     pub config: Config,
     pub pin: Pin,
-    pub compaction_instruction: Option<String>,
     pub tool_continuation: ToolContinuation,
     pub also_posts_in: Vec<String>,
 }
@@ -162,7 +160,6 @@ struct FrontMatter {
     #[serde(default, rename = "service")]
     _service: Option<String>,
     provider: Option<String>,
-    compaction_instruction: Option<String>,
     #[serde(default)]
     tool_continuation: ToolContinuation,
     #[serde(default)]
@@ -207,15 +204,6 @@ impl PromptConfig {
                 server_tools.push(tool);
             }
         }
-        let blank_instruction = matter
-            .compaction_instruction
-            .as_ref()
-            .is_some_and(|instruction| instruction.trim().is_empty());
-        if blank_instruction {
-            return Err(Malformed::FrontMatter(
-                "compaction_instruction must not be blank".into(),
-            ));
-        }
         let named = |name: Option<String>| name.filter(|name| !name.is_empty());
         let pin = Pin {
             provider: named(matter.provider),
@@ -235,7 +223,6 @@ impl PromptConfig {
         Ok(Self {
             config,
             pin,
-            compaction_instruction: matter.compaction_instruction,
             tool_continuation: matter.tool_continuation,
             also_posts_in: matter.also_posts_in,
         })
@@ -250,10 +237,6 @@ impl PromptConfig {
             let rooms = self.also_posts_in.iter().cloned().map(toml::Value::String);
             let rooms = toml::Value::Array(rooms.collect());
             front.push_str(&format!("also_posts_in = {rooms}\n"));
-        }
-        if let Some(instruction) = &self.compaction_instruction {
-            let instruction = toml::Value::String(instruction.clone());
-            front.push_str(&format!("compaction_instruction = {instruction}\n"));
         }
         front
     }
@@ -353,7 +336,6 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
             ..config.clone()
         },
         pin,
-        compaction_instruction: parsed.compaction_instruction,
         tool_continuation: parsed.tool_continuation,
         also_posts_in: parsed.also_posts_in,
     };

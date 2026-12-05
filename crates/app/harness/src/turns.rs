@@ -56,7 +56,6 @@ struct Turn {
     model: String,
     max_tokens: u32,
     header: BlobId,
-    compaction_instruction: Option<String>,
     system: crate::kept_system::Planned,
 }
 
@@ -872,7 +871,8 @@ fn summarize_parts(
     let mut parts = opening(ctx, thread, turn)?;
     parts.extend(sealed_blobs(ctx, thread.id, &covered)?);
     let target = turn.asked.target();
-    let tail = match turn.compaction_instruction.as_deref() {
+    let instruction = crate::prompts::compaction_instruction(ctx, thread.agent)?;
+    let tail = match instruction.as_deref() {
         Some(instruction) => {
             let summarize = wire::summarize_with_instruction(wire, &target, instruction);
             put_on(ctx, thread.id, b"summary-tail", summarize)?
@@ -1102,7 +1102,7 @@ fn plan(
     agent: &Agent,
     tried: &Tried,
 ) -> Result<Option<Step>, Error> {
-    let (configured, pin, compaction_instruction, tool_continuation, compact_source) =
+    let (configured, pin, tool_continuation, compact_source) =
         crate::model_change::configured(ctx, thread, agent)?;
     let awaiting_tools = tool_continuation == crate::config::ToolContinuation::Sync
         && thread.open_calls > 0
@@ -1194,7 +1194,6 @@ fn plan(
         model: model.name.clone(),
         max_tokens: config.max_tokens,
         header,
-        compaction_instruction,
         system,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;

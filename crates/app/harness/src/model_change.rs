@@ -94,31 +94,29 @@ pub(crate) fn configured(
     (
         Configured,
         crate::config::Pin,
-        Option<String>,
         crate::config::ToolContinuation,
         bool,
     ),
     Error,
 > {
-    let (source, pin, instruction, continuation) =
-        crate::kept::configured_for(ctx, row, &agent.path)?;
+    let (source, pin, continuation) = crate::kept::configured_for(ctx, row, &agent.path)?;
     let Some(mut change) = read(ctx, row.id)?.filter(|change| {
         matches!(
             change.state,
             ModelChangeState::Pending | ModelChangeState::Prepared
         )
     }) else {
-        return Ok((source, pin, instruction, continuation, false));
+        return Ok((source, pin, continuation, false));
     };
     if row.paused() {
-        return Ok((source, pin, instruction, continuation, false));
+        return Ok((source, pin, continuation, false));
     }
     let destination = crate::kept::laid(ctx, source.clone(), change.destination.clone())?;
     let Configured::Provided { window, .. } = &destination else {
-        return Ok((destination, pin, instruction, continuation, false));
+        return Ok((destination, pin, continuation, false));
     };
     if *window == crate::Window::Unasked {
-        return Ok((destination, pin, instruction, continuation, false));
+        return Ok((destination, pin, continuation, false));
     }
     let crowded = match (row.context, window.tokens()) {
         (Context::Overflowed, _) => true,
@@ -129,14 +127,14 @@ pub(crate) fn configured(
     };
     let compact_source = change.state == ModelChangeState::Pending && (change.compact || crowded);
     if compact_source {
-        return Ok((source, pin, instruction, continuation, true));
+        return Ok((source, pin, continuation, true));
     }
     if change.state == ModelChangeState::Pending {
         change.state = ModelChangeState::Prepared;
         CHANGES.put(ctx, &row.id, &change);
         crate::turns::unseal(ctx, row)?;
     }
-    Ok((destination, pin, instruction, continuation, false))
+    Ok((destination, pin, continuation, false))
 }
 
 pub(crate) fn prepared(ctx: &ExecCtx, id: u64) -> Result<(), Error> {

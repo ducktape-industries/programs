@@ -19,6 +19,7 @@ use crate::{Body, Configured, Frame, PromptSource, Revised, Role, Said};
 const NOTE: &str = "=== note ===";
 const RULE: &str = "revise.md";
 const CONFIG: &str = "config.md";
+const COMPACTION: &str = "compaction.md";
 const NETWORK: &str = "network";
 const REPLACED: &str = "replaced";
 
@@ -530,6 +531,56 @@ fn the_root(ctx: &QueryCtx) -> Result<String, Error> {
     })
 }
 
+pub(crate) fn compaction_instruction(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+) -> Result<Option<String>, Error> {
+    let network = match crate::network_context::root(ctx)? {
+        Some(context) => instruction_in(ctx, &format!("{context}/{COMPACTION}"))?,
+        None => None,
+    };
+    let own = match root(ctx)? {
+        Some(root) => {
+            let path = format!("{root}/{agent}/{COMPACTION}");
+            match kept(ctx, &path)? {
+                true => instruction_in(ctx, &path)?,
+                false => None,
+            }
+        }
+        None => None,
+    };
+    let parts: Vec<String> = network.into_iter().chain(own).collect();
+    let joined = parts.join("\n\n");
+    Ok((!joined.is_empty()).then_some(joined))
+}
+
+fn instruction_in(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
+    match crate::agents::read(ctx, path, None) {
+        Ok((_, bytes)) => {
+            let text = String::from_utf8_lossy(&bytes).trim().to_owned();
+            Ok((!text.is_empty()).then_some(text))
+        }
+        Err(error) if error.code == code::NOT_FOUND => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn before_revise(ctx: &QueryCtx, path: &str) -> Result<(BlobId, Option<Vec<u8>>), Error> {
+    match crate::agents::read(ctx, path, None) {
+        Ok((snapshot, bytes)) => Ok((snapshot, Some(bytes))),
+        Err(error) if error.code == code::NOT_FOUND => Ok((files_head(ctx)?, None)),
+        Err(error) => Err(error),
+    }
+}
+
+fn files_head(ctx: &QueryCtx) -> Result<BlobId, Error> {
+    match ctx.query(files::PROGRAM, &files::Query::Head)? {
+        files::Reply::Head(Some(head)) => Ok(head.id),
+        files::Reply::Head(None) => Err(not_found("files holds no snapshot to write on")),
+        other => Err(unexpected_reply(files::PROGRAM, "Head", &other)),
+    }
+}
+
 pub(crate) async fn revise(
     ctx: &Ctx,
     path: String,
@@ -543,12 +594,14 @@ pub(crate) async fn revise(
     }
     let by = caller(ctx)?;
     let owned = owned_by(ctx, &root, &path)?;
-    let (snapshot, bytes) = crate::agents::read(ctx, &path, None)?;
+    let (snapshot, before) = before_revise(ctx, &path)?;
     let message = source_message(ctx, by, &source)?;
     may_revise(ctx, &owned, by, &message.author)?;
     let (_, rule) = rule_text(ctx)?;
     let agent = repassing(ctx, &owned, model_of, by)?;
-    let text = String::from_utf8(bytes).map_err(|_| invalid(format!("{path} is not text")))?;
+    let existed = before.is_some();
+    let text = String::from_utf8(before.unwrap_or_default())
+        .map_err(|_| invalid(format!("{path} is not text")))?;
     let (front, body) = split(&text);
     let asked = brief(&path, body, &source, &message, &reason);
     let line = format!("revise/{}/{}", ctx.env().height, by).into_bytes();
@@ -564,13 +617,13 @@ pub(crate) async fn revise(
         "revise {path}\n\nsource: chat {}/{} by {:?}\nreason: {reason}\nnote: {note}",
         source.channel, source.seq, message.author
     );
-    let files = vec![
-        (path.clone(), written.clone().into_bytes()),
-        (
+    let mut files = vec![(path.clone(), written.clone().into_bytes())];
+    if existed {
+        files.push((
             replaced_at(&root, snapshot, &path),
             text.as_bytes().to_vec(),
-        ),
-    ];
+        ));
+    }
     let at = put(
         ctx,
         Some(snapshot),
@@ -580,7 +633,10 @@ pub(crate) async fn revise(
         &line,
     )
     .await?;
-    revised(ctx, &owned)?;
+    let read_in_prompts = file_name(&path) != COMPACTION;
+    if read_in_prompts {
+        revised(ctx, &owned)?;
+    }
     let answer = Revised {
         snapshot: at,
         replaced: snapshot,

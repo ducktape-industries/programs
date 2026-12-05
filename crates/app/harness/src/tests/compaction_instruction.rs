@@ -1,18 +1,51 @@
 use super::*;
 use crate::config::PromptConfig;
 
-fn configure(chain: &MockChain, instruction: Option<&str>, provider: &str) {
+const CONTEXT: &str = "/home/Ada/network";
+
+fn configure(chain: &MockChain, provider: &str) {
     let parsed = PromptConfig {
         config: Config {
             compact_at: Some(1000),
             ..scout()
         },
         pin: pin_of(provider),
-        compaction_instruction: instruction.map(str::to_owned),
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
     };
     commit(chain, ADA, CONFIG, &parsed.write());
+    let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
+    commit(chain, ADA, &format!("{CONTEXT}/context.toml"), manifest);
+    commit(
+        chain,
+        ADA,
+        &format!("{CONTEXT}/network.md"),
+        "A test network.",
+    );
+    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+    let set = Op::SetContext {
+        root: CONTEXT.into(),
+    };
+    chain.submit(vote, harness(), &set).unwrap();
+}
+
+fn instruct(chain: &MockChain, instruction: &str) {
+    commit(chain, ADA, &format!("{CONTEXT}/compaction.md"), instruction);
+}
+
+fn uninstruct(chain: &MockChain) {
+    let base = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
+        files::Reply::Head(head) => head.map(|row| row.id),
+        other => panic!("{other:?}"),
+    };
+    let commit = files::Op::Commit {
+        base,
+        message: "uninstruct".into(),
+        changes: vec![files::Change::Remove {
+            path: format!("{CONTEXT}/compaction.md"),
+        }],
+    };
+    chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
 }
 
 const CODEX: &str = model_wire::codex::PROVIDER;
@@ -37,31 +70,8 @@ fn summary(world: &World, id: &str) -> Called {
     request
 }
 
-#[test]
-fn a_summary_refreshes_the_exact_instruction_without_leaking_it_into_turns() {
-    let world = world();
-    let chain = &world.chain;
-    codex(&world);
-    configure(
-        chain,
-        Some("A: preserve decisions"),
-        model_wire::codex::PROVIDER,
-    );
-    let thread = world.mention("m1", "remember this");
-    chain.at(2, 0);
-    super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
-    chain.at(3, 0);
-    let (turn, _) = open_request(chain);
-    assert!(body(chain, &turn).get("compaction_instruction").is_none());
-    complete_turn(chain);
-    let exact = "B: \"quoted\"\n한국어 ";
-    configure(chain, Some(exact), model_wire::codex::PROVIDER);
-    chain.at(4, 0);
-    let request = summary(&world, "m2");
-    let sent = body(chain, &request);
-    assert_eq!(sent["compaction_instruction"], exact);
-    assert!(!sent["system"].to_string().contains("B:"));
-    let tail = chain
+fn summary_tail(chain: &MockChain, thread: u64) -> Option<BlobId> {
+    chain
         .host(PROGRAM)
         .borrow()
         .lines
@@ -70,9 +80,32 @@ fn a_summary_refreshes_the_exact_instruction_without_leaking_it_into_turns() {
             crate::turns::held_on(thread, b"summary-tail"),
         ))
         .copied()
-        .unwrap();
+}
+
+#[test]
+fn a_summary_reads_the_instruction_afresh_without_leaking_it_into_turns() {
+    let world = world();
+    let chain = &world.chain;
+    codex(&world);
+    configure(chain, CODEX);
+    instruct(chain, "A: preserve decisions");
+    let thread = world.mention("m1", "remember this");
+    chain.at(2, 0);
+    super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
+    chain.at(3, 0);
+    let (turn, _) = open_request(chain);
+    assert!(body(chain, &turn).get("compaction_instruction").is_none());
+    complete_turn(chain);
+    let exact = "B: \"quoted\"\n한국어";
+    instruct(chain, &format!(" {exact}\n"));
+    chain.at(4, 0);
+    let request = summary(&world, "m2");
+    let sent = body(chain, &request);
+    assert_eq!(sent["compaction_instruction"], exact);
+    assert!(!sent["system"].to_string().contains("B:"));
+    let tail = summary_tail(chain, thread).unwrap();
     let original = chain.host(PROGRAM).borrow().blobs[&tail].body.clone();
-    configure(chain, None, model_wire::codex::PROVIDER);
+    uninstruct(chain);
     assert_eq!(
         body(chain, &request),
         sent,
@@ -96,22 +129,14 @@ fn a_summary_refreshes_the_exact_instruction_without_leaking_it_into_turns() {
     summarized(chain, "Default summary.");
     chain.at(9, 0);
     complete_turn(chain);
-    configure(
-        chain,
-        Some("C: new exact directive"),
-        model_wire::codex::PROVIDER,
-    );
+    instruct(chain, "C: new exact directive");
     chain.at(10, 0);
     let request = summary(&world, "m4");
     assert_eq!(
         body(chain, &request)["compaction_instruction"],
         "C: new exact directive"
     );
-    let current_tail = chain.host(PROGRAM).borrow().lines[&(
-        PROGRAM.into(),
-        crate::turns::held_on(thread, b"summary-tail"),
-    )];
-    assert_ne!(current_tail, tail);
+    assert_ne!(summary_tail(chain, thread), Some(tail));
 }
 
 #[test]
@@ -119,11 +144,8 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
     let world = world();
     let chain = &world.chain;
     codex(&world);
-    configure(
-        chain,
-        Some("Overflow exact directive"),
-        model_wire::codex::PROVIDER,
-    );
+    configure(chain, CODEX);
+    instruct(chain, "Overflow exact directive");
     let thread = world.mention("m1", "one");
     chain.at(2, 0);
     super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
@@ -159,10 +181,11 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
 }
 
 #[test]
-fn claude_summaries_apply_the_exact_instruction() {
+fn claude_summaries_apply_the_instruction_as_its_file_holds_it_trimmed() {
     let world = world();
     let chain = &world.chain;
-    configure(chain, Some(" \nKeep \"decisions\" — 雪\n "), PROVIDER);
+    configure(chain, PROVIDER);
+    instruct(chain, " \nKeep \"decisions\" — 雪\n ");
     let thread = world.mention("m1", "remember");
     chain.at(2, 0);
     let (request, _) = open_request(chain);
@@ -184,10 +207,7 @@ fn claude_summaries_apply_the_exact_instruction() {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
     let sent = body(chain, &request);
-    assert_eq!(
-        sent["compaction_instruction"],
-        " \nKeep \"decisions\" — 雪\n "
-    );
+    assert_eq!(sent["compaction_instruction"], "Keep \"decisions\" — 雪");
     assert!(matches!(
         thread_row(chain, thread).asking,
         Asking::Compacting { .. }
@@ -238,28 +258,26 @@ fn finish_for(chain: &MockChain, thread: u64) {
 
 #[test]
 fn interleaved_agents_keep_their_own_in_flight_summary_tail_and_default() {
-    for second_instruction in [None, Some("Second exact directive")] {
-        interleaved_summaries(second_instruction);
+    for instruction in [None, Some("Shared exact directive")] {
+        interleaved_summaries(instruction);
     }
 }
 
-fn interleaved_summaries(second_instruction: Option<&str>) {
+fn interleaved_summaries(instruction: Option<&str>) {
     let world = world();
     let chain = &world.chain;
     codex(&world);
-    configure(
-        chain,
-        Some("Scout exact directive"),
-        model_wire::codex::PROVIDER,
-    );
+    configure(chain, CODEX);
+    if let Some(instruction) = instruction {
+        instruct(chain, instruction);
+    }
     let second_path = "/agents/second.md";
     let second_config = PromptConfig {
         config: Config {
             compact_at: Some(1000),
             ..scout()
         },
-        pin: pin_of(model_wire::codex::PROVIDER),
-        compaction_instruction: second_instruction.map(str::to_owned),
+        pin: pin_of(CODEX),
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
     };
@@ -318,27 +336,15 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
         .unwrap();
     let second_request = summary_for(chain, second_thread);
     assert_eq!(body(chain, &first), first_body);
-    assert_eq!(
-        first_body["compaction_instruction"],
-        "Scout exact directive"
-    );
-    assert_eq!(
-        body(chain, &second_request)
-            .get("compaction_instruction")
-            .and_then(Value::as_str),
-        second_instruction
-    );
-    let host = chain.host(PROGRAM);
-    let host = host.borrow();
-    assert!(host.lines.contains_key(&(
-        PROGRAM.into(),
-        crate::turns::held_on(first_thread, b"summary-tail")
-    )));
-    assert_eq!(
-        host.lines.contains_key(&(
-            PROGRAM.into(),
-            crate::turns::held_on(second_thread, b"summary-tail")
-        )),
-        second_instruction.is_some()
-    );
+    for request in [&first, &second_request] {
+        assert_eq!(
+            body(chain, request)
+                .get("compaction_instruction")
+                .and_then(Value::as_str),
+            instruction
+        );
+    }
+    for thread in [first_thread, second_thread] {
+        assert_eq!(summary_tail(chain, thread).is_some(), instruction.is_some());
+    }
 }

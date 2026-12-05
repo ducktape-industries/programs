@@ -215,7 +215,7 @@ fn a_file_written_beneath_the_root_before_the_lock_is_read_by_no_one_and_stops_a
     assert!(said.contains("not harness's"), "{said}");
 }
 
-fn revised_by_ada(world: &World, height: u64, new_body: &str) {
+fn revised_by_ada(world: &World, path: &str, height: u64, new_body: &str) {
     let chain = &world.chain;
     chain.at(height, 0);
     world.post(
@@ -233,7 +233,7 @@ fn revised_by_ada(world: &World, height: u64, new_body: &str) {
         panic!("the source message reads");
     };
     let revise = Op::Revise {
-        path: config_of(world),
+        path: path.into(),
         source: PromptSource {
             channel: "general".into(),
             seq: source.seq,
@@ -275,7 +275,12 @@ fn revise_rewrites_the_body_from_a_fresh_repass_and_keeps_the_front_matter() {
     let world = locked();
     let chain = &world.chain;
     adopted(&world);
-    revised_by_ada(&world, 1, "Keep notes in /shared/notes.");
+    revised_by_ada(
+        &world,
+        &config_of(&world),
+        1,
+        "Keep notes in /shared/notes.",
+    );
     let written = read_file(chain, &config_of(&world)).unwrap();
     let before = md(&scout());
     let front = crate::config::front_matter(&before).unwrap();
@@ -294,7 +299,12 @@ fn a_revision_reaches_a_live_conversation_as_its_whole_new_system_prompt() {
         json!([{ "type": "text", "text": "Hi." }]),
         "end_turn",
     );
-    revised_by_ada(&world, 4, "Keep notes in /shared/notes, sorted by job.");
+    revised_by_ada(
+        &world,
+        &config_of(&world),
+        4,
+        "Keep notes in /shared/notes, sorted by job.",
+    );
     chain.at(7, 0);
     world.mention("m2", "again");
     let (request, _) = open_request(chain);
@@ -317,7 +327,12 @@ fn restore_writes_back_the_text_a_revise_replaced() {
     let chain = &world.chain;
     adopted(&world);
     let before = head(chain);
-    revised_by_ada(&world, 1, "Keep notes in /shared/notes.");
+    revised_by_ada(
+        &world,
+        &config_of(&world),
+        1,
+        "Keep notes in /shared/notes.",
+    );
     assert_ne!(read_file(chain, &config_of(&world)), Some(md(&scout())));
     let restore = Op::Restore {
         path: config_of(&world),
@@ -325,4 +340,56 @@ fn restore_writes_back_the_text_a_revise_replaced() {
     };
     chain.submit(signed(ADA), harness(), &restore).unwrap();
     assert_eq!(read_file(chain, &config_of(&world)), Some(md(&scout())));
+}
+
+#[test]
+fn an_agents_own_compaction_text_is_written_new_and_follows_the_networks_on_a_summary() {
+    let world = locked();
+    let chain = &world.chain;
+    commit(
+        chain,
+        ADA,
+        &format!("{CONTEXT}/compaction.md"),
+        "Keep each decision with its purpose.\n",
+    );
+    adopted(&world);
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    let own = format!("/prompts/{}/compaction.md", world.agent);
+    assert_eq!(read_file(chain, &own), None);
+    revised_by_ada(&world, &own, 4, "Carry every open task.");
+    assert_eq!(
+        read_file(chain, &own).as_deref(),
+        Some("Carry every open task.\n")
+    );
+    chain.at(7, 0);
+    world.mention("m2", "two");
+    chain.at(8, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Two." }]),
+        "end_turn",
+    );
+    world.mention("m3", "three");
+    chain.at(9, 0);
+    let (turn, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let sent = body(chain, &turn);
+    assert!(sent.get("compaction_instruction").is_none());
+    assert!(
+        !sent.to_string().contains("Carry every open task."),
+        "{sent}"
+    );
+    refused_as_too_long(chain);
+    let (summary, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(
+        body(chain, &summary)["compaction_instruction"],
+        "Keep each decision with its purpose.\n\nCarry every open task."
+    );
 }

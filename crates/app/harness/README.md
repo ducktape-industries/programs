@@ -127,12 +127,7 @@ optional `thinking` (`off`, `low`, `medium`, `high` or `max`; absent leaves the 
 default, and the Anthropic wire sends `off` as thinking disabled and a level as adaptive
 thinking at that effort), and an optional `compact_at` (tokens: once a thread's measured
 context reaches it, harness summarizes the thread before its next turn; at least 1, and
-absent: a thread summarizes only when the next answer would not fit), an optional
-`compaction_instruction` (a nonblank string used as the exact summary instruction;
-missing keeps the adapter's default; it is summary-only and refreshes for existing conversations,
-without changing their kept model; Codex appends it to the summary request and Claude
-sets it as native compaction.instructions on both supported wires),
-an optional `tool_continuation` (`async`, the default: ask the model again as soon as a
+absent: a thread summarizes only when the next answer would not fit), an optional `tool_continuation` (`async`, the default: ask the model again as soon as a
 result or a message arrives, while other calls may still be outstanding; or `sync`: before
 starting another model request, wait until all outstanding tool calls have terminal results,
 except calls made with `detach: true` and nil tools; in both, a call's acknowledgement alone
@@ -702,7 +697,17 @@ commit: refused where a source's write list does not admit harness, or where a f
 harness's name holder adopts. `AdoptContext { rule }` moves the context folder to
 `<root>/network`, `rule` as its `revise.md`, the same way: the vote or the name holder.
 `Restore { path, snapshot }` writes back the text a Revise kept when it answered `snapshot` as
-`replaced`, keeping what it replaces the same way: a person.
+`replaced`, keeping what it replaces the same way: a person. A Revise of a file not there yet
+writes it new from an empty text and keeps no replaced copy.
+
+A thread is summarized with one instruction: the text of the context's `compaction.md`, then
+the agent's own `<root>/<account>/compaction.md` where harness's guard holds it, joined by a
+blank line, each trimmed and left out when blank. Both are read as the summary is asked, so an
+edit reaches every conversation's next summary and never one already asked. With neither, the
+summary is asked with no instruction and the provider's default applies (Codex: model-wire
+`adapt::SUMMARIZE`; Claude: Anthropic's own, which `compaction.instructions` replaces whole).
+Revise writes both; since no prompt reads a `compaction.md`, revising one sends no conversation
+a new prompt.
 Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops

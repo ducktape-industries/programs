@@ -163,7 +163,6 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
     let prompt = crate::config::PromptConfig {
         config: config.clone(),
         pin,
-        compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
     };

@@ -6,7 +6,6 @@ fn configure(chain: &MockChain, mode: ToolContinuation) {
     let prompt = PromptConfig {
         config: scout(),
         pin: pin_of(PROVIDER),
-        compaction_instruction: None,
         tool_continuation: mode,
         also_posts_in: Vec::new(),
     };

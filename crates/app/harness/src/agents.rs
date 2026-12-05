@@ -133,26 +133,17 @@ fn opening_file(ctx: &QueryCtx, at: BlobId, path: &str) -> Option<String> {
 
 // `configured`, and the service or account its front matter pins the agent's model calls to
 pub(crate) fn configured_pinned(ctx: &QueryCtx, path: &str) -> Result<(Configured, Pin), Error> {
-    configured_file(ctx, path).map(|(configured, pin, _, _)| (configured, pin))
+    configured_file(ctx, path).map(|(configured, pin, _)| (configured, pin))
 }
 
 pub(crate) fn configured_file(
     ctx: &QueryCtx,
     path: &str,
-) -> Result<
-    (
-        Configured,
-        Pin,
-        Option<String>,
-        crate::config::ToolContinuation,
-    ),
-    Error,
-> {
+) -> Result<(Configured, Pin, crate::config::ToolContinuation), Error> {
     if let Some(reason) = crate::prompts::left_out(ctx, path)? {
         return Ok((
             Configured::Unreadable { reason },
             Pin::default(),
-            None,
             crate::config::ToolContinuation::default(),
         ));
     }
@@ -163,7 +154,6 @@ pub(crate) fn configured_file(
             return Ok((
                 Configured::Unreadable { reason },
                 Pin::default(),
-                None,
                 crate::config::ToolContinuation::default(),
             ));
         }
@@ -178,7 +168,6 @@ pub(crate) fn configured_file(
             return Ok((
                 configured,
                 Pin::default(),
-                None,
                 crate::config::ToolContinuation::default(),
             ));
         }
@@ -186,7 +175,6 @@ pub(crate) fn configured_file(
     let crate::config::PromptConfig {
         config,
         pin,
-        compaction_instruction,
         tool_continuation,
         also_posts_in: _,
     } = parsed;
@@ -194,7 +182,7 @@ pub(crate) fn configured_file(
         Some(provider) => provided(ctx, snapshot, config, provider.clone())?,
         None => Configured::Unprovided { snapshot, config },
     };
-    Ok((configured, pin, compaction_instruction, tool_continuation))
+    Ok((configured, pin, tool_continuation))
 }
 
 pub(crate) fn keeps_one(ctx: &QueryCtx, path: &str) -> bool {

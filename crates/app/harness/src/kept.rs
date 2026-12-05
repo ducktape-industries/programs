@@ -70,16 +70,8 @@ pub(crate) fn configured_for(
     ctx: &ExecCtx,
     thread: &ThreadRow,
     path: &str,
-) -> Result<
-    (
-        Configured,
-        Pin,
-        Option<String>,
-        crate::config::ToolContinuation,
-    ),
-    Error,
-> {
-    let (configured, pin, compaction_instruction, tool_continuation) = configured_file(ctx, path)?;
+) -> Result<(Configured, Pin, crate::config::ToolContinuation), Error> {
+    let (configured, pin, tool_continuation) = configured_file(ctx, path)?;
     let now = of(&configured);
     let kept = match MODEL_KEPT.get(ctx, &thread.id)? {
         Some(kept) => kept,
@@ -87,22 +79,17 @@ pub(crate) fn configured_for(
             if let Some(now) = &now {
                 MODEL_KEPT.put(ctx, &thread.id, now);
             }
-            return Ok((configured, pin, compaction_instruction, tool_continuation));
+            return Ok((configured, pin, tool_continuation));
         }
     };
     if now.as_ref() == Some(&kept) {
-        return Ok((configured, pin, compaction_instruction, tool_continuation));
+        return Ok((configured, pin, tool_continuation));
     }
     let pin = Pin {
         provider: Some(kept.provider.clone()),
         ..pin
     };
-    Ok((
-        laid(ctx, configured, kept)?,
-        pin,
-        compaction_instruction,
-        tool_continuation,
-    ))
+    Ok((laid(ctx, configured, kept)?, pin, tool_continuation))
 }
 
 pub(crate) fn laid(
