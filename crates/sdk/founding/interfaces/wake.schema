@@ -1657,16 +1657,6 @@
               10,
               "Head",
               "Watched__Head"
-            ],
-            [
-              11,
-              "Staged",
-              "Watched__Staged"
-            ],
-            [
-              12,
-              "Left",
-              "Watched__Left"
             ]
           ]
         }
@@ -1774,33 +1764,6 @@
               [
                 "by",
                 "Option<Principal>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Left",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "into",
-                "Vec<u8>"
-              ],
-              [
-                "reason",
-                "String"
               ]
             ]
           }
@@ -1925,33 +1888,6 @@
               [
                 "by",
                 "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Staged",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "into",
-                "Vec<u8>"
-              ],
-              [
-                "commit",
-                "String"
               ]
             ]
           }

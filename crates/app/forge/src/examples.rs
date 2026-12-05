@@ -520,30 +520,3 @@ pub(crate) fn tool_op() -> Op {
         number: 1,
     })
 }
-
-pub(crate) fn merge_ask() -> Op {
-    Op::MergeAsk {
-        repo: repo(),
-        n: 1,
-        expected_from: oid(),
-    }
-}
-
-pub(crate) fn merge_leave() -> Op {
-    Op::MergeLeave { repo: repo(), n: 1 }
-}
-
-pub(crate) fn merge_stage() -> Op {
-    Op::MergeStage {
-        repo: repo(),
-        into: main(),
-    }
-}
-
-pub(crate) fn merge_line() -> Query {
-    Query::MergeLine {
-        repo: repo(),
-        into: main(),
-        page: page(),
-    }
-}

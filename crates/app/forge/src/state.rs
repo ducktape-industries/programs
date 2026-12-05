@@ -11,8 +11,8 @@ use gitcore::{Hash, Oid};
 use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
 use crate::contract::{
-    Bounds, Change, ChangeState, Collection, CommitStatus, MergeWaiting, ObjectKind, Principal,
-    Repo, Review, Revision, StagedMerge, Watched, valid_repo_name,
+    Bounds, Change, ChangeState, Collection, CommitStatus, ObjectKind, Principal, Repo, Review,
+    Revision, Watched, valid_repo_name,
 };
 use crate::objects::hash_of;
 
@@ -73,12 +73,6 @@ pub const COLLECTION: Item<Collection> = Item::new("collection");
 pub const KEPT: Set<(u64, Vec<u8>)> = Set::new("collect-kept/");
 pub const FRONTIER: Set<(u64, Vec<u8>)> = Set::new("collect-frontier/");
 pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
-pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
-pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
-pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");
-pub const MERGE_BY_COMMIT: Map<(String, String), Vec<u8>> = Map::new("merge-commit/");
-pub const MERGE_ASKS: Item<u64> = Item::new("merge-asks");
-pub const MERGE_STAGING: Map<u64, (String, Vec<u8>)> = Map::new("merge-staging/");
 
 /// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -196,7 +190,6 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
         crate::watchers::heads_moved(ctx, name, reference, &target.to_hex())?;
-        crate::line::target_moved(ctx, name, reference)?;
     }
     Ok(())
 }
@@ -207,8 +200,7 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     remember_initial_ref(ctx, &key, &old);
     REFS.remove(ctx, &key);
     crate::collect::reached_bytes(ctx, &[old.as_deref()])?;
-    moved(ctx, name, reference, old, None)?;
-    crate::line::target_moved(ctx, name, reference)
+    moved(ctx, name, reference, old, None)
 }
 
 fn remember_initial_ref(ctx: &ExecCtx, key: &(String, Vec<u8>), old: &Option<Vec<u8>>) {

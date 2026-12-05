@@ -15,7 +15,6 @@ Each thing that happens to a change is one chat notice (`NotifyWith`) in its roo
 | `Reviewed` | `review <id> <repo> <n>` | Passed (approve), Failed (request changes), Note (comment) | `review <id>: approved`, `changes requested` or `commented` | the author and the reviewers |
 | `Merged` | `merged <repo> <n>` | Passed | `merged into <branch>` | the author and the reviewers |
 | `Closed` | `closed <repo> <n>` | Note | `closed` | the author and the reviewers |
-| `Left` | `left the merge line <repo> <n>` | Failed | `left the merge line into <branch>: <reason>` | the author |
 | a refused archive | `archive refused <repo> <n>` | Failed | `archive refused: <reason>: <sentence>` | whoever closed or merged it |
 
 A review's line carries the review under it as `NotifyWith`'s `text`: its body, then each line comment as `` `<path>:<line>` `` (` (old)` after it on the old side) with the comment's words on the lines below, read from forge's `Review`; a review with neither, and every other line, is the notice alone. Every notice's kind is `change` (`NOTICE`), its subject `<repo> #<n>: <title>`, and its link `forge/<repo>/<n>` (`notice_link`, a path on the reader's chain). The account that acted is never among its concerns: only the accounts it concerns are told, and everyone else in the room sees it. The line names that account as `NotifyWith { by }` (`by: null` when the chain acted), so it follows the line's thread by chat's own rule. A new head and a request are posted only when they concern someone besides that account. chat's answer to every notice is asked for and absorbed, so a room archived since (a comment on a closed change) never fails forge's event.
@@ -36,7 +35,6 @@ Each notice in a mirrored room is a chat `Notify` at top level, with the kind `c
 | `Reviewed` | `review <id> <repo> <n>` | Passed (approve), Failed (request changes), Note (comment) | `review <id>: approved`, `changes requested` or `commented`, then `by account <a>` |
 | `Merged` | `merged <repo> <n>` | Passed | `merged into <branch> by account <a>` |
 | `Closed` | `closed <repo> <n>` | Note | `closed by account <a>` |
-| `Left` | `left the merge line <repo> <n>` | Failed | `left the merge line into <branch>: <reason>` |
 | `Status` that passed, failed or errored on a commit the change opened at, was pushed to or merged as, from a reporter `SetReporters` names | `check <context> <repo> <n>` | Passed, Failed (failed or errored) | `<context> <passed, failed or errored> at <12 hex digits>, reported by account <a>` |
 
 `Moved`, `Dispatched`, a pending `Status` and a status from anyone the reporters don't name post nothing (forge takes a status from anyone, so the network names whose it trusts, such as its CI's account); a `Moved` of a mirrored change's source branch records its new head. A review's body stays in forge.

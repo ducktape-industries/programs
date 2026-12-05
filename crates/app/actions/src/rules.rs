@@ -10,8 +10,7 @@ use store::Item;
 
 use crate::state::{
     ASKS, BY_COMMIT, BY_EVENT, BY_RUN, CHECKS, HOLDING_OUTPUTS_BY_LANE, KEEP_STARTED, LAST_CHECK,
-    LAST_RUN, LINES, MERGE_COMMITS, MET, NAMED, NEEDS, OFFERING, OUTPUTS, QUEUED, RUNNERS, RUNS,
-    TIME_LIMITS,
+    LAST_RUN, LINES, MET, NAMED, NEEDS, OFFERING, OUTPUTS, QUEUED, RUNNERS, RUNS, TIME_LIMITS,
 };
 use crate::workflow::{self, Planned};
 use crate::{
@@ -63,69 +62,8 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
         Watched::Head { repo, n, head, by } => {
             changed(ctx, &repo, n, &head, Event::Updated { n }, by)
         }
-        Watched::Staged {
-            repo, n, commit, ..
-        } => staged(ctx, &repo, n, &commit),
-        Watched::Left { repo, n, .. } => {
-            let why = format!("superseded: change {n} left its merge line");
-            supersede_earlier_runs(ctx, &repo, &merge_line(n), &why)
-        }
-        Watched::Status { repo, commit, .. } => merge_status(ctx, &repo, &commit),
         _ => Ok(()),
     }
-}
-
-const MERGE_CONTEXT: &str = "merge";
-
-fn staged(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
-    let why = format!("superseded by change {n}'s merge commit {}", short(commit));
-    supersede_earlier_runs(ctx, repo, &merge_line(n), &why)?;
-    MERGE_COMMITS.put(ctx, &(repo.to_owned(), commit.to_owned()), &n);
-    start_matching_workflows(ctx, &started(repo, commit, Event::Preview { n }, None))?;
-    merge_status(ctx, repo, commit)
-}
-
-fn merge_status(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Error> {
-    let key = (repo.to_owned(), commit.to_owned());
-    let Some(n) = MERGE_COMMITS.get(ctx, &key)? else {
-        return Ok(());
-    };
-    let event = abi::encode(&Event::Preview { n });
-    let mut errored = false;
-    let mut failed = false;
-    for (_, _, id) in BY_EVENT.scan(ctx, BY_EVENT.prefix_of(&(repo.to_owned(), event)))? {
-        let run = RUNS
-            .get(ctx, &id)?
-            .ok_or_else(|| corrupt("r/", &id.to_be_bytes(), "an indexed run is missing"))?;
-        if run.commit != commit {
-            continue;
-        }
-        if run.error.is_some() {
-            errored = true;
-            continue;
-        }
-        let checks = of_run(ctx, id)?;
-        if !ended(&checks) {
-            return Ok(());
-        }
-        let run_passed = checks.is_empty() || passed(&checks);
-        failed |= !run_passed;
-    }
-    let state = match (errored, failed) {
-        (true, _) => CheckState::Errored,
-        (false, true) => CheckState::Failed,
-        (false, false) => CheckState::Passed,
-    };
-    MERGE_COMMITS.remove(ctx, &key);
-    let op = forge::Op::Status {
-        repo: repo.to_owned(),
-        commit: commit.to_owned(),
-        context: MERGE_CONTEXT.to_owned(),
-        state,
-        url: None,
-    };
-    ctx.emit(forge::PROGRAM, &op, Reply::Wanted);
-    Ok(())
 }
 
 fn dispatched(
@@ -768,7 +706,7 @@ fn supersede_earlier_runs(ctx: &ExecCtx, repo: &str, line: &[u8], why: &str) -> 
 fn superseding_ref(event: &Event) -> Option<Vec<u8>> {
     match event {
         Event::Push { reference } => Some(reference.clone()),
-        Event::Preview { n } => Some(merge_line(*n)),
+        Event::Preview { .. } => None,
         Event::Dispatch { event_type } => Some(dispatch_line(event_type)),
         Event::Opened { n } | Event::Updated { n } => Some(change_line(*n)),
         Event::Manual => None,
@@ -777,10 +715,6 @@ fn superseding_ref(event: &Event) -> Option<Vec<u8>> {
 
 fn change_line(n: u64) -> Vec<u8> {
     format!("change/{n}").into_bytes()
-}
-
-fn merge_line(n: u64) -> Vec<u8> {
-    format!("merge/{n}").into_bytes()
 }
 
 fn dispatch_line(event_type: &str) -> Vec<u8> {

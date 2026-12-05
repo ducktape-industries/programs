@@ -81,7 +81,6 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::ReviewRequests { page, .. } => page.next.as_ref(),
         Reply::Lines { page, .. } => page.next.as_ref(),
         Reply::StatusRequired { page, .. } => page.next.as_ref(),
-        Reply::MergeLine { page, .. } => page.next.as_ref(),
         // a log is never read whole: `log_page`
         Reply::Log { .. }
         | Reply::Repo { .. }
@@ -136,7 +135,6 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::ReviewRequests { page, .. }, Reply::ReviewRequests { page: more, .. }) => {
             absorb(page, more)
         }
-        (Reply::MergeLine { page, .. }, Reply::MergeLine { page: more, .. }) => absorb(page, more),
         _ => {}
     }
 }

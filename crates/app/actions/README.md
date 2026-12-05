@@ -61,21 +61,10 @@ Results belong to that commit and never prove another source or target pair.
 Push and dispatch workflows still run on their event's exact commit.
 The legacy `Preview` operation always refuses.
 
-## Merge runs
-
-When forge stages a change's merge commit (its `Staged` event: the squash of the front change of
-a target's merge line, built on the target's head), actions runs every workflow whose `on.merge`
-is true at that commit, as the event `Preview { n }`, superseding the change's earlier merge runs.
-Once every one of that commit's merge runs has ended, actions reports one status `merge` on it,
-once: `Passed` when every check passed, `Failed` when one did not, `Errored` when a workflow did
-not parse, and `Passed` at once when the commit has no merge workflow. A repository that requires
-`merge` from actions lands the commit on `Passed` and takes the change out otherwise. When the
-change leaves its line (`Left`), its merge runs still going end superseded.
-
 ## Repository overview
 
 CI on forge.
-`actions` watches pushes, dispatches and changes opened or moved, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, `on.change` events, `on.dispatch` event types, and `on.merge` for a merge line's staged commit).
+`actions` watches pushes, dispatches and changes opened or moved, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, `on.change` events, and `on.dispatch` event types).
 Manual `Trigger` reads the named commit.
 Each dispatched job receives its payload as `DISPATCH_PAYLOAD`.
 `on.trigger` (false: `Trigger` passes the file over), `on.supersede` ("unstarted" or
@@ -110,7 +99,7 @@ from the network alone; and a red check of a push or a dispatch, or such a run t
 before it queues a check, is told in the workflow's channel, or a push's in the room forge-chat's rules give its branch
 (a workflow file that does
 not parse names none). `Runs { repo, event, page }` lists a repository's runs of one
-event, oldest first: a branch's pushes (`Push`), a change's merge runs (`Preview`) or the
+event, oldest first: a branch's pushes (`Push`), historical Preview records or the
 runs triggered by hand (`Manual`); runs recorded before actions kept that index are not
 listed. A check still queued or running ends superseded, posting nothing, when the next
 push to its branch or the next dispatch of its event type starts; forge hears it as errored. A workflow with

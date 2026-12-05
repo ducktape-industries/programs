@@ -27,9 +27,6 @@ enum Event {
     Requested {
         reviewers: Vec<Principal>,
     },
-    Left {
-        reason: String,
-    },
 }
 
 impl Event {
@@ -42,7 +39,6 @@ impl Event {
             Event::ArchiveRefused(_) => "archive refused".into(),
             Event::NewHead { .. } => "head".into(),
             Event::Requested { .. } => "requested".into(),
-            Event::Left { .. } => "left the merge line".into(),
         }
     }
 
@@ -54,7 +50,6 @@ impl Event {
             | Event::Merged
             | Event::ArchiveRefused(_)
             | Event::NewHead { .. }
-            | Event::Left { .. }
             | Event::Requested { .. } => None,
         }
     }
@@ -69,7 +64,7 @@ impl Event {
                 Verdict::RequestChanges => Status::Failed,
                 Verdict::Comment => Status::Note,
             },
-            Event::ArchiveRefused(_) | Event::Left { .. } => Status::Failed,
+            Event::ArchiveRefused(_) => Status::Failed,
             Event::NewHead { .. } | Event::Requested { .. } => Status::Running,
         }
     }
@@ -91,10 +86,6 @@ impl Event {
             Event::ArchiveRefused(why) => format!("archive refused: {why}"),
             Event::NewHead { head } => format!("new head {head}"),
             Event::Requested { .. } => "review requested".into(),
-            Event::Left { reason } => format!(
-                "left the merge line into {}: {reason}",
-                crate::rules::branch(&change.into)
-            ),
         }
     }
 
@@ -120,7 +111,6 @@ impl Event {
                 .cloned()
                 .collect(),
             Event::NewHead { .. } => change.reviewers.clone(),
-            Event::Left { .. } => vec![change.author.clone()],
             Event::Requested { reviewers } => reviewers.clone(),
         })
     }
@@ -144,19 +134,7 @@ pub(crate) fn watched(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
             let change = crate::rules::change(ctx, repo, *n)?;
             post_if_it_concerns_anyone(ctx, repo, &change, event, by.as_ref())
         }
-        Watched::Left {
-            repo, n, reason, ..
-        } => {
-            let change = crate::rules::change(ctx, repo, *n)?;
-            let event = Event::Left {
-                reason: reason.clone(),
-            };
-            post(ctx, repo, &change, event, None)
-        }
-        Watched::Moved { .. }
-        | Watched::Dispatched { .. }
-        | Watched::Status { .. }
-        | Watched::Staged { .. } => Ok(()),
+        Watched::Moved { .. } | Watched::Dispatched { .. } | Watched::Status { .. } => Ok(()),
     }
 }
 

@@ -51,15 +51,18 @@ fn required(rig: &mut Rig) -> Vec<(String, Principal)> {
 }
 
 #[test]
-fn a_squash_refuses_while_a_status_is_required_whatever_the_source_carries() {
+fn a_merge_waits_for_a_passed_status_from_the_required_reporter() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     let checker = rig.principal(b"talker");
     rig.execute(&require(checker, true)).unwrap();
     rig.refused(&squash(&story));
+    report(&mut rig, &story, b"reviewer", CheckState::Passed);
+    rig.refused(&squash(&story));
+    report(&mut rig, &story, b"talker", CheckState::Failed);
+    rig.refused(&squash(&story));
     report(&mut rig, &story, b"talker", CheckState::Passed);
-    let refused = rig.refused(&squash(&story));
-    assert!(refused.message.contains("MergeAsk"), "{}", refused.message);
+    rig.execute(&squash(&story)).unwrap();
 }
 
 #[test]

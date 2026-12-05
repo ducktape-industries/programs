@@ -37,6 +37,3 @@ pub const BY_EVENT: Set<(String, Vec<u8>, u64)> = Set::new("e/");
 pub const KEEP_STARTED: Set<u64> = Set::new("keep/");
 pub const TIME_LIMITS: Map<u64, u64> = Map::new("time_limits/");
 pub const HOLDING_OUTPUTS_BY_LANE: Set<(Vec<u8>, u64)> = Set::new("h/");
-// Each merge commit forge staged, by repository and commit, with its change, until actions
-// reports its merge status.
-pub const MERGE_COMMITS: Map<(String, String), u64> = Map::new("merge-commits/");
