@@ -1310,6 +1310,29 @@
       }
     ],
     [
+      "PageResponse<Vec<u8>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1357,13 +1380,18 @@
             ],
             [
               10,
-              "Opener",
-              "Query__Opener"
+              "Answerers",
+              "Query__Answerers"
             ],
             [
               11,
               "Calls",
               "Query__Calls"
+            ],
+            [
+              12,
+              "Opener",
+              "Query__Opener"
             ]
           ]
         }
@@ -1371,6 +1399,21 @@
     ],
     [
       "Query__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Answerers",
       {
         "struct": {
           "fields": {
@@ -1624,13 +1667,18 @@
             ],
             [
               10,
-              "Opener",
-              "Reply__Opener"
+              "Answerers",
+              "Reply__Answerers"
             ],
             [
               11,
               "Calls",
               "Reply__Calls"
+            ],
+            [
+              12,
+              "Opener",
+              "Reply__Opener"
             ]
           ]
         }
@@ -1643,6 +1691,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Held>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Answerers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Vec<u8>>"
             ]
           }
         }
@@ -2200,6 +2260,19 @@
       {
         "sequence": {
           "elements": "Used",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

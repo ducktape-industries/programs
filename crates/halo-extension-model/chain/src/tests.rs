@@ -1128,8 +1128,9 @@ fn query_and_reply_variants_only_append() {
         "Delivering",
         "Call",
         "Usage",
-        "Opener",
+        "Answerers",
         "Calls",
+        "Opener",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -1255,4 +1256,51 @@ fn with_no_opener_named_no_node_is_given_one() {
     let refused = give(&chain, OWNER_KEY, NODE).unwrap_err();
     assert_eq!(refused.code, ::program::code::WRONG_STATE);
     assert_eq!(given(&chain, NODE), None);
+}
+
+fn answerers(chain: &MockChain) -> Vec<Vec<u8>> {
+    let asked = Query::Answerers {
+        page: PageRequest {
+            after: None,
+            limit: None,
+        },
+    };
+    let Reply::Answerers(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Answerers answers a page of nodes")
+    };
+    page.items
+}
+
+#[test]
+fn the_nodes_that_answer_hold_an_account_and_still_run_model_each_once() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "team");
+    say(&chain, OWNER_KEY, NODE, "far");
+    say(&chain, OWNER_KEY, OTHER, "other");
+    let mut both = vec![NODE.to_vec(), OTHER.to_vec()];
+    both.sort();
+    assert_eq!(answerers(&chain), both, "RIVAL holds no account");
+    let asked = halo::Query::Placements {
+        node: OTHER.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers the node's slots")
+    };
+    for slot in placements
+        .into_iter()
+        .filter(|slot| slot.program == PROGRAM)
+    {
+        let unplace = halo::Op::Unplace { id: slot.id };
+        chain
+            .submit(Origin::Signed(OTHER.to_vec()), halo::PROGRAM, &unplace)
+            .unwrap();
+    }
+    assert_eq!(
+        answerers(&chain),
+        [NODE.to_vec()],
+        "a node model no longer runs on keeps its account rows but answers no call"
+    );
 }
