@@ -5,7 +5,7 @@ use conversations::view::Names;
 use view::prelude::*;
 
 use crate::Chat;
-use crate::choices::{Choice, choices};
+use crate::notifier::{Choice, choices};
 use crate::queries::{accounts, channels, link_names, narrowed, roster};
 
 /// Why the reader may not write in the open room.

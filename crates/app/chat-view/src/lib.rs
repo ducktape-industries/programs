@@ -15,7 +15,6 @@ mod armored;
 mod attach;
 mod bursts;
 mod channel_meta;
-mod choices;
 mod compose;
 mod composer;
 mod copy_picture;

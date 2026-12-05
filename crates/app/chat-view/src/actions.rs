@@ -5,9 +5,9 @@ use conversations::MsgRow;
 use view::methods::Submitted;
 use view::prelude::*;
 
-use crate::choices::Choice;
 use crate::composer::Target;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
+use crate::notifier::Choice;
 use crate::room_list::{Chip, chip, chipped};
 use crate::stamped::Stamped;
 use crate::state::RowStamps;

@@ -1,5 +1,5 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
-//! reader by the key: the heads each room was seen at (the unread dots), the recent
+//! reader by the key: the read cursors (the unread dots, the notifier's counts), the recent
 //! reactions and skin tone, the folders the reader closed, the rooms opened here, the spec ops
 //! settled, whether long messages fold and where threads open.
 use std::collections::BTreeSet;
@@ -84,7 +84,7 @@ impl Chat {
         .detach();
         self.load_opened(cx);
         self.load_settled(cx);
-        self.follow_reads(cx);
+        self.load_reads(cx);
     }
 
     pub(crate) fn order_key(&self) -> Option<String> {

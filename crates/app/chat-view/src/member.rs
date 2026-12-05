@@ -8,6 +8,7 @@ use std::rc::Rc;
 use chat::Principal;
 use conversations::{Block, Group, MlsRow, MsgRow, Op};
 use mls_member::Heard;
+use mls_view::ready_shared;
 use view::prelude::*;
 
 use crate::words;
@@ -206,6 +207,23 @@ pub(crate) async fn read_on(
     };
     held.keep(host).await?;
     Ok(reached && held.member.borrow().epoch(channel) == Some(group.epoch))
+}
+
+pub(crate) async fn opened_post(
+    host: &Host,
+    slot: &Slot,
+    me: u64,
+    channel: &str,
+    seq: u64,
+) -> Result<Option<Vec<Block>>, Error> {
+    let Some(held) = ready_shared(host, slot, me).await? else {
+        return Ok(None);
+    };
+    let Some(group) = host.query(asked_group(channel)).await? else {
+        return Ok(None);
+    };
+    read_on(host, &held, channel, &group).await?;
+    kept_blocks(host, &held, &post_key(channel, seq)).await
 }
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize)]

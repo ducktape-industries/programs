@@ -383,10 +383,6 @@ fn configure(cx: &mut TestAppContext) {
     cx.host()
         .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
     answer_both(&cx.host(), rooms_alone(|query| Ok(chat_reply(query))));
-    cx.host()
-        .stream::<view::methods::WatchReadPlaces>()
-        .hold(view::methods::ReadPlaces::default());
-    cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     cx.host().handle::<Ask<ownership::Ownership>>(|query| {
         Ok(match query {
             ownership::Query::Record { .. } => ownership::Reply::Record(None),

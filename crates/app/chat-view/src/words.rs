@@ -3,7 +3,7 @@
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
 use chat::ChannelRow;
 
-use crate::choices::Choice;
+use crate::notifier::Choice;
 use crate::session::Gate;
 pub(crate) const SEND: &str = "Send";
 pub(crate) const CANCEL: &str = "Cancel";

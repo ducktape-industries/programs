@@ -605,7 +605,7 @@ impl Chat {
             && self.details.is_some()
             && std::iter::once(me)
                 .chain(managed.iter().copied())
-                .any(|account| crate::choices::choices_moved(heard, account))
+                .any(|account| crate::notifier::choices_moved(heard, account))
         {
             self.load_choices(cx);
         }

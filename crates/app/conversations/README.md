@@ -320,8 +320,7 @@ mentioned there before it), or is in the timeline of a room they listen to. What
 the room goes over it, one of three levels (`hearing::level`, below): All (`Listen`) is every
 message; Mentions (`SetNotices` with `Mentions`, and the default) is their mentions, room mentions that reach a room they
 sit in or listen to (`Query::Followed`), direct rooms and threads they are in; Off is nothing.
-Conversations relates each posted message by it (`attributed.rs`), and sidebar's notifier tells
-each relation; a call to the room (`@channel`, `@all`) relates each person in it under `channel`, an
+Conversations relates each posted message by it (`attributed.rs`): a call to the room (`@channel`, `@all`) relates each person in it under `channel`, an
 `@here` under `here`, agents never.
 
 `Query::Concerned { resource, after, page }` names, a page at a time, the accounts the messages

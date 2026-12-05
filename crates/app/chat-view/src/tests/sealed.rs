@@ -282,6 +282,59 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
 }
 
 #[test]
+fn a_sealed_dm_notice_reads_its_text_where_the_notifier_shares_the_devices_member() {
+    let (net, me, bo) = network();
+    let mut theirs = phone(&net, bo);
+    let room = dm(&net, me, bo);
+    let (cx, _view) = backed(&net, &room);
+    theirs.join(&net, &room);
+    let mut notices = view::testing::TestNotifier::<crate::notifier::ChatNotices>::new();
+    let host = notices.host();
+    backing(&net, &host);
+    host.share_store(&cx.host());
+    notices.start();
+    host.stream::<HostSession>().send(linked(&net));
+    notices.run_until_parked();
+
+    theirs.say(&net, &room, "from-bo", "a sealed hello on the lock screen");
+    notices.run_until_parked();
+    let about = host.requests::<view::methods::NotifyPostAbout>();
+    let posted: Vec<_> = about.into_iter().map(|about| about.notice).collect();
+    assert!(
+        posted
+            .iter()
+            .any(|post| post.body.contains("a sealed hello on the lock screen")),
+        "{posted:?}"
+    );
+    assert!(
+        !posted
+            .iter()
+            .any(|post| post.body.contains(conversations::SEALED)),
+        "{posted:?}"
+    );
+
+    let worded_here = (posted.iter())
+        .find(|post| post.body.contains("a sealed hello on the lock screen"))
+        .cloned()
+        .unwrap();
+    let carried = view::methods::Notification {
+        body: conversations::SEALED.into(),
+        ..worded_here
+    };
+    host.stream::<view::methods::NotifyOpening>()
+        .send(carried.clone());
+    notices.run_until_parked();
+    let worded = host.requests::<view::methods::NotifyOpened>();
+    let opened_here = worded.iter().any(|worded| {
+        let named = worded.tag == carried.tag && worded.link == carried.link;
+        let reads = (worded.notice.as_ref())
+            .is_some_and(|notice| notice.body.contains("a sealed hello on the lock screen"));
+        named && reads
+    });
+    assert!(opened_here, "{worded:?}");
+}
+
+#[test]
 fn a_quote_of_a_sealed_post_reads_its_opened_text() {
     let (net, me, bo) = network();
     let mut theirs = phone(&net, bo);

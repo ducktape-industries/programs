@@ -6,7 +6,7 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::choices::Choice;
+use crate::notifier::Choice;
 use crate::{Chat, DetailsSheet, NoticesMenu, words};
 
 pub(crate) const OFFERED: &[Choice] = &[Choice::All, Choice::Mentions, Choice::Off];
