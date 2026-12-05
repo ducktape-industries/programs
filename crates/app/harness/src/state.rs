@@ -238,8 +238,8 @@ pub struct Retry {
     pub entry: Option<EntryId>,
 }
 
-// what a watched call streams from: an egress request, a tool call on a node's workspace
-// placement, or a compute run with its beat once paced
+// what a watched call streams from: an egress request, a workspace tool call on a node or routed by
+// the labels it wants of a machine, or a compute run with its beat once paced
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Streamed {
     Egress(egress_contract::Request),
@@ -253,6 +253,10 @@ pub enum Streamed {
         keep: String,
         every: Option<u64>,
     },
+    Routed {
+        want: workspace::Want,
+        call: workspace::Call,
+    },
 }
 
 impl Streamed {
@@ -260,6 +264,9 @@ impl Streamed {
         match self {
             Streamed::Egress(request) => request.service().to_owned(),
             Streamed::Workspace { node, .. } => format!("node {}", abi::hex(node)),
+            Streamed::Routed { want, .. } => {
+                format!("workspace wanting [{}]", want.labels.join(", "))
+            }
             Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
         }
     }

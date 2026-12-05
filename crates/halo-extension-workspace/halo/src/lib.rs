@@ -1,6 +1,6 @@
-//! The workspace extension's placed code: it follows the requests made for this node and runs each
-//! new one here (shell tools in the placement's folder, the screen, the mouse and keyboard), its
-//! answers going back as the node; a load fails and releases what an earlier run left half done.
+//! The workspace extension's placed code: each head claims the routed calls its placement takes; it
+//! runs each request made for or claimed by this node here (shell tools in the placement's folder, the
+//! screen, mouse and keyboard), answering as the node; a load fails what a run left half done.
 mod answer;
 mod desktop;
 mod files;
@@ -8,7 +8,7 @@ mod hosted;
 mod runs;
 mod search;
 
-use abi::role::halo::{Event, Placement};
+use abi::role::halo::{Event, MAX_PAGE, Placement};
 use contract::{Answer, Call, Calling, Delivery, End, Op, Row, Tool};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
@@ -143,6 +143,25 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
+async fn claims(ctx: &Ctx) -> Result<(), Error> {
+    let placement: Placement = hosted::placement(ctx).await?;
+    let terms = halo_queue::placed_terms(ctx, placement.id)?;
+    let queued = halo_queue::placed_queued(ctx, contract::PROGRAM, None, u64::from(MAX_PAGE))?;
+    let mut taken = Vec::new();
+    for queued in queued {
+        let Some(want) = workspace::ROUTED.row_of(ctx, contract::PROGRAM, &queued.id)? else {
+            continue;
+        };
+        let Ok(calling) = abi::decode::<Calling>(&queued.ask) else {
+            continue;
+        };
+        if workspace::takes(&terms, &placement.grants, &want, &calling) {
+            taken.push(Op::Claim { id: queued.id });
+        }
+    }
+    first_refusal(program::all(taken.iter().map(|claim| hosted::submit(ctx, claim))).await)
+}
+
 impl Awaiting for WorkspaceHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         if let Event::Placed { .. } = event {
@@ -152,6 +171,9 @@ impl Awaiting for WorkspaceHalo {
             let placement: Placement = hosted::placement(&ctx).await?;
             return halo_queue::placed_follow_assigned(&ctx, contract::PROGRAM, &placement.node)
                 .await;
+        }
+        if let Event::Head { .. } = event {
+            return claims(&ctx).await;
         }
         let assigned = halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)?;
         let Some(mut assigned) = assigned else {

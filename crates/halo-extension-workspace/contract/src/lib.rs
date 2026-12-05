@@ -1,6 +1,7 @@
-//! The workspace extension's words: a tool call harness makes for an agent on a node and the rights a
-//! node's owner gives each agent there. A call answers an http `Response` whole, or event-stream lines
-//! (`alive` beats, then `ended` or `refused`) ending in an empty event-stream `Response`.
+//! The workspace extension's words: a tool call harness makes for an agent, on a node or routed by
+//! the labels it wants of a machine, and the rights a node's owner gives each agent there. A call
+//! answers an http `Response` whole (a routed one with its node), or event-stream lines.
+use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use serde::Deserialize;
@@ -43,10 +44,35 @@ pub enum Right {
     Input,
 }
 
+impl Right {
+    pub fn grant(self) -> Capability {
+        match self {
+            Right::Shell => Capability::Shell,
+            Right::Screen => Capability::Screen,
+            Right::Input => Capability::Input,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        self.grant().as_str()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Allowed {
     pub agent: AccountNumber,
     pub rights: Vec<Right>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Want {
+    pub labels: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Answered {
+    pub node: Vec<u8>,
+    pub output: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -179,7 +205,7 @@ pub struct Calling {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Tool calls harness makes for an agent on a node's workspace placement (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key), answered whole or streamed, for the agents the node's owner gives the right there: shell, screen or input."
+    "Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: queued for a node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), to claim, or named to a node whose owner gave the agent that right there. Answered whole or streamed."
 )]
 pub enum Op {
     #[tool_op(description = "From harness only, for an agent the node's owner allowed there: one tool call on that node, answered whole or as a stream of beats and its end, within its wait.", example = crate::examples::call)]
@@ -201,8 +227,17 @@ pub enum Op {
     Expire { id: u64 },
     #[tool_op(description = "Anyone: moves at most limit nodes' allow lists kept in the old shape to rights, each agent on them keeping shell.", example = crate::examples::migrate)]
     Migrate { limit: u32 },
-    #[tool_op(description = "Anyone, and Allow itself: fails each open call on the node, a page at a time, whose agent no longer holds the right its tool needs there, and runs again for the next page.", example = crate::examples::withdraw)]
+    #[tool_op(description = "Anyone, and Allow itself: fails each open call named to the node, a page at a time, whose agent no longer holds the right its tool needs there, and runs again for the next page.", example = crate::examples::withdraw)]
     Withdraw { node: Vec<u8>, page: PageRequest },
+    #[tool_op(description = "From harness only: one tool call for the agent, queued until a placed node claims it whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Unclaimed for its whole wait, it expires; claimed, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait.", example = crate::examples::route)]
+    Route {
+        want: Want,
+        call: Call,
+        delivery: Delivery,
+        wait: Option<u64>,
+    },
+    #[tool_op(description = "A placed node alone: claims a routed call still queued, when its workspace placement's halo terms carry every label the call wants and take its agent and its placement holds the grant the tool needs; the call is then that node's to answer within its wait.", example = crate::examples::claim)]
+    Claim { id: u64 },
 }
 
 #[derive(

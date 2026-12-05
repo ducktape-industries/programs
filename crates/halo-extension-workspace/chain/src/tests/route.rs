@@ -1,0 +1,356 @@
+//! Route on a MockChain: harness's call for an agent waits queued until a placed node whose halo
+//! terms take its want and the agent, on a machine granting its tool, claims it, and its answer names
+//! that node; a claim by a node they do not take, or a call not made through harness, is refused.
+use ::program::{Env, Error, MockChain, MockHost, Origin, code};
+use abi::carrier::{self, halo as carried};
+
+use ::identity;
+
+use super::{Answers, Blobs, Fake, Harness, OTHER_KEY, OWNER_KEY, user};
+use crate::*;
+
+const NODE_A: [u8; 32] = [7; 32];
+const NODE_B: [u8; 32] = [8; 32];
+struct World {
+    chain: MockChain,
+    placed: [halo::PlacementId; 2],
+}
+
+fn by_the_vote(chain: &MockChain, op: &halo::Op) {
+    let vote = Origin::Program("valset".into());
+    chain.submit(vote, halo::PROGRAM, op).unwrap();
+}
+
+fn listed(chain: &MockChain, node: &[u8], owner: AccountNumber) {
+    let register = halo::Op::Register { owner };
+    chain
+        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: node.to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
+        .unwrap();
+}
+
+fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
+    let store = chain.host(halo::PROGRAM);
+    let env = Env {
+        origin: Origin::Signed(node.to_vec()),
+        ..MockHost::env(halo::PROGRAM)
+    };
+    let act = carrier::Act::Halo(carried::Act::Describe { accepts });
+    store
+        .attempt(|| halo::Halo::carrier(&store.exec(env), act))
+        .unwrap();
+}
+
+fn world() -> World {
+    let mut chain = MockChain::founded(MockHost::roles());
+    chain.seat::<identity::Identity>(identity::PROGRAM);
+    chain.seat::<access::Access>("access");
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
+    chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<Blobs>("blobs");
+    chain.seat_awaiting::<Workspace>(PROGRAM);
+    chain.seat_awaiting::<Harness>(HARNESS);
+    let owner = user(&chain, OWNER_KEY, "Owner");
+    user(&chain, OTHER_KEY, "Other");
+    for program in [HARNESS, "valset"] {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
+            program: program.into(),
+        };
+        chain
+            .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+            .unwrap();
+    }
+    listed(&chain, &NODE_A, owner);
+    listed(&chain, &NODE_B, owner);
+    let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
+    described(&chain, &NODE_B, screened);
+    let approved = halo::Op::Code {
+        program: PROGRAM.into(),
+        code: Some(halo::Code {
+            code: abi::BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: vec![halo::Capability::Shell],
+        }),
+    };
+    by_the_vote(&chain, &approved);
+    let optional = halo::Op::Optional {
+        program: PROGRAM.into(),
+        grants: vec![halo::Capability::Screen],
+    };
+    by_the_vote(&chain, &optional);
+    for node in [NODE_A, NODE_B] {
+        let place = halo::Op::PlaceOn {
+            node: node.to_vec(),
+            program: PROGRAM.into(),
+            folder: None,
+        };
+        by_the_vote(&chain, &place);
+    }
+    World {
+        chain,
+        placed: [0, 1],
+    }
+}
+
+fn agent(chain: &MockChain, name: &str) -> AccountNumber {
+    let manager = Origin::Signed(OTHER_KEY.to_vec());
+    let create = identity::Op::CreateAgent { name: name.into() };
+    let made = chain
+        .submit(manager.clone(), identity::PROGRAM, &create)
+        .unwrap();
+    let agent: AccountNumber = abi::decode(&made).unwrap();
+    let script = identity::Op::SetScript {
+        account: agent,
+        script: Some(identity::Script {
+            calls: HARNESS.into(),
+            config: format!("/{name}.md"),
+        }),
+    };
+    chain.submit(manager, identity::PROGRAM, &script).unwrap();
+    agent
+}
+
+fn terms(
+    chain: &MockChain,
+    id: halo::PlacementId,
+    labels: &[&str],
+    callers: Option<Vec<AccountNumber>>,
+) {
+    let terms = halo::Terms {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+        reserved: false,
+        callers,
+    };
+    let ruled = halo::Op::Terms {
+        id,
+        terms: Some(terms),
+    };
+    by_the_vote(chain, &ruled);
+}
+
+fn read() -> Tool {
+    Tool::Read {
+        path: "notes.md".into(),
+        offset: None,
+        limit: None,
+        pages: None,
+    }
+}
+
+fn click() -> Tool {
+    Tool::Click {
+        x: 4,
+        y: 9,
+        width: 800,
+        height: 600,
+        button: None,
+        count: None,
+    }
+}
+
+fn wanting(labels: &[&str], tool: Tool) -> Op {
+    let want = Want {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+    };
+    Op::Route {
+        want,
+        call: Call { tool, every: None },
+        delivery: Delivery::Whole,
+        wait: None,
+    }
+}
+
+fn through_harness(chain: &MockChain, agent: AccountNumber, op: Op) {
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            HARNESS,
+            &Fake::CallAs(agent, op),
+        )
+        .unwrap();
+}
+
+fn claimed(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { id })
+}
+
+fn refused(chain: &MockChain, node: &[u8], id: u64) -> Error {
+    let refusal = claimed(chain, node, id).unwrap_err();
+    assert_eq!(refusal.code, code::WRONG_STATE, "{}", refusal.message);
+    refusal
+}
+
+fn pending(chain: &MockChain, node: &[u8]) -> Vec<Row> {
+    let query = Query::Pending {
+        node: node.to_vec(),
+        page: PageRequest::first(10),
+    };
+    let Reply::Pending(page) = chain.query(PROGRAM, &query).unwrap() else {
+        panic!("Pending answers a page")
+    };
+    page.items
+}
+
+#[test]
+fn a_routed_call_waits_queued_until_a_node_that_takes_it_claims_it_and_its_answer_names_that_node()
+{
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, wanting(&[], read()));
+    assert!(pending(&chain, &NODE_A).is_empty());
+    assert!(pending(&chain, &NODE_B).is_empty());
+    claimed(&chain, &NODE_B, 1).unwrap();
+    assert!(pending(&chain, &NODE_A).is_empty());
+    let [row] = pending(&chain, &NODE_B).try_into().unwrap();
+    assert_eq!(row.requester, HARNESS);
+    let Calling { agent, call } = abi::decode(&row.ask).unwrap();
+    assert_eq!(agent, scout);
+    assert_eq!(
+        call,
+        Call {
+            tool: read(),
+            every: None
+        }
+    );
+    let again = claimed(&chain, &NODE_A, row.id).unwrap_err();
+    assert_eq!(again.code, code::NOT_FOUND);
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    assert!(answers.is_empty());
+    let done = Response {
+        status: 200,
+        headers: vec![("content-type".into(), "text/plain".into())],
+        body: b"notes".to_vec(),
+    };
+    let answer = Op::Answer {
+        id: row.id,
+        answer: Answer::Output(abi::encode(&done)),
+    };
+    chain.at(2, 0);
+    chain
+        .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &answer)
+        .unwrap();
+    let [answered]: [_; 1] = chain
+        .query::<_, Answers>(HARNESS, &())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let Answered { node, output } = abi::decode(&answered.unwrap()).unwrap();
+    assert_eq!(node, NODE_B.to_vec());
+    assert_eq!(abi::decode::<Response>(&output).unwrap(), done);
+    assert!(pending(&chain, &NODE_B).is_empty());
+}
+
+#[test]
+fn a_node_claims_a_want_only_when_its_terms_carry_every_label_it_names() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    terms(&chain, placed[1], &["host=b", "mac"], None);
+    through_harness(&chain, scout, wanting(&["host=b"], read()));
+    let elsewhere = refused(&chain, &NODE_A, 1);
+    assert!(
+        elsewhere.message.contains("host=b"),
+        "{}",
+        elsewhere.message
+    );
+    claimed(&chain, &NODE_B, 1).unwrap();
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+    through_harness(&chain, scout, wanting(&["host=b", "linux"], read()));
+    for node in [NODE_A, NODE_B] {
+        refused(&chain, &node, 2);
+    }
+    assert!(pending(&chain, &NODE_A).is_empty());
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+}
+
+#[test]
+fn a_node_claims_a_tool_only_when_its_machine_grants_it() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    let shot = Tool::Screenshot { longest: None };
+    through_harness(&chain, scout, wanting(&[], shot.clone()));
+    let unscreened = refused(&chain, &NODE_A, 1);
+    assert!(
+        unscreened.message.contains("screen"),
+        "{}",
+        unscreened.message
+    );
+    claimed(&chain, &NODE_B, 1).unwrap();
+    let [row] = pending(&chain, &NODE_B).try_into().unwrap();
+    let Calling { call, .. } = abi::decode(&row.ask).unwrap();
+    assert_eq!(call.tool, shot);
+    through_harness(&chain, scout, wanting(&[], click()));
+    for node in [NODE_A, NODE_B] {
+        let input = refused(&chain, &node, 2);
+        assert!(input.message.contains("input"), "{}", input.message);
+    }
+    assert!(pending(&chain, &NODE_A).is_empty());
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+}
+
+#[test]
+fn terms_that_name_callers_let_a_node_claim_only_their_agents_calls() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    let rover = agent(&chain, "rover");
+    for id in placed {
+        terms(&chain, id, &[], Some(vec![rover]));
+    }
+    through_harness(&chain, scout, wanting(&[], read()));
+    refused(&chain, &NODE_A, 1);
+    terms(&chain, placed[1], &[], Some(vec![scout]));
+    claimed(&chain, &NODE_B, 1).unwrap();
+    through_harness(&chain, rover, wanting(&[], read()));
+    claimed(&chain, &NODE_A, 2).unwrap();
+    assert_eq!(pending(&chain, &NODE_A).len(), 1);
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+}
+
+#[test]
+fn a_key_without_a_workspace_placement_claims_nothing() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, wanting(&[], read()));
+    let unplaced = claimed(&chain, OTHER_KEY, 1).unwrap_err();
+    assert_eq!(unplaced.code, code::NOT_FOUND);
+    claimed(&chain, &NODE_A, 1).unwrap();
+}
+
+#[test]
+fn a_routed_call_not_made_through_harness_is_refused() {
+    let World { chain, .. } = world();
+    let direct = chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            PROGRAM,
+            &wanting(&[], read()),
+        )
+        .unwrap_err();
+    assert_eq!(direct.code, code::UNAUTHORIZED);
+    let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
+    assert_eq!(unqueued.code, code::NOT_FOUND);
+}
+
+#[test]
+fn an_owner_changing_who_may_call_its_node_never_cuts_a_routed_call() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, wanting(&[], read()));
+    claimed(&chain, &NODE_A, 1).unwrap();
+    assert_eq!(pending(&chain, &NODE_A).len(), 1);
+    let allow = Op::Allow {
+        node: NODE_A.to_vec(),
+        agents: Vec::new(),
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &allow)
+        .unwrap();
+    assert_eq!(pending(&chain, &NODE_A).len(), 1);
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    assert!(answers.is_empty());
+}

@@ -1,23 +1,44 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Allowed, Answer, Call, Delivery, End, Event, Op, PageRequest, Query, Right, Tool};
+use crate::{
+    Allowed, Answer, Call, Delivery, End, Event, Op, PageRequest, Query, Right, Tool, Want,
+};
 
 const NODE: [u8; 32] = [0xab; 32];
 const CALL: u64 = 7;
 
-pub(crate) fn call() -> Op {
+fn read_readme() -> Call {
     let tool = Tool::Read {
         path: "README.md".into(),
         offset: None,
         limit: Some(40),
         pages: None,
     };
+    Call { tool, every: None }
+}
+
+pub(crate) fn call() -> Op {
     Op::Call {
         node: NODE.to_vec(),
-        call: Call { tool, every: None },
+        call: read_readme(),
         delivery: Delivery::Whole,
         wait: None,
     }
+}
+
+pub(crate) fn route() -> Op {
+    Op::Route {
+        want: Want {
+            labels: vec!["host=jess-air".into()],
+        },
+        call: read_readme(),
+        delivery: Delivery::Whole,
+        wait: None,
+    }
+}
+
+pub(crate) fn claim() -> Op {
+    Op::Claim { id: CALL }
 }
 
 pub(crate) fn allow() -> Op {

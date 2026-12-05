@@ -216,6 +216,9 @@ fn awaits_its_answer(ctx: &QueryCtx, target: &str, payload: &[u8]) -> bool {
             Ok(workspace::Op::Call {
                 delivery: workspace::Delivery::Whole,
                 ..
+            } | workspace::Op::Route {
+                delivery: workspace::Delivery::Whole,
+                ..
             })
         );
     }

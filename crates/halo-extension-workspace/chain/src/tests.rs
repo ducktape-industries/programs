@@ -11,6 +11,8 @@ use ::identity;
 
 use crate::*;
 
+mod route;
+
 const NODE: [u8; 32] = [7; 32];
 const OWNER_KEY: &[u8] = b"owner-key";
 const OTHER_KEY: &[u8] = b"other-key";

@@ -887,18 +887,74 @@ text = "done"
 use ::workspace;
 
 const WORKSPACE_NODE: [u8; 32] = [5; 32];
+const WORKSPACE_LABEL: &str = "host=ada";
 
-fn workspace_tools(node: &str) -> [(&'static str, String); 3] {
+fn wanting_the_label() -> String {
+    format!("{{ labels = [\"{WORKSPACE_LABEL}\"] }}")
+}
+
+fn workspace_tools() -> [(&'static str, String); 3] {
+    let node = wanting_the_label();
     let read = format!(
-        "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\noffset = {{ type = \"integer\", description = \"the first line\", optional = true }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"read\"\nbody = {{ path = \"$path\", offset = \"$offset\" }}\nas = \"read\"\n"
+        "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\noffset = {{ type = \"integer\", description = \"the first line\", optional = true }}\n\n[[step]]\nworkspace = {node}\ntool = \"read\"\nbody = {{ path = \"$path\", offset = \"$offset\" }}\nas = \"read\"\n"
     );
     let bash = format!(
-        "name = \"bash\"\ndescription = \"Run a command on the computer.\"\n\n[input]\ncommand = {{ type = \"string\", description = \"the shell text\" }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"bash\"\nbody = {{ command = \"$command\" }}\nstream = true\n"
+        "name = \"bash\"\ndescription = \"Run a command on the computer.\"\n\n[input]\ncommand = {{ type = \"string\", description = \"the shell text\" }}\n\n[[step]]\nworkspace = {node}\ntool = \"bash\"\nbody = {{ command = \"$command\" }}\nstream = true\n"
     );
     let screenshot = format!(
-        "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"screenshot\"\nas = \"shot\"\n"
+        "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = {node}\ntool = \"screenshot\"\nas = \"shot\"\n"
     );
     [("read", read), ("bash", bash), ("screenshot", screenshot)]
+}
+
+fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
+    use ::program::Program as _;
+    let store = chain.host(halo::PROGRAM);
+    let env = ::program::Env {
+        origin: ::program::Origin::Signed(node.to_vec()),
+        ..::program::MockHost::env(halo::PROGRAM)
+    };
+    let act = abi::carrier::Act::Halo(abi::carrier::halo::Act::Describe { accepts });
+    store
+        .attempt(|| halo::Halo::carrier(&store.exec(env), act))
+        .unwrap();
+}
+
+fn granted_and_named(chain: &MockChain, grants: Vec<halo::Capability>) {
+    let by_the_vote = ::program::Origin::Program("valset".into());
+    let approved = halo::Op::Code {
+        program: workspace::PROGRAM.into(),
+        code: Some(halo::Code {
+            code: abi::BlobId::Sha256([9; 32]),
+            len: 0,
+            grants,
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let asked = halo::Query::Placements {
+        node: WORKSPACE_NODE.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("halo answers Placements with the node's placements")
+    };
+    let placed = (placements.iter())
+        .find(|placement| placement.program == workspace::PROGRAM)
+        .unwrap();
+    let terms = halo::Terms {
+        labels: vec![WORKSPACE_LABEL.into()],
+        reserved: false,
+        callers: None,
+    };
+    let named = halo::Op::Terms {
+        id: placed.id,
+        terms: Some(terms),
+    };
+    chain.submit(by_the_vote, halo::PROGRAM, &named).unwrap();
 }
 
 fn workspaced(mut world: World) -> World {
@@ -914,18 +970,21 @@ fn workspaced(mut world: World) -> World {
         node: WORKSPACE_NODE.to_vec(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
+    let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
+    described(chain, &WORKSPACE_NODE, screened.clone());
     crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
+    granted_and_named(chain, screened);
     let allow = workspace::Op::Allow {
         node: WORKSPACE_NODE.to_vec(),
         agents: vec![workspace::Allowed {
             agent: world.agent,
-            rights: vec![workspace::Right::Shell, workspace::Right::Screen],
+            rights: vec![workspace::Right::Shell],
         }],
     };
     chain
         .submit(signed(ADA), workspace::PROGRAM, &allow)
         .unwrap();
-    for (name, text) in workspace_tools(&abi::hex(&WORKSPACE_NODE)) {
+    for (name, text) in workspace_tools() {
         commit(chain, ADA, &format!("/home/Scout/tools/{name}.toml"), &text);
     }
     world
@@ -948,6 +1007,12 @@ fn as_workspace(chain: &MockChain, op: &workspace::Op) {
         .unwrap();
 }
 
+fn claimed_row(chain: &MockChain) -> workspace::Row {
+    as_workspace(chain, &workspace::Op::Claim { id: 1 });
+    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    row
+}
+
 #[test]
 fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer() {
     let world = workspaced(world());
@@ -955,7 +1020,8 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     let thread = world.opened("m1", "read it", Some(WINDOW));
     turn(chain, 3, &[("r1", "read", json!({ "path": "/etc/hosts" }))]);
     chain.at(5, 0);
-    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    let row = claimed_row(chain);
+    chain.at(6, 0);
     assert_eq!(row.requester, harness());
     assert_eq!(row.delivery, workspace::Delivery::Whole);
     let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
@@ -986,6 +1052,34 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     );
 }
 
+#[test]
+fn a_workspace_step_naming_a_node_still_calls_that_nodes_placement_and_binds_its_answer() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let node = abi::hex(&WORKSPACE_NODE);
+    let tool = format!(
+        "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"read\"\nbody = {{ path = \"$path\" }}\nas = \"read\"\n"
+    );
+    commit(chain, ADA, "/home/Scout/tools/read.toml", &tool);
+    let thread = world.opened("m1", "read it", Some(WINDOW));
+    turn(chain, 3, &[("r1", "read", json!({ "path": "/etc/hosts" }))]);
+    chain.at(5, 0);
+    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    assert_eq!(row.node, WORKSPACE_NODE.to_vec());
+    let Answer::Output(output) = raw(200, "application/json", br#"{"text":"1\tlocalhost"}"#) else {
+        unreachable!()
+    };
+    let answer = workspace::Op::Answer {
+        id: row.id,
+        answer: workspace::Answer::Output(output),
+    };
+    as_workspace(chain, &answer);
+    assert_eq!(
+        json_result(chain, thread, "r1"),
+        json!({ "ok": true, "read": { "text": "1\tlocalhost" } })
+    );
+}
+
 fn screen_png(width: u32, height: u32) -> Vec<u8> {
     let screen = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([20, 20, 20]));
     let mut bytes = Vec::new();
@@ -1001,7 +1095,8 @@ fn screen_png(width: u32, height: u32) -> Vec<u8> {
 fn screenshot_answered(chain: &MockChain) -> (workspace::Row, BlobId, Vec<u8>) {
     turn(chain, 3, &[("s1", "screenshot", json!({}))]);
     chain.at(5, 0);
-    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    let row = claimed_row(chain);
+    chain.at(6, 0);
     let png = screen_png(64, 40);
     let blob = chain.put_blob("screenshot", png.clone()).unwrap();
     let shot = workspace::Screenshot {
@@ -1042,7 +1137,7 @@ fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_nod
         json_result(chain, thread, "s1"),
         json!({ "ok": true, "shot": said })
     );
-    chain.at(6, 0);
+    chain.at(7, 0);
     let (request, _) = open_request(chain);
     let wired = body(chain, &request);
     let shown: Vec<Value> = (wired["messages"].as_array().unwrap().iter())
@@ -1100,14 +1195,14 @@ fn a_screenshot_kept_before_sealing_still_reads_and_reaches_the_model_as_words()
             CALL_PICTURES.put(&ctx, &key, &unsealed(pictures));
         }
     }
-    chain.at(6, 0);
+    chain.at(7, 0);
     let (request, _) = open_request(chain);
     let refused = json!({
         "type": "error",
         "error": { "type": "invalid_request_error", "message": "messages.0.content.2.image" },
     });
     answer(chain, &request, Answer::Output(response(400, refused)));
-    chain.at(7, 0);
+    chain.at(8, 0);
     let (request, _) = open_request(chain);
     let wired = body(chain, &request).to_string();
     assert!(
@@ -1120,12 +1215,12 @@ fn a_screenshot_kept_before_sealing_still_reads_and_reaches_the_model_as_words()
 
 #[test]
 fn a_step_that_would_keep_or_stream_a_screenshot_is_refused_and_asks_no_node() {
-    let node = abi::hex(&WORKSPACE_NODE);
+    let node = wanting_the_label();
     for taken in ["stream = true\n", "keep = \"/home/Scout/kept/shot\"\n"] {
         let world = workspaced(world());
         let chain = &world.chain;
         let tool = format!(
-            "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"screenshot\"\n{taken}"
+            "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = {node}\ntool = \"screenshot\"\n{taken}"
         );
         commit(chain, ADA, "/home/Scout/tools/screenshot.toml", &tool);
         let thread = world.opened("m1", "look at the screen", Some(WINDOW));
@@ -1155,7 +1250,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    let row = claimed_row(chain);
     assert_eq!(
         row.delivery,
         workspace::Delivery::Events {

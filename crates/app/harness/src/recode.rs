@@ -32,6 +32,10 @@ pub(crate) enum KeptStreamed {
         keep: String,
         every: Option<u64>,
     },
+    Routed {
+        want: workspace::Want,
+        call: workspace::Call,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -99,6 +103,7 @@ fn watching(row: KeptWatching) -> Watching {
     let request = match row.request {
         KeptStreamed::Egress(request) => Streamed::Egress(request),
         KeptStreamed::Workspace { node, call } => Streamed::Workspace { node, call },
+        KeptStreamed::Routed { want, call } => Streamed::Routed { want, call },
         KeptStreamed::Compute {
             body,
             want,
@@ -138,6 +143,7 @@ fn kept(row: Watching) -> KeptWatching {
     let request = match row.request {
         Streamed::Egress(request) => KeptStreamed::Egress(request),
         Streamed::Workspace { node, call } => KeptStreamed::Workspace { node, call },
+        Streamed::Routed { want, call } => KeptStreamed::Routed { want, call },
         Streamed::Compute {
             body,
             want,

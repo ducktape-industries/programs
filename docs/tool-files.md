@@ -148,16 +148,20 @@ as = "read"
 
 ## A step that calls a workspace
 
-A step may name a halo node instead: harness sends program `workspace` a tool call for that
-node as the agent, and the node's workspace placement runs it in the placement's folder on that
-computer. The chain admits it only from harness, for an active agent managed by the node's owner
-and given there the right its tool needs (`workspace` Allow, the owner's op): shell for bash, stop,
-read, write, edit, grep and glob, screen for screenshot, input for move, click, drag, scroll, type
-and key.
+A step may name the labels it wants of a machine instead: harness sends program `workspace` a tool
+call as the agent, and workspace queues it until a placed node claims it whose workspace
+placement's terms take it (the terms the placement ACL or the vote rules on the placement carry
+every label it wants, a `reserved` placement takes only calls that want some, and terms that name
+callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
+grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
+node's workspace placement runs it in the placement's folder on that computer, and the answer names
+the node. A call no live node claims within its wait expires. A step that still names a node key,
+`workspace = "<key>"`, is sent to that node alone, for an agent its owner gave the tool's right
+there (`workspace` Allow); it is read until no tool file names a node.
 
 ```toml
 [[step]]
-workspace = "<node key, hex>"          # the halo node whose workspace placement runs it
+workspace = { labels = ["host=jess-air"] }   # optional: workspace = {}
 tool = "read"                         # a tool the node's workspace placement answers
 body = { path = "$path", offset = "$offset" }   # the tool's arguments
 as = "read"
@@ -168,7 +172,7 @@ included), or with `stream = true` on the last step as a service stream, paced b
 `every` where a service request gets the `every` header, its events taken from `workspace` alone.
 A screenshot answers a blob the node put, sealed to the opener key model's params name and bound to
 the program, agent and node the call came from: harness holds it for the conversation without
-reading it, beside the agent and node it called, and the model node that answers opens it and shows
+reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
 it to the model with the result only where those match; and `as` holds `{blob, size, width, height, display}`. A step that takes a
 screenshot neither keeps nor streams it. While model's params name no opener key, a screenshot is
 refused.

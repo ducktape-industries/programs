@@ -358,6 +358,16 @@
               7,
               "Withdraw",
               "Op__Withdraw"
+            ],
+            [
+              8,
+              "Route",
+              "Op__Route"
+            ],
+            [
+              9,
+              "Claim",
+              "Op__Claim"
             ]
           ]
         }
@@ -429,6 +439,21 @@
       }
     ],
     [
+      "Op__Claim",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__End",
       {
         "struct": {
@@ -487,6 +512,33 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Route",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "call",
+                "Call"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "wait",
+                "Option<u64>"
               ]
             ]
           }
@@ -1004,6 +1056,10 @@
               [
                 "allowed/",
                 "Vec<u64>"
+              ],
+              [
+                "routed/",
+                "Want"
               ]
             ]
           }
@@ -1524,6 +1580,21 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Want",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],

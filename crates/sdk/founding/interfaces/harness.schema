@@ -2811,6 +2811,11 @@
               3,
               "Labelled",
               "KeptStreamed__Labelled"
+            ],
+            [
+              4,
+              "Routed",
+              "KeptStreamed__Routed"
             ]
           ]
         }
@@ -2876,6 +2881,25 @@
               [
                 "every",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptStreamed__Routed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "call",
+                "Call"
               ]
             ]
           }

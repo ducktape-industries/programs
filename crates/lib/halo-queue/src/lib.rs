@@ -362,8 +362,12 @@ pub fn terms_on(ctx: &QueryCtx, node: &[u8]) -> Result<halo::Terms, Error> {
     let Some(placement) = placed_on(ctx, node)? else {
         return Ok(halo::Terms::default());
     };
+    terms_of(ctx, placement.id)
+}
+
+pub fn terms_of(ctx: &QueryCtx, id: abi::role::halo::PlacementId) -> Result<halo::Terms, Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Terms { id: placement.id };
+    let asked = HaloQuery::Terms { id };
     let answer = ctx.query_raw(halo, abi::encode(&asked))?;
     match abi::decode(&answer).map_err(error_from)? {
         HaloReply::Terms(terms) => Ok(terms.unwrap_or_default()),
