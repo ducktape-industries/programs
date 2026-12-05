@@ -1,11 +1,11 @@
-//! The pane's side of notices: it posts none and counts no badge (chat's
-//! notifier does), takes a read room's notices down, names the room on
-//! screen to the host, and keeps the read cursors between runs.
+//! The pane's side of notices: it posts none and counts no badge, tells the
+//! host where each room was read (`host.shown`) and reads it back
+//! (`host.read_places`), and names the room on screen to the host.
 use super::*;
 
 #[test]
 fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
-    use view::methods::{HostBadge, HostShowing, NotifyPost, NotifySeen};
+    use view::methods::{HostBadge, HostShowing, NotifyPost, TellShown};
     let (mut cx, view) = opened();
     assert_eq!(
         cx.host().requests::<HostShowing>().last().unwrap(),
@@ -64,7 +64,12 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
         chat.choose("dm-7-8".into(), cx)
     });
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<NotifySeen>(), ["@reviewer"]);
+    let told = cx.host().requests::<TellShown>();
+    assert!(
+        told.iter()
+            .any(|place| place.conversation == "chat/room/dm-7-8"),
+        "{told:?}"
+    );
     assert_eq!(
         cx.host().requests::<HostShowing>().last().unwrap(),
         "dm-7-8"
@@ -73,7 +78,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
 }
 
 #[test]
-fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
+fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
     use std::collections::BTreeMap;
     use view::methods::{self, StoreGet, StoreSet};
     let mut cx = TestAppContext::new();
@@ -128,45 +133,33 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
 
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    let (_, kept) = cx
-        .host()
-        .requests::<StoreSet>()
-        .into_iter()
-        .rfind(|(key, _)| key.as_str() == "read-places/0102")
-        .expect("the read is kept");
-    let kept: BTreeMap<String, conversations::ReadPosition> =
-        methods::decode(&kept.unwrap()).unwrap();
-    assert_eq!(kept["general"].since, 1);
-    let kept: BTreeMap<_, _> = kept
-        .into_iter()
-        .map(|(room, position)| (room, position.timeline))
-        .collect();
+    let told = cx.host().requests::<view::methods::TellShown>();
+    let general = (told.iter())
+        .rfind(|place| place.conversation == "chat/room/general")
+        .expect("the read is told to the host");
+    assert_eq!((general.since, general.read_to), (1, 3));
+    let removed = cx.host().requests::<StoreSet>();
     assert!(
-        !cx.host()
-            .requests::<StoreSet>()
-            .iter()
-            .any(|(key, _)| key == "reads/0102")
-    );
-    assert_eq!(
-        kept,
-        BTreeMap::from([("general".into(), 3), ("dm-7-8".into(), 0)]),
-        "a room no longer listed is not kept"
+        (removed.iter()).any(|(key, value)| key == "reads/0102" && value.is_none()),
+        "the older store is carried once and removed"
     );
 }
 
 #[test]
-fn saved_thread_positions_do_not_read_the_legacy_cursor_store() {
-    use std::collections::BTreeMap;
-    use view::methods::{self, StoreGet};
+fn the_hosts_read_place_is_the_panes_position() {
+    use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let mut position = conversations::ReadPosition::at(1);
     position.timeline = 3;
-    position.threads.insert(1, 2);
-    let saved = BTreeMap::from([("general".to_owned(), position.clone())]);
-    cx.host().handle::<StoreGet>(move |key| {
-        assert_ne!(key, "reads/0102");
-        Ok((key == "read-places/0102").then(|| methods::encode(&saved)))
+    position.threads.insert(2, 4);
+    cx.host().stream::<WatchReadPlaces>().hold(ReadPlaces {
+        places: vec![ReadPlace {
+            conversation: "chat/room/general".into(),
+            read_to: 3,
+            threads: vec![(2, 4)],
+            since: 1,
+        }],
     });
     let view = cx.open::<Chat>();
     seat(&mut cx);
@@ -174,42 +167,29 @@ fn saved_thread_positions_do_not_read_the_legacy_cursor_store() {
 }
 
 #[test]
-fn a_read_in_another_pane_joins_this_panes_positions_and_survives_its_save() {
-    use std::collections::BTreeMap;
-    use std::sync::{Arc, Mutex};
-    use view::methods::{self, StoreChanges, StoreGet, StoreSet};
+fn a_read_another_pane_told_the_host_joins_this_panes_position() {
+    use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    let mut here = conversations::ReadPosition::at(1);
-    here.threads.insert(1, 2);
-    let kept = BTreeMap::from([("general".to_owned(), here)]);
-    let kept = Arc::new(Mutex::new(kept));
-    let store = kept.clone();
-    cx.host().handle::<StoreGet>(move |key| {
-        let held = store.lock().unwrap();
-        Ok((key == "read-places/0102").then(|| methods::encode(&*held)))
-    });
+    let place = |read_to, threads: Vec<(u64, u64)>| ReadPlaces {
+        places: vec![ReadPlace {
+            conversation: "chat/room/general".into(),
+            read_to,
+            threads,
+            since: 1,
+        }],
+    };
+    let places = cx.host().stream::<WatchReadPlaces>();
+    places.hold(place(1, vec![(1, 2)]));
     let view = cx.open::<Chat>();
     seat(&mut cx);
-    let mut there = conversations::ReadPosition::at(1);
-    there.timeline = 3;
-    there.threads.insert(2, 4);
-    kept.lock().unwrap().insert("general".to_owned(), there);
-    cx.host()
-        .stream::<StoreChanges>()
-        .send("read-places/0102".into());
+    places.hold(place(3, vec![(2, 4)]));
     cx.run_until_parked();
     let mut joined = conversations::ReadPosition::at(1);
     joined.timeline = 3;
     joined.threads.insert(1, 2);
     joined.threads.insert(2, 4);
     view.read(|chat| assert_eq!(chat.reads.places.positions["general"], joined));
-    let (_, saved) = (cx.host().requests::<StoreSet>().into_iter())
-        .rfind(|(key, _)| key == "read-places/0102")
-        .expect("the joined positions are kept");
-    let saved: BTreeMap<String, conversations::ReadPosition> =
-        methods::decode(&saved.unwrap()).unwrap();
-    assert_eq!(saved["general"], joined);
 }
 
 #[test]
@@ -265,6 +245,53 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
             .iter()
             .any(|(key, _)| { key == "reads/0102" || key == "read-places/0102" })
     );
+}
+
+#[test]
+fn carried_reads_read_away_the_old_notifiers_rows_once() {
+    use view::methods::{NotifySeenAll, StoreGet};
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let kept = std::collections::BTreeMap::from([("general".to_string(), 2u64)]);
+    let kept = borsh::to_vec(&kept).unwrap();
+    cx.host().handle::<StoreGet>(move |key| match key.as_str() {
+        "reads/0102" => Ok(Some(kept.clone())),
+        _ => Ok(None),
+    });
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 3)]))
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                Asked::Talk(conversations::Query::ReadCounts { .. }) => {
+                    Answer::Talk(conversations::Reply::ReadCounts(Vec::new()))
+                }
+                query => ambient(query),
+            })
+        }),
+    );
+    cx.open::<Chat>();
+    seat(&mut cx);
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifySeenAll>().len(), 1);
 }
 
 #[test]
@@ -527,11 +554,12 @@ fn export_details_screens() {
 
 #[test]
 fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
-    use std::collections::BTreeMap;
-    use view::methods::{self, StoreGet, StoreSet};
+    use view::methods::{ReadPlace, ReadPlaces, StoreGet, TellShown, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().never::<StoreGet>();
+    let places = cx.host().stream::<WatchReadPlaces>();
+    places.unhold();
     answer_both(
         &cx.host(),
         rooms_alone(|query| {
@@ -570,17 +598,17 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    assert!(
-        !cx.host()
-            .requests::<StoreSet>()
-            .iter()
-            .any(|(key, _)| key == "read-places/0102")
-    );
-    cx.host().handle::<StoreGet>(|key| {
-        Ok((key == "reads/0102")
-            .then(|| methods::encode(&BTreeMap::from([("general".to_owned(), 1u64)]))))
-    });
+    assert!(cx.host().requests::<TellShown>().is_empty());
+    cx.host().handle::<StoreGet>(|_| Ok(None));
     cx.host().answer_held::<StoreGet>();
+    places.hold(ReadPlaces {
+        places: vec![ReadPlace {
+            conversation: "chat/room/general".into(),
+            read_to: 1,
+            threads: Vec::new(),
+            since: 1,
+        }],
+    });
     cx.run_until_parked();
     view.read(|chat| {
         let position = &chat.reads.places.positions["general"];

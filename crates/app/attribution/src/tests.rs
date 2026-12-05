@@ -139,6 +139,53 @@ fn changes_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reaso
         .collect()
 }
 
+fn changes_to_after(
+    chain: &MockChain,
+    recipient: AccountNumber,
+    after: u64,
+    page: PageRequest,
+) -> PageResponse<Change> {
+    let asked = Query::ChangesToAfter {
+        recipient,
+        after,
+        page,
+    };
+    let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    page
+}
+
+fn kinds(page: &PageResponse<Change>) -> Vec<(String, Kind)> {
+    (page.items.iter())
+        .map(|change| (change.source.object.id.clone(), change.kind.clone()))
+        .collect()
+}
+
+#[test]
+fn changes_after_a_seq_resume_past_it_withdrawals_included() {
+    let chain = chain();
+    report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
+    let first = changes_to_after(&chain, 1, 0, PageRequest::default());
+    let [added] = first.items.as_slice() else {
+        panic!("{:?}", first.items)
+    };
+    assert_eq!(added.kind, Kind::Added);
+
+    report(&chain, update("t", 2, Vec::new(), Vec::new())).unwrap();
+    report(&chain, update("u", 1, vec![owner(1)], Vec::new())).unwrap();
+    let after = changes_to_after(&chain, 1, added.seq, PageRequest::first(1));
+    assert_eq!(kinds(&after), [("t".to_string(), Kind::Withdrawn)]);
+    let rest = changes_to_after(&chain, 1, added.seq, PageRequest::resume(after.next, 1));
+    assert_eq!(kinds(&rest), [("u".to_string(), Kind::Added)]);
+    assert_eq!(rest.next, None);
+    assert!(
+        changes_to_after(&chain, 2, 0, PageRequest::default())
+            .items
+            .is_empty()
+    );
+}
+
 fn change_at(chain: &MockChain, seq: u64) -> Option<Change> {
     let Reply::Change(change) = chain.query(PROGRAM, &Query::Change { seq }).unwrap() else {
         panic!()

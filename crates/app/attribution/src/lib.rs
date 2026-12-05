@@ -12,6 +12,10 @@ pub use ::program::{AccountNumber, Cause, ProgramId};
 pub use program::Attribution;
 pub use store::{PageRequest, PageResponse};
 
+pub mod tables {
+    pub use crate::state::TO;
+}
+
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/attribution";
@@ -186,6 +190,14 @@ pub enum Query {
     #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts.", example = crate::examples::live_to)]
     LiveTo {
         recipient: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(state::TO, state::CHANGES)]
+    #[tool_query(description = "A page of the changes about one account after change `after`, oldest first, withdrawals included: where a device that read them up to `after` catches up. A page's cursor resumes it.", example = crate::examples::changes_to_after)]
+    ChangesToAfter {
+        recipient: AccountNumber,
+        after: u64,
         page: PageRequest,
     },
 }

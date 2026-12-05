@@ -139,8 +139,8 @@ mention, so it is no tag in harness's one-agent wake rule. `@channel` and `@all`
 in the room: `notice::why` answers `Why::RoomMention` for an account that listens to the room or
 is in it (`Followed::room`, from when it came in), in a thread as well, unless it turned the room
 `Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
-as it arrives: `why`'s `reader_in_app` says so, chat-view's notifier passes it for what arrives
-while the app at the screen runs, a host that tells many accounts (`crates/pushd`) never does, and
+as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only to the
+reader at the screen, never on a host that tells many accounts (`crates/pushd`), and
 a count (`Unread`, `ReadCounts` and the queries built on them), which can't tell, counts it as
 `@channel`. `@agents` calls no person: a top-level post with it relates each agent (a program
 account) that listens to the room, holds a seat there or owns it, and relates to it in no other

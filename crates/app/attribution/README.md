@@ -14,7 +14,8 @@ seq }`, `null` for a seq no change has): something off the network that follows
 attribution's `to/<recipient>/<seq>` rows reads each change this way. What an account
 holds now is read with `LiveTo`, newest first: each relation as the change that added it,
 one withdrawn or transferred out since gone, so a device that never read `ChangesTo`
-starts there. `Index` fills those rows for objects reported before attribution kept
+starts there, and one that read them up to a change catches up with `ChangesToAfter {
+recipient, after }`, withdrawals included. `Index` fills those rows for objects reported before attribution kept
 them, `limit` objects a call, answering whether the walk is done. chat reports each
 message's mentions, in a direct message the counterpart (`chat::attributed::DIRECT`),
 and in a thread reply everyone who took part in the thread before it

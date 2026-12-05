@@ -98,9 +98,9 @@ pub struct Chat {
     /// what the reader chose for each room's notices, read while the
     /// details are open; a room not named is at its default
     #[serde(skip)]
-    pub(crate) choices: Loadable<BTreeMap<String, crate::notifier::Choice>>,
+    pub(crate) choices: Loadable<BTreeMap<String, crate::choices::Choice>>,
     #[serde(skip)]
-    pub(crate) managed_choices: Loadable<Vec<(u64, crate::notifier::Choice)>>,
+    pub(crate) managed_choices: Loadable<Vec<(u64, crate::choices::Choice)>>,
     #[serde(skip)]
     pub(crate) switches: BTreeMap<String, Loadable<Vec<(conversations::Switch, bool)>>>,
     pub(crate) room: Option<Room>,
@@ -870,6 +870,7 @@ impl Layout {
 pub struct Reads {
     #[serde(default)]
     pub(crate) places: crate::read::Places,
+    #[serde(skip)]
     pub(crate) cursors: BTreeMap<String, u64>,
     #[serde(skip)]
     pub(crate) visible: bool,

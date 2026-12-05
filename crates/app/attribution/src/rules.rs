@@ -439,6 +439,26 @@ pub(crate) fn changes_to(
         .try_map(|(_, seq)| change(ctx, seq))
 }
 
+pub(crate) fn changes_to_after(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    after: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<Change>, Error> {
+    let resumed = match &page.after {
+        Some(_) => page.clone(),
+        None => PageRequest {
+            after: Some(::abi::encode(&::store::Cursor {
+                height: ctx.env().height,
+                scope: TO.key(&recipient),
+                after: TO.key(&(recipient, after)),
+            })),
+            limit: page.limit,
+        },
+    };
+    changes_to(ctx, recipient, &resumed)
+}
+
 pub(crate) fn changes_of(
     ctx: &QueryCtx,
     source: &Source,

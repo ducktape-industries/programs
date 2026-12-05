@@ -2678,6 +2678,66 @@
     }
   },
   {
+    "kind": "host.read_places",
+    "reply": {
+      "places": [
+        {
+          "conversation": "chat/room/engineering",
+          "read_to": 12,
+          "since": 8,
+          "threads": [
+            [
+              9,
+              14
+            ]
+          ]
+        }
+      ]
+    },
+    "request": "chat"
+  },
+  {
+    "kind": "host.shown",
+    "reply": null,
+    "request": {
+      "conversation": "chat/room/engineering",
+      "read_to": 12,
+      "since": 8,
+      "threads": [
+        [
+          9,
+          14
+        ]
+      ]
+    }
+  },
+  {
+    "kind": "notify.change",
+    "reply": "Banner",
+    "request": {
+      "fresh": true,
+      "item": "engineering",
+      "notice": {
+        "answers": [],
+        "attention": false,
+        "body": "in #engineering",
+        "end_link": "",
+        "kind": "Notice",
+        "link": "",
+        "tag": "",
+        "title": "chief mentioned you",
+        "until": 0
+      },
+      "seq": 309670,
+      "title": "engineering"
+    }
+  },
+  {
+    "kind": "notify.seen_all",
+    "reply": null,
+    "request": null
+  },
+  {
     "kind": "host.showing",
     "reply": null,
     "request": "general"

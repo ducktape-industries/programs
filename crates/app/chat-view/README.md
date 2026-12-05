@@ -10,8 +10,7 @@ exported from the same module.
 ## Panes and screens
 - A room window shows the room alone: the app's global sidebar (`crates/app/sidebar`) holds the
   rows the reader opened. Asked by the host (`host.items`), chat names a route's item as its room
-  (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row. The notifier posts each notice with `notify.about` naming its room where
-  the host lists that kind, and with `notify.post` elsewhere.
+  (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel the reader joined (chat's `Seated`, one read for every room),
@@ -369,7 +368,7 @@ A message proposes an op by carrying a files JSON `{program, op, why}` as an att
 ## State
 One struct, `Chat` (`state.rs`), with a field per pane: `room` (its messages,
 members, thread), `details`, `menu`, `search`, `create`, `dm_pick`, `layout`,
-`reads` (unread cursors, kept in the view store), `closed_folders` (the room
+`reads` (read positions, kept by the host: Read places), `closed_folders` (the room
 list's closed folders, kept in the view store under `folders`), `order` (the
 reader's order of the lists, kept under `reads/<signer>/order`), `drafts` (the
 composers).
@@ -472,84 +471,48 @@ there. `tests/phone.rs` holds the phone screens and the 360/390/430 sweep.
 
 ## The notifier
 
-`notifier.rs` is chat's NOTIFIER: the host runs it once per network, whether or not a chat pane is
-open, and the panes post nothing. It hands the host's notification centre a message from someone
-else, in a timeline or thread they have not read, that is meant for them, as chat's
-`notice::why` decides: in a direct room of theirs; a mention of them, in any room; a reply in a
-thread they are in (they wrote its root, replied in it, or were mentioned in it, before this reply);
-or in the timeline of a room whose level they set to All. Where the reader is in a room chat keeps
-on chain, so every device and every server that runs the notifier tells the same: each read of a
-room's new messages asks it (`Query::Followed`) for the room and the threads those messages reply
-in. The level the reader chose for a room in its details goes over all of that: All, every message
-there; Mentions, the default, their mentions, room mentions, direct rooms and their threads; or
-Off, nothing.
+`notifier.rs` is chat's NOTIFIER, which the host runs once per network whether or not a chat pane
+is open. It posts no notices. A notice about a message meant for the reader (a direct message, a
+mention, a reply in a thread they are in, or a room set to All) is sidebar's: it comes from the
+reader's attribution changes, which conversations writes as each message is posted
+(`crates/app/sidebar-view`, `notifier.rs`), and names the sender and the message's first line; a
+message with no readable text (a sealed one) shows the sender and why it reached the reader. The
+notifier keeps the names and rooms, read once and
+again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
+`notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
+rooms under their folders in its order, then its direct rooms newest first.
 
-A host that carries notices for many accounts (`crates/pushd`) runs it ONCE for all of them: the
-manifest declares `recipient`, `recipient.list` streams the accounts, and each one is a reader of
-its own (`Reader`) whose queries, store and notices go through `recipient.call` in its name, signed
-with that account's reader key (identity's `AddReaderKey`). A room that grew is read once:
-`Query::Concerned` names whom its new messages may concern, only those readers ask and tell, and
-every other reader only moves past the room's new head. An `@here` reaches a reader only from the app at the screen, for what arrives after that run first
-read the room (`reader_in_app`); a recipient's reader never passes it. With no `recipient.list` (the app, for the
-person at the screen) it is one reader, as before.
+The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
+listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the
+reader.
 
-A notice's title is the sender and why (`<sender> mentioned you`, `<sender> mentioned @channel`),
-its body the message,
-its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
-`/thread/<root>`, so reading one place withdraws only that place's notices.
+## Read places
 
-An ask put to the reader is told by the notifier (`notifier/asks.rs`): it reads `Query::Asks` as
-chat's heads move, as the Inbox (`inbox/`) does, tells each open ask once (`<asker> asks you in #room`,
-its question, tag `ask/<room>/<seq>`, its link the ask) and takes it down (`notify.seen`) once
-chat closes it; reading its thread leaves it up. A room cut to Off tells no ask, an ask whose
-place is on screen is not bannered, and both still count on the badge; nothing is told before
-the names, rooms and choices have been read, so a title never lacks its asker or room. The message that carries the ask is not told
-again as a mention, so an ask is one notice wherever it is carried. The asks it told it keeps
-under `asked/<signer>`; a device's very first run tells none of those already open.
+Where the reader has read each room to is the host's alone (`host.read_places`, `host.shown`): one
+place per conversation on this device, kept beside the notification centre. The pane follows
+`host.read_places` for chat's conversations, every place first and then the places that moved, and
+joins each into positions it keeps in memory only, the furthest of each cursor
+(`ReadPosition::join`), so a read made in another pane or another view of the same conversation
+comes back here. It tells `host.shown` for each room whose position moved past what the host
+holds, and the host reads that conversation's notices up to it. Until the host's places land the
+pane advances nothing. What an older app kept under `read-places/<signer>` or `reads/<signer>` is
+told to the host once and removed, and with it the rows the old notifier posted are read away
+once (`notify.seen_all`).
 
-An ask's notice needs the reader (`attention`: Time Sensitive on iOS) and offers its answers on
-the notice itself (`answered.rs`): each option, then "Answer…" and "Ask back…", both typed. Each
-answer's key names what it posts and in which thread (`pick/<root>/<label>`, `words/<root>`,
-`back/<root>/<asker>`). Picked on the notice, the host opens the ask and hands the pane
-`notify.answered`: the pane posts the option's label, the words, or the words asked back of the
-asker (`<@asker> **words** #ask`) in the ask's thread, as the Inbox does.
-
-The tab badge counts the asks waiting on the reader, not those it asked back on, as the Inbox
-counts them; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
-returns summaries, not message bodies, which say which rooms hold news to read for a notice. The panes keep
-independent timeline and thread positions under `read-places/<signer>`. Existing `reads/<signer>`
-cursors seed that state only when the new store is absent. Only the new positions are written.
-Opening a timeline advances only its loaded timeline; a thread advances only while its pane
-is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
-advances only through a contiguous prefix of loaded, read messages; a missing or unread
-reply stops it. Pending or refused counts do not clear an uncertain unread mark.
-A room's dot in the room list counts only what is unread past the head it was last on screen at
-(`read-seen/<signer>`): opening a room puts its dot out at once, an older unread thread reply
-never brings it back, and only a message that arrives after it does.
-The host tells the notifier and every other pane when positions change (`store.changes`): a pane
-joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
-and keeps the join, so every pane counts from the same positions and no pane's save takes back
-a read made in another. The pane withdraws
-only the read place's notices (`notify.seen`). `host.showing` keeps the existing room[/seq]
-route grammar: a room names the timeline, a thread root names that thread. A simultaneously
-visible desktop timeline also publishes its own read receipt. Screen suppression never treats
-an open channel as visibility of all its threads.
+Opening a timeline advances only its loaded timeline; a thread advances only while its pane is
+displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
+advances only through a contiguous prefix of loaded, read messages; a missing or unread reply stops
+it. Pending or refused counts do not clear an uncertain unread mark. `Query::ReadCounts` batches the
+room positions and returns summaries, not message bodies. A room's dot in the room list counts only
+what is unread past the head it was last on screen at (`read-seen/<signer>`): opening a room puts
+its dot out at once, an older unread thread reply never brings it back, and only a message that
+arrives after it does. `host.showing` keeps the existing room[/seq] route grammar: a room names the
+timeline, a thread root names that thread.
 
 The asks waiting on the reader are answered in the Inbox (`inbox/`), the row heading the room list:
-Waiting on you (a stack per asking thread, answered a card at a time and posted as one reply in
-the ask's thread), Answered and Saved. It opens in the room's place, and opening a message from it
-opens that room at the message. The notifier still tells each ask once and badges the app with how many wait.
-
-What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
-seq moves only once the read of those messages, their rows and where the reader is
-(`Query::Followed`), has landed whole in the run that asked it: a read that fails, either half,
-leaves them to the room's next head, and a run that ends while it reads (a disconnect, a
-switch of key) leaves them to the next run. A run that starts (a launch, a reconnect, a new
-deployment) posts, once, what came for the reader past both that and their cursor while nothing
-ran, reading only those messages; a room it never saw is new, read from its start. The very first
-run on a device has nothing kept: what is there is history, not news. A room with no read cursor
-on this device (never opened here) is counted from where this device first saw it, kept under
-`unread-since/<signer>`, not from what was announced, so its count outlives a launch.
+Waiting on you (a stack per asking thread, answered a card at a time and posted as one reply in the
+ask's thread), Answered and Saved. It opens in the room's place, and opening a message from it opens
+that room at the message.
 
 ## Human live typing
 

@@ -12,7 +12,9 @@ use attribution::{
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Kind, Profile};
 
-use crate::attributed::{AGENTS, DIRECT, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, TURN, WATCH};
+use crate::attributed::{
+    AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, TURN, WATCH,
+};
 use crate::state::LAST_RESPONDERS;
 use crate::{Followed, Notices};
 
@@ -1430,6 +1432,49 @@ fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person(
     assert_eq!(
         held(&chain, chat_source("m2")),
         [(2, listening()), (4, listening())]
+    );
+}
+
+#[test]
+fn a_call_to_the_room_relates_each_person_in_it_and_no_agent() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    chain.hold(scout.to_vec(), 4);
+    chain.profile(Profile {
+        number: 4,
+        name: "Scout".into(),
+        kind: Kind::Program {
+            script: None,
+            manager: 1,
+            category: identity_contract::Category::Agent,
+            standing: identity_contract::Standing::Active,
+        },
+    });
+    open_general(&chain);
+    listen(&chain, scout, "general", true).unwrap();
+    let seat = Op::Follow {
+        resource: room("general"),
+        account: 3,
+        following: true,
+    };
+    chain.submit(signed(CY), crate::PROGRAM, &seat).unwrap();
+    let channel = Reason::Defined(CHANNEL.into());
+    let here = Reason::Defined(HERE.into());
+    post(&chain, ADA, "general", "m1", "@channel look");
+    assert_eq!(
+        held(&chain, chat_source("m1")),
+        [(3, channel.clone()), (4, listening()), (4, turn())]
+    );
+    post(&chain, ADA, "general", "m2", "@here look");
+    assert_eq!(
+        held(&chain, chat_source("m2")),
+        [(3, here), (4, listening()), (4, turn())]
+    );
+    set_notices(&chain, CY, "general", Some(Notices::Off));
+    post(&chain, ADA, "general", "m3", "@all look");
+    assert_eq!(
+        held(&chain, chat_source("m3")),
+        [(4, listening()), (4, turn())]
     );
 }
 

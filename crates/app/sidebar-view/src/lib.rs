@@ -2,8 +2,12 @@
 //! network's programs, each group of them under one folded row, with their lists folded under them.
 //! A row opens its item through the host, which raises the window showing it or opens one.
 mod model;
+mod notifier;
 #[cfg(test)]
 mod tests;
+
+pub use notifier::SidebarNotices;
+view::export_notifier!(SidebarNotices);
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;

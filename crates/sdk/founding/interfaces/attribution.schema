@@ -801,6 +801,11 @@
               6,
               "LiveTo",
               "Query__LiveTo"
+            ],
+            [
+              7,
+              "ChangesToAfter",
+              "Query__ChangesToAfter"
             ]
           ]
         }
@@ -863,6 +868,29 @@
             "named_fields": [
               [
                 "recipient",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ChangesToAfter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "after",
                 "u64"
               ],
               [

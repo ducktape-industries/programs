@@ -16,6 +16,9 @@ view = { path = "../../sdk/view" }
 programs = { path = "../../system/programs" }
 ducklink = { path = "../../sdk/ducklink" }
 sidebar = { path = "../sidebar" }
+attribution = { path = "../attribution" }
+conversations = { path = "../conversations" }
+identity = { path = "../../system/identity" }
 borsh.workspace = true
 serde.workspace = true
 

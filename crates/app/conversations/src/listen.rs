@@ -336,19 +336,26 @@ pub(crate) fn listeners(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumbe
     Ok(hearing.into_iter().collect())
 }
 
-pub(crate) fn room_agents(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
+#[derive(Default)]
+pub(crate) struct InRoom {
+    pub(crate) agents: Vec<AccountNumber>,
+    pub(crate) people: Vec<AccountNumber>,
+}
+
+pub(crate) fn in_room(ctx: &QueryCtx, row: &MsgRow) -> Result<InRoom, Error> {
     let id = crate::address::resource_key(&row.root_key).to_owned();
     let mut in_room: BTreeSet<AccountNumber> = listeners(ctx, row)?.into_iter().collect();
     for (_, who) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&id))? {
         in_room.insert(who);
     }
-    let mut agents = Vec::new();
+    let mut room = InRoom::default();
     for account in in_room {
-        if manager(ctx, account)?.is_some() {
-            agents.push(account);
+        match manager(ctx, account)?.is_some() {
+            true => room.agents.push(account),
+            false => room.people.push(account),
         }
     }
-    Ok(agents)
+    Ok(room)
 }
 
 pub(crate) fn watchers(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {

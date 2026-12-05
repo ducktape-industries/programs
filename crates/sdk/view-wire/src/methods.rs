@@ -956,6 +956,37 @@ pub struct NoticeAbout {
     pub item: String,
     pub title: String,
 }
+/// A notice about attribution change `seq` to the person. The host reads the change and files it under what the change names (its program, or a message's conversation's program; its tag; its link; a reply's thread), so `notice` carries only words and leaves its tag and link empty. `fresh` says the person has yet to hear of the change: one that is not is filed read, with no banner. `item` is what it is about in that program's `host.showing` grammar and `title` that item's title. A withdrawn or transferred-out change needs no words.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeOfChange {
+    pub seq: u64,
+    pub fresh: bool,
+    pub notice: Notification,
+    pub item: String,
+    pub title: String,
+}
+/// Where the person has read conversations of one program to: every such place in the first item of `host.read_places`, then the places that moved.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ReadPlaces {
+    pub places: Vec<ReadPlace>,
+}
+/// One conversation, named by its link path under conversations, read to `read_to`, each thread read to its newest reply seen, and everything at or below `since` read, threads included.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ReadPlace {
+    pub conversation: String,
+    pub read_to: u64,
+    pub threads: Vec<(u64, u64)>,
+    pub since: u64,
+}
 /// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
 /// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
 /// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
@@ -2186,6 +2217,14 @@ methods! {
     NotifyOpening, "notify.opening", (), Notification;
     /// `notify.opened`: the notifier's words for a notice `notify.opening` brought.
     NotifyOpened, "notify.opened", NoticeWorded, ();
+    /// `notify.change`: a notice about one attribution change to this person: the host reads the change, refuses one not to this person, files an added one under what the change names and reads away the rows filed for a withdrawn or transferred-out one. `unknown_request` before.
+    NotifyChange, "notify.change", NoticeOfChange, Delivery;
+    /// `host.read_places`: a subscription to where this person has read the conversations of the named program on this device, as the host keeps it from what conversations' views show: the first item every such place, then an item per move with the places that moved. `unknown_request` before.
+    WatchReadPlaces, "host.read_places", String, ReadPlaces;
+    /// `host.shown`: where this person has read a conversation the view draws itself, which the host keeps forward only, as it keeps a framed conversation's `conversations.shown`. `unknown_request` before.
+    TellShown, "host.shown", ReadPlace, ();
+    /// `notify.seen_all`: the reader has seen everything this view posted itself (`notify.post`, `notify.about`, `notify.sealed`): the host marks those rows of its program read and takes down their banners. Rows filed from attribution changes and another view's rows are never touched. `unknown_request` before.
+    NotifySeenAll, "notify.seen_all", (), ();
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.

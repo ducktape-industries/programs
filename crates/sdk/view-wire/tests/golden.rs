@@ -1104,6 +1104,41 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::WatchReadPlaces>(
+            "chat".into(),
+            methods::ReadPlaces {
+                places: vec![methods::ReadPlace {
+                    conversation: "chat/room/engineering".into(),
+                    read_to: 12,
+                    threads: vec![(9, 14)],
+                    since: 8,
+                }],
+            },
+        ),
+        exchange::<methods::TellShown>(
+            methods::ReadPlace {
+                conversation: "chat/room/engineering".into(),
+                read_to: 12,
+                threads: vec![(9, 14)],
+                since: 8,
+            },
+            (),
+        ),
+        exchange::<methods::NotifyChange>(
+            methods::NoticeOfChange {
+                seq: 309670,
+                fresh: true,
+                notice: methods::Notification {
+                    title: "chief mentioned you".into(),
+                    body: "in #engineering".into(),
+                    ..methods::Notification::default()
+                },
+                item: "engineering".into(),
+                title: "engineering".into(),
+            },
+            methods::Delivery::Banner,
+        ),
+        exchange::<methods::NotifySeenAll>((), ()),
         exchange::<HostShowing>("general".into(), ()),
         exchange::<HostScreen>((), vec!["dm-3-5".into(), "general".into()]),
         exchange::<WatchSlotWindows>(

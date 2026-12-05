@@ -532,7 +532,11 @@ impl FakeHost {
                         if stream.closed {
                             host.close_stream(request.id);
                         }
-                        None
+                        (stream.held.clone()).map(|payload| Event::Response {
+                            id: request.id,
+                            result: Ok(payload),
+                            done: false,
+                        })
                     }
                 }
             };
@@ -882,6 +886,7 @@ struct StreamState {
     ids: Vec<u64>,
     closed: bool,
     host: Option<crate::host::Host>,
+    held: Option<Vec<u8>>,
 }
 
 /// What a test sends down a method's subscriptions.
@@ -913,6 +918,26 @@ impl<C: Method> StreamSender<C> {
                 result: Ok(payload.clone()),
                 done: false,
             }));
+    }
+    /// `item` to every open subscription and to each one opened later as its first item, as a
+    /// host's watch answers whoever subscribes with what stands.
+    pub fn hold(&self, item: C::Reply) {
+        let payload = C::encode_reply(&item);
+        let mut state = self.state.borrow_mut();
+        state.held = Some(payload.clone());
+        self.host
+            .0
+            .borrow_mut()
+            .events
+            .extend(state.ids.iter().map(|id| Event::Response {
+                id: *id,
+                result: Ok(payload.clone()),
+                done: false,
+            }));
+    }
+    /// Nothing held any longer: a subscription opened from now on waits for what is sent.
+    pub fn unhold(&self) {
+        self.state.borrow_mut().held = None;
     }
     /// Whether the view holds a subscription this feed reaches.
     pub fn subscribed(&self) -> bool {

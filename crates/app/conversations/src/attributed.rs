@@ -8,7 +8,7 @@ use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::hearing::Hearing;
-use crate::listen::{listeners, manager, room_agents, watchers};
+use crate::listen::{InRoom, in_room, listeners, manager, watchers};
 use crate::state::{MENTIONED, PARTICIPANTS, TURNS, message};
 use crate::turn::{Hears, Said, Who};
 use crate::{AccountNumber, Block, Kind, Mark, MsgRow, Principal, RoomMention};
@@ -19,6 +19,8 @@ pub const THREAD: &str = "thread";
 pub const LISTEN: &str = "listen";
 pub const WATCH: &str = "watch";
 pub const AGENTS: &str = "agents";
+pub const CHANNEL: &str = "channel";
+pub const HERE: &str = "here";
 pub const NOTICE: &str = "notice";
 pub const REACTION: &str = "reaction";
 pub const TURN: &str = "turn";
@@ -69,6 +71,20 @@ pub fn calls_agents(row: &MsgRow) -> bool {
     top_level && calls
 }
 
+pub fn calls_people(row: &MsgRow) -> Option<&'static str> {
+    let calls: Vec<RoomMention> = room_mentions(&row.blocks).collect();
+    let everyone =
+        |mention: &RoomMention| matches!(mention, RoomMention::Channel | RoomMention::All);
+    match (
+        calls.iter().any(everyone),
+        calls.contains(&RoomMention::Here),
+    ) {
+        (true, _) => Some(CHANNEL),
+        (false, true) => Some(HERE),
+        (false, false) => None,
+    }
+}
+
 fn thread_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
     let Some(root) = row.thread else {
         return Ok(Vec::new());
@@ -93,12 +109,12 @@ fn thread_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Err
         .collect())
 }
 
-pub fn relations(
+pub(crate) fn relations(
     row: &MsgRow,
     peers: &[AccountNumber],
     thread: &[AccountNumber],
     listeners: &[AccountNumber],
-    agents: &[AccountNumber],
+    room: &InRoom,
     watchers: &[AccountNumber],
     muted: &BTreeSet<AccountNumber>,
 ) -> Vec<Relation> {
@@ -122,8 +138,16 @@ pub fn relations(
             for &peer in peers {
                 held.insert((peer, Reason::Defined(DIRECT.into())));
             }
+            if let Some(called) = calls_people(row) {
+                for number in &room.people {
+                    let related = held.iter().any(|(account, _)| account == number);
+                    if !related {
+                        held.insert((*number, Reason::Defined(called.into())));
+                    }
+                }
+            }
             if calls_agents(row) {
-                for number in agents {
+                for number in &room.agents {
                     let related = held.iter().any(|(account, _)| account == number);
                     if !related {
                         held.insert((*number, Reason::Defined(AGENTS.into())));
@@ -168,15 +192,16 @@ pub(crate) fn report(
     let thread = thread_before(ctx, row)?;
     let listening = listeners(ctx, row)?;
     let watching = watchers(ctx, row)?;
-    let either_calls_agents = calls_agents(row) || old.is_some_and(calls_agents);
-    let agents = match either_calls_agents {
-        true => room_agents(ctx, row)?,
-        false => Vec::new(),
+    let calls = |row: &MsgRow| calls_agents(row) || calls_people(row).is_some();
+    let either_calls = calls(row) || old.is_some_and(calls);
+    let room = match either_calls {
+        true => in_room(ctx, row)?,
+        false => InRoom::default(),
     };
     let peers = crate::opened::peers(ctx, &row.root_key)?.unwrap_or_default();
     let turn = turned_to(ctx, row)?;
     let related = |row: &MsgRow, muted: &BTreeSet<AccountNumber>| {
-        relations(row, &peers, &thread, &listening, &agents, &watching, muted)
+        relations(row, &peers, &thread, &listening, &room, &watching, muted)
     };
     let peer_agents = peer_agents(ctx, &peers)?;
     let asked: BTreeSet<AccountNumber> = related(row, &BTreeSet::new())
@@ -280,7 +305,7 @@ impl crate::turn::Place for Gathered<'_> {
     }
 
     fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
-        room_agents(self.ctx, self.row)
+        Ok(in_room(self.ctx, self.row)?.agents)
     }
 }
 

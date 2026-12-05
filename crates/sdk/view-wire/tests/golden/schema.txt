@@ -41,11 +41,13 @@ host.log None String -> ()
 host.methods None () -> Hosted
 host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
+host.read_places None String -> ReadPlaces
 host.route None () -> String
 host.screen None () -> Vec<String>
 host.session None () -> Session
 host.show None Place -> ()
 host.showing None String -> ()
+host.shown None ReadPlace -> ()
 host.title None String -> ()
 host.unfloat None () -> ()
 host.visible None () -> bool
@@ -68,6 +70,7 @@ microphone.chime None Option<String> -> ()
 microphone.devices None () -> AudioDevices
 notify.about None NoticeAbout -> Delivery
 notify.answered None () -> Answered
+notify.change None NoticeOfChange -> Delivery
 notify.folder_list None FolderAnswer -> ()
 notify.folder_lists None () -> FolderAsked
 notify.list None ListAnswer -> ()
@@ -78,6 +81,7 @@ notify.opening None () -> Notification
 notify.post None Notification -> Delivery
 notify.sealed None NoticeAbout -> Delivery
 notify.seen None String -> ()
+notify.seen_all None () -> ()
 notify.title None TitleAnswer -> ()
 notify.titles None () -> TitleAsked
 op.allow None String -> ()
@@ -133,6 +137,7 @@ voice.send None VoiceSend -> ()
 (String, Option<Vec<u8>>) = Tuple { elements: ["String", "Option<Vec<u8>>"] }
 (String, Vec<u8>) = Tuple { elements: ["String", "Vec<u8>"] }
 (f32, f32) = Tuple { elements: ["f32", "f32"] }
+(u64, u64) = Tuple { elements: ["u64", "u64"] }
 Addressed = Struct { fields: NamedFields([("account", "u64"), ("kind", "String"), ("payload", "Vec<u8>")]) }
 Answered = Struct { fields: NamedFields([("tag", "String"), ("key", "String"), ("text", "String")]) }
 Ask = Struct { fields: NamedFields([("halo_after", "Option<HaloKey>"), ("halo_limit", "u32"), ("peer_after", "Option<Vec<u8>>"), ("peer_limit", "u32"), ("egress_after", "Option<String>"), ("egress_limit", "u32")]) }
@@ -302,6 +307,7 @@ NoticeAnswer = Struct { fields: NamedFields([("key", "String"), ("label", "Strin
 NoticeKind = Enum { tag_width: 1, variants: [(0, "Notice", "NoticeKind__Notice"), (1, "Call", "NoticeKind__Call")] }
 NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
+NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
 NoticeWorded = Struct { fields: NamedFields([("tag", "String"), ("link", "String"), ("notice", "Option<Notification>")]) }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
@@ -368,6 +374,8 @@ Putting__Held = Struct { fields: UnnamedFields(["Vec<[u8; 32]>"]) }
 Putting__Sent = Struct { fields: UnnamedFields(["u64"]) }
 Queued = Struct { fields: NamedFields([("key", "Vec<u8>"), ("seq", "u64")]) }
 ReadFile = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("len", "u64")]) }
+ReadPlace = Struct { fields: NamedFields([("conversation", "String"), ("read_to", "u64"), ("threads", "Vec<(u64, u64)>"), ("since", "u64")]) }
+ReadPlaces = Struct { fields: NamedFields([("places", "Vec<ReadPlace>")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
@@ -458,6 +466,7 @@ Value__List = Struct { fields: UnnamedFields(["Vec<Value>"]) }
 Value__Program = Struct { fields: UnnamedFields(["String"]) }
 Value__Text = Struct { fields: UnnamedFields(["String"]) }
 Value__Time = Struct { fields: UnnamedFields(["u64"]) }
+Vec<(u64, u64)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(u64, u64)" }
 Vec<AudioDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "AudioDevice" }
 Vec<Block> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Block" }
 Vec<CameraDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "CameraDevice" }
@@ -482,6 +491,7 @@ Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: 
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
+Vec<ReadPlace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPlace" }
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
 Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }
 Vec<Session> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Session" }

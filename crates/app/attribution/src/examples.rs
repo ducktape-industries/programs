@@ -96,3 +96,11 @@ pub(crate) fn live_to() -> Query {
         page: PageRequest::default(),
     }
 }
+
+pub(crate) fn changes_to_after() -> Query {
+    Query::ChangesToAfter {
+        recipient: 17,
+        after: 1,
+        page: PageRequest::default(),
+    }
+}
