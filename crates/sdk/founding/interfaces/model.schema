@@ -730,6 +730,11 @@
               16,
               "Lost",
               "Op__Lost"
+            ],
+            [
+              17,
+              "Opener",
+              "Op__Opener"
             ]
           ]
         }
@@ -913,6 +918,29 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Opener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1108,6 +1136,26 @@
       }
     ],
     [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -1262,29 +1310,6 @@
       }
     ],
     [
-      "PageResponse<Vec<u8>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query",
       {
         "enum": {
@@ -1332,8 +1357,8 @@
             ],
             [
               10,
-              "Answerers",
-              "Query__Answerers"
+              "Opener",
+              "Query__Opener"
             ],
             [
               11,
@@ -1346,21 +1371,6 @@
     ],
     [
       "Query__Accounts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Answerers",
       {
         "struct": {
           "fields": {
@@ -1443,6 +1453,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Opener",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1606,8 +1624,8 @@
             ],
             [
               10,
-              "Answerers",
-              "Reply__Answerers"
+              "Opener",
+              "Reply__Opener"
             ],
             [
               11,
@@ -1625,18 +1643,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Held>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Answerers",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Vec<u8>>"
             ]
           }
         }
@@ -1685,6 +1691,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Held>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Opener",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<[u8; 32]>"
             ]
           }
         }
@@ -1804,6 +1822,25 @@
               [
                 "owner",
                 "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SealedOpener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "[u8; 32]"
               ],
               [
                 "sealed",
@@ -1981,6 +2018,10 @@
               [
                 "usage-asked",
                 "u64"
+              ],
+              [
+                "opener/",
+                "SealedOpener"
               ]
             ]
           }
@@ -2159,19 +2200,6 @@
       {
         "sequence": {
           "elements": "Used",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Vec<u8>>",
-      {
-        "sequence": {
-          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

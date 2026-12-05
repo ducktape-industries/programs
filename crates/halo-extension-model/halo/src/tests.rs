@@ -4,6 +4,7 @@ use model_wire::adapt::{Ask, Credential, Provider};
 use crate::accounts::{self, Account, Auth, Grant};
 use crate::answer::{Asking, Summary, body_of, merged_into, named, reset_of};
 use crate::kept;
+use crate::opening;
 use crate::reply::Replying;
 use crate::split::Splitter;
 use crate::taking;
@@ -624,4 +625,48 @@ fn an_rfc_3339_time_reads_as_unix_milliseconds_whatever_its_offset() {
         Some(951_825_600_500 + 5_400_000)
     );
     assert_eq!(unix_ms("28 Nov 2026"), None);
+}
+
+fn sealed_for(program: &str, key: [u8; 32], value: &[u8]) -> Vec<u8> {
+    let seeds = delivery::Seeds {
+        ephemeral: [3; 32],
+        file_key: [4; delivery::FILE_KEY],
+        nonce: [5; delivery::PAYLOAD_NONCE],
+    };
+    let plain = abi::encode(&(program.to_owned(), value.to_vec()));
+    delivery::seal(delivery::node_recipient(&key).unwrap(), &seeds, &plain).unwrap()
+}
+
+#[test]
+fn a_shot_sealed_to_the_opener_key_opens_with_its_seed_for_model_alone() {
+    let seed = [11; 32];
+    let key = opening::key_of(&seed);
+    let shot = abi::encode(&(b"bound".to_vec(), b"png".to_vec()));
+    let file = sealed_for("model", key, &shot);
+    assert_eq!(
+        opening::shot(&seed, &file),
+        Ok((b"bound".to_vec(), b"png".to_vec()))
+    );
+    let rotated = opening::shot(&[12; 32], &file).unwrap_err();
+    assert!(rotated.contains("take it again"), "{rotated}");
+    let elsewhere = sealed_for("workspace", key, &shot);
+    let refused = opening::shot(&seed, &elsewhere).unwrap_err();
+    assert!(refused.contains("sealed for workspace"), "{refused}");
+}
+
+#[test]
+fn the_secret_goes_on_to_each_other_node_whose_row_names_another_key_or_none() {
+    let key = [1; 32];
+    let (me, holds, stale, none) = (vec![9; 32], vec![2; 32], vec![3; 32], vec![4; 32]);
+    let row = |key: [u8; 32]| model::SealedOpener {
+        key,
+        sealed: Vec::new(),
+    };
+    let on_node = [&stale, &holds, &none, &stale, &me].map(|node| node.clone());
+    let given = [(holds.clone(), row(key)), (stale.clone(), row([7; 32]))];
+    assert_eq!(
+        opening::unopened(&me, key, &on_node, &given),
+        [stale, none],
+        "each node once, never this one"
+    );
 }

@@ -135,4 +135,10 @@ pub enum Op {
     Withdraw { delivery: Delivery },
     #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another ready account's node, or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
+    #[tool_op(description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: a node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key model's params name now; the node keeps the secret only if it is that key's.", example = crate::examples::opener)]
+    Opener {
+        node: Vec<u8>,
+        key: [u8; 32],
+        sealed: Vec<u8>,
+    },
 }

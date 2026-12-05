@@ -1,6 +1,6 @@
-//! The screenshots a call carries sealed to the model nodes, each read and opened with this node's
-//! key and put back as its image where it was taken for the program asking and the agent and node
-//! the call names, or as words where it was not or this node can't open it.
+//! The screenshots a call carries sealed to the opener key, each read and opened with the secret this
+//! node keeps for it and put back as its image where it was taken for the program asking and the
+//! agent and node the call names, or as words where it was not or this node can't open it.
 use std::collections::BTreeMap;
 
 use abi::BlobId;
@@ -10,19 +10,24 @@ use model_wire::Request;
 use model_wire::unseal::{self, Unsealed};
 use program::{Ctx, Error};
 
-use crate::hosted;
+use crate::{hosted, opening};
 
 pub(crate) async fn opened(ctx: &Ctx, request: &mut Request, requester: &str) -> Result<(), Error> {
+    let sealed = unseal::sealed(request);
+    if sealed.is_empty() {
+        return Ok(());
+    }
+    let seed = opening::seed(ctx).await?;
     let mut opened = BTreeMap::new();
-    for blob in unseal::sealed(request) {
-        let unsealed = open(ctx, &blob).await?;
+    for blob in sealed {
+        let unsealed = open(ctx, seed.as_ref(), &blob).await?;
         opened.insert(blob, unsealed);
     }
     unseal::unseal(request, requester, &opened);
     Ok(())
 }
 
-async fn open(ctx: &Ctx, blob: &str) -> Result<Unsealed, Error> {
+async fn open(ctx: &Ctx, seed: Option<&[u8; 32]>, blob: &str) -> Result<Unsealed, Error> {
     let unshown = |why: String| Unsealed::Words(format!("screenshot {blob}: not shown, {why}"));
     let Some(id) = blob_id(blob) else {
         return Ok(unshown("as it names no blob".to_owned()));
@@ -35,19 +40,18 @@ async fn open(ctx: &Ctx, blob: &str) -> Result<Unsealed, Error> {
     let Some(held) = held else {
         return Ok(unshown("as this node does not hold its blob".to_owned()));
     };
-    match hosted::opened(ctx, held.body).await {
-        Ok(value) => Ok(match abi::decode::<(Vec<u8>, Vec<u8>)>(&value) {
-            Ok((bound, png)) => Unsealed::Shot {
-                bound,
-                data: STANDARD.encode(png),
-            },
-            Err(fault) => unshown(format!("as it holds no bound shot ({})", fault.sentence)),
-        }),
-        Err(error) => Ok(unshown(format!(
-            "as this model node does not open it ({}); take it again",
-            error.message
-        ))),
-    }
+    let Some(seed) = seed else {
+        return Ok(unshown(
+            "as this model node holds no opener key yet".to_owned(),
+        ));
+    };
+    Ok(match opening::shot(seed, &held.body) {
+        Ok((bound, png)) => Unsealed::Shot {
+            bound,
+            data: STANDARD.encode(png),
+        },
+        Err(why) => unshown(why),
+    })
 }
 
 pub(crate) fn blob_id(blob: &str) -> Option<BlobId> {

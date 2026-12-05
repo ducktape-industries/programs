@@ -1,6 +1,6 @@
 //! The host calls the model placement makes: http opened and read a chunk at a time, its secrets
-//! (the accounts it holds, their refreshed grants, and an account sealed to it opened), this
-//! placement, the node's own ops, HOLD and a grant's lock.
+//! (the accounts and opener secret it holds, their grants, a value sealed to it or another node),
+//! this placement, the node's own ops, HOLD and a grant's lock.
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
     BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LOCK, Lock, LockAsk, PLACEMENT, Placement,
@@ -53,6 +53,13 @@ pub(crate) async fn secret(ctx: &Ctx, name: &str) -> Result<Option<Vec<u8>>, Err
 pub(crate) async fn opened(ctx: &Ctx, sealed: Vec<u8>) -> Result<Vec<u8>, Error> {
     let answer = ctx
         .call_raw(SECRETS, abi::encode(&SecretAsk::Open { sealed }))
+        .await?;
+    read("Vec<u8>", &answer)
+}
+
+pub(crate) async fn sealed(ctx: &Ctx, to: Vec<u8>, plain: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let answer = ctx
+        .call_raw(SECRETS, abi::encode(&SecretAsk::Seal { to, plain }))
         .await?;
     read("Vec<u8>", &answer)
 }

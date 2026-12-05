@@ -10,7 +10,7 @@ use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, ProgramId, QueryCtx,
-    already_exists, invalid, not_found, unauthorized, wrong_state,
+    already_exists, decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -77,9 +77,9 @@ pub enum Query {
     #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
     #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never), and how many calls it answered with a 2xx and times its provider limited it since model began counting; a page at a time.", example = crate::examples::usage)]
     Usage { page: PageRequest },
-    #[ask(Reply::Answerers(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The nodes that answer model calls now, each holding at least one account and with model placed on it, by key, a page at a time; a node whose accounts span two pages is answered on both. A screenshot is sealed to these.", example = crate::examples::answerers)]
-    Answerers { page: PageRequest },
+    #[ask(Reply::Opener(Option<[u8; 32]>))]
+    #[tool_query(description = "The opener key model's params name, set by the validators' vote: a picture meant for model is sealed to it, and only the nodes model is placed on hold its secret; null while the params name none.", example = crate::examples::opener)]
+    Opener,
     #[ask(Reply::Calls(PageResponse<Call>))]
     #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::calls)]
     Calls { node: Vec<u8>, page: PageRequest },
@@ -97,8 +97,19 @@ pub enum Reply {
     Delivering(bool),
     Call(Option<Row>),
     Usage(PageResponse<AccountUse>),
-    Answerers(PageResponse<Vec<u8>>),
+    Opener(Option<[u8; 32]>),
     Calls(PageResponse<Call>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Config {
+    pub opener: Option<[u8; 32]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedOpener {
+    pub key: [u8; 32],
+    pub sealed: Vec<u8>,
 }
 
 type Key = (String, String);
@@ -139,6 +150,7 @@ const MEMBERS: Set<Vec<u8>> = Set::new("members/");
 const USAGE: Map<Key, LastRead> = Map::new("usage/");
 const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
+pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct LastRead {
@@ -173,6 +185,7 @@ impl Program for Model {
         USAGE.table(),
         COUNTS.table(),
         USAGE_ASKED.table(),
+        OPENERS.table(),
     ];
 
     fn tools() -> Tools {
@@ -203,7 +216,7 @@ impl Program for Model {
             )?)),
             Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
-            Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
+            Query::Opener => Ok(Reply::Opener(config(ctx)?.opener)),
             Query::Calls { node, page } => {
                 Ok(Reply::Calls(halo_queue::pending_calls(ctx, &node, &page)?))
             }
@@ -287,8 +300,57 @@ impl Awaiting for Model {
             Op::Usage(read) => heard_usage(&ctx, read),
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
+            Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
         }
     }
+}
+
+pub fn config(ctx: &QueryCtx) -> Result<Config, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = programs_contract::Query::Program(ctx.env().program.clone());
+    match ctx.query::<programs_contract::Query, programs_contract::Reply>(programs, &asked)? {
+        programs_contract::Reply::Program {
+            entry: Some(entry), ..
+        } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
+        programs_contract::Reply::Program { .. } => Ok(Config::default()),
+        _ => Err(wrong_state("programs answered Program with another reply")),
+    }
+}
+
+fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Result<(), Error> {
+    let Some(named) = config(ctx)?.opener else {
+        return Err(wrong_state(
+            "model's params name no opener key: the validators' vote sets one",
+        ));
+    };
+    if key != named {
+        return Err(wrong_state(format!(
+            "the opener key is {} now, not {}",
+            abi::hex(&named),
+            abi::hex(&key)
+        )));
+    }
+    if sealed.is_empty() {
+        return Err(invalid("the opener's secret comes sealed to the node"));
+    }
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(wrong_state(format!(
+            "model is not placed on node {}: only a node it runs on holds the opener",
+            abi::hex(&node)
+        )));
+    }
+    let signer = ctx.env().signer()?;
+    let from_a_model_node =
+        signer.as_slice() != node.as_slice() && halo_queue::placed_on(ctx, &signer)?.is_some();
+    let its_owner = ctx.sender_account().ok() == Some(halo_queue::owner_of(ctx, &node)?);
+    if !from_a_model_node && !its_owner {
+        return Err(unauthorized(format!(
+            "only another node model is placed on, or node {}'s owner, gives it the opener",
+            abi::hex(&node)
+        )));
+    }
+    OPENERS.put(ctx, &node, &SealedOpener { key, sealed });
+    Ok(())
 }
 
 fn calls_named(op: &Op) -> Vec<u64> {
@@ -828,27 +890,6 @@ fn on_node(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageRespon
         .try_map(|(_, key)| held(ctx, key.clone(), kept(ctx, &key)?))
 }
 
-fn answerers(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Vec<u8>>, Error> {
-    let page = page.bounded(u64::from(MAX_PAGE));
-    let found = ON_NODE.range(ctx, &page)?;
-    let mut nodes: Vec<Vec<u8>> = Vec::new();
-    let mut seen: Option<&Vec<u8>> = None;
-    for (node, _) in &found.items {
-        if seen == Some(node) {
-            continue;
-        }
-        seen = Some(node);
-        if halo_queue::placed_on(ctx, node)?.is_some() {
-            nodes.push(node.clone());
-        }
-    }
-    Ok(PageResponse {
-        height: found.height,
-        items: nodes,
-        next: found.next,
-    })
-}
-
 fn sealed(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageResponse<Sealed>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
     WAITING
@@ -908,6 +949,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Usage(read) => (
             format!("Say what {} accounts have used", read.len()),
             vec![field("accounts", Value::count(read.len() as u64))],
+        ),
+        Op::Opener { node, .. } => (
+            format!("Give node {} the opener key", abi::hex(node)),
+            Vec::new(),
         ),
     };
     describe::Description { title, fields }

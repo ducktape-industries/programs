@@ -166,11 +166,24 @@ as = "read"
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, paced by the call's
 `every` where a service request gets the `every` header, its events taken from `workspace` alone.
-A screenshot answers a blob the node put, sealed to the nodes that answer model calls and bound to
+A screenshot answers a blob the node put, sealed to the opener key model's params name and bound to
 the program, agent and node the call came from: harness holds it for the conversation without
 reading it, beside the agent and node it called, and the model node that answers opens it and shows
 it to the model with the result only where those match; and `as` holds `{blob, size, width, height, display}`. A step that takes a
-screenshot neither keeps nor streams it.
+screenshot neither keeps nor streams it. While model's params name no opener key, a screenshot is
+refused.
+
+The opener key is one ed25519 key the validators' vote names in model's params, and its secret
+lives only on the nodes model is placed on: a node keeps the secret model's row for it carries only
+when it is that key's, and each node holding it seals it on only to the other nodes halo places
+model on now and model's accounts sit on. So whoever may place model on a node can read every screenshot taken while that node holds the
+secret. Taking a node off model does not take the secret back: the vote names a new key, and a
+screenshot sealed to the old one reaches the model as words, to be taken again. No node holds a new
+key's secret until one is given it, so the first node gets the secret by hand each time the vote
+names a key, and until then every screenshot reaches the model as words: the validators make the key pair on a trusted machine, seal its 32-byte seed
+with the program's name (`abi::encode(&("model", seed))`) to that node's key as an age file, send
+model `Opener { node, key, sealed }` as the node's owner, and delete the pair; the nodes pass it on
+from there.
 
 ## A step that runs on a compute machine
 

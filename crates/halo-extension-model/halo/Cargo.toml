@@ -16,10 +16,14 @@ abi = { workspace = true }
 base64 = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
+delivery = { workspace = true }
+ed25519-dalek = { workspace = true }
 files = { path = "../../app/files" }
+halo = { path = "../../system/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
 model = { path = "../chain" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
+programs-contract = { path = "../../system/programs/contract" }
 serde = { workspace = true }
 serde_json = { workspace = true }

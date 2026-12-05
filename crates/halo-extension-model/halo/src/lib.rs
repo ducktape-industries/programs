@@ -1,10 +1,11 @@
-//! The model extension's placed code: it follows the calls model names to this node and answers each
-//! new one as the accounts it holds, takes the accounts added to it and renews their grants; a load
-//! fails what was left half answered, and a run left unanswered fails its own.
+//! The model extension's placed code: it answers the calls model names to this node as the accounts
+//! it holds, takes the accounts added to it, renews their grants and keeps and passes on the opener
+//! key's secret; a load fails what was left half answered, and a run left unanswered fails its own.
 mod accounts;
 mod answer;
 mod hosted;
 mod kept;
+mod opening;
 mod reply;
 mod sealed;
 mod split;
@@ -59,7 +60,8 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
     halo_queue::placed_follow_assigned(ctx, contract::PROGRAM, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&placement.node)).await?;
-    halo_queue::placed_follow(ctx, &usage::following()).await
+    halo_queue::placed_follow(ctx, &usage::following()).await?;
+    halo_queue::placed_follow(ctx, &opening::following()).await
 }
 
 async fn answered(ctx: &Ctx, mut assigned: Assigned<Call>) -> Result<(), Error> {
@@ -100,6 +102,17 @@ impl Awaiting for ModelHalo {
             } => {
                 let placement = hosted::placement(&ctx).await?;
                 taking::unanswered(&ctx, &placement.node, &writes, why).await
+            }
+            Event::Seeded {
+                id: opening::FOLLOWED,
+                ..
+            }
+            | Event::Changed {
+                id: opening::FOLLOWED,
+                ..
+            } => {
+                let placement = hosted::placement(&ctx).await?;
+                opening::given(&ctx, &placement.node).await
             }
             Event::Changed {
                 id: usage::FOLLOWED,

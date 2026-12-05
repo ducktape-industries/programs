@@ -67,6 +67,10 @@ fn user(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
 }
 
 fn chain() -> MockChain {
+    chain_with(Vec::new())
+}
+
+fn chain_with(params: Vec<u8>) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
@@ -80,7 +84,7 @@ fn chain() -> MockChain {
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
     chain.seat::<Programs>(programs::PROGRAM);
-    holding(&chain);
+    holding(&chain, params);
     let nodes = [
         (NODE, owner, OWNER_KEY),
         (OTHER, owner, OWNER_KEY),
@@ -139,14 +143,14 @@ fn code() -> Vec<u8> {
     code
 }
 
-fn holding(chain: &MockChain) {
-    let entry = |program: &str| Entry {
+fn holding(chain: &MockChain, params: Vec<u8>) {
+    let entry = |program: &str, params: Vec<u8>| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code()).unwrap(),
-        params: Vec::new(),
+        params,
     };
     let genesis = Genesis {
-        programs: vec![entry(PROGRAM), entry("valset")],
+        programs: vec![entry(PROGRAM, params), entry("valset", Vec::new())],
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
@@ -1106,6 +1110,7 @@ fn op_variants_only_append() {
         [
             "Add", "Remove", "-", "Account", "Request", "Answer", "Events", "End", "Limited",
             "Expire", "Refused", "Serving", "Migrate", "AskUsage", "Usage", "Withdraw", "Lost",
+            "Opener",
         ]
     );
 }
@@ -1123,7 +1128,7 @@ fn query_and_reply_variants_only_append() {
         "Delivering",
         "Call",
         "Usage",
-        "Answerers",
+        "Opener",
         "Calls",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
@@ -1152,49 +1157,102 @@ impl ::program::Program for HoldsEveryBlobAsCode {
     }
 }
 
-fn answerers(chain: &MockChain) -> Vec<Vec<u8>> {
-    let asked = Query::Answerers {
-        page: PageRequest {
-            after: None,
-            limit: None,
-        },
+const OPENER: [u8; 32] = [5; 32];
+
+fn opening() -> MockChain {
+    chain_with(abi::encode(&Config {
+        opener: Some(OPENER),
+    }))
+}
+
+fn opener_of(chain: &MockChain) -> Option<[u8; 32]> {
+    let Reply::Opener(key) = chain.query(PROGRAM, &Query::Opener).unwrap() else {
+        panic!("Opener answers a key or none")
     };
-    let Reply::Answerers(page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Answerers answers a page of nodes")
+    key
+}
+
+fn give(chain: &MockChain, from: &[u8], node: [u8; 32]) -> Result<(), ::program::Error> {
+    let op = Op::Opener {
+        node: node.to_vec(),
+        key: OPENER,
+        sealed: b"sealed to the node".to_vec(),
     };
-    page.items
+    chain
+        .submit(Origin::Signed(from.to_vec()), PROGRAM, &op)
+        .map(drop)
+}
+
+fn given(chain: &MockChain, node: [u8; 32]) -> Option<SealedOpener> {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    OPENERS.get(&ctx, &node.to_vec()).unwrap()
 }
 
 #[test]
-fn the_nodes_that_answer_hold_an_account_and_still_run_model_each_once() {
-    let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "team");
-    say(&chain, OWNER_KEY, NODE, "far");
-    say(&chain, OWNER_KEY, OTHER, "other");
-    let mut both = vec![NODE.to_vec(), OTHER.to_vec()];
-    both.sort();
-    assert_eq!(answerers(&chain), both, "RIVAL holds no account");
-    let asked = halo::Query::Placements {
-        node: OTHER.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers the node's slots")
-    };
-    for slot in placements
-        .into_iter()
-        .filter(|slot| slot.program == PROGRAM)
-    {
-        let unplace = halo::Op::Unplace { id: slot.id };
-        chain
-            .submit(Origin::Signed(OTHER.to_vec()), halo::PROGRAM, &unplace)
-            .unwrap();
-    }
+fn the_opener_is_the_key_models_params_name_and_none_while_they_name_none() {
+    assert_eq!(opener_of(&chain()), None);
+    assert_eq!(opener_of(&opening()), Some(OPENER));
+}
+
+#[test]
+fn a_node_is_given_the_opener_by_its_owner_or_another_model_node_for_the_key_named_now() {
+    let chain = opening();
+    give(&chain, OWNER_KEY, NODE).unwrap();
+    let kept = given(&chain, NODE).unwrap();
+    assert_eq!(kept.key, OPENER, "the row names the key it was given for");
+    assert_eq!(kept.sealed, b"sealed to the node".to_vec());
+    give(&chain, &NODE, OTHER).unwrap();
+    assert!(given(&chain, OTHER).is_some(), "a model node passes it on");
+    give(&chain, &NODE, RIVAL).unwrap();
+    assert!(given(&chain, RIVAL).is_some(), "to any node model runs on");
+}
+
+#[test]
+fn no_one_else_gives_a_node_the_opener_nor_to_a_node_model_does_not_run_on() {
+    let chain = opening();
+    let refused = give(&chain, OTHER_KEY, NODE).unwrap_err();
     assert_eq!(
-        answerers(&chain),
-        [NODE.to_vec()],
-        "a node model no longer runs on keeps its account rows but answers no call"
+        refused.code,
+        ::program::code::UNAUTHORIZED,
+        "OTHER_KEY owns RIVAL, not NODE"
     );
+    let refused = give(&chain, &NODE, NODE).unwrap_err();
+    assert_eq!(
+        refused.code,
+        ::program::code::UNAUTHORIZED,
+        "a node does not give itself the key"
+    );
+    unplaced(&chain, OTHER);
+    let refused = give(&chain, &OTHER, RIVAL).unwrap_err();
+    assert_eq!(
+        refused.code,
+        ::program::code::UNAUTHORIZED,
+        "OTHER runs model no more"
+    );
+    let refused = give(&chain, &NODE, OTHER).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    assert_eq!(given(&chain, OTHER), None);
+}
+
+#[test]
+fn a_secret_for_another_key_than_the_one_named_now_is_refused() {
+    let chain = opening();
+    let op = Op::Opener {
+        node: NODE.to_vec(),
+        key: [9; 32],
+        sealed: b"sealed to the node".to_vec(),
+    };
+    let refused = chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &op)
+        .unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    assert_eq!(given(&chain, NODE), None);
+}
+
+#[test]
+fn with_no_opener_named_no_node_is_given_one() {
+    let chain = chain();
+    let refused = give(&chain, OWNER_KEY, NODE).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    assert_eq!(given(&chain, NODE), None);
 }

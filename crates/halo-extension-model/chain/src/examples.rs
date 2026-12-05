@@ -59,8 +59,8 @@ pub(crate) fn usage() -> Query {
     Query::Usage { page: page() }
 }
 
-pub(crate) fn answerers() -> Query {
-    Query::Answerers { page: page() }
+pub(crate) fn opener() -> Query {
+    Query::Opener
 }
 
 pub(crate) fn calls() -> Query {

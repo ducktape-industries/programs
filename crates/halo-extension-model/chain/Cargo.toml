@@ -23,6 +23,7 @@ describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
+programs-contract = { path = "../../system/programs/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
