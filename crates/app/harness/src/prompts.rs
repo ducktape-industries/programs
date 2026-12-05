@@ -439,13 +439,14 @@ async fn repass(
     }
 }
 
-fn read_answer(text: &str) -> Result<(String, String), Error> {
+pub(crate) fn read_answer(text: &str) -> Result<(String, String), Error> {
+    let refused = |why: String| invalid(format!("repass: {why}; the model answered:\n{text}"));
     let Some((body, note)) = text.rsplit_once(NOTE) else {
-        return Err(invalid(format!("repass: the answer has no `{NOTE}` line")));
+        return Err(refused(format!("the answer has no `{NOTE}` line")));
     };
     let body = body.trim();
     if body.is_empty() {
-        return Err(invalid("repass: the answer's new text is empty"));
+        return Err(refused("the answer's new text is empty".to_owned()));
     }
     Ok((format!("{body}\n"), note.trim().to_owned()))
 }

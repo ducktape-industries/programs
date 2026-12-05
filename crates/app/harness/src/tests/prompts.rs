@@ -271,6 +271,34 @@ fn revised_by_ada(world: &World, path: &str, height: u64, new_body: &str) {
 }
 
 #[test]
+fn a_repass_answer_without_its_note_line_is_refused_with_what_the_model_answered() {
+    let answered = "Keep notes in /shared/notes.\nNotes moved to /shared/notes.";
+    let refused = crate::prompts::read_answer(answered).unwrap_err();
+    assert_eq!(
+        refused.message,
+        format!("repass: the answer has no `=== note ===` line; the model answered:\n{answered}")
+    );
+}
+
+#[test]
+fn a_repass_answer_with_no_new_text_is_refused_with_what_the_model_answered() {
+    let answered = "  \n=== note ===\nNothing to change.";
+    let refused = crate::prompts::read_answer(answered).unwrap_err();
+    assert_eq!(
+        refused.message,
+        format!("repass: the answer's new text is empty; the model answered:\n{answered}")
+    );
+}
+
+#[test]
+fn a_repass_answer_splits_into_its_new_text_and_its_note() {
+    let answered = "Keep notes in /shared/notes.\n=== note ===\nNotes moved.";
+    let (body, note) = crate::prompts::read_answer(answered).unwrap();
+    assert_eq!(body, "Keep notes in /shared/notes.\n");
+    assert_eq!(note, "Notes moved.");
+}
+
+#[test]
 fn revise_rewrites_the_body_from_a_fresh_repass_and_keeps_the_front_matter() {
     let world = locked();
     let chain = &world.chain;
