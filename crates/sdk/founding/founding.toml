@@ -94,11 +94,6 @@ id = "model"
 code = "model.wasm"
 
 [[programs]]
-id = "rank"
-code = "rank.wasm"
-params = "rank.params"
-
-[[programs]]
 id = "workspace"
 code = "workspace.wasm"
 
@@ -142,10 +137,6 @@ id = "ducktape-industries/task"
 code = "task.wasm"
 
 [[programs]]
-id = "ducktape-industries/narrative"
-code = "narrative.wasm"
-
-[[programs]]
 id = "huddle"
 code = "huddle.wasm"
 roles = ["huddle"]
@@ -168,13 +159,5 @@ name = "ducktape-industries/apps"
 code = "apps_view.wasm"
 
 [[views]]
-name = "ducktape-industries/canvas"
-code = "canvas_view.wasm"
-
-[[views]]
 name = "ducktape-industries/browser"
 code = "browser_view.wasm"
-
-[[views]]
-name = "ducktape-industries/releases"
-code = "releases_view.wasm"

@@ -133,7 +133,7 @@ pub fn halo_lanes() -> Genesis {
 
 // Each extension's placed code a founding seeds halo with (`<program>.halo.wasm`, which
 // `make wasm-guests` builds), and the capabilities its hosted calls use.
-pub const HALO_CODES: [(&str, &[Capability]); 6] = [
+pub const HALO_CODES: [(&str, &[Capability]); 5] = [
     ("compute", &[Capability::Process, Capability::Submit]),
     ("crosspond", &[Capability::Lane, Capability::Submit]),
     (
@@ -142,10 +142,6 @@ pub const HALO_CODES: [(&str, &[Capability]); 6] = [
     ),
     (
         "model",
-        &[Capability::Http, Capability::Secrets, Capability::Submit],
-    ),
-    (
-        "rank",
         &[Capability::Http, Capability::Secrets, Capability::Submit],
     ),
     (
@@ -229,7 +225,6 @@ pub fn bundle(
         out.join("actions-pods.params"),
         abi::encode(&runner_labels()),
     )?;
-    fs::write(out.join("rank.params"), abi::encode(&rank_config()))?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(
         out.join("catalog.toml"),
@@ -456,11 +451,4 @@ fn embed_section(program: &[u8], name: &str, payload: &[u8]) -> Result<Vec<u8>> 
     output.push(section.id());
     section.encode(&mut output);
     Ok(output)
-}
-
-fn rank_config() -> rank::Config {
-    rank::Config {
-        labels: Vec::new(),
-        endpoints: vec!["https://api.typesafe.ai/v1/systemone".to_owned()],
-    }
 }
