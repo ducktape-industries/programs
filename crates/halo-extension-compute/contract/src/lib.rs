@@ -1,7 +1,6 @@
 //! The compute extension's ops: a node owner's offer of confined runs, a run any covering offer may
-//! claim, and the claims, beats and kept ends its placements send back (its queries are the chain's).
-//! A run streams `alive` beats and `note` lines (one with `evicted` when its node puts it back in
-//! the queue), then one `ended` or `refused` event and its end.
+//! claim, and the claims, beats and kept ends its placements send back. A run streams `alive` beats
+//! and `note` lines, and however it ends, an `ended` or `refused` event comes before its answer.
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;

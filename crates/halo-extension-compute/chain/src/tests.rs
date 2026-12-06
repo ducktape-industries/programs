@@ -249,6 +249,16 @@ fn ask(chain: &MockChain, agent: AccountNumber, op: Op) {
 }
 
 fn run(chain: &MockChain, agent: AccountNumber, labels: &[&str]) {
+    run_waiting(chain, agent, labels, None, None);
+}
+
+fn run_waiting(
+    chain: &MockChain,
+    agent: AccountNumber,
+    labels: &[&str],
+    wait: Option<u64>,
+    unclaimed: Option<u64>,
+) {
     let deliver = abi::encode(&Fake::Heard(Event {
         id: 0,
         seq: 0,
@@ -263,8 +273,8 @@ fn run(chain: &MockChain, agent: AccountNumber, labels: &[&str]) {
         every: 20_000,
         keep: "/shared/x".into(),
         deliver,
-        wait: None,
-        unclaimed: None,
+        wait,
+        unclaimed,
     };
     let before = caller(chain).0.len();
     ask(chain, agent, op);
@@ -296,6 +306,37 @@ fn state(chain: &MockChain, id: u64) -> Option<State> {
         panic!("Run answers its state")
     };
     state
+}
+
+fn from_the_node(chain: &MockChain, op: &Op) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Signed(NODE.to_vec()), PROGRAM, op)
+}
+
+fn beat(id: u64, seq: u64) -> Event {
+    let said = serde_json::json!({ "run": id }).to_string();
+    Event {
+        id,
+        seq,
+        data: event("alive", &said),
+    }
+}
+
+fn heard_names(chain: &MockChain) -> Vec<String> {
+    let (_, heard) = caller(chain);
+    heard.iter().map(|event| data(event).0).collect()
+}
+
+fn ends_heard(chain: &MockChain) -> Vec<(u64, String)> {
+    let (_, heard) = caller(chain);
+    let mut ends: Vec<(u64, String)> = (heard.iter())
+        .map(|event| {
+            let (name, said) = data(event);
+            assert_eq!(name, "ended", "each closed run says ended: {said}");
+            (event.id, said["outcome"].as_str().unwrap().to_owned())
+        })
+        .collect();
+    ends.sort();
+    ends
 }
 
 fn data(event: &Event) -> (String, Value) {
@@ -722,6 +763,167 @@ fn a_run_its_node_lost_goes_back_to_the_queue_each_time_reruns_from_its_start_an
         state(&chain, 1).is_none(),
         "a cancelled run its node lost ends"
     );
+    let (_, heard) = caller(&chain);
+    let (name, said) = data(heard.last().unwrap());
+    assert_eq!(name, "ended");
+    assert_eq!(said["outcome"], "cancelled");
+}
+
+#[test]
+fn a_run_its_node_cuts_or_loses_tells_its_caller_ended_errored_after_its_beats_then_answers() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    run(&chain, agent, &[]);
+    claim(&chain, NODE, 1).unwrap();
+    claim(&chain, NODE, 2).unwrap();
+    chain.at(2, 0);
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    let cut = Op::End {
+        id: 1,
+        events: 1,
+        end: End::Cut("the halo was killed".into()),
+    };
+    from_the_node(&chain, &cut).unwrap();
+    assert_eq!(heard_names(&chain), ["alive", "ended"]);
+    let (_, heard) = caller(&chain);
+    assert_eq!(heard[1].seq, 1, "the end comes after the beat it follows");
+    let (_, said) = data(&heard[1]);
+    assert_eq!(said["run"], 1);
+    assert_eq!(said["outcome"], "errored");
+    assert!(
+        said["line"]
+            .as_str()
+            .unwrap()
+            .contains("the halo was killed")
+    );
+    assert!(said["kept"].is_null());
+    let lost = Op::End {
+        id: 2,
+        events: 0,
+        end: End::Lost("the node lost its disk".into()),
+    };
+    from_the_node(&chain, &lost).unwrap();
+    let (answers, heard) = caller(&chain);
+    assert_eq!(heard.len(), 3, "each run says its end once");
+    let (name, said) = data(&heard[2]);
+    assert_eq!((name.as_str(), heard[2].id, heard[2].seq), ("ended", 2, 0));
+    assert_eq!(said["outcome"], "errored");
+    let [cut, lost] = answers.try_into().unwrap();
+    assert_eq!(cut.unwrap_err().code.as_str(), halo_queue::CUT);
+    assert_eq!(lost.unwrap_err().code.as_str(), halo_queue::NODE_LOST);
+}
+
+#[test]
+fn a_run_its_node_refused_or_kept_says_no_second_end() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(2, 0);
+    let said = serde_json::json!({ "run": 1, "error": "no such toolchain" }).to_string();
+    let refused = Event {
+        id: 1,
+        seq: 0,
+        data: event("refused", &said),
+    };
+    from_the_node(&chain, &Op::Events(vec![refused])).unwrap();
+    let end = Op::End {
+        id: 1,
+        events: 1,
+        end: End::Complete(stream_end()),
+    };
+    from_the_node(&chain, &end).unwrap();
+    assert_eq!(heard_names(&chain), ["refused"]);
+    let [answered] = caller(&chain).0.try_into().unwrap();
+    answered.unwrap();
+}
+
+#[test]
+fn a_run_that_expires_claimed_or_unclaimed_tells_its_caller_ended_errored() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run_waiting(&chain, agent, &[], Some(3), Some(3));
+    run_waiting(&chain, agent, &[], Some(3), None);
+    claim(&chain, NODE, 2).unwrap();
+    for height in 2..=8 {
+        chain.at(height, 0);
+    }
+    let errored = String::from("errored");
+    assert_eq!(ends_heard(&chain), [(1, errored.clone()), (2, errored)]);
+    let (answers, _) = caller(&chain);
+    assert_eq!(answers.len(), 2);
+    for answer in answers {
+        assert_eq!(answer.unwrap_err().code.as_str(), halo_queue::EXPIRED);
+    }
+    assert!(state(&chain, 1).is_none());
+    assert!(state(&chain, 2).is_none());
+}
+
+#[test]
+fn a_cancelled_run_tells_its_caller_ended_cancelled_however_it_closes() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    for _ in 1..=4 {
+        run_waiting(&chain, agent, &[], Some(3), None);
+    }
+    for id in 2..=4 {
+        claim(&chain, NODE, id).unwrap();
+    }
+    for id in 1..=4 {
+        ask(&chain, agent, Op::Cancel { id });
+    }
+    chain.at(2, 0);
+    let cut = Op::End {
+        id: 2,
+        events: 0,
+        end: End::Cut("its command stopped".into()),
+    };
+    from_the_node(&chain, &cut).unwrap();
+    let evict = Op::Evict {
+        id: 4,
+        events: 0,
+        peak: 1 << 30,
+        tail: String::new(),
+    };
+    from_the_node(&chain, &evict).unwrap();
+    for height in 3..=8 {
+        chain.at(height, 0);
+    }
+    let cancelled = String::from("cancelled");
+    let ends: Vec<(u64, String)> = (1..=4).map(|id| (id, cancelled.clone())).collect();
+    assert_eq!(ends_heard(&chain), ends);
+    for id in 1..=4 {
+        assert!(state(&chain, id).is_none(), "run {id} closed");
+    }
+}
+
+#[test]
+fn an_end_that_comes_before_its_events_says_ended_after_them() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(2, 0);
+    let lost = Op::End {
+        id: 1,
+        events: 1,
+        end: End::Lost("the node went away".into()),
+    };
+    from_the_node(&chain, &lost).unwrap();
+    assert!(
+        heard_names(&chain).is_empty(),
+        "the end waits for the event before it"
+    );
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    assert_eq!(heard_names(&chain), ["alive", "ended"]);
+    let (_, heard) = caller(&chain);
+    assert_eq!(
+        heard[1].seq, 1,
+        "the end takes the seq after the events it waited for"
+    );
+    let [lost] = caller(&chain).0.try_into().unwrap();
+    assert_eq!(lost.unwrap_err().code.as_str(), halo_queue::NODE_LOST);
 }
 
 fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {

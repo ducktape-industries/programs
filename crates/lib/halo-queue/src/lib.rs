@@ -34,6 +34,12 @@ pub const DEFAULT_WAIT: u64 = 64;
 
 pub use egress_contract::{Delivery, Event};
 
+pub type LastWord = fn(&ExecCtx, u64, &Result<Vec<u8>, Error>) -> Option<Vec<u8>>;
+
+fn no_last_word(_: &ExecCtx, _: u64, _: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+    None
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Asked {
     pub ask: Vec<u8>,
@@ -640,22 +646,41 @@ pub async fn claim<O: BorshSerialize>(
 }
 
 pub async fn withdraw(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    withdraw_saying(ctx, id, reason, no_last_word).await
+}
+
+pub async fn withdraw_saying(
+    ctx: &Ctx,
+    id: u64,
+    reason: String,
+    last_word: LastWord,
+) -> Result<(), Error> {
     let waiting = QUEUED
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
     if let Some(expiry) = waiting.expiry {
         ctx.cancel(expiry).await?;
     }
-    unqueue(ctx, id, waiting, Error::new(WITHDRAWN, reason))
+    unqueue(ctx, id, waiting, Error::new(WITHDRAWN, reason), last_word)
 }
 
-fn unqueue(ctx: &ExecCtx, id: u64, waiting: Waiting, refused: Error) -> Result<(), Error> {
-    QUEUED.remove(ctx, &id);
+fn unqueue(
+    ctx: &ExecCtx,
+    id: u64,
+    waiting: Waiting,
+    refused: Error,
+    last_word: LastWord,
+) -> Result<(), Error> {
+    let answer = Err(refused);
     let queued = &waiting.queued;
+    if let Some(data) = last_word(ctx, id, &answer) {
+        tell(ctx, id, &queued.requester, &queued.delivery, data)?;
+    }
+    QUEUED.remove(ctx, &id);
     if let Some(key) = delivering_key(&queued.requester, &queued.delivery) {
         DELIVERING.remove(ctx, &(key, id));
     }
-    ctx.resolve(waiting.ticket, Err(refused))?;
+    ctx.resolve(waiting.ticket, answer)?;
     Ok(())
 }
 
@@ -877,13 +902,22 @@ pub async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
         )),
     };
     unbooked(ctx, &opened).await?;
-    close(ctx, opened, answered)
+    close(ctx, opened, answered, no_last_word)
 }
 
 pub async fn events<O: BorshSerialize>(
     ctx: &Ctx,
     events: Vec<Event>,
     expire: impl Fn(u64) -> O,
+) -> Result<(), Error> {
+    events_saying(ctx, events, expire, no_last_word).await
+}
+
+pub async fn events_saying<O: BorshSerialize>(
+    ctx: &Ctx,
+    events: Vec<Event>,
+    expire: impl Fn(u64) -> O,
+    last_word: LastWord,
 ) -> Result<(), Error> {
     if events.is_empty() {
         return Err(invalid("an Events op carries at least one event"));
@@ -918,15 +952,25 @@ pub async fn events<O: BorshSerialize>(
             .ending
             .clone()
             .filter(|(count, _)| stream.next >= *count);
-        match heard_out {
-            Some((count, end)) => finish(ctx, opened, count, end).await?,
-            None => STREAMS.put(ctx, &id, &stream),
+        STREAMS.put(ctx, &id, &stream);
+        if let Some((count, end)) = heard_out {
+            finish(ctx, opened, count, end, last_word).await?;
         }
     }
     Ok(())
 }
 
 pub async fn end(ctx: &Ctx, id: u64, events: u64, end: End) -> Result<(), Error> {
+    end_saying(ctx, id, events, end, no_last_word).await
+}
+
+pub async fn end_saying(
+    ctx: &Ctx,
+    id: u64,
+    events: u64,
+    end: End,
+    last_word: LastWord,
+) -> Result<(), Error> {
     let opened = from_its_node(ctx, id)?;
     deliver_of(id, opened.delivery())?;
     let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
@@ -936,7 +980,7 @@ pub async fn end(ctx: &Ctx, id: u64, events: u64, end: End) -> Result<(), Error>
         STREAMS.put(ctx, &id, &stream);
         return Ok(());
     }
-    finish(ctx, opened, events, end).await
+    finish(ctx, opened, events, end, last_word).await
 }
 
 pub fn hand(ctx: &ExecCtx, id: u64, node: Vec<u8>, ask: Vec<u8>) -> Result<Call, Error> {
@@ -1022,16 +1066,30 @@ pub async fn requeue(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
 pub async fn cut(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
     let opened = opened(ctx, id)?;
     unbooked(ctx, &opened).await?;
-    close(ctx, opened, Err(Error::new(WITHDRAWN, reason)))
+    close(
+        ctx,
+        opened,
+        Err(Error::new(WITHDRAWN, reason)),
+        no_last_word,
+    )
 }
 
 pub async fn lose(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
     let opened = opened(ctx, id)?;
     unbooked(ctx, &opened).await?;
-    close(ctx, opened, Err(Error::new(NODE_LOST, reason)))
+    close(
+        ctx,
+        opened,
+        Err(Error::new(NODE_LOST, reason)),
+        no_last_word,
+    )
 }
 
 pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    expire_saying(ctx, id, no_last_word)
+}
+
+pub fn expire_saying(ctx: &ExecCtx, id: u64, last_word: LastWord) -> Result<(), Error> {
     let env = ctx.env();
     if let Some(waiting) = QUEUED.get(ctx, &id)? {
         let entry = scheduled_entry(ctx)?;
@@ -1043,7 +1101,7 @@ pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
             EXPIRED,
             format!("request {id} expired unclaimed after {waited} blocks"),
         );
-        return unqueue(ctx, id, waiting, expired);
+        return unqueue(ctx, id, waiting, expired, last_word);
     }
     let stored = its_expiry(ctx, id)?;
     let waited = env.height.saturating_sub(stored.row.assigned);
@@ -1051,7 +1109,7 @@ pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         EXPIRED,
         format!("request {id} expired after {waited} blocks"),
     );
-    close(ctx, Open::Timed(stored), Err(expired))
+    close(ctx, Open::Timed(stored), Err(expired), last_word)
 }
 
 pub fn unheard(ctx: &ExecCtx, id: u64) -> Result<Option<Row>, Error> {
@@ -1257,7 +1315,13 @@ fn due(
     }
 }
 
-async fn finish(ctx: &Ctx, opened: Open, events: u64, end: End) -> Result<(), Error> {
+async fn finish(
+    ctx: &Ctx,
+    opened: Open,
+    events: u64,
+    end: End,
+    last_word: LastWord,
+) -> Result<(), Error> {
     unbooked(ctx, &opened).await?;
     let ended = match end {
         End::Complete(output) => Ok(output),
@@ -1270,7 +1334,7 @@ async fn finish(ctx: &Ctx, opened: Open, events: u64, end: End) -> Result<(), Er
             format!("the node lost the stream after {events} events: {reason}"),
         )),
     };
-    close(ctx, opened, ended)
+    close(ctx, opened, ended, last_word)
 }
 
 fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -1280,9 +1344,33 @@ fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn close(ctx: &ExecCtx, opened: Open, answer: Result<Vec<u8>, Error>) -> Result<(), Error> {
+fn tell(
+    ctx: &ExecCtx,
+    id: u64,
+    requester: &ProgramId,
+    delivery: &Delivery,
+    data: Vec<u8>,
+) -> Result<(), Error> {
+    let Ok(deliver) = deliver_of(id, delivery) else {
+        return Ok(());
+    };
+    let seq = STREAMS.get(ctx, &id)?.unwrap_or_default().next;
+    let said = Event { id, seq, data };
+    deliver_ready(ctx, requester, delivery, deliver.to_vec(), vec![said]);
+    Ok(())
+}
+
+fn close(
+    ctx: &ExecCtx,
+    opened: Open,
+    answer: Result<Vec<u8>, Error>,
+    last_word: LastWord,
+) -> Result<(), Error> {
     let call = opened.call();
     let id = call.id;
+    if let Some(data) = last_word(ctx, id, &answer) {
+        tell(ctx, id, &call.requester, &call.delivery, data)?;
+    }
     REQUESTS.remove(ctx, &id);
     EXPIRIES.remove(ctx, &id);
     CALLS.remove(ctx, &id);

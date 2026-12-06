@@ -175,18 +175,14 @@ impl Awaiting for Compute {
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Claim { id } => claim(&ctx, id, expiring).await,
-            Op::Events(events) => halo_queue::events(&ctx, events, expiring).await,
+            Op::Events(events) => {
+                halo_queue::events_saying(&ctx, events, expiring, last_word).await
+            }
             Op::Kept { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
             Op::End { id, events, end } => {
-                STOPPING.remove(&ctx, &id);
-                EVICTED.remove(&ctx, &id);
-                halo_queue::end(&ctx, id, events, end).await
+                halo_queue::end_saying(&ctx, id, events, end, last_word).await
             }
-            Op::Expire { id } => {
-                STOPPING.remove(&ctx, &id);
-                EVICTED.remove(&ctx, &id);
-                halo_queue::expire(&ctx, id)
-            }
+            Op::Expire { id } => halo_queue::expire_saying(&ctx, id, last_word),
             Op::Evict {
                 id,
                 events,
@@ -320,9 +316,8 @@ async fn evict(ctx: &Ctx, id: u64, events: u64, peak: u64, tail: String) -> Resu
         )));
     }
     if STOPPING.has(ctx, &id) {
-        STOPPING.remove(ctx, &id);
         let cut = End::Cut(format!("run {id} was cancelled and its node evicted it"));
-        return halo_queue::end(ctx, id, events, cut).await;
+        return halo_queue::end_saying(ctx, id, events, cut, last_word).await;
     }
     let node = abi::hex(&ctx.env().signer()?);
     let line = format!(
@@ -339,12 +334,10 @@ async fn evict(ctx: &Ctx, id: u64, events: u64, peak: u64, tail: String) -> Resu
 
 async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     if STOPPING.has(ctx, &id) {
-        STOPPING.remove(ctx, &id);
-        EVICTED.remove(ctx, &id);
         let cut = End::Cut(format!(
             "run {id} was cancelled and its node lost it: {why}"
         ));
-        return halo_queue::end(ctx, id, 0, cut).await;
+        return halo_queue::end_saying(ctx, id, 0, cut, last_word).await;
     }
     let node = abi::hex(&ctx.env().signer()?);
     let line = format!("run {id} was lost by node {node} ({why}) and is queued again");
@@ -388,8 +381,9 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         None => Err(not_found(format!("no open run {id}"))),
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
-            EVICTED.remove(ctx, &id);
-            halo_queue::withdraw(ctx, id, format!("run {id} was cancelled")).await
+            STOPPING.insert(ctx, &id);
+            let reason = format!("run {id} was cancelled");
+            halo_queue::withdraw_saying(ctx, id, reason, last_word).await
         }
         Some(State::Assigned { row, .. }) => {
             theirs(ctx, id, &row.ask, &row.requester)?;
@@ -598,11 +592,35 @@ async fn keep(
         seq: events,
         data,
     };
-    halo_queue::events(ctx, vec![said], expire).await?;
+    halo_queue::events_saying(ctx, vec![said], expire, last_word).await?;
+    let end = End::Complete(stream_end());
+    halo_queue::end_saying(ctx, id, events + 1, end, last_word).await
+}
+
+fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+    let cancelled = STOPPING.has(ctx, &id);
     STOPPING.remove(ctx, &id);
     EVICTED.remove(ctx, &id);
-    let end = End::Complete(stream_end());
-    halo_queue::end(ctx, id, events + 1, end).await
+    let Err(why) = answer else {
+        return None;
+    };
+    let outcome = match cancelled {
+        true => Outcome::Cancelled,
+        false => Outcome::Errored,
+    };
+    Some(event("ended", &unanswered(id, outcome, why).to_string()))
+}
+
+pub fn unanswered(id: u64, outcome: Outcome, why: &Error) -> Value {
+    json!({
+        "run": id,
+        "outcome": word(outcome),
+        "exit_code": Value::Null,
+        "line": format!("run {id} ended: {}", why.message),
+        "tail": Value::Null,
+        "kept": Value::Null,
+        "outputs": Value::Null,
+    })
 }
 
 pub fn describe(op: &Op) -> describe::Description {
