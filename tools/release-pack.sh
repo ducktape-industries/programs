@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # `tools/release-pack.sh <out>`: packs this checkout's founding, with the programs programs-lab and chief-main pack at the commits tools/release-pack.pins names, as programs-<sha256>.tar.zst, programs.sha256 and release.json in <out>.
-# It builds cold in a folder of its own, so the pack rests on nothing another run left behind. seed/ holds one single-commit git pack per repository a founded forge starts with: this commit, and each git source its Cargo.lock names.
+# It compiles cold in a folder of its own, so the pack rests on no build another run left behind; cargo's sources come from CARGO_HOME, held by commit and checksum. seed/ holds one single-commit git pack per repository a founded forge starts with: this commit, and each git source its Cargo.lock names.
 set -euo pipefail
 out=${1:?the folder the pack is written to}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 . "$here/tools/release-pack.pins"
 work=$(mktemp -d)
-export CARGO_HOME="$work/cargo"
 mkdir -p "$out" "$work"
 digest() {
   if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
