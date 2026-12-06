@@ -161,7 +161,8 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Watch { .. }
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
-        | Op::HandRooms { .. }
+        | Op::Discuss
+        | Op::Unwatch { .. }
         | Op::Migrate { .. }
         | Op::Collect { .. }
         | Op::MergeStage { .. }
@@ -225,7 +226,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Watch { .. }
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
-        | Op::HandRooms { .. }
+        | Op::Discuss
+        | Op::Unwatch { .. }
         | Op::Migrate { .. }
         | Op::MergeStage { .. }
         | Op::Trigger { .. }

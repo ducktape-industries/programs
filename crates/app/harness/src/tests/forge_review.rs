@@ -1,4 +1,4 @@
-//! Accepted review requests open or reuse each change room's reviewer conversation.
+//! Accepted review requests open or reuse the reviewer's conversation of each change.
 //! Other notices retain the binding, opener, mirror and canonical routing order.
 use ::program::{HashKind, Ownership, Party};
 use gitcore::wire::pktline;
@@ -85,22 +85,16 @@ fn opened(world: &World, branch: &str) -> u64 {
     n
 }
 
-fn registered(world: &World, program: &str) {
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: program.into(),
-    };
-    world
-        .chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
-}
-
-fn own_room(n: u64) -> String {
-    chat::namespace::id(forge_chat::PROGRAM, &format!("{REPO}:{n}"))
+fn change_place(n: u64) -> String {
+    let resource = forge::change_conversation(forge::PROGRAM, REPO, n);
+    Place::Resource {
+        resource,
+        root: None,
+    }
+    .key()
 }
 
 fn founded(world: &World) -> Oid {
-    registered(world, forge::PROGRAM);
     let create = forge::Op::Create {
         repo: REPO.into(),
         hash: HashKind::Sha1,
@@ -249,7 +243,7 @@ fn a_reviewer_hears_forges_request_and_each_new_head_once_it_answers_forge() {
 
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
     );
     let n = opened(&world, "other");
     let (tip, pack) = step(Some(feature), "fourth");
@@ -277,7 +271,7 @@ fn review_requests_open_independent_bound_conversations_without_a_canonical_disp
     let main = founded(&world);
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
     );
     let canonical = world.mention("before-reviews", "keep this separate");
     world
@@ -292,13 +286,7 @@ fn review_requests_open_independent_bound_conversations_without_a_canonical_disp
         let row = world
             .threads()
             .into_iter()
-            .find(|row| {
-                row.place
-                    == Place::Channel {
-                        channel: own_room(n),
-                    }
-                    .key()
-            })
+            .find(|row| row.place == change_place(n))
             .unwrap();
         assert!(!row.closed);
         assert_ne!(row.asking, Asking::Idle);
@@ -319,7 +307,7 @@ fn adding_a_reviewer_opens_the_room_and_a_later_request_reopens_a_closed_binding
     let main = founded(&world);
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
     );
     let (head, pack) = step(Some(main), "needs-review");
     push(&world, pack, Hash::Sha1.zero(), head, "needs-review");
@@ -352,10 +340,7 @@ fn adding_a_reviewer_opens_the_room_and_a_later_request_reopens_a_closed_binding
             .unwrap();
     };
     edit(vec![Principal::Account(world.agent)]);
-    let room = Place::Channel {
-        channel: own_room(1),
-    }
-    .key();
+    let room = change_place(1);
     let first = world
         .threads()
         .into_iter()
@@ -427,10 +412,14 @@ fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
             signed(ADA),
             ::conversations::PROGRAM,
             &::conversations::Op::Notify {
-                at: ::conversations::Address::in_thread(chat::room(&own_room(1)), None),
+                at: ::conversations::Address::of(forge::change_conversation(
+                    forge::PROGRAM,
+                    REPO,
+                    1,
+                )),
                 message_id: "not-a-forge-request".into(),
                 notice: ::conversations::Notice {
-                    kind: forge_chat::NOTICE.into(),
+                    kind: forge::NOTICE.into(),
                     group: format!("requested {REPO} 1"),
                     subject: "An ordinary notice".into(),
                     link: None,
@@ -452,7 +441,7 @@ fn a_change_is_heard_in_the_conversation_that_opened_it() {
     let world = tooled();
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
     );
     let job = job_room(&world, "j-9");
     let (n, dev) = opened_by_tool(&world, job);

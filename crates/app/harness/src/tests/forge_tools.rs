@@ -22,15 +22,7 @@ pub(super) fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]
 }
 
 pub(super) fn world() -> World {
-    let seated = forged(10_000);
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: forge::PROGRAM.into(),
-    };
-    seated
-        .chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
-    seated
+    forged(10_000)
 }
 
 pub(super) fn answered(chain: &MockChain, thread: u64, call: &str) -> Value {
@@ -283,15 +275,9 @@ fn narrow(blob_bytes: u64) -> World {
         max_object_size: 4 << 20,
         ..super::forge_commit::bounds(10_000)
     };
+    super::forge_commit::registered(&seated.chain);
     seated.chain.init(forge::PROGRAM, &bounds).unwrap();
     super::forge_commit::tool_files(&mut seated);
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: forge::PROGRAM.into(),
-    };
-    seated
-        .chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
     seated
 }
 
@@ -860,7 +846,7 @@ fn a_forge_grep_with_mixed_spans_judges_each_file_s_last_lines_in_that_file_alon
 }
 
 #[test]
-fn a_review_lands_from_any_conversation_of_the_agent_while_another_is_bound_to_its_change_room() {
+fn a_review_lands_from_any_conversation_of_the_agent_while_another_is_bound_to_its_change() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "open a change", Some(WINDOW));
@@ -870,8 +856,9 @@ fn a_review_lands_from_any_conversation_of_the_agent_while_another_is_bound_to_i
     let n = answered(chain, thread, "o1")["number"].as_u64().unwrap();
     let bind = Op::OpenThread {
         agent: world.agent,
-        place: Place::Channel {
-            channel: chat::namespace::id(forge_chat::PROGRAM, &format!("notes:{n}")),
+        place: Place::Resource {
+            resource: forge::change_conversation(forge::PROGRAM, "notes", n),
+            root: None,
         },
     };
     let room: u64 = abi::decode(&chain.submit(signed(ADA), PROGRAM, &bind).unwrap()).unwrap();

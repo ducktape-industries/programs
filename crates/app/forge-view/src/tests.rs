@@ -297,7 +297,7 @@ fn accounts() -> Vec<identity::Account> {
 
 fn message(seq: u64, author: forge::Principal, text: &str) -> conversations::MsgRow {
     conversations::MsgRow {
-        root_key: chat::room("forge:project:1").key(),
+        root_key: change_root(1),
         seq,
         message_id: format!("m{seq}"),
         blocks: vec![conversations::Block::paragraph(text)],
@@ -319,7 +319,7 @@ fn forge_lines() -> Vec<conversations::MsgRow> {
     };
     let review_line = |seq: u64, id: u64| conversations::MsgRow {
         blocks: vec![conversations::Block::Notice(conversations::Notice {
-            kind: forge_chat::NOTICE.into(),
+            kind: forge::NOTICE.into(),
             group: format!("review {id} project 1"),
             subject: "project #1".into(),
             link: None,
@@ -345,13 +345,8 @@ fn forge_lines() -> Vec<conversations::MsgRow> {
     rows
 }
 
-fn bridge_answer(query: forge_chat::Query) -> forge_chat::Reply {
-    match query {
-        forge_chat::Query::OwnRoom { repo, n } => {
-            forge_chat::Reply::OwnRoom(format!("forge:{repo}:{n}"))
-        }
-        other => panic!("unexpected forge-chat query: {other:?}"),
-    }
+fn change_root(n: u64) -> String {
+    forge::change_conversation(forge::PROGRAM, "project", n).key()
 }
 
 /// Chat's answers: the roster, and each change channel's rows.
@@ -360,8 +355,8 @@ fn chat_answer(query: conversations::Query) -> conversations::Reply {
         conversations::Query::Roots { at, .. } => conversations::Reply::Roots(PageResponse {
             height: 1,
             items: match at.resource.id.as_str() {
-                "forge:project:1" => forge_lines(),
-                "forge:project:2" => (1..=2)
+                "project:1" => forge_lines(),
+                "project:2" => (1..=2)
                     .map(|seq| conversations::MsgRow {
                         root_key: at.resource.key(),
                         message_id: format!("forge:{seq:016x}"),
@@ -422,8 +417,6 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
     cx.host()
         .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
-    cx.host()
-        .handle::<ProgramQuery<forge_chat::ForgeChat>>(|query| Ok(bridge_answer(query)));
     cx.host()
         .handle::<Submit<::conversations::Conversations>>(|_| {
             Ok(view::testing::applied(Vec::new()))
@@ -669,13 +662,11 @@ fn a_refused_conversation_is_asked_again_when_a_block_posts_in_it() {
         .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
     heads
         .chat
-        .send(block(100, vec![member_key("forge:project:1")]));
+        .send(block(100, vec![member_key(&change_root(1))]));
     cx.run_until_parked();
     assert!(cx.find("forge-conversation-refused").is_some());
     assert_eq!(cx.renders(), renders, "a refusal that holds drew nothing");
-    heads
-        .chat
-        .send(block(101, vec![root_key("forge:project:1")]));
+    heads.chat.send(block(101, vec![root_key(&change_root(1))]));
     cx.run_until_parked();
     assert!(
         cx.find("forge-conversation-refused").is_none(),
@@ -720,7 +711,7 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
     }
     let id = conversation.expect("the conversation is read again for the new reader");
     let rows = chat_answer(conversations::Query::Roots {
-        at: conversations::Address::of(chat::room("forge:project:1")),
+        at: conversations::Address::of(forge::change_conversation(forge::PROGRAM, "project", 1)),
         viewer: Vec::new(),
         page: chat::PageRequest::default(),
     });
@@ -744,7 +735,7 @@ fn a_block_leaves_a_read_still_out_to_land() {
         for height in 100..103 {
             heads
                 .chat
-                .send(block(height, vec![root_key("forge:project:1")]));
+                .send(block(height, vec![root_key(&change_root(1))]));
             cx.run_until_parked();
         }
     };
@@ -2997,7 +2988,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
         |c| {
             c.heads
                 .chat
-                .send(block(106, posted_line_keys("forge:project:1")))
+                .send(block(106, posted_line_keys(&change_root(1))))
         },
     );
     assert!(
@@ -3024,11 +3015,11 @@ fn a_chat_block_never_re_reads_the_review_requests() {
     assert!(asked > 0, "the filter asked");
     heads
         .chat
-        .send(block(100, vec![member_key("forge:project:1")]));
+        .send(block(100, vec![member_key(&change_root(1))]));
     cx.run_until_parked();
     heads
         .chat
-        .send(block(101, vec![answered_key("forge:project:1")]));
+        .send(block(101, vec![answered_key(&change_root(1))]));
     cx.run_until_parked();
     assert_eq!(requests(&cx), asked, "a thread answered is chat's to tell");
 }
@@ -3298,7 +3289,7 @@ fn a_hidden_pane_reads_nothing_until_it_shows_again() {
     cx.run_until_parked();
     heads
         .chat
-        .send(block(101, vec![answered_key("forge:project:1")]));
+        .send(block(101, vec![answered_key(&change_root(1))]));
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Ask>().len(), asked);
     heads.visible.send(true);

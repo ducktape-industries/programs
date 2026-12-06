@@ -638,9 +638,9 @@ impl Forge {
         })
     }
 
-    pub(crate) fn room(&self) -> Option<&str> {
+    pub(crate) fn conversation_at(&self) -> Option<&conversations::Address> {
         match self.talk_rows()? {
-            Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.room),
+            Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.at),
             _ => None,
         }
     }
@@ -701,9 +701,7 @@ impl Forge {
             .names
             .ready()
             .and_then(|names| names.program(&row.author));
-        let by_forge = program == Some(forge::PROGRAM);
-        let by_its_rooms_keeper = program == Some(forge_chat::PROGRAM);
-        by_forge || by_its_rooms_keeper
+        program == Some(forge::PROGRAM)
     }
 
     /// What `row` of the open change's room is: a reader's reply, or

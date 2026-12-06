@@ -40,13 +40,6 @@ pub(crate) fn sidebar(
         .child(reviews(forge, cx, theme, ladder))
         .child(merge_status(forge, theme))
         .child(comments(forge, cx, theme))
-        .child(
-            section("forge-channel", "Channel", None, theme).child(
-                div()
-                    .id(id("forge-channel-name"))
-                    .child(words::channel(forge.room().unwrap_or_default())),
-            ),
-        )
 }
 
 /// A sidebar section: its title (and a quiet note on the right), a

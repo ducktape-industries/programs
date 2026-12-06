@@ -59,7 +59,6 @@ dependencies = [
  "describe",
  "ducklink",
  "forge",
- "forge-chat",
  "gitcore",
  "identity-contract",
  "ownership",
@@ -2662,26 +2661,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "forge-chat"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "borsh",
- "chat",
- "conversations",
- "describe",
- "ducklink",
- "forge",
- "identity-contract",
- "ownership",
- "program",
- "scheduler",
- "scheduler-contract",
- "store",
-]
-
-[[package]]
 name = "forge-view"
 version = "0.1.0"
 dependencies = [
@@ -2693,7 +2672,6 @@ dependencies = [
  "conversations",
  "ducklink",
  "forge",
- "forge-chat",
  "founding",
  "gitcore",
  "identity",
@@ -2740,7 +2718,6 @@ dependencies = [
  "egress",
  "files",
  "forge",
- "forge-chat",
  "gitcore",
  "halo",
  "halo-contract",
@@ -3427,7 +3404,6 @@ dependencies = [
  "egress-contract",
  "files",
  "forge",
- "forge-chat",
  "gitcore",
  "halo",
  "halo-extension-compute-contract",
@@ -5736,7 +5712,6 @@ dependencies = [
  "files",
  "fixture-wasm",
  "forge",
- "forge-chat",
  "gitcore",
  "halo",
  "harness",
@@ -6186,7 +6161,6 @@ dependencies = [
  "conversations",
  "ducklink",
  "forge",
- "forge-chat",
  "harness",
  "identity",
  "programs",

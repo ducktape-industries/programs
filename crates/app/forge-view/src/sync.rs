@@ -164,10 +164,10 @@ impl Forge {
             return;
         }
         let (host, viewer) = (cx.host(), self.viewer());
-        let touched = |room: &str| {
+        let touched = |at: &conversations::Address| {
             change.is_none_or(|change| {
                 change.touches::<::conversations::Conversations, _>(&conversations::ask::Roots {
-                    at: conversations::Address::of(chat::room(room)),
+                    at: at.clone(),
                     viewer: viewer.clone(),
                     page: PageRequest::every(),
                 })
@@ -180,15 +180,11 @@ impl Forge {
             .filter_map(|(channel, slot)| match slot {
                 Loadable::Idle | Loadable::Loading(_) => None,
                 Loadable::Failed(_) => {
-                    let rooms =
-                        forge_chat::own_room_ids(forge_chat::PROGRAM, &channel.repo, channel.n);
-                    rooms
-                        .iter()
-                        .any(|room| touched(room))
-                        .then(|| (channel.clone(), true))
+                    let at = queries::change_conversation(channel);
+                    touched(&at).then(|| (channel.clone(), true))
                 }
                 Loadable::Ready(talked) | Loadable::Reloading(talked, _) => {
-                    touched(&talked.room).then(|| (channel.clone(), false))
+                    touched(&talked.at).then(|| (channel.clone(), false))
                 }
             })
             .collect();

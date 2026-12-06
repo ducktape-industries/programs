@@ -317,10 +317,9 @@ fn timeline(
             theme,
         ))
         .children(reviewed)
-        .child(section_aside(
-            "forge-replies-head",
+        .child(design::section_head(
+            id("forge-replies-head"),
             "Replies",
-            words::channel(forge.room().unwrap_or_default()),
             ladder,
             theme,
         ))
@@ -905,7 +904,7 @@ fn file_row(
 
 /// The desktop's dock as a tab (`Details`): the reviews (each reviewer's
 /// latest verdict, then who is asked), the merge status, the line
-/// comments, the channel.
+/// comments.
 fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     div()
         .id(id("forge-details"))
@@ -931,13 +930,6 @@ fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         ))
         .children(merge_status(forge, ladder, theme))
         .children(line_comments(forge, cx, ladder, theme))
-        .child(design::section_head(
-            id("forge-details-channel"),
-            "Channel",
-            ladder,
-            theme,
-        ))
-        .child(channel_row(forge, cx, ladder, theme))
         .into_any_element()
 }
 
@@ -1105,29 +1097,6 @@ fn line_comments(
             .into_any_element()
     });
     std::iter::once(head).chain(rows).collect()
-}
-
-/// `# <channel>`, opening the room in Chat.
-fn channel_row(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let room = forge.room().unwrap_or_default();
-    let link = forge.link(chat::PROGRAM, &[room]);
-    let open = cx.listener(move |_, _: &ClickEvent, _, cx| {
-        if let Some(link) = &link {
-            cx.host().open_link(link);
-        }
-    });
-    Row::data(id("forge-details-channel-row"), words::channel(room))
-        .chevron()
-        .press(ladder, theme)
-        .role(Role::Link)
-        .focusable()
-        .on_click(open)
-        .into_any_element()
 }
 
 // --------------------------------------------------------------- Actions

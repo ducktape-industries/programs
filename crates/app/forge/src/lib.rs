@@ -23,6 +23,7 @@
 mod adopt;
 mod ci_contract;
 mod contract;
+mod conversation;
 mod previews;
 mod read_contract;
 mod review_contract;
@@ -43,7 +44,6 @@ mod objects;
 mod ops;
 mod queries;
 mod reads;
-mod rooms;
 mod state;
 pub mod tool;
 mod watchers;
@@ -54,6 +54,7 @@ pub use ci_contract::*;
 pub use collect::STAGE_ROOTED_BLOCKS;
 pub use conflicts::merge_conflict_message;
 pub use contract::*;
+pub use conversation::{CHANGE_KIND, NOTICE, change_conversation, change_named};
 pub use description::describe;
 pub use links::{CodeLink, change_link, code_link, line_range};
 pub use objects::{blob_id_of, hash_of};
@@ -66,8 +67,8 @@ pub mod tables {
     pub use crate::state::{
         ACTIVITY, ARCHIVED, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS, COLLECTION,
         CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, MERGE_ASKS, MERGE_BY_COMMIT,
-        MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING, NUMBERS, PLACES, PROTECTED, Place,
-        REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STAGED, STATUSES,
+        MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING, NOTICES, NUMBERS, PLACES, PROTECTED,
+        Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STAGED, STATUSES,
         WATCHERS, WRITES,
     };
 }
@@ -111,7 +112,7 @@ fn op_variants_only_append() {
             "RequireStatus",
             "-",
             "Tool",
-            "HandRooms",
+            "-",
             "MergeAsk",
             "MergeLeave",
             "MergeStage",
@@ -123,6 +124,8 @@ fn op_variants_only_append() {
             "Ask",
             "Heard",
             "AdoptRequired",
+            "Discuss",
+            "Unwatch",
         ]
     );
 }

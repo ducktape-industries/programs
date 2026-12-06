@@ -20,7 +20,6 @@ chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
 ducklink = { path = "../../sdk/ducklink" }
 forge = { path = "../forge" }
-forge-chat = { path = "../forge-chat" }
 identity = { path = "../../system/identity" }
 # a chat block's keys read back (`notifier.rs`): which thread a reply answered
 store = { path = "../../sdk/store" }

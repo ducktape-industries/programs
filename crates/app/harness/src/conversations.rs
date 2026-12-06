@@ -103,26 +103,18 @@ pub(crate) fn review_requested(
     let Some(notice) = row.notice() else {
         return Ok(None);
     };
-    let told_to_the_agent = chat::namespace::is_of(&row.message_id, forge_chat::PROGRAM)
-        && notice.kind == forge_chat::NOTICE
+    let told_to_the_agent = ::conversations::namespace::is_of(&row.message_id, forge::PROGRAM)
+        && notice.kind == forge::NOTICE
         && notice.concerns.contains(&agent.number);
     if !told_to_the_agent {
         return Ok(None);
     }
-    let asked = forge_chat::Query::ChangeOfRoom {
-        room: crate::rooms::room(row).clone(),
+    let Some(at) = ::conversations::Address::of_root_key(&row.root_key) else {
+        return Ok(None);
     };
-    let change_of_room = match ctx.query(forge_chat::PROGRAM, &asked)? {
-        forge_chat::Reply::ChangeOfRoom(change) => change,
-        other => {
-            return Err(unexpected_reply(
-                forge_chat::PROGRAM,
-                "ChangeOfRoom",
-                &other,
-            ));
-        }
-    };
-    let Some((repo, n)) = change_of_room else {
+    let in_a_change_of_forge = at.resource.program == forge::PROGRAM;
+    let change = forge::change_named(&at.resource.kind, &at.resource.id);
+    let Some((repo, n)) = change.filter(|_| in_a_change_of_forge) else {
         return Ok(None);
     };
     let requested = notice.group == format!("opened {repo} {n}")
@@ -142,8 +134,9 @@ pub(crate) fn review_requested(
     if !change.reviewers.contains(&Principal::Account(agent.number)) {
         return Ok(None);
     }
-    let place = Place::Channel {
-        channel: crate::rooms::room(row).clone(),
+    let place = Place::Resource {
+        resource: at.resource,
+        root: None,
     };
     let key = place.key();
     if let Some(found) = bound_at(ctx, agent.number, std::slice::from_ref(&key))? {

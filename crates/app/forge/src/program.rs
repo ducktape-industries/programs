@@ -36,7 +36,9 @@ impl Program for Forge {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        init(ctx, params)
+        init(ctx, params)?;
+        crate::conversation::discuss(ctx);
+        Ok(())
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -273,6 +275,13 @@ impl Program for Forge {
                 outputs: crate::ci::outputs_of(ctx, *check)?,
             },
             Query::Bounds => Reply::Bounds { height, bounds },
+            Query::Discussable { kind, id } => {
+                Reply::Discussable(crate::conversation::discussable(ctx, kind, id)?)
+            }
+            Query::Label { kind, id } => Reply::Label(crate::conversation::label(ctx, kind, id)?),
+            Query::Conversation { repo, n } => {
+                Reply::Conversation(crate::conversation::conversation(ctx, repo, *n)?)
+            }
             Query::Collection { list, from, limit } => Reply::Collection {
                 height,
                 collection: crate::state::COLLECTION.get(ctx)?,
@@ -441,9 +450,11 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         Op::AdoptOwners { kind, after, limit } => {
             crate::adopt::adopt_owners(ctx, &kind, after, limit).map(|()| None)
         }
-        Op::HandRooms { after, limit } => {
-            crate::rooms::hand_rooms(ctx, after, limit).map(|()| None)
+        Op::Discuss => {
+            crate::conversation::discuss(ctx);
+            Ok(None)
         }
+        Op::Unwatch { program } => crate::watchers::unwatch(ctx, program).map(|()| None),
         Op::Migrate {
             height,
             first,

@@ -535,24 +535,8 @@ async fn took(host: &Host, releases: &[Release]) -> Result<BTreeMap<String, Took
     if jobs.is_empty() {
         return Ok(took);
     }
-    let mut rooms: BTreeMap<String, String> =
+    let rooms: BTreeMap<String, String> =
         jobs.iter().map(|job| (job.clone(), job.clone())).collect();
-    let job_rooms: Vec<String> = jobs.iter().cloned().collect();
-    let mut after = None;
-    loop {
-        let asked = forge_chat::ask::RoomChanges {
-            rooms: job_rooms.clone(),
-            page: page(after, PAGE * 5),
-        };
-        let changes = host.query(asked).await?;
-        for mirror in changes.items {
-            rooms.insert(format!("forge:{}:{}", mirror.repo, mirror.n), mirror.room);
-        }
-        match changes.next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
-    }
     let channels: Vec<String> = rooms.keys().cloned().collect();
     let mut counted = BTreeSet::new();
     let mut after = None;

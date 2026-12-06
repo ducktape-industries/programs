@@ -45,7 +45,7 @@ pub const WATCHER: &str = "watcher";
 
 const HEARD: store::Item<Vec<forge::Watched>> = store::Item::new("heard");
 
-/// A program that watches forge, as forge-chat does: it keeps every event forge tells it.
+/// A program that watches forge, as task does: it keeps every event forge tells it.
 pub struct Watcher;
 
 impl Program for Watcher {

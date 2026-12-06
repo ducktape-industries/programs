@@ -31,7 +31,7 @@ serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
 gitcore = { path = "../../lib/gitcore" }
 # its CI: workflow files, the compute runs it asks for, the block after it queues a check, and
-# where a red check is told
+# where a red check is told; conversations is also each change's own conversation
 toml = { workspace = true }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }

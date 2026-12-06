@@ -35,20 +35,19 @@ pub(super) fn forged(max_objects: u64) -> World {
 fn seated(with: &Bounds) -> World {
     let mut world = world();
     world.chain.seat::<forge::Forge>(forge::PROGRAM);
+    registered(&world.chain);
     world.chain.init(forge::PROGRAM, with).unwrap();
-    world
-        .chain
-        .seat::<forge_chat::ForgeChat>(forge_chat::PROGRAM);
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: forge_chat::PROGRAM.into(),
-    };
-    world
-        .chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
-    world.chain.init(forge_chat::PROGRAM, &()).unwrap();
     tool_files(&mut world);
     world
+}
+
+pub(super) fn registered(chain: &MockChain) {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: forge::PROGRAM.into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
 }
 
 pub(super) fn tool_files(world: &mut World) {
@@ -59,10 +58,6 @@ pub(super) fn tool_files(world: &mut World) {
         (
             ::conversations::PROGRAM,
             code_with(&interface::<::conversations::Conversations>()),
-        ),
-        (
-            forge_chat::PROGRAM,
-            code_with(&interface::<forge_chat::ForgeChat>()),
         ),
         (files::PROGRAM, code_with(&interface::<files::Files>())),
         (PROGRAM, code_with(&interface::<Harness>())),

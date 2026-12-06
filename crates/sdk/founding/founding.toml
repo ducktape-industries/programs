@@ -125,10 +125,6 @@ code = "actions-pods.wasm"
 params = "actions-pods.params"
 
 [[programs]]
-id = "ducktape-industries/forge-chat"
-code = "forge-chat.wasm"
-
-[[programs]]
 id = "ducktape-industries/secrets"
 code = "secrets.wasm"
 

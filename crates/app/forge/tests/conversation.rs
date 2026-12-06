@@ -1,0 +1,363 @@
+//! A change's conversation: forge registers its changes with conversations, answers who reads and
+//! what each is called, and leaves each event's notice and follows at the change's own address.
+mod common;
+
+use common::*;
+use conversations::{Access, Address, Notice, Posting, Readers};
+use program::{Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted};
+use store::Item;
+
+const HEARD: Item<Vec<conversations::Op>> = Item::new("heard");
+const RUNNING: Item<Vec<ProgramId>> = Item::new("running");
+const WATCHER: &str = "watcher";
+const REPO: &str = "project";
+
+struct Talk;
+
+impl Program for Talk {
+    const NAME: &'static str = conversations::PROGRAM;
+    type Op = conversations::Op;
+    type Query = ();
+    type Reply = Vec<conversations::Op>;
+
+    fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
+        ctx.env().sent_by("forge")?;
+        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+        heard.push(op);
+        HEARD.put(ctx, &heard);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<conversations::Op>, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+struct Deaf;
+
+impl Program for Deaf {
+    const NAME: &'static str = conversations::PROGRAM;
+    type Op = conversations::Op;
+    type Query = ();
+    type Reply = ();
+
+    fn execute(_ctx: &ExecCtx, _op: conversations::Op) -> Result<(), Error> {
+        Err(program::invalid("conversations refuses what forge sends"))
+    }
+
+    fn query(_ctx: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+struct Roster;
+
+impl Program for Roster {
+    const NAME: &'static str = "programs";
+    type Op = Vec<ProgramId>;
+    type Query = programs_contract::Query;
+    type Reply = programs_contract::Reply;
+
+    fn execute(ctx: &ExecCtx, running: Vec<ProgramId>) -> Result<(), Error> {
+        RUNNING.put(ctx, &running);
+        Ok(())
+    }
+
+    fn query(
+        ctx: &QueryCtx,
+        query: programs_contract::Query,
+    ) -> Result<programs_contract::Reply, Error> {
+        let programs_contract::Query::Program(program) = query else {
+            return Err(program::invalid("the test's roster answers only Program"));
+        };
+        let runs = RUNNING.get(ctx)?.unwrap_or_default().contains(&program);
+        let entry = runs.then(|| programs_contract::Entry {
+            program,
+            code: BlobId::Sha256([0; 32]),
+            params: Vec::new(),
+        });
+        Ok(programs_contract::Reply::Program { height: 0, entry })
+    }
+}
+
+struct Watcher;
+
+impl Program for Watcher {
+    const NAME: &'static str = WATCHER;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn execute(ctx: &ExecCtx, (): ()) -> Result<(), Error> {
+        let watch = Op::Watch { deliver: vec![1] };
+        ctx.emit("forge", &watch, Wanted::None);
+        Ok(())
+    }
+
+    fn query(_ctx: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+fn talked() -> MemorySandbox {
+    let mut sandbox = founded();
+    sandbox.chain.seat::<Talk>(conversations::PROGRAM);
+    sandbox.chain.register(conversations::PROGRAM, 904);
+    create(&sandbox, REPO, HashKind::Sha1);
+    sandbox
+}
+
+fn heard(sandbox: &MemorySandbox) -> Vec<conversations::Op> {
+    sandbox.chain.query(conversations::PROGRAM, &()).unwrap()
+}
+
+fn opened(sandbox: &MemorySandbox, reviewers: Vec<Principal>) -> Oid {
+    let mut source = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
+    let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
+    let zero = Hash::Sha1.zero();
+    let pack = pack_of(&source, &all_ids(&source));
+    let made = [
+        (zero, root, "refs/heads/main"),
+        (zero, feature, "refs/heads/feature"),
+    ];
+    push(sandbox, OWNER, REPO, &made, &pack).unwrap();
+    let open = Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers,
+    };
+    act(sandbox, OWNER, &open).unwrap();
+    feature
+}
+
+fn change_one() -> Address {
+    Address::of(forge::change_conversation("forge", REPO, 1))
+}
+
+struct Told {
+    at: Address,
+    message_id: String,
+    notice: Notice,
+    by: Option<Principal>,
+    text: Option<String>,
+}
+
+fn told(ops: &[conversations::Op]) -> Vec<Told> {
+    let notified = ops.iter().filter_map(|op| match op {
+        conversations::Op::Notify {
+            at,
+            message_id,
+            notice,
+            by,
+            text,
+        } => Some(Told {
+            at: at.clone(),
+            message_id: message_id.clone(),
+            notice: notice.clone(),
+            by: by.clone(),
+            text: text.clone(),
+        }),
+        _ => None,
+    });
+    notified.collect()
+}
+
+fn followed(ops: &[conversations::Op]) -> Vec<u64> {
+    let follows = ops.iter().filter_map(|op| match op {
+        conversations::Op::Follow {
+            resource,
+            account,
+            following: true,
+        } if *resource == change_one().resource => Some(*account),
+        _ => None,
+    });
+    follows.collect()
+}
+
+fn answered(sandbox: &MemorySandbox, query: Query) -> Reply {
+    abi::decode(&ask(sandbox, &query).unwrap()).unwrap()
+}
+
+#[test]
+fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
+    let sandbox = talked();
+    opened(&sandbox, vec![person(WRITER)]);
+    let ops = heard(&sandbox);
+    assert_eq!(followed(&ops), [11, 12], "its author and its reviewer");
+    let [opening] = told(&ops).try_into().ok().expect("one notice");
+    assert_eq!(opening.at, change_one());
+    assert_eq!(opening.message_id, "forge:notice-1");
+    assert_eq!(opening.notice.kind, forge::NOTICE);
+    assert_eq!(opening.notice.group, "opened project 1");
+    assert_eq!(opening.notice.subject, "project #1: Feature");
+    assert_eq!(opening.notice.detail, "opened, review requested");
+    assert_eq!(
+        opening.notice.concerns,
+        [12],
+        "the reviewer, never the author"
+    );
+    assert_eq!(
+        opening.notice.link.as_deref(),
+        Some("forge/project/change/1")
+    );
+    assert_eq!(opening.by, Some(person(OWNER)));
+    assert_eq!(opening.text, None);
+}
+
+#[test]
+fn a_change_opened_with_no_reviewer_is_told_to_its_repository_s_owner_unless_they_opened_it() {
+    let sandbox = talked();
+    opened(&sandbox, Vec::new());
+    let [opening] = told(&heard(&sandbox)).try_into().ok().expect("one notice");
+    assert_eq!(opening.notice.detail, "opened");
+    assert!(opening.notice.concerns.is_empty(), "the owner opened it");
+}
+
+#[test]
+fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, vec![person(WRITER)]);
+    let review = Op::ReviewSubmit {
+        repo: REPO.into(),
+        n: 1,
+        review: forge::ReviewDraft {
+            commit_oid: feature.to_hex(),
+            base_oid: None,
+            verdict: forge::Verdict::Comment,
+            body: "Reads right.".into(),
+            comments: Vec::new(),
+        },
+    };
+    act(&sandbox, WRITER, &review).unwrap();
+    let ops = heard(&sandbox);
+    assert_eq!(followed(&ops), [11, 12, 12]);
+    let notices = told(&ops);
+    let review = notices.last().expect("the review's notice");
+    assert_eq!(review.message_id, "forge:notice-2");
+    assert_eq!(review.notice.group, "review 1 project 1");
+    assert_eq!(review.notice.detail, "review 1: commented");
+    assert_eq!(
+        review.notice.concerns,
+        [11],
+        "the author; the reviewer acted"
+    );
+    assert_eq!(review.by, Some(person(WRITER)));
+    assert_eq!(review.text.as_deref(), Some("Reads right."));
+}
+
+#[test]
+fn a_conversations_that_refuses_what_forge_tells_never_refuses_forge_s_write() {
+    let mut sandbox = founded();
+    sandbox.chain.seat::<Deaf>(conversations::PROGRAM);
+    sandbox.chain.register(conversations::PROGRAM, 904);
+    create(&sandbox, REPO, HashKind::Sha1);
+    opened(&sandbox, vec![person(WRITER)]);
+    let Reply::Conversation(Some(resource)) = answered(
+        &sandbox,
+        Query::Conversation {
+            repo: REPO.into(),
+            n: 1,
+        },
+    ) else {
+        panic!("the change opened")
+    };
+    assert_eq!(Address::of(resource), change_one());
+}
+
+#[test]
+fn conversations_reads_a_change_as_open_to_anyone_and_named_for_its_title() {
+    let sandbox = talked();
+    opened(&sandbox, Vec::new());
+    let discussable = |kind: &str, id: &str| {
+        let query = Query::Discussable {
+            kind: kind.into(),
+            id: id.into(),
+        };
+        match answered(&sandbox, query) {
+            Reply::Discussable(access) => access,
+            other => panic!("{other:?}"),
+        }
+    };
+    let open = Access {
+        readers: Readers::Anyone,
+        group: None,
+        posting: Posting::Anyone,
+        hears_posts: false,
+        moving: false,
+    };
+    assert_eq!(discussable(forge::CHANGE_KIND, "project:1"), Some(open));
+    assert_eq!(discussable(forge::CHANGE_KIND, "project:2"), None);
+    assert_eq!(discussable("repo", "project:1"), None);
+    assert_eq!(discussable(forge::CHANGE_KIND, "project"), None);
+    let label = Query::Label {
+        kind: forge::CHANGE_KIND.into(),
+        id: "project:1".into(),
+    };
+    let Reply::Label(Some(label)) = answered(&sandbox, label) else {
+        panic!("change 1 has a label")
+    };
+    assert_eq!(label.title, "project #1: Feature");
+    assert_eq!(label.path, ["project", "change", "1"]);
+    let missing = Query::Conversation {
+        repo: REPO.into(),
+        n: 2,
+    };
+    assert_eq!(answered(&sandbox, missing), Reply::Conversation(None));
+}
+
+#[test]
+fn discuss_registers_the_discussable_and_label_hooks() {
+    let sandbox = talked();
+    act(&sandbox, STRANGER, &Op::Discuss).unwrap();
+    let ops = heard(&sandbox);
+    let [conversations::Op::Register { hooks }] = ops.as_slice() else {
+        panic!("{ops:?}")
+    };
+    let tag = |query: &Query| abi::encode(query)[0];
+    let empty = || (String::new(), String::new());
+    let (kind, id) = empty();
+    assert_eq!(
+        hooks.discussable.query,
+        tag(&Query::Discussable { kind, id })
+    );
+    let (kind, id) = empty();
+    let label = hooks.label.as_ref().expect("a label hook");
+    assert_eq!(label.query, tag(&Query::Label { kind, id }));
+    assert!(hooks.link.is_none());
+    assert!(hooks.may_post.is_none());
+}
+
+#[test]
+fn unwatch_drops_a_watcher_only_once_it_no_longer_runs() {
+    let mut sandbox = talked();
+    sandbox.chain.seat::<Watcher>(WATCHER);
+    sandbox.chain.register(WATCHER, 905);
+    sandbox.chain.seat::<Roster>("programs");
+    let anyone = || Origin::Signed(STRANGER.to_vec());
+    sandbox.chain.submit(anyone(), WATCHER, &()).unwrap();
+    let running = vec![WATCHER.to_owned()];
+    sandbox
+        .chain
+        .submit(anyone(), "programs", &running)
+        .unwrap();
+    let watching = |sandbox: &MemorySandbox| -> Vec<String> {
+        let all = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
+        all.into_iter().map(|(program, _)| program).collect()
+    };
+    let unwatch = Op::Unwatch {
+        program: WATCHER.into(),
+    };
+    let error = refused(&sandbox, STRANGER, &unwatch);
+    assert_eq!(error.code, program::code::WRONG_STATE, "{error:?}");
+    assert_eq!(watching(&sandbox), [WATCHER]);
+    sandbox
+        .chain
+        .submit(anyone(), "programs", &Vec::<ProgramId>::new())
+        .unwrap();
+    act(&sandbox, STRANGER, &unwatch).unwrap();
+    assert!(watching(&sandbox).is_empty());
+}

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use program::schema::{returned, roots};
 
-const NOT_YET_DECLARING_TABLES: [&str; 19] = [
+const NOT_YET_DECLARING_TABLES: [&str; 18] = [
     "access",
     "actions",
     "actions-pods",
@@ -17,7 +17,6 @@ const NOT_YET_DECLARING_TABLES: [&str; 19] = [
     "egress",
     "files",
     "forge",
-    "forge-chat",
     "halo",
     "identity",
     "ownership",

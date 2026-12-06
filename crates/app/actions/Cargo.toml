@@ -29,7 +29,6 @@ forge = { path = "../forge" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 # the room a push's branch is told in
-forge-chat = { path = "../forge-chat" }
 # a check's log as a path on the reader's chain
 ducklink = { path = "../../sdk/ducklink" }
 # `Retire`: only the vote or the holder of actions' name retires it

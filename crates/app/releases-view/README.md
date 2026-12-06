@@ -13,8 +13,7 @@ It is a view-only roster entry (`ducktape-industries/releases`): desktop under a
   words, and the detail links to the post. A release no post names reads as what it was
   (`chat updated`, `App nightly 1793440214`).
 - **Tokens:** a release's job is the room the posting conversation is bound to (harness
-  `PostFacts`, `ThreadPlaces`); what it took is every conversation bound there and in the
-  review rooms of the job's changes (`forge-chat` `Mirrored`), from harness
+  `PostFacts`, `ThreadPlaces`); what it took is every conversation bound there, from harness
   `ChannelTallies`: new tokens (in, out, cache writes) apart from cache reads, split by agent.
   Releases of one job share its total, and the detail says so. A day's tokens count each job
   once.

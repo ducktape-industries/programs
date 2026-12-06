@@ -1,0 +1,343 @@
+//! A change's conversation in conversations, at kind `change` and id `<repo>:<n>`: what forge
+//! answers about it (anyone reads and posts, its title) and the notice and follows each event leaves.
+use std::collections::BTreeSet;
+
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply as Wanted};
+use borsh::BorshSerialize;
+use conversations::message::Status;
+use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags};
+
+use crate::contract::{Query, Reply, Watched, valid_repo_name};
+use crate::review_contract::{Change, ReviewDraft, Side, Verdict};
+use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
+
+pub const CHANGE_KIND: &str = "change";
+pub const NOTICE: &str = "change";
+
+pub fn change_conversation(program: &str, repo: &str, n: u64) -> Resource {
+    Resource::new(program, CHANGE_KIND, &format!("{repo}:{n}"))
+}
+
+pub fn change_named(kind: &str, id: &str) -> Option<(String, u64)> {
+    let names_a_change = kind == CHANGE_KIND;
+    if !names_a_change {
+        return None;
+    }
+    let (repo, n) = id.rsplit_once(':')?;
+    if !valid_repo_name(repo) {
+        return None;
+    }
+    Some((repo.to_owned(), n.parse().ok()?))
+}
+
+fn tag(value: &impl BorshSerialize) -> u8 {
+    abi::encode(value)[0]
+}
+
+fn tags(query: &Query, reply: &Reply) -> Tags {
+    Tags {
+        query: tag(query),
+        reply: tag(reply),
+    }
+}
+
+pub(crate) fn hooks() -> Hooks {
+    let (kind, id) = (String::new(), String::new());
+    let discussable = Query::Discussable {
+        kind: kind.clone(),
+        id: id.clone(),
+    };
+    Hooks {
+        discussable: tags(&discussable, &Reply::Discussable(None)),
+        may_post: None,
+        told: None,
+        link: None,
+        hand: None,
+        label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
+    }
+}
+
+pub(crate) fn discuss(ctx: &ExecCtx) {
+    let register = conversations::Op::Register { hooks: hooks() };
+    ctx.emit(conversations::PROGRAM, &register, Wanted::Wanted);
+}
+
+fn held(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<(String, Change)>, Error> {
+    let Some((repo, n)) = change_named(kind, id) else {
+        return Ok(None);
+    };
+    let change = CHANGES.get(ctx, &(repo.clone(), n))?;
+    Ok(change.map(|change| (repo, change)))
+}
+
+pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+    let access = held(ctx, kind, id)?.map(|_| Access {
+        readers: Readers::Anyone,
+        group: None,
+        posting: Posting::Anyone,
+        hears_posts: false,
+        moving: false,
+    });
+    Ok(access)
+}
+
+pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
+    let label = held(ctx, kind, id)?.map(|(repo, change)| Label {
+        title: subject(&repo, &change),
+        path: vec![repo, CHANGE_KIND.to_owned(), change.n.to_string()],
+    });
+    Ok(label)
+}
+
+pub(crate) fn conversation(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<Resource>, Error> {
+    let held = CHANGES.get(ctx, &(repo.to_owned(), n))?.is_some();
+    Ok(held.then(|| change_conversation(&ctx.env().program, repo, n)))
+}
+
+enum Event {
+    Opened,
+    Closed,
+    Merged,
+    Reviewed {
+        id: u64,
+        verdict: Verdict,
+        text: Option<String>,
+    },
+    NewHead {
+        head: String,
+    },
+    Requested {
+        reviewers: Vec<Principal>,
+    },
+}
+
+impl Event {
+    fn word(&self) -> String {
+        match self {
+            Event::Opened => "opened".into(),
+            Event::Closed => "closed".into(),
+            Event::Merged => "merged".into(),
+            Event::Reviewed { id, .. } => format!("review {id}"),
+            Event::NewHead { .. } => "head".into(),
+            Event::Requested { .. } => "requested".into(),
+        }
+    }
+
+    fn text(&self) -> Option<String> {
+        match self {
+            Event::Reviewed { text, .. } => text.clone(),
+            Event::Opened
+            | Event::Closed
+            | Event::Merged
+            | Event::NewHead { .. }
+            | Event::Requested { .. } => None,
+        }
+    }
+
+    fn status(&self) -> Status {
+        match self {
+            Event::Opened | Event::NewHead { .. } | Event::Requested { .. } => Status::Running,
+            Event::Merged => Status::Passed,
+            Event::Closed => Status::Note,
+            Event::Reviewed { verdict, .. } => match verdict {
+                Verdict::Approve => Status::Passed,
+                Verdict::RequestChanges => Status::Failed,
+                Verdict::Comment => Status::Note,
+            },
+        }
+    }
+
+    fn detail(&self, change: &Change) -> String {
+        let asks_review = !change.reviewers.is_empty();
+        match self {
+            Event::Opened if asks_review => "opened, review requested".into(),
+            Event::Opened => "opened".into(),
+            Event::Closed => "closed".into(),
+            Event::Merged => format!("merged into {}", branch(&change.into)),
+            Event::Reviewed { id, verdict, .. } => {
+                let said = match verdict {
+                    Verdict::Approve => "approved",
+                    Verdict::RequestChanges => "changes requested",
+                    Verdict::Comment => "commented",
+                };
+                format!("review {id}: {said}")
+            }
+            Event::NewHead { head } => format!("new head {head}"),
+            Event::Requested { .. } => "review requested".into(),
+        }
+    }
+
+    fn concerns(
+        &self,
+        ctx: &QueryCtx,
+        repo: &str,
+        change: &Change,
+    ) -> Result<Vec<Principal>, Error> {
+        let asks_review = !change.reviewers.is_empty();
+        Ok(match self {
+            Event::Opened if asks_review => change.reviewers.clone(),
+            Event::Opened => vec![load_repo(ctx, repo)?.owner],
+            Event::Closed | Event::Merged | Event::Reviewed { .. } => {
+                std::iter::once(&change.author)
+                    .chain(&change.reviewers)
+                    .cloned()
+                    .collect()
+            }
+            Event::NewHead { .. } => change.reviewers.clone(),
+            Event::Requested { reviewers } => reviewers.clone(),
+        })
+    }
+}
+
+pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
+    match event {
+        Watched::Opened { repo, n, by, .. } => {
+            let change = load_change(ctx, repo, *n)?;
+            let taking_part = std::iter::once(&change.author).chain(&change.reviewers);
+            follow(ctx, repo, *n, taking_part);
+            post(ctx, repo, &change, Event::Opened, Some(by))
+        }
+        Watched::Edited { repo, n, asked, by } => {
+            follow(ctx, repo, *n, asked);
+            let change = load_change(ctx, repo, *n)?;
+            let event = Event::Requested {
+                reviewers: asked.clone(),
+            };
+            post_if_it_concerns_anyone(ctx, repo, &change, event, by.as_ref())
+        }
+        Watched::Reviewed {
+            repo,
+            n,
+            id,
+            verdict,
+            by,
+        } => {
+            let change = load_change(ctx, repo, *n)?;
+            let text = review_text(&load_review(ctx, repo, *n, *id)?.draft);
+            follow(ctx, repo, *n, [by]);
+            let event = Event::Reviewed {
+                id: *id,
+                verdict: *verdict,
+                text,
+            };
+            post(ctx, repo, &change, event, Some(by))
+        }
+        Watched::Closed { repo, n, by } => {
+            let change = load_change(ctx, repo, *n)?;
+            post(ctx, repo, &change, Event::Closed, Some(by))
+        }
+        Watched::Merged { repo, n, by, .. } => {
+            let change = load_change(ctx, repo, *n)?;
+            post(ctx, repo, &change, Event::Merged, Some(by))
+        }
+        Watched::Head { repo, n, head, by } => {
+            let change = load_change(ctx, repo, *n)?;
+            let event = Event::NewHead { head: head.clone() };
+            post_if_it_concerns_anyone(ctx, repo, &change, event, by.as_ref())
+        }
+        Watched::Moved { .. }
+        | Watched::Dispatched { .. }
+        | Watched::Status { .. }
+        | Watched::Staged { .. }
+        | Watched::Left { .. } => Ok(()),
+    }
+}
+
+fn follow<'a>(ctx: &ExecCtx, repo: &str, n: u64, who: impl IntoIterator<Item = &'a Principal>) {
+    let accounts: BTreeSet<AccountNumber> = who
+        .into_iter()
+        .filter_map(|principal| principal.account())
+        .collect();
+    for account in accounts {
+        let follow = conversations::Op::Follow {
+            resource: change_conversation(&ctx.env().program, repo, n),
+            account,
+            following: true,
+        };
+        ctx.emit(conversations::PROGRAM, &follow, Wanted::Wanted);
+    }
+}
+
+fn post_if_it_concerns_anyone(
+    ctx: &ExecCtx,
+    repo: &str,
+    change: &Change,
+    event: Event,
+    actor: Option<&Principal>,
+) -> Result<(), Error> {
+    let told = told(event.concerns(ctx, repo, change)?, actor);
+    if told.is_empty() {
+        return Ok(());
+    }
+    post(ctx, repo, change, event, actor)
+}
+
+fn post(
+    ctx: &ExecCtx,
+    repo: &str,
+    change: &Change,
+    event: Event,
+    actor: Option<&Principal>,
+) -> Result<(), Error> {
+    let program = ctx.env().program.clone();
+    let notice = Notice {
+        kind: NOTICE.into(),
+        group: format!("{} {repo} {}", event.word(), change.n),
+        subject: subject(repo, change),
+        link: Some(format!("{program}/{repo}/{CHANGE_KIND}/{}", change.n)),
+        status: event.status(),
+        detail: event.detail(change),
+        concerns: told(event.concerns(ctx, repo, change)?, actor),
+    };
+    let by = actor.filter(|actor| matches!(actor, Principal::Account(_)));
+    let line = conversations::Op::Notify {
+        at: Address::of(change_conversation(&program, repo, change.n)),
+        message_id: next_notice(ctx)?,
+        notice,
+        by: by.cloned(),
+        text: event.text(),
+    };
+    ctx.emit(conversations::PROGRAM, &line, Wanted::Wanted);
+    Ok(())
+}
+
+fn next_notice(ctx: &ExecCtx) -> Result<String, Error> {
+    let posted = next(NOTICES.get(ctx)?.unwrap_or(0))?;
+    NOTICES.put(ctx, &posted);
+    let name = format!("notice-{posted}");
+    Ok(conversations::namespace::id(&ctx.env().program, &name))
+}
+
+fn told(who: Vec<Principal>, actor: Option<&Principal>) -> Vec<AccountNumber> {
+    let acted = actor.and_then(Principal::account);
+    let told: BTreeSet<AccountNumber> = who
+        .iter()
+        .filter_map(Principal::account)
+        .filter(|number| Some(*number) != acted)
+        .collect();
+    told.into_iter().collect()
+}
+
+fn subject(repo: &str, change: &Change) -> String {
+    format!("{repo} #{}: {}", change.n, change.title)
+}
+
+fn branch(reference: &[u8]) -> String {
+    let name = String::from_utf8_lossy(reference);
+    name.strip_prefix("refs/heads/").unwrap_or(&name).to_owned()
+}
+
+fn review_text(draft: &ReviewDraft) -> Option<String> {
+    let body = draft.body.trim();
+    let said = (!body.is_empty()).then(|| body.to_owned());
+    let comments = draft.comments.iter().map(|comment| {
+        let side = match comment.side {
+            Side::New => "",
+            Side::Old => " (old)",
+        };
+        let path = String::from_utf8_lossy(&comment.path);
+        format!("`{path}:{}`{side}\n{}", comment.line, comment.body.trim())
+    });
+    let parts: Vec<String> = said.into_iter().chain(comments).collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}

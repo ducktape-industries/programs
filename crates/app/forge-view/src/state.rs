@@ -16,10 +16,10 @@ pub(crate) struct Talk {
     pub(crate) n: u64,
 }
 
-/// A change's conversation: the room forge-chat keeps for it, and its lines.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// A change's conversation: where conversations keeps it, and its lines.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Conversation {
-    pub(crate) room: String,
+    pub(crate) at: conversations::Address,
     pub(crate) rows: Vec<conversations::MsgRow>,
 }
 

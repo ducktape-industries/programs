@@ -104,7 +104,10 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Check { .. }
         | Reply::Needs { .. }
         | Reply::CheckOutputs { .. }
-        | Reply::Tool { .. } => None,
+        | Reply::Tool { .. }
+        | Reply::Discussable(_)
+        | Reply::Label(_)
+        | Reply::Conversation(_) => None,
     }
 }
 
@@ -168,22 +171,16 @@ pub(crate) async fn conversation(
     talk: Talk,
     viewer: Vec<forge::Principal>,
 ) -> Result<Conversation, Error> {
-    let asked = forge_chat::ask::OwnRoom {
-        repo: talk.repo,
-        n: talk.n,
-    };
-    let room = host.query(asked).await?;
+    let at = change_conversation(&talk);
     let roots = move |ask| host.query(ask);
-    let (rows, _) = conversations::view::roots(
-        roots,
-        chat::address_of_place(&room),
-        viewer,
-        None,
-        usize::MAX,
-        u64::MAX,
-    )
-    .await?;
-    Ok(Conversation { room, rows })
+    let (rows, _) =
+        conversations::view::roots(roots, at.clone(), viewer, None, usize::MAX, u64::MAX).await?;
+    Ok(Conversation { at, rows })
+}
+
+pub(crate) fn change_conversation(talk: &Talk) -> conversations::Address {
+    let resource = forge::change_conversation(forge::PROGRAM, &talk.repo, talk.n);
+    conversations::Address::of(resource)
 }
 
 /// Every account's profile, folded into [`Names`](conversations::view::Names).

@@ -21,6 +21,23 @@ pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn unwatch(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
+    let roster = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = programs_contract::Query::Program(program.clone());
+    let runs =
+        match ctx.query::<programs_contract::Query, programs_contract::Reply>(&roster, &asked)? {
+            programs_contract::Reply::Program { entry, .. } => entry.is_some(),
+            other => return Err(::program::unexpected_reply(&roster, "Program", &other)),
+        };
+    if runs {
+        return Err(::program::wrong_state(format!(
+            "{program} runs: forge unwatches only a program that no longer runs"
+        )));
+    }
+    WATCHERS.remove(ctx, &program);
+    Ok(())
+}
+
 pub(crate) fn migrate(
     ctx: &ExecCtx,
     height: u64,
@@ -62,6 +79,7 @@ fn follow(
 
 pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     crate::ci::heard(ctx, event)?;
+    crate::conversation::tell(ctx, event)?;
     let encoded = abi::encode(event);
     for (program, deliver) in WATCHERS.all(ctx)? {
         let mut payload = deliver;

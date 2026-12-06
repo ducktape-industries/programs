@@ -460,7 +460,7 @@ impl Forge {
         if text.is_empty() || self.busy(&scope) {
             return;
         }
-        let Some(channel) = self.room().map(str::to_owned) else {
+        let Some(at) = self.conversation_at().cloned() else {
             return;
         };
         let id = self.issue(scope, words::REPLYING, cx);
@@ -469,7 +469,7 @@ impl Forge {
         let post = async move {
             let message_id = host.ask::<HostId>("message".into()).await?;
             host.ask::<Submit<::conversations::Conversations>>(conversations::Op::Post {
-                at: conversations::Address::in_thread(chat::room(&channel), None),
+                at,
                 message_id,
                 blocks: conversations::parse_message(&text),
                 in_timeline: false,

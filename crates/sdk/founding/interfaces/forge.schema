@@ -74,6 +74,37 @@
       }
     ],
     [
+      "Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "readers",
+                "Readers"
+              ],
+              [
+                "group",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hears_posts",
+                "bool"
+              ],
+              [
+                "moving",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -2202,6 +2233,25 @@
       }
     ],
     [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LineComment",
       {
         "struct": {
@@ -2829,11 +2879,6 @@
               "Op__Tool"
             ],
             [
-              34,
-              "HandRooms",
-              "Op__HandRooms"
-            ],
-            [
               35,
               "MergeAsk",
               "Op__MergeAsk"
@@ -2887,6 +2932,16 @@
               45,
               "AdoptRequired",
               "Op__AdoptRequired"
+            ],
+            [
+              46,
+              "Discuss",
+              "Op__Discuss"
+            ],
+            [
+              47,
+              "Unwatch",
+              "Op__Unwatch"
             ]
           ]
         }
@@ -3318,6 +3373,14 @@
       }
     ],
     [
+      "Op__Discuss",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op__Dispatch",
       {
         "struct": {
@@ -3338,25 +3401,6 @@
               [
                 "at",
                 "Revision"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__HandRooms",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -3852,6 +3896,21 @@
       }
     ],
     [
+      "Op__Unwatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Watch",
       {
         "struct": {
@@ -3901,6 +3960,26 @@
               1,
               "Some",
               "(u64, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
             ]
           ]
         }
@@ -4107,6 +4186,26 @@
       }
     ],
     [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ListPage>",
       {
         "enum": {
@@ -4201,6 +4300,26 @@
               1,
               "Some",
               "Principal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Resource>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Resource"
             ]
           ]
         }
@@ -4903,6 +5022,55 @@
       }
     ],
     [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Preview",
       {
         "struct": {
@@ -5257,6 +5425,21 @@
               47,
               "CheckOutputs",
               "Query__CheckOutputs"
+            ],
+            [
+              48,
+              "Discussable",
+              "Query__Discussable"
+            ],
+            [
+              49,
+              "Label",
+              "Query__Label"
+            ],
+            [
+              50,
+              "Conversation",
+              "Query__Conversation"
             ]
           ]
         }
@@ -5549,6 +5732,25 @@
       }
     ],
     [
+      "Query__Conversation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Diff",
       {
         "struct": {
@@ -5607,6 +5809,25 @@
       }
     ],
     [
+      "Query__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Entries",
       {
         "struct": {
@@ -5642,6 +5863,25 @@
               [
                 "walk",
                 "Walk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
               ]
             ]
           }
@@ -6166,6 +6406,46 @@
       }
     ],
     [
+      "Readers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RefInfo",
       {
         "struct": {
@@ -6403,6 +6683,21 @@
               44,
               "CheckOutputs",
               "Reply__CheckOutputs"
+            ],
+            [
+              45,
+              "Discussable",
+              "Reply__Discussable"
+            ],
+            [
+              46,
+              "Label",
+              "Reply__Label"
+            ],
+            [
+              47,
+              "Conversation",
+              "Reply__Conversation"
             ]
           ]
         }
@@ -6699,6 +6994,18 @@
       }
     ],
     [
+      "Reply__Conversation",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Resource>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Diff",
       {
         "struct": {
@@ -6761,6 +7068,18 @@
       }
     ],
     [
+      "Reply__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Entries",
       {
         "struct": {
@@ -6774,6 +7093,18 @@
                 "entries",
                 "Vec<ObjectEntry>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Label",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Label>"
             ]
           }
         }
@@ -7305,6 +7636,29 @@
               [
                 "cursor",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
               ]
             ]
           }

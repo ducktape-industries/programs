@@ -1,5 +1,5 @@
-//! Forge, forge-chat and chat over the host: what forge tells forge-chat, and what forge-chat
-//! sends chat, runs in forge's frame, so a change and its room land in one block.
+//! Forge and conversations over the host: what forge tells a change's conversation runs in
+//! forge's frame, so a change and its opening notice land in one block.
 
 use super::*;
 use abi::HashKind;
@@ -38,7 +38,6 @@ fn apps() -> Vec<Founding> {
             params: abi::encode(&bounds()),
             roles: Vec::new(),
         },
-        founding(forge_chat::PROGRAM, &program("forge_chat")),
     ]
 }
 
@@ -159,7 +158,7 @@ fn a_push_and_a_stage_read_their_pack_only_once_a_quorum_holds_it() {
 }
 
 #[test]
-fn a_change_and_its_channel_land_in_one_block() {
+fn a_change_and_its_conversation_land_in_one_block() {
     deterministic::Runner::default().start(|context| async move {
         let dir = tempfile::tempdir().unwrap();
         let mut net = Net::found_with(context, dir.path(), apps(), Vec::new(), MEMBER_CAP).await;
@@ -219,22 +218,22 @@ fn a_change_and_its_channel_land_in_one_block() {
                 frame.program == program && matches!(frame.outcome, Outcome::Applied { .. })
             })
         };
-        assert!(
-            applied(forge_chat::PROGRAM) && applied(chat::PROGRAM),
-            "{receipt:?}"
-        );
-        let channel = chat::namespace::id(forge_chat::PROGRAM, &format!("{REPO}:1"));
-        let chat::Reply::Channel(Some(info)) = net
-            .ask(
-                chat::PROGRAM,
-                &chat::Query::Channel {
-                    channel_id: channel.clone(),
-                },
-            )
-            .await
-        else {
-            panic!("no channel {channel} at height {}", net.height);
+        assert!(applied(conversations::PROGRAM), "{receipt:?}");
+        let at = conversations::Address::of(forge::change_conversation(forge::PROGRAM, REPO, 1));
+        let roots = conversations::Query::Roots {
+            at,
+            page: store::PageRequest::default(),
+            viewer: Vec::new(),
         };
-        assert_eq!(info.channel.id, channel);
+        let conversations::Reply::Roots(page) = net.ask(conversations::PROGRAM, &roots).await
+        else {
+            panic!("no conversation of {REPO} #1 at height {}", net.height);
+        };
+        let groups: Vec<String> = page
+            .items
+            .iter()
+            .filter_map(|row| row.notice().map(|notice| notice.group.clone()))
+            .collect();
+        assert_eq!(groups, [format!("opened {REPO} 1")]);
     });
 }

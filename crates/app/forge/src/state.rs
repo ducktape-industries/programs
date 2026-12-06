@@ -64,6 +64,8 @@ pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
 // The programs that watch forge, each with the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");
+// How many notices forge posted in its changes' conversations, which names each one's id.
+pub const NOTICES: Item<u64> = Item::new("notices");
 // Every status a reporter gave a commit: by repository, commit, reporter and context.
 pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map::new("s/");
 // The archived repositories, by name. `ACTIVITY` holds none of them, so `Repos` lists none.

@@ -48,10 +48,11 @@ only.
   size, and a delta's base oid) or, with no row there, the blob whose id is its oid
   (`src/objects.rs`). Forge holds an object until a collection lets it go
   ("Collecting objects no root reaches").
-- Each thing that happens to a change is told to forge's watchers (see "Watchers");
-  forge-chat (`crates/app/forge-chat`), one of them, gives each change its own room and
-  tells it there. The one chat forge writes itself is its CI telling a red check in the room
-  its workflow's `notify.channel` names (see "CI").
+- Each change has its own conversation in conversations, at kind `change` and id
+  `<repo>:<n>` (see "A change's conversation"): forge registers its changes there and
+  leaves each thing that happens to a change there as a notice. The same events go to
+  forge's watchers (see "Watchers"). The one chat forge writes itself is its CI telling a
+  red check in the room its workflow's `notify.channel` names (see "CI").
 - forge runs a repository's CI itself (see "CI"): each job of `.forge/workflows` is a check
   whose state is its commit's status `<file>#<job>` from forge's own account, run by compute
   or by the accounts the job names.
@@ -361,7 +362,7 @@ a change is staged has its squash built again on the new head, and the old commi
 One change per target is staged at a time, and nothing times a staged change out.
 
 An author opens with `reviewers` naming who should review; Forge sends those
-reviewers `Opened`, which forge-chat tells them in the change's room. A passing reviewer submits `ReviewSubmit` with
+reviewers `Opened`, which forge tells them in the change's conversation. A passing reviewer submits `ReviewSubmit` with
 `verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
 to the reviewed target. The author then merges that source onto the target's
 current head; a moved source needs a new review, a moved target does not. A
@@ -519,20 +520,46 @@ its new heads too.
 `ListInvolved` (tag 26) and `ArchiveEndedRooms` (tag 32) walked the rooms forge kept for its
 changes. Both are gone: their tags are kept, and an op sent with either is refused.
 
-`HandRooms { after, limit }` (tag 34, anyone's, one-time) hands forge-chat the rooms forge
-opened for its changes before forge-chat kept them (`forge:<repo>:<n>`): ownership still records
-each as forge's own account's, on its built-in Only me, so forge-chat could neither rename nor
-archive them. It sends itself the op as forge's own account, then transfers to forge-chat each item
-of that Only me that ownership records as forge's own `chat.channel`, `limit` items a block,
-booking the next page with the scheduler role until the last. A second walk finds none and
-changes nothing. It goes once duckpond has run it.
+`HandRooms` (tag 34) handed forge's old change rooms to forge-chat once. It is gone: its tag is
+kept, and an op sent with it is refused.
+
+### A change's conversation
+
+A change's conversation is the resource `<forge>/change/<repo>:<n>` in conversations
+(`change_conversation`, read back by `change_named`); `Conversation { repo, n }` answers it, null
+where there is no such change. forge registers its changes with conversations with `Register`
+(its `init`, and `Discuss`, anyone's, which a network founded before it sends once), naming two
+hooks: `Discussable { kind, id }` answers anyone reading and posting for a change that exists,
+null otherwise, and `Label { kind, id }` its title `<repo> #<n>: <title>` and path
+`[<repo>, change, <n>]`, read live, so a new title needs no step of its own. A change's
+conversation stays open once it merges or closes.
+
+With each event below it also tells conversations, in the op that made the event:
+
+| event | `Follow` | notice group | status | detail | concerns |
+|---|---|---|---|---|---|
+| `Opened` | the author and the reviewers | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when no reviewer is asked | the reviewers, or the repository's owner when none is asked |
+| `Head` | | `head <repo> <n>` | Running | `new head <oid>` | the reviewers |
+| `Edited` asking reviewers | the reviewers it asks | `requested <repo> <n>` | Running | `review requested` | the reviewers it asks |
+| `Reviewed` | the review's author | `review <id> <repo> <n>` | Passed, Failed or Note by verdict | `review <id>: approved`, `changes requested` or `commented` | the author and the reviewers |
+| `Merged` | | `merged <repo> <n>` | Passed | `merged into <branch>` | the author and the reviewers |
+| `Closed` | | `closed <repo> <n>` | Note | `closed` | the author and the reviewers |
+
+Each notice is a `Notify` at the change's address with kind `change` (`NOTICE`), subject
+`<repo> #<n>: <title>`, link `<forge>/<repo>/change/<n>`, message id `<forge>:notice-<k>` (`k`
+counts forge's notices, `NOTICES`), and `by` the account that acted, which is never among the
+concerns. A review's notice carries its body and each line comment as `text`. A new head and a
+request are posted only when they concern someone besides that account. Every op forge sends
+conversations is `Reply::Wanted`: a refusal never fails forge's write.
+
 
 ### Watchers
 
 A program that sends `Watch { deliver }` (a program only: `sending_program`) hears each
 event below as a message of its own, `deliver ++ borsh(Watched)`, sent with
 `Reply::Wanted`: forge absorbs the answer, so a watcher's refusal never fails forge's
-write. An empty `deliver` stops it. Each event names who acted. A watcher the programs role
+write. An empty `deliver` stops it. `Unwatch { program }` (anyone's) drops the watch of a program
+the programs role says no longer runs, and is refused while it runs. Each event names who acted. A watcher the programs role
 renames hears under its new id once `Migrate { height, first, last }` (anyone's, over the
 watchers `first..=last`) has run over it; a watch set under the new id already is kept.
 
@@ -614,8 +641,8 @@ forge answers the forge_* agent tools itself. Their tool files are `crates/app/f
   `ChangeClose`) and are judged by that op's needs; commit builds its commit in forge (sources read
   from files, span edits, copies, a 3-way merge), creates a missing repository and pushes, needing
   a write of the repository. Each answers `ToolSaid { json, number }`: the JSON text, and the
-  number of the change it acted on, which forge_change_open's tool file asks forge-chat's
-  `OwnRoom` with for the room it binds to the calling conversation.
+  number of the change it acted on, which forge_change_open's tool file asks forge's
+  `Conversation` with for the change's conversation it binds the calling conversation to.
 
 `forge_change` keeps change metadata and returns a page of reviews with `next`. `limit` chooses
 the review page size on the first call; the continuation keeps it. Default review history is
@@ -675,9 +702,9 @@ into refusals. This limitation is not proven away by the in-process smoke in qa.
 - The host code/diff surface needs byte text, typed hunk lines, old/new gutters,
   line/range selection, unified/side-by-side modes, anchors, and lazy context from
   Blob. Retain endpoint IDs and each line's side through event callbacks.
-- Compose chat's conversation/thread component over the change's room (forge-chat
-  `OwnRoom`). A review's root is the notice whose group is `review <id> <repo> <n>`; replies
-  use chat `PostMessage { thread }`. Different anchors share a review root; include the
+- Compose the conversation/thread component over the change's conversation
+  (`change_conversation`). A review's root is the notice whose group is `review <id> <repo> <n>`;
+  replies post in its thread. Different anchors share a review root; include the
   anchor when composing a reply. Subscribe to forge and chat state: a chat reply does not
   change forge.
 - `Compare` does not return a merge pack. A merge commit for `Merge` is the

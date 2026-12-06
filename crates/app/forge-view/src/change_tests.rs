@@ -313,7 +313,7 @@ fn the_conversation_is_the_hidden_chat_channel_and_the_forge_body() {
             .iter()
             .any(|op| matches!(
                 op,
-                conversations::Op::Post { at, .. } if at.resource.id == "forge:project:1"
+                conversations::Op::Post { at, .. } if at.resource.id == "project:1"
             ))
     );
     view.read(|forge| assert!(forge.reply.text().is_empty()));
@@ -1014,12 +1014,7 @@ fn an_empty_comment_verdict_is_refused_before_it_reaches_the_program() {
 #[test]
 fn the_details_sidebar_holds_reviews_merge_status_and_line_comments() {
     let (mut cx, view) = change_screen("reviewed", ChangeTab::Conversation);
-    for section in [
-        "forge-reviews",
-        "forge-merge-status",
-        "forge-comments",
-        "forge-channel",
-    ] {
+    for section in ["forge-reviews", "forge-merge-status", "forge-comments"] {
         assert!(cx.find(section).is_some(), "{section}: {:?}", cx.texts());
     }
     assert!(cx.has_text("fast-forward"), "{:?}", cx.texts());

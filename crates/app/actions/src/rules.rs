@@ -822,10 +822,6 @@ struct Red<'a> {
 }
 
 fn notify_failed(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
-    let room = branch_room(ctx, run);
-    if told_by_forge_chat(ctx, run, room.as_deref()) {
-        return;
-    }
     let red = Red {
         word: check.state.word(),
         about: format!(
@@ -837,7 +833,7 @@ fn notify_failed(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) {
         message_id: format!("actions-check-{}", check.id),
         group: format!("check {}", check.id),
     };
-    tell_red(ctx, run, red, room);
+    tell_red(ctx, run, red);
 }
 
 fn notify_errored_run(ctx: &ExecCtx, run: &RunRow, error: &str) {
@@ -849,10 +845,10 @@ fn notify_errored_run(ctx: &ExecCtx, run: &RunRow, error: &str) {
         message_id: format!("actions-run-{}", run.id),
         group: format!("run {}", run.id),
     };
-    tell_red(ctx, run, red, branch_room(ctx, run));
+    tell_red(ctx, run, red);
 }
 
-fn tell_red(ctx: &ExecCtx, run: &RunRow, red: Red, room: Option<String>) {
+fn tell_red(ctx: &ExecCtx, run: &RunRow, red: Red) {
     let Some(channel) = &run.notify else {
         return;
     };
@@ -872,9 +868,8 @@ fn tell_red(ctx: &ExecCtx, run: &RunRow, red: Red, room: Option<String>) {
         Some(Principal::Account(account)) => vec![*account],
         _ => Vec::new(),
     };
-    let room = room.unwrap_or_else(|| channel.to_owned());
     let post = conversations::Op::Notify {
-        at: conversations::Address::of(chat::room(&room)),
+        at: conversations::Address::of(chat::room(channel)),
         message_id: red.message_id,
         notice: conversations::Notice {
             kind: "check".into(),
@@ -889,37 +884,6 @@ fn tell_red(ctx: &ExecCtx, run: &RunRow, red: Red, room: Option<String>) {
         text: None,
     };
     ctx.emit(conversations::PROGRAM, &post, Reply::Wanted);
-}
-
-fn branch_room(ctx: &ExecCtx, run: &RunRow) -> Option<String> {
-    let Event::Push { reference } = &run.event else {
-        return None;
-    };
-    let asked = forge_chat::Query::BranchRoom {
-        branch: branch(reference),
-    };
-    match ctx.query::<forge_chat::Query, forge_chat::Reply>(forge_chat::PROGRAM, &asked) {
-        Ok(forge_chat::Reply::BranchRoom(room)) => room,
-        _ => None,
-    }
-}
-
-fn told_by_forge_chat(ctx: &ExecCtx, run: &RunRow, room: Option<&str>) -> bool {
-    let Some(room) = room else {
-        return false;
-    };
-    let Ok(account) = sessions_contract::own_account(ctx) else {
-        return false;
-    };
-    let asked = forge_chat::Query::StatusRoom {
-        repo: run.repo.clone(),
-        commit: run.commit.clone(),
-        reporter: Principal::Account(account),
-    };
-    match ctx.query::<forge_chat::Query, forge_chat::Reply>(forge_chat::PROGRAM, &asked) {
-        Ok(forge_chat::Reply::StatusRoom(told_in)) => told_in.as_deref() == Some(room),
-        _ => false,
-    }
 }
 
 fn log_link(log: &str) -> Option<String> {

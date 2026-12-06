@@ -334,10 +334,16 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("from", Value::text(from))],
             };
         }
-        Op::HandRooms { .. } => {
+        Op::Discuss => {
             return Description {
-                title: "Hand forge's old change rooms to forge-chat".into(),
+                title: "Register forge's changes with conversations".into(),
                 fields: Vec::new(),
+            };
+        }
+        Op::Unwatch { program } => {
+            return Description {
+                title: "Stop telling a program that no longer runs".into(),
+                fields: vec![field("program", Value::text(program))],
             };
         }
         Op::Migrate {

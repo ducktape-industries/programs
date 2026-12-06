@@ -212,14 +212,12 @@ pub enum Op {
     },
     #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
-    #[tool_op(description = "One-time: hand forge-chat every chat room forge's own account still owns (the change rooms forge opened before forge-chat kept them), so forge-chat renames and archives them as its own. It sends itself the op as forge's own account and walks on by itself, limit items a block from after. Anyone may.", example = crate::examples::hand_rooms)]
-    HandRooms { after: Option<Vec<u8>>, limit: u64 } = 34,
     #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged. A required status Failed or Errored there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve of expected_from from a named reviewer other than its author. Returns Change.", returns = OpReply, example = crate::examples::merge_ask)]
     MergeAsk {
         repo: String,
         n: u64,
         expected_from: String,
-    },
+    } = 35,
     #[tool_op(description = "Take change n out of its target's merge line. Its author, or whom the repository's policy admits. Returns Change.", returns = OpReply, example = crate::examples::merge_leave)]
     MergeLeave { repo: String, n: u64 },
     #[tool_op(description = "forge's own step of a merge line: build the squash of into's front change on into's head and tell watchers Staged, or take the change out saying why it cannot be built. Only forge sends it.", example = crate::examples::merge_stage)]
@@ -252,6 +250,10 @@ pub enum Op {
         after: Option<(String, String)>,
         limit: u64,
     },
+    #[tool_op(description = "Register forge's changes with conversations, each change's conversation at kind change and id <repo>:<n>, as forge's init does on a new network. Anyone may; sending it again changes nothing.", example = crate::examples::discuss)]
+    Discuss,
+    #[tool_op(description = "Stop telling program forge's events once the programs role says it no longer runs: its watcher row goes. Refused while it runs. Anyone may.", example = crate::examples::unwatch)]
+    Unwatch { program: ::program::ProgramId },
 }
 
 impl Op {
@@ -291,7 +293,8 @@ impl Op {
             | Op::AdoptRequired { .. }
             | Op::Watch { .. }
             | Op::AdoptOwners { .. }
-            | Op::HandRooms { .. }
+            | Op::Discuss
+            | Op::Unwatch { .. }
             | Op::Migrate { .. }
             | Op::Collect { .. } => None,
         }
@@ -628,6 +631,18 @@ pub enum Query {
     #[ask(Reply::CheckOutputs { height: u64, outputs: Option<crate::ci_contract::CiOutputs> })]
     #[tool_query(description = "The files a check produced, each by its blob, and who recorded them; or null.", example = crate::examples::check_outputs)]
     CheckOutputs { check: u64 },
+    #[reads(CHANGES)]
+    #[ask(Reply::Discussable(Option<conversations::Access>))]
+    #[tool_query(description = "For conversations: a change's access, anyone reading and posting; null where kind and id name no change.", example = crate::examples::discussable)]
+    Discussable { kind: String, id: String },
+    #[reads(CHANGES)]
+    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[tool_query(description = "For conversations: a change's title, <repo> #<n>: <title>, and its link path, [<repo>, change, <n>]; null where kind and id name no change.", example = crate::examples::label)]
+    Label { kind: String, id: String },
+    #[reads(CHANGES)]
+    #[ask(Reply::Conversation(Option<conversations::Resource>))]
+    #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
+    Conversation { repo: String, n: u64 },
 }
 
 impl Query {
@@ -685,6 +700,9 @@ impl Query {
             | Query::ReviewRequired { .. }
             | Query::Entries { .. }
             | Query::LinkPreview { .. }
+            | Query::Discussable { .. }
+            | Query::Label { .. }
+            | Query::Conversation { .. }
             | Query::Collection { .. } => None,
         }
     }
@@ -731,6 +749,9 @@ impl Query {
             | Query::ReviewRequired { .. }
             | Query::Entries { .. }
             | Query::LinkPreview { .. }
+            | Query::Discussable { .. }
+            | Query::Label { .. }
+            | Query::Conversation { .. }
             | Query::Collection { .. } => None,
         }
     }
@@ -947,6 +968,9 @@ pub enum Reply {
         height: u64,
         outputs: Option<crate::ci_contract::CiOutputs>,
     },
+    Discussable(Option<conversations::Access>),
+    Label(Option<conversations::Label>),
+    Conversation(Option<conversations::Resource>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

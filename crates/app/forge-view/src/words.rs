@@ -38,10 +38,6 @@ pub(crate) fn endpoints(from: &[u8], into: &[u8]) -> String {
     format!("{} → {}", ref_label(from), ref_label(into))
 }
 
-pub(crate) fn channel(id: &str) -> String {
-    format!("# {id}")
-}
-
 pub(crate) fn hash_kind(hash: abi::HashKind) -> &'static str {
     match hash {
         abi::HashKind::Sha1 => "sha1",

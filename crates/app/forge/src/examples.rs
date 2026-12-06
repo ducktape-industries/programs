@@ -190,10 +190,34 @@ pub(crate) fn adopt() -> Op {
     }
 }
 
-pub(crate) fn hand_rooms() -> Op {
-    Op::HandRooms {
-        after: None,
-        limit: 100,
+pub(crate) fn discuss() -> Op {
+    Op::Discuss
+}
+
+pub(crate) fn unwatch() -> Op {
+    Op::Unwatch {
+        program: "ducktape-industries/forge-chat".into(),
+    }
+}
+
+pub(crate) fn discussable() -> Query {
+    Query::Discussable {
+        kind: crate::CHANGE_KIND.into(),
+        id: "project:7".into(),
+    }
+}
+
+pub(crate) fn label() -> Query {
+    Query::Label {
+        kind: crate::CHANGE_KIND.into(),
+        id: "project:7".into(),
+    }
+}
+
+pub(crate) fn conversation() -> Query {
+    Query::Conversation {
+        repo: "project".into(),
+        n: 7,
     }
 }
 

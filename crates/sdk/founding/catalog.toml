@@ -67,7 +67,7 @@ needs = ["ducktape-industries/conversations"]
 id = "forge"
 title = "Forge"
 summary = "git repositories and changes"
-needs = ["chat"]
+needs = ["ducktape-industries/conversations"]
 
 [[programs]]
 id = "ducktape-industries/activity"
@@ -140,12 +140,6 @@ id = "actions-pods"
 title = "Actions runner"
 summary = "runs each check on a compute machine"
 needs = ["actions", "compute"]
-
-[[programs]]
-id = "ducktape-industries/forge-chat"
-title = "Review notices"
-summary = "tells a change's events in a chat room"
-needs = ["forge", "chat", "ducktape-industries/conversations"]
 
 [[programs]]
 id = "ducktape-industries/secrets"

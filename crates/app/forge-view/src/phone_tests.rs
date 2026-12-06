@@ -409,7 +409,7 @@ fn the_files_tab_lists_each_file_and_a_tick_marks_it_read() {
 }
 
 #[test]
-fn details_name_the_reviews_the_merge_status_the_line_comments_and_the_channel() {
+fn details_name_the_reviews_the_merge_status_and_the_line_comments() {
     let mut cx = change("reviewed");
     press(&mut cx, "forge-change-tab-details");
     assert!(cx.find("forge-details").is_some());
@@ -418,7 +418,6 @@ fn details_name_the_reviews_the_merge_status_the_line_comments_and_the_channel()
         "Mergeability",
         "Source head",
         "Line comments",
-        "Channel",
     ] {
         assert!(cx.has_text(said), "{said}");
     }
