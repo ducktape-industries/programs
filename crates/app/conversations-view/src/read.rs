@@ -1,8 +1,8 @@
-//! What the open conversation shows, told to the view that frames it (`conversations::frame`): its
-//! address, the newest root read at its foot and each thread on screen below its message with its
-//! newest reply, once each time it moves. Where the reader has read to is the embedder's to keep.
+//! What the open conversation shows: its address, the newest root read at its foot and each thread
+//! on screen below its message with its newest reply, once each time it moves. The host keeps where
+//! the reader has read to (`host.shown`); a view that frames it and hears is told too.
 use conversations::frame::{Given, SHOWN, Shown};
-use view::methods::{FrameAsking, FrameGiven, FrameTell, Framed};
+use view::methods::{FrameAsking, FrameGiven, FrameTell, Framed, ReadPlace, TellShown};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -61,12 +61,23 @@ impl Conversation {
 
     pub(crate) fn settle_reads(&mut self, cx: &mut Context<Self>) {
         let shown = self.on_screen();
-        let tells = self.reads.hears && shown != self.reads.told;
-        if !tells {
+        if shown == self.reads.told {
             return;
         }
         self.reads.told = shown.clone();
-        let Some(Ok(body)) = shown.map(|shown| borsh::to_vec(&shown)) else {
+        let Some(shown) = shown else {
+            return;
+        };
+        cx.host().notify::<TellShown>(ReadPlace {
+            conversation: conversations::link::path(&shown.at, None).join("/"),
+            read_to: shown.read_to.unwrap_or_default(),
+            threads: shown.threads.clone(),
+            since: 0,
+        });
+        if !self.reads.hears {
+            return;
+        }
+        let Ok(body) = borsh::to_vec(&shown) else {
             return;
         };
         let kind = SHOWN.to_owned();

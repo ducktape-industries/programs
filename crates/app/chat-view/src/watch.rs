@@ -35,7 +35,6 @@ impl Chat {
         })
         .detach();
         cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
-            Ok(key) if key == crate::read::key(&chat.session.signer) => chat.merge_reads(cx),
             Ok(key) if key == crate::read::seen_key(&chat.session.signer) => chat.load_seen(cx),
             Ok(_) => {}
             Err(refusal) => cx.log_refused("the store's changes", &refusal),

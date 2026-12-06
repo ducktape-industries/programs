@@ -12,10 +12,11 @@ use view::methods::{
 use view::prelude::*;
 use view::store;
 
-use super::{ChatNotices, MeantRooms, log_refused, tag};
+use super::{ChatNotices, log_refused};
 use crate::ChannelInfo;
-use crate::names::room_title;
+use crate::names::{direct_peer_of, room_title};
 use crate::rooms::{DmHeads, Entry, Node, Tree, held, label, newest};
+use conversations::view::Names;
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
 #[derive(Default)]
@@ -30,7 +31,6 @@ pub(super) struct Lists {
     order: Option<Vec<Entry>>,
     ordering: bool,
     order_again: bool,
-    meant: BTreeSet<String>,
     heads: DmHeads,
     failed: BTreeMap<&'static str, String>,
 }
@@ -122,15 +122,6 @@ impl ChatNotices {
         }
     }
 
-    pub(super) fn meant_moved(&mut self, meant: &MeantRooms, cx: &mut Context<Self>) {
-        let seat = (&self.session.signer, self.session.account);
-        if self.fanned || (&meant.seat.0, meant.seat.1) != seat {
-            return;
-        }
-        self.lists.meant = meant.rooms.clone();
-        self.answer_lists(cx);
-    }
-
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
         self.answer_titles(cx);
         if !self.lists.asked() {
@@ -215,10 +206,7 @@ impl ChatNotices {
         else {
             return lists.failed.values().next().cloned().map(Err);
         };
-        let listed = |info: &ChannelInfo| {
-            let id = &info.channel.id;
-            seated.contains(id) || lists.meant.contains(id)
-        };
+        let listed = |info: &ChannelInfo| seated.contains(&info.channel.id);
         let mut list = held(rooms.iter(), listed, Some(me), names);
         lists.heads.newest_first(&mut list.dms);
         let mut tree = Tree::of(&list.channels);
@@ -358,5 +346,12 @@ impl ChatNotices {
             });
             self.lists.heads.reading(&id, seq, task);
         }
+    }
+}
+
+fn tag(me: u64, room: &str, name: &str, names: &Names) -> String {
+    match direct_peer_of(names, me, room) {
+        Some(peer) => format!("@{}", names.author(&peer)),
+        None => format!("#{name}"),
     }
 }
