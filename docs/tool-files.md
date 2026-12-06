@@ -155,9 +155,7 @@ every label it wants, a `reserved` placement takes only calls that want some, an
 callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
 grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
 node's workspace placement runs it in the placement's folder on that computer, and the answer names
-the node. A call no live node claims within its wait expires. A step that still names a node key,
-`workspace = "<key>"`, is sent to that node alone, for an agent its owner gave the tool's right
-there (`workspace` Allow); it is read until no tool file names a node.
+the node. A call no live node claims within its wait expires.
 
 ```toml
 [[step]]

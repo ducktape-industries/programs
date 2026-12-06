@@ -14,18 +14,16 @@ pub(crate) struct OwnersWant {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub(crate) enum KeptStreamed {
     Egress(egress_contract::Request),
-    Workspace {
-        node: Vec<u8>,
-        call: workspace::Call,
-    },
     Compute {
         body: Vec<u8>,
         want: OwnersWant,
         keep: String,
         every: Option<u64>,
-    },
+    } = 2,
     Labelled {
         body: Vec<u8>,
         want: compute::Want,
@@ -102,7 +100,6 @@ pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<()
 fn watching(row: KeptWatching) -> Watching {
     let request = match row.request {
         KeptStreamed::Egress(request) => Streamed::Egress(request),
-        KeptStreamed::Workspace { node, call } => Streamed::Workspace { node, call },
         KeptStreamed::Routed { want, call } => Streamed::Routed { want, call },
         KeptStreamed::Compute {
             body,
@@ -142,7 +139,6 @@ fn watching(row: KeptWatching) -> Watching {
 fn kept(row: Watching) -> KeptWatching {
     let request = match row.request {
         Streamed::Egress(request) => KeptStreamed::Egress(request),
-        Streamed::Workspace { node, call } => KeptStreamed::Workspace { node, call },
         Streamed::Routed { want, call } => KeptStreamed::Routed { want, call },
         Streamed::Compute {
             body,

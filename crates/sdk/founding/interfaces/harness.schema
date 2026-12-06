@@ -2798,11 +2798,6 @@
               "KeptStreamed__Egress"
             ],
             [
-              1,
-              "Workspace",
-              "KeptStreamed__Workspace"
-            ],
-            [
               2,
               "Compute",
               "KeptStreamed__Compute"
@@ -2896,25 +2891,6 @@
               [
                 "want",
                 "Want"
-              ],
-              [
-                "call",
-                "Call"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "KeptStreamed__Workspace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
               ],
               [
                 "call",

@@ -114,14 +114,6 @@ fn paced(ctx: &ExecCtx, row: &Watching, beat: &Heartbeat) -> Result<Option<Strea
         return Ok(None);
     };
     let (service, head) = match &row.request {
-        Streamed::Workspace { node, call } => {
-            let call = workspace::Call {
-                every: Some(every),
-                ..call.clone()
-            };
-            let node = node.clone();
-            return Ok(Some(Streamed::Workspace { node, call }));
-        }
         Streamed::Routed { want, call } => {
             let call = workspace::Call {
                 every: Some(every),
@@ -170,15 +162,6 @@ fn streamed_op(ctx: &ExecCtx, request: &Streamed, watch: u64) -> Result<(String,
                 wait: None,
             };
             Ok((bound(ctx)?, abi::encode(&op)))
-        }
-        Streamed::Workspace { node, call } => {
-            let op = workspace::Op::Call {
-                node: node.clone(),
-                call: call.clone(),
-                delivery: workspace::Delivery::Events { deliver },
-                wait: None,
-            };
-            Ok((workspace::PROGRAM.to_owned(), abi::encode(&op)))
         }
         Streamed::Routed { want, call } => {
             let op = workspace::Op::Route {
@@ -324,7 +307,7 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
     };
     let streams = match &row.request {
         Streamed::Egress(_) => bound(ctx)?,
-        Streamed::Workspace { .. } | Streamed::Routed { .. } => workspace::PROGRAM.to_owned(),
+        Streamed::Routed { .. } => workspace::PROGRAM.to_owned(),
         Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
     };
     let from_it = ctx

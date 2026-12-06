@@ -62,7 +62,7 @@ struct Step {
     query: Option<String>,
     op: Option<String>,
     service: Option<String>,
-    workspace: Option<Placed>,
+    workspace: Option<Wanted>,
     compute: Option<Wanted>,
     tool: Option<String>,
     method: Option<String>,
@@ -72,13 +72,6 @@ struct Step {
     keep: Option<String>,
     #[serde(rename = "as")]
     bind: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Placed {
-    Node(String),
-    Wanted(Wanted),
 }
 
 #[derive(Deserialize)]
@@ -145,18 +138,12 @@ enum Sends {
         stream: bool,
     },
     Workspace {
-        to: WorkspaceTo,
+        want: workspace::Want,
         stream: bool,
     },
     Compute {
         want: compute::Want,
     },
-}
-
-#[derive(Clone)]
-enum WorkspaceTo {
-    Node(Vec<u8>),
-    Want(workspace::Want),
 }
 
 struct Checked {
@@ -609,34 +596,15 @@ fn service_sends(
     })
 }
 
-fn node_key(n: usize, node: &str) -> Result<Vec<u8>, String> {
-    let unread =
-        || format!("step {n}: workspace = \"{node}\" is no node key: the halo node's key as hex");
-    let even = node.len().is_multiple_of(2) & !node.is_empty();
-    if !even {
-        return Err(unread());
-    }
-    (0..node.len())
-        .step_by(2)
-        .map(|at| {
-            let pair = node.get(at..at + 2).ok_or_else(unread)?;
-            u8::from_str_radix(pair, 16).map_err(|_| unread())
-        })
-        .collect()
-}
-
 fn workspace_sends(
     n: usize,
     last: bool,
-    placed: Placed,
+    wanted: Wanted,
     tool: Option<String>,
     stream: Option<bool>,
 ) -> Result<(Sends, String), String> {
-    let to = match placed {
-        Placed::Node(node) => WorkspaceTo::Node(node_key(n, &node)?),
-        Placed::Wanted(wanted) => WorkspaceTo::Want(workspace::Want {
-            labels: wanted.labels,
-        }),
+    let want = workspace::Want {
+        labels: wanted.labels,
     };
     let Some(tool) = tool else {
         return Err(format!(
@@ -649,7 +617,7 @@ fn workspace_sends(
             "step {n}: only the last step streams, since a stream's end is the call's result"
         ));
     }
-    Ok((Sends::Workspace { to, stream }, tool))
+    Ok((Sends::Workspace { want, stream }, tool))
 }
 
 fn compute_sends(
@@ -730,15 +698,15 @@ fn step_checked(
             let sends = service_sends(n, last, &service, step.method, step.target, step.stream)?;
             (sends, service)
         }
-        (None, None, None, Some(placed), None) => {
-            workspace_sends(n, last, placed, step.tool, step.stream)?
+        (None, None, None, Some(wanted), None) => {
+            workspace_sends(n, last, wanted, step.tool, step.stream)?
         }
         (None, None, None, None, Some(wanted)) => {
             compute_sends(n, last, wanted, step.stream, step.body.is_some())?
         }
         _ => {
             return Err(format!(
-                "step {n}: a step names one program, service, workspace or run, as query = \"<program>\", op = \"<program>\", service = \"<egress service>\", workspace = {{ labels = [...] }} (or a node key) or compute = {{ labels = [...] }}"
+                "step {n}: a step names one program, service, workspace or run, as query = \"<program>\", op = \"<program>\", service = \"<egress service>\", workspace = {{ labels = [...] }} or compute = {{ labels = [...] }}"
             ));
         }
     };
@@ -1143,7 +1111,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     then: Box::new(then),
                 });
             }
-            Sends::Workspace { to, stream } => {
+            Sends::Workspace { want, stream } => {
                 let tool = step.program.clone();
                 if tool == "screenshot" && (keep.is_some() || *stream) {
                     return Err(invalid(format!(
@@ -1165,15 +1133,9 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 };
                 let about = format!("workspace {tool}");
                 if *stream {
-                    let request = match to {
-                        WorkspaceTo::Node(node) => Streamed::Workspace {
-                            node: node.clone(),
-                            call,
-                        },
-                        WorkspaceTo::Want(want) => Streamed::Routed {
-                            want: want.clone(),
-                            call,
-                        },
+                    let request = Streamed::Routed {
+                        want: want.clone(),
+                        call,
                     };
                     return Ok(Run::Paced {
                         request,
@@ -1182,21 +1144,12 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     });
                 }
                 let delivery = workspace::Delivery::Whole;
-                let op = match to {
-                    WorkspaceTo::Node(node) => workspace::Op::Call {
-                        node: node.clone(),
-                        call,
-                        delivery,
-                        wait: None,
-                    },
-                    WorkspaceTo::Want(want) => workspace::Op::Route {
-                        want: want.clone(),
-                        call,
-                        delivery,
-                        wait: None,
-                    },
+                let op = workspace::Op::Route {
+                    want: want.clone(),
+                    call,
+                    delivery,
+                    wait: None,
                 };
-                let to = to.clone();
                 let writes = vec![Write {
                     target: workspace::PROGRAM.into(),
                     payload: abi::encode(&op),
@@ -1205,7 +1158,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let step = Some(label.clone());
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
                     let (node, response) =
-                        workspace_answered(&to, output).map_err(|error| labelled(&label, error))?;
+                        workspace_answered(output).map_err(|error| labelled(&label, error))?;
                     if let Some(path) = keep {
                         return kept(ctx, walk, index, label, path, response);
                     }
@@ -1260,10 +1213,7 @@ fn answered(output: &[u8]) -> Result<http::Response, Error> {
     })
 }
 
-fn workspace_answered(to: &WorkspaceTo, output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
-    if let WorkspaceTo::Node(node) = to {
-        return Ok((node.clone(), answered(output)?));
-    }
+fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
     let workspace::Answered { node, output } = abi::decode(output).map_err(|fault| {
         let why = format!(
             "the answer is no node and its HTTP response: {}",

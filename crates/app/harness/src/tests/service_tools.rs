@@ -974,16 +974,6 @@ fn workspaced(mut world: World) -> World {
     described(chain, &WORKSPACE_NODE, screened.clone());
     crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
     granted_and_named(chain, screened);
-    let allow = workspace::Op::Allow {
-        node: WORKSPACE_NODE.to_vec(),
-        agents: vec![workspace::Allowed {
-            agent: world.agent,
-            rights: vec![workspace::Right::Shell],
-        }],
-    };
-    chain
-        .submit(signed(ADA), workspace::PROGRAM, &allow)
-        .unwrap();
     for (name, text) in workspace_tools() {
         commit(chain, ADA, &format!("/home/Scout/tools/{name}.toml"), &text);
     }
@@ -1038,34 +1028,6 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
             every: None
         }
     );
-    let Answer::Output(output) = raw(200, "application/json", br#"{"text":"1\tlocalhost"}"#) else {
-        unreachable!()
-    };
-    let answer = workspace::Op::Answer {
-        id: row.id,
-        answer: workspace::Answer::Output(output),
-    };
-    as_workspace(chain, &answer);
-    assert_eq!(
-        json_result(chain, thread, "r1"),
-        json!({ "ok": true, "read": { "text": "1\tlocalhost" } })
-    );
-}
-
-#[test]
-fn a_workspace_step_naming_a_node_still_calls_that_nodes_placement_and_binds_its_answer() {
-    let world = workspaced(world());
-    let chain = &world.chain;
-    let node = abi::hex(&WORKSPACE_NODE);
-    let tool = format!(
-        "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"read\"\nbody = {{ path = \"$path\" }}\nas = \"read\"\n"
-    );
-    commit(chain, ADA, "/home/Scout/tools/read.toml", &tool);
-    let thread = world.opened("m1", "read it", Some(WINDOW));
-    turn(chain, 3, &[("r1", "read", json!({ "path": "/etc/hosts" }))]);
-    chain.at(5, 0);
-    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
-    assert_eq!(row.node, WORKSPACE_NODE.to_vec());
     let Answer::Output(output) = raw(200, "application/json", br#"{"text":"1\tlocalhost"}"#) else {
         unreachable!()
     };
