@@ -15,6 +15,7 @@ pub mod message;
 pub(crate) mod phone;
 pub(crate) mod placeholders;
 pub(crate) mod proposal;
+pub(crate) mod remark;
 pub mod room;
 pub(crate) mod snippet;
 pub(crate) mod timeline;

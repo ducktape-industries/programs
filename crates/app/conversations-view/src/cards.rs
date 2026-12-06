@@ -1,6 +1,8 @@
-//! A link to a message drawn as the view SDK's link card: titled by its place as the place's
-//! program names it (conversations `PlaceLabel`), captioned by the message as it reads now
-//! (`Quotes`), and opened at the place's own link where its program gives one.
+//! A link to a message drawn as the view SDK's link card, or under a notice with no subject as a
+//! remark: its place as the place's program names it (conversations `PlaceLabel`) with the message
+//! as it reads now (`Quotes`), opened at the place's own link where its program gives one.
+use conversations::MsgRow;
+
 use crate::{Conversation, links};
 
 /// What a message link's card shows and where it opens.
@@ -12,6 +14,12 @@ pub(crate) struct MessageCard {
     pub(crate) caption: Option<String>,
     /// The place's own link, for a part its program links.
     pub(crate) opens: Option<String>,
+}
+
+pub(crate) struct Remark<'a> {
+    pub(crate) place: Option<&'a str>,
+    pub(crate) said: Option<&'a MsgRow>,
+    pub(crate) opens: String,
 }
 
 impl Conversation {
@@ -49,6 +57,18 @@ impl Conversation {
             title: named.map(|named| named.title.clone()),
             caption,
             opens: named.and_then(|named| named.link.clone()),
+        })
+    }
+
+    pub(crate) fn remark(&self, link: &str) -> Option<Remark<'_>> {
+        let source =
+            links::link_target(&self.session.chain_id, link).filter(|(_, seq)| *seq != 0)?;
+        let named = self.place_name(&source.0);
+        let opens = named.and_then(|named| named.link.clone());
+        Some(Remark {
+            place: named.map(|named| named.title.as_str()),
+            said: self.quotes.row(&source).flatten(),
+            opens: opens.unwrap_or_else(|| link.to_owned()),
         })
     }
 }

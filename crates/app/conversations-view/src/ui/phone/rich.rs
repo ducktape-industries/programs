@@ -112,6 +112,21 @@ fn piece_view(
             crate::ui::attachment::gallery::view(chat, id, &files, whose.holder, cx, theme, ladder)
         }
         Piece::Embed(link, _) => crate::ui::embedded::view(chat, id, link, cx, theme, ladder),
+        Piece::Remark(link) => {
+            let said = match chat.remark(&link).and_then(|remark| remark.said) {
+                Some(row) => drawn(
+                    chat,
+                    &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
+                    &row.blocks,
+                    Some(&row.author),
+                    cx,
+                    theme,
+                    ladder,
+                ),
+                None => Vec::new(),
+            };
+            crate::ui::remark::view(chat, id, &link, said, cx, theme)
+        }
         Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
         Piece::Markdown(block) => markdown::phone::block(&id, &block, &opens(cx), ladder, theme),
     }

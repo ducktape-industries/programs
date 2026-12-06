@@ -43,10 +43,15 @@ A bare link to a message on this network is drawn as the view SDK's link card, a
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line), captioned by the message's author and text as it reads now
 (`Quotes`), and opened at the place's own link where the program gives one (a block opens its
-page at the block). A notice with no subject is its link, so it draws the same way where embeds
-draw, and as its link where they don't. A page's Discussion shows a block comment this way:
-conversations leaves an activity notice there with no subject and the comment's link, and
-nothing is copied into the row.
+page at the block).
+
+A notice with no subject whose link names a message is a remark, drawn as a quote the way a
+reply quotes in chat: the place's name in a quote strip over the message's own blocks as they
+read now, under the notice's author. A press on the strip opens the place as the card does. It
+uses no host embed, so it draws the same on every host and on a phone. A page's Discussion shows
+a block comment this way: conversations leaves an activity notice there with no subject and the
+comment's link, and nothing is copied into the row. A notice with no subject that links anything
+else draws as that link's card where embeds draw, and as its link where they don't.
 
 ## What it holds
 

@@ -1,8 +1,9 @@
-//! A bare link to a message at a page's block, or a notice with no subject linking it, draws as
-//! the link card: the block's name over the message as it reads now, opening the page at the
-//! block; a place its program names nothing for keeps the card as any link's.
+//! A bare link to a message at a page's block draws as the link card, the block's name over the
+//! message as it reads now, opening the page at the block; a notice with no subject linking it
+//! draws as a remark, the block's line quoted over the comment, on any host and on a phone.
 use super::*;
 use conversations::message::Status;
+use conversations::view::Names;
 use conversations::{Block, Mark, Notice, Part, Span};
 
 fn block(id: &str) -> Address {
@@ -93,12 +94,59 @@ fn a_message_link_whose_place_its_program_names_nothing_for_opens_itself() {
 }
 
 #[test]
-fn an_activity_notice_with_no_subject_draws_as_its_message_links_card() {
+fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
     let link = comment_link("9");
+    let notice = [Block::Notice(activity(&link))];
+    let chain = session().chain_id;
+    let pieces = crate::markup::pieces(&notice, &Names::empty(), &chain, None, &|_| false, true);
+    assert!(matches!(
+        &pieces[..],
+        [(0, crate::markup::Piece::Remark(_))]
+    ));
     let (cx, view) = drawn_with_embeds(with_an_activity_notice_linking(&link));
     assert!(cx.has_text("Ship the comment row"));
-    assert!(cx.has_text("ada: looks right"));
-    view.read(|chat| assert_eq!(chat.embedded_messages().len(), 1));
+    assert!(cx.has_text("looks right"));
+    let the_block = ducklink::mint(&chain, "ducktape-industries/pages", &["7", "9"]);
+    view.read(|chat| {
+        assert_eq!(chat.embedded_messages().len(), 1);
+        let remark = chat.remark(&link).expect("a remark");
+        assert_eq!(remark.place, Some("Ship the comment row"));
+        assert!(
+            remark.said.is_some(),
+            "the comment is read through the link"
+        );
+        assert_eq!(Some(remark.opens), the_block);
+    });
+}
+
+#[test]
+fn the_quote_draws_where_the_host_draws_no_embeds() {
+    let link = comment_link("9");
+    let (cx, _view, _) = open_on(with_an_activity_notice_linking(&link), |_| {});
+    assert!(cx.has_text("Ship the comment row"));
+    assert!(cx.has_text("looks right"));
+}
+
+#[test]
+fn a_phone_draws_the_same_quote() {
+    let link = comment_link("9");
+    let (mut cx, _view, _) = open_on(with_an_activity_notice_linking(&link), |_| {});
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    cx.run_until_parked();
+    assert!(cx.has_text("Ship the comment row"));
+    assert!(cx.has_text("looks right"));
+}
+
+#[test]
+fn a_place_its_program_names_nothing_for_quotes_the_link_and_opens_it() {
+    let link = comment_link("8");
+    let (_cx, view) = drawn_with_embeds(with_an_activity_notice_linking(&link));
+    view.read(|chat| {
+        let remark = chat.remark(&link).expect("a remark");
+        assert_eq!(remark.place, None);
+        assert_eq!(remark.opens, link);
+    });
 }
 
 #[test]

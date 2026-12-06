@@ -20,6 +20,7 @@ pub(crate) enum Piece<'a> {
     Gallery(Vec<&'a Attachment>),
     Markdown(markdown::Block),
     Embed(String, usize),
+    Remark(String),
     Spec(&'a str),
 }
 
@@ -32,6 +33,7 @@ impl Piece<'_> {
         match self {
             Piece::Gallery(_) => format!("{key}-gallery"),
             Piece::Embed(_, n) => format!("{key}-block-{index}-embed-{n}"),
+            Piece::Remark(_) => format!("{key}-block-{index}-remark"),
             Piece::Conversation(_) | Piece::Spec(_) | Piece::Markdown(_) => {
                 format!("{key}-block-{index}")
             }
@@ -68,7 +70,7 @@ pub(crate) fn embedded_in(
     pieces(blocks, names, chain, author, &sites, chat.host_draws_embeds)
         .into_iter()
         .filter_map(|(_, piece)| match piece {
-            Piece::Embed(link, _) => Some(link),
+            Piece::Embed(link, _) | Piece::Remark(link) => Some(link),
             _ => None,
         })
         .collect()
@@ -102,6 +104,11 @@ pub(crate) fn pieces<'a>(
                 out.push((at, Piece::Gallery(images.clone())));
                 gallery_drawn = true;
             }
+            at += 1;
+            continue;
+        }
+        if let Some(link) = remarked(&blocks[at], chain) {
+            out.push((at, Piece::Remark(link)));
             at += 1;
             continue;
         }
@@ -194,6 +201,12 @@ fn linked_notice(block: &Block, chain: &str) -> Option<String> {
     }
     let link = notice.link.as_deref()?;
     embeddable(&crate::links::notice_link(chain, link)?, chain)
+}
+
+fn remarked(block: &Block, chain: &str) -> Option<String> {
+    let link = linked_notice(block, chain)?;
+    let (_, seq) = crate::links::link_target(chain, &link)?;
+    (seq != 0).then_some(link)
 }
 
 fn names_a_canvas(name: &str) -> bool {
