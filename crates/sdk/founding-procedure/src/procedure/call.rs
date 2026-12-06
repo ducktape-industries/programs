@@ -11,7 +11,7 @@ fn unexpected(asked: &str, answer: &Answer) -> Refused {
     format!("The node answered {asked} with something else: {answer:?}")
 }
 
-async fn query<Q: BorshSerialize, R: BorshDeserialize>(
+pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
     port: &impl Port,
     program: &str,
     query: &Q,

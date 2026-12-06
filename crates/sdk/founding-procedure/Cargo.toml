@@ -13,6 +13,7 @@ toml = "0.9"
 toml = "0.9"
 abi = { workspace = true }
 access-contract = { path = "../../system/access/contract" }
+awaits-contract = { path = "../../system/awaits/contract" }
 blob = { workspace = true }
 borsh = { workspace = true }
 chat = { path = "../../app/chat" }

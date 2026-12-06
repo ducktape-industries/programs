@@ -9,6 +9,7 @@ use crate::port::{Port, Refused};
 
 const MODEL: &str = "model";
 const HARNESS: &str = "harness";
+const AWAITS: &str = "awaits";
 const PAGE: u64 = 100;
 
 /// A model a provider lists.
@@ -139,10 +140,29 @@ async fn connect(port: &impl Port, node: &[u8]) -> Result<Added, Refused> {
 }
 
 async fn listed(port: &impl Port, provider: &str) -> Result<Vec<Offered>, Refused> {
+    let (asked_at, _) = provider_models(port, provider).await?;
     let list = harness::Op::ListModels {
         provider: provider.to_owned(),
     };
     call::send(port, HARNESS, &list).await?;
+    loop {
+        let (height, offered) = provider_models(port, provider).await?;
+        if !offered.is_empty() {
+            return Ok(offered);
+        }
+        if !listing(port, asked_at).await? {
+            let (_, offered) = provider_models(port, provider).await?;
+            return match offered.is_empty() {
+                true => Err(format!("The provider {provider} listed no models.")),
+                false => Ok(offered),
+            };
+        }
+        call::written(port, AWAITS, height).await?;
+    }
+}
+
+async fn provider_models(port: &impl Port, provider: &str) -> Result<(u64, Vec<Offered>), Refused> {
+    let mut first = None;
     let mut offered = Vec::new();
     let mut after = None;
     loop {
@@ -155,6 +175,7 @@ async fn listed(port: &impl Port, provider: &str) -> Result<Vec<Offered>, Refuse
             page,
         };
         let models = call::asked(port, HARNESS, asked).await?;
+        let height = *first.get_or_insert(models.height);
         offered.extend(models.items.into_iter().map(|model| Offered {
             provider: model.provider,
             id: model.id,
@@ -162,7 +183,31 @@ async fn listed(port: &impl Port, provider: &str) -> Result<Vec<Offered>, Refuse
         }));
         match models.next {
             Some(next) => after = Some(next),
-            None => return Ok(offered),
+            None => return Ok((height, offered)),
+        }
+    }
+}
+
+async fn listing(port: &impl Port, since: u64) -> Result<bool, Refused> {
+    let mut after = None;
+    loop {
+        let owed = awaits_contract::Query::Owed {
+            target: MODEL.to_owned(),
+            after,
+            limit: PAGE as u32,
+        };
+        let reply: awaits_contract::Reply = call::query(port, AWAITS, &owed).await?;
+        let awaits_contract::Reply::Tickets(tickets) = reply else {
+            return Err("awaits answered another question than Owed".to_owned());
+        };
+        let ours =
+            |row: &awaits_contract::TicketRow| (row.caller == HARNESS) & (row.opened >= since);
+        if tickets.iter().any(ours) {
+            return Ok(true);
+        }
+        match tickets.last() {
+            Some(last) if tickets.len() as u64 == PAGE => after = Some(last.ticket),
+            _ => return Ok(false),
         }
     }
 }

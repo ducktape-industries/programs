@@ -47,6 +47,9 @@ struct Chain {
     voter_keyed: bool,
     placed: Vec<String>,
     accounts: Vec<model::State>,
+    tickets: Vec<awaits_contract::TicketRow>,
+    listing: Vec<String>,
+    listed: Vec<String>,
     policies: Vec<ownership::Policy>,
     refs: Vec<(String, String)>,
 }
@@ -62,6 +65,7 @@ struct Fake {
     fails: Option<&'static str>,
     untick: Vec<&'static str>,
     running: Option<Vec<&'static str>>,
+    unlisted: bool,
 }
 
 fn agent(name: &str, number: u64, manager: u64) -> identity::Account {
@@ -228,13 +232,21 @@ impl Fake {
                 abi::encode(&model::Reply::Accounts(page(held.collect())))
             }
             "harness" => {
-                let listed = ["Claude 4.1", "Claude 4.5"].map(|name| harness::ProviderModel {
-                    provider: "anthropic".into(),
+                let harness::Query::ProviderModels { provider, .. } = decoded(query) else {
+                    panic!("harness is asked another query than ProviderModels");
+                };
+                let names = match chain.listed.contains(&provider) {
+                    true => vec!["Claude 4.1", "Claude 4.5"],
+                    false => Vec::new(),
+                };
+                let listed = names.into_iter().map(|name| harness::ProviderModel {
+                    provider: provider.clone(),
                     id: name.to_lowercase().replace(' ', "-"),
                     name: name.into(),
                 });
-                abi::encode(&harness::Reply::ProviderModels(page(listed.to_vec())))
+                abi::encode(&harness::Reply::ProviderModels(page(listed.collect())))
             }
+            "awaits" => abi::encode(&awaits_contract::Reply::Tickets(chain.tickets.clone())),
             "ownership" => abi::encode(&ownership::Reply::Policies(page(chain.policies.clone()))),
             "programs" => {
                 let programs_contract::Query::Program(id) = decoded(query) else {
@@ -327,7 +339,21 @@ impl Fake {
                 chain.accounts.push(model::State::Waiting);
                 Vec::new()
             }
-            "harness" => abi::encode(&2u64),
+            "harness" => match decoded::<harness::Op>(op) {
+                harness::Op::ListModels { provider } => {
+                    let ticket = chain.tickets.len() as u64 + 1;
+                    chain.tickets.push(awaits_contract::TicketRow {
+                        caller: "harness".into(),
+                        frame: ticket,
+                        opened: 0,
+                        target: "model".into(),
+                        ticket,
+                    });
+                    chain.listing.push(provider);
+                    Vec::new()
+                }
+                _ => abi::encode(&2u64),
+            },
             "forge" => {
                 if let forge::Op::Push { repo, .. } = decoded(op) {
                     chain.refs.push((repo, SEEDED.to_owned()));
@@ -372,15 +398,26 @@ impl Fake {
     }
 
     fn written(&self, program: &str, after: u64) -> u64 {
-        assert_eq!(program, "model");
-        let said = match self.fails {
-            Some(why) => model::State::Failed(why.into()),
-            None => model::State::Ready,
-        };
         let mut chain = self.chain.borrow_mut();
-        let waiting = chain.accounts.iter_mut();
-        for state in waiting.filter(|state| matches!(state, model::State::Waiting)) {
-            *state = said.clone();
+        match program {
+            "model" => {
+                let said = match self.fails {
+                    Some(why) => model::State::Failed(why.into()),
+                    None => model::State::Ready,
+                };
+                let waiting = chain.accounts.iter_mut();
+                for state in waiting.filter(|state| matches!(state, model::State::Waiting)) {
+                    *state = said.clone();
+                }
+            }
+            "awaits" => {
+                chain.tickets.clear();
+                let listing = std::mem::take(&mut chain.listing);
+                if !self.unlisted {
+                    chain.listed.extend(listing);
+                }
+            }
+            other => panic!("the procedure waits on {other}'s writes"),
         }
         after + 1
     }
@@ -527,6 +564,20 @@ fn a_model_account_its_node_fails_ends_the_founding_with_the_node_reason() {
     let failed = run(&fake, new()).unwrap_err();
     assert!(failed.contains("the provider refused the key"), "{failed}");
     assert!(!ops(&fake, "harness").contains(&"harness ListModels".to_owned()));
+}
+
+#[test]
+fn a_provider_whose_listing_ends_with_no_models_ends_the_founding() {
+    let fake = Fake {
+        unlisted: true,
+        ..Fake::default()
+    };
+    let failed = run(&fake, new()).unwrap_err();
+    assert!(
+        failed.contains("The provider anthropic listed no models."),
+        "{failed}"
+    );
+    assert!(fake.chain.borrow().tickets.is_empty());
 }
 
 #[test]
