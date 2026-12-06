@@ -67,6 +67,10 @@ fn kept_section(
     Ok(section)
 }
 
+pub(crate) fn guide_in(ctx: &QueryCtx, code: BlobId) -> Result<Option<Vec<u8>>, Error> {
+    section::read(ctx, code, tools::GUIDE_SECTION)
+}
+
 pub(crate) fn schema_of(ctx: &dyn Keeps, program: &str) -> Result<Interface, Error> {
     let code = code_of(ctx.query_ctx(), program)?;
     schema_in(ctx, program, code)

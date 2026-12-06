@@ -11,7 +11,7 @@ use super::{ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
-use crate::schema::{Interface, code_of, running, schema_in, schema_of, told_in};
+use crate::schema::{Interface, code_of, guide_in, running, schema_in, schema_of, told_in};
 
 fn refused(fault: Fault) -> Error {
     invalid(fault.to_string())
@@ -35,6 +35,8 @@ pub(crate) struct SchemaArgs {
     op: Option<String>,
     query: Option<String>,
     whole: Option<bool>,
+    guide: Option<bool>,
+    heading: Option<String>,
 }
 
 pub(crate) struct Schema;
@@ -49,28 +51,43 @@ impl Tool for Schema {
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: SchemaArgs) -> Result<Run, Error> {
-        let asked = Ask::of(args.program, args.op, args.query, args.whole).map_err(invalid)?;
+        let asked = Ask::of(
+            args.program,
+            args.op,
+            args.query,
+            args.whole,
+            args.guide,
+            args.heading,
+        )
+        .map_err(invalid)?;
         let program = match &asked {
             Ask::Roster => return Ok(Run::Done(roster(ctx)?)),
             Ask::Index(program)
             | Ask::Whole(program)
             | Ask::Op(program, _)
-            | Ask::Query(program, _) => program.clone(),
+            | Ask::Query(program, _)
+            | Ask::Guide(program)
+            | Ask::Heading(program, _) => program.clone(),
         };
         let code = code_of(ctx, &program)?;
-        let interface = schema_in(ctx, &program, code)?;
         let answer = match asked {
-            Ask::Whole(_) => discover::whole(&program, &interface),
+            Ask::Guide(_) => discover::guide_headings(&program, guide_in(ctx, code)?.as_deref()),
+            Ask::Heading(_, heading) => {
+                discover::guide_section(&program, guide_in(ctx, code)?.as_deref(), &heading)
+            }
+            Ask::Whole(_) => discover::whole(&program, &schema_in(ctx, &program, code)?),
             Ask::Index(_) => Ok(discover::index(
                 &program,
-                &interface,
+                &schema_in(ctx, &program, code)?,
                 &told_in(ctx, &program, code)?,
             )),
             Ask::Op(_, op) => {
+                let interface = schema_in(ctx, &program, code)?;
                 let told = told_in(ctx, &program, code)?;
                 discover::unfold(&program, &interface, &told, Side::Op, &op)
             }
             Ask::Query(_, query) => {
+                let interface = schema_in(ctx, &program, code)?;
                 let told = told_in(ctx, &program, code)?;
                 discover::unfold(&program, &interface, &told, Side::Query, &query)
             }

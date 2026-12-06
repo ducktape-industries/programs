@@ -218,30 +218,84 @@ fn one_variant_is_named_and_made_alone() {
 }
 
 #[test]
-fn a_network_schema_ask_is_one_of_five_and_a_mixed_one_says_what_to_give() {
+fn a_network_schema_ask_is_one_of_seven_and_a_mixed_one_says_what_to_give() {
     use crate::discover::Ask;
     let some = |text: &str| Some(text.to_owned());
-    assert_eq!(Ask::of(None, None, None, None), Ok(Ask::Roster));
-    assert_eq!(Ask::of(None, None, None, Some(false)), Ok(Ask::Roster));
+    let poll = || some("poll");
+    assert_eq!(Ask::of(None, None, None, None, None, None), Ok(Ask::Roster));
     assert_eq!(
-        Ask::of(some("poll"), None, None, None),
+        Ask::of(None, None, None, Some(false), Some(false), None),
+        Ok(Ask::Roster)
+    );
+    assert_eq!(
+        Ask::of(poll(), None, None, None, None, None),
         Ok(Ask::Index("poll".into()))
     );
     assert_eq!(
-        Ask::of(some("poll"), None, None, Some(true)),
+        Ask::of(poll(), None, None, Some(true), None, None),
         Ok(Ask::Whole("poll".into()))
     );
     assert_eq!(
-        Ask::of(some("poll"), some("Open"), None, None),
+        Ask::of(poll(), some("Open"), None, None, None, None),
         Ok(Ask::Op("poll".into(), "Open".into()))
     );
     assert_eq!(
-        Ask::of(some("poll"), None, some("Poll"), None),
+        Ask::of(poll(), None, some("Poll"), None, None, None),
         Ok(Ask::Query("poll".into(), "Poll".into()))
     );
-    assert!(Ask::of(None, some("Open"), None, None).is_err());
-    assert!(Ask::of(some("poll"), some("Open"), None, Some(true)).is_err());
-    assert!(Ask::of(some("poll"), some("Open"), some("Poll"), None).is_err());
+    assert_eq!(
+        Ask::of(poll(), None, None, None, Some(true), None),
+        Ok(Ask::Guide("poll".into()))
+    );
+    assert_eq!(
+        Ask::of(poll(), None, None, None, None, some("## Voting")),
+        Ok(Ask::Heading("poll".into(), "## Voting".into()))
+    );
+    assert!(Ask::of(None, some("Open"), None, None, None, None).is_err());
+    assert!(Ask::of(None, None, None, None, Some(true), None).is_err());
+    assert!(Ask::of(poll(), some("Open"), None, Some(true), None, None).is_err());
+    assert!(Ask::of(poll(), some("Open"), some("Poll"), None, None, None).is_err());
+    assert!(Ask::of(poll(), None, None, None, Some(true), some("## Voting")).is_err());
+}
+
+#[test]
+fn a_guide_answers_its_headings_and_one_section_up_to_the_next_of_its_level() {
+    use crate::discover::{Refusal, guide_headings, guide_section};
+    let guide: &[u8] = b"# poll\n\nPolls anyone opens.\n\n## Voting\n\nVote once.\n\n```\n## not a heading\n```\n\n### Changing a vote\n\nVote again.\n\n## Closing\n\nThe opener closes it.\n";
+    assert_eq!(
+        guide_headings("poll", Some(guide)).unwrap(),
+        json!({
+            "program": "poll",
+            "headings": ["# poll", "## Voting", "### Changing a vote", "## Closing"],
+        })
+    );
+    let voting = guide_section("poll", Some(guide), "## Voting").unwrap();
+    assert_eq!(voting["heading"], json!("## Voting"));
+    assert_eq!(
+        voting["text"],
+        json!(
+            "## Voting\n\nVote once.\n\n```\n## not a heading\n```\n\n### Changing a vote\n\nVote again."
+        )
+    );
+    let closing = guide_section("poll", Some(guide), " ## Closing ").unwrap();
+    assert_eq!(
+        closing["text"],
+        json!("## Closing\n\nThe opener closes it.")
+    );
+    let Err(Refusal::Asked(why)) = guide_section("poll", Some(guide), "## Tallies") else {
+        panic!("a heading the guide lacks is refused")
+    };
+    assert_eq!(
+        why,
+        "program poll's guide has no heading \"## Tallies\"; its headings are # poll, ## Voting, ### Changing a vote, ## Closing"
+    );
+    let Err(Refusal::Asked(why)) = guide_headings("poll", None) else {
+        panic!("a program whose code carries no guide says so")
+    };
+    assert_eq!(why, "program poll's code carries no guide");
+    let Err(Refusal::Corrupt(_)) = guide_headings("poll", Some(&[0xff, 0xfe])) else {
+        panic!("a guide that is no UTF-8 reads as corrupt")
+    };
 }
 
 #[test]

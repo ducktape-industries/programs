@@ -87,7 +87,7 @@ and a view side by side, then read, write, test, build, pack, ship, roll back
 and take another network's release, each step with a runnable example from
 `examples/`.
 
-[`docs/programs.md`](programs.md) is the walk from `make new-program` to
+[`crates/system/programs/README.md`](../crates/system/programs/README.md) is the walk from `make new-program` to
 a program founded in qa: the crate and its features, `Op`/`Query`/`Reply`
 and the append-only rule, tables and pages over `store`, errors and codes,
 sender and identity, queries, emits and replies, `describe`, the native
@@ -142,11 +142,11 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    NEW (tools `schema-check.py` holds a program's listed readers to it). Every change is held
    to it already: the tools repo's `interfaces` gate compares
    `crates/sdk/founding/interfaces/*.schema` at the change's merge base
-   with dev against the change's own (`docs/programs.md`, "Retire, never
+   with dev against the change's own (`crates/system/programs/README.md`, "Retire, never
    delete").
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
    each prints what to do next, down to its place in `crates/sdk/founding`
-   ([`docs/programs.md`](programs.md) walks it).
+   ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).
    `make scaffold-check` proves both still build, gate and test. `make test`
    runs everything; the founding suite builds the boot set itself.
 

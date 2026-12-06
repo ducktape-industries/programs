@@ -6,6 +6,7 @@ use borsh::BorshSerialize;
 use crate::schema::Return;
 
 pub const SECTION: &str = "ducktape.tools";
+pub const GUIDE_SECTION: &str = "ducktape.guide";
 
 // One variant as `#[tool_op(..)]` or `#[tool_query(..)]` tells it: its description (empty where
 // left out), an example as the borsh of a value of it, and for a query the `Reply` variant

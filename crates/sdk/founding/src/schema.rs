@@ -1,6 +1,6 @@
 //! Each program's interface schema, what it tells agents and which ops flush once predicted, from
-//! its crate linked natively: what `schemas RELEASE` writes as `<program>.schema`, `.tools` and
-//! `.flushes`, which the bundle packs as `ducktape.schema`, `ducktape.tools` and `ducktape.flushes`.
+//! its crate linked natively, and its README.md: what `schemas RELEASE` writes as `<program>.schema`,
+//! `.tools`, `.flushes` and `.guide`, which the bundle packs as the `ducktape.` sections of each.
 use std::fs;
 use std::path::Path;
 
@@ -86,6 +86,7 @@ pub fn write_schemas(release: &Path, programs: &[impl AsRef<str>]) -> Result<()>
         fs::write(release.join(format!("{program}.schema")), schema)?;
         fs::write(release.join(format!("{program}.tools")), tools)?;
         fs::write(release.join(format!("{program}.flushes")), flushes)?;
+        fs::write(release.join(format!("{program}.guide")), guide(program))?;
     }
     Ok(())
 }

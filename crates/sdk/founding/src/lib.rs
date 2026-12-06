@@ -34,6 +34,7 @@ pub const DESCRIBE_SECTION: &str = "ducktape.describe";
 pub const SCHEMA_SECTION: &str = program::schema::SECTION;
 pub const SOURCE_SECTION: &str = program::source::SECTION;
 pub const TOOLS_SECTION: &str = program::tools::SECTION;
+pub const GUIDE_SECTION: &str = program::tools::GUIDE_SECTION;
 pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
@@ -254,6 +255,7 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         schema: &read(release, program, "schema")?,
         tools: &read(release, program, "tools")?,
         flushes: &read(release, program, "flushes")?,
+        guide: &read(release, program, "guide")?,
         source,
     })
 }
@@ -275,6 +277,7 @@ pub struct Parts<'a> {
     pub schema: &'a [u8],
     pub tools: &'a [u8],
     pub flushes: &'a [u8],
+    pub guide: &'a [u8],
     pub source: Option<&'a Source>,
 }
 
@@ -289,6 +292,10 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     let flushes_any = !parts.flushes.is_empty();
     if flushes_any {
         packed = embed_section(&packed, FLUSHES_SECTION, parts.flushes)?;
+    }
+    let guide_any = !parts.guide.is_empty();
+    if guide_any {
+        packed = embed_guide(&packed, parts.guide)?;
     }
     if let Some(source) = parts.source {
         packed = embed_source(&packed, source)?;
@@ -369,6 +376,11 @@ pub fn embed_schema(program: &[u8], schema: &[u8]) -> Result<Vec<u8>> {
 pub fn embed_tools(program: &[u8], tools: &[u8]) -> Result<Vec<u8>> {
     borsh_json::tools::read(tools)?;
     embed_section(program, TOOLS_SECTION, tools)
+}
+
+pub fn embed_guide(program: &[u8], guide: &[u8]) -> Result<Vec<u8>> {
+    std::str::from_utf8(guide).map_err(|_| "a guide is UTF-8 text")?;
+    embed_section(program, GUIDE_SECTION, guide)
 }
 
 // Stamps `program` as built from `source`: a full commit id, never a branch or a short id.

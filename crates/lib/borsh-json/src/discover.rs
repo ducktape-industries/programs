@@ -18,7 +18,7 @@ pub const SCHEMA: &str = "network_schema";
 pub const QUERY: &str = "network_query";
 pub const CALL: &str = "network_call";
 
-pub const SCHEMA_DESCRIPTION: &str = "What a program's ops and queries are and how to write them, from the code it runs. With no program: every program that runs, each with what it is for (`about`). With a program alone: its index, `about` and each op and query by name with what it does. With a program and an `op` (or a `query`), a variant's name: what it does (`description`), an `example` to edit and send with network_call (or network_query), its `shape`, the shape of what it `returns` (what network_call reads an op's output as, a query's reply), and each type those name under `types`. With `whole`: every shape of the program at once (`op`, `query`, `reply`, `returns` and `types`). A shape is a type name; \"null\"; \"bool\"; \"string\"; an integer type such as \"u64\", written as a JSON number (u128 and i128 as decimal strings); \"hex\", bytes as hex ({\"hex\": N}: exactly N bytes), which an op or a query may also write as {\"utf8\": text} for bytes that are text, such as forge's ref names and paths (a reply always reads as hex); {\"option\": shape}, null or the value; {\"vec\": shape}, an array (with \"len\", exactly that many), and a map is a vec of [key, value] tuples; {\"tuple\": [shapes]}, an array; {\"struct\": {field: shape}}, an object, where a field that is an option may be left out; {\"enum\": {variant: shape}}, one variant by its name in snake_case, written \"variant\" when its shape is null and {\"variant\": value} otherwise.";
+pub const SCHEMA_DESCRIPTION: &str = "What a program's ops and queries are and how to write them, from the code it runs. With no program: every program that runs, each with what it is for (`about`). With a program alone: its index, `about` and each op and query by name with what it does. With a program and an `op` (or a `query`), a variant's name: what it does (`description`), an `example` to edit and send with network_call (or network_query), its `shape`, the shape of what it `returns` (what network_call reads an op's output as, a query's reply), and each type those name under `types`. With `whole`: every shape of the program at once (`op`, `query`, `reply`, `returns` and `types`). With `guide`: the headings of the guide the program's code carries, its manual. With a `heading` of it: that section of the guide, from the heading to the next of its level or a higher one. A shape is a type name; \"null\"; \"bool\"; \"string\"; an integer type such as \"u64\", written as a JSON number (u128 and i128 as decimal strings); \"hex\", bytes as hex ({\"hex\": N}: exactly N bytes), which an op or a query may also write as {\"utf8\": text} for bytes that are text, such as forge's ref names and paths (a reply always reads as hex); {\"option\": shape}, null or the value; {\"vec\": shape}, an array (with \"len\", exactly that many), and a map is a vec of [key, value] tuples; {\"tuple\": [shapes]}, an array; {\"struct\": {field: shape}}, an object, where a field that is an option may be left out; {\"enum\": {variant: shape}}, one variant by its name in snake_case, written \"variant\" when its shape is null and {\"variant\": value} otherwise.";
 
 pub const QUERY_DESCRIPTION: &str = "Ask a program a query, written in the query shape network_schema gives for it (network_schema with the program and the query's name gives an example to edit), and read its reply in its reply shape. A query changes nothing. An answer that is not the program's reply comes back as its bytes in hex, with why it did not read.";
 
@@ -50,6 +50,14 @@ pub fn schema_input() -> Value {
             "whole": {
                 "type": "boolean",
                 "description": "every shape of the program at once"
+            },
+            "guide": {
+                "type": "boolean",
+                "description": "the headings of the program's guide, the manual its code carries"
+            },
+            "heading": {
+                "type": "string",
+                "description": "one heading of the program's guide, as guide lists it, like \"## Voting\": that section of it"
             },
         }),
         &[],
@@ -84,6 +92,8 @@ pub enum Ask {
     Whole(String),
     Op(String, String),
     Query(String, String),
+    Guide(String),
+    Heading(String, String),
 }
 
 impl Ask {
@@ -92,20 +102,30 @@ impl Ask {
         op: Option<String>,
         query: Option<String>,
         whole: Option<bool>,
+        guide: Option<bool>,
+        heading: Option<String>,
     ) -> Result<Ask, String> {
         let whole = whole == Some(true);
+        let guide = guide == Some(true);
         let Some(program) = program else {
-            return match op.is_some() || query.is_some() || whole {
-                true => Err("op, query and whole tell of one program: give its program too".into()),
+            let names_a_part =
+                op.is_some() || query.is_some() || whole || guide || heading.is_some();
+            return match names_a_part {
+                true => Err(
+                    "op, query, whole, guide and heading tell of one program: give its program too"
+                        .into(),
+                ),
                 false => Ok(Ask::Roster),
             };
         };
-        match (op, query, whole) {
-            (None, None, false) => Ok(Ask::Index(program)),
-            (None, None, true) => Ok(Ask::Whole(program)),
-            (Some(op), None, false) => Ok(Ask::Op(program, op)),
-            (None, Some(query), false) => Ok(Ask::Query(program, query)),
-            _ => Err("network_schema gives a program's index, one op, one query or the whole program: give at most one of op, query and whole".into()),
+        match (op, query, whole, guide, heading) {
+            (None, None, false, false, None) => Ok(Ask::Index(program)),
+            (None, None, true, false, None) => Ok(Ask::Whole(program)),
+            (Some(op), None, false, false, None) => Ok(Ask::Op(program, op)),
+            (None, Some(query), false, false, None) => Ok(Ask::Query(program, query)),
+            (None, None, false, true, None) => Ok(Ask::Guide(program)),
+            (None, None, false, false, Some(heading)) => Ok(Ask::Heading(program, heading)),
+            _ => Err("network_schema gives a program's index, one op, one query, the whole program, its guide's headings or one section of its guide: give at most one of op, query, whole, guide and heading".into()),
         }
     }
 }
@@ -139,6 +159,81 @@ pub fn roster(programs: Vec<(String, Result<Described, String>)>) -> Value {
         })
         .collect();
     json!({ "programs": listed })
+}
+
+struct GuideHeading<'a> {
+    at: usize,
+    level: usize,
+    line: &'a str,
+}
+
+fn guide_text<'a>(program: &str, guide: Option<&'a [u8]>) -> Result<&'a str, Refusal> {
+    let guide = guide
+        .ok_or_else(|| Refusal::Asked(format!("program {program}'s code carries no guide")))?;
+    std::str::from_utf8(guide)
+        .map_err(|_| Refusal::Corrupt(format!("program {program}'s guide is no UTF-8 text")))
+}
+
+fn guide_headings_in(guide: &str) -> Vec<GuideHeading<'_>> {
+    let mut fenced = false;
+    let mut at = 0;
+    let mut found = Vec::new();
+    for whole_line in guide.split_inclusive('\n') {
+        let start = at;
+        at += whole_line.len();
+        let line = whole_line.trim_end();
+        let indented = line.trim_start();
+        let is_fence = indented.starts_with("```") || indented.starts_with("~~~");
+        if is_fence {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        let level = line.bytes().take_while(|byte| *byte == b'#').count();
+        let is_heading = (1..=6).contains(&level) && line[level..].starts_with(' ');
+        if is_heading {
+            found.push(GuideHeading {
+                at: start,
+                level,
+                line,
+            });
+        }
+    }
+    found
+}
+
+pub fn guide_headings(program: &str, guide: Option<&[u8]>) -> Result<Value, Refusal> {
+    let text = guide_text(program, guide)?;
+    let headings: Vec<&str> = guide_headings_in(text)
+        .into_iter()
+        .map(|heading| heading.line)
+        .collect();
+    Ok(json!({ "program": program, "headings": headings }))
+}
+
+pub fn guide_section(program: &str, guide: Option<&[u8]>, asked: &str) -> Result<Value, Refusal> {
+    let text = guide_text(program, guide)?;
+    let headings = guide_headings_in(text);
+    let asked = asked.trim();
+    let Some(place) = headings.iter().position(|heading| heading.line == asked) else {
+        let listed: Vec<&str> = headings.iter().map(|heading| heading.line).collect();
+        return Err(Refusal::Asked(format!(
+            "program {program}'s guide has no heading {asked:?}; its headings are {}",
+            listed.join(", ")
+        )));
+    };
+    let opened = &headings[place];
+    let end = headings[place + 1..]
+        .iter()
+        .find(|next| next.level <= opened.level)
+        .map_or(text.len(), |next| next.at);
+    Ok(json!({
+        "program": program,
+        "heading": opened.line,
+        "text": text[opened.at..end].trim_end(),
+    }))
 }
 
 #[derive(Clone, Copy)]

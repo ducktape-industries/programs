@@ -25,7 +25,7 @@ The loop:
 | Need | Read |
 |---|---|
 | The repository's map: every crate and what it is | [README.md](../README.md) |
-| Writing a program, all of it: the crate, Op/Query/Reply, tables, errors, identity, other programs, describe, tests, founding | [programs.md](programs.md) |
+| Writing a program, all of it: the crate, Op/Query/Reply, tables, errors, identity, other programs, describe, tests, founding | [the programs guide](../crates/system/programs/README.md) |
 | The roles, accounts, who may write a key, updating a program, hooks | [roles.md](roles.md) |
 | Writing a view: the whole surface | [crates/sdk/view/README.md](../crates/sdk/view/README.md) |
 | What the SDK and the views already provide | [sdk.md](sdk.md) |
@@ -137,19 +137,19 @@ async fn total(host: Host) -> Result<u64, Error> {
 
 Each one is an assumption from somewhere else, why it's wrong here, and what it costs.
 
-**An update does not deploy at a new address.** `programs` `Set` swaps the code under the same id. The program's state, its account and its id stay, and `init` doesn't run again. So the new code must read every row the old code wrote. A stored type that gains a field is a new table, not a changed one ([programs.md](programs.md) §5, "A changed stored type is a new table").
+**An update does not deploy at a new address.** `programs` `Set` swaps the code under the same id. The program's state, its account and its id stay, and `init` doesn't run again. So the new code must read every row the old code wrote. A stored type that gains a field is a new table, not a changed one ([the programs guide](../crates/system/programs/README.md) §5, "A changed stored type is a new table").
 
-**`Op`, `Query` and `Reply` only grow at their end.** Borsh encodes a variant by its index. Clients, views and other programs built at other commits read your bytes by that index, and old ops are described by today's code. Append, never insert or reorder. A variant you no longer want is deleted and its tag stays taken: the enum takes its tags from Rust's discriminants (`#[borsh(use_discriminant = true)]` with `#[repr(u8)]`), and the first variant after the gap names its own (`Vote { .. } = 2`), so every later one keeps its tag. Bytes that carry the deleted tag no longer decode and are refused ([programs.md](programs.md) §2, "Retire by deleting, keep the tag").
+**`Op`, `Query` and `Reply` only grow at their end.** Borsh encodes a variant by its index. Clients, views and other programs built at other commits read your bytes by that index, and old ops are described by today's code. Append, never insert or reorder. A variant you no longer want is deleted and its tag stays taken: the enum takes its tags from Rust's discriminants (`#[borsh(use_discriminant = true)]` with `#[repr(u8)]`), and the first variant after the gap names its own (`Vote { .. } = 2`), so every later one keeps its tag. Bytes that carry the deleted tag no longer decode and are refused ([the programs guide](../crates/system/programs/README.md) §2, "Retire by deleting, keep the tag").
 
-**Every key you write is everyone's cost, forever.** Every node stores it, every proof covers it, and every node that joins downloads it. Keep only what an op or another program's ask reads to decide something. A record of what happened belongs in an index someone rebuilds from the blocks ([programs.md](programs.md) §3).
+**Every key you write is everyone's cost, forever.** Every node stores it, every proof covers it, and every node that joins downloads it. Keep only what an op or another program's ask reads to decide something. A record of what happened belongs in an index someone rebuilds from the blocks ([the programs guide](../crates/system/programs/README.md) §3).
 
-**A program has no clock, no randomness and no network.** `ctx.env().time` is the block's time, the same on every node. Anything outside the chain goes through the program bound to the egress role, and its answer comes in a later block ([programs.md](programs.md) §6).
+**A program has no clock, no randomness and no network.** `ctx.env().time` is the block's time, the same on every node. Anything outside the chain goes through the program bound to the egress role, and its answer comes in a later block ([the programs guide](../crates/system/programs/README.md) §6).
 
 **Nothing on a network is hidden from it.** Every node holds every row and every blob. A key, a password or a private note put in a message, a file or a prompt can be read on every node. What a query answers is up to its program: files, forge and harness's frames answer any signed key, and a program that answers only some readers says so in its README. A members-only posting rule or a DM's name is not a confidentiality guarantee. A secret is sealed off the network by whoever holds it, or it isn't a secret.
 
-**A refusal undoes the whole frame.** Every write of every program the frame reached is undone, unless a caller asked for the reply (`Reply::Wanted`) and absorbed it. Check first, then write ([programs.md](programs.md) §4).
+**A refusal undoes the whole frame.** Every write of every program the frame reached is undone, unless a caller asked for the reply (`Reply::Wanted`) and absorbed it. Check first, then write ([the programs guide](../crates/system/programs/README.md) §4).
 
-**Who may act is not your program's `if`.** The access and ownership roles decide who may write a key, from lists and policies the key's owner sets. A program names what an op needs (`access`), who owns a key (`resource`), and which rows are owned (`Owned`). It never hard-codes an owner check of its own ([programs.md](programs.md) §5, [roles.md](roles.md)).
+**Who may act is not your program's `if`.** The access and ownership roles decide who may write a key, from lists and policies the key's owner sets. A program names what an op needs (`access`), who owns a key (`resource`), and which rows are owned (`Owned`). It never hard-codes an owner check of its own ([the programs guide](../crates/system/programs/README.md) §5, [roles.md](roles.md)).
 
 **A view is not a web page.** It has no fetch, no timers and no direct line to a node. It has host methods, and a state changes because an event arrived, never because time passed ([view README](../crates/sdk/view/README.md)).
 
@@ -181,7 +181,7 @@ What they answer for the example program, deployed under the id `probe-tally` (i
  "source": {"commit": {"commit": "1ef9fbb4…", "repo": "programs"}}}
 ```
 
-- `network_schema` with no program lists every program that runs, with what each is for. With a program, it gives each op and query and what it does. With an op or query, it gives the shape, an example, and the shape of what it returns. Those come from the `ducktape.schema` and `ducktape.tools` sections of the code that runs ([programs.md](programs.md) §2, "Describe").
+- `network_schema` with no program lists every program that runs, with what each is for. With a program, it gives each op and query and what it does. With an op or query, it gives the shape, an example, and the shape of what it returns. Those come from the `ducktape.schema` and `ducktape.tools` sections of the code that runs ([the programs guide](../crates/system/programs/README.md) §2, "Describe").
 - programs `Sources` names, for each program, its code id and the commit it was built from. Build your change on that commit, or later, and `schema-diff` against the running code (§9).
 - Off harness, `ducktape query <program> '<json>'` and `ducktape op <program> '<json>' --land` take the same JSON (core's `docs/found-a-network.md` §9). §15 there reads a network with no key at all.
 
@@ -251,13 +251,13 @@ borsh-json = { workspace = true }
 
 The types and rules are always built. `program` adds the two wasm exports (`program::export!`), and only the program's own wasm build turns it on, so a view and other programs link the crate with no exports in it. `describe` makes the crate's wasm build the `ducktape.describe` module instead: an op's bytes in, what a person reads out. The whole program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
 
-- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([programs.md](programs.md) §2)
-- **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([programs.md](programs.md) §2)
-- **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space. ([programs.md](programs.md) §3)
-- **Rules.** Check, then write. A refusal is an `Error` whose code tells the caller what to do (`invalid`, `not_found`, `unauthorized`, …). ([programs.md](programs.md) §4)
-- **Who.** `ctx.sender_account()` is the account the frame acts as, and refuses a key that holds none. ([programs.md](programs.md) §5)
-- **Others.** `ctx.query` reads another program, `ctx.emit` writes to one in the same frame, and an `Awaiting` program's `ctx.call(..).await` waits for an answer, across blocks if it must. ([programs.md](programs.md) §6)
-- **Describe.** `describe(&Op)` and `describe::export!`: the title and fields an explorer shows for an op. ([programs.md](programs.md) §7)
+- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([the programs guide](../crates/system/programs/README.md) §2)
+- **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([the programs guide](../crates/system/programs/README.md) §2)
+- **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space. ([the programs guide](../crates/system/programs/README.md) §3)
+- **Rules.** Check, then write. A refusal is an `Error` whose code tells the caller what to do (`invalid`, `not_found`, `unauthorized`, …). ([the programs guide](../crates/system/programs/README.md) §4)
+- **Who.** `ctx.sender_account()` is the account the frame acts as, and refuses a key that holds none. ([the programs guide](../crates/system/programs/README.md) §5)
+- **Others.** `ctx.query` reads another program, `ctx.emit` writes to one in the same frame, and an `Awaiting` program's `ctx.call(..).await` waits for an answer, across blocks if it must. ([the programs guide](../crates/system/programs/README.md) §6)
+- **Describe.** `describe(&Op)` and `describe::export!`: the title and fields an explorer shows for an op. ([the programs guide](../crates/system/programs/README.md) §7)
 
 ## 5. Test it natively
 
@@ -287,7 +287,7 @@ fn an_add_that_would_overflow_is_refused_and_changes_nothing() {
 }
 ```
 
-The tests run the program's real `execute` and `query` over the same contexts the node gives it, natively and through bytes. `MockChain::submit` encodes the op, resolves the signer's account, runs the frame, runs everything it emitted depth first, and undoes it all on a refusal nobody absorbed, as the kernel does. `MockHost` is the program alone, and `host.refused(..)` asserts a refusal left nothing behind. A program that fills a role proves it with `conformance`. ([programs.md](programs.md) §8)
+The tests run the program's real `execute` and `query` over the same contexts the node gives it, natively and through bytes. `MockChain::submit` encodes the op, resolves the signer's account, runs the frame, runs everything it emitted depth first, and undoes it all on a refusal nobody absorbed, as the kernel does. `MockHost` is the program alone, and `host.refused(..)` asserts a refusal left nothing behind. A program that fills a role proves it with `conformance`. ([the programs guide](../crates/system/programs/README.md) §8)
 
 Test what the contract says, not what the code happens to do. Also test the bytes a client sends that aren't an op (`submit_raw`): they are refused `invalid_input` before your code runs.
 

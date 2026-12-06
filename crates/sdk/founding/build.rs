@@ -47,7 +47,8 @@ fn run() -> Result<(), String> {
     let programs: Vec<String> = found.programs.iter().cloned().collect();
     fs::write(out.join("lists.rs"), derive::rust(&lists))
         .map_err(|why| format!("lists.rs: {why}"))?;
-    fs::write(out.join("interfaces.rs"), derive::interfaces(&programs))
+    let interfaces = derive::interfaces(&programs) + &derive::guides(&found.guides);
+    fs::write(out.join("interfaces.rs"), interfaces)
         .map_err(|why| format!("interfaces.rs: {why}"))?;
     for group in derive::GROUPS {
         println!("cargo::rerun-if-changed={}", crates.join(group).display());

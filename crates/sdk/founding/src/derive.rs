@@ -17,6 +17,7 @@ pub struct Crates {
     pub rides: BTreeMap<String, String>,
     pub alone: BTreeSet<String>,
     pub manifests: Vec<PathBuf>,
+    pub guides: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -99,6 +100,10 @@ impl Crates {
         self.manifests.push(manifest.to_path_buf());
         if feature("program") {
             self.programs.insert(name.clone());
+            let readme = manifest.with_file_name("README.md");
+            if readme.is_file() {
+                self.guides.insert(name.clone(), readme);
+            }
         }
         if ships != Some(true) {
             return Ok(());
@@ -240,6 +245,19 @@ pub fn interfaces(programs: &[String]) -> String {
     )
 }
 
+pub fn guides(guides: &BTreeMap<String, PathBuf>) -> String {
+    let arms: String = guides
+        .iter()
+        .map(|(program, readme)| {
+            let readme = readme.display().to_string();
+            format!("        {program:?} => include_str!({readme:?}),\n")
+        })
+        .collect();
+    format!(
+        "fn guide(program: &str) -> &'static str {{\n    match program {{\n{arms}        _ => \"\",\n    }}\n}}\n"
+    )
+}
+
 fn module(name: &str) -> String {
     name.replace('-', "_")
 }
@@ -322,6 +340,22 @@ mod tests {
         let programs: Vec<String> = crates.programs.iter().cloned().collect();
         assert!(interfaces(&programs).contains("\"zed-pad\" => of::<zed_pad::ZedPad>(),"));
         assert_eq!(unlinked(&crates, links).unwrap(), ["zed-pad"]);
+    }
+
+    #[test]
+    fn a_program_crates_readme_is_its_guide() {
+        let root = tree();
+        fs::write(root.path().join("app/chat/README.md"), "# chat\n").unwrap();
+        fs::write(root.path().join("app/chat-view/README.md"), "# chat view\n").unwrap();
+        let crates = read(root.path()).unwrap();
+        assert_eq!(crates.guides.keys().collect::<Vec<_>>(), ["chat"]);
+        let readme = crates.guides["chat"].display().to_string();
+        assert_eq!(
+            readme,
+            root.path().join("app/chat/README.md").display().to_string()
+        );
+        let arm = format!("        \"chat\" => include_str!({readme:?}),\n");
+        assert!(guides(&crates.guides).contains(&arm));
     }
 
     #[test]

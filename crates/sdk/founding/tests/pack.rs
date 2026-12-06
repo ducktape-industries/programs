@@ -30,6 +30,7 @@ fn parts(dir: &Path) -> Vec<OsString> {
         ("--schema", "chat.schema"),
         ("--tools", "chat.tools"),
         ("--flushes", "chat.flushes"),
+        ("--guide", "chat.guide"),
     ];
     named
         .into_iter()
@@ -78,6 +79,11 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
     let founded = founding::pack(dir.path(), "chat", Some(&source)).unwrap();
     let written = fs::read(&out).unwrap();
     assert_eq!(written, founded);
+    let guide = fs::read(dir.path().join("chat.guide")).unwrap();
+    assert_eq!(
+        founding::section(&written, founding::GUIDE_SECTION).unwrap(),
+        Some(guide)
+    );
     let put = blob::frame("program", &written).unwrap();
     let recorded = blob::contract::Entry::of(&put).unwrap();
     let id = abi::hex(recorded.id.digest());
@@ -91,6 +97,11 @@ fn a_program_crate_writes_the_schema_and_tools_a_founding_writes_for_it() {
     let (schema, tools) = borsh_json::tools::sections::<chat::Chat>().unwrap();
     assert_eq!(schema, fs::read(dir.path().join("chat.schema")).unwrap());
     assert_eq!(tools, fs::read(dir.path().join("chat.tools")).unwrap());
+    let readme = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/chat/README.md");
+    assert_eq!(
+        fs::read(readme).unwrap(),
+        fs::read(dir.path().join("chat.guide")).unwrap()
+    );
 }
 
 #[test]

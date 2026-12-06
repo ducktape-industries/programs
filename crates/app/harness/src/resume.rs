@@ -111,7 +111,6 @@ impl Failure {
         }
     }
 
-    // egress's refusal: only what never succeeds unchanged is final (docs/programs.md, section 4)
     pub fn unreached(error: &Error) -> Failure {
         let said = refusal(error);
         let text = match error.code.as_str() {

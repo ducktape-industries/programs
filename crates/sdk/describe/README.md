@@ -27,7 +27,7 @@ as a name, a program as a link, a hash short.
 A host describes with the program's current code, whatever height the op
 landed at. So old op bytes read the same under new code: an `Op` enum only
 grows at its end, and a retired variant is deleted with its tag kept
-(`docs/programs.md`, "Retire by deleting, keep the tag"). Each program's
+(`crates/system/programs/README.md`, "Retire by deleting, keep the tag"). Each program's
 test holds it over `variants`: the variant names in tag order, read from the
 enum's borsh schema (the tags and names schema-diff reads), a tag no variant
 holds written `-`, up to the last tag. An op the module cannot read, a retired
