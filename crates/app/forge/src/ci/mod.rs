@@ -6,8 +6,8 @@ pub(crate) mod workflow;
 use std::collections::BTreeMap;
 
 use ::program::{
-    BlobId, Cause, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply, code, corrupt, invalid,
-    not_found, unauthorized, unexpected_reply, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, QueryCtx, Reply, code, corrupt, invalid, not_found,
+    unauthorized, unexpected_reply, wrong_state,
 };
 use serde_json::{Value, json};
 use store::{Item, Listing};
@@ -16,9 +16,9 @@ use crate::checks::Report;
 use crate::ci_contract::{CiCheck, CiEvent, CiJob, CiNeed, CiOutput, CiOutputs, CiRun, CiState};
 use crate::contract::{CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
 use crate::state::{
-    CI_ASKED, CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS,
-    CI_HOLDING, CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS,
-    CI_QUEUED_FOR, CI_RUNS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
+    CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS, CI_HOLDING,
+    CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS, CI_QUEUED_FOR,
+    CI_RUNS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
 };
 use workflow::{Supersede, WORKFLOWS};
 
@@ -455,7 +455,8 @@ fn offer(ctx: &ExecCtx, check: &CiCheck) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn ask(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+pub(crate) async fn ask(awaiting: &Ctx, id: u64) -> Result<(), Error> {
+    let ctx: &ExecCtx = awaiting;
     let own_program = ctx.env().program.clone();
     let scheduled = matches!(ctx.env().cause, Cause::Scheduled { .. });
     let by_self = ctx.env().sending_program()? == own_program;
@@ -479,12 +480,20 @@ pub(crate) fn ask(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         Ok(run) => run,
         Err(why) => return finish(ctx, check, Ending::errored(why)),
     };
-    let message = ctx.emit(compute::PROGRAM, &run, Reply::Wanted);
-    CI_ASKED.put(ctx, &message.seq, &id);
     check.state = CiState::Running;
     check.started = Some(ctx.env().height);
     CI_CHECKS.put(ctx, &id, &check);
-    report_status(ctx, &check)
+    report_status(ctx, &check)?;
+    let ran = awaiting.call_raw(compute::PROGRAM, abi::encode(&run)).await;
+    let Err(refused) = ran else {
+        return Ok(());
+    };
+    let row = load(ctx, id)?;
+    if row.state != CiState::Running {
+        return Ok(());
+    }
+    let why = format!("its compute run ended unheard: {}", refused.message);
+    finish(ctx, row, Ending::errored(why))
 }
 
 fn alive_every(block_ms: u64) -> Result<u64, String> {
@@ -682,22 +691,6 @@ fn blob_of(hex: &str) -> Option<BlobId> {
         *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
     }
     Some(BlobId::Sha256(digest))
-}
-
-pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-    let Some(check) = CI_ASKED.get(ctx, &id.seq)? else {
-        return Ok(());
-    };
-    CI_ASKED.remove(ctx, &id.seq);
-    let Outcome::Rejected(refused) = outcome else {
-        return Ok(());
-    };
-    let row = load(ctx, check)?;
-    if row.state != CiState::Running {
-        return Ok(());
-    }
-    let why = format!("its compute run ended unheard: {}", refused.message);
-    finish(ctx, row, Ending::errored(why))
 }
 
 pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Result<(), Error> {

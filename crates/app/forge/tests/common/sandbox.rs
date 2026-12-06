@@ -84,7 +84,7 @@ impl Default for MemorySandbox {
     fn default() -> Self {
         let mut chain = MockChain::default();
         identity_contract::mock::answer_identity(&chain);
-        let forge = chain.seat::<forge::Forge>("forge");
+        let forge = chain.seat_awaiting::<forge::Forge>("forge");
         let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);

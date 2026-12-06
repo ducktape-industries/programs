@@ -43,7 +43,60 @@ runners = [4]
 steps = ["lint"]
 "#;
 
+const ON_PUSH_ON_COMPUTE: &str = r#"
+[on]
+push = ["main"]
+
+[[jobs]]
+id = "build"
+runs-on = ["trusted"]
+steps = ["make"]
+"#;
+
 const NAME_HOLDER: store::Item<u64> = store::Item::new("holder");
+
+type AskedRun = (compute::Want, Vec<u8>, program::Ticket);
+
+const ASKED: store::Item<Vec<AskedRun>> = store::Item::new("asked");
+
+/// compute as forge meets it: a run parks its caller on a ticket until the run ends, so only a
+/// caller that awaits it may ask; a cancel withdraws every run asked.
+struct Compute;
+
+impl program::Program for Compute {
+    const NAME: &'static str = compute::PROGRAM;
+    type Op = compute::Op;
+    type Query = ();
+    type Reply = Vec<AskedRun>;
+
+    fn query(ctx: &program::QueryCtx, (): ()) -> Result<Vec<AskedRun>, program::Error> {
+        Ok(ASKED.get(ctx)?.unwrap_or_default())
+    }
+}
+
+impl program::Awaiting for Compute {
+    async fn execute(ctx: program::Ctx, op: compute::Op) -> Result<(), program::Error> {
+        use awaits_contract::Resolve as _;
+        match op {
+            compute::Op::Run { want, deliver, .. } => {
+                let ticket = ctx.defer()?;
+                let mut asked = ASKED.get(&ctx)?.unwrap_or_default();
+                asked.push((want, deliver, ticket));
+                ASKED.put(&ctx, &asked);
+                Ok(())
+            }
+            compute::Op::Cancel { .. } => {
+                for (_, _, ticket) in ASKED.get(&ctx)?.unwrap_or_default() {
+                    let withdrawn = program::Error::new("queue_withdrawn", "the run was withdrawn");
+                    ctx.resolve(ticket, Err(withdrawn))?;
+                }
+                ASKED.put(&ctx, &Vec::new());
+                Ok(())
+            }
+            _ => Err(program::invalid("the stand-in takes runs and cancels")),
+        }
+    }
+}
 
 /// The programs role as far as `AdoptRequired` asks it: who holds forge's name.
 struct Names;
@@ -182,6 +235,57 @@ fn passed(check: u64) -> Op {
         summary: "ok".into(),
         log: Some(format!("/home/runner/{check}/log")),
     }
+}
+
+#[test]
+fn a_job_on_compute_awaits_its_run_and_errs_when_the_run_comes_back_refused() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    rig.sandbox.chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    rig.sandbox
+        .chain
+        .seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    rig.sandbox.chain.seat_awaiting::<Compute>(compute::PROGRAM);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(ON_PUSH_ON_COMPUTE));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    let commit = tip.to_hex();
+    assert_eq!(check_of(&rig, &commit, "build").state, CiState::Queued);
+
+    for second in 1..=2 {
+        rig.advance();
+        rig.sandbox.chain.at(rig.height, TIME + second * 1_000);
+    }
+    let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
+    let [(want, deliver, _)] = asked.try_into().expect("one run asked of compute");
+    assert_eq!(want.labels, ["trusted"]);
+    let build = check_of(&rig, &commit, "build");
+    let event = compute::Event {
+        id: 1,
+        seq: 0,
+        data: Vec::new(),
+    };
+    let heard = abi::encode(&Op::Heard {
+        check: build.id,
+        event: event.clone(),
+    });
+    assert_eq!([deliver, abi::encode(&event)].concat(), heard);
+    assert_eq!(build.state, CiState::Running);
+
+    rig.advance();
+    rig.sandbox.chain.at(rig.height, TIME + 3_000);
+    let anyone = program::Origin::Signed(TESTER.to_vec());
+    let cancel = compute::Op::Cancel { id: 1 };
+    rig.sandbox
+        .chain
+        .submit(anyone, compute::PROGRAM, &cancel)
+        .unwrap();
+    let build = check_of(&rig, &commit, "build");
+    assert_eq!(build.state, CiState::Errored);
+    assert!(
+        build.summary.starts_with("its compute run ended unheard: "),
+        "{}",
+        build.summary
+    );
 }
 
 #[test]

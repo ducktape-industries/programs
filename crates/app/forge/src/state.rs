@@ -96,7 +96,6 @@ pub const CI_MET: Map<u64, Vec<CiNeed>> = Map::new("ci-met/");
 pub const CI_OUTPUTS: Map<u64, CiOutputs> = Map::new("ci-outputs/");
 pub const CI_HOLDING: Set<(Vec<u8>, u64)> = Set::new("ci-holding/");
 pub const CI_ASKING: Map<u64, u64> = Map::new("ci-asking/");
-pub const CI_ASKED: Map<u64, u64> = Map::new("ci-asked/");
 pub const CI_COMPUTE_RUNS: Map<u64, u64> = Map::new("ci-compute-runs/");
 
 /// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.

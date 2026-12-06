@@ -3,7 +3,7 @@
 //! `queries.rs`, `reads.rs`, `change_queries.rs`).
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::change_queries::{change, changes, review_requests};
 use crate::changes::{
@@ -42,8 +42,7 @@ impl Program for Forge {
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-        crate::line::replied(ctx, id, outcome)?;
-        crate::ci::replied(ctx, id, outcome)
+        crate::line::replied(ctx, id, outcome)
     }
 
     /// Runs one op as the account the host resolved
@@ -291,8 +290,17 @@ impl Program for Forge {
     }
 }
 
+impl Awaiting for Forge {
+    async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::Ask { check } => crate::ci::ask(&ctx, check).await,
+            op => <Forge as Program>::execute(&ctx, op),
+        }
+    }
+}
+
 #[cfg(feature = "program")]
-::program::export!(Forge);
+::program::export_awaiting!(Forge);
 
 pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
     let repo = op.repo().map(str::to_owned);
@@ -485,7 +493,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             log,
         } => crate::ci::report(ctx, check, state, summary, log).map(|()| None),
         Op::Outputs { check, files } => crate::ci::outputs(ctx, check, files).map(|()| None),
-        Op::Ask { check } => crate::ci::ask(ctx, check).map(|()| None),
+        Op::Ask { .. } => Err(::program::invalid(
+            "Ask awaits compute, so forge runs it in its awaiting execute",
+        )),
         Op::Heard { check, event } => crate::ci::heard_event(ctx, check, event).map(|()| None),
         Op::AdoptRequired { from, after, limit } => {
             crate::ci::adopt_required(ctx, &from, after, limit).map(|()| None)

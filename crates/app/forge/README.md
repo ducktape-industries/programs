@@ -597,7 +597,7 @@ forge's own account, so `RequireStatus` names forge's account as the reporter. A
 check }`, `Outputs { check, files }` and `Report { check, state, summary, log }`, only the
 claimant once it is claimed, and nobody claims a job naming none. Any other job is a compute
 run: in forge's own scheduled `Ask { check }` the block after it is queued (anyone else's is
-refused), forge sends compute `Run` wanting the job's `runs-on` labels (`pods`, the old runner's
+refused), forge calls compute `Run` and awaits it until the run ends, wanting the job's `runs-on` labels (`pods`, the old runner's
 label, dropped), keeping to `/home/<forge's account>/checks/<repo>/<commit>/<file>/<job>-<attempt>`
 and delivering its events to forge as `Heard { check, event }`, which only compute sends. The
 check's `run_at` is then the run's duck:// address; its `ended` event's outcome is the check's
