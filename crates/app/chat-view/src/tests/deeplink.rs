@@ -74,6 +74,86 @@ fn root_links_focus_the_exact_row_in_both_shells_and_replace_stale_threads() {
 }
 
 #[test]
+fn a_link_to_a_message_with_replies_opens_its_thread_and_one_without_closes_it() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        threaded_counting_replies(&cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
+        let view = cx.open::<Chat>();
+        cx.simulate_touch(touch);
+        match touch {
+            true => cx.simulate_resize(390., 844.),
+            false => cx.simulate_resize(1280., 800.),
+        }
+        seat(&mut cx);
+        let open = |view: &Entity<Chat>| {
+            view.read(|chat| {
+                let room = chat.room.as_ref().unwrap();
+                room.threads.keys().copied().collect::<Vec<u64>>()
+            })
+        };
+        route(&mut cx, 10);
+        assert_eq!(open(&view), [10]);
+        route(&mut cx, 250);
+        assert_eq!(open(&view), Vec::<u64>::new());
+    }
+}
+
+#[test]
+fn a_link_to_a_message_the_room_shown_holds_lands_there_without_reading_the_room_again() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        threaded_counting_replies(&cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
+        let view = cx.open::<Chat>();
+        cx.simulate_touch(touch);
+        match touch {
+            true => cx.simulate_resize(390., 844.),
+            false => cx.simulate_resize(1280., 800.),
+        }
+        seat(&mut cx);
+        let reads = |cx: &TestAppContext| {
+            let asked = cx
+                .host()
+                .requests::<view::methods::Query<::conversations::Conversations>>();
+            (asked.iter())
+                .filter(|query| {
+                    matches!(
+                        query,
+                        conversations::Query::MessagesAroundAt { .. }
+                            | conversations::Query::Roots { .. }
+                    )
+                })
+                .count()
+        };
+        let open = |view: &Entity<Chat>| {
+            view.read(|chat| {
+                let room = chat.room.as_ref().unwrap();
+                room.threads.keys().copied().collect::<Vec<u64>>()
+            })
+        };
+        route(&mut cx, 10);
+        assert_eq!(open(&view), [10]);
+        let read = reads(&cx);
+        route(&mut cx, 9);
+        assert_eq!(open(&view), Vec::<u64>::new());
+        focused(&cx, touch, 9);
+        route(&mut cx, 10);
+        assert_eq!(open(&view), [10]);
+        assert_eq!(reads(&cx), read, "the room shown is not read again");
+        view.read(|chat| {
+            let room = chat.room.as_ref().unwrap();
+            assert!(room.messages.ready().is_some());
+            assert_eq!(
+                (room.landed, room.target),
+                (true, 10),
+                "the room records where it landed"
+            );
+        });
+    }
+}
+
+#[test]
 fn reply_links_focus_the_reply_even_when_its_root_is_outside_the_window() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);

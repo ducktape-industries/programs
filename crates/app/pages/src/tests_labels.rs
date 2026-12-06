@@ -42,6 +42,7 @@ fn a_page_block_and_version_link_read_as_the_title_and_a_removed_or_unknown_page
     let asked = [
         path(&["7"]),
         path(&["7", "12"]),
+        path(&["7", "12", "comments"]),
         path(&["7", "v", "3"]),
         path(&["8"]),
         path(&["9"]),
@@ -55,6 +56,7 @@ fn a_page_block_and_version_link_read_as_the_title_and_a_removed_or_unknown_page
             vec![
                 (path(&["7"]), roadmap.clone()),
                 (path(&["7", "12"]), roadmap.clone()),
+                (path(&["7", "12", "comments"]), roadmap.clone()),
                 (path(&["7", "v", "3"]), roadmap.clone()),
                 (path(&["7", "x", "3"]), None),
                 (path(&["8"]), None),
@@ -103,7 +105,7 @@ fn block(id: &str) -> Vec<conversations::Part> {
 }
 
 #[test]
-fn a_block_is_named_by_its_first_line_and_links_to_itself_in_its_page() {
+fn a_block_is_named_by_its_first_line_and_links_to_its_comments_in_its_page() {
     let host = MockHost::default();
     made(&host, 7, "Roadmap", 1);
     first_block(&host, 7, 5, "Ship the comment row", 2);
@@ -112,7 +114,7 @@ fn a_block_is_named_by_its_first_line_and_links_to_itself_in_its_page() {
     run(&host, 1, 5, Op::RemovePage { page: 8 });
     let named = conversations::Label {
         title: "Ship the comment row".into(),
-        path: path(&["7", "5"]),
+        path: path(&["7", "5", "comments"]),
     };
     assert_eq!(part_label(&host, "7", block("5")), Some(named));
     assert_eq!(part_label(&host, "7", block("6")), None);

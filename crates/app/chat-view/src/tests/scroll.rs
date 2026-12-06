@@ -356,6 +356,16 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                     Answer::Chat(Reply::Seated(channel_ids))
                 }
                 Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                Asked::Talk(conversations::Query::Thread { root_seq, .. }) => {
+                    Answer::Talk(conversations::Reply::Thread {
+                        root: Some(marked_row(root_seq)),
+                        replies: ::chat::PageResponse {
+                            height: 1,
+                            items: Vec::new(),
+                            next: None,
+                        },
+                    })
+                }
                 query => ambient(query),
             })
         }),

@@ -291,6 +291,10 @@ impl Pages {
         cx.notify();
     }
 
+    pub(crate) fn show_comments(&mut self, block: BlockId) {
+        self.talk.open = Some(block);
+    }
+
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
         if let Some(block) = self.talk.open.take() {
             self.pending_focus = Some(block);

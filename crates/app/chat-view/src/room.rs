@@ -317,6 +317,14 @@ impl Chat {
         self.enter(id, landing, cx);
     }
 
+    pub(crate) fn open_routed(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
+        let landing = match land {
+            0 => Landing::Stood,
+            seq => Landing::Routed(seq),
+        };
+        self.enter(id, landing, cx);
+    }
+
     pub(crate) fn restore(&mut self, waypoint: crate::trail::Waypoint, cx: &mut Context<Self>) {
         self.enter(waypoint.room, Landing::At(waypoint.anchor), cx);
         for root in waypoint.threads {
@@ -326,7 +334,8 @@ impl Chat {
 
     fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
         let land = landing.seq();
-        let link = matches!(landing, Landing::Link(_));
+        let routed = matches!(landing, Landing::Routed(_));
+        let link = routed || matches!(landing, Landing::Link(_));
         self.inbox_open = false;
         let viewer = self.viewer();
         let first = self.screenful();
@@ -348,14 +357,15 @@ impl Chat {
                 draft.hush();
             }
         }
-        // a link names one message: a thread or the details over the room
-        // are not it, and a reply's own thread opens once its rows land
         if !matches!(landing, Landing::Stood) {
             self.close_threads();
             self.details = None;
             self.menu = None;
             self.copy = None;
             self.hovered = None;
+        }
+        if same && link && self.land_in_place(land, routed, cx) {
+            return;
         }
         // a room opened this session shows what it showed at once; a link
         // lands afresh
@@ -434,7 +444,14 @@ impl Chat {
                         return;
                     }
                     Some((root, true)) => chat.load_thread(root, false, land, cx),
-                    None => {}
+                    None => {
+                        let its_own_thread = (result.as_ref().ok())
+                            .filter(|_| routed)
+                            .and_then(|rows| root_with_replies(rows, land));
+                        if let Some(root) = its_own_thread {
+                            chat.open_thread(root, cx);
+                        }
+                    }
                 }
                 let room = room_of(chat);
                 if let Ok(rows) = &result {
@@ -1363,6 +1380,51 @@ impl Chat {
         self.load_thread(root, false, 0, cx);
     }
 
+    fn land_in_place(&mut self, land: u64, routed: bool, cx: &mut Context<Self>) -> bool {
+        let Some(rows) = self.room.as_ref().and_then(|room| room.messages.ready()) else {
+            return false;
+        };
+        let (row, thread) = match reply_root(rows, land) {
+            Some((root, true)) => (root, Some((root, land))),
+            Some((_, false)) => return false,
+            None if rows.iter().any(|row| row.seq == land) => {
+                let own = root_with_replies(rows, land).filter(|_| routed);
+                (land, own.map(|root| (root, 0)))
+            }
+            None => return false,
+        };
+        let Some(key) = (rows.iter())
+            .find(|held| held.seq == row)
+            .map(|held| held.message_id.clone())
+        else {
+            return false;
+        };
+        let reply = thread.filter(|(_, target)| *target > 0);
+        let room = room_of(self);
+        room.filter = None;
+        room.landed = true;
+        room.target = land;
+        room.at_tail = false;
+        room.focused = Some(match reply {
+            Some((root, target)) => (Pane::Thread(root), target),
+            None => (Pane::Timeline, land),
+        });
+        if let Some((root, target)) = thread {
+            self.load_thread(root, false, target, cx);
+        }
+        self.reveal_burst(Pane::Timeline, row);
+        self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::Row(key));
+        if let Some((root, target)) = reply {
+            self.seek(root, cx);
+            self.reveal_burst(Pane::Thread(root), target);
+        }
+        if (self.channels.ready()).is_some_and(|list| self.landed_on_head(list)) {
+            self.reached_head(cx);
+        }
+        cx.notify();
+        true
+    }
+
     /// The thread under `root`, its reply field taking the keys once it
     /// can be typed in.
     pub(crate) fn reply_in_thread(&mut self, root: u64, cx: &mut Context<Self>) {
@@ -1904,6 +1966,12 @@ fn reply_root(rows: &[MsgRow], seq: u64) -> Option<(u64, bool)> {
     Some((root, rows.iter().any(|row| row.seq == root)))
 }
 
+fn root_with_replies(rows: &[MsgRow], seq: u64) -> Option<u64> {
+    let row = rows.iter().find(|row| row.seq == seq)?;
+    let has_a_thread = row.thread.is_none() && row.reply_count > 0;
+    has_a_thread.then_some(seq)
+}
+
 impl Thread {
     fn merged_replies(&self, fresh: impl IntoIterator<Item = MsgRow>) -> Vec<MsgRow> {
         let rows: BTreeMap<u64, MsgRow> = self
@@ -2401,6 +2469,7 @@ pub(crate) fn thread_of(chat: &mut Chat, root: u64) -> &mut Thread {
 enum Landing {
     Stood,
     Link(u64),
+    Routed(u64),
     At(Option<Anchor>),
 }
 
@@ -2408,7 +2477,7 @@ impl Landing {
     fn seq(&self) -> u64 {
         match self {
             Landing::Stood | Landing::At(None) => 0,
-            Landing::Link(seq) => *seq,
+            Landing::Link(seq) | Landing::Routed(seq) => *seq,
             Landing::At(Some(anchor)) => anchor.seq,
         }
     }

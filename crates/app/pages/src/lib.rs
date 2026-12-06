@@ -590,7 +590,7 @@ pub enum Query {
     Tree { place: Place, list: PageRequest } = 16,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block], a block's comments link [page, block, comments] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 18,
     #[ask(Reply::Discussable(Option<conversations::Access>))]
     #[reads(state::PAGES, state::REMOVED, state::NOTES)]
@@ -623,7 +623,7 @@ pub enum Query {
     Link { tail: Vec<String> } = 25,
     #[ask(Reply::Label(Option<conversations::Label>))]
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
-    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block]; none for a removed page or block, or another part.", example = crate::examples::part_label)]
+    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part.", example = crate::examples::part_label)]
     PartLabel {
         kind: String,
         id: String,

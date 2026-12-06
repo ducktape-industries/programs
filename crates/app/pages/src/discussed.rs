@@ -11,6 +11,7 @@ use crate::{Op, PageId, Place, Query, Reply, TITLE, rules};
 pub const PAGE: &str = "page";
 pub const BLOCK: &str = "block";
 pub const RUN: &str = "run";
+pub const COMMENTS: &str = "comments";
 const EDIT: &str = "edit";
 const EDITED: &str = "Edited";
 const CONVERSATIONS: &str = conversations::PROGRAM;
@@ -298,6 +299,6 @@ pub(crate) fn part_label(
     let first_line = row.text.lines().next().unwrap_or_default().to_owned();
     Ok(Some(conversations::Label {
         title: first_line,
-        path: vec![page.to_string(), block.to_string()],
+        path: vec![page.to_string(), block.to_string(), COMMENTS.to_owned()],
     }))
 }

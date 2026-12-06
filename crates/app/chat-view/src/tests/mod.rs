@@ -749,6 +749,31 @@ fn threaded_shown(
         height: seq,
         ..row(seq, 7 + seq % 2, &format!("row {seq}"))
     };
+    answer_threads(cx, head, message, in_timeline);
+}
+
+fn threaded_counting_replies(
+    cx: &TestAppContext,
+    head: u64,
+    thread: impl Fn(u64) -> Option<u64> + 'static,
+) {
+    let message = move |seq: u64| MsgRow {
+        thread: thread(seq),
+        reply_count: (1..=head)
+            .filter(|reply| thread(*reply) == Some(seq))
+            .count() as u64,
+        height: seq,
+        ..row(seq, 7 + seq % 2, &format!("row {seq}"))
+    };
+    answer_threads(cx, head, message, |_| false);
+}
+
+fn answer_threads(
+    cx: &TestAppContext,
+    head: u64,
+    message: impl Fn(u64) -> MsgRow + 'static,
+    in_timeline: impl Fn(u64) -> bool + 'static,
+) {
     answer_both(
         &cx.host(),
         rooms_alone(move |query| {

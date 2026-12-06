@@ -27,6 +27,15 @@ impl Pages {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = item_of(&ask.route);
+                let answer = view::methods::ItemIs { ask: ask.ask, item };
+                cx.host().notify::<view::methods::AnswerItem>(answer);
+            }
+            Err(refusal) => cx.log_refused("the host's item asks", &refusal),
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => {
                 view.make_head(head.height, cx);
@@ -163,8 +172,7 @@ impl Pages {
     }
 
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        let tail: Vec<&str> = route.trim_matches('/').split('/').collect();
-        if let Some(target) = crate::edit::target_of(&tail) {
+        if let Some(target) = target_of_route(route) {
             self.trail.clear();
             self.reach(Landing { target, from: None }, cx);
         }
@@ -745,6 +753,15 @@ fn touches_title(change: &Change) -> bool {
     }
 }
 
+fn target_of_route(route: &str) -> Option<crate::edit::Target> {
+    let tail: Vec<&str> = route.trim_matches('/').split('/').collect();
+    crate::edit::target_of(&tail)
+}
+
+fn item_of(route: &str) -> String {
+    target_of_route(route).map_or_else(|| route.to_owned(), |target| target.page().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -1213,6 +1230,56 @@ mod tests {
 
     fn to_list() -> Option<String> {
         Some(words::PAGES.to_owned())
+    }
+
+    #[test]
+    fn a_comments_link_opens_the_blocks_comments_on_the_page_shown_and_names_its_page_as_the_item()
+    {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let routes = cx.host().stream::<HostRoute>();
+        let asks = cx.host().stream::<view::methods::WatchItemAsks>();
+        let pages = cx.open::<Pages>();
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        let page_reads = |cx: &TestAppContext| {
+            let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
+            (asked.iter())
+                .filter(|query| matches!(query, Query::Page { .. }))
+                .count()
+        };
+        let read_before = page_reads(&cx);
+        let comments = format!("1/{}/comments", pages::TITLE);
+        routes.send(comments.clone());
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert_eq!(pages.read(|view| view.talk.open), Some(pages::TITLE));
+        assert_eq!(
+            page_reads(&cx),
+            read_before,
+            "the page shown is not read again"
+        );
+        let block = format!("1/{}", pages::TITLE);
+        let asked = [
+            (3, comments.as_str()),
+            (4, block.as_str()),
+            (5, "1"),
+            (6, "elsewhere"),
+        ];
+        for (ask, route) in asked {
+            asks.send(view::methods::ItemAsk {
+                ask,
+                route: route.into(),
+            });
+        }
+        cx.run_until_parked();
+        let items: Vec<(u64, String)> = (cx.host().requests::<view::methods::AnswerItem>())
+            .into_iter()
+            .map(|answer| (answer.ask, answer.item))
+            .collect();
+        let expected = [(3, "1"), (4, "1"), (5, "1"), (6, "elsewhere")]
+            .map(|(ask, item)| (ask, item.to_owned()));
+        assert_eq!(items, expected);
     }
 
     #[test]

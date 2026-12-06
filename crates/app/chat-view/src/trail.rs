@@ -19,7 +19,7 @@ impl Chat {
             self.trail.push(left);
         }
         self.search_clear();
-        self.open_at(channel, seq, cx);
+        self.open_routed(channel, seq, cx);
     }
 
     pub(crate) fn back_from_room(&mut self, cx: &mut Context<Self>) {

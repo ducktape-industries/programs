@@ -388,7 +388,9 @@ snapshot keeps no `visited`) reads it beside its first page and opens on that
 row, landing on its seq when the page lacks it. A thread's place lasts the
 session only. Otherwise a room opens at its newest row and a thread
 at its newest reply. A message link leaves an active tag filter and stale message actions,
-opens a reply's thread when needed, and accents the exact linked row in both shells.
+opens the thread of a linked reply or of a linked message that has replies, and accents the exact
+linked row in both shells. A link to a row the room shown already holds lands on it in place
+(`land_in_place`): the rows and the drawn timeline stay, and nothing is read again.
 The accent lasts until another room/message navigation replaces it, not a timer.
 A missing target says it is unavailable instead of selecting a neighboring message;
 a refused read retains its refusal. Every read of rows is a screenful, and a link lands on a
