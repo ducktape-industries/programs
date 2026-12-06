@@ -4086,6 +4086,26 @@
       }
     ],
     [
+      "Option<CiRun>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "CiRun"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Collection>",
       {
         "enum": {
@@ -5440,6 +5460,11 @@
               50,
               "Conversation",
               "Query__Conversation"
+            ],
+            [
+              51,
+              "Run",
+              "Query__Run"
             ]
           ]
         }
@@ -6186,6 +6211,21 @@
       }
     ],
     [
+      "Query__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Runs",
       {
         "struct": {
@@ -6698,6 +6738,11 @@
               47,
               "Conversation",
               "Reply__Conversation"
+            ],
+            [
+              48,
+              "Run",
+              "Reply__Run"
             ]
           ]
         }
@@ -7406,6 +7451,25 @@
               [
                 "required",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "run",
+                "Option<CiRun>"
               ]
             ]
           }

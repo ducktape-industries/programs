@@ -617,8 +617,8 @@ of a push or dispatch is told to whoever pushed or dispatched, in the room `noti
 names. `AdoptRequired { from, after, limit }` (the validators' vote or an account holding
 forge's name; forge's own next page) asks every required status the program `from`'s account
 reported of forge's account instead, `limit` rows a page, and restages each repository's
-lines. `Check`, `Checks`, `Runs`, `Queued`, `Needs` and `CheckOutputs` read it, a page at a
-time.
+lines. `Check`, `Checks`, `Run`, `Runs`, `Queued`, `Needs` and `CheckOutputs` read it, a page at a
+time; `Run { id }` is one run, with who started it, so a runner can judge a check by its run.
 
 Review OIDs and anchors receive syntactic validation, not object reads in
 consensus. Paths must be relative, lines positive, bodies nonblank, and anchors

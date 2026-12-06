@@ -281,6 +281,10 @@ impl Program for Forge {
             Query::Conversation { repo, n } => {
                 Reply::Conversation(crate::conversation::conversation(ctx, repo, *n)?)
             }
+            Query::Run { id } => Reply::Run {
+                height,
+                run: crate::ci::run(ctx, *id)?,
+            },
             Query::Collection { list, from, limit } => Reply::Collection {
                 height,
                 collection: crate::state::COLLECTION.get(ctx)?,

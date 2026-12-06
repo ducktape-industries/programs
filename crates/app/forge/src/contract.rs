@@ -643,6 +643,10 @@ pub enum Query {
     #[ask(Reply::Conversation(Option<conversations::Resource>))]
     #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
     Conversation { repo: String, n: u64 },
+    #[reads(crate::state::CI_RUNS)]
+    #[ask(Reply::Run { height: u64, run: Option<crate::ci_contract::CiRun> })]
+    #[tool_query(description = "One run of forge's CI: the workflow file of a commit an event started, who started it, and why it queued no check if none; or null.", example = crate::examples::run)]
+    Run { id: u64 },
 }
 
 impl Query {
@@ -703,6 +707,7 @@ impl Query {
             | Query::Discussable { .. }
             | Query::Label { .. }
             | Query::Conversation { .. }
+            | Query::Run { .. }
             | Query::Collection { .. } => None,
         }
     }
@@ -752,6 +757,7 @@ impl Query {
             | Query::Discussable { .. }
             | Query::Label { .. }
             | Query::Conversation { .. }
+            | Query::Run { .. }
             | Query::Collection { .. } => None,
         }
     }
@@ -971,6 +977,10 @@ pub enum Reply {
     Discussable(Option<conversations::Access>),
     Label(Option<conversations::Label>),
     Conversation(Option<conversations::Resource>),
+    Run {
+        height: u64,
+        run: Option<crate::ci_contract::CiRun>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

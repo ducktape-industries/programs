@@ -107,7 +107,8 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Tool { .. }
         | Reply::Discussable(_)
         | Reply::Label(_)
-        | Reply::Conversation(_) => None,
+        | Reply::Conversation(_)
+        | Reply::Run { .. } => None,
     }
 }
 

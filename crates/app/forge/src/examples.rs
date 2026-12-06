@@ -650,6 +650,10 @@ pub(crate) fn runs() -> Query {
     }
 }
 
+pub(crate) fn run() -> Query {
+    Query::Run { id: 7 }
+}
+
 pub(crate) fn queued() -> Query {
     Query::Queued {
         account: 63,

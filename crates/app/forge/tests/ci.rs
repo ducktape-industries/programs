@@ -289,6 +289,25 @@ fn a_job_on_compute_awaits_its_run_and_errs_when_the_run_comes_back_refused() {
 }
 
 #[test]
+fn a_run_reads_back_by_its_id_with_who_started_it() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(ON_PUSH));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    let build = check_of(&rig, &tip.to_hex(), "build");
+
+    let run_of = |id| match abi::decode::<Reply>(&rig.query(&Query::Run { id }).unwrap()).unwrap() {
+        Reply::Run { run, .. } => run,
+        other => panic!("{other:?}"),
+    };
+    let run = run_of(build.run).expect("the check's run");
+    assert_eq!(run.id, build.run);
+    assert_eq!(run.commit, tip.to_hex());
+    assert_eq!(run.by, Some(rig.principal(TESTER)));
+    assert_eq!(run_of(build.run + 100), None);
+}
+
+#[test]
 fn a_push_queues_each_job_for_the_accounts_it_names_and_reports_it_as_forge() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let mut store = MemoryObjects::new(Hash::Sha1);

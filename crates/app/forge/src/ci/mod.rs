@@ -1464,6 +1464,10 @@ pub(crate) fn check(ctx: &QueryCtx, id: u64) -> Result<Option<CiCheck>, Error> {
     CI_CHECKS.get(ctx, &id)
 }
 
+pub(crate) fn run(ctx: &QueryCtx, id: u64) -> Result<Option<CiRun>, Error> {
+    CI_RUNS.get(ctx, &id)
+}
+
 pub(crate) fn checks(
     ctx: &QueryCtx,
     repo: &str,
