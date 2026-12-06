@@ -7,6 +7,13 @@ use crate::{Op, Principal, Revision, Verdict};
 
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-describes`).
+fn ci(title: &str, check: u64) -> Description {
+    Description {
+        title: format!("{title} {check}"),
+        fields: Vec::new(),
+    }
+}
+
 pub fn describe(op: &Op) -> Description {
     let text = |bytes: &[u8]| Value::Text(String::from_utf8_lossy(bytes).into_owned());
     let revision = |revision: &Revision| match revision {
@@ -161,6 +168,21 @@ pub fn describe(op: &Op) -> Description {
             ("Edit change", repo, fields)
         }
         Op::ChangeClose { repo, n } => ("Close change", repo, vec![change(n)]),
+        Op::MergeAsk {
+            repo,
+            n,
+            expected_from,
+        } => (
+            "Ask to merge change",
+            repo,
+            vec![change(n), field("head", Value::text(expected_from))],
+        ),
+        Op::MergeLeave { repo, n } => ("Take change out of its merge line", repo, vec![change(n)]),
+        Op::MergeStage { repo, into } => (
+            "Stage the merge line's front change",
+            repo,
+            vec![field("into", text(into))],
+        ),
         Op::Stage { repo, pack } => (
             "Stage objects",
             repo,
@@ -283,6 +305,33 @@ pub fn describe(op: &Op) -> Description {
             return Description {
                 title: format!("Record the owners of {kind} items"),
                 fields: vec![field("kind", Value::text(kind))],
+            };
+        }
+        Op::Trigger { repo, commit } => (
+            "Run the workflows",
+            repo,
+            vec![field("commit", Value::text(commit))],
+        ),
+        Op::Rerun { check } => return ci("Rerun check", *check),
+        Op::Claim { check } => return ci("Claim check", *check),
+        Op::Report { check, state, .. } => {
+            return Description {
+                title: format!("Report check {check}"),
+                fields: vec![field("state", Value::text(state.word()))],
+            };
+        }
+        Op::Outputs { check, files } => {
+            return Description {
+                title: format!("Record check {check}'s outputs"),
+                fields: vec![field("files", Value::text(files.len().to_string()))],
+            };
+        }
+        Op::Ask { check } => return ci("Ask compute for check", *check),
+        Op::Heard { check, .. } => return ci("Hear compute run of check", *check),
+        Op::AdoptRequired { from, .. } => {
+            return Description {
+                title: format!("Require forge's checks in place of {from}'s"),
+                fields: vec![field("from", Value::text(from))],
             };
         }
         Op::HandRooms { .. } => {

@@ -81,6 +81,10 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::ReviewRequests { page, .. } => page.next.as_ref(),
         Reply::Lines { page, .. } => page.next.as_ref(),
         Reply::StatusRequired { page, .. } => page.next.as_ref(),
+        Reply::MergeLine { page, .. } => page.next.as_ref(),
+        Reply::Checks { page, .. } => page.next.as_ref(),
+        Reply::Runs { page, .. } => page.next.as_ref(),
+        Reply::Queued { page, .. } => page.next.as_ref(),
         // a log is never read whole: `log_page`
         Reply::Log { .. }
         | Reply::Repo { .. }
@@ -97,6 +101,9 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::LinkPreview(_)
         | Reply::Review { .. }
         | Reply::Boundaries { .. }
+        | Reply::Check { .. }
+        | Reply::Needs { .. }
+        | Reply::CheckOutputs { .. }
         | Reply::Tool { .. } => None,
     }
 }
@@ -135,6 +142,7 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::ReviewRequests { page, .. }, Reply::ReviewRequests { page: more, .. }) => {
             absorb(page, more)
         }
+        (Reply::MergeLine { page, .. }, Reply::MergeLine { page: more, .. }) => absorb(page, more),
         _ => {}
     }
 }

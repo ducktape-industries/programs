@@ -61,6 +61,7 @@ fn follow(
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
+    crate::ci::heard(ctx, event)?;
     let encoded = abi::encode(event);
     for (program, deliver) in WATCHERS.all(ctx)? {
         let mut payload = deliver;
@@ -91,7 +92,8 @@ pub(crate) fn head_moved(ctx: &ExecCtx, repo: &str, n: u64, head: &str) -> Resul
         head: head.to_owned(),
         by: ctx.env().sender.clone(),
     };
-    tell(ctx, &event)
+    tell(ctx, &event)?;
+    crate::line::source_moved(ctx, repo, n, head)
 }
 
 pub(crate) fn dispatch(

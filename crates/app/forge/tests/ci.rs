@@ -1,0 +1,421 @@
+mod common;
+use common::story::*;
+use common::*;
+use forge::{CheckState, CiCheck, CiNeed, CiState, CommitStatus, Principal, Watched};
+
+const MAIN: &[u8] = b"refs/heads/main";
+const FORGE: u64 = 900;
+const WATCHER: u64 = 901;
+const RUNNER: &[u8] = b"talker";
+const RUNNER_ACCOUNT: u64 = 4;
+
+const ON_PUSH: &str = r#"
+[on]
+push = ["main"]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "sign"
+runs-on = ["sign"]
+runners = [4]
+needs = ["build"]
+steps = ["sign"]
+"#;
+
+const ON_MERGE_ONLY: &str = r#"
+[on]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "lint"
+runs-on = ["mac"]
+runners = [4]
+steps = ["lint"]
+"#;
+
+const NAME_HOLDER: store::Item<u64> = store::Item::new("holder");
+
+/// The programs role as far as `AdoptRequired` asks it: who holds forge's name.
+struct Names;
+
+impl program::Program for Names {
+    const NAME: &'static str = "programs";
+    type Op = u64;
+    type Query = programs_contract::Query;
+    type Reply = programs_contract::Reply;
+
+    fn execute(ctx: &program::ExecCtx, holder: u64) -> Result<(), program::Error> {
+        NAME_HOLDER.put(ctx, &holder);
+        Ok(())
+    }
+
+    fn query(
+        ctx: &program::QueryCtx,
+        query: programs_contract::Query,
+    ) -> Result<programs_contract::Reply, program::Error> {
+        let programs_contract::Query::Owner(_) = query else {
+            return Err(program::Error::new(
+                program::code::UNSUPPORTED,
+                format!("the test's programs role answers only Owner, not {query:?}"),
+            ));
+        };
+        Ok(programs_contract::Reply::Owner {
+            height: 0,
+            holder: NAME_HOLDER
+                .get(ctx)?
+                .map(programs_contract::Holder::Account),
+        })
+    }
+}
+
+fn directory(store: &mut MemoryObjects, entries: &[(&str, Mode, Oid)]) -> Oid {
+    let tree = Tree {
+        entries: entries
+            .iter()
+            .map(|(name, mode, id)| TreeEntry {
+                mode: *mode,
+                name: name.as_bytes().to_vec(),
+                id: *id,
+            })
+            .collect(),
+    };
+    store.put(Kind::Tree, &tree.serialize()).unwrap()
+}
+
+fn with_workflow(store: &mut MemoryObjects, parents: &[Oid], workflow: Option<&str>) -> Oid {
+    let readme = blob(store, b"# Project\n");
+    let mut root = Vec::new();
+    if let Some(workflow) = workflow {
+        let file = blob(store, workflow.as_bytes());
+        let workflows = directory(store, &[("ci.toml", Mode::Regular, file)]);
+        let dot_forge = directory(store, &[("workflows", Mode::Directory, workflows)]);
+        root.push((".forge", Mode::Directory, dot_forge));
+    }
+    root.push(("README.md", Mode::Regular, readme));
+    let tree = directory(store, &root);
+    commit(store, tree, parents, TIME as i64, "step")
+}
+
+fn push(rig: &mut Rig, store: &MemoryObjects, commands: &[(Oid, Oid, &str)]) {
+    let pack = held_blob(
+        &rig.sandbox,
+        forge::PACK_KIND,
+        &pack_of(store, &all_ids(store)),
+    );
+    rig.execute(&Op::Push {
+        repo: REPO.into(),
+        request: push_request(commands),
+        pack: Some(pack),
+    })
+    .unwrap();
+    forget(&rig.sandbox, pack);
+}
+
+fn zero() -> Oid {
+    Oid::Sha1([0; 20])
+}
+
+fn checks(rig: &Rig, commit: &str) -> Vec<CiCheck> {
+    let query = Query::Checks {
+        repo: REPO.into(),
+        commit: commit.into(),
+        page: PageRequest::default(),
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::Checks { page, .. } => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn check_of(rig: &Rig, commit: &str, job: &str) -> CiCheck {
+    checks(rig, commit)
+        .into_iter()
+        .filter(|check| check.job.id == job)
+        .max_by_key(|check| check.attempt)
+        .unwrap_or_else(|| panic!("no check of {job}"))
+}
+
+fn statuses(rig: &Rig, commit: &str) -> Vec<CommitStatus> {
+    let query = Query::Statuses {
+        repo: REPO.into(),
+        commit: commit.into(),
+        page: PageRequest::default(),
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::Statuses { page, .. } => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn queued_for(rig: &Rig, account: u64) -> Vec<u64> {
+    let query = Query::Queued {
+        account,
+        page: PageRequest::default(),
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::Queued { page, .. } => page.items.into_iter().map(|check| check.id).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn as_runner(rig: &mut Rig, op: &Op) -> Result<Vec<u8>, program::Error> {
+    rig.actor = RUNNER.to_vec();
+    let ran = rig.execute(op);
+    rig.actor = TESTER.to_vec();
+    ran
+}
+
+fn passed(check: u64) -> Op {
+    Op::Report {
+        check,
+        state: CiState::Passed,
+        summary: "ok".into(),
+        log: Some(format!("/home/runner/{check}/log")),
+    }
+}
+
+#[test]
+fn a_push_queues_each_job_for_the_accounts_it_names_and_reports_it_as_forge() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(ON_PUSH));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    let commit = tip.to_hex();
+
+    let build = check_of(&rig, &commit, "build");
+    let sign = check_of(&rig, &commit, "sign");
+    assert_eq!(build.state, CiState::Queued);
+    assert_eq!(sign.state, CiState::Waiting);
+    assert_eq!(queued_for(&rig, RUNNER_ACCOUNT), [build.id]);
+
+    rig.actor = b"reviewer".to_vec();
+    let stranger = rig.refused(&Op::Claim { check: build.id });
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    rig.actor = TESTER.to_vec();
+
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+    assert_eq!(check_of(&rig, &commit, "build").state, CiState::Running);
+    assert!(queued_for(&rig, RUNNER_ACCOUNT).is_empty());
+    as_runner(&mut rig, &passed(build.id)).unwrap();
+
+    assert_eq!(check_of(&rig, &commit, "sign").state, CiState::Queued);
+    let needs = match abi::decode::<Reply>(&rig.query(&Query::Needs { check: sign.id }).unwrap())
+        .unwrap()
+    {
+        Reply::Needs { needs, .. } => needs,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        needs,
+        [CiNeed {
+            job: "build".into(),
+            check: Some(build.id),
+        }]
+    );
+    let build_status = statuses(&rig, &commit)
+        .into_iter()
+        .find(|status| status.context == "ci.toml#build")
+        .expect("build's status");
+    assert_eq!(build_status.reporter, Principal::Account(FORGE));
+    assert_eq!(build_status.state, CheckState::Passed);
+}
+
+#[test]
+fn a_failed_need_skips_what_waits_on_it_and_a_rerun_that_passes_brings_it_back() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(ON_PUSH));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    let commit = tip.to_hex();
+    let build = check_of(&rig, &commit, "build");
+
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+    let failed = Op::Report {
+        check: build.id,
+        state: CiState::Failed,
+        summary: "red".into(),
+        log: None,
+    };
+    as_runner(&mut rig, &failed).unwrap();
+    assert_eq!(check_of(&rig, &commit, "sign").state, CiState::Skipped);
+
+    rig.execute(&Op::Rerun { check: build.id }).unwrap();
+    let again = check_of(&rig, &commit, "build");
+    assert_eq!(again.attempt, 2);
+    as_runner(&mut rig, &Op::Claim { check: again.id }).unwrap();
+    as_runner(&mut rig, &passed(again.id)).unwrap();
+    let sign = check_of(&rig, &commit, "sign");
+    assert_eq!((sign.attempt, sign.state), (2, CiState::Queued));
+}
+
+#[test]
+fn the_next_push_supersedes_what_its_branch_still_runs() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let first = with_workflow(&mut store, &[], Some(ON_PUSH));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let second = with_workflow(&mut store, &[first], Some(ON_PUSH));
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+
+    let old = check_of(&rig, &first.to_hex(), "build");
+    assert_eq!(old.state, CiState::Superseded);
+    assert_eq!(
+        check_of(&rig, &second.to_hex(), "build").state,
+        CiState::Queued
+    );
+    assert_eq!(
+        queued_for(&rig, RUNNER_ACCOUNT),
+        [check_of(&rig, &second.to_hex(), "build").id]
+    );
+}
+
+fn staged_with_required(rig: &mut Rig, required: &[&str]) -> String {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow(&mut store, &[], None);
+    let feature = with_workflow(&mut store, &[base], Some(ON_MERGE_ONLY));
+    push(
+        rig,
+        &store,
+        &[
+            (zero(), base, "refs/heads/main"),
+            (zero(), feature, "refs/heads/feature"),
+        ],
+    );
+    for context in required {
+        rig.execute(&Op::RequireStatus {
+            repo: REPO.into(),
+            context: (*context).into(),
+            reporter: Principal::Account(FORGE),
+            required: true,
+        })
+        .unwrap();
+    }
+    rig.execute(&Op::ChangeOpen {
+        repo: REPO.into(),
+        from: reference("feature"),
+        into: MAIN.to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    })
+    .unwrap();
+    rig.execute(&Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: feature.to_hex(),
+    })
+    .unwrap();
+    rig.sandbox
+        .heard()
+        .into_iter()
+        .find_map(|event| match event {
+            Watched::Staged { commit, .. } => Some(commit),
+            _ => None,
+        })
+        .expect("the change is staged")
+}
+
+#[test]
+fn a_merge_line_runs_only_the_required_jobs_on_its_squash_and_lands_when_they_pass() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let staged = staged_with_required(&mut rig, &["ci.toml#build"]);
+    let jobs: Vec<String> = checks(&rig, &staged)
+        .into_iter()
+        .map(|check| check.job.id)
+        .collect();
+    assert_eq!(jobs, ["build"]);
+
+    let build = check_of(&rig, &staged, "build");
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+    as_runner(&mut rig, &passed(build.id)).unwrap();
+    let landed = rig
+        .sandbox
+        .heard()
+        .into_iter()
+        .filter_map(|event| match event {
+            Watched::Moved { reference, new, .. } if reference == MAIN => new,
+            _ => None,
+        })
+        .next_back();
+    assert_eq!(landed, Some(staged));
+}
+
+#[test]
+fn a_change_that_leaves_its_merge_line_supersedes_what_its_merge_run_still_runs() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let staged = staged_with_required(&mut rig, &["ci.toml#build", "ci.toml#lint"]);
+    let build = check_of(&rig, &staged, "build");
+    assert_eq!(check_of(&rig, &staged, "lint").state, CiState::Queued);
+
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+    let failed = Op::Report {
+        check: build.id,
+        state: CiState::Failed,
+        summary: "red".into(),
+        log: None,
+    };
+    as_runner(&mut rig, &failed).unwrap();
+
+    let left = rig
+        .sandbox
+        .heard()
+        .into_iter()
+        .any(|event| matches!(event, Watched::Left { n: 1, .. }));
+    assert!(
+        left,
+        "a failed required check takes the change out of the line"
+    );
+    assert_eq!(check_of(&rig, &staged, "lint").state, CiState::Superseded);
+    assert!(queued_for(&rig, RUNNER_ACCOUNT).is_empty());
+}
+
+#[test]
+fn adopting_the_old_ci_asks_its_required_statuses_of_forge() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let _names = rig.sandbox.chain.seat::<Names>("programs");
+    let Principal::Account(tester) = rig.principal(TESTER) else {
+        panic!("the tester signs as an account");
+    };
+    let adopt = Op::AdoptRequired {
+        from: "watcher".into(),
+        after: None,
+        limit: 10,
+    };
+    let refused = rig.refused(&adopt);
+    assert_eq!(refused.code, program::code::UNAUTHORIZED, "{refused:?}");
+    let holds = program::Origin::Signed(TESTER.to_vec());
+    rig.sandbox
+        .chain
+        .submit(holds, "programs", &tester)
+        .unwrap();
+    rig.execute(&Op::RequireStatus {
+        repo: REPO.into(),
+        context: "ci.toml#build".into(),
+        reporter: Principal::Account(WATCHER),
+        required: true,
+    })
+    .unwrap();
+    rig.execute(&adopt).unwrap();
+    let query = Query::StatusRequired {
+        repo: REPO.into(),
+        page: PageRequest::default(),
+    };
+    let required = match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::StatusRequired { page, .. } => page.items,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        required,
+        [("ci.toml#build".to_owned(), Principal::Account(FORGE))]
+    );
+}

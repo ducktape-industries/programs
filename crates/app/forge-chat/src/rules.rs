@@ -146,7 +146,9 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
         Watched::Moved { .. }
         | Watched::Dispatched { .. }
         | Watched::Edited { .. }
-        | Watched::Head { .. } => Ok(()),
+        | Watched::Head { .. }
+        | Watched::Staged { .. }
+        | Watched::Left { .. } => Ok(()),
     }
 }
 

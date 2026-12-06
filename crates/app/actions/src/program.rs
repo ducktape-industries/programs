@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as 
 
 use crate::rules::{
     asks, check, checks, claim, migrate, needs, outputs, outputs_of, queued, register,
-    release_old_outputs, replied, report, rerun, run, runners, runs, trigger, watched,
+    release_old_outputs, replied, report, rerun, retire, run, runners, runs, trigger, watched,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -48,6 +48,7 @@ impl Program for Actions {
             Op::Outputs { check, files } => outputs(ctx, check, files),
             Op::ReleaseOldOutputs => release_old_outputs(ctx),
             Op::Migrate { limit } => migrate(ctx, limit),
+            Op::Retire { from } => retire(ctx, from),
         }
     }
 

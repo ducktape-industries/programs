@@ -39,8 +39,9 @@ impl Program for Forge {
         init(ctx, params)
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::line::replied(ctx, id, outcome)?;
+        crate::ci::replied(ctx, id, outcome)
     }
 
     /// Runs one op as the account the host resolved
@@ -239,6 +240,38 @@ impl Program for Forge {
                 height,
                 page: crate::checks::required_statuses(ctx, repo, &listing(page)?)?,
             },
+            Query::MergeLine { repo, into, page } => {
+                let (staged, page) = crate::line::waiting(ctx, repo, into, &listing(page)?)?;
+                Reply::MergeLine {
+                    height,
+                    staged,
+                    page,
+                }
+            }
+            Query::Check { id } => Reply::Check {
+                height,
+                check: crate::ci::check(ctx, *id)?,
+            },
+            Query::Checks { repo, commit, page } => Reply::Checks {
+                height,
+                page: crate::ci::checks(ctx, repo, commit, &listing(page)?)?,
+            },
+            Query::Runs { repo, event, page } => Reply::Runs {
+                height,
+                page: crate::ci::runs(ctx, repo, event, &listing(page)?)?,
+            },
+            Query::Queued { account, page } => Reply::Queued {
+                height,
+                page: crate::ci::queued(ctx, *account, &listing(page)?)?,
+            },
+            Query::Needs { check } => Reply::Needs {
+                height,
+                needs: crate::ci::needs(ctx, *check)?,
+            },
+            Query::CheckOutputs { check } => Reply::CheckOutputs {
+                height,
+                outputs: crate::ci::outputs_of(ctx, *check)?,
+            },
             Query::Bounds => Reply::Bounds { height, bounds },
             Query::Collection { list, from, limit } => Reply::Collection {
                 height,
@@ -424,6 +457,28 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
+        Op::MergeAsk {
+            repo,
+            n,
+            expected_from,
+        } => crate::line::ask(ctx, actor, &repo, n, &expected_from).map(Some),
+        Op::MergeLeave { repo, n } => crate::line::leave(ctx, &repo, n).map(Some),
+        Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
+        Op::Trigger { repo, commit } => crate::ci::trigger(ctx, &repo, &commit).map(|()| None),
+        Op::Rerun { check } => crate::ci::rerun(ctx, check).map(|()| None),
+        Op::Claim { check } => crate::ci::claim(ctx, check).map(|()| None),
+        Op::Report {
+            check,
+            state,
+            summary,
+            log,
+        } => crate::ci::report(ctx, check, state, summary, log).map(|()| None),
+        Op::Outputs { check, files } => crate::ci::outputs(ctx, check, files).map(|()| None),
+        Op::Ask { check } => crate::ci::ask(ctx, check).map(|()| None),
+        Op::Heard { check, event } => crate::ci::heard_event(ctx, check, event).map(|()| None),
+        Op::AdoptRequired { from, after, limit } => {
+            crate::ci::adopt_required(ctx, &from, after, limit).map(|()| None)
+        }
     }?;
     if let Some(repo) = &governed {
         crate::state::kept(ctx, repo, changes_settings)?;

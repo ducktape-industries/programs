@@ -19,6 +19,8 @@ describe = []
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership = { path = "../../system/ownership" }
+# `AdoptRequired`: only the vote or the holder of forge's name moves required statuses
+programs = { path = "../../system/programs" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program", features = ["serde"] }
@@ -28,6 +30,14 @@ files = { path = "../files" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
 gitcore = { path = "../../lib/gitcore" }
+# its CI: workflow files, the compute runs it asks for, the block after it queues a check, and
+# where a red check is told
+toml = { workspace = true }
+compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
+ducklink = { path = "../../sdk/ducklink" }
 # `#[derive(program::Ask)]` on `Query`: which tables each question reads
 store = { path = "../../sdk/store" }
 

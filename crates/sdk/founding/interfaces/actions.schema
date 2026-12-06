@@ -527,6 +527,11 @@
               9,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              10,
+              "Retire",
+              "Op__Retire"
             ]
           ]
         }
@@ -662,6 +667,21 @@
             "named_fields": [
               [
                 "check",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Retire",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
                 "u64"
               ]
             ]
@@ -1892,6 +1912,16 @@
               10,
               "Head",
               "Watched__Head"
+            ],
+            [
+              11,
+              "Staged",
+              "Watched__Staged"
+            ],
+            [
+              12,
+              "Left",
+              "Watched__Left"
             ]
           ]
         }
@@ -1999,6 +2029,33 @@
               [
                 "by",
                 "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "reason",
+                "String"
               ]
             ]
           }
@@ -2123,6 +2180,33 @@
               [
                 "by",
                 "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Staged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "commit",
+                "String"
               ]
             ]
           }

@@ -21,6 +21,7 @@
 
 // The wire, as a view and a git client see it.
 mod adopt;
+mod ci_contract;
 mod contract;
 mod previews;
 mod read_contract;
@@ -30,11 +31,13 @@ mod change_heads;
 mod change_queries;
 mod changes;
 mod checks;
+mod ci;
 mod collect;
 mod conflicts;
 mod description;
 mod diffs;
 mod examples;
+mod line;
 mod links;
 mod objects;
 mod ops;
@@ -47,6 +50,7 @@ mod watchers;
 
 mod program;
 
+pub use ci_contract::*;
 pub use collect::STAGE_ROOTED_BLOCKS;
 pub use conflicts::merge_conflict_message;
 pub use contract::*;
@@ -61,7 +65,8 @@ pub use program::Forge;
 pub mod tables {
     pub use crate::state::{
         ACTIVITY, ARCHIVED, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS, COLLECTION,
-        CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, NUMBERS, PLACES, PROTECTED, Place,
+        CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, MERGE_ASKS, MERGE_BY_COMMIT,
+        MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING, NUMBERS, PLACES, PROTECTED, Place,
         REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STAGED, STATUSES,
         WATCHERS, WRITES,
     };
@@ -107,6 +112,17 @@ fn op_variants_only_append() {
             "-",
             "Tool",
             "HandRooms",
+            "MergeAsk",
+            "MergeLeave",
+            "MergeStage",
+            "Trigger",
+            "Rerun",
+            "Claim",
+            "Report",
+            "Outputs",
+            "Ask",
+            "Heard",
+            "AdoptRequired",
         ]
     );
 }
@@ -127,6 +143,8 @@ fn watched_variants_only_append() {
             "Status",
             "Edited",
             "Head",
+            "Staged",
+            "Left",
         ]
     );
 }

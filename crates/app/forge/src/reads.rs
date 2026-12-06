@@ -160,7 +160,7 @@ pub fn entry_kind(mode: Mode) -> EntryKind {
         Mode::Gitlink => EntryKind::Gitlink,
     }
 }
-fn reading<'a>(
+pub(crate) fn reading<'a>(
     ctx: &'a QueryCtx,
     name: &str,
     bounds: &'a Bounds,

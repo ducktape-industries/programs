@@ -146,6 +146,36 @@ runs-on = ["claude"]
 steps = ["Review the diff."]
 "#;
 
+const NAME_HOLDER: Item<u64> = Item::new("holder");
+
+/// The programs role as far as `Retire` asks it: who holds actions' name.
+struct Names;
+
+impl Program for Names {
+    const NAME: &'static str = "programs";
+    type Op = u64;
+    type Query = programs::Query;
+    type Reply = programs::Reply;
+
+    fn execute(ctx: &ExecCtx, holder: u64) -> Result<(), Error> {
+        NAME_HOLDER.put(ctx, &holder);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
+        let programs::Query::Owner(_) = query else {
+            return Err(Error::new(
+                code::UNSUPPORTED,
+                format!("the test's programs role answers only Owner, not {query:?}"),
+            ));
+        };
+        Ok(programs::Reply::Owner {
+            height: 0,
+            holder: NAME_HOLDER.get(ctx)?.map(programs::Holder::Account),
+        })
+    }
+}
+
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Runs {
     Register(Vec<String>),
@@ -416,9 +446,9 @@ impl World {
             panic!("statuses answer Statuses: {reply:?}");
         };
         let actions = forge::Principal::Account(903);
-        assert!(page.items.iter().all(|status| status.reporter == actions));
         page.items
             .into_iter()
+            .filter(|status| status.reporter == actions)
             .map(|status| (status.context, status.state))
             .collect()
     }
@@ -491,6 +521,52 @@ fn a_workflow_that_does_not_read_makes_a_run_that_says_why() {
     assert!(run.error.unwrap().contains("when"));
     assert_eq!(world.run(2).error, None);
     assert_eq!(world.checks(root).len(), 2, "gates.toml still runs");
+}
+
+#[test]
+fn retired_from_a_height_actions_starts_nothing_and_lets_what_started_end() {
+    let mut world = world_with(|chain| {
+        chain.seat::<Names>("programs");
+        let owner = Origin::Signed(OWNER.to_vec());
+        chain.submit(owner, "programs", &OWNER_ACCOUNT).unwrap();
+    });
+    let root = world.commit(&[], &[("gates.toml", GATES)]);
+    world.push(None, root, "main");
+    assert_eq!(world.checks(root).len(), 2);
+    let retire = Op::Retire {
+        from: world.height.get() + 2,
+    };
+    let stranger = world.stranger(&retire).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED, "{stranger:?}");
+    world.act(&retire).unwrap();
+    world.tick();
+    let next = world.commit(&[root], &[("gates.toml", GATES)]);
+    world.push(Some(root), next, "main");
+    assert!(
+        world.checks(next).is_empty(),
+        "a push from the height starts nothing"
+    );
+    let trigger = Op::Trigger {
+        repo: REPO.into(),
+        commit: next.to_hex(),
+    };
+    assert_eq!(world.act(&trigger).unwrap_err().code, code::WRONG_STATE);
+    let register = Op::Register {
+        labels: vec!["pods".into()],
+        deliver: Vec::new(),
+    };
+    assert_eq!(world.act(&register).unwrap_err().code, code::WRONG_STATE);
+    world.act(&Op::Claim { check: 1 }).unwrap();
+    let passed = Op::Report {
+        check: 1,
+        state: State::Passed,
+        summary: "exit code 0".into(),
+        log: Some("/shared/actions/log".into()),
+    };
+    world.act(&passed).unwrap();
+    assert_eq!(world.check(1).state, State::Passed);
+    let rerun = world.act(&Op::Rerun { check: 1 }).unwrap_err();
+    assert_eq!(rerun.code, code::WRONG_STATE);
 }
 
 #[test]

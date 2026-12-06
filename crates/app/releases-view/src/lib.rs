@@ -379,12 +379,16 @@ async fn commandline(host: &Host, from: u64) -> Result<Vec<Release>, Error> {
     let mut runs = Vec::new();
     let mut after = None;
     loop {
-        let asked = actions::ask::Runs {
+        let asked = forge::Query::Runs {
             repo: CORE_REPO.into(),
-            event: actions::Event::Manual,
+            event: forge::CiEvent::Manual,
             page: page(after, PAGE),
         };
-        let page = host.query(asked).await?;
+        let forge::Reply::Runs { page, .. } = forge_ask(host, asked).await? else {
+            return Err(view::host::malformed(
+                "forge answered Runs with another reply".into(),
+            ));
+        };
         runs.extend(
             page.items
                 .into_iter()

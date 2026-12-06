@@ -20,7 +20,6 @@ view = { path = "../../sdk/view" }
 # its job spent.
 programs = { path = "../../system/programs" }
 forge = { path = "../forge" }
-actions = { path = "../actions" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 harness = { path = "../harness" }

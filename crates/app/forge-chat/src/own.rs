@@ -134,7 +134,11 @@ pub(crate) fn watched(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
             let change = crate::rules::change(ctx, repo, *n)?;
             post_if_it_concerns_anyone(ctx, repo, &change, event, by.as_ref())
         }
-        Watched::Moved { .. } | Watched::Dispatched { .. } | Watched::Status { .. } => Ok(()),
+        Watched::Moved { .. }
+        | Watched::Dispatched { .. }
+        | Watched::Status { .. }
+        | Watched::Staged { .. }
+        | Watched::Left { .. } => Ok(()),
     }
 }
 

@@ -47,6 +47,10 @@ pub(crate) fn report() -> Op {
     }
 }
 
+pub(crate) fn retire() -> Op {
+    Op::Retire { from: 4_300_000 }
+}
+
 pub(crate) fn rerun() -> Op {
     Op::Rerun { check: CHECK }
 }

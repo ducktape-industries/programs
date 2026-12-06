@@ -1,5 +1,6 @@
-//! Exact-commit statuses reported by their senders; no merge scheduling or result carry.
-use ::program::{Error, ExecCtx, QueryCtx, capacity, invalid, wrong_state};
+//! Exact-commit statuses reported by their senders, and each repository's required ones, which
+//! its merge lines read on the commit they land.
+use ::program::{Error, ExecCtx, QueryCtx, capacity, invalid};
 use store::Listing;
 
 use crate::contract::{CheckState, CommitStatus, PageResponse, Principal, Watched};
@@ -40,14 +41,13 @@ pub(crate) fn status(
     let key = (repo.to_owned(), commit, actor.clone(), row.context.clone());
     STATUSES.put(ctx, &key, &row);
     let (repo, commit, _, _) = key;
-    crate::watchers::tell(
-        ctx,
-        &Watched::Status {
-            repo,
-            commit,
-            status: row,
-        },
-    )
+    let event = Watched::Status {
+        repo: repo.clone(),
+        commit: commit.clone(),
+        status: row,
+    };
+    crate::watchers::tell(ctx, &event)?;
+    crate::line::status_reported(ctx, &repo, &commit)
 }
 
 pub(crate) fn statuses(
@@ -61,26 +61,6 @@ pub(crate) fn statuses(
     Ok(STATUSES
         .page_of(ctx, &(repo.to_owned(), commit), listing)?
         .map(|(_, status)| status))
-}
-
-pub(crate) fn require_statuses(ctx: &QueryCtx, repo: &str, source: &str) -> Result<(), Error> {
-    let required = STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(&repo.to_owned()))?;
-    for ((_, context), reporter) in required {
-        let key = (
-            repo.to_owned(),
-            source.to_owned(),
-            reporter,
-            context.clone(),
-        );
-        let state = STATUSES.get(ctx, &key)?.map(|status| status.state);
-        if state != Some(CheckState::Passed) {
-            let found = state.map_or("absent", CheckState::word);
-            return Err(wrong_state(format!(
-                "merge requires {context} passed at the source head; it is {found}"
-            )));
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn required_statuses(
@@ -110,5 +90,5 @@ pub(crate) fn set_required(
         true => STATUS_REQUIRED.put(ctx, &key, &reporter),
         false => STATUS_REQUIRED.remove(ctx, &key),
     }
-    Ok(())
+    crate::line::restage_repo(ctx, repo)
 }

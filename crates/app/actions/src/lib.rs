@@ -56,6 +56,8 @@ pub enum Op {
     ReleaseOldOutputs,
     #[tool_op(description = "Anyone: delete up to limit of the time-limit rows actions kept for checks before workflows stopped stating one, and answer how many it deleted (0 once none is left).", returns = u32, example = crate::examples::migrate)]
     Migrate { limit: u32 },
+    #[tool_op(description = "The validators' vote or an account holding actions' name: from block from on, forge runs CI, so actions starts no run on forge's events and refuses Trigger, Rerun and a Register naming labels, while the checks started before claim, report and end and every query answers.", example = crate::examples::retire)]
+    Retire { from: u64 },
 }
 
 // What forge puts before each event it tells actions: `Op::Watched`'s tag.
@@ -310,6 +312,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Watched(forge::Watched::Head { repo, n, .. }) => {
             (format!("Hear change {repo}#{n} move its head"), Vec::new())
         }
+        Op::Watched(forge::Watched::Staged { repo, n, .. }) => {
+            (format!("Hear change {repo}#{n} staged"), Vec::new())
+        }
+        Op::Watched(forge::Watched::Left { repo, n, .. }) => (
+            format!("Hear change {repo}#{n} leave its merge line"),
+            Vec::new(),
+        ),
         Op::Trigger { repo, commit } => (
             format!("Run the workflows of {repo}"),
             vec![field("commit", Value::text(commit))],
@@ -345,6 +354,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Delete up to {limit} time-limit rows"),
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
+        Op::Retire { from } => (
+            format!("Start no run from block {from}"),
+            vec![field("from", Value::count(*from))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -366,6 +379,7 @@ fn op_variants_only_append() {
             "Outputs",
             "ReleaseOldOutputs",
             "Migrate",
+            "Retire",
         ]
     );
 }

@@ -82,7 +82,7 @@ pub enum Op {
         pack: Option<BlobId>,
     } = 4,
     /// The client publishes immutable objects first. Consensus only checks both heads.
-    #[tool_op(description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an Approve of expected_from from a named reviewer other than its author. Returns Merged.", returns = OpReply, example = crate::examples::merge)]
+    #[tool_op(description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an Approve of expected_from from a named reviewer other than its author. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged.", returns = OpReply, example = crate::examples::merge)]
     Merge {
         repo: String,
         into: Vec<u8>,
@@ -120,7 +120,7 @@ pub enum Op {
     #[tool_op(description = "Store a pack's objects without moving a ref, for a Merge result. Whoever the repository's policy admits.", example = crate::examples::stage)]
     Stage { repo: String, pack: BlobId },
     // forge builds the merge itself: one squash commit on `into`'s head, under `Merge`'s CAS.
-    #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change whose source a named independent reviewer approved. A text conflict is refused naming each path. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
+    #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change whose source a named independent reviewer approved. A text conflict is refused naming each path. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
     SquashMerge {
         repo: String,
         into: Vec<u8>,
@@ -203,7 +203,7 @@ pub enum Op {
     RequireReview { repo: String, required: bool },
     #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, change endpoints, closed changes' heads, review pins and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Release reads a list blob (one sha1:<hex> or sha256:<hex> id a line) limit lines a block from byte from and lets go of forge's own hold on each listed object the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Anyone may. Returns the collection.", returns = Collection, example = crate::examples::collect)]
     Collect { step: CollectStep },
-    #[tool_op(description = "Require, for both merge APIs in this repository, that the source head carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose), or stop requiring it with required false. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
+    #[tool_op(description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose), or stop requiring it with required false; while one is required, SquashMerge and Merge refuse. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
     RequireStatus {
         repo: String,
         context: String,
@@ -214,6 +214,44 @@ pub enum Op {
     Tool(crate::tool::ToolOp) = 33,
     #[tool_op(description = "One-time: hand forge-chat every chat room forge's own account still owns (the change rooms forge opened before forge-chat kept them), so forge-chat renames and archives them as its own. It sends itself the op as forge's own account and walks on by itself, limit items a block from after. Anyone may.", example = crate::examples::hand_rooms)]
     HandRooms { after: Option<Vec<u8>>, limit: u64 } = 34,
+    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged. A required status Failed or Errored there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve of expected_from from a named reviewer other than its author. Returns Change.", returns = OpReply, example = crate::examples::merge_ask)]
+    MergeAsk {
+        repo: String,
+        n: u64,
+        expected_from: String,
+    },
+    #[tool_op(description = "Take change n out of its target's merge line. Its author, or whom the repository's policy admits. Returns Change.", returns = OpReply, example = crate::examples::merge_leave)]
+    MergeLeave { repo: String, n: u64 },
+    #[tool_op(description = "forge's own step of a merge line: build the squash of into's front change on into's head and tell watchers Staged, or take the change out saying why it cannot be built. Only forge sends it.", example = crate::examples::merge_stage)]
+    MergeStage { repo: String, into: Vec<u8> },
+    #[tool_op(description = "Run every workflow of repo at commit but those whose on.trigger is false, as a Manual run by the sender. Any account.", example = crate::examples::trigger)]
+    Trigger { repo: String, commit: String },
+    #[tool_op(description = "Queue a check's job again as its next attempt, ending a running attempt of it superseded. Refused while the check is queued or waiting. Any account.", example = crate::examples::rerun)]
+    Rerun { check: u64 },
+    #[tool_op(description = "Take a queued check whose job names the sender among its runners: it turns running, with the sender as its claimant. A job that names no runners is forge's to run as a compute run and refuses every claim.", example = crate::examples::claim)]
+    Claim { check: u64 },
+    #[tool_op(description = "Say how a check ended: passed, failed, errored or superseded, with a summary and a log (a files path or a URL). A running check is its claimant's to report; a queued one may be reported errored or superseded by one of its job's runners. Jobs that wait on it are queued or skipped, and a push or dispatch run's red check is told in its workflow's notify channel.", example = crate::examples::report)]
+    Report {
+        check: u64,
+        state: crate::ci_contract::CiState,
+        summary: String,
+        log: Option<String>,
+    },
+    #[tool_op(description = "Record the files a running check produced, each by the blob that holds it, as its claimant says; saying it again replaces them. A check that needs its job finds them with CheckOutputs.", example = crate::examples::outputs)]
+    Outputs {
+        check: u64,
+        files: Vec<crate::ci_contract::CiOutput>,
+    },
+    #[tool_op(description = "forge's own step the block after a check queues for compute: ask compute for the check's run. Only forge's own scheduled run sends it.", example = crate::examples::ask)]
+    Ask { check: u64 },
+    #[tool_op(description = "One event of a check's compute run, as compute delivers it under the check's tag: its end finishes the check. Only compute sends it.", example = crate::examples::heard)]
+    Heard { check: u64, event: compute::Event },
+    #[tool_op(description = "Ask of forge's own checks every required status a repository asks of the program from (the CI forge replaces), restaging each merge line it changes, limit rows a block from after; it sends itself the next page. The validators' vote or an account holding forge's name: it reads from's account from identity, never from its sender.", example = crate::examples::adopt_required)]
+    AdoptRequired {
+        from: String,
+        after: Option<(String, String)>,
+        limit: u64,
+    },
 }
 
 impl Op {
@@ -238,9 +276,20 @@ impl Op {
             | Op::Status { repo, .. }
             | Op::SetTrain { repo, .. }
             | Op::Archive { repo, .. }
-            | Op::Dispatch { repo, .. } => Some(repo),
+            | Op::Dispatch { repo, .. }
+            | Op::MergeAsk { repo, .. }
+            | Op::MergeLeave { repo, .. }
+            | Op::MergeStage { repo, .. }
+            | Op::Trigger { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
-            Op::Watch { .. }
+            Op::Rerun { .. }
+            | Op::Claim { .. }
+            | Op::Report { .. }
+            | Op::Outputs { .. }
+            | Op::Ask { .. }
+            | Op::Heard { .. }
+            | Op::AdoptRequired { .. }
+            | Op::Watch { .. }
             | Op::AdoptOwners { .. }
             | Op::HandRooms { .. }
             | Op::Migrate { .. }
@@ -500,7 +549,7 @@ pub enum Query {
     },
     #[reads(REPOS, crate::state::STATUS_REQUIRED)]
     #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
-    #[tool_query(description = "The statuses both merge APIs require at the source head in this repository: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
+    #[tool_query(description = "The statuses this repository's merge lines require on the commit they land: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
     StatusRequired { repo: String, page: PageRequest },
     #[reads(
         ACTIVITY,
@@ -539,6 +588,46 @@ pub enum Query {
     #[ask(Reply::Boundaries { height: u64, boundaries: Vec<String> })]
     #[tool_query(description = "Which of the commits asked of (at most the founded page size) forge holds without a parent, each a shallow boundary a push named that every history walk stops at; the others, and oids it holds no commit for, are left out.", example = crate::examples::boundaries)]
     Boundaries { repo: String, oids: Vec<String> },
+    #[reads(REPOS, crate::state::MERGE_STAGED, crate::state::MERGE_LINE)]
+    #[ask(Reply::MergeLine { height: u64, staged: Option<StagedMerge>, page: PageResponse<MergeWaiting> })]
+    #[tool_query(description = "A target branch's merge line: the squash staged for its front change (null while none is), and the changes waiting, front first, each with the source head it was asked at and who asked, a page at a time.", example = crate::examples::merge_line)]
+    MergeLine {
+        repo: String,
+        into: Vec<u8>,
+        page: PageRequest,
+    },
+    #[reads(crate::state::CI_CHECKS)]
+    #[ask(Reply::Check { height: u64, check: Option<crate::ci_contract::CiCheck> })]
+    #[tool_query(description = "One check of forge's CI: its job, attempt, state, claimant and reporter, the heights it queued, started and finished at, its summary, log and compute run; or null.", example = crate::examples::check)]
+    Check { id: u64 },
+    #[reads(crate::state::CI_BY_COMMIT, crate::state::CI_CHECKS)]
+    #[ask(Reply::Checks { height: u64, page: PageResponse<crate::ci_contract::CiCheck> })]
+    #[tool_query(description = "A page of the checks run on commit of repo: every attempt of every workflow's jobs.", example = crate::examples::checks)]
+    Checks {
+        repo: String,
+        commit: String,
+        page: PageRequest,
+    },
+    #[reads(crate::state::CI_BY_EVENT, crate::state::CI_RUNS)]
+    #[ask(Reply::Runs { height: u64, page: PageResponse<crate::ci_contract::CiRun> })]
+    #[tool_query(description = "A page of a repository's runs of one event, oldest first: a branch's pushes, a change's opened or updated runs, its merge runs, a dispatch's, or the runs triggered by hand.", example = crate::examples::runs)]
+    Runs {
+        repo: String,
+        event: crate::ci_contract::CiEvent,
+        page: PageRequest,
+    },
+    #[reads(crate::state::CI_QUEUED_FOR, crate::state::CI_CHECKS)]
+    #[ask(Reply::Queued { height: u64, page: PageResponse<crate::ci_contract::CiCheck> })]
+    #[tool_query(description = "A page of the queued checks whose job names account among its runners, oldest first: what that account claims next.", example = crate::examples::queued)]
+    Queued { account: u64, page: PageRequest },
+    #[reads(crate::state::CI_CHECKS, crate::state::CI_MET)]
+    #[ask(Reply::Needs { height: u64, needs: Vec<crate::ci_contract::CiNeed> })]
+    #[tool_query(description = "For each job a check needs, the passed check that met it once all have passed: whose outputs its runner places at needs/<job>/.", example = crate::examples::needs)]
+    Needs { check: u64 },
+    #[reads(crate::state::CI_OUTPUTS)]
+    #[ask(Reply::CheckOutputs { height: u64, outputs: Option<crate::ci_contract::CiOutputs> })]
+    #[tool_query(description = "The files a check produced, each by its blob, and who recorded them; or null.", example = crate::examples::check_outputs)]
+    CheckOutputs { check: u64 },
 }
 
 impl Query {
@@ -570,9 +659,16 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
+            | Query::MergeLine { page, .. }
+            | Query::Checks { page, .. }
+            | Query::Runs { page, .. }
+            | Query::Queued { page, .. }
             | Query::Lines { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
-            Query::Advertise { .. }
+            Query::Check { .. }
+            | Query::Needs { .. }
+            | Query::CheckOutputs { .. }
+            | Query::Advertise { .. }
             | Query::Boundaries { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -611,7 +707,12 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
+            | Query::MergeLine { page, .. }
+            | Query::Checks { page, .. }
+            | Query::Runs { page, .. }
+            | Query::Queued { page, .. }
             | Query::Lines { page, .. } => Some(page),
+            Query::Check { .. } | Query::Needs { .. } | Query::CheckOutputs { .. } => None,
             Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::Advertise { .. }
             | Query::Boundaries { .. }
@@ -816,6 +917,35 @@ pub enum Reply {
     Boundaries {
         height: u64,
         boundaries: Vec<String>,
+    },
+    MergeLine {
+        height: u64,
+        staged: Option<StagedMerge>,
+        page: PageResponse<MergeWaiting>,
+    },
+    Check {
+        height: u64,
+        check: Option<crate::ci_contract::CiCheck>,
+    },
+    Checks {
+        height: u64,
+        page: PageResponse<crate::ci_contract::CiCheck>,
+    },
+    Runs {
+        height: u64,
+        page: PageResponse<crate::ci_contract::CiRun>,
+    },
+    Queued {
+        height: u64,
+        page: PageResponse<crate::ci_contract::CiCheck>,
+    },
+    Needs {
+        height: u64,
+        needs: Vec<crate::ci_contract::CiNeed>,
+    },
+    CheckOutputs {
+        height: u64,
+        outputs: Option<crate::ci_contract::CiOutputs>,
     },
 }
 
@@ -1190,6 +1320,20 @@ pub enum Watched {
         head: String,
         by: Option<Principal>,
     },
+    /// The squash of change n, front of into's merge line, built on into's head as commit.
+    Staged {
+        repo: String,
+        n: u64,
+        into: Vec<u8>,
+        commit: String,
+    },
+    /// Change n left into's merge line without landing, and why.
+    Left {
+        repo: String,
+        n: u64,
+        into: Vec<u8>,
+        reason: String,
+    },
 }
 
 // A commit's status in one context, as its reporter sees it; Errored means the checker or what
@@ -1226,6 +1370,23 @@ pub struct CommitStatus {
 pub struct Train {
     pub length: u64,
     pub tip: Vec<String>,
+}
+
+/// A change waiting in a merge line: its number, the source head it was asked at, who asked.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MergeWaiting {
+    pub n: u64,
+    pub source: String,
+    pub by: Principal,
+}
+
+/// The squash forge built for a merge line's front change: its source, the target head it sits on.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct StagedMerge {
+    pub n: u64,
+    pub source: String,
+    pub base: String,
+    pub commit: String,
 }
 
 pub const PACK_KIND: &str = "pack";

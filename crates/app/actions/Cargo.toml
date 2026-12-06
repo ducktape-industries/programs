@@ -32,6 +32,8 @@ conversations = { path = "../conversations" }
 forge-chat = { path = "../forge-chat" }
 # a check's log as a path on the reader's chain
 ducklink = { path = "../../sdk/ducklink" }
+# `Retire`: only the vote or the holder of actions' name retires it
+programs = { path = "../../system/programs" }
 serde = { workspace = true }
 toml = { workspace = true }
 

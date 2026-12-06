@@ -10,7 +10,8 @@ use store::Item;
 
 use crate::state::{
     ASKS, BY_COMMIT, BY_EVENT, BY_RUN, CHECKS, HOLDING_OUTPUTS_BY_LANE, KEEP_STARTED, LAST_CHECK,
-    LAST_RUN, LINES, MET, NAMED, NEEDS, OFFERING, OUTPUTS, QUEUED, RUNNERS, RUNS, TIME_LIMITS,
+    LAST_RUN, LINES, MET, NAMED, NEEDS, OFFERING, OUTPUTS, QUEUED, RETIRED_FROM, RUNNERS, RUNS,
+    TIME_LIMITS,
 };
 use crate::workflow::{self, Planned};
 use crate::{
@@ -31,8 +32,31 @@ const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
 const RUN_OUTPUT_LINE: &[u8] = b"r";
 const LANE_OUTPUT_LINE: &[u8] = b"o";
 
+pub(crate) fn retire(ctx: &ExecCtx, from: u64) -> Result<(), Error> {
+    programs::by_the_vote_or_the_names_holder(ctx, "retires actions")?;
+    RETIRED_FROM.put(ctx, &from);
+    Ok(())
+}
+
+fn retired(ctx: &ExecCtx) -> Result<bool, Error> {
+    let from = RETIRED_FROM.get(ctx)?;
+    Ok(from.is_some_and(|from| ctx.env().height >= from))
+}
+
+fn refused_once_retired(ctx: &ExecCtx, instead: &str) -> Result<(), Error> {
+    if retired(ctx)? {
+        return Err(wrong_state(format!(
+            "actions is retired and forge runs CI now: {instead}"
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
     ctx.env().sent_by(forge::PROGRAM)?;
+    if retired(ctx)? {
+        return Ok(());
+    }
     match event {
         Watched::Moved {
             repo,
@@ -165,6 +189,7 @@ fn started<'a>(repo: &'a str, commit: &'a str, event: Event, by: Option<Principa
 
 pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Error> {
     let by = Principal::Account(ctx.sender_account()?);
+    refused_once_retired(ctx, "send forge Trigger { repo, commit }")?;
     start_matching_workflows(ctx, &started(repo, commit, Event::Manual, Some(by)))
 }
 
@@ -569,6 +594,10 @@ pub(crate) fn register(ctx: &ExecCtx, labels: Vec<String>, deliver: Vec<u8>) -> 
         RUNNERS.remove(ctx, &account);
         return Ok(());
     }
+    refused_once_retired(
+        ctx,
+        "a job names the accounts that run it in its workflow's runners",
+    )?;
     let runner = RunnerRow {
         account,
         labels,
@@ -903,6 +932,7 @@ fn log_link(log: &str) -> Option<String> {
 
 pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     ctx.sender_account()?;
+    refused_once_retired(ctx, "run the check's commit again with forge Trigger")?;
     let check = load(ctx, id)?;
     if matches!(check.state, State::Queued | State::Waiting) {
         return Err(wrong_state(format!(
