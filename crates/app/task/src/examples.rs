@@ -201,3 +201,18 @@ pub(crate) fn participants() -> Query {
         page: first_page(),
     }
 }
+
+pub(crate) fn set_link_kind() -> Op {
+    Op::SetLinkKind {
+        task: 1104,
+        link: "duck://duckpond-725bcad1/@ducktape-industries/pages/1796200001".into(),
+        kind: "Specification".into(),
+    }
+}
+
+pub(crate) fn link_kinds() -> Query {
+    Query::LinkKinds {
+        task: 1104,
+        page: first_page(),
+    }
+}

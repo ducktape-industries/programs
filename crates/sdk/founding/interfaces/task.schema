@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -451,6 +462,11 @@
               13,
               "Index",
               "Op__Index"
+            ],
+            [
+              14,
+              "SetLinkKind",
+              "Op__SetLinkKind"
             ]
           ]
         }
@@ -664,6 +680,29 @@
               ],
               [
                 "brief",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetLinkKind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "kind",
                 "String"
               ]
             ]
@@ -960,6 +999,29 @@
               [
                 "items",
                 "Vec<(String, Option<Stamp>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(String, String)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, String)>"
               ],
               [
                 "next",
@@ -1311,6 +1373,11 @@
               13,
               "Participants",
               "Query__Participants"
+            ],
+            [
+              14,
+              "LinkKinds",
+              "Query__LinkKinds"
             ]
           ]
         }
@@ -1394,6 +1461,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkKinds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -1659,6 +1745,11 @@
               10,
               "Accounts",
               "Reply__Accounts"
+            ],
+            [
+              11,
+              "LinkKinds",
+              "Reply__LinkKinds"
             ]
           ]
         }
@@ -1719,6 +1810,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<TaskLine>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkKinds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(String, String)>"
             ]
           }
         }
@@ -2124,6 +2227,10 @@
               [
                 "reporting",
                 "Option<(u8, Option<Vec<u8>>)>"
+              ],
+              [
+                "lk/",
+                "String"
               ]
             ]
           }
@@ -2213,6 +2320,19 @@
       {
         "sequence": {
           "elements": "(String, Option<Stamp>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2816,6 +2936,11 @@
               9,
               "Happened",
               "What__Happened"
+            ],
+            [
+              10,
+              "Kind",
+              "What__Kind"
             ]
           ]
         }
@@ -2846,6 +2971,25 @@
               [
                 "happened",
                 "Happened"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Kind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
               ]
             ]
           }

@@ -127,6 +127,8 @@ pub enum What {
         link: Option<String>,
         happened: Happened,
     },
+    /// This link was marked with this kind, or its kind cleared when it is empty.
+    Kind { link: String, kind: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -203,6 +205,12 @@ pub enum Op {
     Hear { limit: u32 },
     #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u32 },
+    #[tool_op(description = "Mark a link of a task with a kind, any short name such as Specification or Related chat: it links the address first when it is not linked yet, and a blank kind clears the mark. Each change is a step; unchanged writes nothing. Unlinking drops the kind. A link that is not a duck:// address is refused. Anyone.", example = crate::examples::set_link_kind)]
+    SetLinkKind {
+        task: TaskId,
+        link: String,
+        kind: String,
+    },
 }
 
 #[derive(
@@ -277,6 +285,10 @@ pub enum Query {
     #[reads(state::PARTICIPANTS)]
     #[tool_query(description = "A page of the accounts in a task, by number: its owner, its requester and everyone who changed it.", example = crate::examples::participants)]
     Participants { task: TaskId, page: PageRequest },
+    #[ask(Reply::LinkKinds(PageResponse<(String, String)>))]
+    #[reads(state::LINK_KINDS)]
+    #[tool_query(description = "A page of a task's links marked with a kind, in address order, each with its kind.", example = crate::examples::link_kinds)]
+    LinkKinds { task: TaskId, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -292,6 +304,7 @@ pub enum Reply {
     Brief(Option<BriefRow>),
     LinkStamps(PageResponse<(String, Option<Stamp>)>),
     Accounts(PageResponse<AccountNumber>),
+    LinkKinds(PageResponse<(String, String)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -341,6 +354,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Report open tasks to attribution".to_owned(),
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
+        Op::SetLinkKind { task, link, kind } => (
+            format!("Mark a link of task {task}"),
+            vec![
+                field("link", Value::text(link.clone())),
+                field("kind", Value::text(kind.clone())),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -365,7 +385,8 @@ fn op_variants_only_append() {
             "Forged",
             "Posted",
             "Hear",
-            "Index"
+            "Index",
+            "SetLinkKind"
         ]
     );
 }
@@ -388,7 +409,8 @@ fn query_and_reply_variants_only_append() {
             "NewestSteps",
             "Brief",
             "LinkStamps",
-            "Participants"
+            "Participants",
+            "LinkKinds"
         ]
     );
     assert_eq!(
@@ -404,7 +426,8 @@ fn query_and_reply_variants_only_append() {
             "Label",
             "Brief",
             "LinkStamps",
-            "Accounts"
+            "Accounts",
+            "LinkKinds"
         ]
     );
 }
@@ -419,7 +442,7 @@ fn status_and_what_variants_only_append() {
         describe::variants::<What>(),
         [
             "Opened", "Now", "Status", "Owner", "Title", "Linked", "Unlinked", "Note", "Brief",
-            "Happened"
+            "Happened", "Kind"
         ]
     );
 }

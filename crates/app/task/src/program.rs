@@ -8,9 +8,9 @@ use crate::attributed::index;
 use crate::discussed::{discussable, label, register};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
-    Opening, assign, brief, first_number, involved, lines, link, link_label, link_stamps, links,
-    newest_steps, note, number_from, open, participants, retitle, river, set_brief, set_now,
-    set_status, steps, task, tasks, unlink,
+    Opening, assign, brief, first_number, involved, lines, link, link_kinds, link_label,
+    link_stamps, links, newest_steps, note, number_from, open, participants, retitle, river,
+    set_brief, set_link_kind, set_now, set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -87,6 +87,7 @@ impl Program for Task {
             Op::Posted(event) => posted(ctx, event),
             Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
             Op::Index { limit } => index(ctx, limit).map(|_| ()),
+            Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
         }
     }
 
@@ -110,6 +111,7 @@ impl Program for Task {
             Query::Brief { task } => Reply::Brief(brief(ctx, task)?),
             Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
             Query::Participants { task, page } => Reply::Accounts(participants(ctx, task, &page)?),
+            Query::LinkKinds { task, page } => Reply::LinkKinds(link_kinds(ctx, task, &page)?),
         })
     }
 }

@@ -1,10 +1,13 @@
-//! What the view reads from task: a page of the river (every task, newest first), and of an opened
-//! task's links with who linked each, its participants and its steps newest first, and the opened
-//! task's own row and brief.
+//! What the view reads and writes: a page of the river (every task, newest first), and of an opened
+//! task's links, the links marked with a kind, its participants and its steps newest first with the
+//! messages they posted, the task's own row and brief, and a reply posted in its conversation.
+use std::collections::HashMap;
+
 use view::prelude::*;
 
+use crate::timeline::{Entry, said_seq};
 use crate::{Head, PAGE, Row, Said, Word};
-use ::task::{Happened, PageRequest, Status, Step, TaskRow, What};
+use ::task::{PageRequest, Status, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
 
@@ -64,6 +67,20 @@ pub(crate) async fn links_page(
     Ok((found.items, found.next))
 }
 
+pub(crate) async fn kinds_page(
+    host: Host,
+    task: u32,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<(String, String)>, Error> {
+    let found = host
+        .query(::task::ask::LinkKinds {
+            task,
+            page: after(cursor),
+        })
+        .await?;
+    Ok((found.items, found.next))
+}
+
 pub(crate) async fn people_page(
     host: Host,
     task: u32,
@@ -82,14 +99,40 @@ pub(crate) async fn steps_page(
     host: Host,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<Said>, Error> {
+) -> Result<Page<Entry>, Error> {
     let found = host
         .query(::task::ask::NewestSteps {
             task,
             page: after(cursor),
         })
         .await?;
-    Ok((found.items.iter().map(said).collect(), found.next))
+    let resource = ::task::resource(task);
+    let sources: Vec<(conversations::Resource, u64)> = (found.items.iter())
+        .filter_map(|step| said_seq(&step.what))
+        .map(|seq| (resource.clone(), seq))
+        .collect();
+    let mut said = HashMap::new();
+    if !sources.is_empty() {
+        let limit = sources.len() as u64;
+        let quoted = host
+            .query(conversations::ask::Quotes {
+                sources,
+                page: PageRequest {
+                    after: None,
+                    limit: Some(limit),
+                },
+            })
+            .await?;
+        let rows = quoted.items.into_iter();
+        said.extend(rows.filter_map(|((_, seq), row)| row.map(|row| (seq, row))));
+    }
+    let entries = (found.items.into_iter())
+        .map(|step| Entry {
+            said: said_seq(&step.what).and_then(|seq| said.remove(&seq)),
+            step,
+        })
+        .collect();
+    Ok((entries, found.next))
 }
 
 pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<Head>, Error> {
@@ -129,14 +172,16 @@ pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option
     }))
 }
 
-fn said(step: &Step) -> Said {
-    Said {
-        what: step_words(&step.what),
-        link: step_link(&step.what),
-        by: step.at.by,
-        time: step.at.time,
-        sets_now: matches!(step.what, What::Now(_)),
-    }
+pub(crate) async fn post_reply(host: Host, task: u32, text: String) -> Result<(), Error> {
+    let message_id = host.ask::<HostId>("message".into()).await?;
+    host.ask::<Submit<::conversations::Conversations>>(conversations::Op::Post {
+        at: conversations::Address::in_thread(::task::resource(task), None),
+        message_id,
+        blocks: conversations::parse_message(&text),
+        in_timeline: false,
+    })
+    .await?;
+    Ok(())
 }
 
 pub(crate) fn status_word(word: Word) -> &'static str {
@@ -146,52 +191,5 @@ pub(crate) fn status_word(word: Word) -> &'static str {
         Word::Todo => "Todo",
         Word::Done => "Done",
         Word::Cancelled => "Cancelled",
-    }
-}
-
-fn short(commit: &str) -> &str {
-    commit.get(..12).unwrap_or(commit)
-}
-
-fn happened_words(happened: &Happened) -> String {
-    match happened {
-        Happened::Opened { head } => format!("opened at {}", short(head)),
-        Happened::Pushed { head } => format!("pushed {}", short(head)),
-        Happened::Reviewed { verdict } => format!("reviewed: {verdict}"),
-        Happened::Merged { commit } => format!("merged as {}", short(commit)),
-        Happened::Closed => "closed".to_owned(),
-        Happened::Checked { context, state, .. } => format!("{context}: {state}"),
-        Happened::Said { seq, .. } => format!("message {seq}"),
-    }
-}
-
-fn step_link(what: &What) -> Option<String> {
-    match what {
-        What::Linked(link) | What::Unlinked(link) => Some(link.clone()),
-        What::Happened { link, .. } => link.clone(),
-        _ => None,
-    }
-}
-
-fn step_words(what: &What) -> String {
-    match what {
-        What::Opened(title) => format!("Opened: {title}"),
-        What::Now(now) => now.clone(),
-        What::Status(status) => format!("Status {}", status_word((*status).into())),
-        What::Owner(Some(owner)) => format!("Owner account {owner}"),
-        What::Owner(None) => "No owner".to_owned(),
-        What::Title(title) => format!("Renamed: {title}"),
-        What::Linked(_) => "linked".to_owned(),
-        What::Unlinked(_) => "unlinked".to_owned(),
-        What::Note(note) => note.clone(),
-        What::Brief(_) => "Brief changed".to_owned(),
-        What::Happened {
-            link: Some(_),
-            happened,
-        } => happened_words(happened),
-        What::Happened {
-            link: None,
-            happened,
-        } => format!("This task: {}", happened_words(happened)),
     }
 }

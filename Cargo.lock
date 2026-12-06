@@ -7093,6 +7093,7 @@ dependencies = [
  "conversations",
  "ducklink",
  "identity",
+ "markdown",
  "programs-contract",
  "serde",
  "task",

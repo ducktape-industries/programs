@@ -4,17 +4,13 @@ use view::prelude::*;
 
 use crate::Forge;
 use crate::Stage;
-use crate::select::{ChangeEvent, CheckGroup, Picture};
+use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
-use crate::ui::components::{badge, button, empty_state, id, quiet};
+use crate::ui::components::{badge, empty_state, id, quiet};
 use crate::ui::scroller;
 use crate::words;
 use forge::{CheckState, CommitStatus, Reply};
-use view::design::Ladder;
-
-/// A review's body and comments start under its author's name, past the
-/// avatar and the gap beside it.
-const UNDER_NAME: Pixels = px(design::height::AVATAR as f32 + design::spacing::SM as f32);
+use view::design::{Ladder, UNDER_NAME, timeline_head};
 
 pub(crate) fn render(
     forge: &Forge,
@@ -87,7 +83,7 @@ fn review_card(
         forge.picture(&review.author, cx),
         Some(author.clone()),
         verdict_verb(review.draft.verdict),
-        review.height,
+        words::block(review.height),
         theme,
     );
     if outdated {
@@ -135,57 +131,6 @@ fn review_card(
     card.into_any_element()
 }
 
-/// A timeline line's head: the avatar, the name (bold), what they did
-/// (quiet), and the block it landed in on the right.
-fn timeline_head(
-    avatar: &str,
-    picture: Picture,
-    who: Option<String>,
-    what: &str,
-    height: u64,
-    theme: &Theme,
-) -> view::Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(
-            design::avatar_with(avatar, picture, design::size::AVATAR, theme)
-                .border_1()
-                .border_color(theme.border)
-                .font_weight(view::FontWeight::SEMIBOLD),
-        )
-        .children(who.map(crate::ui::bold))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .child(quiet(what.to_owned(), theme)),
-        )
-        .child(
-            design::mono(words::block(height))
-                .text_size(design::text::CAPTION)
-                .text_color(theme.faint),
-        )
-}
-
-/// One line of the change's history: who did it, if forge recorded it,
-/// what happened, and the block it landed in.
-fn event(
-    key: String,
-    who: Option<String>,
-    picture: Picture,
-    what: String,
-    height: u64,
-    theme: &Theme,
-) -> AnyElement {
-    let avatar = who.clone().unwrap_or_default();
-    div()
-        .id(id(format!("forge-event-{key}")))
-        .child(timeline_head(&avatar, picture, who, &what, height, theme))
-        .into_any_element()
-}
-
 /// A line forge itself posted, as [`Forge::change_event`] reads it: a
 /// review's card, or what happened to the change.
 fn forge_line(
@@ -207,7 +152,15 @@ fn forge_line(
     };
     let who = by.map(|by| forge.principal_name(by));
     let picture = by.and_then(|by| forge.picture(by, cx));
-    Some(event(key, who, picture, what, row.height, theme))
+    let line = design::timeline_event(
+        id(format!("forge-event-{key}")),
+        who,
+        picture,
+        &what,
+        words::block(row.height),
+        theme,
+    );
+    Some(line.into_any_element())
 }
 
 /// The hidden chat channel of this change, in chat's row shape.
@@ -274,7 +227,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                             picture,
                             Some(author.clone()),
                             "replied",
-                            message.height,
+                            words::block(message.height),
                             theme,
                         ))
                         .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
@@ -293,32 +246,16 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
 fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let send = cx.listener(|forge, _: &ClickEvent, window, cx| forge.post_reply(window, cx));
     let replying = forge.reply_scope().is_some_and(|scope| forge.busy(&scope));
-    div()
-        .id(id("forge-composer"))
-        .flex()
-        .gap(design::space::SM)
-        .items_start()
-        .pt(design::space::SM)
-        .border_t_1()
-        .border_color(theme.border)
-        .child(
-            Textarea::new(id("forge-reply"), &forge.reply, "Reply")
-                .min_h(design::size::CONTROL)
-                .flex_1()
-                .px_2()
-                .py(design::space::XS)
-                .border_1()
-                .border_color(theme.border_strong)
-                .bg(theme.background)
-                .text_color(theme.foreground)
-                .placeholder(words::REPLY_IN_CHANGE),
-        )
-        .child(
-            button(id("forge-reply-send"), "Send", ladder, theme, send)
-                .kind(design::Kind::Outline)
-                .enabled(forge.may_write() && !forge.reply.is_blank() && !replying),
-        )
-        .into_any_element()
+    design::reply_box(
+        "forge",
+        &forge.reply,
+        words::REPLY_IN_CHANGE,
+        forge.may_write() && !replying,
+        ladder,
+        theme,
+        send,
+    )
+    .into_any_element()
 }
 
 fn checks(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {

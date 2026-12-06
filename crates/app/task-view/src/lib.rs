@@ -1,22 +1,27 @@
-//! Tasks: every task newest first, each row its item over its bar on one time axis, the task
-//! picked beside the list (its head, participants, brief, NOW, links and steps) and its
-//! conversation in a side panel, each read a page at a time and again whenever task writes.
+//! Tasks: every task newest first, each row its item over its bar on one time axis, and the task
+//! picked beside the list as forge draws a change: its head, one timeline from its brief to the
+//! reply box and its facts in a panel, each read a page at a time and again whenever task writes.
+mod detail;
 mod read;
 mod river;
 #[cfg(test)]
 mod tests;
+mod timeline;
 mod ui;
 mod words;
 
 use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
-use view::Paged;
 use view::methods::{ChainHeads, HostRoute, HostSession, HostShowing, HostTitle};
 use view::prelude::*;
+use view::{Paged, TextField};
 
-use crate::read::{links_page, people_page, read_brief, read_head, river_page, steps_page};
+use crate::read::{
+    kinds_page, links_page, people_page, post_reply, read_brief, read_head, river_page, steps_page,
+};
 pub use crate::river::Period;
+pub use crate::timeline::{Checks, Entry, Line, Shape};
 use crate::words::{route_of, tab_title};
 
 pub const PAGE: u64 = 20;
@@ -27,26 +32,32 @@ pub struct Tasks {
     pub(crate) period: Period,
     pub(crate) task: Reread<Option<Head>>,
     pub(crate) brief: Reread<Option<Said>>,
-    #[serde(default)]
-    pub(crate) talk: bool,
     #[serde(skip)]
     pub(crate) rows: Option<Listed<Row>>,
     #[serde(skip)]
     pub(crate) links: Option<Listed<String>>,
     #[serde(skip)]
+    pub(crate) kinds: Option<Listed<(String, String)>>,
+    #[serde(skip)]
     pub(crate) people: Option<Listed<u64>>,
     #[serde(skip)]
-    pub(crate) steps: Option<Listed<Said>>,
+    pub(crate) steps: Option<Listed<Entry>>,
     #[serde(skip)]
-    pub(crate) unfolded: BTreeSet<String>,
+    pub(crate) reading: Option<String>,
     #[serde(skip)]
-    pub(crate) frame_h: f32,
+    pub(crate) facts_over: bool,
+    #[serde(skip)]
+    pub(crate) checks_unfolded: BTreeSet<String>,
+    #[serde(skip)]
+    pub(crate) reply: TextField,
+    #[serde(skip)]
+    pub(crate) replying: Replying,
     #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
-    pub(crate) names: HashMap<u64, Option<String>>,
+    pub(crate) names: HashMap<u64, Option<identity::Profile>>,
     #[serde(skip)]
     naming: HashMap<u64, view::Task<()>>,
     #[serde(skip)]
@@ -82,6 +93,12 @@ pub enum Word {
     Cancelled,
 }
 
+impl Word {
+    pub fn is_finished(self) -> bool {
+        matches!(self, Word::Done | Word::Cancelled)
+    }
+}
+
 /// One task opened: its row as its head shows it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Head {
@@ -95,8 +112,7 @@ pub struct Head {
     pub opened: Said,
 }
 
-/// One step or stamp: what it says, the link it is about, who wrote it, when, and whether it set
-/// the NOW.
+/// One stamp of the task's own (its opening, its brief): what it says, who wrote it and when.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Said {
     pub what: String,
@@ -104,6 +120,15 @@ pub struct Said {
     pub by: u64,
     pub time: u64,
     pub sets_now: bool,
+}
+
+/// Where the reply box stands: ready, a reply on its way, or why the last one was refused.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Replying {
+    #[default]
+    Ready,
+    Sending,
+    Refused(Error),
 }
 
 /// A listing of task read a page at a time, the view drawn again as its pages land.
@@ -168,13 +193,14 @@ pub(crate) fn held<T: Clone + PartialEq + 'static>(listed: Option<&Listed<T>>) -
 impl View for Tasks {
     const NAME: &'static str = "Tasks";
     const DESCRIPTION: &'static str =
-        "Every task on one time axis, and each task's links, steps, brief and conversation.";
+        "Every task on one time axis, and each task's timeline, facts and conversation.";
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
+        Capability::Op,
         Capability::Chain,
         Capability::Link,
         Capability::Store,
@@ -221,6 +247,9 @@ impl Tasks {
         if let Some(links) = &self.links {
             links.reread(cx);
         }
+        if let Some(kinds) = &self.kinds {
+            kinds.reread(cx);
+        }
         if let Some(people) = &self.people {
             people.reread(cx);
         }
@@ -254,6 +283,7 @@ impl Tasks {
             ));
         }
         self.links = None;
+        self.kinds = None;
         self.people = None;
         self.steps = None;
         let Some(task) = self.opened else {
@@ -262,6 +292,11 @@ impl Tasks {
         let host = cx.host();
         self.links = Some(Listed::new(
             move |after| links_page(host.clone(), task, after),
+            cx,
+        ));
+        let host = cx.host();
+        self.kinds = Some(Listed::new(
+            move |after| kinds_page(host.clone(), task, after),
             cx,
         ));
         let host = cx.host();
@@ -279,7 +314,11 @@ impl Tasks {
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
             self.opened = task;
-            self.unfolded.clear();
+            self.reading = None;
+            self.facts_over = false;
+            self.checks_unfolded.clear();
+            self.reply = TextField::default();
+            self.replying = Replying::Ready;
             *self.task = Loadable::Idle;
             *self.brief = Loadable::Idle;
             self.reread_task(cx);
@@ -298,14 +337,29 @@ impl Tasks {
         cx.notify();
     }
 
-    pub(crate) fn toggle_talk(&mut self, cx: &mut Context<Self>) {
-        self.talk = !self.talk;
+    pub(crate) fn read_here(&mut self, link: &str, cx: &mut Context<Self>) {
+        let reading_it = self.reading.as_deref() == Some(link);
+        self.reading = match reading_it {
+            true => None,
+            false => Some(link.to_owned()),
+        };
+        self.facts_over = false;
         cx.notify();
     }
 
-    pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {
-        if !self.unfolded.remove(link) {
-            self.unfolded.insert(link.to_owned());
+    pub(crate) fn back_to_timeline(&mut self, cx: &mut Context<Self>) {
+        self.reading = None;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_facts(&mut self, cx: &mut Context<Self>) {
+        self.facts_over = !self.facts_over;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_checks(&mut self, key: &str, cx: &mut Context<Self>) {
+        if !self.checks_unfolded.remove(key) {
+            self.checks_unfolded.insert(key.to_owned());
         }
         cx.notify();
     }
@@ -316,12 +370,9 @@ impl Tasks {
         ducklink::mint(chain, ::task::PROGRAM, &[number.as_str()])
     }
 
-    pub(crate) fn talk_link(&self) -> Option<String> {
+    fn talk_link(&self, thread: Option<u64>) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let at = conversations::Address {
-            resource: ::task::resource(self.opened?),
-            anchor: Vec::new(),
-        };
+        let at = conversations::Address::in_thread(::task::resource(self.opened?), thread);
         let path = conversations::link::path(&at, None);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(chain, conversations::PROGRAM, &path)
@@ -333,16 +384,30 @@ impl Tasks {
         }
     }
 
+    pub(crate) fn open_talk(&mut self, thread: Option<u64>, cx: &mut Context<Self>) {
+        if let Some(link) = self.talk_link(thread) {
+            cx.host().open_link_pane(&link);
+        }
+    }
+
     pub(crate) fn show_labels(&mut self, cx: &mut Context<Self>) {
         let Some(chain) = self.chain.clone() else {
             return;
         };
         let cards = held(self.links.as_ref()).rows.into_iter();
-        let steps = held(self.steps.as_ref())
+        let marked = held(self.kinds.as_ref())
             .rows
             .into_iter()
-            .filter_map(|said| said.link);
-        let links: Vec<String> = cards.chain(steps).collect();
+            .map(|(link, _)| link);
+        let steps = held(self.steps.as_ref()).rows.into_iter();
+        let about = steps.filter_map(|entry| match entry.step.what {
+            ::task::What::Happened { link, .. } => link,
+            ::task::What::Linked(link)
+            | ::task::What::Unlinked(link)
+            | ::task::What::Kind { link, .. } => Some(link),
+            _ => None,
+        });
+        let links: Vec<String> = cards.chain(marked).chain(about).collect();
         self.labels
             .show(&chain, links, PAGE, cx, |view: &mut Tasks| &mut view.labels);
     }
@@ -359,6 +424,12 @@ impl Tasks {
         }
     }
 
+    pub(crate) fn more_kinds(&mut self, cx: &mut Context<Self>) {
+        if let Some(kinds) = &self.kinds {
+            kinds.more(cx);
+        }
+    }
+
     pub(crate) fn more_people(&mut self, cx: &mut Context<Self>) {
         if let Some(people) = &self.people {
             people.more(cx);
@@ -369,6 +440,40 @@ impl Tasks {
         if let Some(steps) = &self.steps {
             steps.more(cx);
         }
+    }
+
+    pub(crate) fn send_reply(&mut self, cx: &mut Context<Self>) {
+        let text = self.reply.text().trim().to_owned();
+        let Some(task) = self.opened else {
+            return;
+        };
+        let sending = matches!(self.replying, Replying::Sending);
+        let may_send = !text.is_empty() && !sending;
+        if !may_send {
+            return;
+        }
+        self.replying = Replying::Sending;
+        cx.notify();
+        let posted = post_reply(cx.host(), task, text.clone());
+        cx.spawn(async move |this, cx| {
+            let posted = posted.await;
+            let _ = this.update(cx, |view, cx| view.replied(&text, posted, cx));
+        })
+        .detach();
+    }
+
+    fn replied(&mut self, sent: &str, posted: Result<(), Error>, cx: &mut Context<Self>) {
+        self.replying = match posted {
+            Ok(()) => Replying::Ready,
+            Err(refusal) => Replying::Refused(refusal),
+        };
+        let landed = matches!(self.replying, Replying::Ready);
+        let unchanged = self.reply.text().trim() == sent;
+        let clears = landed && unchanged;
+        if clears {
+            self.reply.reset("");
+        }
+        cx.notify();
     }
 
     pub(crate) fn opened_task(&self) -> Option<&Head> {
@@ -402,12 +507,16 @@ impl Tasks {
         }
     }
 
+    pub(crate) fn roster(&self) -> conversations::view::Names {
+        conversations::view::Names::from_roster(self.names.values().flatten().cloned())
+    }
+
     pub(crate) fn who(&mut self, account: Option<u64>, cx: &mut Context<Self>) -> String {
         let Some(account) = account else {
             return "no one".to_owned();
         };
         match self.names.get(&account) {
-            Some(Some(name)) => return name.clone(),
+            Some(Some(profile)) => return profile.name.clone(),
             Some(None) => return format!("account {account}"),
             None => {}
         }
@@ -417,8 +526,7 @@ impl Tasks {
                 let read = host.query(identity::ask::Profile { number: account }).await;
                 let _ = this.update(cx, |view, cx| {
                     view.naming.remove(&account);
-                    let name = read.ok().flatten().map(|profile| profile.name);
-                    view.names.insert(account, name);
+                    view.names.insert(account, read.ok().flatten());
                     cx.notify();
                 });
             }));

@@ -7,7 +7,8 @@ use crate::attributed::report;
 use crate::discussed::{close_bound, follow, retell, wake};
 use crate::heard::{hear_link, hear_links, unhear_link};
 use crate::state::{
-    BRIEFS, BY_STATUS, INVOLVED, LINKED_AT, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS, TASKS,
+    BRIEFS, BY_STATUS, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS,
+    TASKS,
 };
 use crate::{
     AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step, TaskId,
@@ -303,11 +304,40 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     }
     LINKS.remove(ctx, &key);
     LINKED_AT.remove(ctx, &key);
+    LINK_KINDS.remove(ctx, &key);
     if !task.status.is_finished() {
         unhear_link(ctx, id, &link)?;
     }
     let at = stamp(ctx)?;
     let what = What::Unlinked(link);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
+    Ok(())
+}
+
+pub(crate) fn set_link_kind(
+    ctx: &ExecCtx,
+    id: TaskId,
+    to: String,
+    kind: String,
+) -> Result<(), Error> {
+    let linked = address(to)?;
+    let kind = kind.trim().to_owned();
+    let key = (id, linked.clone());
+    let kind_before = LINK_KINDS.get(ctx, &key)?.unwrap_or_default();
+    if kind_before == kind {
+        return Ok(());
+    }
+    link(ctx, id, linked.clone())?;
+    let mut task = stored(ctx, id)?;
+    let clears = kind.is_empty();
+    if clears {
+        LINK_KINDS.remove(ctx, &key);
+    } else {
+        LINK_KINDS.put(ctx, &key, &kind);
+    }
+    let at = stamp(ctx)?;
+    let what = What::Kind { link: linked, kind };
     step(ctx, &mut task, at, what.clone());
     kept(ctx, &task, at, &[], &what);
     Ok(())
@@ -391,6 +421,16 @@ pub(crate) fn link_stamps(
         let at = LINKED_AT.get(ctx, &key)?;
         Ok((key.1, at))
     })
+}
+
+pub(crate) fn link_kinds(
+    ctx: &QueryCtx,
+    id: TaskId,
+    page: &PageRequest,
+) -> Result<PageResponse<(String, String)>, Error> {
+    Ok(LINK_KINDS
+        .range_of(ctx, &id, page)?
+        .map(|((_, link), kind)| (link, kind)))
 }
 
 pub(crate) fn brief(ctx: &QueryCtx, id: TaskId) -> Result<Option<BriefRow>, Error> {

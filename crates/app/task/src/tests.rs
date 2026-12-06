@@ -1291,3 +1291,59 @@ fn the_notice_of_a_post_in_a_linked_place_names_the_message() {
     assert_eq!(conversations::link::of(&tail), Some(message));
     assert_eq!(last(&host, id), said_in(Some(PAGE_TALK), Some(2)));
 }
+
+#[test]
+fn a_link_is_marked_with_a_kind_as_a_step_and_unlinking_drops_the_kind() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let spec = "duck://duckpond-725bcad1/@ducktape-industries/pages/1799050801";
+    let mark = |kind: &str| Op::SetLinkKind {
+        task: 1104,
+        link: spec.into(),
+        kind: kind.into(),
+    };
+    let kinds = || match ask(
+        &host,
+        Query::LinkKinds {
+            task: 1104,
+            page: page(),
+        },
+    ) {
+        Reply::LinkKinds(kinds) => kinds.items,
+        other => panic!("{other:?}"),
+    };
+    let before = steps(&host, 1104).len();
+    send(&host, TECH, mark("")).unwrap();
+    assert_eq!(steps(&host, 1104).len(), before, "no kind to clear");
+    send(&host, TECH, mark("Specification")).unwrap();
+    send(&host, TECH, mark(" Specification ")).unwrap();
+    assert_eq!(kinds(), [(spec.to_owned(), "Specification".to_owned())]);
+    let written = steps(&host, 1104);
+    assert_eq!(written.len(), before + 2);
+    assert_eq!(written[before], What::Linked(spec.into()));
+    let marked = What::Kind {
+        link: spec.into(),
+        kind: "Specification".into(),
+    };
+    assert_eq!(written[before + 1], marked);
+    send(&host, TECH, mark("")).unwrap();
+    assert!(kinds().is_empty());
+    send(&host, TECH, mark("Related chat")).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::Unlink {
+            task: 1104,
+            link: spec.into(),
+        },
+    )
+    .unwrap();
+    assert!(kinds().is_empty());
+    let written = steps(&host, 1104);
+    let cleared = What::Kind {
+        link: spec.into(),
+        kind: String::new(),
+    };
+    assert_eq!(written[before + 2], cleared);
+    assert_eq!(written.len(), before + 5);
+}

@@ -90,6 +90,8 @@ fn told(what: &What) -> String {
         What::Unlinked(link) => format!("unlinked {link}"),
         What::Note(note) => format!("note: {note}"),
         What::Brief(_) => "brief changed".to_owned(),
+        What::Kind { link, kind } if kind.is_empty() => format!("unmarked {link}"),
+        What::Kind { link, kind } => format!("marked {link} as {kind}"),
         What::Happened { happened, .. } => match happened {
             Happened::Opened { head } => format!("change opened at {}", short(head)),
             Happened::Pushed { head } => format!("pushed {}", short(head)),

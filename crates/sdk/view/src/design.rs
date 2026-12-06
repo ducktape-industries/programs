@@ -35,6 +35,7 @@ mod gallery_tests;
 mod pages;
 mod parts;
 pub mod placeholder;
+mod timeline;
 #[cfg(test)]
 mod web_tests;
 mod words;
@@ -51,6 +52,7 @@ pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
 pub use parts::{Figure, Meter, Tone, figure, meter, status};
+pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
 
 use crate::element::Capitals;
