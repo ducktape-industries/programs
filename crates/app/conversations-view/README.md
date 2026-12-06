@@ -84,6 +84,10 @@ conversation is sealed, and this view writes no sealed message."; a closed one "
 takes no new messages. It keeps its history." A room chat could seal but has not, a plain DM or
 members-only room, takes posts as any other. A hold on the place is broken by whoever may write it.
 
+Reply in thread is offered only where the place's program takes thread replies: the view reads
+conversations' `Switches` for that program, and one that turned `Threads` off (quickchat) offers
+none. Until the switches are read no reply is offered; a refused read keeps the default, threads on.
+
 ## Tests
 
 `src/tests/` drive the view against a fake host answering the conversations program: opening by

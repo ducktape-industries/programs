@@ -65,7 +65,7 @@ impl Conversation {
             react: writes,
             edit: writes && self.editable(pane, seq) && self.may_edit(pane, seq),
             delete: standing && self.may_delete(pane, seq),
-            thread: standing && pane == Pane::Timeline && threads,
+            thread: standing && pane == Pane::Timeline && threads && self.takes_thread_replies(),
         }
     }
 

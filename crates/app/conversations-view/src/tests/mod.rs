@@ -18,6 +18,7 @@ mod gates;
 mod held;
 mod linear;
 mod phone;
+mod threads;
 mod working;
 mod writing;
 
@@ -71,6 +72,7 @@ struct Talk {
     replies: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
+    switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
 }
 
 impl Talk {
@@ -81,6 +83,7 @@ impl Talk {
             replies: Rc::default(),
             sealing: Rc::default(),
             posted: Rc::default(),
+            switches: Rc::default(),
         }
     }
 
@@ -147,6 +150,7 @@ impl Talk {
             Query::Saved { .. } => Reply::Saved(page(Vec::new())),
             Query::SavedIn { .. } => Reply::SavedIn(page(Vec::new())),
             Query::Busy { .. } => Reply::Busy(None),
+            Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             query => panic!("unexpected conversations query: {query:?}"),
         }

@@ -338,6 +338,7 @@ impl Conversation {
             self.read_place_title(&id, cx);
             self.read_head(cx);
             self.read_access(cx);
+            self.read_switches(cx);
             self.read_seal(cx);
         }
         let reader = self.my_account();
@@ -494,6 +495,7 @@ impl Conversation {
         }
         self.reread_head(heard, cx);
         self.reread_access(heard, cx);
+        self.reread_switches(heard, cx);
         self.reread_seal(heard, cx);
         let refused = self.room.as_ref().map(|room| {
             let failed = (room.threads.values()).filter(|thread| thread.replies.failed().is_some());
@@ -1457,6 +1459,51 @@ impl Conversation {
             .is_some_and(|asked| heard.touches(&asked));
         if moved {
             self.read_access(cx);
+        }
+    }
+
+    fn switches_asked(&self) -> Option<conversations::ask::Switches> {
+        let room = self.room.as_ref()?;
+        Some(conversations::ask::Switches {
+            program: crate::place::resource(&room.id).program,
+        })
+    }
+
+    fn read_switches(&mut self, cx: &mut Context<Self>) {
+        let Some(asked) = self.switches_asked() else {
+            return;
+        };
+        let id = self.room_id();
+        let read = cx.host().query(asked);
+        cx.land(read, move |chat, read, cx| {
+            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                return;
+            };
+            room.switches = read.into();
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn reread_switches(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
+        let moved = self
+            .switches_asked()
+            .is_some_and(|asked| heard.touches(&asked));
+        if moved {
+            self.read_switches(cx);
+        }
+    }
+
+    pub(crate) fn takes_thread_replies(&self) -> bool {
+        let Some(room) = &self.room else {
+            return false;
+        };
+        match &room.switches {
+            Loadable::Ready(switches) | Loadable::Reloading(switches, _) => {
+                !switches.contains(&(conversations::Switch::Threads, false))
+            }
+            Loadable::Failed(_) => conversations::Switch::Threads.default_on(),
+            Loadable::Idle | Loadable::Loading(_) => false,
         }
     }
 
