@@ -186,6 +186,10 @@ written in, its code file, params and roles), every one it offers packed beside 
 `founding.toml`'s programs are the default pick: they stand in the catalog's order, each after
 what its `init` calls, and hold every program each of them needs; the build refuses one that
 does not.
+It also carries `founding.wasm` (`crates/sdk/founding-procedure`): the founding procedure
+itself, built from this pack's own contract crates with the onboarding and catalog baked in.
+The node runs it off chain with no host imports, answering its requests (`abi::founding` in
+core), and the app and CLI only draw the progress it reports and the inputs it asks for.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository: programs-lab's programs, chief-main's board) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. `actions-pods.params`

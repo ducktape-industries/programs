@@ -55,19 +55,19 @@ summary = "owners, policies and groups"
 id = "ducktape-industries/conversations"
 title = "Conversations"
 summary = "the messages, threads and reactions of every room and resource"
-needs = ["ducktape-industries/attribution", "files"]
+needs = ["ducktape-industries/attribution", "files", "ownership"]
 
 [[programs]]
 id = "chat"
 title = "Chat"
 summary = "rooms and threads"
-needs = ["ducktape-industries/conversations"]
+needs = ["ducktape-industries/conversations", "ownership"]
 
 [[programs]]
 id = "forge"
 title = "Forge"
 summary = "git repositories and changes"
-needs = ["ducktape-industries/conversations"]
+needs = ["ducktape-industries/conversations", "ownership", "scheduler"]
 
 [[programs]]
 id = "ducktape-industries/activity"
@@ -78,16 +78,19 @@ summary = "each account's frames"
 id = "files"
 title = "Files"
 summary = "shared folders"
+needs = ["scheduler", "access", "ownership"]
 
 [[programs]]
 id = "egress"
 title = "Egress"
 summary = "calls to the world outside"
+needs = ["scheduler", "ownership"]
 
 [[programs]]
 id = "compute"
 title = "Compute"
 summary = "confined runs on members' machines, each claimed by a node that offers it"
+needs = ["ownership"]
 
 [[programs]]
 id = "model"
@@ -98,7 +101,7 @@ summary = "model calls answered by the nodes that hold a provider's accounts"
 id = "workspace"
 title = "Workspace"
 summary = "agents' tools run on a member's computer by its node's workspace placement"
-needs = ["harness"]
+needs = ["harness", "scheduler"]
 
 [[programs]]
 id = "crosspond"
@@ -114,7 +117,12 @@ summary = "who each thing relates to"
 id = "ducktape-industries/wake"
 title = "Wake"
 summary = "wakes an account on an event"
-needs = ["ducktape-industries/attribution", "ducktape-industries/conversations"]
+needs = [
+    "ducktape-industries/attribution",
+    "ducktape-industries/conversations",
+    "scheduler",
+    "egress",
+]
 
 [[programs]]
 id = "harness"
@@ -127,6 +135,10 @@ needs = [
     "ducktape-industries/wake",
     "ducktape-industries/attribution",
     "model",
+    "scheduler",
+    "egress",
+    "access",
+    "ownership",
 ]
 
 [[programs]]
@@ -139,7 +151,7 @@ needs = ["forge", "actions-pods", "ducktape-industries/conversations"]
 id = "actions-pods"
 title = "Actions runner"
 summary = "runs each check on a compute machine"
-needs = ["actions", "compute"]
+needs = ["actions", "compute", "scheduler"]
 
 [[programs]]
 id = "ducktape-industries/secrets"
@@ -174,7 +186,7 @@ needs = ["ducktape-industries/conversations", "harness"]
 id = "ducktape-industries/narrative"
 title = "Memory"
 summary = "each agent's memory, harvested from what it is told and what it answers"
-needs = ["harness", "model"]
+needs = ["harness", "model", "scheduler"]
 
 [[programs]]
 id = "huddle"
@@ -209,7 +221,7 @@ summary = "a board to draw and lay things out on"
 id = "ducktape-industries/pages"
 title = "Pages"
 summary = "pages of blocks, edited together"
-needs = ["ducktape-industries/conversations"]
+needs = ["ducktape-industries/conversations", "ownership"]
 
 [[programs]]
 id = "ducktape-industries/browser"

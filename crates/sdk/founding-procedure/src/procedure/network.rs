@@ -1,0 +1,218 @@
+//! After genesis, on the network: the founder's account, the validator vote its node holds for it,
+//! every halo code the network approves held, and the halo programs placed on the node.
+
+use abi::founding::{InputKind, Reply};
+use halo_contract as halo;
+use identity_contract::{self as identity, PageRequest};
+use valset_contract as valset;
+
+use super::call;
+use crate::port::{Port, Refused};
+
+pub const IDENTITY: &str = identity::PROGRAM;
+const VALSET: &str = valset::PROGRAM;
+const HALO: &str = halo::PROGRAM;
+const BLOBS: &str = "blobs";
+const VOTER: &str = "validator";
+const NODE_KEY: &str = "node";
+const PAGE: u64 = 100;
+
+pub async fn account(port: &impl Port, founder: &[u8]) -> Result<u64, Refused> {
+    let of_key = identity::ask::OfKey {
+        key: founder.to_vec(),
+    };
+    if let Some(number) = call::asked(port, IDENTITY, of_key).await? {
+        return Ok(number);
+    }
+    let name = loop {
+        let kind = InputKind::Text {
+            default: String::new(),
+        };
+        let caption = "How others on this network see you";
+        let Reply::Text(name) = call::ask(port, "Your name", caption, kind).await? else {
+            return Err("Your name: the answer was not text".to_owned());
+        };
+        if !name.trim().is_empty() {
+            break name.trim().to_owned();
+        }
+    };
+    let create = identity::Op::Create {
+        name,
+        scheme: abi::Scheme::Ed25519,
+    };
+    call::made(port, IDENTITY, &create).await
+}
+
+pub async fn vote(
+    port: &impl Port,
+    founder: &[u8],
+    account: u64,
+    node: &[u8],
+) -> Result<(), Refused> {
+    let voices = valset::ask::Voices {
+        key: founder.to_vec(),
+    };
+    if !call::asked(port, VALSET, voices).await?.is_empty() {
+        return Ok(());
+    }
+    let voter = agent(port, account, VOTER).await?;
+    join_key(port, voter, node).await
+}
+
+async fn join_key(port: &impl Port, account: u64, key: &[u8]) -> Result<(), Refused> {
+    let of_key = identity::ask::OfKey { key: key.to_vec() };
+    if call::asked(port, IDENTITY, of_key).await?.is_some() {
+        return Ok(());
+    }
+    let generation = identity::ask::Generation { key: key.to_vec() };
+    let generation = call::asked(port, IDENTITY, generation).await?;
+    let consented = call::node_consent(port, account, generation, u64::MAX).await?;
+    let add = identity::Op::AddKey {
+        scheme: abi::Scheme::Ed25519,
+        label: Some(NODE_KEY.to_owned()),
+        consent: identity::Consent {
+            key: consented.key,
+            account,
+            expires_at: u64::MAX,
+            proof: consented.proof,
+        },
+    };
+    call::send(port, IDENTITY, &add).await.map(drop)
+}
+
+pub async fn managed(port: &impl Port, by: u64) -> Result<Vec<(String, u64)>, Refused> {
+    let mut held = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest {
+            after,
+            limit: Some(PAGE),
+        };
+        let asked = identity::ask::Managed { by, page };
+        let accounts = call::asked(port, IDENTITY, asked).await?;
+        let live = accounts
+            .items
+            .into_iter()
+            .filter(|account| !account.revoked());
+        held.extend(live.map(|account| (account.card.name, account.number)));
+        match accounts.next {
+            Some(next) => after = Some(next),
+            None => return Ok(held),
+        }
+    }
+}
+
+pub fn named(agents: &[(String, u64)], name: &str) -> Option<u64> {
+    (agents.iter())
+        .find(|(held, _)| held == name)
+        .map(|(_, account)| *account)
+}
+
+pub async fn created(port: &impl Port, name: &str) -> Result<u64, Refused> {
+    let create = identity::Op::CreateAgent {
+        name: name.to_owned(),
+    };
+    call::made(port, IDENTITY, &create).await
+}
+
+async fn agent(port: &impl Port, manager: u64, name: &str) -> Result<u64, Refused> {
+    match named(&managed(port, manager).await?, name) {
+        Some(account) => Ok(account),
+        None => created(port, name).await,
+    }
+}
+
+pub async fn hold_codes(port: &impl Port) -> Result<(), Refused> {
+    let mut held = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = halo::ask::Codes {
+            after,
+            limit: Some(halo::MAX_PAGE),
+        };
+        let (_, codes, next) = call::asked(port, HALO, asked).await?;
+        held.extend(codes.into_iter().map(|approved| blob::contract::Entry {
+            id: approved.code.code,
+            kind: programs_contract::CODE_KIND.to_owned(),
+            len: approved.code.len,
+        }));
+        match next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    if held.is_empty() {
+        return Ok(());
+    }
+    let put = blob::contract::Op::Put { blobs: held };
+    call::send(port, BLOBS, &put).await.map(drop)
+}
+
+pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), Refused> {
+    let listed = halo::ask::Node { key: node.to_vec() };
+    let Some(listed) = call::asked(port, HALO, listed).await? else {
+        return Err("This node is not listed on the network.".to_owned());
+    };
+    if listed.owner.is_none() {
+        let claim = halo::Op::Claim {
+            node: node.to_vec(),
+        };
+        call::send(port, HALO, &claim).await?;
+    }
+    let code = halo::ask::Code {
+        program: program.to_owned(),
+    };
+    let Some(code) = call::asked(port, HALO, code).await? else {
+        return Err(format!("This network keeps no halo code for {program}."));
+    };
+    if placed(port, node, program, &code).await? {
+        return Ok(());
+    }
+    let place = halo::Op::PlaceOn {
+        node: node.to_vec(),
+        program: program.to_owned(),
+        folder: None,
+    };
+    let motion = valset::Motion::Role {
+        role: abi::role::HALO.to_owned(),
+        op: abi::encode(&place),
+    };
+    match call::made(port, VALSET, &valset::Op::Vote(motion)).await? {
+        valset::Voted::Counted { votes, needed } => Err(format!(
+            "Your vote to place {program} on this node is counted, {votes} of the {needed} it needs: it is placed once the other validators vote for it."
+        )),
+        valset::Voted::Enacted => match placed(port, node, program, &code).await? {
+            true => Ok(()),
+            false => Err(format!(
+                "The validators' vote passed, but halo refused to place {program} on this node."
+            )),
+        },
+    }
+}
+
+async fn placed(
+    port: &impl Port,
+    node: &[u8],
+    program: &str,
+    code: &halo::Code,
+) -> Result<bool, Refused> {
+    let mut after = None;
+    loop {
+        let asked = halo::ask::Placements {
+            node: node.to_vec(),
+            after,
+            limit: Some(halo::MAX_PAGE),
+        };
+        let (_, placements, next) = call::asked(port, HALO, asked).await?;
+        let same = |placement: &halo::Placement| {
+            placement.program == program && placement.code == code.code
+        };
+        if placements.iter().any(same) {
+            return Ok(true);
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return Ok(false),
+        }
+    }
+}

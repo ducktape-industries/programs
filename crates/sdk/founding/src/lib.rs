@@ -1,6 +1,6 @@
 //! Packs what `make wasm-modules` builds into a founding: each program with its describe module,
-//! its schema and any view embedded, its programs' params, and a
-//! founding file `ducktape init` reads, and the onboarding the app's Start seeds a network with.
+//! its schema and any view embedded, its programs' params, a founding file `ducktape init` reads,
+//! the founding procedure a node runs (founding.wasm) and the onboarding it seeds a network with.
 
 pub mod agents;
 pub mod anchors;
@@ -38,6 +38,7 @@ pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
 pub const FOUNDING: &str = include_str!("../founding.toml");
+pub const PROCEDURE: &str = "founding_procedure";
 pub const CATALOG: &str = include_str!("../catalog.toml");
 
 include!(concat!(env!("OUT_DIR"), "/lists.rs"));
@@ -208,6 +209,9 @@ pub fn bundle(
         validate(&bytes)?;
         fs::write(out.join(format!("{view}.wasm")), bytes)?;
     }
+    let procedure = read(release, PROCEDURE, "wasm")?;
+    validate(&procedure)?;
+    fs::write(out.join(abi::founding::FILE), procedure)?;
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
     let halo = Genesis {
         codes: halo_codes(release, out)?,

@@ -218,9 +218,16 @@ wasm-schemas:
 SOURCE_COMMIT = $(shell test -z "$$(git status --porcelain 2>/dev/null)" && git rev-parse HEAD 2>/dev/null)
 STAMP = $(if $(SOURCE_COMMIT),--commit $(SOURCE_COMMIT))
 
-## builds every program, its describe module and schema, and every view (with
-## its notifier, when it has one) under $(WASM_OUT)/, unpacked.
-wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-guests
+## builds the founding procedure (crates/sdk/founding-procedure) into
+## $(WASM_OUT)/founding_procedure.wasm, which a founding packs as founding.wasm.
+.PHONY: wasm-procedure
+wasm-procedure:
+	@mkdir -p $(WASM_OUT)
+	+@$(WASM_BUILD) --target-dir $(call PROGRAM_TARGET,founding-procedure) -p founding-procedure && $(call place,$(call program_artifact,founding-procedure),$(WASM_OUT)/founding_procedure.wasm)
+
+## builds every program, its describe module and schema, every view (with
+## its notifier, when it has one) and the founding procedure under $(WASM_OUT)/, unpacked.
+wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-guests wasm-procedure
 	@cd $(WASM_OUT) && ls -l $(ARTIFACTS)
 
 ## packs what wasm-modules built as a founding (crates/sdk/founding):

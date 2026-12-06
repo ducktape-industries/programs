@@ -113,6 +113,8 @@ fn release(dir: &Path) {
     for view in founding::VIEWS {
         fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
     }
+    let procedure = dir.join(format!("{}.wasm", founding::PROCEDURE));
+    fs::write(procedure, module(founding::PROCEDURE)).unwrap();
     for (program, _) in founding::HALO_CODES {
         let guest = format!("{program}.halo");
         fs::write(dir.join(format!("{guest}.wasm")), module(&guest)).unwrap();
@@ -136,6 +138,8 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     release(built.path());
     founding::bundle(built.path(), out.path(), None, None).unwrap();
 
+    let procedure = fs::read(out.path().join(abi::founding::FILE)).unwrap();
+    assert_eq!(procedure, module(founding::PROCEDURE));
     for (program, view) in founding::PROGRAMS {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
@@ -225,6 +229,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         .map(|path| path.as_str().unwrap().to_string())
         .collect();
     named.push("founding.toml".into());
+    named.push(abi::founding::FILE.into());
     named.push("agent-ready.toml".into());
     named.push("default-agents".into());
     named.push(founding::onboarding::FOLDER.into());
