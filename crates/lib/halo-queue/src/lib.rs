@@ -521,20 +521,14 @@ fn assigned_ids(keys: impl IntoIterator<Item = Vec<u8>>) -> Result<Vec<u64>, Err
         .collect()
 }
 
-pub fn placed_assigned_in(
-    ctx: &QueryCtx,
-    program: &str,
-    node: &[u8],
-    since: u64,
-    height: u64,
-) -> Result<Vec<Row>, Error> {
+pub fn placed_assigned_to(ctx: &QueryCtx, program: &str, node: &[u8]) -> Result<Vec<Row>, Error> {
     let newest = ASSIGNED.prefix_of(&node.to_vec()).reverse();
     let page = newest.limit(u64::from(MAX_PAGE));
     let ids = ASSIGNED
         .rows_of(ctx, program, page)?
         .into_iter()
         .map(|(_, id)| id);
-    Ok(in_window(rows_by_id(ctx, program, ids)?, since, height))
+    rows_by_id(ctx, program, ids)
 }
 
 fn rows_assigned(

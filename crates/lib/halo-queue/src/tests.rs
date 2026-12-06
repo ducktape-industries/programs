@@ -605,6 +605,42 @@ fn a_node_that_lost_a_request_ends_it_with_the_lost_code_whole_or_streamed() {
     assert_eq!(asker(&chain).0.len(), 2, "no expiry is left behind");
 }
 
+#[test]
+fn a_claimed_request_stays_assigned_to_its_node_until_it_is_requeued_or_ended() {
+    let chain = chain();
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    let queue = Queue {
+        ask: b"work".to_vec(),
+        delivery: Delivery::Events { deliver },
+        wait: Some(3),
+        unclaimed: None,
+    };
+    let asker_key = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(asker_key, ASKER, &Ask::Queue(queue)).unwrap();
+    assert!(pending_ids(&chain).is_empty());
+    chain.at(3, 0);
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    chain.at(4, 0);
+    assert_eq!(pending_ids(&chain), [1]);
+    let restarted = Work::Requeue {
+        id: 1,
+        told: b"restarted".to_vec(),
+    };
+    work(&chain, NODE, &restarted).unwrap();
+    assert!(pending_ids(&chain).is_empty());
+    chain.at(5, 0);
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    chain.at(6, 0);
+    assert_eq!(pending_ids(&chain), [1]);
+    let ended = Work::End {
+        id: 1,
+        events: 0,
+        end: End::Lost("the halo restarted".into()),
+    };
+    work(&chain, NODE, &ended).unwrap();
+    assert!(pending_ids(&chain).is_empty());
+}
+
 fn row_at(id: u64, assigned: u64) -> Row {
     Row {
         id,

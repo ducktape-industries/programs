@@ -1,6 +1,6 @@
 //! Compute's placed code: each head claims the queued runs its slot's terms take that the host admits
-//! by what it holds; it follows the runs claimed here and runs each new one confined,
-//! beating and sending what it kept; a load puts back in the queue what an earlier run left.
+//! by what it holds and what compute assigns here; it follows the runs claimed here and runs each
+//! new one confined, beating and sending what it kept; a load requeues what an earlier run left.
 mod inputs;
 mod ran;
 
@@ -61,7 +61,7 @@ pub fn covered(
 async fn admitted(
     ctx: &Ctx,
     terms: &halo_queue::Terms,
-    unstarted: &[Row],
+    assigned_here: &[Row],
 ) -> Result<Vec<u64>, Error> {
     let page = u64::from(abi::role::halo::MAX_PAGE);
     let queued = halo_queue::placed_queued(ctx, compute::PROGRAM, None, page)?;
@@ -72,7 +72,7 @@ async fn admitted(
     let queued = (covered.into_iter())
         .map(|id| wanting(ctx, id))
         .collect::<Result<_, _>>()?;
-    let unstarted = (unstarted.iter())
+    let unstarted = (assigned_here.iter())
         .map(|row| wanting(ctx, row.id))
         .collect::<Result<_, _>>()?;
     let admit = AdmitCores { unstarted, queued };
@@ -131,19 +131,13 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
-async fn claims(
-    ctx: &Ctx,
-    node: &[u8],
-    slot: abi::role::halo::PlacementId,
-    since: u64,
-    height: u64,
-) -> Result<(), Error> {
+async fn claims(ctx: &Ctx, node: &[u8], slot: abi::role::halo::PlacementId) -> Result<(), Error> {
     if offer(ctx, node)?.is_none() {
         return Ok(());
     }
     let terms = halo_queue::placed_terms(ctx, slot)?;
-    let unstarted = halo_queue::placed_assigned_in(ctx, compute::PROGRAM, node, since, height)?;
-    let admitted = admitted(ctx, &terms, &unstarted).await?;
+    let assigned_here = halo_queue::placed_assigned_to(ctx, compute::PROGRAM, node)?;
+    let admitted = admitted(ctx, &terms, &assigned_here).await?;
     first_refusal(program::all(admitted.into_iter().map(|id| claimed(ctx, id))).await)
 }
 
@@ -156,7 +150,7 @@ impl Awaiting for ComputeHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await
             }
-            Event::Head { since, height } => claims(&ctx, &node, slot, since, height).await,
+            Event::Head { .. } => claims(&ctx, &node, slot).await,
             Event::Lane { .. } => Ok(()),
             event => {
                 let assigned = halo_queue::placed_assigned(&ctx, compute::PROGRAM, event)?;
