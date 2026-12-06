@@ -6,7 +6,7 @@ use abi::carrier::{self, halo as carried};
 
 use ::identity;
 
-use super::{Answers, Blobs, Fake, Harness, OTHER_KEY, OWNER_KEY, user};
+use super::{AccountNumber, Answers, Blobs, Fake, Harness, OTHER_KEY, OWNER_KEY, user};
 use crate::*;
 
 const NODE_A: [u8; 32] = [7; 32];
@@ -334,23 +334,4 @@ fn a_routed_call_not_made_through_harness_is_refused() {
     assert_eq!(direct.code, code::UNAUTHORIZED);
     let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
     assert_eq!(unqueued.code, code::NOT_FOUND);
-}
-
-#[test]
-fn an_owner_changing_who_may_call_its_node_never_cuts_a_routed_call() {
-    let World { chain, .. } = world();
-    let scout = agent(&chain, "scout");
-    through_harness(&chain, scout, wanting(&[], read()));
-    claimed(&chain, &NODE_A, 1).unwrap();
-    assert_eq!(pending(&chain, &NODE_A).len(), 1);
-    let allow = Op::Allow {
-        node: NODE_A.to_vec(),
-        agents: Vec::new(),
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &allow)
-        .unwrap();
-    assert_eq!(pending(&chain, &NODE_A).len(), 1);
-    let answers: Answers = chain.query(HARNESS, &()).unwrap();
-    assert!(answers.is_empty());
 }

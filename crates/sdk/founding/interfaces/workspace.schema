@@ -19,25 +19,6 @@
       }
     ],
     [
-      "Allowed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "rights",
-                "Vec<Right>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Answer",
       {
         "enum": {
@@ -320,16 +301,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Call",
-              "Op__Call"
-            ],
-            [
-              1,
-              "Allow",
-              "Op__Allow"
-            ],
-            [
               2,
               "Answer",
               "Op__Answer"
@@ -350,16 +321,6 @@
               "Op__Expire"
             ],
             [
-              6,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              7,
-              "Withdraw",
-              "Op__Withdraw"
-            ],
-            [
               8,
               "Route",
               "Op__Route"
@@ -370,25 +331,6 @@
               "Op__Claim"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Allow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "agents",
-                "Vec<Allowed>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -405,33 +347,6 @@
               [
                 "answer",
                 "Answer"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Call",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "call",
-                "Call"
-              ],
-              [
-                "delivery",
-                "Delivery"
-              ],
-              [
-                "wait",
-                "Option<u64>"
               ]
             ]
           }
@@ -504,21 +419,6 @@
       }
     ],
     [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Route",
       {
         "struct": {
@@ -539,25 +439,6 @@
               [
                 "wait",
                 "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Withdraw",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -781,28 +662,8 @@
               1,
               "Request",
               "Query__Request"
-            ],
-            [
-              2,
-              "Allowed",
-              "Query__Allowed"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Allowed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -855,25 +716,8 @@
               1,
               "Request",
               "Reply__Request"
-            ],
-            [
-              2,
-              "Allowed",
-              "Reply__Allowed"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Allowed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<Allowed>"
-            ]
-          }
         }
       }
     ],
@@ -908,55 +752,6 @@
           "fields": {
             "named_fields": []
           }
-        }
-      }
-    ],
-    [
-      "Right",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Shell",
-              "Right__Shell"
-            ],
-            [
-              1,
-              "Screen",
-              "Right__Screen"
-            ],
-            [
-              2,
-              "Input",
-              "Right__Input"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Right__Input",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Right__Screen",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Right__Shell",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -1049,14 +844,6 @@
         "struct": {
           "fields": {
             "named_fields": [
-              [
-                "rights/",
-                "Vec<Allowed>"
-              ],
-              [
-                "allowed/",
-                "Vec<u64>"
-              ],
               [
                 "routed/",
                 "Want"
@@ -1493,36 +1280,10 @@
       }
     ],
     [
-      "Vec<Allowed>",
-      {
-        "sequence": {
-          "elements": "Allowed",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Event>",
       {
         "sequence": {
           "elements": "Event",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Right>",
-      {
-        "sequence": {
-          "elements": "Right",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1549,19 +1310,6 @@
       {
         "sequence": {
           "elements": "String",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<u64>",
-      {
-        "sequence": {
-          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0
