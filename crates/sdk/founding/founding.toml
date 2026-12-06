@@ -116,15 +116,6 @@ id = "harness"
 code = "harness.wasm"
 
 [[programs]]
-id = "actions"
-code = "actions.wasm"
-
-[[programs]]
-id = "actions-pods"
-code = "actions-pods.wasm"
-params = "actions-pods.params"
-
-[[programs]]
 id = "ducktape-industries/secrets"
 code = "secrets.wasm"
 

@@ -142,18 +142,6 @@ needs = [
 ]
 
 [[programs]]
-id = "actions"
-title = "Actions"
-summary = "checks run on forge pushes and changes"
-needs = ["forge", "actions-pods", "ducktape-industries/conversations"]
-
-[[programs]]
-id = "actions-pods"
-title = "Actions runner"
-summary = "runs each check on a compute machine"
-needs = ["actions", "compute", "scheduler"]
-
-[[programs]]
 id = "ducktape-industries/secrets"
 title = "Secrets"
 summary = "vault secrets and who may use them"

@@ -81,14 +81,6 @@ pub fn files_roots() -> Vec<files::paths::Root> {
     ]
 }
 
-pub fn runner_labels() -> actions_pods::Config {
-    actions_pods::Config {
-        labels: vec!["pods".into()],
-        wants: Vec::new(),
-        lines: vec!["refs/heads/dev".into(), "refs/heads/main".into()],
-    }
-}
-
 /// The lanes halo serves from the first block, given ids in order from 0. blobs' lane is
 /// `Critical`: a node that lags fetches the blobs a block names at that class before it can
 /// apply the block, and it is pinned, so no vote pauses or closes it: a node cut off from
@@ -225,10 +217,6 @@ pub fn bundle(
     )?;
     let crosspond = anchors::founding(FOUNDING, anchors::ANCHORS)?;
     fs::write(out.join("crosspond.params"), abi::encode(&crosspond))?;
-    fs::write(
-        out.join("actions-pods.params"),
-        abi::encode(&runner_labels()),
-    )?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(
         out.join("catalog.toml"),
