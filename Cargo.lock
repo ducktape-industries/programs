@@ -2753,6 +2753,7 @@ dependencies = [
  "pages",
  "program",
  "programs",
+ "quickchat",
  "rank",
  "scheduler",
  "secrets",
@@ -5891,6 +5892,31 @@ name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+
+[[package]]
+name = "quickchat"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversations",
+ "describe",
+ "harness",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "quickchat-view"
+version = "0.1.0"
+dependencies = [
+ "conversations",
+ "ducklink",
+ "identity",
+ "quickchat",
+ "serde",
+ "view",
+]
 
 [[package]]
 name = "quote"

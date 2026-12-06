@@ -171,6 +171,12 @@ summary = "each piece of work, its NOW, its steps and its conversation"
 needs = ["ducktape-industries/conversations", "harness"]
 
 [[programs]]
+id = "ducktape-industries/quickchat"
+title = "Quickchat"
+summary = "a light conversation with an agent, named by the agent"
+needs = ["ducktape-industries/conversations", "harness"]
+
+[[programs]]
 id = "ducktape-industries/narrative"
 title = "Memory"
 summary = "each agent's memory, harvested from what it is told and what it answers"

@@ -1,0 +1,311 @@
+//! quickchat over a MockHost: numbering, both peers' lists newest first, what open sends
+//! conversations and harness, the hooks' answers, and who may name a quickchat and when.
+use ::program::{Env, Error, MockHost, Program, ProgramId};
+
+use crate::*;
+
+const ORTHORY: u64 = 15;
+const TECH: u64 = 21;
+const EDDY: u64 = 18;
+
+fn env() -> Env {
+    Env {
+        time: 1_800_000_000_000,
+        height: 77,
+        ..MockHost::env(PROGRAM)
+    }
+}
+
+fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
+    let key = format!("key-{account}").into_bytes();
+    let env = env().signed(key, Some(account));
+    host.attempt(|| Quickchat::execute(&host.exec(env), op))
+}
+
+fn ask(host: &MockHost, query: Query) -> Reply {
+    Quickchat::query(&host.query(env()), query).unwrap()
+}
+
+fn open(host: &MockHost, opener: u64, agent: u64) -> QuickchatId {
+    send(host, opener, Op::Open { agent }).unwrap();
+    abi::decode(&host.borrow().output).unwrap()
+}
+
+fn retitle(
+    host: &MockHost,
+    account: u64,
+    quickchat: QuickchatId,
+    title: &str,
+) -> Result<(), Error> {
+    let op = Op::Retitle {
+        quickchat,
+        title: title.into(),
+    };
+    send(host, account, op)
+}
+
+fn row(host: &MockHost, quickchat: QuickchatId) -> QuickchatRow {
+    match ask(host, Query::Quickchat { quickchat }) {
+        Reply::Quickchat(Some(row)) => row,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn mine(host: &MockHost, account: u64, page: PageRequest) -> PageResponse<QuickchatRow> {
+    match ask(host, Query::Mine { account, page }) {
+        Reply::Quickchats(rows) => rows,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn ids(rows: &PageResponse<QuickchatRow>) -> Vec<QuickchatId> {
+    rows.items.iter().map(|row| row.id).collect()
+}
+
+fn first(limit: u64) -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(limit),
+    }
+}
+
+fn sent_to(host: &MockHost, program: &str) -> Vec<(Vec<u8>, bool)> {
+    let to = ProgramId::from(program);
+    host.take_emitted()
+        .into_iter()
+        .filter(|emitted| emitted.message.target == to)
+        .map(|emitted| (emitted.message.payload, emitted.message.reply))
+        .collect()
+}
+
+fn the_quickchat(quickchat: QuickchatId) -> conversations::Resource {
+    resource(PROGRAM, quickchat)
+}
+
+fn label(host: &MockHost, quickchat: QuickchatId) -> conversations::Label {
+    let asked = Query::Label {
+        kind: QUICKCHAT.into(),
+        id: quickchat.to_string(),
+    };
+    match ask(host, asked) {
+        Reply::Label(Some(label)) => label,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn may_post(host: &MockHost, quickchat: QuickchatId, sender: Principal) -> bool {
+    let asked = Query::MayPost {
+        kind: QUICKCHAT.into(),
+        id: quickchat.to_string(),
+        sender,
+    };
+    match ask(host, asked) {
+        Reply::MayPost(may) => may,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn init_registers_discussable_may_post_and_label_and_switches_threads_off() {
+    let host = MockHost::default();
+    host.attempt(|| Quickchat::init(&host.exec(env()), &[]))
+        .unwrap();
+    let sent: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
+        .iter()
+        .map(|(payload, _)| abi::decode(payload).unwrap())
+        .collect();
+    let [
+        conversations::Op::Register { hooks },
+        conversations::Op::Switch { switch, on },
+    ] = sent.as_slice()
+    else {
+        panic!("{sent:?}");
+    };
+    assert!(hooks.may_post.is_some());
+    assert!(hooks.label.is_some());
+    assert_eq!((*switch, *on), (conversations::Switch::Threads, false));
+}
+
+#[test]
+fn the_hook_tags_are_the_variants_conversations_asks_by() {
+    let hooks = crate::discussed::hooks();
+    let may_post = hooks.may_post.unwrap();
+    let label = hooks.label.unwrap();
+    let asked = abi::encode(&crate::examples::may_post());
+    assert_eq!(asked[0], may_post.query);
+    assert_eq!(abi::encode(&Reply::MayPost(true))[0], may_post.reply);
+    assert_eq!(abi::encode(&crate::examples::label())[0], label.query);
+    assert_eq!(
+        abi::encode(&crate::examples::discussable())[0],
+        hooks.discussable.query
+    );
+}
+
+#[test]
+fn opening_numbers_from_one_follows_the_opener_and_binds_the_agent_so_its_refusal_refuses_the_open()
+{
+    let host = MockHost::default();
+    assert_eq!(open(&host, ORTHORY, TECH), 1);
+    let followed: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
+        .into_iter()
+        .map(|(payload, wanted)| {
+            assert!(!wanted, "a refused follow refuses the open");
+            abi::decode(&payload).unwrap()
+        })
+        .collect();
+    assert_eq!(
+        followed,
+        [conversations::Op::Follow {
+            resource: the_quickchat(1),
+            account: ORTHORY,
+            following: true,
+        }]
+    );
+    open(&host, ORTHORY, TECH);
+    let bound = sent_to(&host, harness::PROGRAM);
+    let [(payload, wanted)] = bound.as_slice() else {
+        panic!("{bound:?}");
+    };
+    assert!(!wanted, "harness's refusal refuses the open");
+    assert_eq!(
+        abi::decode::<harness::Op>(payload).unwrap(),
+        harness::Op::OpenThread {
+            agent: TECH,
+            place: harness::Place::of(conversations::Address::of(the_quickchat(2)), None),
+        }
+    );
+    let second = row(&host, 2);
+    assert_eq!(
+        (second.opener, second.agent, second.title),
+        (ORTHORY, TECH, None)
+    );
+    assert_eq!(second.opened.height, 77);
+}
+
+#[test]
+fn each_peer_lists_its_quickchats_newest_first_a_page_at_a_time() {
+    let host = MockHost::default();
+    open(&host, ORTHORY, TECH);
+    open(&host, EDDY, TECH);
+    open(&host, ORTHORY, TECH);
+    assert_eq!(ids(&mine(&host, ORTHORY, first(10))), [3, 1]);
+    let page = mine(&host, TECH, first(2));
+    assert_eq!(ids(&page), [3, 2]);
+    let rest = mine(
+        &host,
+        TECH,
+        PageRequest {
+            after: page.next.clone(),
+            limit: Some(2),
+        },
+    );
+    assert_eq!(ids(&rest), [1]);
+    assert!(rest.next.is_none());
+    assert!(mine(&host, 99, first(10)).items.is_empty());
+}
+
+#[test]
+fn only_the_two_peers_read_and_post_and_the_label_reads_new_until_named() {
+    let host = MockHost::default();
+    let quickchat = open(&host, ORTHORY, TECH);
+    let asked = Query::Discussable {
+        kind: QUICKCHAT.into(),
+        id: quickchat.to_string(),
+    };
+    let Reply::Discussable(Some(access)) = ask(&host, asked) else {
+        panic!("no access");
+    };
+    assert_eq!(
+        access.readers,
+        conversations::Readers::Peers(vec![ORTHORY, TECH])
+    );
+    assert_eq!(access.posting, conversations::Posting::Asked);
+    assert!(may_post(&host, quickchat, Principal::Account(ORTHORY)));
+    assert!(may_post(&host, quickchat, Principal::Account(TECH)));
+    assert!(!may_post(&host, quickchat, Principal::Account(EDDY)));
+    assert!(!may_post(&host, 9, Principal::Account(ORTHORY)));
+    assert_eq!(
+        label(&host, quickchat),
+        conversations::Label {
+            title: UNTITLED.into(),
+            path: vec!["1".into()],
+        }
+    );
+    let elsewhere = Query::Discussable {
+        kind: "room".into(),
+        id: quickchat.to_string(),
+    };
+    assert_eq!(ask(&host, elsewhere), Reply::Discussable(None));
+}
+
+#[test]
+fn the_agent_names_and_renames_until_the_opener_names_it_and_then_only_the_opener_does() {
+    let host = MockHost::default();
+    let quickchat = open(&host, ORTHORY, TECH);
+    retitle(&host, TECH, quickchat, "  Slow release build ").unwrap();
+    assert_eq!(label(&host, quickchat).title, "Slow release build");
+    retitle(&host, TECH, quickchat, "Release build cache").unwrap();
+    assert_eq!(
+        row(&host, quickchat).title,
+        Some(Title {
+            text: "Release build cache".into(),
+            by: Titler::Agent,
+        })
+    );
+    retitle(&host, ORTHORY, quickchat, "Build cache").unwrap();
+    let refused = retitle(&host, TECH, quickchat, "Something else").unwrap_err();
+    assert!(
+        refused.to_string().contains("only they rename it"),
+        "{refused}"
+    );
+    retitle(&host, ORTHORY, quickchat, "Build cache, again").unwrap();
+    assert_eq!(label(&host, quickchat).title, "Build cache, again");
+}
+
+#[test]
+fn a_title_sent_back_unchanged_writes_nothing_so_the_agent_still_names_it() {
+    let host = MockHost::default();
+    let quickchat = open(&host, ORTHORY, TECH);
+    retitle(&host, TECH, quickchat, "Slow release build").unwrap();
+    retitle(&host, ORTHORY, quickchat, " Slow release build ").unwrap();
+    assert_eq!(
+        row(&host, quickchat).title,
+        Some(Title {
+            text: "Slow release build".into(),
+            by: Titler::Agent,
+        })
+    );
+    retitle(&host, TECH, quickchat, "Release build cache").unwrap();
+    assert_eq!(label(&host, quickchat).title, "Release build cache");
+    retitle(&host, ORTHORY, quickchat, "Build cache").unwrap();
+    retitle(&host, TECH, quickchat, "Build cache").unwrap();
+    assert_eq!(
+        row(&host, quickchat).title.map(|title| title.by),
+        Some(Titler::Opener)
+    );
+}
+
+#[test]
+fn a_blank_title_a_third_account_and_an_unknown_quickchat_are_refused() {
+    let host = MockHost::default();
+    let quickchat = open(&host, ORTHORY, TECH);
+    assert!(retitle(&host, ORTHORY, quickchat, "   ").is_err());
+    assert!(retitle(&host, EDDY, quickchat, "Mine now").is_err());
+    assert!(retitle(&host, ORTHORY, 9, "Nothing").is_err());
+    assert_eq!(row(&host, quickchat).title, None);
+}
+
+#[test]
+fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
+    let host = MockHost::default();
+    let named = open(&host, ORTHORY, TECH);
+    let untitled = open(&host, ORTHORY, TECH);
+    retitle(&host, TECH, named, "Spec review").unwrap();
+    let asked = Query::Titles {
+        quickchats: vec![untitled, 9, named],
+    };
+    assert_eq!(
+        ask(&host, asked),
+        Reply::Titles(vec![(untitled, None), (named, Some("Spec review".into()))])
+    );
+}

@@ -1,0 +1,22 @@
+[package]
+name = "quickchat"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+describe = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# a quickchat's conversation: quickchat registers its hooks, answers them, turns threads off and says who follows it
+conversations = { path = "../conversations" }
+# opening a quickchat binds a conversation of its agent there
+harness = { path = "../harness" }
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

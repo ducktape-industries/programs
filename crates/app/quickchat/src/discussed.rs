@@ -1,0 +1,145 @@
+//! What quickchat answers conversations about a quickchat's conversation (its two peers read it
+//! and post in it, its title) and the ops it sends there and to harness: Register, Switch, Follow
+//! and OpenThread.
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
+use borsh::BorshSerialize;
+use conversations::{Access, Address, Hooks, Label, Posting, Readers, Switch, Tags};
+
+use crate::state::QUICKCHATS;
+use crate::{Query, QuickchatId, QuickchatRow, Reply};
+
+pub const QUICKCHAT: &str = "quickchat";
+pub const UNTITLED: &str = "New quickchat";
+const CONVERSATIONS: &str = conversations::PROGRAM;
+const HARNESS: &str = harness::PROGRAM;
+
+fn tag(value: &impl BorshSerialize) -> u8 {
+    abi::encode(value)[0]
+}
+
+fn tags(query: &Query, reply: &Reply) -> Tags {
+    Tags {
+        query: tag(query),
+        reply: tag(reply),
+    }
+}
+
+pub(crate) fn hooks() -> Hooks {
+    let (kind, id) = (String::new(), String::new());
+    Hooks {
+        discussable: tags(
+            &Query::Discussable {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            &Reply::Discussable(None),
+        ),
+        may_post: Some(tags(
+            &Query::MayPost {
+                kind: kind.clone(),
+                id: id.clone(),
+                sender: Principal::Account(0),
+            },
+            &Reply::MayPost(false),
+        )),
+        told: None,
+        link: None,
+        hand: None,
+        label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
+    }
+}
+
+pub fn resource(program: &str, quickchat: QuickchatId) -> conversations::Resource {
+    conversations::Resource::new(program, QUICKCHAT, &quickchat.to_string())
+}
+
+fn send(ctx: &ExecCtx, target: &str, op: &impl BorshSerialize) {
+    ctx.emit(target, op, ::program::Reply::None);
+}
+
+pub(crate) fn register(ctx: &ExecCtx) {
+    send(
+        ctx,
+        CONVERSATIONS,
+        &conversations::Op::Register { hooks: hooks() },
+    );
+    let threads_off = conversations::Op::Switch {
+        switch: Switch::Threads,
+        on: false,
+    };
+    send(ctx, CONVERSATIONS, &threads_off);
+}
+
+pub(crate) fn follow(ctx: &ExecCtx, quickchat: QuickchatId, account: AccountNumber) {
+    let op = conversations::Op::Follow {
+        resource: resource(ctx.env().program.as_str(), quickchat),
+        account,
+        following: true,
+    };
+    send(ctx, CONVERSATIONS, &op);
+}
+
+pub(crate) fn bind(ctx: &ExecCtx, quickchat: QuickchatId, agent: AccountNumber) {
+    let at = Address::of(resource(ctx.env().program.as_str(), quickchat));
+    let op = harness::Op::OpenThread {
+        agent,
+        place: harness::Place::of(at, None),
+    };
+    send(ctx, HARNESS, &op);
+}
+
+fn quickchat_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<QuickchatRow>, Error> {
+    let names_a_quickchat = kind == QUICKCHAT;
+    if !names_a_quickchat {
+        return Ok(None);
+    }
+    let Ok(quickchat) = id.parse::<QuickchatId>() else {
+        return Ok(None);
+    };
+    QUICKCHATS.get(ctx, &quickchat)
+}
+
+pub(crate) fn peers(row: &QuickchatRow) -> Vec<AccountNumber> {
+    let mut peers = vec![row.opener, row.agent];
+    peers.sort();
+    peers.dedup();
+    peers
+}
+
+pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+    let Some(row) = quickchat_of(ctx, kind, id)? else {
+        return Ok(None);
+    };
+    Ok(Some(Access {
+        readers: Readers::Peers(peers(&row)),
+        group: None,
+        posting: Posting::Asked,
+        hears_posts: false,
+        moving: false,
+    }))
+}
+
+pub(crate) fn may_post(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    sender: &Principal,
+) -> Result<bool, Error> {
+    let Some(row) = quickchat_of(ctx, kind, id)? else {
+        return Ok(false);
+    };
+    let Principal::Account(account) = sender else {
+        return Ok(false);
+    };
+    Ok(peers(&row).contains(account))
+}
+
+pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
+    let Some(row) = quickchat_of(ctx, kind, id)? else {
+        return Ok(None);
+    };
+    Ok(Some(Label {
+        title: row.shown_title().to_owned(),
+        path: vec![row.id.to_string()],
+    }))
+}

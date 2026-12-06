@@ -1,0 +1,54 @@
+//! The program: one match over every op and one over every query, each handed to its rule; at
+//! init it registers its hooks with conversations and turns threads off there.
+use ::program::tools::Tools;
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+
+use crate::discussed::{discussable, label, may_post, register};
+use crate::rules::{mine, open, quickchat, retitle, titles};
+use crate::{Op, PROGRAM, Query, Reply};
+
+pub struct Quickchat;
+
+impl Program for Quickchat {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        register(ctx);
+        Ok(())
+    }
+
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::Open { agent } => open(ctx, agent).map(|_| ()),
+            Op::Retitle { quickchat, title } => retitle(ctx, quickchat, title),
+        }
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        Ok(match query {
+            Query::Quickchat { quickchat: id } => Reply::Quickchat(quickchat(ctx, id)?),
+            Query::Mine { account, page } => Reply::Quickchats(mine(ctx, account, &page)?),
+            Query::Titles { quickchats } => Reply::Titles(titles(ctx, &quickchats)?),
+            Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
+            Query::MayPost { kind, id, sender } => {
+                Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
+            }
+            Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
+        })
+    }
+}
+
+#[cfg(feature = "program")]
+::program::export!(Quickchat);

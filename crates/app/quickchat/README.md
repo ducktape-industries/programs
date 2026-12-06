@@ -1,0 +1,36 @@
+# quickchat
+
+A quickchat is one light conversation between one person and one agent, opened at once with no room to create or name. The agent names it after its first answer, so a person's list of quickchats stays readable without anyone titling them. quickchat keeps one row per quickchat; its messages are the conversations program's conversation at `quickchat/<n>`, which quickchat never holds: it answers the hooks conversations asks.
+
+## Params
+
+None. Quickchats are numbered from 1.
+
+## Rows
+
+- `q/` n → `QuickchatRow { id, opener, agent, opened, title }`. `opened` is the `Stamp { height, time }` of the open; `title` is `Title { text, by }` once someone names it, `by` being `Opener` or `Agent`.
+- `next` → the number the next quickchat takes.
+- `m/` (account, u64::MAX − n): each account's quickchats newest first, for its opener and for its agent.
+
+## Ops
+
+- `Open { agent }`, any account: the sender opens a quickchat with `agent`. It takes the next number, is listed for both, and the sender follows its conversation (conversations `Follow`). quickchat sends harness `OpenThread { agent, place: quickchat/<n> }`, so a conversation of the agent's own is bound to this quickchat alone; harness's refusal (an account that is no agent, an agent whose configuration keeps one conversation) refuses the open, so no quickchat stands without its agent. Returns the number.
+- `Retitle { quickchat, title }`, the quickchat's opener or its agent: names it. A blank title is refused. Once the opener has named it, the agent's `Retitle` is refused (`wrong_state`), so a name the person gave stays. Naming it as it is named writes nothing.
+
+An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a conversation bound to a quickchat, and again only when the topic has clearly changed.
+
+## Queries
+
+- `Quickchat { quickchat }`: its row, or null.
+- `Mine { account, page }`: a page of the quickchats the account opened or is the agent of, newest first.
+- `Titles { quickchats }`: each asked quickchat's title in the order asked, null for one not named yet; one that does not exist is left out.
+
+## Its conversation
+
+At init quickchat sends conversations `Register` with three hooks for kind `quickchat` and id `<n>`, and `Switch { Threads, on: false }`, so its conversations take no thread replies:
+
+- `Discussable` answers readers `Peers([opener, agent])` and posting `Asked`, so the conversation is the two's alone, as a direct room is.
+- `MayPost` answers whether the sender is the opener or the agent.
+- `Label` answers the title, `New quickchat` until it has one, and the path `[n]`.
+
+The agent is woken by conversations handing a Peers conversation's turn to the other peer; quickchat adds nothing to who wakes.

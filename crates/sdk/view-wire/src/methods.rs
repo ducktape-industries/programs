@@ -2442,6 +2442,14 @@ impl ListAsks {
         self.open.is_empty()
     }
 
+    pub fn widest(&self) -> u32 {
+        self.open
+            .values()
+            .map(|(limit, _)| *limit)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// What `rows`, the list read whole or why it could not be, owes the open asks: each its first
     /// rows, where they differ from what it was last answered.
     pub fn answers(&mut self, rows: Result<&[ListRow], &str>) -> Vec<ListAnswer> {
@@ -2666,6 +2674,12 @@ impl TitleAsks {
 
     pub fn is_empty(&self) -> bool {
         self.open.is_empty()
+    }
+
+    pub fn items(&self) -> std::collections::BTreeSet<String> {
+        (self.open.values())
+            .flat_map(|open| open.items.iter().cloned())
+            .collect()
     }
 
     pub fn answers(&mut self, title: &dyn Fn(&str) -> Option<String>) -> Vec<TitleAnswer> {

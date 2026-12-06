@@ -47,6 +47,7 @@ narrative = { path = "../../app/narrative" }
 ownership = { path = "../../system/ownership" }
 pages = { path = "../../app/pages" }
 programs = { path = "../../system/programs" }
+quickchat = { path = "../../app/quickchat" }
 rank = { path = "../../halo-extension-rank/chain" }
 secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }
