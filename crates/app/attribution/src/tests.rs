@@ -63,7 +63,7 @@ impl Program for Listener {
                 Ok(())
             }
             Listen::Told(change) => {
-                ctx.env().sent_by(PROGRAM)?;
+                ctx.sent_by(PROGRAM)?;
                 if REFUSING.get(ctx)?.unwrap_or(false) {
                     return Err(::program::invalid("not now"));
                 }

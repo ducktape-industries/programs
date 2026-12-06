@@ -369,8 +369,11 @@ fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
 fn theirs(ctx: &ExecCtx, id: u64, ask: &[u8], requester: &ProgramId) -> Result<(), Error> {
     let run = run_of(ask)?;
     let account = ctx.sender_account().ok();
-    let program = ctx.env().sending_program().ok();
-    let asker = (account == Some(run.account)) | (program.as_ref() == Some(requester));
+    let by_requester = match ctx.env().sending_program() {
+        Ok(program) => ctx.same_program(&program, requester)?,
+        Err(_) => false,
+    };
+    let asker = (account == Some(run.account)) | by_requester;
     match asker {
         true => Ok(()),
         false => Err(unauthorized(format!(

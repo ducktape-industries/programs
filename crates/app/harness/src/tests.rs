@@ -328,6 +328,7 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
+            programs::Query::Renames(_) => Ok(programs::Reply::Renames(Vec::new())),
             programs::Query::Program(program)
                 if program == chat::PROGRAM || program == ::conversations::PROGRAM =>
             {

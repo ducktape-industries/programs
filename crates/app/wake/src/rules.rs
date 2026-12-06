@@ -517,7 +517,7 @@ fn settled_words(until: Until, ending: Until, words: String) -> String {
 }
 
 pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> {
-    ctx.env().sent_by(forge::PROGRAM)?;
+    ctx.sent_by(forge::PROGRAM)?;
     match event {
         forge::Watched::Moved {
             repo,
@@ -625,7 +625,7 @@ fn files_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
 }
 
 pub(crate) fn filed(ctx: &ExecCtx, row: files::SnapshotRow) -> Result<(), Error> {
-    ctx.env().sent_by(files::PROGRAM)?;
+    ctx.sent_by(files::PROGRAM)?;
     let mut touched = BTreeSet::new();
     for path in changed_paths(ctx, &row)? {
         touched.extend(ancestors(&path));
@@ -941,7 +941,7 @@ fn settle_place(ctx: &ExecCtx, channel_id: String, thread: Option<u64>) -> Resul
 }
 
 pub(crate) fn placed(ctx: &ExecCtx, event: conversations::PlaceEvent) -> Result<(), Error> {
-    ctx.env().sent_by(conversations::PROGRAM)?;
+    ctx.sent_by(conversations::PROGRAM)?;
     let conversations::PlaceEvent::Cleared { root_key, thread } = event;
     let Some(room) = conversations::Resource::of_key(&root_key) else {
         return Ok(());

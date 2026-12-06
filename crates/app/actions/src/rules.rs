@@ -53,7 +53,7 @@ fn refused_once_retired(ctx: &ExecCtx, instead: &str) -> Result<(), Error> {
 }
 
 pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
-    ctx.env().sent_by(forge::PROGRAM)?;
+    ctx.sent_by(forge::PROGRAM)?;
     if retired(ctx)? {
         return Ok(());
     }

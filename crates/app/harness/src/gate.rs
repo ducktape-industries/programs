@@ -30,8 +30,11 @@ pub(crate) fn sent_by_agent(ctx: &QueryCtx, agent: AccountNumber) -> bool {
     ctx.env().sender == Some(Principal::Account(agent))
 }
 
-pub(crate) fn from_its_program(ctx: &QueryCtx, resource: &::conversations::Resource) -> bool {
-    matches!(&ctx.env().origin, ::program::Origin::Program(program) if program.as_str() == resource.program)
+pub(crate) fn from_its_program(
+    ctx: &QueryCtx,
+    resource: &::conversations::Resource,
+) -> Result<bool, Error> {
+    ctx.sent_by_program(&resource.program)
 }
 
 pub(crate) fn stewarded(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> {
@@ -51,7 +54,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             Some(row) if row.closed => Vec::new(),
             _ => thread_needs(ctx, *thread, thread_key(*thread))?,
         },
-        Op::CloseBound { resource } if from_its_program(ctx, resource) => Vec::new(),
+        Op::CloseBound { resource } if from_its_program(ctx, resource)? => Vec::new(),
         Op::CloseBound { resource } => {
             let mut needs = Vec::new();
             for thread in crate::conversations::bound_in_resource(ctx, resource)? {

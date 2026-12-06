@@ -35,7 +35,7 @@ impl Program for Watcher {
                 ctx.emit(forge::PROGRAM, &Op::Watch { deliver }, Wanted::None);
             }
             Ask::Heard(event) => {
-                ctx.env().sent_by(forge::PROGRAM)?;
+                ctx.sent_by(forge::PROGRAM)?;
                 if DEAF.get(ctx)?.unwrap_or(false) {
                     return Err(program::invalid("the watcher refuses what it hears"));
                 }

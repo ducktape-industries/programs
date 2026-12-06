@@ -24,7 +24,7 @@ pub(crate) fn covers(
     place: Place,
     covered: bool,
 ) -> Result<(), Error> {
-    if !crate::gate::from_its_program(ctx, &resource) {
+    if !crate::gate::from_its_program(ctx, &resource)? {
         return Err(unauthorized(format!(
             "only {} says what its {} {} covers, as itself",
             resource.program, resource.kind, resource.id

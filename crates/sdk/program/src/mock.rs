@@ -64,6 +64,7 @@ pub struct MockState {
     pub deferred: bool,
     pub resumes: Vec<Resumed>,
     pub siblings: BTreeMap<ProgramId, Sibling>,
+    pub renames: Vec<(ProgramId, ProgramId)>,
     pub owners: BTreeMap<ProgramId, Owners>,
     pub verifier: Option<Verifier>,
     pub work: Work,
@@ -149,6 +150,27 @@ impl MockHost {
             .map(|(filled, by)| (filled.to_owned(), by.clone()))
             .chain([(role.to_owned(), program)])
             .collect()
+    }
+
+    pub fn renamed(&self, from: impl Into<ProgramId>, to: impl Into<ProgramId>) {
+        self.borrow_mut().renames.push((from.into(), to.into()));
+    }
+
+    fn answer_as_the_programs_role(
+        &self,
+        env: &Env,
+        program: ProgramId,
+        request: &[u8],
+    ) -> Result<Vec<u8>, abi::Refusal> {
+        let asks_the_programs_role = env.roles.get(role::PROGRAMS) == Some(&program);
+        let read = abi::decode::<abi::kernel::programs::Read>(request);
+        match read {
+            Ok(abi::kernel::programs::Read::Renames(_)) if asks_the_programs_role => {
+                let renames = self.borrow().renames.clone();
+                Ok(abi::encode(&abi::kernel::programs::Reply::Renames(renames)))
+            }
+            _ => Err(abi::Refusal::new(code::UNKNOWN_PROGRAM, program)),
+        }
     }
 
     #[track_caller]
@@ -326,7 +348,7 @@ impl MockHost {
                     self.borrow_mut().siblings.insert(program, sibling);
                     answer
                 }
-                None => Err(abi::Refusal::new(code::UNKNOWN_PROGRAM, program)),
+                None => self.answer_as_the_programs_role(&env, program, &request),
             });
         }
         if let Some(put) = op.as_put() {

@@ -10,8 +10,8 @@ pub fn message_key(root_key: &str, seq: u64) -> String {
     format!("{root_key}/{seq}")
 }
 
-fn from_its_program(ctx: &QueryCtx, resource: &crate::Resource) -> bool {
-    matches!(&ctx.env().origin, ::program::Origin::Program(program) if program.as_str() == resource.program)
+fn from_its_program(ctx: &QueryCtx, resource: &crate::Resource) -> Result<bool, Error> {
+    ctx.sent_by_program(&resource.program)
 }
 
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
@@ -19,7 +19,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Edit { resource, seq, .. } => {
             vec![Need::write(message_key(&resource.key(), *seq))]
         }
-        Op::Delete { resource, seq } if !from_its_program(ctx, resource) => {
+        Op::Delete { resource, seq } if !from_its_program(ctx, resource)? => {
             vec![Need::delete(message_key(&resource.key(), *seq))]
         }
         Op::Post { .. }

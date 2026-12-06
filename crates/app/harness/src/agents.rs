@@ -305,7 +305,7 @@ pub(crate) async fn close_bound(
     ctx: &Ctx,
     resource: ::conversations::Resource,
 ) -> Result<(), Error> {
-    let its_own = crate::gate::from_its_program(ctx, &resource);
+    let its_own = crate::gate::from_its_program(ctx, &resource)?;
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
         match its_own {
             true => shut(ctx, id).await?,
@@ -860,9 +860,9 @@ pub(crate) fn own_posts(
 }
 
 fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
-    let from_attribution = ctx.env().sent_by(attribution::PROGRAM).is_ok();
-    let held_back_by_harness = ctx.env().sent_by(&ctx.env().program).is_ok();
-    if !(from_attribution || held_back_by_harness) {
+    let from_attribution_or_held_back_by_harness =
+        ctx.sent_by(attribution::PROGRAM).is_ok() || ctx.sent_by(&ctx.env().program).is_ok();
+    if !from_attribution_or_held_back_by_harness {
         return Err(unauthorized(
             "only attribution delivers a change, and harness one it held back",
         ));

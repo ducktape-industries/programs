@@ -149,7 +149,7 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
     let env = ctx.env();
     let theirs = match &owner {
         Party::Account(number) => env.sender.as_ref().and_then(|by| by.account()) == Some(*number),
-        Party::Program(program) => env.sent_by(program).is_ok(),
+        Party::Program(program) => ctx.sent_by(program).is_ok(),
     };
     if !theirs {
         return Err(unauthorized(format!(

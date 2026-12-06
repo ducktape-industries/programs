@@ -192,7 +192,7 @@ impl Program for Runner {
                 ctx.emit_raw_as(account, forge::PROGRAM, payload, Wanted::None);
             }
             Runs::Offer(offer) => {
-                ctx.env().sent_by(PROGRAM)?;
+                ctx.sent_by(PROGRAM)?;
                 if REFUSING.get(ctx)?.unwrap_or(false) {
                     return Err(::program::invalid("the runner is out of pods"));
                 }

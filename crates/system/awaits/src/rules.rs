@@ -60,7 +60,7 @@ pub(crate) fn resolve(ctx: &ExecCtx, ticket: Ticket, answer: Answer) -> Result<(
     let Some(row) = TICKETS.get(ctx, &ticket)? else {
         return Ok(());
     };
-    let by_target = ctx.env().sent_by(&row.target).is_ok();
+    let by_target = ctx.sent_by(&row.target).is_ok();
     if !by_target {
         return Err(unauthorized(format!(
             "only {} answers call {ticket}",

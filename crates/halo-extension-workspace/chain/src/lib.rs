@@ -91,7 +91,7 @@ impl Awaiting for Workspace {
 
 fn from_harness(ctx: &QueryCtx) -> Result<(), Error> {
     let requester = ctx.env().sending_program()?;
-    match requester == HARNESS {
+    match ctx.same_program(&requester, HARNESS)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
             "a workspace call is made by {HARNESS}, not {requester}"

@@ -119,9 +119,9 @@ pub(crate) fn unclaimed(ctx: &QueryCtx, message_id: &str) -> Result<(), Error> {
 }
 
 pub(crate) fn from_its_program(ctx: &ExecCtx, resource: &Resource) -> Result<(), Error> {
-    match program_of(ctx) {
-        Some(program) if program.as_str() == resource.program => Ok(()),
-        _ => Err(unauthorized(format!(
+    match ctx.sent_by_program(&resource.program)? {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
             "only {} writes this, for its own resources",
             resource.program
         ))),

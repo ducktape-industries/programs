@@ -310,10 +310,7 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
         Streamed::Routed { .. } => workspace::PROGRAM.to_owned(),
         Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
     };
-    let from_it = ctx
-        .env()
-        .sending_program()
-        .is_ok_and(|program| program == streams);
+    let from_it = ctx.sent_by_program(&streams)?;
     if !from_it {
         return Err(unauthorized(format!(
             "only {streams}, which this watch streams from, hands it its events"

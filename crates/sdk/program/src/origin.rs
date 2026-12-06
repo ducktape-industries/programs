@@ -1,7 +1,7 @@
 //! Who may call, read off the env's [`Origin`]: the checks a program makes
 //! before it trusts a frame's raw caller rather than its sender.
 
-use crate::{Env, Error, Origin, Party, Principal, ProgramId, unauthorized};
+use crate::{Env, Error, Origin, Party, Principal, ProgramId, QueryCtx, unauthorized};
 
 impl Env {
     pub fn actor(&self) -> Vec<Party> {
@@ -62,16 +62,42 @@ impl Env {
             self.origin
         )))
     }
+}
 
-    /// Refused unless `program` or the chain itself sent this.
+impl QueryCtx {
+    pub fn same_program(&self, one: &str, other: &str) -> Result<bool, Error> {
+        if one == other {
+            return Ok(true);
+        }
+        let programs = self.env().role(abi::role::PROGRAMS)?.clone();
+        let asked = abi::kernel::programs::Read::Renames(self.env().height);
+        let abi::kernel::programs::Reply::Renames(renames) = self.query(programs, &asked)? else {
+            return Ok(false);
+        };
+        let renamed_one_to_the_other = renames.iter().any(|(from, to)| {
+            let forward = from == one && to == other;
+            let backward = from == other && to == one;
+            forward || backward
+        });
+        Ok(renamed_one_to_the_other)
+    }
+
+    pub fn sent_by_program(&self, program: &str) -> Result<bool, Error> {
+        match &self.env().origin {
+            Origin::Program(sender) => self.same_program(sender, program),
+            Origin::Signed(_) | Origin::Root => Ok(false),
+        }
+    }
+
     pub fn sent_by(&self, program: &str) -> Result<(), Error> {
-        let by_program = matches!(&self.origin, Origin::Program(sender) if sender == program);
-        if by_program || self.origin == Origin::Root {
+        let by_program = self.sent_by_program(program)?;
+        let admitted = by_program || self.env().origin == Origin::Root;
+        if admitted {
             return Ok(());
         }
         Err(unauthorized(format!(
             "only {program} may do this, not {:?}",
-            self.origin
+            self.env().origin
         )))
     }
 }
@@ -96,8 +122,39 @@ mod tests {
         assert_eq!(program.signer().unwrap_err().code, code::UNAUTHORIZED);
         assert_eq!(program.sending_program().unwrap(), "gov");
         assert_eq!(root.sending_program().unwrap_err().code, code::UNAUTHORIZED);
-        assert!(program.sent_by("gov").is_ok() && root.sent_by("gov").is_ok());
-        assert!(program.sent_by("other").is_err() && signed.sent_by("gov").is_err());
+    }
+
+    #[test]
+    fn sent_by_admits_the_named_program_under_either_of_its_ids_and_the_chain() {
+        let host = MockHost::default();
+        host.renamed("gov", "o/gov");
+        let asked_by = |origin| host.query(env(origin));
+        let renamed = asked_by(Origin::Program("o/gov".into()));
+        assert!(renamed.sent_by("gov").is_ok());
+        assert!(renamed.sent_by("o/gov").is_ok());
+        assert!(renamed.same_program("gov", "o/gov").unwrap());
+        assert!(renamed.same_program("o/gov", "gov").unwrap());
+        assert!(!renamed.same_program("gov", "other").unwrap());
+        assert!(
+            asked_by(Origin::Program("gov".into()))
+                .sent_by("gov")
+                .is_ok()
+        );
+        assert!(asked_by(Origin::Root).sent_by("gov").is_ok());
+        assert!(!asked_by(Origin::Root).sent_by_program("gov").unwrap());
+        assert!(renamed.sent_by_program("gov").unwrap());
+        let refused = asked_by(Origin::Program("other".into())).sent_by("gov");
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+        assert!(asked_by(Origin::Signed(vec![1])).sent_by("gov").is_err());
+    }
+
+    #[test]
+    fn a_program_renamed_away_from_another_id_is_not_that_program() {
+        let host = MockHost::default();
+        host.renamed("gov", "o/gov");
+        let ctx = host.query(env(Origin::Program("o/other".into())));
+        assert!(!ctx.same_program("o/other", "gov").unwrap());
+        assert!(ctx.sent_by("gov").is_err());
     }
 
     #[test]

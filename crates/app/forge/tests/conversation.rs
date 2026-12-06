@@ -21,7 +21,7 @@ impl Program for Talk {
     type Reply = Vec<conversations::Op>;
 
     fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
-        ctx.env().sent_by("forge")?;
+        ctx.sent_by("forge")?;
         let mut heard = HEARD.get(ctx)?.unwrap_or_default();
         heard.push(op);
         HEARD.put(ctx, &heard);

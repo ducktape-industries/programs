@@ -161,8 +161,7 @@ fn stamped(ctx: &ExecCtx, by: Option<&Principal>) -> Result<Stamp, Error> {
 }
 
 fn from(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
-    let sender = ctx.env().sending_program()?;
-    let sent_by_it = sender == program;
+    let sent_by_it = ctx.sent_by_program(program)?;
     if !sent_by_it {
         return Err(unauthorized(format!("only {program} tells task this")));
     }

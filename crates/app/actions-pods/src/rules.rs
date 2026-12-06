@@ -41,7 +41,7 @@ struct Asked {
 }
 
 pub(crate) async fn offered(ctx: Ctx, check: u64) -> Result<(), Error> {
-    ctx.env().sent_by(actions::PROGRAM)?;
+    ctx.sent_by(actions::PROGRAM)?;
     if OFFERED.has(&ctx, &check) {
         return Ok(());
     }
@@ -529,7 +529,7 @@ fn alive_log(said: &Value) -> Option<LogRead> {
 }
 
 pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Error> {
-    ctx.env().sent_by(compute::PROGRAM)?;
+    ctx.sent_by(compute::PROGRAM)?;
     let (name, data) = said(&event.data);
     let ends = name == "ended" || name == "refused";
     let held = PODS.get(ctx, &check)?;

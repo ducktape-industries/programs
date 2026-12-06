@@ -694,7 +694,7 @@ fn blob_of(hex: &str) -> Option<BlobId> {
 }
 
 pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Result<(), Error> {
-    ctx.env().sent_by(compute::PROGRAM)?;
+    ctx.sent_by(compute::PROGRAM)?;
     let (name, data) = said(&event.data);
     let mut check = load(ctx, id)?;
     let known = CI_COMPUTE_RUNS.get(ctx, &id)?;
