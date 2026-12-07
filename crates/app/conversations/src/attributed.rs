@@ -261,6 +261,7 @@ pub(crate) fn pass_turn(ctx: &ExecCtx, row: &MsgRow, author: Option<&Kind>) -> R
         by_person: matches!(author, Some(Kind::User)),
         top_level: row.thread.is_none(),
         tags: &tags,
+        notice: row.notice().is_some(),
         calls_agents: room_mentions(&row.blocks).any(RoomMention::wakes_agents),
         direct_peers: direct_peers.as_deref(),
     };

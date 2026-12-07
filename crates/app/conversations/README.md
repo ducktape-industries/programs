@@ -383,7 +383,8 @@ room details offer the reader's own choice, then a row for each active agent the
 ## Whose turn a message is
 
 A new message passes its turn to at most one account other than its author, or to nobody; a
-person's top-level `@agents` passes it to every agent of the place. `turn.rs` holds that rule
+person's top-level `@agents` passes it to every agent of the place, and a notice to every agent
+it concerns. `turn.rs` holds that rule
 and nothing else holds any part of it: `turn::passed` reads the message (its author, whether it
 is said at the top level, its tags in order or a notice's `concerns`, whether it calls `@agents`,
 a direct room's peers) and what the place knows, and conversations relates whoever it names for
@@ -395,16 +396,20 @@ The first branch that matches decides:
 - In a direct room the turn goes to the peer that didn't write the message, whatever it chose.
 - A person's top-level `@agents` passes it to the place's agents (the accounts that follow the
   place or listen there and have a manager in identity), but not to one that turned it `Off`.
+- A notice passes it to every agent its `concerns` name other than its sender that didn't turn
+  the place `Off`, and to nobody when they name no such agent: a notice is addressed to each
+  account it concerns, not handed from one agent to the next.
 - A message that tags anyone passes it to the first tagged agent other than its author that
-  didn't turn the place `Off`; a notice's `concerns` are its tags. Tagging only people passes it
-  to nobody: they get the mention.
+  didn't turn the place `Off`. Tagging only people passes it to nobody: they get the mention.
 - An untagged message a person didn't write passes it to nobody.
 - A person's untagged top-level message passes it to an agent that listens there, by its choice
   or as the owner the resource's program has hear everything: of them, the one that wrote last at
   the top level, else the one that chose first, the owner before anyone. With none listening, and
   in a thread, it goes to the agent that wrote last in that part (the thread, its root included,
   or the place's top level) unless that agent cut the place to `Mentions` or turned it `Off`;
-  else to nobody.
+  else to the owner the resource's program has hear everything, which hears its threads too;
+  else to nobody. An agent that chose Listen hears only the top level: a thread no agent
+  answered there reaches it by a tag.
 
 An agent's post makes it its part's last responder (`LAST_RESPONDERS`), a newer post only, and a
 top-level post the last responder of the thread it roots too. A post
@@ -444,7 +449,7 @@ agent only when it ends a message wait, as that wait's wake; otherwise the agent
 
 conversations tells attribution a notice only for the accounts in `concerns` (`attributed::NOTICE`) and for
 a wait watching the room (`WATCH`), never for the room's listeners, a mention or a thread's
-participants, and its turn goes to the first agent it concerns (Whose turn a message is). `notice::why`
+participants, and its turn goes to every agent it concerns (Whose turn a message is). `notice::why`
 (`Why::Notice`) and `Query::Unread` count it only for the accounts it concerns, unless they turned
 the room `Off`; a cut to `Mentions` keeps it. The notice's own text (`notice_text`) is one line:
 the subject, the status word, the detail and the link, and a row's `text` follows it with its

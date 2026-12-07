@@ -1,6 +1,6 @@
 # task
 
-One row per piece of work. A task has a number, a title, a status, an owner and a requester, and NOW: the one line saying what is being done on it now. It links duck:// resources (a page, a file, a forge change, another task) by address alone, and every change to it lands as a step, so its steps read as how the work went. While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check on its head ending, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step wakes its owner unless the owner made it. Its conversation is the conversations program's conversation at `task/<n>`: task never opens it, it answers the hooks conversations asks, and a finished task's conversation takes no more posts.
+One row per piece of work. A task has a number, a title, a status, an owner and a requester, and NOW: the one line saying what is being done on it now. It links duck:// resources (a page, a file, a forge change, another task) by address alone, and every change to it lands as a step, so its steps read as how the work went. While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check on its head ending, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step wakes everyone involved in the task (its owner, its requester and its participants) except whoever made it; a post in its own conversation is handed on by conversations, which task tells its owner hears all of it. Its conversation is the conversations program's conversation at `task/<n>`: task never opens it, it answers the hooks conversations asks, and a finished task's conversation takes no more posts.
 
 ## Params
 
@@ -22,10 +22,11 @@ One row per piece of work. A task has a number, a title, a status, an owner and 
 
 ## Its conversation
 
-At init task sends conversations `Register` with two hooks, `Discussable` and `Label`, for kind `task` and id `<n>`:
+At init task sends conversations `Register` with two hooks, `Discussable` and `Label`, for kind `task` and id `<n>`, and `RegisterHearing` with the `Hearing` hook (`Hear`'s first page sends it again, for a running network):
 
 - `Discussable` answers anyone reads it, and posting `Anyone` while the task is open, `Closed` once it is done or cancelled. That status is the one owner of whether the conversation is closed; task registers no `MayPost`.
 - `Label` answers the task's title and the path `[n]`.
+- `Hearing` answers the task's owner hearing its whole conversation (`Level::All`), unless the owner chose otherwise there; none where there is no such task. conversations' turn rule then hands a person's untagged post there to the owner, or to the listening agent that answered last.
 
 `Create` and `Open` send `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move.
 
@@ -46,7 +47,7 @@ passed every open task, and the next call starts a new walk, which reports only 
 
 At init, and on the first page of `Hear`, task sends forge `Watch` (delivered as `Forged`) and conversations `WatchPosts` (delivered as `Posted`). A forge event on a change goes to the open tasks in `kc/` under it. A check that ends goes to those under the repo's changes whose source head, as forge's `Change` answers it, is the checked commit; a pending check is no step. A post goes to the open tasks in `kp/` under its resource and, in a thread, to those in `kt/` under its resource and the thread's first seq; a post in `task/<n>` goes to task n with `link` none. Each gets one `Happened` step, stamped with who acted (the forge event's actor, the post's author). Notices are not steps, so the notices task posts never come back as steps. Edits, deletes and reactions are not steps.
 
-Every write to a task (an op or a heard event) that is not its owner's sends conversations `Notify` at `task/<n>` with `concerns: [owner]`, unless the task is finished, it has no owner, or the post it records already mentions the owner. The notice of a post names the posted message in `link` (conversations' own link form), so harness tells a conversation that already heard the message only once. harness hears the notice, which wakes the conversation bound to `task/<n>` or else the owner's account.
+Every write to a task (an op or a heard event) sends conversations `Notify` at `task/<n>` concerning everyone involved in it: its owner first, then its requester, then its participants (`p/`), each once, leaving out whoever made the write and anyone the post it records already mentions. A post in the task's own conversation sends none: the post is already there, and conversations hands it on by its turn rule and the task's `Hearing`. A finished task, or a write that leaves no one, sends none either. The notice of a post names the posted message in `link` (conversations' own link form), so harness tells a conversation that already heard the message only once. conversations passes the notice's turn to every agent it concerns, and harness wakes, for each, its conversation bound to `task/<n>` or else its account; a person reads it in their notify stream.
 
 ## Who may call each op
 
@@ -56,7 +57,7 @@ Anyone may call every op on any task except `Forged` (forge only) and `Posted` (
 - `Open { title, owner, requester, now, links, brief }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number.
 - `SetBrief { task, brief }`: anyone; a step; unchanged writes nothing, empty removes the brief.
 - `Forged(Watched)`: forge only. `Posted(Posted)`: conversations only.
-- `Hear { limit }`: anyone. On its first page subscribes as init does, then keeps up to `limit` more `l/` rows of open tasks in `kc/`, `kp/` and `kt/` from where the last call stopped, writing only what `l/` holds; returns whether it reached the end. A Set that adds the event stream to a running network is followed by `Hear` until it answers true.
+- `Hear { limit }`: anyone. On its first page registers the hearing hook and subscribes as init does, then keeps up to `limit` more `l/` rows of open tasks in `kc/`, `kp/` and `kt/` from where the last call stopped, writing only what `l/` holds; returns whether it reached the end. A Set that adds the event stream to a running network is followed by `Hear` until it answers true.
 - `SetNow { task, now }`, `SetStatus { task, status }`, `Assign { task, owner }`: anyone. Unchanged writes nothing.
 - `Retitle { task, title }`: anyone; a blank title is refused.
 - `Link { task, link }`, `Unlink { task, link }`: anyone. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.

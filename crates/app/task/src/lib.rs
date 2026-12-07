@@ -186,7 +186,7 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(description = "Add a note to a task's steps. A blank note is refused. Anyone.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
-    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and the owner is woken unless they opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
+    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and everyone involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
     Open {
         title: String,
         owner: Option<AccountNumber>,
@@ -197,11 +197,11 @@ pub enum Op {
     },
     #[tool_op(description = "Set a task's brief, what it is for; each change is a step. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
     SetBrief { task: TaskId, brief: String },
-    #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking each one's owner.", example = crate::examples::forged)]
+    #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking everyone involved in each but whoever acted.", example = crate::examples::forged)]
     Forged(forge::Watched),
-    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is), waking each one's owner unless they wrote it or it mentions them. Notices are not steps.", example = crate::examples::posted)]
+    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is), waking everyone involved in each but its author and whoever it mentions; a post in a task's own conversation wakes no one through task, since conversations hands it on itself. Notices are not steps.", example = crate::examples::posted)]
     Posted(conversations::Posted),
-    #[tool_op(description = "Subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
+    #[tool_op(description = "Register task's hearing with conversations, subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
     #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u32 },
@@ -289,6 +289,10 @@ pub enum Query {
     #[reads(state::LINK_KINDS)]
     #[tool_query(description = "A page of a task's links marked with a kind, in address order, each with its kind.", example = crate::examples::link_kinds)]
     LinkKinds { task: TaskId, page: PageRequest },
+    #[ask(Reply::Hearing(Option<conversations::Hearing>))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "For conversations: who hears a task's conversation by default, its owner hearing all of it; none where there is no such task.", example = crate::examples::hearing)]
+    Hearing { kind: String, id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -305,6 +309,7 @@ pub enum Reply {
     LinkStamps(PageResponse<(String, Option<Stamp>)>),
     Accounts(PageResponse<AccountNumber>),
     LinkKinds(PageResponse<(String, String)>),
+    Hearing(Option<conversations::Hearing>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -410,7 +415,8 @@ fn query_and_reply_variants_only_append() {
             "Brief",
             "LinkStamps",
             "Participants",
-            "LinkKinds"
+            "LinkKinds",
+            "Hearing"
         ]
     );
     assert_eq!(
@@ -427,7 +433,8 @@ fn query_and_reply_variants_only_append() {
             "Brief",
             "LinkStamps",
             "Accounts",
-            "LinkKinds"
+            "LinkKinds",
+            "Hearing"
         ]
     );
 }

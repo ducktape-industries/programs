@@ -242,6 +242,37 @@ fn init_registers_discussable_and_label_and_no_may_post() {
     assert!(registered[0].may_post.is_none());
 }
 
+fn hearing_registered(host: &MockHost) -> usize {
+    sent_to(host, conversations::PROGRAM)
+        .iter()
+        .filter_map(|payload| abi::decode::<conversations::Op>(payload).ok())
+        .filter(|op| matches!(op, conversations::Op::RegisterHearing { .. }))
+        .count()
+}
+
+#[test]
+fn init_and_hears_first_page_register_hearing_and_the_owner_hears_all_of_its_conversation() {
+    let host = MockHost::default();
+    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
+    assert_eq!(hearing_registered(&host), 1);
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, PAGE);
+    send(&host, 17, Op::Hear { limit: 1 }).unwrap();
+    assert_eq!(hearing_registered(&host), 1);
+    let asked = |id: &str| Query::Hearing {
+        kind: TASK.into(),
+        id: id.into(),
+    };
+    match ask(&host, asked(&id.to_string())) {
+        Reply::Hearing(Some(hearing)) => {
+            assert_eq!(hearing.owner, Some(TECH));
+            assert_eq!(hearing.level, conversations::Level::All);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(ask(&host, asked("9")), Reply::Hearing(None));
+}
+
 #[test]
 fn opening_writes_its_steps_and_owner_and_requester_follow() {
     let host = host_numbered_from(1104);
@@ -775,32 +806,44 @@ fn participants_are_the_owner_the_requester_and_who_changed_it_not_who_acted_on_
 }
 
 #[test]
-fn a_write_by_someone_else_wakes_the_owner_and_the_owners_own_does_not() {
+fn a_write_wakes_everyone_involved_but_its_author_the_owner_first() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
-    send(
-        &host,
-        ORTHORY,
-        Op::SetNow {
+    let set_now = |by: u64, now: &str| {
+        let op = Op::SetNow {
             task: id,
-            now: "look".into(),
-        },
-    )
-    .unwrap();
-    let woken = told_owner(&host);
+            now: now.into(),
+        };
+        send(&host, by, op).unwrap();
+        told_owner(&host)
+    };
+    let woken = set_now(ORTHORY, "look");
     assert_eq!(woken.len(), 1);
     assert_eq!(woken[0].concerns, [TECH]);
     assert_eq!(woken[0].detail, "NOW: look");
-    send(
-        &host,
-        TECH,
-        Op::SetNow {
-            task: id,
-            now: "looking".into(),
-        },
-    )
-    .unwrap();
-    assert!(told_owner(&host).is_empty());
+    let woken = set_now(17, "routed");
+    assert_eq!(woken.len(), 1);
+    assert_eq!(woken[0].concerns, [TECH, ORTHORY]);
+    let woken = set_now(TECH, "looking");
+    assert_eq!(woken.len(), 1);
+    assert_eq!(woken[0].concerns, [ORTHORY, 17]);
+}
+
+#[test]
+fn a_task_with_no_owner_still_wakes_its_requester() {
+    let host = host_numbered_from(1104);
+    let op = Op::Open {
+        title: "t".into(),
+        owner: None,
+        requester: Some(ORTHORY),
+        now: String::new(),
+        links: Vec::new(),
+        brief: String::new(),
+    };
+    send(&host, 17, op).unwrap();
+    let woken = told_owner(&host);
+    assert_eq!(woken.len(), 1);
+    assert_eq!(woken[0].concerns, [ORTHORY]);
 }
 
 #[test]
@@ -839,12 +882,14 @@ fn a_change_event_on_a_linked_change_is_a_step_that_wakes_the_owner() {
 }
 
 #[test]
-fn a_change_event_the_owner_made_is_a_step_that_wakes_no_one() {
+fn a_change_event_the_owner_made_wakes_the_others_involved() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     from_program(&host, forge::PROGRAM, reviewed(TECH)).unwrap();
     assert!(matches!(last(&host, id), What::Happened { .. }));
-    assert!(told_owner(&host).is_empty());
+    let woken = told_owner(&host);
+    assert_eq!(woken.len(), 1);
+    assert_eq!(woken[0].concerns, [ORTHORY]);
 }
 
 #[test]
@@ -936,14 +981,17 @@ fn a_check_that_ends_on_a_linked_changes_head_as_forge_reads_it_is_a_step_and_pe
 }
 
 #[test]
-fn a_post_in_its_own_conversation_is_a_step_and_one_that_mentions_the_owner_sends_no_notice() {
+fn a_post_in_its_own_conversation_is_a_step_and_sends_no_notice() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
     let room = || resource(id);
     let plain = post_at(room(), ORTHORY, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, plain).unwrap();
     assert_eq!(last(&host, id), said(None));
-    assert_eq!(told_owner(&host).len(), 1);
+    assert!(told_owner(&host).is_empty());
+    let by_another = post_at(room(), 17, Vec::new(), false);
+    from_program(&host, conversations::PROGRAM, by_another).unwrap();
+    assert!(told_owner(&host).is_empty());
     let tagging = post_at(room(), ORTHORY, vec![TECH], false);
     from_program(&host, conversations::PROGRAM, tagging).unwrap();
     assert_eq!(last(&host, id), said(None));

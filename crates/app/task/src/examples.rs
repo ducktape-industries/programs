@@ -163,6 +163,13 @@ pub(crate) fn discussable() -> Query {
     }
 }
 
+pub(crate) fn hearing() -> Query {
+    Query::Hearing {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+    }
+}
+
 pub(crate) fn label() -> Query {
     Query::Label {
         kind: crate::TASK.into(),

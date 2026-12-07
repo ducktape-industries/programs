@@ -1,4 +1,4 @@
-//! The turn a new message passes: the one rule saying which account, if any, it hands its
+//! The turn a new message passes: the one rule saying which accounts, if any, it hands its
 //! conversation to, read from the message and what its place knows. Everything else only carries it.
 use ::program::Error;
 
@@ -18,8 +18,9 @@ pub enum Who {
 /// What an agent hears in a place, by its own choice or by the place's default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hears {
-    /// It chose Listen, or owns a place its program has its owner hear whole.
+    /// It chose Listen: every top-level post.
     Listens,
+    Whole,
     /// It chose nothing there.
     Unchosen,
     /// It chose mentions only.
@@ -39,6 +40,8 @@ pub struct Said<'a> {
     pub top_level: bool,
     /// The accounts it tags in order, or a notice's concerns.
     pub tags: &'a [AccountNumber],
+    /// Whether it is a notice, told to every account it concerns.
+    pub notice: bool,
     /// Whether it calls the room's agents (`@agents`).
     pub calls_agents: bool,
     /// A direct room's peers.
@@ -64,7 +67,7 @@ pub enum Turn {
     Nobody,
     /// One account.
     One(AccountNumber),
-    /// The place's agents, for a person's top-level `@agents`.
+    /// Several agents: the place's for a person's top-level `@agents`, or a notice's.
     Agents(Vec<AccountNumber>),
 }
 
@@ -94,6 +97,9 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     if person_calls_agents {
         return called(said, place);
     }
+    if said.notice {
+        return agents_taking_a_call(said, place, said.tags.to_vec());
+    }
     if !said.tags.is_empty() {
         return first_tagged_agent(said, place);
     }
@@ -108,16 +114,18 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
             return Ok(Turn::One(answered_last.unwrap_or(earliest)));
         }
     }
-    let Some(last) = last else {
-        return Ok(Turn::Nobody);
-    };
-    let takes_untagged = matches!(
-        place.who(last)?,
-        Who::Agent(Hears::Listens | Hears::Unchosen)
-    );
-    Ok(match takes_untagged {
-        true => Turn::One(last),
-        false => Turn::Nobody,
+    if let Some(last) = last {
+        let takes_untagged = matches!(
+            place.who(last)?,
+            Who::Agent(Hears::Listens | Hears::Whole | Hears::Unchosen)
+        );
+        if takes_untagged {
+            return Ok(Turn::One(last));
+        }
+    }
+    Ok(match hearing_whole(place)? {
+        Some(owner) => Turn::One(owner),
+        None => Turn::Nobody,
     })
 }
 
@@ -126,8 +134,16 @@ fn takes_a_call(who: Who) -> bool {
 }
 
 fn called(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+    agents_taking_a_call(said, place, place.agents()?)
+}
+
+fn agents_taking_a_call(
+    said: &Said,
+    place: &impl Place,
+    accounts: Vec<AccountNumber>,
+) -> Result<Turn, Error> {
     let mut agents = Vec::new();
-    for account in place.agents()? {
+    for account in accounts {
         let is_author = Some(account) == said.author;
         if is_author {
             continue;
@@ -158,11 +174,23 @@ fn first_tagged_agent(said: &Said, place: &impl Place) -> Result<Turn, Error> {
 fn listening_agents(place: &impl Place) -> Result<Vec<AccountNumber>, Error> {
     let mut agents = Vec::new();
     for account in place.listening()? {
-        if place.who(account)? == Who::Agent(Hears::Listens) {
+        if matches!(
+            place.who(account)?,
+            Who::Agent(Hears::Listens | Hears::Whole)
+        ) {
             agents.push(account);
         }
     }
     Ok(agents)
+}
+
+fn hearing_whole(place: &impl Place) -> Result<Option<AccountNumber>, Error> {
+    for account in place.listening()? {
+        if place.who(account)? == Who::Agent(Hears::Whole) {
+            return Ok(Some(account));
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]

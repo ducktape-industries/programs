@@ -1,11 +1,14 @@
 //! What task answers conversations about a task's conversation (it exists, anyone reads it, it
 //! closes to posts once the task is finished, its title) and the ops it sends there and to
-//! harness: Register, Follow, Retell, the notice that wakes an owner, Covers and CloseBound.
+//! harness: Register, RegisterHearing, Follow, Retell, the notice that wakes everyone involved,
+//! Covers and CloseBound.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
-use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Tags};
+use conversations::{
+    Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Tags,
+};
 
-use crate::state::TASKS;
+use crate::state::{PARTICIPANTS, TASKS};
 use crate::{Happened, Query, Reply, Stamp, TaskId, TaskRow, What};
 
 pub const TASK: &str = "task";
@@ -54,6 +57,22 @@ pub(crate) fn register(ctx: &ExecCtx) {
         ctx,
         CONVERSATIONS,
         &conversations::Op::Register { hooks: hooks() },
+    );
+    register_hearing(ctx);
+}
+
+pub(crate) fn register_hearing(ctx: &ExecCtx) {
+    let hearing = tags(
+        &Query::Hearing {
+            kind: String::new(),
+            id: String::new(),
+        },
+        &Reply::Hearing(None),
+    );
+    send(
+        ctx,
+        CONVERSATIONS,
+        &conversations::Op::RegisterHearing { hearing },
     );
 }
 
@@ -111,16 +130,21 @@ pub(crate) fn wake(
     said_to: &[AccountNumber],
     what: &What,
     about: Option<String>,
-) {
-    let Some(owner) = task.owner else {
-        return;
-    };
-    let finished = task.status.is_finished();
-    let made_by_the_owner = at.by == owner;
-    let the_post_already_tells_them = said_to.contains(&owner);
-    let stays_asleep = finished || made_by_the_owner || the_post_already_tells_them;
-    if stays_asleep {
-        return;
+) -> Result<(), Error> {
+    let posted_in_its_own_conversation = matches!(
+        what,
+        What::Happened {
+            link: None,
+            happened: Happened::Said { .. }
+        }
+    );
+    let told_by_no_notice = task.status.is_finished() || posted_in_its_own_conversation;
+    if told_by_no_notice {
+        return Ok(());
+    }
+    let concerns = involved_but(ctx, task, at.by, said_to)?;
+    if concerns.is_empty() {
+        return Ok(());
     }
     let link = match (about, what) {
         (Some(message), _) => Some(message),
@@ -137,12 +161,37 @@ pub(crate) fn wake(
             link,
             status: conversations::message::Status::Note,
             detail: told(what),
-            concerns: vec![owner],
+            concerns,
         },
         by: None,
         text: None,
     };
     send(ctx, CONVERSATIONS, &op);
+    Ok(())
+}
+
+fn involved_but(
+    ctx: &QueryCtx,
+    task: &TaskRow,
+    author: AccountNumber,
+    said_to: &[AccountNumber],
+) -> Result<Vec<AccountNumber>, Error> {
+    let participants = PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&task.id))?;
+    let everyone = (task.owner.into_iter())
+        .chain(task.requester)
+        .chain(participants.into_iter().map(|(_, account)| account));
+    let mut involved = Vec::new();
+    for account in everyone {
+        let made_it = account == author;
+        let the_post_already_tells_them = said_to.contains(&account);
+        let counted = involved.contains(&account);
+        let stays_asleep = made_it || the_post_already_tells_them || counted;
+        if stays_asleep {
+            continue;
+        }
+        involved.push(account);
+    }
+    Ok(involved)
 }
 
 pub(crate) fn cover(
@@ -192,6 +241,19 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
         posting,
         hears_posts: false,
         moving: false,
+    }))
+}
+
+pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hearing>, Error> {
+    let Some(task) = task_of(kind, id) else {
+        return Ok(None);
+    };
+    let Some(row) = TASKS.get(ctx, &task)? else {
+        return Ok(None);
+    };
+    Ok(Some(Hearing {
+        owner: row.owner,
+        level: Level::All,
     }))
 }
 

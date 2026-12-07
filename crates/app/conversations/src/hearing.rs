@@ -104,7 +104,8 @@ pub(crate) fn hears(
     let resource_key = crate::address::resource_key(root_key);
     let chosen = chosen(ctx, account, resource_key)?;
     Ok(match (chosen, by_default(account, stated)) {
-        (Some(Level::All), _) | (None, Level::All) => Hears::Listens,
+        (None | Some(Level::All), Level::All) => Hears::Whole,
+        (Some(Level::All), _) => Hears::Listens,
         (Some(Level::Mentions), _) => Hears::Mentions,
         (Some(Level::Off), _) | (None, Level::Off) => Hears::Off,
         (None, Level::Mentions) => Hears::Unchosen,

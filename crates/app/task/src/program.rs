@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::attributed::index;
-use crate::discussed::{discussable, label, register};
+use crate::discussed::{discussable, hearing, label, register};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
     Opening, assign, brief, first_number, involved, lines, link, link_kinds, link_label,
@@ -112,6 +112,7 @@ impl Program for Task {
             Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
             Query::Participants { task, page } => Reply::Accounts(participants(ctx, task, &page)?),
             Query::LinkKinds { task, page } => Reply::LinkKinds(link_kinds(ctx, task, &page)?),
+            Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
         })
     }
 }

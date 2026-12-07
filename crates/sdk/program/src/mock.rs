@@ -348,7 +348,7 @@ impl MockHost {
                     self.borrow_mut().siblings.insert(program, sibling);
                     answer
                 }
-                None => self.answer_as_the_programs_role(&env, program, &request),
+                None => self.answer_as_the_programs_role(env, program, &request),
             });
         }
         if let Some(put) = op.as_put() {

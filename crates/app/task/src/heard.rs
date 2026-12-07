@@ -199,8 +199,7 @@ fn happened_on(
     step(ctx, &mut task, heard.at, what.clone());
     TASKS.put(ctx, &task.id, &task);
     let about = heard.about.clone();
-    crate::discussed::wake(ctx, &task, heard.at, heard.told, &what, about);
-    Ok(())
+    crate::discussed::wake(ctx, &task, heard.at, heard.told, &what, about)
 }
 
 fn happened(ctx: &ExecCtx, linking: Vec<(TaskId, String)>, heard: &Heard) -> Result<(), Error> {
@@ -362,6 +361,7 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
 pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     let after = HEARD.get(ctx)?.flatten();
     if after.is_none() {
+        crate::discussed::register_hearing(ctx);
         subscribe(ctx);
     }
     let page = PageRequest {

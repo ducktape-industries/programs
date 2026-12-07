@@ -54,14 +54,20 @@ pub(crate) fn recorded(
     at: Stamp,
     told: &[AccountNumber],
     woke_by: &What,
-) {
+) -> Result<(), Error> {
     TASKS.put(ctx, &task.id, task);
-    wake(ctx, task, at, told, woke_by, None);
+    wake(ctx, task, at, told, woke_by, None)
 }
 
-fn kept(ctx: &ExecCtx, task: &TaskRow, at: Stamp, told: &[AccountNumber], woke_by: &What) {
+fn kept(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    at: Stamp,
+    told: &[AccountNumber],
+    woke_by: &What,
+) -> Result<(), Error> {
     PARTICIPANTS.insert(ctx, &(task.id, at.by));
-    recorded(ctx, task, at, told, woke_by);
+    recorded(ctx, task, at, told, woke_by)
 }
 
 fn titled(title: String) -> Result<String, Error> {
@@ -179,7 +185,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     for account in opening.owner.into_iter().chain(opening.requester) {
         involve(ctx, id, account);
     }
-    kept(ctx, &task, at, &[], &opened);
+    kept(ctx, &task, at, &[], &opened)?;
     report(ctx, &task);
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
@@ -195,7 +201,7 @@ pub(crate) fn set_now(ctx: &ExecCtx, id: TaskId, now: String) -> Result<(), Erro
     let at = stamp(ctx)?;
     let what = What::Now(now);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     Ok(())
 }
 
@@ -217,7 +223,7 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
     };
     let what = What::Status(status);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     if was_finished != finishes {
         hear_links(ctx, id, !finishes)?;
         report(ctx, &task);
@@ -258,7 +264,7 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         PARTICIPANTS.insert(ctx, &(id, account));
         follow(ctx, id, account);
     }
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     report(ctx, &task);
     Ok(())
 }
@@ -273,7 +279,7 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: TaskId, title: String) -> Result<(), Er
     let at = stamp(ctx)?;
     let what = What::Title(title);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     retell(ctx, id);
     Ok(())
 }
@@ -291,7 +297,7 @@ pub(crate) fn link(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error>
     }
     let what = What::Linked(link);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     Ok(())
 }
 
@@ -311,7 +317,7 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     let at = stamp(ctx)?;
     let what = What::Unlinked(link);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     Ok(())
 }
 
@@ -339,7 +345,7 @@ pub(crate) fn set_link_kind(
     let at = stamp(ctx)?;
     let what = What::Kind { link: linked, kind };
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     Ok(())
 }
 
@@ -352,7 +358,7 @@ pub(crate) fn note(ctx: &ExecCtx, id: TaskId, text: String) -> Result<(), Error>
     let at = stamp(ctx)?;
     let what = What::Note(text);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     Ok(())
 }
 
@@ -380,7 +386,7 @@ pub(crate) fn set_brief(ctx: &ExecCtx, id: TaskId, brief: String) -> Result<(), 
     }
     let what = What::Brief(brief);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what);
+    kept(ctx, &task, at, &[], &what)?;
     Ok(())
 }
 

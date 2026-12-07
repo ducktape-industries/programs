@@ -35,7 +35,7 @@ impl Fake {
 
     fn hears(mut self, agent: AccountNumber, hears: Hears) -> Fake {
         self.who.insert(agent, Who::Agent(hears));
-        if hears == Hears::Listens {
+        if matches!(hears, Hears::Listens | Hears::Whole) {
             self.listening.push(agent);
         }
         self
@@ -43,6 +43,10 @@ impl Fake {
 
     fn listens(self, agent: AccountNumber) -> Fake {
         self.hears(agent, Hears::Listens)
+    }
+
+    fn hears_whole(self, agent: AccountNumber) -> Fake {
+        self.hears(agent, Hears::Whole)
     }
 
     fn person_listens(mut self, person: AccountNumber) -> Fake {
@@ -86,6 +90,7 @@ fn top(author: AccountNumber) -> Said<'static> {
         by_person,
         top_level: true,
         tags: &[],
+        notice: false,
         calls_agents: false,
         direct_peers: None,
     }
@@ -206,14 +211,41 @@ fn tags_naming_no_agent_pass_nothing_however_the_place_listens() {
 }
 
 #[test]
-fn a_notices_concerns_are_its_tags_whoever_sends_it() {
-    let place = Fake::new().listens(CHIEF);
-    let concerns = [PERSON, REVIEWER, TECH];
+fn a_notice_passes_to_every_agent_it_concerns_past_people_its_sender_and_agents_off() {
+    let place = Fake::new()
+        .listens(GRACE)
+        .hears(CHIEF, Hears::Off)
+        .hears(REVIEWER, Hears::Mentions);
+    let concerns = [PERSON, REVIEWER, CHIEF, TECH];
     let said = Said {
         tags: &concerns,
+        notice: true,
         ..top(PROGRAM)
     };
-    assert_eq!(turn(said, &place), Turn::One(REVIEWER));
+    assert_eq!(turn(said, &place), Turn::Agents(vec![REVIEWER, TECH]));
+    let by_tech = Said {
+        tags: &concerns,
+        notice: true,
+        ..reply(TECH)
+    };
+    assert_eq!(turn(by_tech, &place), Turn::Agents(vec![REVIEWER]));
+}
+
+#[test]
+fn a_notice_concerning_no_agent_passes_nothing_however_the_place_listens() {
+    let place = Fake::new().listens(TECH).answered_last(TECH);
+    let concerns = [OTHER_PERSON];
+    let said = Said {
+        tags: &concerns,
+        notice: true,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::Nobody);
+    let said = Said {
+        notice: true,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(said, &place), Turn::Nobody);
 }
 
 #[test]
@@ -266,6 +298,21 @@ fn a_persons_untagged_reply_passes_to_the_threads_last_responder_not_the_listene
     assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
     let unanswered = Fake::new().listens(CHIEF);
     assert_eq!(turn(reply(PERSON), &unanswered), Turn::Nobody);
+}
+
+#[test]
+fn a_persons_untagged_reply_no_agent_takes_passes_to_the_owner_hearing_the_place_whole() {
+    let place = Fake::new().hears_whole(TECH).listens(CHIEF);
+    assert_eq!(turn(top(PERSON), &place), Turn::One(TECH));
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
+    assert_eq!(turn(reply(GRACE), &place), Turn::Nobody);
+    let answered = Fake::new().hears_whole(TECH).answered_last(CHIEF);
+    assert_eq!(turn(reply(PERSON), &answered), Turn::One(CHIEF));
+    let cut = Fake::new()
+        .hears_whole(TECH)
+        .hears(CHIEF, Hears::Mentions)
+        .answered_last(CHIEF);
+    assert_eq!(turn(reply(PERSON), &cut), Turn::One(TECH));
 }
 
 #[test]
