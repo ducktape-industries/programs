@@ -95,8 +95,8 @@ impl Exporting {
     pub fn wanted(&self, kept: Option<&Previews>) -> bool {
         match (self.asked, kept) {
             (_, None) => true,
-            (Asked::Shown, Some(_)) => false,
-            (Asked::Saved, Some(kept)) => kept.clock < self.clock,
+            (Asked::Shown, Some(kept)) => kept.clock == self.clock,
+            (Asked::Saved, Some(kept)) => kept.clock <= self.clock,
         }
     }
 

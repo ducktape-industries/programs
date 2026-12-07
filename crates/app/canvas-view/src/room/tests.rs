@@ -250,6 +250,22 @@ fn a_viewer_is_shown_each_change_and_only_a_landed_write_of_its_own_asks_for_pic
     assert!(!asked, "another client's save is that client's to draw");
 }
 
+#[test]
+fn a_room_whose_file_is_not_there_yet_is_not_on_file_until_one_is_read() {
+    let mut room = Room::default();
+    room.step(Input::Viewed(OTHER));
+    let missing = Found {
+        base: None,
+        object: None,
+        document: Document::default(),
+    };
+    room.step(Input::Read(Ok(missing)));
+    assert!(!room.is_on_file());
+    room.step(Input::FilesChanged);
+    room.step(Input::Read(Ok(start())));
+    assert!(room.is_on_file());
+}
+
 struct Counting;
 
 thread_local! {

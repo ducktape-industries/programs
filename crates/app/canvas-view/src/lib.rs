@@ -665,7 +665,9 @@ impl Canvas {
         let focused =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
-        if !self.in_place {
+        let on_file = self.rooms.get(room).is_some_and(Room::is_on_file);
+        let shown_alone_on_file = !self.in_place && on_file;
+        if shown_alone_on_file {
             self.export(room, document, Asked::Shown, cx);
         }
     }

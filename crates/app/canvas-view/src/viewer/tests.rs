@@ -49,7 +49,7 @@ fn a_save_draws_only_the_frames_it_changed_and_keeps_the_rest() {
 }
 
 #[test]
-fn only_a_save_newer_than_the_index_or_a_canvas_with_none_draws() {
+fn a_show_repairs_its_own_clocks_index_and_a_save_any_index_no_newer() {
     let index = Previews {
         clock: 5,
         frames: Vec::new(),
@@ -59,10 +59,52 @@ fn only_a_save_newer_than_the_index_or_a_canvas_with_none_draws() {
         clock,
         ..Exporting::default()
     };
-    assert!(at(Asked::Shown, 5).wanted(None));
-    assert!(!at(Asked::Shown, 6).wanted(Some(&index)));
+    assert!(at(Asked::Shown, 0).wanted(None));
+    assert!(at(Asked::Shown, 5).wanted(Some(&index)));
+    assert!(
+        !at(Asked::Shown, 6).wanted(Some(&index)),
+        "a newer document is its saver's to draw"
+    );
+    assert!(!at(Asked::Shown, 4).wanted(Some(&index)));
     assert!(at(Asked::Saved, 6).wanted(Some(&index)));
-    assert!(!at(Asked::Saved, 5).wanted(Some(&index)));
+    assert!(at(Asked::Saved, 5).wanted(Some(&index)));
+    assert!(!at(Asked::Saved, 4).wanted(Some(&index)));
+}
+
+#[test]
+fn an_empty_index_at_the_documents_clock_owes_every_frame() {
+    let mut exporting = Exporting {
+        asked: Asked::Shown,
+        clock: 0,
+        frames: vec![frame("f", "1"), frame("g", "2")],
+        ..Exporting::default()
+    };
+    let empty = Previews {
+        clock: 0,
+        frames: Vec::new(),
+    };
+    assert!(exporting.wanted(Some(&empty)));
+    exporting.kept = Some(empty);
+    assert_eq!(exporting.owed(), ["f", "g"]);
+}
+
+#[test]
+fn a_complete_index_owes_nothing_and_writes_nothing() {
+    let mut exporting = Exporting {
+        asked: Asked::Shown,
+        clock: 3,
+        frames: vec![frame("f", "1")],
+        ..Exporting::default()
+    };
+    let index = exporting.previews("plan");
+    exporting.kept = Some(Previews {
+        clock: 3,
+        frames: vec![kept("f", "1")],
+    });
+    assert!(index.frames.iter().all(|frame| frame.picture.is_none()));
+    assert!(exporting.wanted(exporting.kept.as_ref()));
+    assert!(exporting.owed().is_empty());
+    assert!(!exporting.changes("plan"));
 }
 
 #[test]

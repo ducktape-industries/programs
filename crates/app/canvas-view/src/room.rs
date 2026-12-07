@@ -259,6 +259,10 @@ impl Room {
         (self.known.as_ref()).map_or_else(Vec::new, |known| known.document.frames())
     }
 
+    pub fn is_on_file(&self) -> bool {
+        (self.known.as_ref()).is_some_and(|known| known.object.is_some())
+    }
+
     pub fn document(&self) -> Option<&Document> {
         self.known.as_ref().map(|known| &known.document)
     }
