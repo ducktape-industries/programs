@@ -25,10 +25,11 @@ impl Conversation {
     }
 
     fn framed_by(&mut self, framed: Framed, cx: &mut Context<Self>) {
-        let given = conversations::frame::decode::<Given>(&framed.given);
+        let given = conversations::frame::decode::<Given>(&framed.given).unwrap_or_default();
         self.framed = !framed.given.is_empty() || framed.hears;
         self.reads.hears = framed.hears;
-        self.reads.boundary = given.and_then(|given| given.entry).unwrap_or(0);
+        self.reads.boundary = given.entry.unwrap_or(0);
+        self.hosted.given(given.rows);
         self.reads.told = None;
         cx.notify();
     }

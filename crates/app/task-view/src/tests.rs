@@ -1,11 +1,13 @@
 //! The task view against a fake host: the list and its river, the period choice, a row opening
-//! its task beside the list or in its place, the task as one timeline from its brief to the reply
-//! box with its facts beside it or over it, at a desktop's width and a phone's.
+//! its task beside the list or in its place, the task's head, brief and NOW over its conversation,
+//! the rows it answers that conversation's asks with, and the list's width as dragged.
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
+use conversations::frame::{Given, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
-    ChainHeads, Head, HostRoute, HostSession, HostShowing, HostTitle, LinkPane, Session, Submit,
+    ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
+    Session,
 };
 use view::prelude::{Changes, Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -58,6 +60,15 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
+fn reviewed() -> What {
+    What::Happened {
+        link: Some(CHANGE.into()),
+        happened: Happened::Reviewed {
+            verdict: "approve".into(),
+        },
+    }
+}
+
 fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
     match query {
         Query::River { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
@@ -79,13 +90,6 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             "reading the schema",
             90 * DAY,
         )))),
-        Query::Task { task: 1105 } => Ok(Reply::Task(Some(row(
-            1105,
-            "Design boards",
-            Status::Done,
-            "",
-            60 * DAY,
-        )))),
         Query::Task { .. } => Ok(Reply::Task(None)),
         Query::LinkKinds { task: 1111, .. } => Ok(Reply::LinkKinds(page(vec![(
             PAGE_LINK.into(),
@@ -97,10 +101,6 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             at: at(15, 90 * DAY),
         }))),
         Query::Brief { .. } => Ok(Reply::Brief(None)),
-        Query::Links { task: 1111, .. } => {
-            Ok(Reply::Links(page(vec![CHANGE.into(), PAGE_LINK.into()])))
-        }
-        Query::Links { .. } => Ok(Reply::Links(page(Vec::new()))),
         Query::Participants { .. } => Ok(Reply::Accounts(page(vec![15, 17, 21]))),
         Query::NewestSteps {
             task: 1111,
@@ -118,32 +118,11 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
                 step(6, checked("failed", "tests.toml#crates"), 37, 92 * DAY),
                 step(5, checked("passed", "interfaces.toml#schema"), 37, 92 * DAY),
                 step(4, said(9, None), 15, 92 * DAY),
-                step(
-                    3,
-                    What::Happened {
-                        link: Some(CHANGE.into()),
-                        happened: Happened::Reviewed {
-                            verdict: "approve".into(),
-                        },
-                    },
-                    56,
-                    92 * DAY,
-                ),
+                step(3, reviewed(), 56, 92 * DAY),
             ],
             next: Some(vec![3]),
         })),
         Query::NewestSteps { task: 1111, .. } => Ok(Reply::Steps(page(vec![
-            step(
-                3,
-                What::Happened {
-                    link: Some(CHANGE.into()),
-                    happened: Happened::Reviewed {
-                        verdict: "approve".into(),
-                    },
-                },
-                56,
-                92 * DAY,
-            ),
             step(2, What::Status(Status::Active), 21, 91 * DAY),
             step(1, What::Now("reading the schema".into()), 21, 91 * DAY),
             step(0, What::Opened("Op cards".into()), 17, 90 * DAY),
@@ -168,47 +147,6 @@ fn said(seq: u64, thread: Option<u64>) -> What {
     What::Happened {
         link: None,
         happened: Happened::Said { seq, thread },
-    }
-}
-
-fn message(seq: u64, thread: Option<u64>, text: &str) -> conversations::MsgRow {
-    conversations::MsgRow {
-        author: conversations::Principal::Account(15),
-        base_rev: None,
-        blocks: conversations::parse_message(text),
-        deleted: false,
-        edited: false,
-        edited_at: None,
-        height: 1,
-        last_reply_seq: None,
-        message_id: format!("message-{seq}"),
-        reactions: Vec::new(),
-        reply_count: 0,
-        rev: 0,
-        root_key: String::new(),
-        seq,
-        tags: Vec::new(),
-        text: text.into(),
-        thread,
-        time: 92 * DAY,
-    }
-}
-
-fn quoted(query: conversations::Query) -> Result<conversations::Reply, Error> {
-    match query {
-        conversations::Query::Quotes { sources, .. } => {
-            let items = (sources.into_iter())
-                .map(|(resource, seq)| {
-                    let row = match seq {
-                        9 => message(9, None, "Please read the spec first"),
-                        _ => message(seq, Some(9), "Read it, starting now"),
-                    };
-                    ((resource, seq), Some(row))
-                })
-                .collect();
-            Ok(conversations::Reply::Quoted(page(items)))
-        }
-        other => panic!("unexpected conversations query: {other:?}"),
     }
 }
 
@@ -276,8 +214,7 @@ fn answer_the_host(cx: &TestAppContext) {
             }),
             other => panic!("unexpected programs query: {other:?}"),
         });
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(quoted);
+    cx.host().handle::<FrameAnswer>(|_| Ok(()));
 }
 
 fn routed(touch: bool, route: &str) -> TestAppContext {
@@ -300,22 +237,35 @@ fn has(cx: &TestAppContext, lines: &[&str]) {
     }
 }
 
-fn has_part(cx: &TestAppContext, part: &str) {
-    let texts = cx.texts();
-    let found = texts.iter().any(|text| text.contains(part));
-    assert!(found, "{part}: {texts:?}");
-}
-
-fn place_of(cx: &TestAppContext, line: &str) -> usize {
-    let texts = cx.texts();
-    let found = texts.iter().position(|text| text == line);
-    found.unwrap_or_else(|| panic!("{line}: {texts:?}"))
-}
-
 fn lacks(cx: &TestAppContext, lines: &[&str]) {
     for line in lines {
         assert!(!cx.has_text(line), "{line}: {:?}", cx.texts());
     }
+}
+
+fn given_rows(cx: &TestAppContext) -> Option<u64> {
+    let view::wire::Node::Embed { given, .. } = cx.node("task-talk-frame") else {
+        panic!("the conversation is no embed");
+    };
+    conversations::frame::decode::<Given>(given).and_then(|given| given.rows)
+}
+
+fn answered(cx: &TestAppContext, ask: u64) -> Vec<u8> {
+    let answers = cx.host().requests::<FrameAnswer>();
+    let found = answers.into_iter().find(|answer| answer.ask == ask);
+    let FrameAnswering { body, .. } = found.unwrap_or_else(|| panic!("ask {ask} unanswered"));
+    body
+}
+
+fn rows_asked(cx: &mut TestAppContext, ask: u64, after: Option<Vec<u8>>) -> Rows {
+    let body = conversations::frame::encode(&RowsAsk {
+        since: None,
+        after,
+        limit: 20,
+    });
+    cx.simulate_frame_ask("task-talk-frame", Some(ask), ROWS, body);
+    cx.run_until_parked();
+    conversations::frame::decode::<Rows>(&answered(cx, ask)).expect("rows decode")
 }
 
 #[test]
@@ -487,65 +437,40 @@ fn every_row_keeps_its_content_height_after_more_load() {
 }
 
 #[test]
-fn a_task_reads_as_one_timeline_from_its_brief_to_the_reply_box_with_its_facts_beside() {
+fn a_task_reads_its_head_brief_and_now_over_its_conversation() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
     has(
         &cx,
         &[
-            "wrote the brief",
+            "Brief",
             "Ops read as cards",
-            "reviewed: approve",
-            "Please read the spec first",
-            "replied in a thread",
-            "Read it, starting now",
-            "noted",
-            "Cards read their schema",
-            "Show earlier",
-            "Specification",
             "NOW",
             "reading the schema",
-            "People",
-            "Links",
-            "Open the conversation",
+            "Specification",
+            "T-1112 · halo light proof",
         ],
     );
-    has_part(&cx, "dd75c25 checks: 1 passed, 1 failed");
-    lacks(&cx, &["opened the task: Op cards"]);
     let head = format!(
-        "owner tech · asked by orthory · opened {}",
+        "owner tech · asked by orthory · opened by chief · {}",
         view::design::date(90 * DAY)
     );
     has(&cx, &[&head]);
-    assert!(cx.find("task-facts").is_some(), "the facts dock beside it");
-    assert!(cx.find("task-info").is_none());
-    assert!(cx.find("task-reply").is_some());
-    let brief = place_of(&cx, "Ops read as cards");
-    let first = place_of(&cx, "Please read the spec first");
-    let then = place_of(&cx, "Read it, starting now");
-    assert!(brief < first, "the brief opens the timeline");
-    assert!(first < then, "oldest first");
-    let asked = cx.host().requests::<Asked<conversations::Conversations>>();
-    let quoted = asked.iter().find_map(|query| match query {
-        conversations::Query::Quotes { sources, .. } => Some(sources.len()),
-        _ => None,
-    });
-    assert_eq!(quoted, Some(2), "one read for the page's messages");
     for person in ["person-15", "person-17", "person-21"] {
         let _ = cx.style(person);
     }
-    cx.simulate_click("more-steps");
-    cx.run_until_parked();
-    has(
-        &cx,
-        &[
-            "opened the task: Op cards",
-            "set the status to Active",
-            "changed NOW",
-        ],
+    assert!(
+        cx.find("task-talk-frame").is_some(),
+        "the conversation under it"
     );
-    assert!(place_of(&cx, "opened the task: Op cards") < place_of(&cx, "reviewed: approve"));
+    assert!(
+        given_rows(&cx).is_some(),
+        "the conversation is told rows come"
+    );
+    for gone in ["task-reply", "task-facts", "task-info", "checks-2"] {
+        assert!(cx.find(gone).is_none(), "{gone}");
+    }
     let titles = cx.host().requests::<HostTitle>();
     assert_eq!(
         titles.last().map(String::as_str),
@@ -553,97 +478,83 @@ fn a_task_reads_as_one_timeline_from_its_brief_to_the_reply_box_with_its_facts_b
     );
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
-    has(&cx, &["T-1112 · halo light proof"]);
 }
 
 #[test]
-fn the_checks_on_one_commit_fold_into_one_line_that_unfolds_to_each_check() {
+fn the_conversation_asks_for_rows_and_is_answered_the_steps_a_page_at_a_time() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    lacks(&cx, &["tests.toml#crates: failed"]);
-    cx.simulate_click("checks-2");
-    cx.run_until_parked();
-    has(
-        &cx,
-        &[
-            "interfaces.toml#schema: passed",
-            "tests.toml#crates: failed",
-        ],
+    let first = rows_asked(&mut cx, 1, None);
+    let keys: Vec<&str> = first.items.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        ["step-7", "checks-6", "step-3"],
+        "the task's messages are its own"
     );
-    cx.simulate_click("checks-2");
-    cx.run_until_parked();
-    lacks(&cx, &["tests.toml#crates: failed"]);
+    assert_eq!(first.next, Some(vec![3]));
+    let older = rows_asked(&mut cx, 2, first.next.clone());
+    let keys: Vec<&str> = older.items.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(keys, ["step-2", "step-1", "step-0"]);
+    assert_eq!(older.next, None);
 }
 
 #[test]
-fn a_marked_link_comes_first_and_reads_in_the_middle_until_the_timeline_is_back() {
+fn a_thread_the_conversation_asks_to_open_opens_below_and_a_write_reads_the_rows_again() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    cx.simulate_click("link-0-unfold");
+    let body = conversations::frame::encode(&conversations::frame::ThreadOpen {
+        at: conversations::Address::in_thread(::task::resource(1111), None),
+        root: 9,
+    });
+    cx.simulate_frame_ask("task-talk-frame", Some(5), THREAD_OPEN, body);
     cx.run_until_parked();
-    assert!(
-        cx.find("task-reading").is_some(),
-        "the spec reads in the middle"
+    let opened = conversations::frame::decode::<ThreadOpened>(&answered(&cx, 5));
+    assert_eq!(opened, Some(ThreadOpened::Below));
+    let before = given_rows(&cx);
+    cx.host().stream::<Changes<::task::Task>>().send(None);
+    cx.run_until_parked();
+    assert_ne!(
+        given_rows(&cx),
+        before,
+        "a new revision asks the rows again"
     );
-    assert!(cx.find("task-body").is_none());
-    assert!(cx.find("task-facts").is_some());
-    cx.simulate_click("task-back-to-timeline");
-    cx.run_until_parked();
-    assert!(cx.find("task-reading").is_none());
-    assert!(cx.find("task-body").is_some());
-    cx.simulate_click("link-1-open");
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkPane>(), [CHANGE]);
 }
 
 #[test]
-fn a_reply_is_posted_at_the_top_of_the_tasks_conversation() {
+fn the_list_beside_a_task_takes_the_width_it_is_dragged_to_within_its_bounds() {
+    let side = view::design::width::SIDE as f32;
+    let detail = view::design::width::DETAIL as f32;
+    assert_eq!(list_width(1., 1600.), side);
+    assert_eq!(list_width(5000., 1600.), 1600. - detail);
+    assert_eq!(
+        list_width(0., 1600.),
+        (1600. * ui::LIST_SHARE).clamp(side, 1600. - detail)
+    );
     let mut cx = hosted(false);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.host()
-        .handle::<Submit<::conversations::Conversations>>(|_| {
-            Ok(view::testing::applied(Vec::new()))
-        });
     let tasks = cx.open::<Tasks>();
     in_session(&mut cx, false);
     cx.host().stream::<HostRoute>().send("1111".into());
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    assert!(cx.find("tasks-list-resize").is_some());
+    let shown = list_width(0., 1600.);
     cx.update(&tasks, |tasks, _, cx| {
-        tasks.reply = view::TextField::new("on it");
+        tasks.drag_list(40.);
         cx.notify();
     });
     cx.run_until_parked();
-    cx.simulate_click("task-reply-send");
-    cx.run_until_parked();
-    let top = conversations::Address::in_thread(::task::resource(1111), None);
-    let posted = cx
-        .host()
-        .requests::<Submit<::conversations::Conversations>>();
-    let at_the_top = posted.iter().any(|op| match op {
-        conversations::Op::Post { at, .. } => *at == top,
-        _ => false,
-    });
-    assert!(at_the_top, "{posted:?}");
-    tasks.read(|tasks| assert!(tasks.reply.text().is_empty()));
+    tasks.read(|tasks| assert_eq!(list_width(tasks.list_w, 1600.), shown + 40.));
 }
 
 #[test]
-fn a_finished_task_takes_no_replies() {
-    let cx = routed(false, "1105");
-    has(&cx, &["This task is finished, so it takes no replies."]);
-    assert!(cx.find("task-reply").is_none());
-}
-
-#[test]
-fn a_snapshot_from_before_the_timeline_restores_the_task_it_had_open() {
+fn a_snapshot_from_before_the_conversation_moved_restores_the_task_it_had_open() {
     #[derive(Default, Serialize, Deserialize)]
     struct Before {
         opened: Option<u32>,
         period: Period,
-        task: Reread<Option<Head>>,
+        task: Reread<Option<super::Head>>,
         brief: Reread<Option<Said>>,
         talk: bool,
     }
@@ -674,7 +585,7 @@ fn a_snapshot_from_before_the_timeline_restores_the_task_it_had_open() {
 }
 
 #[test]
-fn a_phone_width_shows_the_list_then_the_task_with_back_and_its_facts_over_it() {
+fn a_phone_width_shows_the_list_then_the_task_with_back() {
     let mut cx = opened_with(false, false);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
@@ -683,17 +594,8 @@ fn a_phone_width_shows_the_list_then_the_task_with_back_and_its_facts_over_it() 
     cx.run_until_parked();
     has(&cx, &["Ops read as cards"]);
     lacks(&cx, &["T-1112 · halo light proof"]);
-    assert!(cx.find("task-head-now").is_some(), "NOW under the head");
-    assert!(cx.find("task-facts").is_none());
-    cx.simulate_click("task-info");
-    cx.run_until_parked();
-    assert!(
-        cx.find("task-facts-over").is_some(),
-        "the facts open over the task"
-    );
-    cx.simulate_click("task-info");
-    cx.run_until_parked();
-    assert!(cx.find("task-facts-over").is_none());
+    assert!(cx.find("task-talk-frame").is_some());
+    assert!(cx.find("tasks-list-resize").is_none());
     cx.simulate_back();
     cx.run_until_parked();
     has(&cx, &["T-1112 · halo light proof"]);

@@ -1,5 +1,5 @@
-//! A bare link reads as the label its program gives it (`view::labels`), and what it holds is
-//! read once (`link.read`) for as long as it is shown.
+//! A bare link, or one in a row the embedder supplies, reads as the label its program gives it
+//! (`view::labels`), and what a bare link holds is read once (`link.read`) while it is shown.
 use crate::Conversation;
 use conversations::{Block, Mark};
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,6 +103,11 @@ impl Conversation {
                 if !labelled.contains(&link) {
                     labelled.push(link);
                 }
+            }
+        }
+        for link in self.hosted.links() {
+            if !labelled.iter().any(|held| held == link) {
+                labelled.push(link.to_owned());
             }
         }
         let chain_id = self.session.chain_id.clone();

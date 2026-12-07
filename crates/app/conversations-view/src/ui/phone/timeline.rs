@@ -193,6 +193,8 @@ fn rows(
                 Some(thread) => crate::ui::below::wrap(chat, &message.id, row, thread, &theme),
                 None => row,
             };
+            let look = (&theme, &ladder);
+            let row = crate::ui::hosted::around(chat, pane, &messages, at, row, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
         }),
     )

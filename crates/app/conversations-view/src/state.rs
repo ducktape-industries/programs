@@ -92,6 +92,8 @@ pub struct Conversation {
     pub(crate) layout: Layout,
     #[serde(skip)]
     pub(crate) reads: crate::read::Reads,
+    #[serde(skip)]
+    pub(crate) hosted: crate::hosted::Hosted,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]

@@ -13,6 +13,7 @@ mod emoji;
 mod find;
 mod folds;
 mod heard;
+mod hosted;
 mod kept;
 mod links;
 mod listing;
@@ -122,6 +123,7 @@ impl Render for Conversation {
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_reads(cx);
+        self.settle_rows(cx);
         self.settle_files(cx);
         self.settle_proposals(cx);
         self.settle_opening();

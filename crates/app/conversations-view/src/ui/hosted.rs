@@ -1,0 +1,237 @@
+//! The embedder's rows among the timeline's messages: each above the message after it, the newest
+//! under the last, every row one line of its pieces that opens its link and unfolds its details.
+use conversations::frame::{Piece, Row, Tone};
+use view::FontWeight;
+use view::design::Ladder;
+use view::prelude::*;
+
+use crate::message::ChatMessage;
+use crate::{Conversation, Pane};
+
+pub(crate) fn around(
+    chat: &Conversation,
+    pane: Pane,
+    messages: &[ChatMessage],
+    at: usize,
+    drawn: AnyElement,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> AnyElement {
+    let Some(message) = messages.get(at) else {
+        return drawn;
+    };
+    if pane != Pane::Timeline {
+        return drawn;
+    }
+    let before = at.checked_sub(1).and_then(|before| messages.get(before));
+    let above = chat
+        .hosted
+        .between(before.map(|before| before.time), Some(message.time));
+    let below = match at + 1 == messages.len() {
+        true => chat.hosted.between(Some(message.time), None),
+        false => Vec::new(),
+    };
+    let alone = above.is_empty() && below.is_empty();
+    if alone {
+        return drawn;
+    }
+    let above: Vec<AnyElement> = (above.into_iter())
+        .map(|row| line(chat, row, cx, theme, ladder))
+        .collect();
+    let below: Vec<AnyElement> = (below.into_iter())
+        .map(|row| line(chat, row, cx, theme, ladder))
+        .collect();
+    div()
+        .id(format!("chat-message-{}-hosted", message.id))
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(above)
+        .child(drawn)
+        .children(below)
+        .into_any_element()
+}
+
+pub(crate) fn only(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let rows = chat.hosted.between(None, None);
+    let shows = pane == Pane::Timeline && !rows.is_empty();
+    if !shows {
+        return None;
+    }
+    let rows: Vec<AnyElement> = (rows.into_iter())
+        .map(|row| line(chat, row, cx, theme, ladder))
+        .collect();
+    Some(
+        div()
+            .id("chat-hosted")
+            .w_full()
+            .flex()
+            .flex_col()
+            .children(rows)
+            .into_any_element(),
+    )
+}
+
+fn ink(tone: Tone, theme: &Theme) -> Hsla {
+    match tone {
+        Tone::Plain => theme.foreground,
+        Tone::Good => theme.success,
+        Tone::Warning => theme.warning,
+        Tone::Danger => theme.danger,
+        Tone::Quiet => theme.muted,
+    }
+}
+
+fn name(chat: &Conversation, account: u64) -> String {
+    let principal = chat::Principal::Account(account);
+    match chat.names.ready() {
+        Some(names) => names.member(&principal),
+        None => format!("account {account}"),
+    }
+}
+
+fn piece(
+    chat: &Conversation,
+    id: &str,
+    piece: &Piece,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    match piece {
+        Piece::Text(text) => div().child(text.clone()).into_any_element(),
+        Piece::Strong(text) => div()
+            .text_color(theme.foreground)
+            .font_weight(FontWeight::MEDIUM)
+            .child(text.clone())
+            .into_any_element(),
+        Piece::State { text, tone } => div()
+            .px(design::space::XS)
+            .rounded_sm()
+            .border_1()
+            .border_color(ink(*tone, theme))
+            .text_color(ink(*tone, theme))
+            .child(text.clone())
+            .into_any_element(),
+        Piece::Count { n, label, tone } => div()
+            .text_color(ink(*tone, theme))
+            .child(format!("{n} {label}"))
+            .into_any_element(),
+        Piece::Grid(marks) => {
+            let marks = marks.iter().enumerate().map(|(index, (named, tone))| {
+                div()
+                    .id(format!("{id}-mark-{index}"))
+                    .size(px(8.))
+                    .rounded_sm()
+                    .bg(ink(*tone, theme))
+                    .role(Role::Image)
+                    .aria_label(named.clone())
+            });
+            div()
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .children(marks)
+                .into_any_element()
+        }
+        Piece::Link { text, href } => {
+            let text = chat.preview_label(href).unwrap_or(text.as_str()).to_owned();
+            design::link(id.to_owned(), text, href.clone(), ladder, theme).into_any_element()
+        }
+        Piece::Account(account) => div()
+            .text_color(theme.foreground)
+            .child(name(chat, *account))
+            .into_any_element(),
+    }
+}
+
+fn pieces(
+    chat: &Conversation,
+    id: &str,
+    shown: &[Piece],
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    (shown.iter().enumerate())
+        .map(|(index, shown)| piece(chat, &format!("{id}-{index}"), shown, theme, ladder))
+        .collect()
+}
+
+fn line(
+    chat: &Conversation,
+    row: &Row,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let id = format!("hosted-{}", row.key);
+    let unfolded = chat.hosted.unfolded.contains(&row.key);
+    let mut head = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::XS)
+        .text_type(ladder.caption)
+        .text_color(theme.muted);
+    if !row.details.is_empty() {
+        let glyph = match unfolded {
+            true => "chevron-down",
+            false => "chevron-right",
+        };
+        let key = row.key.clone();
+        let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_row(&key, cx));
+        head = head.child(
+            div()
+                .id(format!("{id}-fold"))
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label("Details")
+                .focusable()
+                .on_click(toggle)
+                .consumes_click()
+                .child(design::icon(glyph, ladder.icon_row)),
+        );
+    }
+    let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
+    if !actors.is_empty() {
+        head = head.child(div().text_color(theme.foreground).child(actors.join(", ")));
+    }
+    head = head
+        .children(pieces(chat, &id, &row.pieces, theme, ladder))
+        .child(div().child(format!("· {}", design::date(row.time))));
+    let mut drawn = div()
+        .id(id.clone())
+        .px_4()
+        .py(design::space::XS)
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(head);
+    if let Some(link) = row.link.clone() {
+        drawn = drawn.cursor_pointer().role(Role::Link).on_click(
+            move |_: &ClickEvent, _: &mut Window, app: &mut App| app.host().open_link(&link),
+        );
+    }
+    if unfolded {
+        for (index, detail) in row.details.iter().enumerate() {
+            let detail_id = format!("{id}-detail-{index}");
+            drawn = drawn.child(
+                div()
+                    .pl(design::space::MD)
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(design::space::XS)
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .children(pieces(chat, &detail_id, detail, theme, ladder)),
+            );
+        }
+    }
+    drawn.into_any_element()
+}

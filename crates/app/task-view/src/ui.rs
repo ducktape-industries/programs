@@ -7,9 +7,9 @@ use view::{Div, Stateful, relative};
 use crate::read::status_word;
 use crate::river::{Axis, Period, axis};
 use crate::words::task_title;
-use crate::{Held, Row, Tasks, Word, detail, held};
+use crate::{Held, Row, Tasks, Word, detail, held, list_width};
 
-const LIST_SHARE: f32 = 0.35;
+pub(crate) const LIST_SHARE: f32 = 0.35;
 
 pub(crate) fn tone(word: Word) -> Tone {
     match word {
@@ -282,28 +282,32 @@ impl Render for Tasks {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
         let width = f32::from(window.viewport_size().width);
+        self.width = width;
         self.settle(cx);
         let side = design::width::SIDE as f32;
         let beside = design::docks(width, design::width::DETAIL as f32, side);
-        let list_w = side.max(width * LIST_SHARE);
-        let task_keeps = design::width::DETAIL as f32 + if beside { list_w } else { 0. };
-        let facts_docked = design::docks(width, task_keeps, side);
+        let list_w = list_width(self.list_w, width);
+        let list_beside = beside && self.opened.is_some();
         let shows_list = beside || self.opened.is_none();
         let list_pane = shows_list.then(|| {
             let pane = div().h_full().flex().flex_col();
-            let pane = match (beside, self.opened.is_some()) {
-                (true, true) => pane
-                    .w(relative(LIST_SHARE))
-                    .min_w(px(side))
-                    .flex_none()
-                    .border_r_1()
-                    .border_color(theme.border),
-                _ => pane.flex_1().min_w(px(0.)),
+            let pane = match list_beside {
+                true => pane.w(px(list_w)).flex_none(),
+                false => pane.flex_1().min_w(px(0.)),
             };
             pane.child(listing(self, ladder, &theme, cx))
         });
+        let list_edge = list_beside.then(|| {
+            design::divider(
+                "tasks-list-resize",
+                "Resize the task list",
+                &theme,
+                cx,
+                |view: &mut Tasks, dx| view.drag_list(dx),
+            )
+        });
         let task_pane = self.opened.map(|id| {
-            let page = detail::task_page(self, id, beside, facts_docked, ladder, &theme, cx);
+            let page = detail::task_page(self, id, beside, ladder, &theme, cx);
             div()
                 .h_full()
                 .flex_1()
@@ -323,6 +327,7 @@ impl Render for Tasks {
                 root.on_back(cx.listener(|view: &mut Tasks, _: &BackEvent, _, cx| view.back(cx)))
             })
             .children(list_pane)
+            .children(list_edge)
             .children(task_pane)
     }
 }

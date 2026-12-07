@@ -1,7 +1,9 @@
 //! The embed contract: what the frame is handed (`host.framed`), what it tells its embedder
 //! (`host.frame_tell`) and the thread it asks it to open (`host.frame_ask`).
 use super::*;
-use conversations::frame::{Given, SHOWN, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened};
+use conversations::frame::{
+    Given, Piece, ROWS, Row, Rows, RowsAsk, SHOWN, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+};
 use view::methods::{FrameAsk, FrameAsking, FrameGiven, FrameTell, Framed};
 
 fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
@@ -15,7 +17,7 @@ fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
 }
 
 fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
-    let given = borsh::to_vec(&Given { entry }).expect("a given encodes");
+    let given = borsh::to_vec(&Given { entry, rows: None }).expect("a given encodes");
     cx.host()
         .stream::<FrameGiven>()
         .send(Framed { given, hears });
@@ -134,7 +136,11 @@ fn a_frame_nobody_hears_opens_its_threads_below_unasked() {
 #[test]
 fn a_given_carrying_fields_this_view_does_not_know_still_stands_its_unread_line() {
     let (mut cx, view, _) = opened();
-    let mut given = borsh::to_vec(&Given { entry: Some(1) }).expect("a given encodes");
+    let mut given = borsh::to_vec(&Given {
+        entry: Some(1),
+        rows: None,
+    })
+    .expect("a given encodes");
     given.extend([1, 2, 3]);
     cx.host().stream::<FrameGiven>().send(Framed {
         given,
@@ -173,4 +179,66 @@ fn a_frame_lands_on_the_message_its_link_names_and_a_link_conversations_refuses_
             None => assert!(cx.has_text(words::NO_CONVERSATION), "{route}"),
         }
     }
+}
+
+fn rows_answered(cx: &mut TestAppContext, rows: Rows) -> Rc<RefCell<Vec<RowsAsk>>> {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let heard = asked.clone();
+    cx.host().handle::<FrameAsk>(move |asking| {
+        assert_eq!(asking.kind, ROWS);
+        let ask = borsh::from_slice(&asking.body).expect("a rows ask decodes");
+        heard.borrow_mut().push(ask);
+        Ok(borsh::to_vec(&rows).expect("rows encode"))
+    });
+    asked
+}
+
+fn hosted_row(key: &str, time: u64) -> Row {
+    Row {
+        key: key.into(),
+        time,
+        actors: vec![21],
+        pieces: vec![Piece::Text("merged".into())],
+        link: None,
+        details: vec![vec![Piece::Text("crates: passed".into())]],
+    }
+}
+
+#[test]
+fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolded() {
+    let rows = Rows {
+        items: vec![hosted_row("new", 4_000_000_000_000), hosted_row("old", 0)],
+        next: None,
+    };
+    let mut asked_by = None;
+    let (mut cx, view, _) = opened_with(|cx| asked_by = Some(rows_answered(cx, rows)));
+    let asked = asked_by.expect("the frame's ask is answered");
+    let given = borsh::to_vec(&Given {
+        entry: None,
+        rows: Some(1),
+    })
+    .expect("a given encodes");
+    cx.host().stream::<FrameGiven>().send(Framed {
+        given,
+        hears: false,
+    });
+    cx.run_until_parked();
+    assert_eq!(asked.borrow().len(), 1, "one page answered whole");
+    assert_eq!(asked.borrow()[0].limit, 20);
+    assert!(cx.find("hosted-new").is_some());
+    assert!(cx.find("hosted-old").is_some());
+    assert!(!cx.has_text("crates: passed"));
+    cx.simulate_click("hosted-new-fold");
+    cx.run_until_parked();
+    assert!(cx.has_text("crates: passed"));
+    view.read(|chat| assert!(chat.hosted.unfolded.contains("new")));
+}
+
+#[test]
+fn a_frame_handed_no_rows_asks_for_none() {
+    let mut asked_by = None;
+    let (mut cx, _view, _) = opened_with(|cx| asked_by = Some(rows_answered(cx, Rows::default())));
+    framed(&mut cx, None, false);
+    let asked = asked_by.expect("the frame's ask is answered");
+    assert!(asked.borrow().is_empty());
 }

@@ -38,14 +38,17 @@ pub fn list(
     if messages.is_empty()
         && let Some(nothing) = nothing_yet(chat, pane, theme)
     {
-        return content.child(nothing).child(crate::working::draw_end(
-            chat,
-            pane,
-            theme,
-            ladder,
-            cx,
-            |row| row.px_4(),
-        ));
+        return content
+            .children(super::hosted::only(chat, pane, cx, theme, ladder))
+            .child(nothing)
+            .child(crate::working::draw_end(
+                chat,
+                pane,
+                theme,
+                ladder,
+                cx,
+                |row| row.px_4(),
+            ));
     }
     let timeline = pane == Pane::Timeline;
     let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
@@ -312,6 +315,8 @@ fn rows(
                             .child(row),
                     )
                     .into_any_element();
+                let look = (&theme, &ladder);
+                let row = super::hosted::around(chat, pane, &messages, at, row, cx, look);
                 return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx);
             }
             let deps = message::RowDeps {
@@ -348,6 +353,8 @@ fn rows(
                 Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
                 None => drawn,
             };
+            let look = (&theme, &ladder);
+            let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
     )
