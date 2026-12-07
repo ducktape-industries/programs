@@ -1,5 +1,5 @@
 //! One queue of requests a program's halo placements answer: a program's call parks on a ticket,
-//! named to a placed node or queued until one claims it, handed on or put back in the queue by that
+//! named to a placed node, or queued until one claims it or its program assigns it, handed on or put back in the queue by that
 //! node, and its answer, its events in order and their end, its expiry if it has one, or a
 //! withdrawal resolves it.
 mod state;
@@ -321,10 +321,38 @@ pub async fn queue<O: BorshSerialize>(
     queue: Queue,
     expire: impl Fn(u64) -> O,
 ) -> Result<u64, Error> {
+    queue_to(ctx, queue, None, expire).await
+}
+
+pub async fn queue_to<O: BorshSerialize>(
+    ctx: &Ctx,
+    queue: Queue,
+    node: Option<Vec<u8>>,
+    expire: impl Fn(u64) -> O,
+) -> Result<u64, Error> {
     let requester = called(ctx)?;
     let made = ctx.env().height;
     let wait = queue.wait.unwrap_or(DEFAULT_WAIT);
     let id = next_id(ctx)?;
+    if let Some(node) = node {
+        let expiry = scheduled(ctx, id, wait, expire).await?;
+        let ticket = ctx.defer()?;
+        if let Some(key) = delivering_key(&requester, &queue.delivery) {
+            DELIVERING.insert(ctx, &(key, id));
+        }
+        let row = Row {
+            id,
+            requester,
+            ask: queue.ask,
+            node,
+            delivery: queue.delivery,
+            assigned: made,
+            expiry,
+        };
+        ASSIGNED.insert(ctx, &(row.node.clone(), id));
+        REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
+        return Ok(id);
+    }
     let expiry = match queue.unclaimed {
         Some(unclaimed) => Some(scheduled(ctx, id, unclaimed, expire).await?),
         None => None,
@@ -613,6 +641,15 @@ pub async fn claim<O: BorshSerialize>(
             abi::hex(&node)
         )));
     }
+    assign(ctx, id, node, expire).await
+}
+
+pub async fn assign<O: BorshSerialize>(
+    ctx: &Ctx,
+    id: u64,
+    node: Vec<u8>,
+    expire: impl Fn(u64) -> O,
+) -> Result<Row, Error> {
     let Waiting {
         queued,
         ticket,

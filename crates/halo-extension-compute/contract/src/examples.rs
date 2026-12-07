@@ -1,6 +1,6 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use crate::{End, Event, Kept, Migrating, Offer, Op, Outcome, Want, stream_end};
+use crate::{End, Event, Kept, Migrating, Offer, Op, Outcome, PageRequest, Want, stream_end};
 
 const NODE: [u8; 32] = [0xab; 32];
 const RUN: u64 = 7;
@@ -94,5 +94,11 @@ pub(crate) fn migrate() -> Op {
     Op::Migrate {
         rows: Migrating::Offers { after: None },
         limit: 64,
+    }
+}
+
+pub(crate) fn hand_out() -> Op {
+    Op::HandOut {
+        page: PageRequest::first(100),
     }
 }

@@ -469,6 +469,11 @@
               10,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              11,
+              "HandOut",
+              "Op__HandOut"
             ]
           ]
         }
@@ -575,6 +580,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__HandOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1379,6 +1399,10 @@
               [
                 "Migrate",
                 "Option<Migrating>"
+              ],
+              [
+                "HandOut",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1536,6 +1560,10 @@
               [
                 "evicted/",
                 "u64"
+              ],
+              [
+                "turn",
+                "Vec<u8>"
               ],
               [
                 "offered/",
