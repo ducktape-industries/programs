@@ -52,7 +52,7 @@ fn main() {
                 who,
                 chat::PROGRAM,
                 &conversations::Op::React {
-                    resource: chat::room(&"general"),
+                    resource: chat::room("general"),
                     seq: 1,
                     emoji: "👍".into(),
                     on: true,
@@ -83,7 +83,7 @@ fn post(net: &Network, who: u64, channel: &str, id: &str, text: &str) -> Result<
         who,
         chat::PROGRAM,
         &conversations::Op::Post {
-            at: conversations::Address::in_thread(chat::room(&channel), None),
+            at: conversations::Address::in_thread(chat::room(channel), None),
             message_id: id.into(),
             blocks: vec![Block::paragraph(text)],
             in_timeline: false,

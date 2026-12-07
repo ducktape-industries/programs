@@ -504,19 +504,20 @@ pub async fn apply<G: Program>(
                     "{place}'s commit at {epoch} is not the one at {at}"
                 )));
             }
-            let mut member = held.member.borrow_mut();
-            let heard = match member.pending(place) {
-                Some(own) => {
-                    let landed = own == commit.as_slice();
-                    member.settle(place, landed).map_err(refused)?;
-                    match landed {
-                        true => Heard::Moved,
-                        false => member.hear(place, &commit).map_err(refused)?,
+            let heard = {
+                let mut member = held.member.borrow_mut();
+                match member.pending(place) {
+                    Some(own) => {
+                        let landed = own == commit.as_slice();
+                        member.settle(place, landed).map_err(refused)?;
+                        match landed {
+                            true => Heard::Moved,
+                            false => member.hear(place, &commit).map_err(refused)?,
+                        }
                     }
+                    None => member.hear(place, &commit).map_err(refused)?,
                 }
-                None => member.hear(place, &commit).map_err(refused)?,
             };
-            drop(member);
             if matches!(heard, Heard::Removed) {
                 return Ok(false);
             }

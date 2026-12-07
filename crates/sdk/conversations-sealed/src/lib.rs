@@ -3,6 +3,7 @@
 //! another device of the account opens posts from before it joined.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
 
 use conversations::{Group, MlsRow, Op, Resource};
@@ -396,11 +397,11 @@ impl History {
         place: &str,
         row: &MlsRow,
     ) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
-        if !self.pasts.contains_key(&row.epoch) {
-            let past = past::<C>(host, held, place, row.epoch).await?;
-            self.pasts.insert(row.epoch, past);
-        }
-        let Some(Some(past)) = self.pasts.get_mut(&row.epoch) else {
+        let past = match self.pasts.entry(row.epoch) {
+            Entry::Occupied(found) => found.into_mut(),
+            Entry::Vacant(slot) => slot.insert(past::<C>(host, held, place, row.epoch).await?),
+        };
+        let Some(past) = past else {
             return Ok(None);
         };
         match past.hear(&row.message) {
