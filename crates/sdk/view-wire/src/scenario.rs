@@ -6,7 +6,13 @@ use serde_json::Value;
 
 use crate::methods::{self, Method};
 
-pub const ALL: &[(&str, &str)] = &[("slot-close", include_str!("../scenarios/slot-close.txt"))];
+pub const ALL: &[(&str, &str)] = &[
+    ("slot-close", include_str!("../scenarios/slot-close.txt")),
+    (
+        "slot-close-showing",
+        include_str!("../scenarios/slot-close-showing.txt"),
+    ),
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scenario {

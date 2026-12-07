@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use view::methods::{ListRow, SlotNotice, SlotNotices, SlotOpened, SlotWindows};
+use view::methods::{ListRow, SlotNotice, SlotNotices, SlotShowing, SlotWindows};
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const PUSHED: &str = "pushed/";
@@ -73,12 +73,13 @@ impl Rows {
             .unwrap_or(0)
     }
 
-    pub(crate) fn opened(&self, opened: &SlotOpened, here: u32) -> Writes {
+    pub(crate) fn opened(&self, opened: &SlotShowing) -> Writes {
         let mut writes = Writes::default();
-        if (opened.window != here) | opened.item.is_empty() {
+        if opened.item.is_empty() {
             return writes;
         }
         let key = open_key(&opened.program, &opened.item);
+        let taken_over = self.taken_over_by(opened);
         match (self.open.get(&key), opened.retitled) {
             (Some(item), retitled) => {
                 let title = match opened.title.is_empty() {
@@ -96,18 +97,34 @@ impl Rows {
             }
             (None, true) => {}
             (None, false) => {
+                let place = match &taken_over {
+                    Some((_, frame)) => frame.place,
+                    None => self.next_place(),
+                };
                 let item = OpenItem {
                     program: opened.program.clone(),
                     item: opened.item.clone(),
                     title: opened.title.clone(),
-                    place: self.next_place(),
+                    place,
                     favourite: false,
                     pushed: false,
                 };
                 writes.open.push((key, item));
             }
         }
+        writes.dropped.extend(taken_over.map(|(key, _)| key));
         writes
+    }
+
+    fn taken_over_by(&self, opened: &SlotShowing) -> Option<(String, &OpenItem)> {
+        let turned_from_another_item =
+            !opened.retitled & !opened.before.is_empty() & (opened.before != opened.item);
+        if !turned_from_another_item {
+            return None;
+        }
+        let key = open_key(&opened.program, &opened.before);
+        let frame = self.open.get(&key).filter(|frame| !frame.favourite)?;
+        Some((key, frame))
     }
 
     pub(crate) fn titled(&self, program: &str, told: &[ListRow]) -> Writes {

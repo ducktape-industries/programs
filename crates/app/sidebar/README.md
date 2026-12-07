@@ -15,6 +15,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none.
 - `slot.opened`: one item each time a pane comes to show an item (its window, program, item and
   title), and each time the title of the item a pane shows changes (`retitled`), in order.
+- `slot.showing`: `slot.opened` whose item also names what that pane showed until then (`before`,
+  empty when it showed none and on a retitle). The view follows this one; a host before level 54
+  refuses it `unknown_request`.
 - `slot.close`: the view closes every pane of its network, in any window, that shows an item.
 - `slot.notices`: the notification centre's rows for this network, each naming the program, the
   item it is about and that item's title (`notify.about`).
@@ -41,7 +44,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   notifier is replaced: the host hands it to the next one, which answers it afresh.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
-owner: a row is added only by an opening `slot.opened` tells or a notice, renamed only by a
+owner: a row is added only by an opening `slot.showing` tells or a notice, taken over only by an
+opening that turns a pane away from the row's item (the new item takes its place; a starred row
+stays, and the new item gets a row of its own), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed only
 by the user. The view asks each program `slot.titled` names for the titles of the rows it holds of
 that program, asks afresh when those rows change, and lets the ask go when the program leaves

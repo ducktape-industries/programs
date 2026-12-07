@@ -1,11 +1,11 @@
 //! The sidebar's rows over the host's events, natively: what an opening, a retitle, a notice, a
 //! star and a removal write, and the order the rows show in.
-use view::methods::{SlotNotice, SlotNotices, SlotOpened, SlotPane, SlotWindow, SlotWindows};
+use view::methods::{SlotNotice, SlotNotices, SlotPane, SlotShowing, SlotWindow, SlotWindows};
 
 use abi::BlobId;
 use programs::Programs;
 use view::methods::{
-    BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, WatchSlotOpened, WatchSlotRail,
+    BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, WatchSlotRail, WatchSlotShowing,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -38,18 +38,32 @@ fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
     }
 }
 
-fn opened(window: u32, program: &str, item: &str, title: &str) -> SlotOpened {
-    SlotOpened {
+fn opened(window: u32, program: &str, item: &str, title: &str) -> SlotShowing {
+    SlotShowing {
         window,
         program: program.into(),
         item: item.into(),
         title: title.into(),
         retitled: false,
+        before: String::new(),
     }
 }
 
-fn retitled(window: u32, program: &str, item: &str, title: &str) -> SlotOpened {
-    SlotOpened {
+fn turned(program: &str, before: &str, item: &str, title: &str) -> SlotShowing {
+    SlotShowing {
+        before: before.into(),
+        ..opened(1, program, item, title)
+    }
+}
+
+fn shown_titles(rows: &Rows) -> Vec<String> {
+    (rows.shown().into_iter())
+        .map(|(_, item)| item.title.clone())
+        .collect()
+}
+
+fn retitled(window: u32, program: &str, item: &str, title: &str) -> SlotShowing {
+    SlotShowing {
         retitled: true,
         ..opened(window, program, item, title)
     }
@@ -74,38 +88,95 @@ fn applied(rows: &mut Rows, writes: Writes) {
 }
 
 #[test]
-fn only_an_opening_in_this_window_adds_its_row_and_only_when_absent() {
+fn an_opening_in_any_window_of_the_network_adds_its_row_and_only_when_absent() {
+    let popped = Rows::default().opened(&opened(2, "pages", "7", "Plans"));
+    assert_eq!(
+        popped.open.len(),
+        1,
+        "a pane in a window of its own is a frame too"
+    );
     let mut rows = Rows::default();
-    assert!(rows.opened(&opened(2, "pages", "7", "Plans"), 1).is_empty());
-    let writes = rows.opened(&opened(1, "chat", "general", "#general"), 1);
+    let writes = rows.opened(&opened(1, "chat", "general", "#general"));
     assert_eq!(writes.open.len(), 1);
     assert_eq!(writes.open[0].0, open_key("chat", "general"));
     applied(&mut rows, writes);
     let starred = rows.starred(&open_key("chat", "general"));
     applied(&mut rows, starred);
     assert!(
-        rows.opened(&opened(1, "chat", "general", "#general"), 1)
+        rows.opened(&opened(1, "chat", "general", "#general"))
             .is_empty(),
         "opening a known item again rewrites nothing, so its star stays"
     );
-    assert!(rows.opened(&opened(1, "chat", "", ""), 1).is_empty());
+    assert!(rows.opened(&opened(1, "chat", "", "")).is_empty());
+}
+
+#[test]
+fn a_frame_turning_to_another_item_takes_its_row_over_in_place() {
+    let mut rows = Rows::default();
+    for (item, title) in [("1231", "T-1231"), ("1244", "T-1244")] {
+        let writes = rows.opened(&opened(1, "task", item, title));
+        applied(&mut rows, writes);
+    }
+    let writes = rows.opened(&turned("task", "1231", "1258", "T-1258"));
+    applied(&mut rows, writes);
+    assert_eq!(
+        shown_titles(&rows),
+        ["T-1258", "T-1244"],
+        "the frame's row is the item it shows now, where the row stood"
+    );
+    let writes = rows.opened(&turned("task", "1258", "1244", "T-1244"));
+    applied(&mut rows, writes);
+    assert_eq!(
+        shown_titles(&rows),
+        ["T-1244"],
+        "turning to an item that has its row already leaves that one row"
+    );
+}
+
+#[test]
+fn a_starred_row_stays_when_its_frame_turns_away() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "task", "1231", "T-1231"));
+    applied(&mut rows, writes);
+    let starred = rows.starred(&open_key("task", "1231"));
+    applied(&mut rows, starred);
+    let writes = rows.opened(&turned("task", "1231", "1258", "T-1258"));
+    applied(&mut rows, writes);
+    assert_eq!(shown_titles(&rows), ["T-1231", "T-1258"]);
+}
+
+#[test]
+fn a_frame_coming_to_its_first_item_or_retitled_takes_no_row_over() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "task", "1231", "T-1231"));
+    applied(&mut rows, writes);
+    let writes = rows.opened(&turned("task", "", "1244", "T-1244"));
+    applied(&mut rows, writes);
+    let retitled_with_before = SlotShowing {
+        retitled: true,
+        ..turned("task", "1231", "1244", "T-1244, renamed")
+    };
+    let writes = rows.opened(&retitled_with_before);
+    assert!(writes.dropped.is_empty());
+    applied(&mut rows, writes);
+    assert_eq!(shown_titles(&rows), ["T-1231", "T-1244, renamed"]);
 }
 
 #[test]
 fn a_removed_row_stays_gone_through_everything_but_a_new_opening() {
     let mut rows = Rows::default();
-    let writes = rows.opened(&opened(1, "pages", "7", "Plans"), 1);
+    let writes = rows.opened(&opened(1, "pages", "7", "Plans"));
     applied(&mut rows, writes);
     let key = open_key("pages", "7");
     let removed = rows.removed(&key);
     applied(&mut rows, removed);
     for title in ["Plans", "Plans, commented", "Plans, written"] {
         assert!(
-            rows.opened(&retitled(1, "pages", "7", title), 1).is_empty(),
+            rows.opened(&retitled(1, "pages", "7", title)).is_empty(),
             "work in the page it still shows renames no row into being"
         );
     }
-    let again = rows.opened(&opened(1, "pages", "7", "Plans"), 1);
+    let again = rows.opened(&opened(1, "pages", "7", "Plans"));
     assert_eq!(again.open.len(), 1, "opened again, it is a row again");
     assert_eq!(again.open[0].0, key);
 }
@@ -114,7 +185,7 @@ fn a_removed_row_stays_gone_through_everything_but_a_new_opening() {
 fn a_title_lands_only_on_the_row_of_the_item_it_names() {
     let mut rows = Rows::default();
     for (room, title) in [("general", "#general"), ("all", "#engineering/all")] {
-        let writes = rows.opened(&opened(1, "chat", room, title), 1);
+        let writes = rows.opened(&opened(1, "chat", room, title));
         applied(&mut rows, writes);
     }
     let titles: Vec<_> = rows
@@ -169,7 +240,7 @@ fn only_the_front_copy_handles_notices_and_a_notice_gone_from_the_centre_drops_i
 #[test]
 fn a_notice_lights_a_row_already_there_unless_its_item_is_in_front_and_the_front_clears_it() {
     let mut rows = Rows::default();
-    let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"), 1);
+    let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"));
     applied(&mut rows, writes);
     let on_the_dm = windows(1, 1, &[(1, "chat", "dm")]);
     let attended = rows.notices_moved(&on_the_dm, &notices(&[("chat", "dm", 10)]));
@@ -195,7 +266,7 @@ fn a_notice_lights_a_row_already_there_unless_its_item_is_in_front_and_the_front
 #[test]
 fn with_no_window_focused_the_lowest_window_files_and_the_open_item_lights() {
     let mut rows = Rows::default();
-    let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"), 1);
+    let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"));
     applied(&mut rows, writes);
     let unfocused = |here| SlotWindows {
         front: None,
@@ -219,9 +290,9 @@ fn opening_a_pushed_item_clears_its_mark_and_keeps_its_place_and_a_retitle_keeps
     let front = windows(1, 1, &[(1, "pages", "7")]);
     let pushed = rows.notices_moved(&front, &notices(&[("chat", "general", 10)]));
     applied(&mut rows, pushed);
-    let renamed = rows.opened(&retitled(1, "chat", "general", "#lobby"), 1);
+    let renamed = rows.opened(&retitled(1, "chat", "general", "#lobby"));
     assert!(renamed.open[0].1.pushed, "a retitle is no opening");
-    let writes = rows.opened(&opened(1, "chat", "general", "#general"), 1);
+    let writes = rows.opened(&opened(1, "chat", "general", "#general"));
     let (_, seen) = &writes.open[0];
     assert!(!seen.pushed);
     assert_eq!(seen.place, 0);
@@ -255,17 +326,17 @@ fn starred_rows_come_first_then_the_order_they_were_opened() {
 #[test]
 fn a_retitle_renames_its_row_keeping_its_star_and_an_empty_title_keeps_the_one_kept() {
     let mut rows = Rows::default();
-    let writes = rows.opened(&opened(1, "pages", "7", "#7"), 1);
+    let writes = rows.opened(&opened(1, "pages", "7", "#7"));
     applied(&mut rows, writes);
     let starred = rows.starred(&open_key("pages", "7"));
     applied(&mut rows, starred);
-    let writes = rows.opened(&retitled(1, "pages", "7", "Plans"), 1);
+    let writes = rows.opened(&retitled(1, "pages", "7", "Plans"));
     let (_, item) = &writes.open[0];
     assert_eq!(item.title, "Plans");
     assert!(item.favourite, "a new title keeps the star");
     applied(&mut rows, writes);
     assert!(
-        rows.opened(&retitled(1, "pages", "7", ""), 1).is_empty(),
+        rows.opened(&retitled(1, "pages", "7", "")).is_empty(),
         "an empty title keeps the one kept"
     );
     let front = windows(1, 1, &[(1, "pages", "7")]);
@@ -277,7 +348,7 @@ fn a_retitle_renames_its_row_keeping_its_star_and_an_empty_title_keeps_the_one_k
 fn a_row_placed_onto_another_of_its_section_moves_only_the_rows_between_and_a_new_one_goes_last() {
     let mut rows = Rows::default();
     for item in ["a", "b", "c", "d"] {
-        let writes = rows.opened(&opened(1, "chat", item, ""), 1);
+        let writes = rows.opened(&opened(1, "chat", item, ""));
         applied(&mut rows, writes);
     }
     let starred = rows.starred(&open_key("chat", "d"));
@@ -291,7 +362,7 @@ fn a_row_placed_onto_another_of_its_section_moves_only_the_rows_between_and_a_ne
     let writes = rows.placed(&key("a"), &key("c"));
     assert_eq!(writes.open.len(), 3);
     applied(&mut rows, writes);
-    let writes = rows.opened(&opened(1, "chat", "e", ""), 1);
+    let writes = rows.opened(&opened(1, "chat", "e", ""));
     applied(&mut rows, writes);
     let order: Vec<_> = rows
         .shown()
@@ -350,7 +421,7 @@ fn manifest_naming(icon: &str) -> Manifested {
 fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
     let mut cx = TestAppContext::new();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let openings = cx.host().stream::<WatchSlotOpened>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
     cx.host().handle::<Asked<Programs>>(|query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
@@ -433,7 +504,7 @@ fn release(position: view::Point<view::Pixels>) -> view::MouseUpEvent {
 #[test]
 fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotOpened>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     for item in ["a", "b", "c"] {
@@ -497,7 +568,7 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
 fn a_removed_row_closes_its_item_everywhere_as_the_slot_close_scenario_plays() {
     use view::testing::Replay;
     use view::wire::scenario::{self, Seat};
-    let played = scenario::read("slot-close").expect("the scenario reads");
+    let played = scenario::read("slot-close-showing").expect("the scenario reads");
     let mut cx = TestAppContext::new();
     let mut replay = Replay::new(&cx, &played, Seat::Slot);
     cx.open::<Sidebar>();
@@ -809,7 +880,7 @@ fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
     use view::methods::ListRow;
     let mut rows = Rows::default();
     for (program, item, title) in [("pages", "7", "Spec"), ("chat", "7", "#seven")] {
-        let writes = rows.opened(&opened(1, program, item, title), 1);
+        let writes = rows.opened(&opened(1, program, item, title));
         applied(&mut rows, writes);
     }
     let starred = rows.starred(&open_key("pages", "7"));
@@ -855,7 +926,7 @@ fn titles_asked(cx: &TestAppContext) -> Vec<(String, Vec<String>)> {
 fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_the_row_it_names() {
     use view::methods::{ListRow, SlotListed, SlotTitles, Titles, WatchSlotTitled};
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotOpened>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
     let titled = cx.host().stream::<WatchSlotTitled>();
     let titles = cx.host().stream::<SlotTitles>();
     cx.host().never::<Asked<Programs>>();
@@ -918,7 +989,7 @@ fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_th
 fn a_host_without_titles_is_asked_none_and_a_row_keeps_the_title_it_holds() {
     use view::methods::{WatchSlotTitled, refusal};
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotOpened>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
     cx.host()
         .refuse::<WatchSlotTitled>(refusal::UNKNOWN_REQUEST, "unknown request");
     cx.host().never::<Asked<Programs>>();
@@ -949,7 +1020,7 @@ fn a_room_row_draws_the_chat_lists_sidebar_row_and_a_folder_row_keeps_the_list_r
     let listed_row = listed_row.style().clone();
     let mut cx = TestAppContext::new();
     let rail = cx.host().stream::<WatchSlotRail>();
-    let openings = cx.host().stream::<WatchSlotOpened>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
     let windows_told = cx.host().stream::<WatchSlotWindows>();
     let notices_told = cx.host().stream::<WatchSlotNotices>();
     let listed = cx.host().stream::<WatchSlotListed>();

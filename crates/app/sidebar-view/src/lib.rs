@@ -19,9 +19,9 @@ use view::design;
 use view::methods::{
     BlobManifest, CloseSlotItem, Findable, FolderAsk, FolderListing, FolderPage, FolderRow,
     HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable, SlotFolderList,
-    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotRow, SlotTitles, SlotWindows,
+    SlotItem, SlotList, SlotNotices, SlotRail, SlotRow, SlotShowing, SlotTitles, SlotWindows,
     StoreChanges, TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices,
-    WatchSlotOpened, WatchSlotRail, WatchSlotTitled, WatchSlotWindows, refusal,
+    WatchSlotRail, WatchSlotShowing, WatchSlotTitled, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -41,7 +41,7 @@ pub struct Sidebar {
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
-    early: Vec<SlotOpened>,
+    early: Vec<SlotShowing>,
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
@@ -157,7 +157,7 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
         .detach();
-        cx.follow::<WatchSlotOpened>((), |view, opened, cx| match opened {
+        cx.follow::<WatchSlotShowing>((), |view, opened, cx| match opened {
             Ok(opened) => view.opened(opened, cx),
             Err(refusal) => cx.log_refused("the slot's openings", &refusal),
         })
@@ -253,7 +253,7 @@ impl Sidebar {
     fn settle(&mut self, cx: &mut Context<Self>) {
         if self.loaded {
             for opened in std::mem::take(&mut self.early) {
-                let writes = self.rows.opened(&opened, self.windows.here);
+                let writes = self.rows.opened(&opened);
                 self.write(writes, cx);
             }
             let pushed = self.rows.notices_moved(&self.windows, &self.notices);
@@ -346,12 +346,12 @@ impl Sidebar {
         });
     }
 
-    fn opened(&mut self, opened: SlotOpened, cx: &mut Context<Self>) {
+    fn opened(&mut self, opened: SlotShowing, cx: &mut Context<Self>) {
         if !self.loaded {
             self.early.push(opened);
             return;
         }
-        let writes = self.rows.opened(&opened, self.windows.here);
+        let writes = self.rows.opened(&opened);
         self.write(writes, cx);
     }
 
