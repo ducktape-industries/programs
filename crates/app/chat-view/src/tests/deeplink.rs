@@ -412,3 +412,89 @@ fn export_deeplink_screens() {
     )
     .unwrap();
 }
+
+fn inline(cx: &mut TestAppContext) {
+    let given = view::Given {
+        inline: true,
+        ..view::Given::default()
+    };
+    cx.host()
+        .stream::<view::methods::FrameGiven>()
+        .send(view::methods::Framed {
+            given: given.to_bytes(),
+            hears: false,
+        });
+    cx.run_until_parked();
+}
+
+fn timeline(view: &Entity<Chat>) -> Vec<u64> {
+    view.read(|chat| {
+        (chat.shown(crate::Pane::Timeline))
+            .map(|row| row.seq)
+            .collect()
+    })
+}
+
+#[test]
+fn an_inline_embed_of_a_message_link_shows_that_message_and_its_thread_alone() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        threaded_counting_replies(&cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
+        let view = cx.open::<Chat>();
+        cx.simulate_touch(touch);
+        match touch {
+            true => cx.simulate_resize(390., 844.),
+            false => cx.simulate_resize(1280., 800.),
+        }
+        seat(&mut cx);
+        inline(&mut cx);
+        route(&mut cx, 10);
+        assert_eq!(timeline(&view), [10], "the linked message alone");
+        let below = view.read(|chat| {
+            let room = chat.room.as_ref().unwrap();
+            room.threads.contains_key(&10) && chat.threads_below()
+        });
+        assert!(below, "its thread opens under it");
+        assert!(
+            cx.find("chat-message-m11-row").is_some(),
+            "with its replies"
+        );
+        assert!(
+            cx.find("chat-message-m9-row").is_none(),
+            "and no other message of the room"
+        );
+        assert!(cx.find("chat-room-header").is_none(), "no room header");
+        assert!(cx.find("chat-room-composer").is_none(), "no composer");
+        if !touch {
+            assert_eq!(
+                cx.style("chat-root").size.height,
+                None,
+                "as tall as what it shows"
+            );
+        }
+        route(&mut cx, 250);
+        assert_eq!(timeline(&view), [250], "a message with no replies, alone");
+    }
+}
+
+#[test]
+fn a_room_link_inline_and_a_message_link_in_a_pane_show_the_room() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route(&mut cx, 250);
+        assert!(
+            timeline(&view).len() > 1,
+            "a pane opens the room at the message"
+        );
+        inline(&mut cx);
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send("general".to_owned());
+        cx.run_until_parked();
+        assert!(
+            timeline(&view).len() > 1,
+            "an inline room link shows the room"
+        );
+    }
+}

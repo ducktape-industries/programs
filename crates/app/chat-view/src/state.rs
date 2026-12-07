@@ -291,6 +291,10 @@ pub struct Chat {
     pub(crate) trail: Vec<crate::trail::Waypoint>,
     #[serde(default)]
     pub(crate) framed: bool,
+    #[serde(default)]
+    pub(crate) inline: bool,
+    #[serde(default)]
+    pub(crate) routed: Option<(String, u64)>,
     #[serde(skip)]
     pub(crate) titles: crate::titles::Titles,
     #[serde(skip)]

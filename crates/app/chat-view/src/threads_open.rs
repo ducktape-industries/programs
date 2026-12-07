@@ -110,7 +110,7 @@ impl Chat {
     }
 
     pub(crate) fn threads_below(&self) -> bool {
-        self.flat() || self.threads_open.below()
+        self.flat() || self.threads_open.below() || self.inline_post().is_some()
     }
 
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {

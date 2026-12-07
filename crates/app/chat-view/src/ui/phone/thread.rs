@@ -47,6 +47,9 @@ pub(crate) fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = Pane::Thread(root);
+    if chat.inline_post().is_some() {
+        return vec![timeline::list(chat, pane, cx, theme, ladder)];
+    }
     let target = Target::Post {
         channel: room.id.clone(),
         thread: Some(root),

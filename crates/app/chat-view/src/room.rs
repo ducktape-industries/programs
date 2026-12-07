@@ -46,7 +46,19 @@ impl Chat {
             return false;
         };
         let shown = !(self.inbox_open && self.inbox.is_some());
-        shown && self.framed && crate::place::is_part(&room.id)
+        let framed_part = self.framed && crate::place::is_part(&room.id);
+        shown && (framed_part || self.inline_post().is_some())
+    }
+
+    pub(crate) fn inline_post(&self) -> Option<u64> {
+        let room = self.room.as_ref().filter(|_| self.inline && !self.framed)?;
+        let (_, seq) =
+            (self.routed.as_ref()).filter(|(place, seq)| *place == room.id && *seq != 0)?;
+        let rows = room.messages.ready().into_iter().flatten();
+        let root = rows
+            .filter(|row| row.seq == *seq)
+            .find_map(|row| row.thread);
+        Some(root.unwrap_or(*seq))
     }
 
     pub(crate) fn answering(&self, pane: Pane) -> Vec<crate::typing::Typist> {
@@ -1177,6 +1189,9 @@ impl Chat {
 
     /// One older page before the oldest row on screen.
     pub(crate) fn load_older(&mut self, cx: &mut Context<Self>) {
+        if self.inline_post().is_some() {
+            return;
+        }
         if self.filtered().is_some() {
             self.filter_more(cx);
             return;
@@ -1324,8 +1339,9 @@ impl Chat {
         }
         match pane {
             Pane::Timeline => {
+                let post = self.inline_post().is_some();
                 let Some(room) = &mut self.room else { return };
-                if room.filter.is_some() {
+                if room.filter.is_some() || post {
                     return;
                 }
                 let route = room.id.clone();

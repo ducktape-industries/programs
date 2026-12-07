@@ -2934,7 +2934,7 @@ pub fn link(
 }
 
 /// A link as a card: what it links, its label if known, the line under it (the link itself when
-/// none), whether its frame is unfolded and how tall.
+/// none), whether its frame is unfolded in place and the most it grows to.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -2986,13 +2986,15 @@ pub fn link_card(
         .child(unfold)
         .child(words)
         .child(pane);
+    let given = crate::Given {
+        inline: true,
+        ..crate::Given::default()
+    };
     let frame = card.unfolded.then(|| {
-        div().w_full().h(card.frame_h).flex().flex_col().child(
-            crate::embed(id.to_owned(), card.link.to_owned())
-                .flex_1()
-                .min_h_0()
-                .w_full(),
-        )
+        crate::embed(id.to_owned(), card.link.to_owned())
+            .given(given.to_bytes())
+            .w_full()
+            .max_h(card.frame_h)
     });
     div()
         .id(format!("{id}-card"))

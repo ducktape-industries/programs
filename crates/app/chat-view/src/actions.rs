@@ -246,9 +246,10 @@ impl Chat {
         };
         let fetched = room.messages.ready().into_iter().flatten();
         match pane {
-            Pane::Timeline => match &room.filter {
-                Some(filter) => Box::new(filter.rows.iter()),
-                None => Box::new(
+            Pane::Timeline => match (self.inline_post(), &room.filter) {
+                (Some(root), _) => Box::new(fetched.filter(move |row| row.seq == root)),
+                (None, Some(filter)) => Box::new(filter.rows.iter()),
+                (None, None) => Box::new(
                     fetched
                         .chain(&room.pending)
                         .filter(move |row| room.in_timeline(row)),

@@ -93,6 +93,9 @@ pub(super) fn body(
             .child("Loading replies…");
         body.push(loading.into_any_element());
     }
+    if chat.inline_post().is_some() {
+        return body;
+    }
     let field = match chat.write_gate() {
         Some(gate) => room::write_gate(gate, pane, cx, theme, ladder).into_any_element(),
         None => {

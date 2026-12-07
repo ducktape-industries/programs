@@ -621,7 +621,7 @@ fn a_notices_path_link_opens_on_the_sessions_own_chain() {
 }
 
 #[test]
-fn a_page_link_draws_as_a_card_that_unfolds_into_its_page_a_third_of_the_pane_tall() {
+fn a_page_link_draws_as_a_card_that_unfolds_inline_up_to_a_third_of_the_pane() {
     let (mut cx, view) = opened();
     let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";
     cx.update(&view, |chat, _, cx| {
@@ -648,9 +648,19 @@ fn a_page_link_draws_as_a_card_that_unfolds_into_its_page_a_third_of_the_pane_ta
         let placed = chat.layout.pane.as_ref().map(|pane| pane.height);
         placed.unwrap_or(chat.layout.viewport.1)
     });
-    let frame = cx.style(&format!("{id}-frame"));
-    assert_eq!(frame.size.height, Some(px(pane / 3.).into()));
-    assert_eq!(cx.style(id).flex_grow, Some(1.), "the frame fills its box");
+    let frame = cx.style(id);
+    assert_eq!(frame.max_size.height, Some(px(pane / 3.).into()));
+    assert_eq!(
+        frame.size.height, None,
+        "the frame is as tall as what it shows"
+    );
+    let Some(wire::Node::Embed { given, .. }) = cx.find(id) else {
+        panic!("the unfolded card is an embed");
+    };
+    assert!(
+        view::Given::of(given).inline,
+        "it asks the view it opens to show what the link names"
+    );
     cx.simulate_click(&unfold);
     cx.run_until_parked();
     assert!(cx.find(id).is_none(), "the chevron folds it again");

@@ -750,7 +750,11 @@ fn show_choice(show: pages::Show) -> (&'static str, &'static str) {
 
 fn framed(row: u64, link: &str, show: pages::Show, cx: Cx) -> AnyElement {
     let given = match show {
-        pages::Show::Picture => view::Given { still: true }.to_bytes(),
+        pages::Show::Picture => view::Given {
+            still: true,
+            ..view::Given::default()
+        }
+        .to_bytes(),
         pages::Show::Card | pages::Show::Live => Vec::new(),
     };
     let opened = link.to_owned();
@@ -1795,7 +1799,11 @@ mod row_tests {
         assert_eq!(link, FRAME_LINK);
         assert_eq!(
             given,
-            view::Given { still: true }.to_bytes(),
+            view::Given {
+                still: true,
+                ..view::Given::default()
+            }
+            .to_bytes(),
             "a picture asks its view for a still"
         );
         assert!(on_ask.is_some(), "the page hears its frame");

@@ -126,8 +126,8 @@ exported from the same module.
   block, a card that unfolds in place into an embed of the view that opens it
   (`ui/embedded.rs`; the SDK's `embed`, once each per
   block, its id the message key, the block and the link's place there): the
-  host runs that view in the embed's box, as wide as the message and at most
-  a third as tall as the pane chat is drawn in; a host before embeds draws the links
+  host runs that view in the embed's box, as wide as the message and as tall as
+  what it draws, up to a third of the pane chat is drawn in; a host before embeds draws the links
   as their text. A file a message carries whose name ends `.html`, `.htm` or
   the canvas extension keeps its card with its files link embedded under it
   (the files view draws the page); one whose name ends `.zip` keeps its card,
@@ -313,11 +313,18 @@ or per-reference network request drives previews.
 
 Chat draws no link's content itself: a forge link to lines of a file, a canvas, a page or any
 other link on this chain draws under the link's block as a card (`ui/embedded.rs`). Its chevron
-unfolds it in place into the view that opens it, embedded (`markup.rs`, `Piece::Embed`) a third
-of the pane tall at most, and folds it again; its open button opens the link in a pane. What is
-unfolded is the reader's, kept with the opened snippets (`folds.rs`) and not saved. The host
+unfolds it in place into the view that opens it, embedded (`markup.rs`, `Piece::Embed`) as tall
+as that view draws, a third of the pane at most, and folds it again; its open button opens the
+link in a pane. The card is the view SDK's (`design::link_card`), which hands the embed `Given`'s
+`inline`: the view drawn there shows what the link names rather than the place around it. What
+is unfolded is the reader's, kept with the opened snippets (`folds.rs`) and not saved. The host
 seats that view in the embed's box, sizes it and routes its input; the link's text above still
 opens it. The peeked page (`peek.rs`) is the same embed at the same height.
+
+Chat drawn inline (`Given::inline`, heard through `host.framed`, `watch.rs`) on a route naming a
+message shows that message alone, or the root of the reply it names, with its thread open below
+it: no header, no composer and no paging, as tall as it draws (`Chat::inline_post`, `room.rs`).
+A room link drawn inline, and any link opened in a pane, open the room as before.
 
 ## Which conversation wrote an agent's post
 An agent answers from several conversations at once, so each agent post on desktop and phone

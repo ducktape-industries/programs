@@ -19,6 +19,8 @@ pub const ASK_TO_OPEN: &str = "open";
 pub struct Given {
     #[serde(default)]
     pub still: bool,
+    #[serde(default)]
+    pub inline: bool,
 }
 
 impl Given {
@@ -132,14 +134,32 @@ mod tests {
         #[derive(serde::Serialize)]
         struct Later {
             still: bool,
+            inline: bool,
             more: u32,
         }
         let later = crate::wire::encode(&Later {
             still: true,
+            inline: true,
             more: 7,
         });
-        assert!(Given::of(&later).still, "a field appended later is skipped");
-        let still = Given { still: true };
+        let read = Given::of(&later);
+        assert!(
+            read.still && read.inline,
+            "a field appended later is skipped"
+        );
+        #[derive(serde::Serialize)]
+        struct Earlier {
+            still: bool,
+        }
+        let earlier = Given::of(&crate::wire::encode(&Earlier { still: true }));
+        assert!(
+            earlier.still && !earlier.inline,
+            "a given from before inline reads it unset"
+        );
+        let still = Given {
+            still: true,
+            ..Given::default()
+        };
         assert_eq!(Given::of(&still.to_bytes()), still);
         assert_eq!(
             Given::of(b"room"),

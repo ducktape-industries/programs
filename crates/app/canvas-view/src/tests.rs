@@ -261,7 +261,11 @@ fn a_frame_shown_still_draws_its_kept_picture_and_runs_no_viewer() {
     cx.run_until_parked();
     routes.send("/shared/grida/plan.grida/f1".to_owned());
     framed.send(Framed {
-        given: view::Given { still: true }.to_bytes(),
+        given: view::Given {
+            still: true,
+            ..view::Given::default()
+        }
+        .to_bytes(),
         hears: true,
     });
     cx.run_until_parked();
@@ -299,7 +303,11 @@ fn a_still_holds_only_the_room_it_is_routed_to() {
     let canvas = cx.open::<Canvas>();
     cx.run_until_parked();
     framed.send(Framed {
-        given: view::Given { still: true }.to_bytes(),
+        given: view::Given {
+            still: true,
+            ..view::Given::default()
+        }
+        .to_bytes(),
         hears: true,
     });
     cx.run_until_parked();

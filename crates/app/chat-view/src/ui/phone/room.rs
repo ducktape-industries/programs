@@ -28,6 +28,15 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    if chat.inline_post().is_some() {
+        return div()
+            .id("chat-room-post")
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
+            .into_any_element();
+    }
     if !crate::place::is_room(&room.id) {
         let post = Target::Post {
             channel: room.id.clone(),

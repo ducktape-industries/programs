@@ -30,6 +30,16 @@ pub fn render(
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
+    if chat.inline_post().is_some() {
+        return pane.child(timeline::list(
+            chat,
+            Pane::Timeline,
+            px(0.),
+            cx,
+            theme,
+            ladder,
+        ));
+    }
     let over_the_timeline = !fits && chat.search.query.is_empty() && chat.write_gate().is_none();
     let beneath = match over_the_timeline {
         true => px(chat.layout.composer),

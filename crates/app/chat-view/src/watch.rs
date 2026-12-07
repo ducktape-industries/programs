@@ -62,11 +62,23 @@ impl Chat {
             Ok(route) => {
                 if let Some(opened) = links::opened(&route) {
                     chat.framed = opened.framed;
+                    chat.routed = Some((opened.place.clone(), opened.seq));
                     chat.follow_route(opened.place, opened.seq, cx);
                     cx.notify();
                 }
             }
             Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
+        cx.follow::<view::methods::FrameGiven>((), |chat, framed, cx| match framed {
+            Ok(framed) => {
+                let inline = view::Given::of(&framed.given).inline;
+                if chat.inline != inline {
+                    chat.inline = inline;
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("what the embed hands", &refusal),
         })
         .detach();
         let hosted = cx.host().hosted();
