@@ -1,10 +1,9 @@
-# forge requires interfaces.toml#schema passed at a change's source head (RequireStatus), so a change
-# that moves a program's interface carries its regenerated interfaces/; one whose program code is
-# dev's tip's passes without building. A branch outside j-* runs it with actions Trigger.
+# forge's merge line requires interfaces.toml#schema on a change's squash and runs it there, so a
+# change that moves a program's interface carries its regenerated interfaces/; one whose program
+# code is dev's tip's passes without building. forge trigger runs it by hand at any commit.
 name = "interfaces"
 
 [on]
-push = ["j-*"]
 
 [[jobs]]
 id = "schema"

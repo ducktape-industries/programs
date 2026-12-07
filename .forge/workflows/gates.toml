@@ -1,10 +1,10 @@
 # Tests found their own local network and never run on duckpond: a test file that names the live
-# node fails this check. fmt holds every merge to rustfmt.
+# node fails this check. fmt holds every merge to rustfmt: forge's merge line runs it on each
+# change's squash, a required status, and a push to a change runs nothing.
 name = "gates"
 
 [on]
 push = ["dev", "main"]
-change = ["opened", "updated"]
 
 [notify]
 channel = "ci"
