@@ -26,7 +26,7 @@ fn compacting(world: &World) -> u64 {
     thread
 }
 
-fn errors(world: &World) -> Vec<FinalError> {
+pub(super) fn errors(world: &World) -> Vec<FinalError> {
     let Reply::FinalErrors(page) = world
         .chain
         .query(

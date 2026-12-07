@@ -37,6 +37,7 @@ mod models;
 mod moved_pictures;
 mod network_context;
 mod network_list;
+mod optional_compaction;
 mod pairing;
 mod payloads;
 mod pictures;

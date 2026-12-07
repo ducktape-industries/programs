@@ -1,4 +1,5 @@
-//! Summary streams retain only their terminal answer; progress extends the model flight.
+//! Summary streams retain only their terminal answer; progress extends the model flight. A failed
+//! summary is a final error, unless the compaction was optional: then the turn goes on uncompacted.
 use ::program::{Error, ExecCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -119,9 +120,24 @@ pub(crate) fn read(
 
 pub(crate) fn failed(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     crate::turns::unhold(ctx, thread)?;
-    crate::turns::give_up_compacting(
-        ctx,
-        thread,
-        format!("the conversation could not compact: {text}"),
-    )
+    let text = format!("the conversation could not compact: {text}");
+    match crate::optional_compaction::failed(ctx, thread.id)? {
+        true => crate::turns::go_on_uncompacted(ctx, thread, text),
+        false => crate::turns::give_up_compacting(ctx, thread, text),
+    }
+}
+
+const REQUEST_IDS: [&str; 2] = ["request-id", "x-request-id"];
+
+pub(crate) fn with_request_ids(text: String, response: &http::Response) -> String {
+    let named: Vec<String> = response
+        .headers
+        .iter()
+        .filter(|(name, _)| REQUEST_IDS.iter().any(|id| name.eq_ignore_ascii_case(id)))
+        .map(|(name, value)| format!("{}: {value}", name.to_ascii_lowercase()))
+        .collect();
+    match named.is_empty() {
+        true => text,
+        false => format!("{text} ({})", named.join(", ")),
+    }
 }

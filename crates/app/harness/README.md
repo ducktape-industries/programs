@@ -592,8 +592,13 @@ summary; Codex's with no tools) and sends that summary in place of the messages 
 names the wire that wrote it, and another wire is handed only its text. A summary asks for streamed delivery: a provider
 that streams compaction forwards upstream progress to keep the request alive, and
 harness commits only its completed summary after the stream ends successfully. A
-cut, broken or invalid summary leaves the conversation idle with a final error; it
-is not treated as a context overflow. A summary refused with HTTP 429/5xx or a
+cut, broken or invalid summary that the next answer needs to fit the window leaves the
+conversation idle with a final error, and the next input compacts again; it is not treated
+as a context overflow. A summary asked only because the context reached `compact_at`, while
+the next answer still fits, is optional: when it fails, a notice says why and the turn is
+asked uncompacted, and the thread asks no such summary again until the next answer would not
+fit or a summary lands. A failed summary's text names the provider's request id
+(`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
 retries a smaller settled prefix, and exhausting those prefixes reports a final error.
 A summary ends after an input, never between a tool call and its result, nor between a server tool's

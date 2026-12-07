@@ -1,0 +1,41 @@
+//! A compaction asked only because a thread's context reached its agent's `compact_at` while the
+//! next answer still fits the model's window: one that fails lets the turn go on uncompacted, and
+//! the thread asks no other such compaction until it must compact to fit or a summary lands.
+use ::program::{Error, ExecCtx};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::Map;
+
+pub(crate) const OPTIONAL: Map<u64, OptionalCompaction> = Map::new("optional-compaction/");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize, BorshSchema)]
+pub(crate) enum OptionalCompaction {
+    Due,
+    Failed,
+}
+
+pub(crate) fn failed_before(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
+    let kept = OPTIONAL.get(ctx, &thread)?;
+    Ok(kept == Some(OptionalCompaction::Failed))
+}
+
+pub(crate) fn due(ctx: &ExecCtx, thread: u64, optional: bool) -> Result<(), Error> {
+    let kept = OPTIONAL.get(ctx, &thread)?;
+    match (optional, kept) {
+        (true, _) => OPTIONAL.put(ctx, &thread, &OptionalCompaction::Due),
+        (false, Some(OptionalCompaction::Due)) => OPTIONAL.remove(ctx, &thread),
+        (false, _) => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
+    let optional = OPTIONAL.get(ctx, &thread)? == Some(OptionalCompaction::Due);
+    if optional {
+        OPTIONAL.put(ctx, &thread, &OptionalCompaction::Failed);
+    }
+    Ok(optional)
+}
+
+pub(crate) fn cleared(ctx: &ExecCtx, thread: u64) {
+    OPTIONAL.remove(ctx, &thread);
+}

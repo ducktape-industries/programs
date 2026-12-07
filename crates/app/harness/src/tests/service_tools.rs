@@ -1408,7 +1408,7 @@ fn a_compute_run_compute_expires_unheard_wakes_its_conversation_with_the_expiry(
     as_compute(chain, &compute::Op::Claim { id: 1 });
     chain.at(8 + compute::DEFAULT_WAIT + 2, 9000);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let broke_off = "build call c1 (compute run) lost its stream, which broke off (";
-    assert!(woke.starts_with(broke_off), "{woke}");
+    let ended = "build call c1 (compute run) ended: ";
+    assert!(woke.starts_with(ended), "{woke}");
     assert!(woke.contains("expired after"), "{woke}");
 }

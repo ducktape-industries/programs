@@ -204,6 +204,18 @@ pub(crate) fn give_up_compacting(
     gave_up(ctx, thread, true, text)
 }
 
+pub(crate) const COMPACTION_PASSED_OVER: &str = "the turn is asked uncompacted, and the conversation compacts again once its next answer would not fit the model's context window";
+
+pub(crate) fn go_on_uncompacted(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    text: String,
+) -> Result<(), Error> {
+    crate::usage::model_failed(ctx, thread, &text)?;
+    let text = format!("{text}; {COMPACTION_PASSED_OVER}");
+    append(ctx, thread, Body::Notice { text })
+}
+
 fn gave_up(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -776,6 +788,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::failures::cleared(ctx, thread)?;
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
     SPLICES_CHECKED.remove(ctx, &thread.id);
+    crate::optional_compaction::cleared(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
     crate::prompts::forget(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
@@ -1198,11 +1211,14 @@ fn plan(
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
-    let compact = compact_source
-        || compacting_idle
-        || (!changing && crowded(thread.context, window, turn.max_tokens, threshold));
+    let must_fit = crowded(thread.context, window, turn.max_tokens, None);
+    let reached_compact_at = crowded(thread.context, window, turn.max_tokens, threshold);
+    let optional_failed = crate::optional_compaction::failed_before(ctx, thread.id)?;
+    let by_size = must_fit || (reached_compact_at && !optional_failed);
+    let compact = compact_source || compacting_idle || (!changing && by_size);
+    let optional = compact && !compact_source && !compacting_idle && !must_fit;
     match compact {
-        true => plan_summary(ctx, thread, turn),
+        true => plan_summary(ctx, thread, turn, optional),
         false => plan_turn(ctx, thread, turn),
     }
 }
@@ -1223,7 +1239,13 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
     }))
 }
 
-fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
+fn plan_summary(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    turn: Turn,
+    optional: bool,
+) -> Result<Option<Step>, Error> {
+    crate::optional_compaction::due(ctx, thread.id, optional)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     crate::idle_compaction::taken(ctx, thread.id);
     let summarized = summarize_parts(ctx, thread, &turn)?;
@@ -1441,6 +1463,7 @@ async fn compact(
             }
         }
         Ok((Summarized::Failed(text), response)) => {
+            let text = crate::summaries::with_request_ids(text, &response);
             let failure = Failure::answered(text, &response);
             match failure.again {
                 Some(_) => again = failed(ctx, &mut thread, failure)?,
@@ -1497,6 +1520,7 @@ fn summarize(
     thread.base = through + 1;
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
+    crate::optional_compaction::cleared(ctx, thread.id);
     crate::failures::compacted(ctx, thread)?;
     crate::model_change::prepared(ctx, thread.id)?;
     pictures::let_go_through(ctx, thread.id, through)?;

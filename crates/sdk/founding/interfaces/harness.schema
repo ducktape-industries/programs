@@ -5459,6 +5459,42 @@
       }
     ],
     [
+      "OptionalCompaction",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Due",
+              "OptionalCompaction__Due"
+            ],
+            [
+              1,
+              "Failed",
+              "OptionalCompaction__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "OptionalCompaction__Due",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OptionalCompaction__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Outcome",
       {
         "enum": {
@@ -11173,6 +11209,10 @@
               [
                 "summary-stream/",
                 "SummaryStream"
+              ],
+              [
+                "optional-compaction/",
+                "OptionalCompaction"
               ],
               [
                 "usage/",
