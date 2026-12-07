@@ -184,14 +184,18 @@ impl Chat {
                 Err(refusal) => return cx.log_refused("the heads each room was seen at", &refusal),
             };
             let places = &mut chat.reads.places;
+            let mut rose = false;
             for (room, head) in &kept {
                 let held = places.seen.entry(room.clone()).or_default();
+                rose |= *head > *held;
                 *held = (*held).max(*head);
             }
             places.seen_written = Some(kept);
             chat.save_seen(cx);
-            chat.count_reads(cx);
-            cx.notify();
+            if rose {
+                chat.count_reads(cx);
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -238,7 +242,6 @@ impl Chat {
             let listed: std::collections::HashSet<&str> =
                 listed.iter().map(|info| info.channel.id.as_str()).collect();
             positions.retain(|room, _| listed.contains(room.as_str()));
-            (self.reads.places.seen).retain(|room, _| listed.contains(room.as_str()));
         }
         let on_screen = (self.room.as_ref())
             .filter(|_| self.reads.visible)

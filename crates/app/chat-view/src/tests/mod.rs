@@ -73,6 +73,7 @@ mod rules;
 mod scroll;
 mod sealed;
 mod search;
+mod seen;
 mod shortcuts;
 mod specs;
 mod threads_below;
