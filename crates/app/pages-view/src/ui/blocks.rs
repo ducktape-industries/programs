@@ -894,19 +894,27 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         })
 }
 
-fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
-    let id = row.id;
-    let theme = k.theme;
+fn column_widths(row: &Row) -> Vec<f32> {
     let columns = row.cells.iter().map(Vec::len).max().unwrap_or(0);
-    let shares: Vec<f32> = (0..columns)
+    let longest_cells: Vec<usize> = (0..columns)
         .map(|column| {
             let longest = (row.cells.iter())
                 .filter_map(|cells| cells.get(column))
                 .map(|cell| cell.text().chars().count())
                 .max();
-            longest.unwrap_or(0).max(1) as f32
+            longest.unwrap_or(0).max(1)
         })
         .collect();
+    let table_chars: usize = longest_cells.iter().sum();
+    (longest_cells.into_iter())
+        .map(|chars| chars as f32 / table_chars as f32)
+        .collect()
+}
+
+fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
+    let id = row.id;
+    let theme = k.theme;
+    let widths = column_widths(row);
     let lines = row.cells.iter().enumerate().map(|(line, cells)| {
         div()
             .flex()
@@ -921,22 +929,29 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     cx.listener(move |view: &mut Pages, _: &view::wire::TextChange, _, cx| {
                         view.cell_changed(id, line, column, cx)
                     });
-                let mut boxed = div().px(space::SM).py(space::XS).when(column > 0, |boxed| {
-                    boxed.border_l_1().border_color(theme.border)
-                });
-                boxed.style().flex_grow = shares.get(column).copied();
-                boxed.style().flex_shrink = Some(1.);
-                boxed.style().flex_basis = Some(px(0.).into());
-                boxed.child(
-                    Textarea::new(
-                        ElementId::Name(cell_id(id, line, column).into()),
-                        cell,
-                        words::TABLE_CELL,
+                div()
+                    .id(ElementId::Name(
+                        format!("{}-box", cell_id(id, line, column)).into(),
+                    ))
+                    .flex_none()
+                    .w(view::relative(widths[column]))
+                    .min_w_0()
+                    .overflow_hidden()
+                    .px(space::SM)
+                    .py(space::XS)
+                    .when(column > 0, |boxed| {
+                        boxed.border_l_1().border_color(theme.border)
+                    })
+                    .child(
+                        Textarea::new(
+                            ElementId::Name(cell_id(id, line, column).into()),
+                            cell,
+                            words::TABLE_CELL,
+                        )
+                        .quiet()
+                        .caret_only()
+                        .on_change(changed),
                     )
-                    .quiet()
-                    .caret_only()
-                    .on_change(changed),
-                )
             }))
     });
     div()
@@ -946,8 +961,8 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         .border_1()
         .border_color(theme.border)
         .flex()
-        .overflow_x_scroll()
-        .child(div().flex_1().flex().flex_col().children(lines))
+        .flex_col()
+        .children(lines)
         .into_any_element()
 }
 
@@ -1452,7 +1467,7 @@ mod row_tests {
         assert!(cx.find("pages-history").is_some());
     }
 
-    fn table() -> Tree {
+    fn table_of(lines: &[&[&str]]) -> Tree {
         let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
             id,
             parent,
@@ -1464,24 +1479,94 @@ mod row_tests {
             rev: 1,
             by: 15,
         };
+        let columns = lines.iter().map(|cells| cells.len()).max().unwrap_or(0);
         let table = pages::Kind::Table {
-            aligns: vec![String::new(); 2],
+            aligns: vec![String::new(); columns],
         };
-        Tree::of(vec![
+        let mut blocks = vec![
             block(pages::TITLE, None, pages::Kind::Title, "T", 1),
             block(5, None, pages::Kind::Paragraph, "words that stay put", 2),
             block(6, None, table, "", 3),
-            block(7, Some(6), pages::Kind::Row, "", 1),
-            block(8, Some(7), pages::Kind::Cell, "When", 1),
-            block(9, Some(7), pages::Kind::Cell, "What", 2),
-            block(10, Some(6), pages::Kind::Row, "", 2),
-            block(11, Some(10), pages::Kind::Cell, "Tuesday", 1),
-            block(12, Some(10), pages::Kind::Cell, "the plan for tomorrow", 2),
-        ])
+        ];
+        let mut id = 7;
+        for (line, cells) in (1..).zip(lines) {
+            let row = id;
+            blocks.push(block(row, Some(6), pages::Kind::Row, "", line));
+            id += 1;
+            for (column, text) in (1..).zip(cells.iter().copied()) {
+                blocks.push(block(id, Some(row), pages::Kind::Cell, text, column));
+                id += 1;
+            }
+        }
+        Tree::of(blocks)
+    }
+
+    fn table() -> Tree {
+        table_of(&[&["When", "What"], &["Tuesday", "the plan for tomorrow"]])
     }
 
     #[test]
-    fn at_phone_width_the_words_take_the_pane_and_a_column_keeps_its_longest_word() {
+    fn every_rows_cells_start_where_the_headers_do_whatever_word_a_cell_holds() {
+        let cipher = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519";
+        let blocks = table_of(&[
+            &["What", "Suite", "Threat"],
+            &["Sealed folders", cipher, "HNDL"],
+            &[
+                "Delivery",
+                "X25519",
+                "HNDL. the ciphertext stays public on the chain",
+            ],
+        ]);
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        for (width, height) in [(1800., 1000.), (390., 844.)] {
+            cx.simulate_resize(width, height);
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(15);
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, blocks.clone()), 100));
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let starts = |line: usize| {
+                let mut start = 0.;
+                let mut starts = Vec::new();
+                for column in 0..3 {
+                    let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
+                    let at = format!("width {width}, line {line}, column {column}");
+                    assert_eq!(style.flex_grow, Some(0.), "{at}");
+                    assert_eq!(style.flex_shrink, Some(0.), "{at}");
+                    assert_eq!(
+                        view::testing::drawn_px(style.min_size.width),
+                        Some(0.),
+                        "{at}"
+                    );
+                    let clipped = Some(view::wire::gpui::Overflow::Hidden);
+                    assert_eq!(style.overflow.x, clipped, "{at}");
+                    let Some(view::wire::gpui::Length::Definite(
+                        view::wire::gpui::DefiniteLength::Fraction(share),
+                    )) = style.size.width
+                    else {
+                        panic!("{at} takes no share of the table's width");
+                    };
+                    starts.push(start);
+                    start += share;
+                }
+                let spans_the_table = (start - 1.0f32).abs() < 1e-6;
+                assert!(spans_the_table, "width {width}, line {line} spans {start}");
+                starts
+            };
+            let header = starts(0);
+            assert_eq!(starts(1), header, "width {width}");
+            assert_eq!(starts(2), header, "width {width}");
+        }
+    }
+
+    #[test]
+    fn at_phone_width_the_words_take_the_pane_and_the_table_draws_in_it() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
