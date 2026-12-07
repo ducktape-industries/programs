@@ -2,6 +2,7 @@
 //! and the task picked beside the list: its head with its brief, NOW and marked links over its conversation, in
 //! which the task's steps stand as rows among the messages, read again whenever task writes.
 mod detail;
+mod notifier;
 mod read;
 mod river;
 mod rows;
@@ -22,8 +23,10 @@ use view::methods::{
 };
 use view::prelude::*;
 
+pub use crate::notifier::TaskTitles;
 use crate::read::{kinds_page, people_page, read_brief, read_head, steps_page};
 pub use crate::river::Period;
+view::export_notifier!(TaskTitles);
 use crate::sections::Folded;
 use crate::words::{route_of, tab_title};
 

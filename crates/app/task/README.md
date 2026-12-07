@@ -49,6 +49,10 @@ At init, and on the first page of `Hear`, task sends forge `Watch` (delivered as
 
 Every write to a task (an op or a heard event) sends conversations `Notify` at `task/<n>` concerning everyone involved in it: its owner first, then its requester, then its participants (`p/`), each once, leaving out whoever made the write and anyone the post it records already mentions. A post in the task's own conversation sends none: the post is already there, and conversations hands it on by its turn rule and the task's `Hearing`. A finished task, or a write that leaves no one, sends none either. The notice of a post names the posted message in `link` (conversations' own link form), so harness tells a conversation that already heard the message only once. conversations passes the notice's turn to every agent it concerns, and harness wakes, for each, its conversation bound to `task/<n>` or else its account; a person reads it in their notify stream.
 
+## Its view's notifier
+
+The task view (`crates/app/task-view`) carries a notifier that answers the sidebar's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, and told again whenever a block of task changes that title. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
+
 ## Who may call each op
 
 Anyone may call every op on any task except `Forged` (forge only) and `Posted` (conversations only), checked by the sending program.
