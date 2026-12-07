@@ -78,6 +78,17 @@ pub trait Program: 'static {
         key_packages: Vec<Vec<u8>>,
         last_resort: Vec<u8>,
     ) -> impl Future<Output = Result<(), Error>>;
+    fn entered(
+        _host: &Self::Host,
+        _held: &Held<Self>,
+        _place: &str,
+        _epoch: u64,
+    ) -> impl Future<Output = Result<(), Error>>
+    where
+        Self: Sized,
+    {
+        async { Ok(()) }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -467,6 +478,10 @@ pub async fn join<G: Program>(
         G::rejoin(host, place).await?;
         return Ok(false);
     }
+    let entered = held.member.borrow().epoch(place);
+    if let Some(epoch) = entered {
+        G::entered(host, held, place, epoch).await?;
+    }
     Ok(true)
 }
 
@@ -501,10 +516,12 @@ pub async fn apply<G: Program>(
                 }
                 None => member.hear(place, &commit).map_err(refused)?,
             };
+            drop(member);
             if matches!(heard, Heard::Removed) {
                 return Ok(false);
             }
             at += 1;
+            G::entered(host, held, place, at).await?;
         }
     }
     Ok(true)

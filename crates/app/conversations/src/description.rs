@@ -198,6 +198,23 @@ pub fn describe(op: &Op) -> Description {
         ),
         Op::SealGroup { resource } => ("Seal a conversation", vec![resource_field(resource)]),
         Op::Commit { resource, .. } => ("Commit to a sealed group", vec![resource_field(resource)]),
+        Op::SealDevices { program, .. } => (
+            "Start your device group",
+            vec![field("program", Value::text(program))],
+        ),
+        Op::CommitDevices { program, .. } => (
+            "Commit to your device group",
+            vec![field("program", Value::text(program))],
+        ),
+        Op::Archive {
+            resource, epoch, ..
+        } => (
+            "Archive a sealed epoch",
+            vec![
+                resource_field(resource),
+                field("epoch", Value::text(epoch.to_string())),
+            ],
+        ),
         Op::PostMls { at, .. } => ("Sealed post", at_fields(at)),
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
         Op::Sweep { limit } => (

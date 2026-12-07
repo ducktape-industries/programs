@@ -1,0 +1,15 @@
+[package]
+name = "conversations-sealed"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A client's side of conversations' sealed conversations over mls-view's Device: each place's group,
+# the account's device group and the archive its devices keep of each epoch they enter, for any
+# client that signs (chat-view is one).
+[dependencies]
+conversations = { path = "../../app/conversations" }
+error = { path = "../error" }
+identity = { path = "../../system/identity" }
+mls-member = { path = "../../lib/mls-member" }
+mls-view = { path = "../mls-view" }

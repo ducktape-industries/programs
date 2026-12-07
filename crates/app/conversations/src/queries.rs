@@ -300,7 +300,10 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Attached(_)
         | Reply::SavedIn(_)
         | Reply::Switches(_)
-        | Reply::Linked(_) => vec![],
+        | Reply::Linked(_)
+        | Reply::ArchiveChain(_)
+        | Reply::Archived(_)
+        | Reply::DeviceGroup(_) => vec![],
     }
 }
 

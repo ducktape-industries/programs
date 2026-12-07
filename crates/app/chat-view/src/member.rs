@@ -1,5 +1,5 @@
 //! This device's MLS member of chat's sealed rooms, which the view and the notifier share:
-//! chat's `mls_view::Program`, a room's group read on in seq order, and a post opened from what
+//! chat's `conversations_sealed::Client`, a room's group read on in seq order, and a post opened from what
 //! the member kept.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -26,7 +26,7 @@ impl Commits {
     }
 }
 
-impl mls_view::Program for Rooms {
+impl conversations_sealed::Client for Rooms {
     const PROGRAM: &'static str = chat::PROGRAM;
     const DEVICE_SECRET: &'static str = "seal/device";
     const STATE_KEY: &'static str = "mls/key";
@@ -34,78 +34,30 @@ impl mls_view::Program for Rooms {
     type Local = Commits;
     type Host = Host;
 
-    fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
+    fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
         chat::group_id(chain, place)
     }
 
-    async fn group(host: &Host, place: &str) -> Result<Option<Group>, Error> {
-        host.query(asked_group(place)).await
+    fn resource(place: &str) -> conversations::Resource {
+        crate::place::resource(place)
     }
 
-    async fn welcome(host: &Host, place: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
-        let asked = conversations::ask::Welcome {
-            resource: crate::place::resource(place),
-            epoch,
-        };
-        host.query(asked).await
-    }
-
-    async fn commits(
-        host: &Host,
-        place: &str,
-        from: u64,
-        limit: u32,
-    ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
-        let asked = conversations::ask::Commits {
-            resource: crate::place::resource(place),
-            from,
-            limit,
-        };
-        host.query(asked).await
-    }
-
-    async fn key_packages(host: &Host, devices: Vec<Vec<u8>>) -> Result<Vec<mls_view::Add>, Error> {
-        let offered = host
-            .query(conversations::ask::KeyPackages {
-                program: chat::PROGRAM.into(),
-                devices,
-            })
-            .await?;
-        Ok(offered
-            .into_iter()
-            .filter_map(|(device, package)| {
-                let key_package = package?;
-                Some(mls_view::Add {
-                    device,
-                    key_package,
-                })
-            })
-            .collect())
-    }
-
-    async fn rejoin(host: &Host, place: &str) -> Result<(), Error> {
-        let op = conversations::Op::Rejoin {
-            resource: crate::place::resource(place),
-        };
-        submit(host, op).await.map(|_| ())
-    }
-
-    async fn publish_key_packages(
-        host: &Host,
-        key_packages: Vec<Vec<u8>>,
-        last_resort: Vec<u8>,
-    ) -> Result<(), Error> {
-        let op = conversations::Op::PublishKeyPackages {
-            program: chat::PROGRAM.into(),
-            key_packages,
-            last_resort: Some(last_resort),
-        };
-        submit(host, op).await.map(|_| ())
+    async fn submit(host: &Host, op: Op) -> conversations_sealed::Sent {
+        let asked = host.ask::<Submit<::conversations::Conversations>>(op).await;
+        match asked {
+            Ok(Submitted::Applied { .. }) => conversations_sealed::Sent::Taken,
+            Ok(Submitted::Refused { refusal, .. }) => conversations_sealed::Sent::Refused(refusal),
+            Ok(Submitted::InDoubt { .. }) => {
+                conversations_sealed::Sent::Unknown(Error::new("in_doubt", "no answer came back"))
+            }
+            Err(fault) => conversations_sealed::Sent::Unknown(fault),
+        }
     }
 }
 
-pub(crate) type Held = mls_view::Held<Rooms>;
-pub(crate) type Slot = mls_view::Slot<Rooms>;
+pub(crate) type Mls = conversations_sealed::Sealed<Rooms>;
+pub(crate) type Held = mls_view::Held<Mls>;
+pub(crate) type Slot = mls_view::Slot<Mls>;
 
 pub(crate) fn sealed_row(row: &MsgRow) -> bool {
     !row.deleted
@@ -228,17 +180,26 @@ async fn hear_post(host: &Host, held: &Held, channel: &str, row: &MlsRow) -> Res
     }
     let heard = held.member.borrow_mut().hear(channel, &row.message);
     let blocks = match heard {
-        Ok(Heard::Said(plain, sender)) => borsh::from_slice::<Said>(&plain)
-            .ok()
-            .filter(|said| said.message_id == row.message_id)
-            .filter(|_| {
-                author.is_some_and(|author| sender == chat::credential(&held.chain, author))
-            })
-            .map(|said| said.blocks),
+        Ok(Heard::Said(plain, sender)) => said_blocks(held, row, &plain, &sender),
         _ => None,
     };
     let blocks = blocks.unwrap_or_else(|| vec![Block::paragraph(words::SEALED_UNOPENED)]);
     keep_blocks(host, held, &label, &blocks)
+}
+
+pub(crate) fn said_blocks(
+    held: &Held,
+    row: &MlsRow,
+    plain: &[u8],
+    sender: &[u8],
+) -> Option<Vec<Block>> {
+    let Principal::Account(author) = &row.author else {
+        return None;
+    };
+    let said = borsh::from_slice::<Said>(plain).ok()?;
+    let theirs =
+        said.message_id == row.message_id && sender == chat::credential(&held.chain, *author);
+    theirs.then_some(said.blocks)
 }
 
 pub(crate) fn asked_group(channel: &str) -> conversations::ask::Group {

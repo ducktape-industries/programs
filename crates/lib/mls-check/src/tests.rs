@@ -2,7 +2,6 @@
 // application message, and the leaf placement every member computes.
 use openmls::prelude::KeyPackage as MlsKeyPackage;
 use openmls::prelude::{tls_codec::*, *};
-use openmls::treesync::LeafNodeParameters;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use openmls_traits::OpenMlsProvider;
@@ -64,6 +63,30 @@ fn wire(message: &MlsMessageOut) -> Vec<u8> {
     message.tls_serialize_detached().unwrap()
 }
 
+fn commit_of(
+    group: &mut MlsGroup,
+    by: &Device,
+    adds: Vec<MlsKeyPackage>,
+    removes: &[u32],
+    update: bool,
+) -> (MlsMessageOut, Option<MlsMessageOut>) {
+    let bundle = group
+        .commit_builder()
+        .propose_adds(adds)
+        .propose_removals(removes.iter().map(|leaf| LeafNodeIndex::new(*leaf)))
+        .force_self_update(update)
+        .load_psks(by.provider.storage())
+        .unwrap()
+        .build(by.provider.rand(), by.provider.crypto(), &by.signer, |_| {
+            true
+        })
+        .unwrap()
+        .stage_commit(&by.provider)
+        .unwrap();
+    let (commit, welcome, _) = bundle.into_messages();
+    (commit, welcome)
+}
+
 #[test]
 fn a_commit_that_adds_names_each_key_package_whole_with_its_leaf() {
     let alice = device(b"alice");
@@ -71,9 +94,7 @@ fn a_commit_that_adds_names_each_key_package_whole_with_its_leaf() {
     let carol = device(b"carol");
     let mut group = group(&alice);
     let packages = [key_package_of(&bob), key_package_of(&carol)];
-    let (commit_out, _, _) = group
-        .add_members(&alice.provider, &alice.signer, &packages)
-        .unwrap();
+    let (commit_out, _) = commit_of(&mut group, &alice, packages.to_vec(), &[], false);
     group.merge_pending_commit(&alice.provider).unwrap();
 
     let read = commit(&wire(&commit_out)).unwrap();
@@ -106,13 +127,9 @@ fn a_commit_that_removes_names_the_leaf_and_carries_the_committers_new_leaf() {
     let alice = device(b"alice");
     let bob = device(b"bob");
     let mut group = group(&alice);
-    group
-        .add_members(&alice.provider, &alice.signer, &[key_package_of(&bob)])
-        .unwrap();
+    commit_of(&mut group, &alice, vec![key_package_of(&bob)], &[], false);
     group.merge_pending_commit(&alice.provider).unwrap();
-    let (commit_out, _, _) = group
-        .remove_members(&alice.provider, &alice.signer, &[LeafNodeIndex::new(1)])
-        .unwrap();
+    let (commit_out, _) = commit_of(&mut group, &alice, vec![], &[1], false);
 
     let read = commit(&wire(&commit_out)).unwrap();
     assert_eq!(read.epoch, 1);
@@ -127,14 +144,8 @@ fn a_commit_that_removes_names_the_leaf_and_carries_the_committers_new_leaf() {
 fn a_self_update_carries_only_the_path() {
     let alice = device(b"alice");
     let mut group = group(&alice);
-    let bundle = group
-        .self_update(
-            &alice.provider,
-            &alice.signer,
-            LeafNodeParameters::default(),
-        )
-        .unwrap();
-    let read = commit(&wire(bundle.commit())).unwrap();
+    let (commit_out, _) = commit_of(&mut group, &alice, vec![], &[], true);
+    let read = commit(&wire(&commit_out)).unwrap();
     assert!(read.adds.is_empty());
     assert!(read.removes.is_empty());
     assert_eq!(read.path_leaf.unwrap().signature_key, alice.signer.public());
@@ -145,13 +156,12 @@ fn an_application_message_tells_its_group_and_epoch_and_a_commit_is_no_applicati
     let alice = device(b"alice");
     let bob = device(b"bob");
     let mut group = group(&alice);
-    let (commit_out, _, _) = group
-        .add_members(&alice.provider, &alice.signer, &[key_package_of(&bob)])
-        .unwrap();
+    let (commit_out, _) = commit_of(&mut group, &alice, vec![key_package_of(&bob)], &[], false);
     group.merge_pending_commit(&alice.provider).unwrap();
     let message = group
-        .create_message(&alice.provider, &alice.signer, b"hello")
-        .unwrap();
+        .create_unconfirmed_message(&alice.provider, &alice.signer, b"hello")
+        .unwrap()
+        .message;
 
     let read = application(&wire(&message)).unwrap();
     assert_eq!(read.group_id, group.group_id().as_slice());
@@ -165,9 +175,7 @@ fn a_cut_or_padded_message_is_refused() {
     let alice = device(b"alice");
     let bob = device(b"bob");
     let mut group = group(&alice);
-    let (commit_out, _, _) = group
-        .add_members(&alice.provider, &alice.signer, &[key_package_of(&bob)])
-        .unwrap();
+    let (commit_out, _) = commit_of(&mut group, &alice, vec![key_package_of(&bob)], &[], false);
     let bytes = wire(&commit_out);
     for cut in [1, bytes.len() / 2, bytes.len() - 1] {
         assert_eq!(
@@ -229,9 +237,7 @@ fn the_leaves_openmls_places_are_the_ones_place_computes() {
     let mut group = group(alice);
     let mut leaves = vec![Some(b"a".to_vec())];
     let packages: Vec<_> = devices[1..4].iter().map(key_package_of).collect();
-    group
-        .add_members(&alice.provider, &alice.signer, &packages)
-        .unwrap();
+    commit_of(&mut group, alice, packages, &[], false);
     group.merge_pending_commit(&alice.provider).unwrap();
     place(
         &mut leaves,
@@ -239,23 +245,12 @@ fn the_leaves_openmls_places_are_the_ones_place_computes() {
         [b"b".to_vec(), b"c".to_vec(), b"d".to_vec()],
     )
     .unwrap();
-    let (commit_out, _, _) = group
-        .remove_members(
-            &alice.provider,
-            &alice.signer,
-            &[LeafNodeIndex::new(1), LeafNodeIndex::new(3)],
-        )
-        .unwrap();
+    let (commit_out, _) = commit_of(&mut group, alice, vec![], &[1, 3], false);
     group.merge_pending_commit(&alice.provider).unwrap();
     let read = commit(&wire(&commit_out)).unwrap();
     place(&mut leaves, &read.removes, []).unwrap();
-    let (commit_out, _, _) = group
-        .add_members(
-            &alice.provider,
-            &alice.signer,
-            &[key_package_of(&devices[4])],
-        )
-        .unwrap();
+    let added = vec![key_package_of(&devices[4])];
+    let (commit_out, _) = commit_of(&mut group, alice, added, &[], false);
     group.merge_pending_commit(&alice.provider).unwrap();
     let read = commit(&wire(&commit_out)).unwrap();
     let identities = read

@@ -626,3 +626,198 @@ fn a_handed_key_package_is_taken_only_under_its_programs_entry() {
     assert!(adopt(&mut chat, ROOMS, phone(1)));
     assert_eq!(usable(&chat, &phone(1)), Some(package));
 }
+
+fn device_handset(registry: &Shared, account: u64, key: Vec<u8>) -> Handset {
+    let devices = |place: &str| crate::group_id(b"net", place);
+    mls_groups::testing::handset(registry, ROOMS, b"net", devices, account, key)
+}
+
+fn devices_of(account: u64) -> String {
+    format!("devices/{ROOMS}/{account}/0")
+}
+
+fn devices_at(chat: &Talk, account: u64) -> Option<(u64, crate::Group)> {
+    let asked = Query::DeviceGroup {
+        program: ROOMS.into(),
+        account,
+    };
+    let Reply::DeviceGroup(group) = chat.ask(asked) else {
+        panic!("DeviceGroup answers DeviceGroup");
+    };
+    group
+}
+
+fn device_group(chat: &Talk, account: u64) -> Option<crate::Group> {
+    devices_at(chat, account).map(|(_, group)| group)
+}
+
+fn seal_devices(generation: u64) -> Op {
+    Op::SealDevices {
+        program: ROOMS.into(),
+        generation,
+    }
+}
+
+fn commit_devices(commit: Vec<u8>, welcome: Option<Vec<u8>>, chain: Vec<u8>) -> Op {
+    Op::CommitDevices {
+        program: ROOMS.into(),
+        commit,
+        welcome,
+        chain,
+    }
+}
+
+fn archive(epoch: u64, devices_epoch: u64, sealed: Vec<u8>) -> Op {
+    Op::Archive {
+        resource: room(ROOM),
+        epoch,
+        generation: 0,
+        devices_epoch,
+        sealed,
+    }
+}
+
+#[test]
+fn a_device_group_takes_its_accounts_devices_and_keeps_the_archive_chain_its_commits_carry() {
+    let (mut chat, registry) = dm();
+    let mut ada = device_handset(&registry, 1, laptop(1));
+    let adas_phone = device_handset(&registry, 1, phone(1));
+    let phone_package = publish(&mut chat, &adas_phone, &ADA);
+    let key = ada.key.clone();
+    let seal = seal_devices(0);
+    chat.from(&ADA, &key, seal.clone()).unwrap();
+    ada.found(&devices_of(1));
+    assert_eq!(accounts_of(&device_group(&chat, 1).unwrap()), [Some(1)]);
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, seal)),
+        code::WRONG_STATE,
+        "one device group an account"
+    );
+
+    let (grow, welcome) = ada.add(&[phone_package]);
+    let unchained = commit_devices(grow.clone(), Some(welcome.clone()), vec![]);
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, unchained)),
+        code::INVALID_INPUT,
+        "a device group commit carries its chain"
+    );
+    chat.from(&ADA, &key, commit_devices(grow, Some(welcome), vec![7; 48]))
+        .unwrap();
+    ada.merge();
+    assert_eq!(
+        accounts_of(&device_group(&chat, 1).unwrap()),
+        [Some(1), Some(1)]
+    );
+    let asked = Query::ArchiveChain {
+        program: ROOMS.into(),
+        account: 1,
+        generation: 0,
+        from: 0,
+        limit: 10,
+    };
+    let Reply::ArchiveChain(chain) = chat.ask(asked) else {
+        panic!("ArchiveChain answers ArchiveChain");
+    };
+    assert_eq!(chain, [(1, vec![7; 48])]);
+    let asked = Query::DeviceWelcome {
+        program: ROOMS.into(),
+        account: 1,
+        generation: 0,
+        epoch: 0,
+    };
+    let Reply::Welcome(welcome) = chat.ask(asked) else {
+        panic!("DeviceWelcome answers Welcome");
+    };
+    assert!(welcome.is_some());
+    assert_eq!(device_group(&chat, 2), None);
+}
+
+#[test]
+fn an_archive_row_comes_from_a_device_of_the_room_and_of_its_device_group_and_the_first_stays() {
+    let (mut chat, registry) = dm();
+    let (ada, _bo) = joined(&mut chat, &registry);
+    let key = ada.key.clone();
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, archive(1, 0, vec![1]))),
+        code::WRONG_STATE,
+        "no device group yet"
+    );
+    let mut devices = device_handset(&registry, 1, laptop(1));
+    chat.from(&ADA, &key, seal_devices(0)).unwrap();
+    devices.found(&devices_of(1));
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, archive(2, 0, vec![1]))),
+        code::INVALID_INPUT,
+        "the room is at epoch 1"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, archive(1, 1, vec![1]))),
+        code::INVALID_INPUT,
+        "the device group is at epoch 0"
+    );
+    chat.from(&ADA, &key, archive(1, 0, vec![1])).unwrap();
+    chat.from(&ADA, &key, archive(1, 0, vec![2])).unwrap();
+    let elsewhere = Op::Archive {
+        resource: room(ROOM),
+        epoch: 1,
+        generation: 1,
+        devices_epoch: 0,
+        sealed: vec![4],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, elsewhere)),
+        code::WRONG_STATE,
+        "rows go under the current device group"
+    );
+    assert_eq!(
+        refusal(chat.from(&BO, &laptop(2), archive(1, 0, vec![3]))),
+        code::WRONG_STATE,
+        "bo has no device group"
+    );
+    let asked = Query::Archived {
+        resource: room(ROOM),
+        account: 1,
+        from: 0,
+        limit: 10,
+    };
+    let Reply::Archived(rows) = chat.ask(asked) else {
+        panic!("Archived answers Archived");
+    };
+    assert_eq!(
+        rows,
+        [crate::ArchiveRow {
+            epoch: 1,
+            generation: 0,
+            devices_epoch: 0,
+            sealed: vec![1],
+        }]
+    );
+}
+
+#[test]
+fn a_device_group_none_of_whose_leaves_is_live_starts_again_as_the_next_generation() {
+    let (mut chat, registry) = dm();
+    let mut old = device_handset(&registry, 1, laptop(1));
+    chat.from(&ADA, &old.key.clone(), seal_devices(0)).unwrap();
+    old.found(&devices_of(1));
+    let fresh = device_handset(&registry, 1, phone(1));
+    let key = fresh.key.clone();
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, seal_devices(1))),
+        code::WRONG_STATE,
+        "the laptop is live and adds the phone"
+    );
+    let _replaced = device_handset(&registry, 1, laptop(1));
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, seal_devices(2))),
+        code::WRONG_STATE,
+        "the next generation is 1"
+    );
+    chat.from(&ADA, &key, seal_devices(1)).unwrap();
+    let (generation, group) = devices_at(&chat, 1).unwrap();
+    assert_eq!((generation, accounts_of(&group)), (1, vec![Some(1)]));
+    assert_eq!(
+        group.leaves[0].as_ref().map(|leaf| leaf.device.clone()),
+        Some(phone(1))
+    );
+}

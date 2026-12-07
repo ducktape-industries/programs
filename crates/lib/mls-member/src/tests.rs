@@ -125,3 +125,58 @@ fn changes_remove_gone_and_rejoining_leaves_and_add_leafless_devices() {
         (vec![0, 2, 3], vec![vec![1], vec![3], vec![4]])
     );
 }
+
+#[test]
+fn a_snapshot_taken_on_entering_an_epoch_opens_its_messages_after_the_device_used_their_keys() {
+    set_time(1_800_000_000_000);
+    let mut ada = member(1);
+    let mut bo = member(2);
+    ada.found(ROOM).unwrap();
+    ada.found("dm-1-3").unwrap();
+    let package = bo.key_package(false).unwrap();
+    let (_, welcome) = ada.propose(ROOM, &[package], &[]).unwrap();
+    ada.settle(ROOM, true).unwrap();
+    bo.join(ROOM, &welcome.expect("an add carries a Welcome"))
+        .unwrap();
+    let entered = bo.snapshot(ROOM).unwrap();
+
+    let hello = ada.say(ROOM, b"hello").unwrap();
+    let mine = bo.say(ROOM, b"mine").unwrap();
+    assert!(matches!(bo.hear(ROOM, &hello), Ok(Heard::Said(..))));
+    assert!(bo.hear(ROOM, &hello).is_err(), "a message key opens once");
+
+    let mut past = Past::open(&entered).unwrap();
+    assert_eq!(past.epoch(), 1);
+    let ada_is = mls_groups::credential(b"net", 1);
+    assert!(
+        matches!(past.hear(&hello), Ok(Heard::Said(said, by)) if said == b"hello" && by == ada_is)
+    );
+    let bo_is = mls_groups::credential(b"net", 2);
+    assert!(
+        matches!(past.hear(&mine), Ok(Heard::Said(said, by)) if said == b"mine" && by == bo_is),
+        "the snapshot holder's own post opens too"
+    );
+    let other = ada.say("dm-1-3", b"elsewhere").unwrap();
+    assert!(past.hear(&other).is_err(), "a snapshot holds one group");
+
+    let removed = ada.propose(ROOM, &[], &[1]).unwrap().0;
+    ada.settle(ROOM, true).unwrap();
+    let mut past = Past::open(&entered).unwrap();
+    assert!(matches!(past.hear(&removed), Ok(Heard::Removed)));
+}
+
+#[test]
+fn a_state_kept_by_the_build_before_virtual_clients_loads_hears_and_speaks() {
+    set_time(1_800_000_000_000);
+    let mut ada = Member::load(b"net", 1, group_of, include_bytes!("kept/ada")).unwrap();
+    let mut bo = Member::load(b"net", 2, group_of, include_bytes!("kept/bo")).unwrap();
+    assert!(matches!(
+        ada.hear(ROOM, include_bytes!("kept/after")),
+        Ok(Heard::Said(said, _)) if said == b"after"
+    ));
+    let again = ada.say(ROOM, b"again").unwrap();
+    assert!(matches!(
+        bo.hear(ROOM, &again),
+        Ok(Heard::Said(said, _)) if said == b"again"
+    ));
+}

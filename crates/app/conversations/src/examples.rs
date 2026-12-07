@@ -704,3 +704,74 @@ pub(crate) fn mls_sealed() -> Query {
 pub(crate) fn swept() -> Query {
     Query::Swept
 }
+
+pub(crate) fn seal_devices() -> Op {
+    Op::SealDevices {
+        program: "chat".into(),
+        generation: 0,
+    }
+}
+
+pub(crate) fn commit_devices() -> Op {
+    Op::CommitDevices {
+        program: "chat".into(),
+        commit: vec![0; 1401],
+        welcome: Some(vec![0; 2380]),
+        chain: vec![0; 60],
+    }
+}
+
+pub(crate) fn archive() -> Op {
+    Op::Archive {
+        resource: sealed_room(),
+        epoch: 3,
+        generation: 0,
+        devices_epoch: 1,
+        sealed: vec![0; 4096],
+    }
+}
+
+pub(crate) fn device_group() -> Query {
+    Query::DeviceGroup {
+        program: "chat".into(),
+        account: 15,
+    }
+}
+
+pub(crate) fn device_commits() -> Query {
+    Query::DeviceCommits {
+        program: "chat".into(),
+        account: 15,
+        generation: 0,
+        from: 0,
+        limit: 10,
+    }
+}
+
+pub(crate) fn device_welcome() -> Query {
+    Query::DeviceWelcome {
+        program: "chat".into(),
+        account: 15,
+        generation: 0,
+        epoch: 1,
+    }
+}
+
+pub(crate) fn archive_chain() -> Query {
+    Query::ArchiveChain {
+        program: "chat".into(),
+        account: 15,
+        generation: 0,
+        from: 1,
+        limit: 10,
+    }
+}
+
+pub(crate) fn archived() -> Query {
+    Query::Archived {
+        resource: sealed_room(),
+        account: 15,
+        from: 0,
+        limit: 10,
+    }
+}

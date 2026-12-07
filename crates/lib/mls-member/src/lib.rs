@@ -69,6 +69,78 @@ struct Kept {
     pending: BTreeMap<String, Vec<u8>>,
 }
 
+#[derive(BorshSerialize, BorshDeserialize)]
+struct Snapshot {
+    group: Vec<u8>,
+    values: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+fn holds_part(key: &[u8], part: &[u8]) -> bool {
+    key.windows(part.len()).any(|window| window == part)
+}
+
+fn heard(
+    provider: &OpenMlsRustCrypto,
+    group: &mut MlsGroup,
+    sent: &[u8],
+) -> Result<Heard, Refused> {
+    let message = MlsMessageIn::tls_deserialize_exact(sent).map_err(refused("MLS message"))?;
+    let protocol: ProtocolMessage = message
+        .try_into_protocol_message()
+        .map_err(refused("MLS message"))?;
+    let processed = group
+        .process_message(provider, protocol)
+        .map_err(refused("MLS message"))?;
+    let sender = BasicCredential::try_from(processed.credential().clone())
+        .map(|credential| credential.identity().to_vec())
+        .unwrap_or_default();
+    match processed.into_content() {
+        ProcessedMessageContent::ApplicationMessage(said) => {
+            Ok(Heard::Said(said.into_bytes(), sender))
+        }
+        ProcessedMessageContent::StagedCommitMessage(staged) => {
+            group
+                .merge_staged_commit(provider, *staged)
+                .map_err(refused("commit"))?;
+            match group.is_active() {
+                true => Ok(Heard::Moved),
+                false => Ok(Heard::Removed),
+            }
+        }
+        _ => Err(Refused("neither a message nor a commit".to_owned())),
+    }
+}
+
+pub struct Past {
+    provider: OpenMlsRustCrypto,
+    group: MlsGroup,
+}
+
+impl Past {
+    pub fn open(snapshot: &[u8]) -> Result<Past, Refused> {
+        let snapshot: Snapshot = borsh::from_slice(snapshot).map_err(refused("snapshot"))?;
+        let provider = OpenMlsRustCrypto::default();
+        provider
+            .storage()
+            .values
+            .write()
+            .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?
+            .extend(snapshot.values);
+        let group = MlsGroup::load(provider.storage(), &GroupId::from_slice(&snapshot.group))
+            .map_err(refused("MLS group state"))?
+            .ok_or_else(no_group)?;
+        Ok(Past { provider, group })
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.group.epoch().as_u64()
+    }
+
+    pub fn hear(&mut self, sent: &[u8]) -> Result<Heard, Refused> {
+        heard(&self.provider, &mut self.group, sent)
+    }
+}
+
 pub enum Heard {
     Said(Vec<u8>, Vec<u8>),
     Moved,
@@ -226,6 +298,29 @@ impl Member {
             .map(|group| group.own_leaf_index().u32())
     }
 
+    pub fn snapshot(&self, place: &str) -> Result<Vec<u8>, Refused> {
+        let group = self.group(place)?;
+        let id = serde_json::to_vec(group.group_id()).map_err(refused("group id"))?;
+        let own = (group.own_leaf_node())
+            .map(|leaf| serde_json::to_vec(leaf.encryption_key()))
+            .transpose()
+            .map_err(refused("leaf key"))?;
+        let values = (self.provider.storage().values.read())
+            .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?;
+        let mut taken: Vec<(Vec<u8>, Vec<u8>)> = (values.iter())
+            .filter(|(key, _)| {
+                holds_part(key, &id) || own.as_deref().is_some_and(|own| holds_part(key, own))
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        taken.sort();
+        let snapshot = Snapshot {
+            group: group.group_id().as_slice().to_vec(),
+            values: taken,
+        };
+        borsh::to_vec(&snapshot).map_err(refused("snapshot"))
+    }
+
     pub fn export(&self, place: &str, label: &str, len: usize) -> Result<Vec<u8>, Refused> {
         let group = self.group(place)?;
         group
@@ -345,43 +440,23 @@ impl Member {
 
     pub fn hear(&mut self, place: &str, sent: &[u8]) -> Result<Heard, Refused> {
         let mut group = self.group(place)?;
-        let message = MlsMessageIn::tls_deserialize_exact(sent).map_err(refused("MLS message"))?;
-        let protocol: ProtocolMessage = message
-            .try_into_protocol_message()
-            .map_err(refused("MLS message"))?;
-        let processed = group
-            .process_message(&self.provider, protocol)
-            .map_err(refused("MLS message"))?;
-        let sender = BasicCredential::try_from(processed.credential().clone())
-            .map(|credential| credential.identity().to_vec())
-            .unwrap_or_default();
-        match processed.into_content() {
-            ProcessedMessageContent::ApplicationMessage(said) => {
-                Ok(Heard::Said(said.into_bytes(), sender))
-            }
-            ProcessedMessageContent::StagedCommitMessage(staged) => {
-                group
-                    .merge_staged_commit(&self.provider, *staged)
-                    .map_err(refused("commit"))?;
-                match group.is_active() {
-                    true => Ok(Heard::Moved),
-                    false => {
-                        let _ = group.delete(self.provider.storage());
-                        self.cursors.remove(place);
-                        Ok(Heard::Removed)
-                    }
-                }
-            }
-            _ => Err(Refused("neither a message nor a commit".to_owned())),
+        let heard = heard(&self.provider, &mut group, sent)?;
+        if let Heard::Removed = heard {
+            let _ = group.delete(self.provider.storage());
+            self.cursors.remove(place);
         }
+        Ok(heard)
     }
 
     pub fn say(&mut self, place: &str, plain: &[u8]) -> Result<Vec<u8>, Refused> {
         let mut group = self.group(place)?;
-        let message = group
-            .create_message(&self.provider, &self.signer, plain)
+        let sent = group
+            .create_unconfirmed_message(&self.provider, &self.signer, plain)
             .map_err(refused("message"))?;
-        wire(&message)
+        group
+            .confirm_application_message(self.provider.storage(), sent.epoch, sent.generation)
+            .map_err(refused("message"))?;
+        wire(&sent.message)
     }
 }
 

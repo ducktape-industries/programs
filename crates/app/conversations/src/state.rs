@@ -53,6 +53,9 @@ pub const WRAPS: Map<(RootKey, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const SEALED_BODIES: Map<(RootKey, Seq), Body> = Map::new("sealed-body/");
 pub const SEALED_READERS: Set<(AccountNumber, RootKey)> = Set::new("sealed-reader/");
 pub const MLS_BODIES: Map<(RootKey, Seq), Vec<u8>> = Map::new("mls-body/");
+pub const ARCHIVE: Map<(RootKey, AccountNumber, u64), (u64, u64, Vec<u8>)> = Map::new("archive/");
+pub const DEVICE_GENERATIONS: Map<String, u64> = Map::new("device-generation/");
+pub const ARCHIVE_CHAINS: Map<(String, u64), Vec<u8>> = Map::new("archive-chain/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], RootKey, Seq), BlobId> = Map::new("attached/");
 pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
@@ -92,6 +95,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     COMMITS.table(),
     WELCOMES.table(),
     MLS_BODIES.table(),
+    ARCHIVE.table(),
+    ARCHIVE_CHAINS.table(),
+    DEVICE_GENERATIONS.table(),
     SWEPT.table(),
     EMOJIS.table(),
     ATTACHED.table(),

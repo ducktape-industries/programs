@@ -15,8 +15,8 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::member::{
-    Held, PAGE, Rooms, Said, Slot, asked_group, fault, keep_blocks, kept_blocks, post_key, read_on,
-    sealed_row, sent_key, submit,
+    Held, Mls, PAGE, Rooms, Said, Slot, asked_group, fault, keep_blocks, kept_blocks, post_key,
+    read_on, said_blocks, sealed_row, sent_key, submit,
 };
 use crate::state::Room;
 use crate::words;
@@ -92,6 +92,26 @@ pub(crate) fn seal_moved(heard: crate::heard::Heard<'_>, channel: &str) -> bool 
         || heard.talk_keys().iter().any(|key| {
             *key == epoch || *key == group || key.starts_with(&wraps) || key.starts_with(&commits)
         })
+}
+
+pub(crate) fn device_group_moved(heard: crate::heard::Heard<'_>, me: u64) -> bool {
+    let first = conversations_sealed::devices_place::<Rooms>(me, 0);
+    let every_generation = first.strip_suffix('0').unwrap_or(&first).to_owned();
+    let groups = trimmed(conversations::tables::GROUPS.key(&every_generation), 2);
+    devices_moved(heard) || heard.talk_keys().iter().any(|key| key.starts_with(&groups))
+}
+
+async fn keep_devices(host: &Host, slot: &Slot, me: u64) -> Result<bool, Error> {
+    let held = ready(host, slot, me).await?;
+    let kept = conversations_sealed::devices::<Rooms>(host, &held).await;
+    conversations_sealed::send_archives::<Rooms>(host, &held).await;
+    kept
+}
+
+async fn send_archives(host: &Host, slot: &Slot, me: u64) -> Result<(), Error> {
+    let held = ready(host, slot, me).await?;
+    conversations_sealed::send_archives::<Rooms>(host, &held).await;
+    Ok(())
 }
 
 pub(crate) fn devices_moved(heard: crate::heard::Heard<'_>) -> bool {
@@ -186,7 +206,7 @@ pub(crate) async fn agreement_keys(
     host: &Host,
     accounts: &[u64],
 ) -> Result<Vec<(u64, [u8; 32])>, Error> {
-    let targets = targets_of::<Rooms>(host, accounts, PEOPLE).await?;
+    let targets = targets_of::<Mls>(host, accounts, PEOPLE).await?;
     let keys = (targets.into_iter()).flat_map(|(account, held)| {
         held.into_iter()
             .map(move |target| (account, target.agreement_key))
@@ -251,7 +271,7 @@ async fn read_room(
     let held = ready(host, slot, me).await?;
     let (read, archived) = read_by(host, channel).await?;
     let accounts = read.clone().unwrap_or_default();
-    let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
+    let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
     let group = host
         .query(conversations::ask::Group {
             resource: crate::place::resource(channel),
@@ -297,7 +317,7 @@ async fn read_room(
     let (joined, owed, owes) = match &group {
         Some(group) => {
             let joined = read_on(host, &held, channel, group).await?;
-            let plan = plan::<Rooms>(host, group, &targets).await?;
+            let plan = plan::<Mls>(host, group, &targets).await?;
             let owed = group.behind || !plan.is_empty();
             let commits = !archived && mine_live(&held, &targets) && accounts.contains(&me);
             let owes = joined && owed && commits;
@@ -333,10 +353,10 @@ async fn sweep(host: &Host) -> Result<(), Error> {
 }
 
 async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
-    let committing = held.local.turn(channel);
+    let committing = held.local.client.turn(channel);
     let _committing = committing.lock().await;
     let accounts = readers(host, channel).await?.unwrap_or_default();
-    let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
+    let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
     let asked = conversations::ask::Group {
         resource: crate::place::resource(channel),
     };
@@ -347,7 +367,7 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
     if !read_on(host, held, channel, &group).await? {
         return Err(Error::new("wrong_state", words::SEAL_WAITING));
     }
-    let plan = plan::<Rooms>(host, &group, &targets).await?;
+    let plan = plan::<Mls>(host, &group, &targets).await?;
     if !group.behind && plan.is_empty() {
         return Ok(false);
     }
@@ -689,7 +709,28 @@ impl Chat {
                 Publication::Missing
             }
         };
+        self.keep_devices(cx);
         self.read_waiting_seals(cx);
+    }
+
+    pub(crate) fn keep_devices(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.my_account() else {
+            return;
+        };
+        if !matches!(self.seals.publication, Publication::Live) {
+            return;
+        }
+        let slot = self.seals.slot.clone();
+        cx.spawn(async move |this, cx| {
+            let host = cx.host();
+            let kept = keep_devices(&host, &slot, me).await;
+            let _ = this.update(cx, |_, cx| {
+                if let Err(refusal) = &kept {
+                    cx.log_refused("device group", refusal);
+                }
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn read_seal(&mut self, id: String, cx: &mut Context<Self>) {
@@ -713,7 +754,25 @@ impl Chat {
         .detach();
     }
 
+    fn send_archives(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.my_account() else {
+            return;
+        };
+        let slot = self.seals.slot.clone();
+        cx.spawn(async move |this, cx| {
+            let host = cx.host();
+            let sent = send_archives(&host, &slot, me).await;
+            let _ = this.update(cx, |_, cx| {
+                if let Err(refusal) = &sent {
+                    cx.log_refused("archive", refusal);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn seal_read(&mut self, id: String, read: Result<Read, Error>, cx: &mut Context<Self>) {
+        self.send_archives(cx);
         match read {
             Ok(Read::Open { sealable, .. }) => {
                 self.seals.rooms.remove(&id);
@@ -827,8 +886,8 @@ async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, 
     let mut unkept = Vec::new();
     for &seq in seqs {
         match kept_blocks(host, &held, &post_key(&channel, seq)).await? {
-            Some(blocks) => shown.push(Shown::Blocks(seq, blocks)),
-            None => unkept.push(seq),
+            Some(blocks) if !unopened(&blocks) => shown.push(Shown::Blocks(seq, blocks)),
+            _ => unkept.push(seq),
         }
     }
     if unkept.is_empty() {
@@ -841,6 +900,7 @@ async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, 
         })
         .await?;
     let cursor = held.member.borrow().cursor(&channel);
+    let recovered = recover(host, &held, &channel, cursor, &unkept, &old).await?;
     let mut behind = false;
     for seq in unkept {
         match old.iter().find(|row| row.seq == seq) {
@@ -854,10 +914,51 @@ async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, 
                 shown.push(Shown::Later(seq));
             }
             None if seq > cursor => shown.push(Shown::Later(seq)),
-            None => shown.push(Shown::Unopenable(seq)),
+            None => shown.push(match recovered.get(&seq) {
+                Some(blocks) => Shown::Blocks(seq, blocks.clone()),
+                None => Shown::Unopenable(seq),
+            }),
         }
     }
     Ok((shown, behind))
+}
+
+fn unopened(blocks: &[Block]) -> bool {
+    matches!(blocks, [block] if *block == Block::paragraph(words::SEALED_UNOPENED))
+}
+
+async fn recover(
+    host: &Host,
+    held: &Held,
+    channel: &str,
+    cursor: u64,
+    unkept: &[u64],
+    old: &[SealedRow],
+) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
+    let lost: Vec<u64> = (unkept.iter().copied())
+        .filter(|seq| *seq <= cursor && !old.iter().any(|row| row.seq == *seq))
+        .collect();
+    let mut recovered = BTreeMap::new();
+    let (Some(&first), Some(&last)) = (lost.first(), lost.last()) else {
+        return Ok(recovered);
+    };
+    let asked = conversations::ask::MlsSealed {
+        resource: crate::place::resource(channel),
+        after: first.saturating_sub(1),
+        limit: u32::try_from(last - first + 1).unwrap_or(u32::MAX),
+    };
+    let rows = host.query(asked).await?;
+    let mut history = conversations_sealed::History::default();
+    for row in rows.iter().filter(|row| lost.contains(&row.seq)) {
+        let opened = history.open::<Rooms>(host, held, channel, row).await?;
+        let blocks = opened.and_then(|(plain, sender)| said_blocks(held, row, &plain, &sender));
+        let Some(blocks) = blocks else {
+            continue;
+        };
+        keep_blocks(host, held, &post_key(channel, row.seq), &blocks)?;
+        recovered.insert(row.seq, blocks);
+    }
+    Ok(recovered)
 }
 
 impl Room {

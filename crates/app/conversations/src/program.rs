@@ -192,6 +192,30 @@ impl Program for Conversations {
                 commit,
                 welcome,
             } => crate::sealed::commit(ctx, &sender, &key(&resource)?, commit, welcome),
+            Op::SealDevices {
+                program,
+                generation,
+            } => crate::sealed::seal_devices(ctx, &program, generation),
+            Op::CommitDevices {
+                program,
+                commit,
+                welcome,
+                chain,
+            } => crate::sealed::commit_devices(ctx, &program, commit, welcome, chain),
+            Op::Archive {
+                resource,
+                epoch,
+                generation,
+                devices_epoch,
+                sealed,
+            } => crate::sealed::archive(
+                ctx,
+                &key(&resource)?,
+                epoch,
+                generation,
+                devices_epoch,
+                sealed,
+            ),
             Op::PostMls {
                 at,
                 message_id,
@@ -631,6 +655,63 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &root_key)?;
             (
                 Reply::Welcome(crate::sealed::welcome(ctx, &root_key, epoch)?),
+                vec![],
+            )
+        }
+        Query::DeviceGroup { program, account } => (
+            Reply::DeviceGroup(crate::sealed::device_group(ctx, &program, account)?),
+            vec![],
+        ),
+        Query::DeviceCommits {
+            program,
+            account,
+            generation,
+            from,
+            limit,
+        } => {
+            let devices = crate::sealed::devices_key(&program, account, generation);
+            (
+                Reply::Commits(crate::sealed::commits(ctx, &devices, from, limit)?),
+                vec![],
+            )
+        }
+        Query::DeviceWelcome {
+            program,
+            account,
+            generation,
+            epoch,
+        } => {
+            let devices = crate::sealed::devices_key(&program, account, generation);
+            (
+                Reply::Welcome(crate::sealed::welcome(ctx, &devices, epoch)?),
+                vec![],
+            )
+        }
+        Query::ArchiveChain {
+            program,
+            account,
+            generation,
+            from,
+            limit,
+        } => {
+            let devices = crate::sealed::devices_key(&program, account, generation);
+            (
+                Reply::ArchiveChain(crate::sealed::archive_chain(ctx, devices, from, limit)?),
+                vec![],
+            )
+        }
+        Query::Archived {
+            resource,
+            account,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Archived(crate::sealed::archived(
+                    ctx, &root_key, account, from, limit,
+                )?),
                 vec![],
             )
         }

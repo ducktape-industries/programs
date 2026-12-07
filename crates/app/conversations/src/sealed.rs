@@ -4,13 +4,15 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use mls_groups::{Admits, GROUPS, group_of, person};
+use mls_groups::{Admits, GROUPS, group_of, member, person};
 
 use crate::state::{
-    FOLLOWING, MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, WRAPS, message,
+    ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, FOLLOWING, MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS,
+    SEALED_BODIES, SEALED_READERS, WRAPS, message,
 };
 use crate::{
-    AccountNumber, Block, MlsRow, Op, Posting, Principal, Resource, SealedRow, WrapRow, rules,
+    AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Resource, SealedRow, WrapRow,
+    rules,
 };
 
 pub(crate) use mls_groups::{
@@ -29,6 +31,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
     let (resource, takes) = match op {
         Op::SealGroup { resource }
         | Op::Rejoin { resource }
+        | Op::Archive { resource, .. }
         | Op::Commit { resource, .. }
         | Op::Delete { resource, .. }
         | Op::Take { resource, .. }
@@ -68,7 +71,9 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Retell { .. }
         | Op::Migrate { .. }
         | Op::FillResponders { .. }
-        | Op::Move { .. } => return None,
+        | Op::Move { .. }
+        | Op::SealDevices { .. }
+        | Op::CommitDevices { .. } => return None,
     };
     Some((resource, takes))
 }
@@ -349,4 +354,190 @@ pub(crate) fn sealed(
         });
     }
     Ok(rows)
+}
+
+fn devices_base(program: &str, account: AccountNumber) -> String {
+    format!("devices/{program}/{account}")
+}
+
+pub(crate) fn devices_key(program: &str, account: AccountNumber, generation: u64) -> String {
+    format!("devices/{program}/{account}/{generation}")
+}
+
+fn device_program(program: &str) -> Result<String, Error> {
+    match ::program::is_id(program) {
+        true => Ok(program.to_owned()),
+        false => Err(invalid(format!("{program} is not a program id"))),
+    }
+}
+
+fn live_leaf(ctx: &QueryCtx, program: &String, group: &mls_groups::Group) -> Result<bool, Error> {
+    for leaf in group.leaves.iter().flatten() {
+        let entry = mls_groups::entry(ctx, &leaf.device, program, PEOPLE)?;
+        let live = entry
+            .is_some_and(|(account, key)| account == leaf.account && key == leaf.mls_signature_key);
+        if live {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) fn seal_devices(ctx: &ExecCtx, program: &str, generation: u64) -> Result<(), Error> {
+    let program = device_program(program)?;
+    let account = ctx.sender_account()?;
+    person(ctx, account)?;
+    let base = devices_base(&program, account);
+    let next = match DEVICE_GENERATIONS.get(ctx, &base)? {
+        None => 0,
+        Some(current) => {
+            let group = group_of(ctx, &devices_key(&program, account, current))?;
+            if live_leaf(ctx, &program, &group)? {
+                return Err(wrong_state(format!(
+                    "{base}/{current} holds a live device of yours: that device adds this one"
+                )));
+            }
+            current + 1
+        }
+    };
+    if generation != next {
+        return Err(wrong_state(format!(
+            "{base}'s next generation is {next}, not {generation}"
+        )));
+    }
+    let key = devices_key(&program, account, generation);
+    let group_id = crate::group_id(&ctx.env().chain_id, &key);
+    mls_groups::found(ctx, &key, &program, group_id, || {
+        Ok::<_, Error>(vec![account])
+    })?;
+    DEVICE_GENERATIONS.put(ctx, &base, &generation);
+    Ok(())
+}
+
+fn current_devices(
+    ctx: &QueryCtx,
+    program: &str,
+    account: AccountNumber,
+) -> Result<(u64, String), Error> {
+    let base = devices_base(program, account);
+    let generation = DEVICE_GENERATIONS.get(ctx, &base)?.ok_or_else(|| {
+        wrong_state(format!(
+            "{base} has no device group yet: SealDevices starts it"
+        ))
+    })?;
+    Ok((generation, devices_key(program, account, generation)))
+}
+
+pub(crate) fn commit_devices(
+    ctx: &ExecCtx,
+    program: &str,
+    commit: Vec<u8>,
+    welcome: Option<Vec<u8>>,
+    chain: Vec<u8>,
+) -> Result<(), Error> {
+    if chain.is_empty() {
+        return Err(invalid(
+            "a device group's commit carries the archive key of the epoch it leaves, sealed under the one it makes",
+        ));
+    }
+    let program = device_program(program)?;
+    let account = ctx.sender_account()?;
+    let (_, key) = current_devices(ctx, &program, account)?;
+    let readers = || Ok::<_, Error>(BTreeSet::from([account]));
+    mls_groups::commit(ctx, &key, &program, readers, PEOPLE, commit, welcome)?;
+    let epoch = group_of(ctx, &key)?.epoch;
+    ARCHIVE_CHAINS.put(ctx, &(key, epoch), &chain);
+    Ok(())
+}
+
+pub(crate) fn archive(
+    ctx: &ExecCtx,
+    root_key: &str,
+    epoch: u64,
+    generation: u64,
+    devices_epoch: u64,
+    sealed: Vec<u8>,
+) -> Result<(), Error> {
+    if sealed.is_empty() {
+        return Err(invalid("an archive row carries the sealed group state"));
+    }
+    let room = group_of(ctx, root_key)?;
+    let leaf = member(ctx, root_key, &room)?;
+    if epoch > room.epoch {
+        return Err(invalid(format!(
+            "{root_key} is at epoch {}: archive an epoch it has reached",
+            room.epoch
+        )));
+    }
+    let (current, mine) = current_devices(ctx, &owner(root_key)?, leaf.account)?;
+    if generation != current {
+        return Err(wrong_state(format!(
+            "{mine} is the current device group: archive under it"
+        )));
+    }
+    let devices = group_of(ctx, &mine)?;
+    member(ctx, &mine, &devices)?;
+    if devices_epoch > devices.epoch {
+        return Err(invalid(format!(
+            "{mine} is at epoch {}: seal under an archive key it has reached",
+            devices.epoch
+        )));
+    }
+    let row = (root_key.to_owned(), leaf.account, epoch);
+    if !ARCHIVE.has(ctx, &row) {
+        ARCHIVE.put(ctx, &row, &(generation, devices_epoch, sealed));
+    }
+    Ok(())
+}
+
+pub(crate) fn device_group(
+    ctx: &QueryCtx,
+    program: &str,
+    account: AccountNumber,
+) -> Result<Option<(u64, mls_groups::Group)>, Error> {
+    let Some(generation) = DEVICE_GENERATIONS.get(ctx, &devices_base(program, account))? else {
+        return Ok(None);
+    };
+    let key = devices_key(program, account, generation);
+    Ok(group(ctx, &key)?.map(|group| (generation, group)))
+}
+
+pub(crate) fn archive_chain(
+    ctx: &QueryCtx,
+    key: String,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let mut range = ARCHIVE_CHAINS.prefix_of(&key);
+    range.start = ARCHIVE_CHAINS.key(&(key, from));
+    let range = range.limit(u64::from(limit.max(1)));
+    Ok(ARCHIVE_CHAINS
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|((_, epoch), sealed)| (epoch, sealed))
+        .collect())
+}
+
+pub(crate) fn archived(
+    ctx: &QueryCtx,
+    root_key: &str,
+    account: AccountNumber,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<ArchiveRow>, Error> {
+    let mut range = ARCHIVE.prefix_of(&(root_key.to_owned(), account));
+    range.start = ARCHIVE.key(&(root_key.to_owned(), account, from));
+    let range = range.limit(u64::from(limit.max(1)));
+    Ok(ARCHIVE
+        .scan(ctx, range)?
+        .into_iter()
+        .map(
+            |((_, _, epoch), (generation, devices_epoch, sealed))| ArchiveRow {
+                epoch,
+                generation,
+                devices_epoch,
+                sealed,
+            },
+        )
+        .collect())
 }

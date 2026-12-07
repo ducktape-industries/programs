@@ -1,0 +1,93 @@
+use super::*;
+
+fn group_of(chain: &[u8], place: &str) -> Vec<u8> {
+    [chain, place.as_bytes()].concat()
+}
+
+fn member(account: u64) -> Member {
+    Member::new(b"net", account, group_of).unwrap()
+}
+
+fn seeded() {
+    if !mls_member::random::seeded() {
+        mls_member::random::seed([7; 32]);
+    }
+    mls_member::set_time(1_800_000_000_000);
+}
+
+const DEVICES: &str = "devices/chat/1/0";
+const ROOM: &str = "dm-1-2";
+
+#[test]
+fn the_chain_walks_from_a_newer_archive_key_down_to_an_older_one() {
+    seeded();
+    let keys: Vec<[u8; KEY]> = (0..4u8).map(|n| [n; KEY]).collect();
+    let links: BTreeMap<u64, Vec<u8>> = (1..4u64)
+        .map(|epoch| {
+            let label = chain_label(DEVICES, epoch);
+            let sealed = seal(&keys[epoch as usize], &label, &keys[epoch as usize - 1]).unwrap();
+            (epoch, sealed)
+        })
+        .collect();
+    assert_eq!(walk(DEVICES, keys[3], 3, 0, &links).unwrap(), keys[0]);
+    assert_eq!(walk(DEVICES, keys[3], 3, 3, &links).unwrap(), keys[3]);
+    let mut gap = links.clone();
+    gap.remove(&2);
+    assert!(
+        walk(DEVICES, keys[3], 3, 0, &gap).is_err(),
+        "a missing link stops the walk"
+    );
+    assert!(
+        walk(DEVICES, keys[2], 3, 0, &links).is_err(),
+        "a link opens only under the key of its own epoch"
+    );
+}
+
+#[test]
+fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_its_own_accounts_too()
+{
+    seeded();
+    let mut ada = member(1);
+    let mut bo = member(2);
+    let mut ada_phone = member(1);
+    ada.found(ROOM).unwrap();
+    let (_, welcome) = ada
+        .propose(ROOM, &[bo.key_package(false).unwrap()], &[])
+        .unwrap();
+    ada.settle(ROOM, true).unwrap();
+    bo.join(ROOM, &welcome.unwrap()).unwrap();
+    ada.found(DEVICES).unwrap();
+
+    let entered = ada.snapshot(ROOM).unwrap();
+    let key = archive_key(&ada, DEVICES).unwrap();
+    let resource = Resource::new("chat", "channel", ROOM);
+    let label = row_label(&resource, 1, 1);
+    let archived = seal(&key, &label, &entered).unwrap();
+    let hello = bo.say(ROOM, b"hello").unwrap();
+    assert!(matches!(ada.hear(ROOM, &hello), Ok(Heard::Said(..))));
+    let mine = ada.say(ROOM, b"mine").unwrap();
+
+    let package = ada_phone.key_package(false).unwrap();
+    let (_, welcome) = ada.propose(DEVICES, &[package], &[]).unwrap();
+    let next = next_archive_key(&ada, DEVICES).unwrap();
+    let link = seal(&next, &chain_label(DEVICES, 1), &key).unwrap();
+    ada.settle(DEVICES, true).unwrap();
+    ada_phone.join(DEVICES, &welcome.unwrap()).unwrap();
+
+    let top = archive_key(&ada_phone, DEVICES).unwrap();
+    assert_eq!(top, next, "both devices export one archive key");
+    let links = BTreeMap::from([(1, link)]);
+    let reached = walk(DEVICES, top, 1, 0, &links).unwrap();
+    let snapshot = open(&reached, &label, &archived).unwrap();
+    assert!(open(&reached, &row_label(&resource, 1, 2), &archived).is_none());
+    let mut past = Past::open(&snapshot).unwrap();
+    let bo_is = conversations::credential(b"net", 2);
+    let ada_is = conversations::credential(b"net", 1);
+    assert!(
+        matches!(past.hear(&hello), Ok(Heard::Said(said, by)) if said == b"hello" && by == bo_is)
+    );
+    assert!(
+        matches!(past.hear(&mine), Ok(Heard::Said(said, by)) if said == b"mine" && by == ada_is),
+        "the account's own post from the archived device opens too"
+    );
+}

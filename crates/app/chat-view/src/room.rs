@@ -640,6 +640,11 @@ impl Chat {
             let seals = chat::dm_peers(id).is_some() || members_only;
             seals && crate::sealing::seal_moved(heard, id)
         });
+        if let Some(me) = self.my_account()
+            && crate::sealing::device_group_moved(heard, me)
+        {
+            self.keep_devices(cx);
+        }
         if let Some(id) = resealed {
             if crate::sealing::devices_moved(heard) {
                 self.seals.tried.remove(&id);

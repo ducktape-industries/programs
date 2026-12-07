@@ -24,7 +24,7 @@ fn talk_query(net: &Network, query: conversations::Query) -> conversations::Repl
 }
 
 fn sealed_id(chain: &[u8], room: &str) -> Vec<u8> {
-    <crate::member::Rooms as mls_view::Program>::group_id(chain, room)
+    <crate::member::Mls as mls_view::Program>::group_id(chain, room)
 }
 
 fn group_of(net: &Network, room: &str) -> Option<conversations::Group> {

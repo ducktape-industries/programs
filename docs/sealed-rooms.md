@@ -12,8 +12,8 @@ Participation still shows: who posts, when, how much, reactions and thread shape
 - Only a device that is a leaf of the group at a post's epoch opens it. chat, the validators and
   anyone holding a block see ciphertext.
 - A device joins at the epoch whose commit added it and reads from there on. Posts from before it
-  joined don't open on it (MLS's own rule; a history sync for new devices is left to a later
-  job and needs no breaking change: it would be one more application message kind).
+  joined open on it only through its own account's archive (Your devices and history, below);
+  no other account's device opens them.
 - A device removed by a commit opens nothing posted after that commit. A device whose key
   identity no longer holds, or whose chat entry went, is removed before the room takes another
   post.
@@ -101,6 +101,44 @@ device's X25519 key) keeps its wraps and its ciphertext. `Sealed { channel_id, s
 channel_id, devices }` and `Sealing { channel_ids }` still answer them, and a device holding its
 X25519 key opens them as before. Those ops are gone: the room takes no new post until a device
 gives it a group with `SealGroup`, and from then on it is an MLS room.
+
+## Your devices and history
+
+An account's devices for a program form one more MLS group, its device group, kept beside the
+rooms at `devices/<program>/<account>/<generation>` and checked as a room's group is, with that
+account as its only reader. `SealDevices { program, generation }` starts generation 0 from a device
+of the account, which becomes leaf 0. The next generation starts only once no leaf of the current
+one is a live device of the account (its key and MLS key are the account's entry in identity):
+when the last device is gone or lost its MLS state, a new device starts the group again, and the
+old generation's archive stays with the devices that held it. `CommitDevices { program, commit,
+welcome, chain }` commits to the current generation as `Commit` does to a room, and carries
+`chain`, the archive key of the epoch it leaves sealed under the archive key of the epoch it
+makes, kept at that epoch (`ArchiveChain`). A device that joins the device group at any epoch
+walks the chain back to every earlier archive key of that generation. `DeviceGroup` answers the
+current generation and its group.
+
+When a device enters an epoch of a room, it keeps the room group's state from before it opens any
+post of that epoch, and sends it beside its reads, never holding a read for it: `Archive {
+resource, epoch, generation, devices_epoch, sealed }`, the state sealed under the current device
+group's archive key of `devices_epoch`. The writer holds a leaf of the room and of its account's
+current device group; the first row for (room, account, epoch) stays and a later one is taken
+without writing, since every device of the account enters the same epochs. `Archived` answers an
+account's rows of a room from an epoch to the room's readers. Another device of the account opens
+that epoch's posts from the row, its own account's posts included (openmls's virtual-clients-draft
+feature decrypts a post from the snapshot's own leaf), and processes the commit that leaves it.
+
+The client side is one library, `crates/sdk/conversations-sealed`, over mls-view's `Device`, so any
+client that signs keeps the same rows (chat-view is one). Its keys and seals:
+
+- The archive key of device-group epoch d is the group's RFC 9420 exporter at d,
+  `MLS-Exporter("conversations archive", "", 32)`; the device group's place is
+  `devices/<program>/<account>/<generation>`.
+- Every seal is XChaCha20-Poly1305 under that key, a random 24-byte nonce before the ciphertext, with
+  a label as associated data: `archive chain <device group place> <d>` for the chain link made at d,
+  and `archive <room key> <account> <epoch>` for an archive row.
+- An archive row's plaintext is `mls_member::Member::snapshot` of the room: borsh of the group id and
+  the openmls storage entries keyed by it plus its own leaf's encryption key pair, as openmls 0.9.2's
+  memory storage writes them. `mls_member::Past::open` loads it into a fresh openmls provider.
 
 ## In the app
 

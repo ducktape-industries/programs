@@ -9,9 +9,10 @@ chacha20poly1305.workspace = true
 getrandom.workspace = true
 getrandom02 = { package = "getrandom", version = "0.2", features = ["custom"] }
 mls-groups = { path = "../mls-groups" }
-openmls = { path = "../../vendor/openmls" }
+openmls = { path = "../../vendor/openmls", features = ["virtual-clients-draft"] }
 openmls_basic_credential = "0.6.0"
-openmls_rust_crypto = "0.6.0"
+openmls_rust_crypto = { version = "0.6.0", features = ["virtual-clients-draft"] }
 openmls_traits = "0.6.0"
 rand_chacha.workspace = true
 rand_core.workspace = true
+serde_json.workspace = true

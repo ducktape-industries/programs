@@ -88,6 +88,7 @@ pub mod tables {
         PARTICIPANTS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS,
         ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, WELCOMES, WORDS, WRAPS,
     };
+    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS};
 }
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
@@ -255,6 +256,23 @@ pub enum Op {
         from: Option<(String, u64)>,
         limit: u32,
     } = 34,
+    #[tool_op(description = "Start generation of your device group for program's sealed conversations, an MLS group of your own devices, from a device of yours, which becomes its first leaf: generation 0 first, and the next one only once no leaf of the current one is a live device of yours.", example = examples::seal_devices)]
+    SealDevices { program: String, generation: u64 } = 35,
+    #[tool_op(description = "Commit an MLS change to your device group for program, with its welcome for added devices of yours and chain: the archive key of the epoch it leaves, sealed under the archive key of the epoch it makes.", example = examples::commit_devices)]
+    CommitDevices {
+        program: String,
+        commit: Vec<u8>,
+        welcome: Option<Vec<u8>>,
+        chain: Vec<u8>,
+    } = 36,
+    #[tool_op(description = "Keep a sealed conversation's group state on entering epoch, sealed under the archive key of devices_epoch of your current device group (generation), for your other devices to open that epoch's posts; the first row for the conversation, you and epoch stays.", example = examples::archive)]
+    Archive {
+        resource: Resource,
+        epoch: u64,
+        generation: u64,
+        devices_epoch: u64,
+        sealed: Vec<u8>,
+    } = 37,
 }
 
 #[derive(
@@ -649,6 +667,51 @@ pub enum Query {
     #[reads(state::HOOKS, state::PART_LABELS)]
     #[tool_query(description = "What a place is called and the path of the resource program's own link to it: the resource's label hook for its own timeline (anchor []), its program's part label hook for a part; null where it names none.", example = examples::place_label)]
     PlaceLabel { at: Address } = 50,
+    #[ask(Reply::DeviceGroup(Option<(u64, Group)>))]
+    #[reads(state::GROUPS, state::DEVICE_GENERATIONS)]
+    #[tool_query(description = "An account's current device group for program's sealed conversations, with its generation.", example = examples::device_group)]
+    DeviceGroup {
+        program: String,
+        account: AccountNumber,
+    } = 51,
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[reads(state::COMMITS)]
+    #[tool_query(description = "The commits of generation of an account's device group from epoch from, at most limit.", example = examples::device_commits)]
+    DeviceCommits {
+        program: String,
+        account: AccountNumber,
+        generation: u64,
+        from: u64,
+        limit: u32,
+    } = 52,
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[reads(state::WELCOMES)]
+    #[tool_query(description = "The welcome at epoch of generation of an account's device group.", example = examples::device_welcome)]
+    DeviceWelcome {
+        program: String,
+        account: AccountNumber,
+        generation: u64,
+        epoch: u64,
+    } = 53,
+    #[ask(Reply::ArchiveChain(Vec<(u64, Vec<u8>)>))]
+    #[reads(state::ARCHIVE_CHAINS)]
+    #[tool_query(description = "The archive chain of generation of an account's device group from epoch from, at most limit: each epoch's sealed archive key of the epoch before it.", example = examples::archive_chain)]
+    ArchiveChain {
+        program: String,
+        account: AccountNumber,
+        generation: u64,
+        from: u64,
+        limit: u32,
+    } = 54,
+    #[ask(Reply::Archived(Vec<ArchiveRow>))]
+    #[reads(state::ARCHIVE)]
+    #[tool_query(description = "An account's archive rows of a sealed conversation from epoch from, at most limit, to its readers.", example = examples::archived)]
+    Archived {
+        resource: Resource,
+        account: AccountNumber,
+        from: u64,
+        limit: u32,
+    } = 55,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -711,6 +774,9 @@ pub enum Reply {
     Parts(PageResponse<PartHead>) = 44,
     Switches(Vec<(Switch, bool)>) = 45,
     Linked(Option<(Resource, Option<u64>)>) = 46,
+    ArchiveChain(Vec<(u64, Vec<u8>)>) = 47,
+    Archived(Vec<ArchiveRow>) = 48,
+    DeviceGroup(Option<(u64, Group)>) = 49,
 }
 
 #[derive(
@@ -1002,6 +1068,24 @@ pub struct WrapRow {
     PartialEq,
     Eq,
 )]
+pub struct ArchiveRow {
+    pub epoch: u64,
+    pub generation: u64,
+    pub devices_epoch: u64,
+    pub sealed: Vec<u8>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
 pub struct SealedRow {
     pub seq: u64,
     pub message_id: String,
@@ -1080,6 +1164,9 @@ fn op_variants_only_append() {
             "WatchPosts",
             "RegisterPartLabel",
             "FillResponders",
+            "SealDevices",
+            "CommitDevices",
+            "Archive",
         ]
     );
 }

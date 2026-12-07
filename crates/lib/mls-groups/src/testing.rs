@@ -11,7 +11,6 @@ use openmls::prelude::{
     MlsMessageBodyIn, MlsMessageIn, MlsMessageOut, ProcessedMessageContent, ProtocolMessage,
     StagedWelcome,
 };
-use openmls::treesync::LeafNodeParameters;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use store::PageResponse;
@@ -157,31 +156,19 @@ impl Handset {
         self.group = Some(group);
     }
 
-    pub fn add(&mut self, packages: &[KeyPackage]) -> (Vec<u8>, Vec<u8>) {
-        let (provider, signer) = (&self.provider, &self.signer);
-        let group = self.group.as_mut().expect("in a group");
-        let (commit, welcome, _) = group.add_members(provider, signer, packages).unwrap();
-        (wire(&commit), wire(&welcome))
-    }
-
-    pub fn remove(&mut self, leaves: &[u32]) -> Vec<u8> {
-        let leaves: Vec<LeafNodeIndex> = leaves
-            .iter()
-            .map(|leaf| LeafNodeIndex::new(*leaf))
-            .collect();
-        let (provider, signer) = (&self.provider, &self.signer);
-        let group = self.group.as_mut().expect("in a group");
-        let (commit, _, _) = group.remove_members(provider, signer, &leaves).unwrap();
-        wire(&commit)
-    }
-
-    pub fn replace(&mut self, leaves: &[u32], packages: Vec<KeyPackage>) -> (Vec<u8>, Vec<u8>) {
+    fn commit(
+        &mut self,
+        leaves: &[u32],
+        packages: Vec<KeyPackage>,
+        update: bool,
+    ) -> (Vec<u8>, Option<Vec<u8>>) {
         let (provider, signer) = (&self.provider, &self.signer);
         let group = self.group.as_mut().expect("in a group");
         let bundle = group
             .commit_builder()
             .propose_adds(packages)
             .propose_removals(leaves.iter().map(|leaf| LeafNodeIndex::new(*leaf)))
+            .force_self_update(update)
             .load_psks(provider.storage())
             .unwrap()
             .build(provider.rand(), provider.crypto(), signer, |_| true)
@@ -189,19 +176,24 @@ impl Handset {
             .stage_commit(provider)
             .unwrap();
         let (commit, welcome, _) = bundle.into_messages();
-        (
-            wire(&commit),
-            wire(&welcome.expect("an add carries a welcome")),
-        )
+        (wire(&commit), welcome.as_ref().map(wire))
+    }
+
+    pub fn add(&mut self, packages: &[KeyPackage]) -> (Vec<u8>, Vec<u8>) {
+        self.replace(&[], packages.to_vec())
+    }
+
+    pub fn remove(&mut self, leaves: &[u32]) -> Vec<u8> {
+        self.commit(leaves, vec![], false).0
+    }
+
+    pub fn replace(&mut self, leaves: &[u32], packages: Vec<KeyPackage>) -> (Vec<u8>, Vec<u8>) {
+        let (commit, welcome) = self.commit(leaves, packages, false);
+        (commit, welcome.expect("an add carries a welcome"))
     }
 
     pub fn update(&mut self) -> Vec<u8> {
-        let (provider, signer) = (&self.provider, &self.signer);
-        let group = self.group.as_mut().expect("in a group");
-        let bundle = group
-            .self_update(provider, signer, LeafNodeParameters::default())
-            .unwrap();
-        wire(bundle.commit())
+        self.commit(&[], vec![], true).0
     }
 
     pub fn merge(&mut self) {
@@ -225,11 +217,13 @@ impl Handset {
     pub fn say(&mut self, text: &str) -> Vec<u8> {
         let (provider, signer) = (&self.provider, &self.signer);
         let group = self.group.as_mut().expect("in a group");
-        wire(
-            &group
-                .create_message(provider, signer, text.as_bytes())
-                .unwrap(),
-        )
+        let sent = group
+            .create_unconfirmed_message(provider, signer, text.as_bytes())
+            .unwrap();
+        group
+            .confirm_application_message(provider.storage(), sent.epoch, sent.generation)
+            .unwrap();
+        wire(&sent.message)
     }
 
     pub fn export(&self, label: &str) -> Vec<u8> {
