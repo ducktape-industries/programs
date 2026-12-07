@@ -217,6 +217,8 @@ pub enum Op {
     },
     #[tool_op(description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
     FileByStatus { limit: u32 },
+    #[tool_op(description = "Turn thread replies in every task's conversation on or off, a setting of task's own: task tells conversations (Switch threads), which then refuses a reply in a thread at task/<n> and the app offers none; threads already there stay readable. Threads are on until it is sent. Only the validators' vote or an account holding task's name (programs Owner).", example = crate::examples::set_threads)]
+    SetThreads { on: bool },
 }
 
 #[derive(
@@ -385,6 +387,14 @@ pub fn describe(op: &Op) -> describe::Description {
             "File tasks by status".to_owned(),
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
+        Op::SetThreads { on: true } => (
+            "Turn threads on in task conversations".to_owned(),
+            Vec::new(),
+        ),
+        Op::SetThreads { on: false } => (
+            "Turn threads off in task conversations".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -411,7 +421,8 @@ fn op_variants_only_append() {
             "Hear",
             "Index",
             "SetLinkKind",
-            "FileByStatus"
+            "FileByStatus",
+            "SetThreads"
         ]
     );
 }

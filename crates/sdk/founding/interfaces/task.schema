@@ -551,6 +551,11 @@
               15,
               "FileByStatus",
               "Op__FileByStatus"
+            ],
+            [
+              16,
+              "SetThreads",
+              "Op__SetThreads"
             ]
           ]
         }
@@ -841,6 +846,21 @@
               [
                 "status",
                 "Status"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetThreads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "bool"
               ]
             ]
           }

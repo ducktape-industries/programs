@@ -7202,6 +7202,7 @@ dependencies = [
  "forge",
  "harness",
  "program",
+ "programs",
  "store",
 ]
 

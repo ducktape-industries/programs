@@ -1,11 +1,11 @@
 //! What task answers conversations about a task's conversation (it exists, anyone reads it, it
 //! closes to posts once the task is finished, its title) and the ops it sends there and to
 //! harness: Register, RegisterHearing, Follow, Retell, the notice that wakes everyone involved,
-//! Covers and CloseBound.
+//! Covers, CloseBound and the Switch that turns threads in its conversations on or off.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{
-    Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Tags,
+    Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Switch, Tags,
 };
 
 use crate::state::{PARTICIPANTS, TASKS};
@@ -59,6 +59,16 @@ pub(crate) fn register(ctx: &ExecCtx) {
         &conversations::Op::Register { hooks: hooks() },
     );
     register_hearing(ctx);
+}
+
+pub(crate) fn set_threads(ctx: &ExecCtx, on: bool) -> Result<(), Error> {
+    programs::by_the_vote_or_the_names_holder(ctx, "turns threads in task's conversations")?;
+    let op = conversations::Op::Switch {
+        switch: Switch::Threads,
+        on,
+    };
+    send(ctx, CONVERSATIONS, &op);
+    Ok(())
 }
 
 pub(crate) fn register_hearing(ctx: &ExecCtx) {

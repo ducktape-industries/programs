@@ -100,6 +100,17 @@ fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&crosspond_contract::Reply::Home(genesis)))
 }
 
+fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
+    let Ok(programs::Query::Owner(_)) = abi::decode(asked) else {
+        return Err(::program::invalid("this programs answers Owner alone"));
+    };
+    let reply = programs::Reply::Owner {
+        height: 77,
+        holder: Some(programs::Holder::Account(TECH)),
+    };
+    Ok(abi::encode(&reply))
+}
+
 fn hosted() -> MockHost {
     let host = MockHost::default();
     {
@@ -111,6 +122,7 @@ fn hosted() -> MockHost {
         );
         siblings.insert(forge::PROGRAM.into(), Box::new(forge_answers));
         siblings.insert("crosspond".into(), Box::new(crosspond_answers));
+        siblings.insert("programs".into(), Box::new(programs_answers));
     }
     host
 }
@@ -240,6 +252,25 @@ fn init_registers_discussable_and_label_and_no_may_post() {
     assert_eq!(registered.len(), 1);
     assert!(registered[0].label.is_some());
     assert!(registered[0].may_post.is_none());
+}
+
+#[test]
+fn only_the_holder_of_tasks_name_turns_threads_in_its_conversations() {
+    let host = host_numbered_from(1);
+    assert!(send(&host, ORTHORY, Op::SetThreads { on: false }).is_err());
+    assert!(sent_to(&host, conversations::PROGRAM).is_empty());
+    send(&host, TECH, Op::SetThreads { on: false }).unwrap();
+    let switched: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
+        .iter()
+        .map(|payload| abi::decode(payload).unwrap())
+        .collect();
+    assert!(matches!(
+        switched.as_slice(),
+        [conversations::Op::Switch {
+            switch: conversations::Switch::Threads,
+            on: false
+        }]
+    ));
 }
 
 fn hearing_registered(host: &MockHost) -> usize {

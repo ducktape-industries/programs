@@ -228,6 +228,10 @@ pub(crate) fn file_by_status() -> Op {
     Op::FileByStatus { limit: 200 }
 }
 
+pub(crate) fn set_threads() -> Op {
+    Op::SetThreads { on: false }
+}
+
 pub(crate) fn newest_in_status() -> Query {
     Query::NewestInStatus {
         status: Status::Active,

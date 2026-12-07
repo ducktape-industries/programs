@@ -55,7 +55,7 @@ The task view (`crates/app/task-view`) carries a notifier that answers the sideb
 
 ## Who may call each op
 
-Anyone may call every op on any task except `Forged` (forge only) and `Posted` (conversations only), checked by the sending program.
+Anyone may call every op on any task except `Forged` (forge only), `Posted` (conversations only), checked by the sending program, and `SetThreads`, task's own setting, which only the validators' vote or an account holding task's name (programs `Owner`) sends.
 
 - `Create { title, owner, requester, now, links }`: `Open` with an empty brief.
 - `Open { title, owner, requester, now, links, brief }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number.
@@ -67,6 +67,7 @@ Anyone may call every op on any task except `Forged` (forge only) and `Posted` (
 - `Link { task, link }`, `Unlink { task, link }`: anyone. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.
 - `Note { task, text }`: anyone; a blank note is refused.
 - `FileByStatus { limit }`: anyone. Files up to `limit` more `t/` rows, from where the last call stopped, in `bn/` and `bc/` under the task's status, skipping one filed already, so a status moved before the walk reaches a task is counted once; returns whether it reached the end, and the call after that starts a new walk. A Set that adds `bn/` and `bc/` to a running network is followed by `FileByStatus` until it answers true.
+- `SetThreads { on }`: only the validators' vote or an account holding task's name. Sends conversations `Switch { Threads, on }` as task, and task keeps nothing of it: conversations holds the switch. Off, a reply in a thread at `task/<n>` is refused and the app offers none; threads already there stay readable. Threads are on until it is sent.
 - `SetLinkKind { task, link, kind }`: anyone. Links the address first when it is not linked (a `Linked` step), then marks it with the trimmed kind, a blank kind clearing the mark; each change is a `Kind` step and unchanged writes nothing. A link that is not a duck:// address naming something is refused.
 
 ## Queries
