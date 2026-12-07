@@ -26,7 +26,7 @@ egress = { path = "../egress" }
 # a tool file's `workspace` step: a tool call routed to a machine's workspace placement
 workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
 rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
-# a tool file's `compute` step: a confined run any covering compute offer claims
+# a tool file's `compute` step: a confined run compute hands to an offering node in turn
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 # a model call: harness asks a provider, model names a ready account's node
 model = { path = "../../halo-extension-model/chain" }

@@ -756,7 +756,6 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
         told(chain, thread).is_empty(),
         "compute still holds the run"
     );
-    super::service_tools::as_compute(chain, &compute::Op::Claim { id: 1 });
     chain.at(9, 5000);
     let kept = compute::Kept {
         outcome: compute::Outcome::Passed,

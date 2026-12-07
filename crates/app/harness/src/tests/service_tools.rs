@@ -1257,25 +1257,7 @@ pub(super) fn computed(mut world: World) -> World {
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
     crate::tests::placed_by_the_vote(chain, &COMPUTE_NODE, compute::PROGRAM);
-    let asked = halo::Query::Placements {
-        node: COMPUTE_NODE.to_vec(),
-        after: None,
-        limit: None,
-    };
-    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Placements answers a page")
-    };
-    let terms = halo::Op::Terms {
-        id: placements[0].id,
-        terms: Some(halo::Terms {
-            labels: vec!["host=a".into()],
-            reserved: false,
-            callers: None,
-        }),
-    };
-    let by_the_vote = ::program::Origin::Program("valset".into());
-    chain.submit(by_the_vote, halo::PROGRAM, &terms).unwrap();
+    ruled(chain, &["host=a"]);
     let offer = compute::Offer {
         read: Vec::new(),
         toolchains: Vec::new(),
@@ -1294,6 +1276,28 @@ pub(super) fn computed(mut world: World) -> World {
     world
 }
 
+fn ruled(chain: &MockChain, labels: &[&str]) {
+    let asked = halo::Query::Placements {
+        node: COMPUTE_NODE.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers a page")
+    };
+    let terms = halo::Op::Terms {
+        id: placements[0].id,
+        terms: Some(halo::Terms {
+            labels: labels.iter().map(|label| label.to_string()).collect(),
+            reserved: false,
+            callers: None,
+        }),
+    };
+    let by_the_vote = ::program::Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &terms).unwrap();
+}
+
 pub(super) fn as_compute(chain: &MockChain, op: &compute::Op) {
     chain
         .submit(signed(&COMPUTE_NODE), compute::PROGRAM, op)
@@ -1301,7 +1305,7 @@ pub(super) fn as_compute(chain: &MockChain, op: &compute::Op) {
 }
 
 #[test]
-fn a_compute_step_queues_a_paced_run_as_the_agent_and_wakes_with_its_notes_and_end() {
+fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_notes_and_end() {
     let world = computed(world());
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
@@ -1312,20 +1316,20 @@ fn a_compute_step_queues_a_paced_run_as_the_agent_and_wakes_with_its_notes_and_e
     chain.at(6, 2000);
     chain.at(7, 3000);
     let query = compute_chain::Query::Run { id: 1 };
-    let compute_chain::Reply::Run(Some(compute_chain::State::Queued(queued))) =
+    let compute_chain::Reply::Run(Some(compute_chain::State::Assigned { row, .. })) =
         chain.query(compute::PROGRAM, &query).unwrap()
     else {
-        panic!("the run is queued")
+        panic!("compute handed the run to its node")
     };
-    assert_eq!(queued.requester, harness());
-    let run: compute::Run = abi::decode(&queued.ask).unwrap();
+    assert_eq!(row.node, COMPUTE_NODE);
+    assert_eq!(row.requester, harness());
+    let run: compute::Run = abi::decode(&row.ask).unwrap();
     assert_eq!(run.account, world.agent);
     assert_eq!(run.want.labels, ["host=a"]);
     assert_eq!(run.every, 32_000);
     assert_eq!(run.keep, "/shared/runs/1");
     let body: serde_json::Value = serde_json::from_slice(&run.body).unwrap();
     assert_eq!(body["command"], json!(["true"]));
-    as_compute(chain, &compute::Op::Claim { id: 1 });
     chain.at(8, 4000);
     let note = compute::Event {
         id: 1,
@@ -1384,6 +1388,7 @@ fn passed(events: u64) -> compute::Op {
 fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
     let world = computed(world());
     let chain = &world.chain;
+    ruled(chain, &["host=b"]);
     let thread = queued_run(&world);
     let past_the_wait = 7 + egress::DEFAULT_WAIT + 2;
     chain.at(past_the_wait, 9000);
@@ -1391,7 +1396,13 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
         told(chain, thread).is_empty(),
         "compute still holds the run"
     );
-    as_compute(chain, &compute::Op::Claim { id: 1 });
+    ruled(chain, &["host=a"]);
+    let hand_out = compute::Op::HandOut {
+        page: store::PageRequest::first(10),
+    };
+    chain
+        .submit(signed(ADA), compute::PROGRAM, &hand_out)
+        .unwrap();
     chain.at(past_the_wait + 1, 10_000);
     as_compute(chain, &passed(0));
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
@@ -1405,7 +1416,6 @@ fn a_compute_run_compute_expires_unheard_wakes_its_conversation_with_the_expiry(
     let chain = &world.chain;
     let thread = queued_run(&world);
     chain.at(8, 4000);
-    as_compute(chain, &compute::Op::Claim { id: 1 });
     chain.at(8 + compute::DEFAULT_WAIT + 2, 9000);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     let ended = "build call c1 (compute run) ended: ";
