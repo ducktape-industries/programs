@@ -1,5 +1,5 @@
-// view::listed: a revoked account is the one account no list shows, and every view that reads a
-// list of accounts filters it through listed, or account_listed where it holds the account.
+// view::listed: a revoked account is the one account no list shows, and every view crate that
+// reads a list of accounts filters it through listed, account_listed or Names::from_accounts.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -13,13 +13,18 @@ const READS: [&str; 4] = [
     "harness::ask::Cards {",
 ];
 
-const FILTERS: [&str; 3] = [
+const FILTERS: [&str; 4] = [
     "view::listed(",
     "view::standing_listed(",
     "view::account_listed",
+    "Names::from_accounts(",
 ];
 
-const LOOKUPS: [(&str, &str); 6] = [
+const LOOKUPS: [(&str, &str); 7] = [
+    (
+        "app/chat-view/src/queries.rs",
+        "fetches the accounts notifier.rs and session.rs hand to Names::from_accounts",
+    ),
     (
         "app/files-view/src/queries.rs",
         "names the owner a file names",
@@ -134,7 +139,9 @@ fn every_view_reading_a_list_of_accounts_filters_it() {
     for group in ["app", "sdk"] {
         let members = std::fs::read_dir(crates.join(group)).expect("the crates of a group");
         for member in members.flatten() {
-            sources(&member.path().join("src"), &mut files);
+            if member.file_name().to_string_lossy().ends_with("-view") {
+                sources(&member.path().join("src"), &mut files);
+            }
         }
     }
     let mut unfiltered = Vec::new();

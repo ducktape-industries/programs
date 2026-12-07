@@ -22,4 +22,5 @@ describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 
 [dev-dependencies]
+programs-contract = { path = "../../system/programs/contract" }
 sessions = { path = "../sessions" }

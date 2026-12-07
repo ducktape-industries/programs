@@ -266,6 +266,18 @@ fn prepare_hosts() -> (MockHost, MockHost) {
         kind: Kind::System(town::PROGRAM.into()),
     }]);
     town.sibling::<sessions::Sessions>(sessions::PROGRAM, &sessions);
+    let running = programs_contract::Reply::Program {
+        height: 1,
+        entry: Some(programs_contract::Entry {
+            program: town::PROGRAM.into(),
+            code: abi::BlobId::Sha256([3; 32]),
+            params: Vec::new(),
+        }),
+    };
+    sessions.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::PROGRAMS),
+        Box::new(move |_, _| Ok(abi::encode(&running))),
+    );
     (town, sessions)
 }
 
