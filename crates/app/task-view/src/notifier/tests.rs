@@ -1,5 +1,5 @@
 //! Tasks' notifier against a fake host: the titles it tells the sidebar's asks, as each task's tab
-//! names it, and again as task's blocks move them.
+//! names it, read once when asked and again only for the tasks a block of task writes.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -41,15 +41,16 @@ fn row(item: &str, title: &str) -> ListRow {
 }
 
 type Tasks = Rc<RefCell<Vec<TaskRow>>>;
+type Reads = Rc<RefCell<Vec<u32>>>;
 
-fn notifier(tasks: &Tasks, asked: &Rc<RefCell<Vec<u32>>>) -> TestNotifier<TaskTitles> {
+fn notifier(tasks: &Tasks, reads: &Reads) -> TestNotifier<TaskTitles> {
     let mut notifier = TestNotifier::new();
-    let (tasks, asked) = (tasks.clone(), asked.clone());
+    let (tasks, reads) = (tasks.clone(), reads.clone());
     notifier
         .host()
         .handle::<Asked<::task::Task>>(move |query| match query {
             Query::Task { task } => {
-                asked.borrow_mut().push(task);
+                reads.borrow_mut().push(task);
                 let found = tasks.borrow().iter().find(|row| row.id == task).cloned();
                 Ok(Reply::Task(found))
             }
@@ -64,32 +65,38 @@ fn told(notifier: &TestNotifier<TaskTitles>) -> Vec<TitleAnswer> {
     notifier.host().requests::<AnswerTitles>()
 }
 
-fn task_moved(notifier: &mut TestNotifier<TaskTitles>) {
+fn block(notifier: &mut TestNotifier<TaskTitles>, change: Option<Vec<u32>>) {
+    let change = change.map(|written| Change {
+        height: 2,
+        keys: (written.iter())
+            .map(|task| ::task::tables::TASKS.key(task))
+            .collect(),
+    });
     notifier
         .host()
         .stream::<Changes<::task::Task>>()
-        .send(Some(Change {
-            height: 2,
-            keys: Vec::new(),
-        }));
+        .send(change);
+    notifier.run_until_parked();
+}
+
+fn open(notifier: &mut TestNotifier<TaskTitles>, ask: u64, items: &[&str]) {
+    let asks = notifier.host().stream::<WatchTitleAsks>();
+    asks.send(TitleAsked::Open {
+        ask,
+        items: items.iter().map(|item| item.to_string()).collect(),
+    });
     notifier.run_until_parked();
 }
 
 #[test]
-fn an_ask_is_told_each_task_as_its_tab_names_it_and_again_as_it_moves() {
-    let tasks: Tasks = Rc::new(RefCell::new(vec![task(
-        1275,
-        "Sidebar titles",
-        Status::Todo,
-    )]));
-    let asked = Rc::new(RefCell::new(Vec::new()));
-    let mut notifier = notifier(&tasks, &asked);
-    let asks = notifier.host().stream::<WatchTitleAsks>();
-    asks.send(TitleAsked::Open {
-        ask: 1,
-        items: vec!["1275".into(), "9999".into(), "not-a-task".into()],
-    });
-    notifier.run_until_parked();
+fn an_ask_is_told_each_task_as_its_tab_names_it_and_again_as_its_row_moves() {
+    let tasks: Tasks = Rc::new(RefCell::new(vec![
+        task(1275, "Sidebar titles", Status::Todo),
+        task(1276, "Another", Status::Todo),
+    ]));
+    let reads = Reads::default();
+    let mut notifier = notifier(&tasks, &reads);
+    open(&mut notifier, 1, &["1275", "9999", "not-a-task"]);
     assert_eq!(
         told(&notifier),
         [TitleAnswer {
@@ -99,44 +106,80 @@ fn an_ask_is_told_each_task_as_its_tab_names_it_and_again_as_it_moves() {
         "a task is titled as its pane's tab is; a task the program does not hold and an item that names no task are not told"
     );
     tasks.borrow_mut()[0].status = Status::Active;
-    task_moved(&mut notifier);
+    block(&mut notifier, Some(vec![1275]));
     assert_eq!(
         told(&notifier).last(),
         Some(&TitleAnswer {
             ask: 1,
             rows: vec![row("1275", "🛠️ T-1275 · Sidebar titles")],
         }),
-        "a status move is told again with its mark"
+        "a block writing the task's row tells its new mark"
     );
     let told_before = told(&notifier).len();
-    task_moved(&mut notifier);
+    block(&mut notifier, Some(vec![1275]));
     assert_eq!(
         told(&notifier).len(),
         told_before,
-        "a block that leaves the title as it was tells nothing"
+        "a write that leaves the title as it was tells nothing"
     );
 }
 
 #[test]
-fn with_no_ask_open_a_block_of_task_reads_nothing() {
-    let tasks: Tasks = Rc::new(RefCell::new(vec![task(
-        1275,
-        "Sidebar titles",
-        Status::Todo,
-    )]));
-    let asked = Rc::new(RefCell::new(Vec::new()));
-    let mut notifier = notifier(&tasks, &asked);
-    task_moved(&mut notifier);
-    assert!(asked.borrow().is_empty(), "no ask, no read");
+fn only_the_asked_tasks_a_block_writes_are_read_again() {
+    let tasks: Tasks = Rc::new(RefCell::new(vec![
+        task(1275, "Sidebar titles", Status::Todo),
+        task(1276, "Another", Status::Todo),
+    ]));
+    let reads = Reads::default();
+    let mut notifier = notifier(&tasks, &reads);
+    block(&mut notifier, Some(vec![1275]));
+    assert!(reads.borrow().is_empty(), "no ask, no read");
+    open(&mut notifier, 1, &["1275", "1276"]);
+    assert_eq!(
+        *reads.borrow(),
+        [1275, 1276],
+        "an ask reads each of its tasks once"
+    );
+    block(&mut notifier, Some(vec![1276, 1300]));
+    assert_eq!(
+        *reads.borrow(),
+        [1275, 1276, 1276],
+        "a block reads again only the asked tasks whose rows it wrote"
+    );
+    block(&mut notifier, Some(Vec::new()));
+    assert_eq!(
+        reads.borrow().len(),
+        3,
+        "a block writing no task row reads nothing"
+    );
+    open(&mut notifier, 2, &["1275"]);
+    assert_eq!(
+        reads.borrow().len(),
+        3,
+        "a task already read for one ask is told to another unread"
+    );
+    assert_eq!(
+        told(&notifier).last(),
+        Some(&TitleAnswer {
+            ask: 2,
+            rows: vec![row("1275", "📝 T-1275 · Sidebar titles")],
+        })
+    );
+    block(&mut notifier, None);
+    assert_eq!(
+        reads.borrow()[3..],
+        [1275, 1276],
+        "a reopened link reads every asked task again"
+    );
     let asks = notifier.host().stream::<WatchTitleAsks>();
-    asks.send(TitleAsked::Open {
-        ask: 1,
-        items: vec!["1275".into()],
-    });
-    notifier.run_until_parked();
     asks.send(TitleAsked::Closed { ask: 1 });
+    asks.send(TitleAsked::Closed { ask: 2 });
     notifier.run_until_parked();
-    let reads = asked.borrow().len();
-    task_moved(&mut notifier);
-    assert_eq!(asked.borrow().len(), reads, "a closed ask is read no more");
+    let read_before = reads.borrow().len();
+    block(&mut notifier, Some(vec![1275, 1276]));
+    assert_eq!(
+        reads.borrow().len(),
+        read_before,
+        "a closed ask is read no more"
+    );
 }

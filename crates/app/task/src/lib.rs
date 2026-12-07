@@ -17,6 +17,10 @@ pub use discussed::{TASK, resource};
 pub use program::Task;
 pub use store::{PageRequest, PageResponse};
 
+pub mod tables {
+    pub use crate::state::TASKS;
+}
+
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/task";

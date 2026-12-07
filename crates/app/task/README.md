@@ -51,7 +51,7 @@ Every write to a task (an op or a heard event) sends conversations `Notify` at `
 
 ## Its view's notifier
 
-The task view (`crates/app/task-view`) carries a notifier that answers the sidebar's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, and told again whenever a block of task changes that title. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
+The task view (`crates/app/task-view`) carries a notifier that answers the sidebar's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, read once when asked and again only when a block of task writes that task's row (`tables::TASKS`, which task exports for this), or every asked task when the node link was reopened. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
 
 ## Who may call each op
 
