@@ -1,4 +1,5 @@
-//! The task view against a fake host: the list and its river, the period choice, a row opening
+//! The task view against a fake host: the list's sections by status, each with its count and
+//! folded or open, its river, the period choice, a row opening
 //! its task beside the list or in its place, the task's head, brief and NOW over its conversation,
 //! the rows it answers that conversation's asks with, and the list's width as dragged.
 use ::task::{
@@ -69,20 +70,42 @@ fn reviewed() -> What {
     }
 }
 
+fn listed() -> Vec<TaskRow> {
+    vec![
+        row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
+        row(
+            1111,
+            "Op cards",
+            Status::Active,
+            "reading the schema",
+            90 * DAY,
+        ),
+        row(1105, "Design boards", Status::Done, "", 60 * DAY),
+    ]
+}
+
+fn in_status(rows: Vec<TaskRow>, status: Status) -> Reply {
+    let rows = rows.into_iter().filter(|row| row.status == status);
+    Reply::Tasks(page(rows.collect()))
+}
+
+fn counted(empty: bool) -> Reply {
+    let counts = [
+        (Status::Todo, 1),
+        (Status::Active, 1),
+        (Status::Waiting, 0),
+        (Status::Done, 1180),
+        (Status::Cancelled, 41),
+    ];
+    let counts = counts.map(|(status, count)| (status, if empty { 0 } else { count }));
+    Reply::Counts(counts.to_vec())
+}
+
 fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
     match query {
-        Query::River { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
-        Query::River { .. } => Ok(Reply::Tasks(page(vec![
-            row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
-            row(
-                1111,
-                "Op cards",
-                Status::Active,
-                "reading the schema",
-                90 * DAY,
-            ),
-            row(1105, "Design boards", Status::Done, "", 60 * DAY),
-        ]))),
+        Query::NewestInStatus { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
+        Query::NewestInStatus { status, .. } => Ok(in_status(listed(), status)),
+        Query::Counts => Ok(counted(empty)),
         Query::Task { task: 1111 } => Ok(Reply::Task(Some(row(
             1111,
             "Op cards",
@@ -224,11 +247,26 @@ fn routed(touch: bool, route: &str) -> TestAppContext {
     cx
 }
 
-fn river_reads(cx: &TestAppContext) -> usize {
+fn reads_of(cx: &TestAppContext, read: impl Fn(&Query) -> bool) -> usize {
     let asked = cx.host().requests::<Asked<::task::Task>>();
-    (asked.iter())
-        .filter(|query| matches!(query, Query::River { .. }))
-        .count()
+    asked.iter().filter(|query| read(query)).count()
+}
+
+fn status_reads(cx: &TestAppContext, word: Status) -> usize {
+    reads_of(
+        cx,
+        |query| matches!(query, Query::NewestInStatus { status, .. } if *status == word),
+    )
+}
+
+fn count_reads(cx: &TestAppContext) -> usize {
+    reads_of(cx, |query| matches!(query, Query::Counts))
+}
+
+fn listed_rows(cx: &TestAppContext) -> Vec<String> {
+    (cx.texts().into_iter())
+        .filter(|text| text.starts_with("T-"))
+        .collect()
 }
 
 fn has(cx: &TestAppContext, lines: &[&str]) {
@@ -278,13 +316,13 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
     let seen = created.clone();
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| match query {
-            Query::River { .. } if seen.load(Ordering::SeqCst) => {
+            Query::NewestInStatus {
+                status: Status::Todo,
+                ..
+            } if seen.load(Ordering::SeqCst) => {
                 let mut rows = vec![row(1113, "new task", Status::Todo, "", 99 * DAY)];
-                match answer(query, false)? {
-                    Reply::Tasks(listed) => rows.extend(listed.items),
-                    other => return Ok(other),
-                }
-                Ok(Reply::Tasks(page(rows)))
+                rows.extend(listed());
+                Ok(in_status(rows, Status::Todo))
             }
             query => answer(query, false),
         });
@@ -294,23 +332,19 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
     created.store(true, Ordering::SeqCst);
     cx.host().stream::<Changes<::task::Task>>().send(None);
     cx.run_until_parked();
-    let rows: Vec<String> = (cx.texts().into_iter())
-        .filter(|text| text.starts_with("T-"))
-        .collect();
     assert_eq!(
-        rows,
+        listed_rows(&cx),
         [
-            "T-1113 · new task",
-            "T-1112 · halo light proof",
             "T-1111 · Op cards",
-            "T-1105 · Design boards"
+            "T-1113 · new task",
+            "T-1112 · halo light proof"
         ]
     );
     let _ = cx.style("bar-1113");
 }
 
 #[test]
-fn the_list_shows_every_task_newest_first_each_row_its_item_and_its_bar() {
+fn the_list_shows_a_section_per_status_in_order_each_with_its_count_and_done_folded() {
     let cx = opened_with(false, false);
     has(
         &cx,
@@ -320,28 +354,46 @@ fn the_list_shows_every_task_newest_first_each_row_its_item_and_its_bar() {
             "T-1112 · halo light proof",
             "T-1111 · Op cards",
             "reading the schema",
-            "T-1105 · Design boards",
             "1h",
-            "Todo",
             "Active",
+            "Waiting",
+            "Todo",
             "Done",
+            "Cancelled",
+            "1180",
+            "41",
         ],
     );
-    lacks(&cx, &["todo", "active", "done"]);
-    let rows: Vec<String> = (cx.texts().into_iter())
-        .filter(|text| text.starts_with("T-"))
-        .collect();
+    lacks(&cx, &["todo", "active", "done", "T-1105 · Design boards"]);
     assert_eq!(
-        rows,
-        [
-            "T-1112 · halo light proof",
-            "T-1111 · Op cards",
-            "T-1105 · Design boards"
-        ]
+        listed_rows(&cx),
+        ["T-1111 · Op cards", "T-1112 · halo light proof"]
     );
-    for id in ["bar-1112", "bar-1111", "bar-1105"] {
+    for id in ["bar-1112", "bar-1111"] {
         let _ = cx.style(id);
     }
+    assert_eq!(status_reads(&cx, Status::Done), 0);
+    assert_eq!(status_reads(&cx, Status::Cancelled), 0);
+}
+
+#[test]
+fn pressing_a_sections_head_opens_or_folds_it_and_the_fold_is_kept() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_click("section-Done");
+    cx.run_until_parked();
+    assert_eq!(status_reads(&cx, Status::Done), 1);
+    has(&cx, &["T-1105 · Design boards"]);
+    cx.simulate_click("section-Active");
+    cx.run_until_parked();
+    lacks(&cx, &["T-1111 · Op cards"]);
+    has(&cx, &["1180", "T-1112 · halo light proof"]);
+    let snapshot = cx.snapshot().unwrap();
+    let mut restored = hosted(false);
+    restored.restore::<Tasks>(&snapshot).unwrap();
+    in_session(&mut restored, false);
+    has(&restored, &["T-1105 · Design boards"]);
+    lacks(&restored, &["T-1111 · Op cards"]);
+    assert_eq!(status_reads(&restored, Status::Active), 0);
 }
 
 #[test]
@@ -349,7 +401,7 @@ fn the_axis_runs_from_the_earliest_shown_opening_to_now_and_a_period_narrows_it(
     let mut cx = opened_with(false, false);
     has(
         &cx,
-        &[&view::design::day(60 * DAY), &view::design::day(NOW)],
+        &[&view::design::day(90 * DAY), &view::design::day(NOW)],
     );
     cx.simulate_click("period-Day");
     cx.run_until_parked();
@@ -357,7 +409,7 @@ fn the_axis_runs_from_the_earliest_shown_opening_to_now_and_a_period_narrows_it(
         &cx,
         &[&view::design::clock(NOW - DAY), &view::design::clock(NOW)],
     );
-    lacks(&cx, &[&view::design::day(60 * DAY)]);
+    lacks(&cx, &[&view::design::day(90 * DAY)]);
     let ticks = format!("{:?}", cx.style("ticks"));
     assert!(ticks.contains("SpaceBetween"), "{ticks}");
     for n in 0..5 {
@@ -425,24 +477,24 @@ fn every_row_keeps_its_content_height_after_more_load() {
     named(&cx);
     cx.host()
         .handle::<Asked<::task::Task>>(|query| match query {
-            Query::River { page } if page.after.is_none() => Ok(Reply::Tasks(PageResponse {
+            Query::NewestInStatus {
+                status: Status::Active,
+                page,
+            } if page.after.is_none() => Ok(Reply::Tasks(PageResponse {
                 height: 140,
                 items: vec![
-                    row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
-                    row(
-                        1111,
-                        "Op cards",
-                        Status::Active,
-                        "reading the schema",
-                        90 * DAY,
-                    ),
+                    row(1111, "Op cards", Status::Active, "", 90 * DAY),
+                    row(1110, "Board cleanup", Status::Active, "", 80 * DAY),
                 ],
                 next: Some(vec![1]),
             })),
-            Query::River { .. } => Ok(Reply::Tasks(page(vec![row(
-                1105,
-                "Design boards",
-                Status::Done,
+            Query::NewestInStatus {
+                status: Status::Active,
+                ..
+            } => Ok(Reply::Tasks(page(vec![row(
+                1104,
+                "Sessions",
+                Status::Active,
                 "",
                 60 * DAY,
             )]))),
@@ -451,10 +503,19 @@ fn every_row_keeps_its_content_height_after_more_load() {
     answer_the_host(&cx);
     cx.open::<Tasks>();
     cx.run_until_parked();
-    cx.simulate_click("more-tasks");
+    cx.simulate_click("more-Active");
     cx.run_until_parked();
-    has(&cx, &["T-1105 · Design boards"]);
-    for row in ["task-1112", "task-1111", "task-1105"] {
+    has(&cx, &["T-1104 · Sessions"]);
+    assert_eq!(
+        listed_rows(&cx),
+        [
+            "T-1111 · Op cards",
+            "T-1110 · Board cleanup",
+            "T-1104 · Sessions",
+            "T-1112 · halo light proof"
+        ]
+    );
+    for row in ["task-1111", "task-1110", "task-1104"] {
         let style = cx.style(row);
         assert_eq!(
             style.flex_shrink,
@@ -640,10 +701,13 @@ fn a_route_with_no_task_says_so() {
 #[test]
 fn the_list_is_read_again_whenever_task_writes() {
     let mut cx = opened_with(false, false);
-    let reads = river_reads(&cx);
+    let counts = count_reads(&cx);
+    let active = status_reads(&cx, Status::Active);
     cx.host().stream::<Changes<::task::Task>>().send(None);
     cx.run_until_parked();
-    assert_eq!(river_reads(&cx), reads + 1);
+    assert_eq!(count_reads(&cx), counts + 1);
+    assert_eq!(status_reads(&cx, Status::Active), active + 1);
+    assert_eq!(status_reads(&cx, Status::Done), 0);
 }
 
 #[test]

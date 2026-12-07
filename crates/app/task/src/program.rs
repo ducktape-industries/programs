@@ -8,9 +8,10 @@ use crate::attributed::index;
 use crate::discussed::{discussable, hearing, label, register};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
-    Opening, assign, brief, first_number, involved, lines, link, link_kinds, link_label,
-    link_stamps, links, newest_steps, note, number_from, open, participants, retitle, river,
-    set_brief, set_link_kind, set_now, set_status, steps, task, tasks, unlink,
+    Opening, assign, brief, counts, file_by_status, first_number, involved, lines, link,
+    link_kinds, link_label, link_stamps, links, newest_in_status, newest_steps, note, number_from,
+    open, participants, retitle, river, set_brief, set_link_kind, set_now, set_status, steps, task,
+    tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -88,6 +89,7 @@ impl Program for Task {
             Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
             Op::Index { limit } => index(ctx, limit).map(|_| ()),
             Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
+            Op::FileByStatus { limit } => file_by_status(ctx, limit).map(|_| ()),
         }
     }
 
@@ -113,6 +115,10 @@ impl Program for Task {
             Query::Participants { task, page } => Reply::Accounts(participants(ctx, task, &page)?),
             Query::LinkKinds { task, page } => Reply::LinkKinds(link_kinds(ctx, task, &page)?),
             Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
+            Query::NewestInStatus { status, page } => {
+                Reply::Tasks(newest_in_status(ctx, status, &page)?)
+            }
+            Query::Counts => Reply::Counts(counts(ctx)?),
         })
     }
 }

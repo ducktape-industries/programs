@@ -1,6 +1,7 @@
 //! Every table task keeps: the tasks by number, the next number, each task's links, who linked each
 //! and when and the kind each is marked with, steps, brief and participants, the indexes its
-//! listings page over, and the open tasks linking each change, place and thread, which events match.
+//! listings page over and how many tasks each status holds, and the open tasks linking each change,
+//! place and thread, which events match.
 use store::{Item, Map, Set};
 
 use crate::{AccountNumber, BriefRow, Stamp, Step, TaskId, TaskRow};
@@ -21,6 +22,9 @@ pub const PLACES_LINKED: Map<(String, TaskId), String> = Map::new("kp/");
 pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
 pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
 pub const REPORTING: Item<Option<(u8, Option<Vec<u8>>)>> = Item::new("reporting");
+pub const NEWEST_BY_STATUS: Set<(u8, TaskId)> = Set::new("bn/");
+pub const COUNTS: Map<u8, u64> = Map::new("bc/");
+pub const FILING: Item<Option<Vec<u8>>> = Item::new("filing");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
@@ -39,4 +43,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HEARD.table(),
     REPORTING.table(),
     LINK_KINDS.table(),
+    NEWEST_BY_STATUS.table(),
+    COUNTS.table(),
+    FILING.table(),
 ];

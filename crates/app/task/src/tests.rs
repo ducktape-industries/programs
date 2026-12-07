@@ -459,6 +459,133 @@ fn listings_page_by_status_newest_first_and_as_lines() {
     }
 }
 
+fn counts(host: &MockHost) -> Vec<(Status, u64)> {
+    match ask(host, Query::Counts) {
+        Reply::Counts(counts) => counts,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn newest_in(status: Status) -> Query {
+    Query::NewestInStatus {
+        status,
+        page: page(),
+    }
+}
+
+#[test]
+fn each_status_pages_newest_first_and_counts_its_tasks_as_they_move() {
+    let host = host_numbered_from(1104);
+    for title in ["a", "b", "c", "d"] {
+        open(&host, title).unwrap();
+    }
+    let moves = [
+        (1104, Status::Active),
+        (1106, Status::Active),
+        (1107, Status::Done),
+    ];
+    for (task, status) in moves {
+        send(&host, TECH, Op::SetStatus { task, status }).unwrap();
+    }
+    assert_eq!(ids(ask(&host, newest_in(Status::Active))), [1106, 1104]);
+    assert_eq!(ids(ask(&host, newest_in(Status::Todo))), [1105]);
+    assert_eq!(ids(ask(&host, newest_in(Status::Done))), [1107]);
+    assert_eq!(
+        counts(&host),
+        [
+            (Status::Todo, 1),
+            (Status::Active, 2),
+            (Status::Waiting, 0),
+            (Status::Done, 1),
+            (Status::Cancelled, 0)
+        ]
+    );
+    let waits = Op::SetStatus {
+        task: 1106,
+        status: Status::Waiting,
+    };
+    send(&host, TECH, waits).unwrap();
+    assert_eq!(ids(ask(&host, newest_in(Status::Active))), [1104]);
+    assert_eq!(ids(ask(&host, newest_in(Status::Waiting))), [1106]);
+    assert_eq!(
+        counts(&host)[1..3],
+        [(Status::Active, 1), (Status::Waiting, 1)]
+    );
+    let one = PageRequest {
+        after: None,
+        limit: Some(1),
+    };
+    let first = Query::NewestInStatus {
+        status: Status::Todo,
+        page: one,
+    };
+    let back = Op::SetStatus {
+        task: 1106,
+        status: Status::Todo,
+    };
+    send(&host, TECH, back).unwrap();
+    match ask(&host, first) {
+        Reply::Tasks(tasks) => {
+            assert_eq!(tasks.items[0].id, 1106);
+            assert!(tasks.next.is_some());
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn filing_by_status_files_tasks_kept_before_once_and_counts_a_move_made_meanwhile_once() {
+    let host = host_numbered_from(1104);
+    for title in ["a", "b", "c"] {
+        open(&host, title).unwrap();
+    }
+    let active = Op::SetStatus {
+        task: 1105,
+        status: Status::Active,
+    };
+    send(&host, TECH, active).unwrap();
+    let kept_before = [
+        (1104, Status::Todo),
+        (1105, Status::Active),
+        (1106, Status::Todo),
+    ];
+    host.attempt(|| {
+        let ctx = host.exec(env());
+        for (id, status) in kept_before {
+            state::NEWEST_BY_STATUS.remove(&ctx, &(status.tag(), TaskId::MAX - id));
+            state::COUNTS.remove(&ctx, &status.tag());
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(ids(ask(&host, newest_in(Status::Todo))).is_empty());
+    let waits = Op::SetStatus {
+        task: 1106,
+        status: Status::Waiting,
+    };
+    send(&host, TECH, waits).unwrap();
+    assert!(send(&host, TECH, Op::FileByStatus { limit: 0 }).is_err());
+    let filed = [
+        (Status::Todo, 1),
+        (Status::Active, 1),
+        (Status::Waiting, 1),
+        (Status::Done, 0),
+        (Status::Cancelled, 0),
+    ];
+    send(&host, TECH, Op::FileByStatus { limit: 2 }).unwrap();
+    let walking = state::FILING.get(&host.query(env())).unwrap().flatten();
+    assert!(walking.is_some());
+    send(&host, TECH, Op::FileByStatus { limit: 2 }).unwrap();
+    let walked = state::FILING.get(&host.query(env())).unwrap().flatten();
+    assert!(walked.is_none());
+    assert_eq!(counts(&host), filed);
+    send(&host, TECH, Op::FileByStatus { limit: 5 }).unwrap();
+    assert_eq!(counts(&host), filed);
+    assert_eq!(ids(ask(&host, newest_in(Status::Todo))), [1104]);
+    assert_eq!(ids(ask(&host, newest_in(Status::Active))), [1105]);
+    assert_eq!(ids(ask(&host, newest_in(Status::Waiting))), [1106]);
+}
+
 #[test]
 fn label_and_link_previews_read_the_title() {
     let host = host_numbered_from(1104);

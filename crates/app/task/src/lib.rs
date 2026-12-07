@@ -211,6 +211,8 @@ pub enum Op {
         link: String,
         kind: String,
     },
+    #[tool_op(description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
+    FileByStatus { limit: u32 },
 }
 
 #[derive(
@@ -293,6 +295,14 @@ pub enum Query {
     #[reads(state::TASKS)]
     #[tool_query(description = "For conversations: who hears a task's conversation by default, its owner hearing all of it; none where there is no such task.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[reads(state::TASKS, state::NEWEST_BY_STATUS)]
+    #[tool_query(description = "A page of the tasks in one status, newest first.", example = crate::examples::newest_in_status)]
+    NewestInStatus { status: Status, page: PageRequest },
+    #[ask(Reply::Counts(Vec<(Status, u64)>))]
+    #[reads(state::COUNTS)]
+    #[tool_query(description = "How many tasks each status holds, every status in order, zero included.", example = crate::examples::counts)]
+    Counts,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -310,6 +320,7 @@ pub enum Reply {
     Accounts(PageResponse<AccountNumber>),
     LinkKinds(PageResponse<(String, String)>),
     Hearing(Option<conversations::Hearing>),
+    Counts(Vec<(Status, u64)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -366,6 +377,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("kind", Value::text(kind.clone())),
             ],
         ),
+        Op::FileByStatus { limit } => (
+            "File tasks by status".to_owned(),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -391,7 +406,8 @@ fn op_variants_only_append() {
             "Posted",
             "Hear",
             "Index",
-            "SetLinkKind"
+            "SetLinkKind",
+            "FileByStatus"
         ]
     );
 }
@@ -416,7 +432,9 @@ fn query_and_reply_variants_only_append() {
             "LinkStamps",
             "Participants",
             "LinkKinds",
-            "Hearing"
+            "Hearing",
+            "NewestInStatus",
+            "Counts"
         ]
     );
     assert_eq!(
@@ -434,7 +452,8 @@ fn query_and_reply_variants_only_append() {
             "LinkStamps",
             "Accounts",
             "LinkKinds",
-            "Hearing"
+            "Hearing",
+            "Counts"
         ]
     );
 }

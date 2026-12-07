@@ -1,6 +1,6 @@
-//! What the view reads: a page of the river (every task, newest first), and of an opened task's
-//! links marked with a kind, its participants and its steps newest first, and the task's own row
-//! and brief.
+//! What the view reads: a page of one status's tasks newest first, how many tasks each status
+//! holds, and of an opened task its links marked with a kind, its participants and its steps
+//! newest first, and the task's own row and brief.
 use view::prelude::*;
 
 use crate::{Head, PAGE, Row, Said, Word};
@@ -16,6 +16,18 @@ impl From<Status> for Word {
             Status::Todo => Word::Todo,
             Status::Done => Word::Done,
             Status::Cancelled => Word::Cancelled,
+        }
+    }
+}
+
+impl From<Word> for Status {
+    fn from(word: Word) -> Status {
+        match word {
+            Word::Active => Status::Active,
+            Word::Waiting => Status::Waiting,
+            Word::Todo => Status::Todo,
+            Word::Done => Status::Done,
+            Word::Cancelled => Status::Cancelled,
         }
     }
 }
@@ -41,13 +53,26 @@ fn row(task: TaskRow) -> Row {
     }
 }
 
-pub(crate) async fn river_page(host: Host, cursor: Option<Vec<u8>>) -> Result<Page<Row>, Error> {
+pub(crate) async fn status_page(
+    host: Host,
+    word: Word,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<Row>, Error> {
     let found = host
-        .query(::task::ask::River {
+        .query(::task::ask::NewestInStatus {
+            status: word.into(),
             page: after(cursor),
         })
         .await?;
     Ok((found.items.into_iter().map(row).collect(), found.next))
+}
+
+pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {
+    let counts = host.query(::task::ask::Counts).await?;
+    Ok(counts
+        .into_iter()
+        .map(|(status, count)| (status.into(), count))
+        .collect())
 }
 
 pub(crate) async fn kinds_page(

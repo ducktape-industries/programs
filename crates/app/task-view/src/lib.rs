@@ -1,10 +1,11 @@
-//! Tasks: every task newest first, each row its item over its bar on one time axis, and the task
-//! picked beside the list: its head with its brief, NOW and marked links over its conversation, in
+//! Tasks: a section per status, each newest first and its rows items over bars on one time axis,
+//! and the task picked beside the list: its head with its brief, NOW and marked links over its conversation, in
 //! which the task's steps stand as rows among the messages, read again whenever task writes.
 mod detail;
 mod read;
 mod river;
 mod rows;
+mod sections;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -21,8 +22,9 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::read::{kinds_page, people_page, read_brief, read_head, river_page, steps_page};
+use crate::read::{kinds_page, people_page, read_brief, read_head, steps_page};
 pub use crate::river::Period;
+use crate::sections::Folded;
 use crate::words::{route_of, tab_title};
 
 pub const PAGE: u64 = 20;
@@ -35,8 +37,12 @@ pub struct Tasks {
     pub(crate) brief: Reread<Option<Said>>,
     #[serde(default)]
     pub(crate) list_w: f32,
+    #[serde(default)]
+    pub(crate) folded: Folded,
     #[serde(skip)]
-    pub(crate) rows: Option<Listed<Row>>,
+    pub(crate) sections: Vec<(Word, Listed<Row>)>,
+    #[serde(skip)]
+    pub(crate) counts: Reread<Vec<(Word, u64)>>,
     #[serde(skip)]
     pub(crate) kinds: Option<Listed<(String, String)>>,
     #[serde(skip)]
@@ -236,9 +242,7 @@ export_view!(Tasks);
 
 impl Tasks {
     pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
-        if let Some(rows) = &self.rows {
-            rows.reread(cx);
-        }
+        self.reread_sections(cx);
         if let Some(kinds) = &self.kinds {
             kinds.reread(cx);
         }
@@ -266,12 +270,8 @@ impl Tasks {
     }
 
     fn list(&mut self, cx: &mut Context<Self>) {
-        if self.rows.is_none() {
-            let host = cx.host();
-            self.rows = Some(Listed::new(
-                move |after| river_page(host.clone(), after),
-                cx,
-            ));
+        if self.sections.is_empty() {
+            self.list_sections(cx);
         }
         self.kinds = None;
         self.people = None;
@@ -413,12 +413,6 @@ impl Tasks {
             .show(&chain, marked, PAGE, cx, |view: &mut Tasks| {
                 &mut view.labels
             });
-    }
-
-    pub(crate) fn more_rows(&mut self, cx: &mut Context<Self>) {
-        if let Some(rows) = &self.rows {
-            rows.more(cx);
-        }
     }
 
     pub(crate) fn more_kinds(&mut self, cx: &mut Context<Self>) {

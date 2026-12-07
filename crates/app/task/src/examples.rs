@@ -223,3 +223,18 @@ pub(crate) fn link_kinds() -> Query {
         page: first_page(),
     }
 }
+
+pub(crate) fn file_by_status() -> Op {
+    Op::FileByStatus { limit: 200 }
+}
+
+pub(crate) fn newest_in_status() -> Query {
+    Query::NewestInStatus {
+        status: Status::Active,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn counts() -> Query {
+    Query::Counts
+}

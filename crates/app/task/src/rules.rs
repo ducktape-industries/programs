@@ -7,8 +7,8 @@ use crate::attributed::report;
 use crate::discussed::{close_bound, follow, retell, wake};
 use crate::heard::{hear_link, hear_links, unhear_link};
 use crate::state::{
-    BRIEFS, BY_STATUS, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS,
-    TASKS,
+    BRIEFS, BY_STATUS, COUNTS, FILING, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
+    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS,
 };
 use crate::{
     AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step, TaskId,
@@ -16,6 +16,14 @@ use crate::{
 };
 
 const DUCK: &str = "duck://";
+
+const STATUSES: [Status; 5] = [
+    Status::Todo,
+    Status::Active,
+    Status::Waiting,
+    Status::Done,
+    Status::Cancelled,
+];
 
 fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
     let env = ctx.env();
@@ -34,6 +42,35 @@ pub(crate) fn stored(ctx: &QueryCtx, task: TaskId) -> Result<TaskRow, Error> {
 
 fn newest_first(task: TaskId) -> TaskId {
     TaskId::MAX - task
+}
+
+fn file(ctx: &ExecCtx, status: Status, id: TaskId) -> Result<(), Error> {
+    let key = (status.tag(), newest_first(id));
+    if NEWEST_BY_STATUS.has(ctx, &key) {
+        return Ok(());
+    }
+    NEWEST_BY_STATUS.insert(ctx, &key);
+    let held = COUNTS.get(ctx, &status.tag())?.unwrap_or(0);
+    COUNTS.put(ctx, &status.tag(), &(held + 1));
+    Ok(())
+}
+
+fn unfile(ctx: &ExecCtx, status: Status, id: TaskId) -> Result<(), Error> {
+    let key = (status.tag(), newest_first(id));
+    if !NEWEST_BY_STATUS.has(ctx, &key) {
+        return Ok(());
+    }
+    NEWEST_BY_STATUS.remove(ctx, &key);
+    let held = COUNTS.get(ctx, &status.tag())?.unwrap_or(0);
+    let left = held.checked_sub(1).ok_or_else(|| {
+        corrupt(
+            COUNTS.prefix(),
+            &COUNTS.key(&status.tag()),
+            "counts fewer tasks than its status files",
+        )
+    })?;
+    COUNTS.put(ctx, &status.tag(), &left);
+    Ok(())
 }
 
 pub(crate) fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
@@ -181,6 +218,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         step(ctx, &mut task, at, What::Linked(link));
     }
     BY_STATUS.insert(ctx, &(task.status.tag(), id));
+    file(ctx, task.status, id)?;
     NEWEST.insert(ctx, &newest_first(id));
     for account in opening.owner.into_iter().chain(opening.requester) {
         involve(ctx, id, account);
@@ -215,6 +253,8 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
     let finishes = status.is_finished();
     BY_STATUS.remove(ctx, &(task.status.tag(), id));
     BY_STATUS.insert(ctx, &(status.tag(), id));
+    unfile(ctx, task.status, id)?;
+    file(ctx, status, id)?;
     task.status = status;
     task.finished = match (was_finished, finishes) {
         (true, true) => task.finished,
@@ -408,6 +448,41 @@ pub(crate) fn tasks(
     BY_STATUS
         .range_of(ctx, &status.tag(), page)?
         .try_map(|(_, id)| listed(ctx, id))
+}
+
+pub(crate) fn newest_in_status(
+    ctx: &QueryCtx,
+    status: Status,
+    page: &PageRequest,
+) -> Result<PageResponse<TaskRow>, Error> {
+    NEWEST_BY_STATUS
+        .range_of(ctx, &status.tag(), page)?
+        .try_map(|(_, inverted)| listed(ctx, newest_first(inverted)))
+}
+
+pub(crate) fn counts(ctx: &QueryCtx) -> Result<Vec<(Status, u64)>, Error> {
+    STATUSES
+        .into_iter()
+        .map(|status| Ok((status, COUNTS.get(ctx, &status.tag())?.unwrap_or(0))))
+        .collect()
+}
+
+pub(crate) fn file_by_status(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    if limit == 0 {
+        return Err(invalid("a filing walk reads at least one task"));
+    }
+    let page = PageRequest {
+        after: FILING.get(ctx)?.flatten(),
+        limit: Some(u64::from(limit)),
+    };
+    let walked = TASKS.range(ctx, &page)?;
+    for (id, task) in walked.items {
+        file(ctx, task.status, id)?;
+    }
+    let ended = walked.next.is_none();
+    FILING.put(ctx, &walked.next);
+    ctx.set_return_data(abi::encode(&ended));
+    Ok(ended)
 }
 
 pub(crate) fn links(

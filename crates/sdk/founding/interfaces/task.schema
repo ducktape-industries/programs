@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Status, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "Status",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Option<Stamp>)",
       {
         "tuple": {
@@ -535,6 +546,11 @@
               14,
               "SetLinkKind",
               "Op__SetLinkKind"
+            ],
+            [
+              15,
+              "FileByStatus",
+              "Op__FileByStatus"
             ]
           ]
         }
@@ -584,6 +600,21 @@
               [
                 "links",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FileByStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -1471,6 +1502,16 @@
               15,
               "Hearing",
               "Query__Hearing"
+            ],
+            [
+              16,
+              "NewestInStatus",
+              "Query__NewestInStatus"
+            ],
+            [
+              17,
+              "Counts",
+              "Query__Counts"
             ]
           ]
         }
@@ -1488,6 +1529,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Counts",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1641,6 +1690,25 @@
               [
                 "task",
                 "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__NewestInStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "Status"
               ],
               [
                 "page",
@@ -1867,6 +1935,11 @@
               12,
               "Hearing",
               "Reply__Hearing"
+            ],
+            [
+              13,
+              "Counts",
+              "Reply__Counts"
             ]
           ]
         }
@@ -1891,6 +1964,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<BriefRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Counts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Status, u64)>"
             ]
           }
         }
@@ -2071,6 +2156,10 @@
               ],
               [
                 "Index",
+                "bool"
+              ],
+              [
+                "FileByStatus",
                 "bool"
               ]
             ]
@@ -2360,6 +2449,18 @@
               [
                 "lk/",
                 "String"
+              ],
+              [
+                "bn/",
+                "()"
+              ],
+              [
+                "bc/",
+                "u64"
+              ],
+              [
+                "filing",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -2441,6 +2542,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(Status, u64)>",
+      {
+        "sequence": {
+          "elements": "(Status, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

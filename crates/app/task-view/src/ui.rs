@@ -1,13 +1,15 @@
-//! How tasks read on screen: the list, each row its item over its river under the time axis, and
-//! beside it (or in its place on a narrow body) the opened task, which `detail` draws.
+//! How tasks read on screen: the list, a section per status under the time axis, each head its
+//! status and count and each row its item over its river, and beside it (or in its place on a
+//! narrow body) the opened task, which `detail` draws.
 use view::design::{Ladder, Nav, Page, Tone};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
 
 use crate::read::status_word;
 use crate::river::{Axis, Period, axis};
+use crate::sections::ORDER;
 use crate::words::task_title;
-use crate::{Held, Row, Tasks, Word, detail, held, list_width};
+use crate::{Held, Row, Tasks, Word, detail, list_width};
 
 pub(crate) const LIST_SHARE: f32 = 0.35;
 
@@ -214,17 +216,63 @@ fn task_row(
         .on_click(pressed)
 }
 
-fn list(
-    view: &mut Tasks,
-    rows: &Held<Row>,
+fn section_head(
+    view: &Tasks,
+    word: Word,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let now = view
-        .now
-        .unwrap_or_else(|| rows.rows.iter().map(|row| row.updated).max().unwrap_or(0));
-    let axis = axis(rows.rows.iter().map(|row| row.opened), now, view.period);
+    let named = status_word(word);
+    let (chevron, action) = match view.folded.has(word) {
+        true => ("chevron-right", "Show"),
+        false => ("chevron-down", "Hide"),
+    };
+    let count = view.count_of(word).map(|count| count.to_string());
+    let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.fold(word, cx));
+    let end = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .children(count)
+        .child(design::icon(chevron, ladder.icon_row));
+    let head = design::section_head(format!("section-{named}"), named, ladder, theme)
+        .flex_none()
+        .border_b_1()
+        .border_color(theme.border)
+        .child(end);
+    design::pressed(head, ladder)
+        .role(Role::Button)
+        .aria_label(format!("{action} the {named} tasks"))
+        .focusable()
+        .on_click(pressed)
+}
+
+fn more_id(word: Word) -> &'static str {
+    match word {
+        Word::Active => "more-Active",
+        Word::Waiting => "more-Waiting",
+        Word::Todo => "more-Todo",
+        Word::Done => "more-Done",
+        Word::Cancelled => "more-Cancelled",
+    }
+}
+
+fn list(
+    view: &mut Tasks,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let held: Vec<(Word, Option<Held<Row>>)> = (ORDER.into_iter())
+        .map(|word| (word, view.section(word).map(|pages| pages.held())))
+        .collect();
+    let shown: Vec<&Row> = (held.iter())
+        .flat_map(|(_, rows)| rows.iter().flat_map(|rows| &rows.rows))
+        .collect();
+    let newest = shown.iter().map(|row| row.updated).max().unwrap_or(0);
+    let now = view.now.unwrap_or(newest);
+    let axis = axis(shown.iter().map(|row| row.opened), now, view.period);
     let head = div()
         .flex_none()
         .p(design::space::BLOCK)
@@ -235,29 +283,41 @@ fn list(
         .min_h(px(0.))
         .overflow_y_scroll()
         .child(head);
-    if let Some(state) = listing_state(rows, theme) {
-        grid = grid.child(state);
-    }
-    let mut options = (div().id("tasks-options").flex().flex_col().flex_none())
+    for (word, rows) in held {
+        grid = grid.child(section_head(view, word, ladder, theme, cx));
+        let Some(rows) = rows else {
+            continue;
+        };
+        let named = status_word(word);
+        if let Some(state) = listing_state(&rows, theme) {
+            grid = grid.child(state);
+        }
+        let mut options = (div()
+            .id(format!("tasks-{named}"))
+            .flex()
+            .flex_col()
+            .flex_none())
         .role(Role::ListBox)
-        .aria_label("Tasks");
-    for row in &rows.rows {
-        options = options.child(task_row(view, row, &axis, now, ladder, theme, cx));
-    }
-    grid = grid.child(options);
-    if rows.more {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_rows(cx));
-        grid = grid.child(more_button("more-tasks", ladder, theme, more).flex_none());
+        .aria_label(named);
+        for row in &rows.rows {
+            options = options.child(task_row(view, row, &axis, now, ladder, theme, cx));
+        }
+        grid = grid.child(options);
+        if rows.more {
+            let more =
+                cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.more_in(word, cx));
+            grid = grid.child(more_button(more_id(word), ladder, theme, more).flex_none());
+        }
     }
     grid
 }
 
 fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Page {
-    let rows = held(view.rows.as_ref());
     let page = design::page("tasks-page", "Tasks", Nav::Child, ladder, theme);
-    let read_and_empty = !rows.loading && rows.rows.is_empty();
-    match &rows.failed {
-        Some(refusal) if rows.rows.is_empty() => {
+    let total =
+        (view.counts.ready()).map(|counts| counts.iter().map(|(_, count)| count).sum::<u64>());
+    match (view.counts.failed(), total) {
+        (Some(refusal), _) => {
             let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
             page.child(design::refused(
                 "tasks",
@@ -267,7 +327,7 @@ fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Ta
                 retry,
             ))
         }
-        _ if read_and_empty => page.child(design::empty_state(
+        (None, Some(0)) => page.child(design::empty_state(
             "tasks-empty",
             "list-checks",
             "No tasks",
@@ -275,7 +335,7 @@ fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Ta
             ladder,
             theme,
         )),
-        _ => page.child(list(view, &rows, ladder, theme, cx)),
+        (None, _) => page.child(list(view, ladder, theme, cx)),
     }
 }
 
