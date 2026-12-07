@@ -987,6 +987,25 @@ pub struct ReadPlace {
     pub threads: Vec<(u64, u64)>,
     pub since: u64,
 }
+/// This network's device key on this device, as `host.key` hands it: one value per state of the key, so a view never reads the state off the signer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum KeyState {
+    /// Nothing has asked for the key yet.
+    Closed,
+    /// The host is opening the key from the OS key store.
+    Opening,
+    /// The key is open; it signs as this public key, in hex.
+    Open(String),
+    /// The key waits for the person's password.
+    Password,
+    /// The key is locked until the person unlocks it.
+    Locked,
+    /// The key could not be opened, for this reason.
+    Failed(String),
+    /// This device holds no key for this account, and none will open here.
+    Absent,
+}
 /// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
 /// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
 /// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
@@ -2225,6 +2244,8 @@ methods! {
     TellShown, "host.shown", ReadPlace, ();
     /// `notify.seen_all`: the reader has seen everything this view posted itself (`notify.post`, `notify.about`, `notify.sealed`): the host marks those rows of its program read and takes down their banners. Rows filed from attribution changes and another view's rows are never touched. `unknown_request` before.
     NotifySeenAll, "notify.seen_all", (), ();
+    /// `host.key`: a subscription to this network's device key ([`KeyState`]): the state at subscribe, then an item per change, handed before the `host.session` item the same change moves. `unknown_request` before.
+    WatchKey, "host.key", (), KeyState;
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.

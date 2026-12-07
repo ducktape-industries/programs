@@ -403,6 +403,14 @@ from the first blob's header (`picture::picture_size`).
 account number, `None` until the host resolves one), `endpoint`; an item per
 change. Read "who am I" from `account`; no view asks identity for it.
 
+`KeyState` (`cx.follow::<WatchKey>`, `host.key`) is this network's device
+key as the host holds it: `Closed`, `Opening`, `Open` (its public key, hex),
+`Password`, `Locked`, `Failed` (why), or `Absent` when this device holds no
+key for the account and none will open here. Read whether the key is locked or
+still opening from it, never from an empty `signer`: the key's item of a
+move comes before the session's. A host older than it refuses it
+`unknown_request`.
+
 ## Keeping things on the device
 
 A view keeps small things of its own between runs (a collapsed group, a

@@ -37,6 +37,7 @@ host.framed None () -> Framed
 host.id None String -> String
 host.item None ItemIs -> ()
 host.items None () -> ItemAsk
+host.key None () -> KeyState
 host.log None String -> ()
 host.methods None () -> Hosted
 host.placement None () -> Placement
@@ -248,6 +249,14 @@ HttpCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u
 Invite = Struct { fields: NamedFields([("invite", "String"), ("notes", "Vec<Error>")]) }
 ItemAsk = Struct { fields: NamedFields([("ask", "u64"), ("route", "String")]) }
 ItemIs = Struct { fields: NamedFields([("ask", "u64"), ("item", "String")]) }
+KeyState = Enum { tag_width: 1, variants: [(0, "Closed", "KeyState__Closed"), (1, "Opening", "KeyState__Opening"), (2, "Open", "KeyState__Open"), (3, "Password", "KeyState__Password"), (4, "Locked", "KeyState__Locked"), (5, "Failed", "KeyState__Failed"), (6, "Absent", "KeyState__Absent")] }
+KeyState__Absent = Struct { fields: Empty }
+KeyState__Closed = Struct { fields: Empty }
+KeyState__Failed = Struct { fields: UnnamedFields(["String"]) }
+KeyState__Locked = Struct { fields: Empty }
+KeyState__Open = Struct { fields: UnnamedFields(["String"]) }
+KeyState__Opening = Struct { fields: Empty }
+KeyState__Password = Struct { fields: Empty }
 LaneCall = Struct { fields: NamedFields([("node", "Vec<u8>"), ("lane", "String"), ("meta", "Vec<u8>"), ("body", "Vec<u8>")]) }
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }

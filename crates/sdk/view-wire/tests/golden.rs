@@ -1139,6 +1139,16 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             methods::Delivery::Banner,
         ),
         exchange::<methods::NotifySeenAll>((), ()),
+        exchange::<methods::WatchKey>((), methods::KeyState::Closed),
+        exchange::<methods::WatchKey>((), methods::KeyState::Opening),
+        exchange::<methods::WatchKey>((), methods::KeyState::Open("ab12".into())),
+        exchange::<methods::WatchKey>((), methods::KeyState::Password),
+        exchange::<methods::WatchKey>((), methods::KeyState::Locked),
+        exchange::<methods::WatchKey>((), methods::KeyState::Absent),
+        exchange::<methods::WatchKey>(
+            (),
+            methods::KeyState::Failed("the key store refused".into()),
+        ),
         exchange::<HostShowing>("general".into(), ()),
         exchange::<HostScreen>((), vec!["dm-3-5".into(), "general".into()]),
         exchange::<WatchSlotWindows>(

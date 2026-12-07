@@ -2738,6 +2738,45 @@
     "request": null
   },
   {
+    "kind": "host.key",
+    "reply": "Closed",
+    "request": null
+  },
+  {
+    "kind": "host.key",
+    "reply": "Opening",
+    "request": null
+  },
+  {
+    "kind": "host.key",
+    "reply": {
+      "Open": "ab12"
+    },
+    "request": null
+  },
+  {
+    "kind": "host.key",
+    "reply": "Password",
+    "request": null
+  },
+  {
+    "kind": "host.key",
+    "reply": "Locked",
+    "request": null
+  },
+  {
+    "kind": "host.key",
+    "reply": "Absent",
+    "request": null
+  },
+  {
+    "kind": "host.key",
+    "reply": {
+      "Failed": "the key store refused"
+    },
+    "request": null
+  },
+  {
     "kind": "host.showing",
     "reply": null,
     "request": "general"
