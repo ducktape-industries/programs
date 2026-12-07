@@ -96,15 +96,14 @@ pub(crate) fn input(
         Some(place) => Some(place),
         None => answered_where_bound(ctx, row)?,
     };
-    let public = place
-        .as_ref()
-        .filter(|place| !chat::is_direct(&place.room()));
     let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
-    let changed = origin.as_ref().is_some_and(|origin| Some(origin) != public);
+    let changed = origin
+        .as_ref()
+        .is_some_and(|origin| Some(origin) != place.as_ref());
     if changed {
         crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id);
     }
-    match public {
+    match &place {
         Some(place) => {
             crate::state::ACTIVITY_INPUTS.put(ctx, &row.id, &(row.frames + 1, place.clone()))
         }

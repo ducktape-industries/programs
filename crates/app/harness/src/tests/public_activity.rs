@@ -357,7 +357,7 @@ fn canonical_public_input_owns_activity_without_a_permanent_binding() {
 }
 
 #[test]
-fn a_private_canonical_turn_does_not_publish_activity_in_a_sidepost_room() {
+fn a_canonical_turn_heard_in_a_direct_room_works_there_and_not_where_it_sideposts() {
     let world = world();
     let open = chat::Op::CreateDmChannel {
         counterpart: world.agent,
@@ -372,6 +372,26 @@ fn a_private_canonical_turn_does_not_publish_activity_in_a_sidepost_room() {
     world.chain.at(2, 0);
     learn(&world.chain, Some(WINDOW));
     assert!(shown(&world.chain).is_empty());
+    let at = ::conversations::Address::of(chat::room(&room));
+    let Reply::Working(page) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::Working {
+                at,
+                page: PageRequest::first(10),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let [work] = &page.items[..] else {
+        panic!("a turn heard in a direct room works there: {page:?}");
+    };
+    assert_eq!(work.agent, world.agent);
+    assert_eq!(work.place.room(), room);
+    assert_eq!(work.state, ActivityState::Preparing);
     world.chain.at(3, 0);
     model_says(
         &world.chain,
@@ -1267,7 +1287,7 @@ fn a_canonical_sidepost_cannot_move_work_to_another_room() {
 }
 
 #[test]
-fn canonical_new_turn_uses_its_exact_thread_and_private_input_clears_public_scope() {
+fn canonical_new_turn_uses_its_exact_thread_and_direct_input_moves_it_there() {
     let world = world();
     let thread = world.opened("canonical-first", "hello", Some(WINDOW));
     let ::conversations::Reply::Message(Some(root)) = world
@@ -1335,7 +1355,10 @@ fn canonical_new_turn_uses_its_exact_thread_and_private_input_clears_public_scop
             .items
             .is_empty()
     );
-    assert!(work_in(&world.chain, &room, None).items.is_empty());
+    let [work] = &work_in(&world.chain, &room, None).items[..] else {
+        panic!("the direct room it answers owns the work")
+    };
+    assert_eq!(work.activity.conversation, thread);
     assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
 }
 
