@@ -1964,9 +1964,10 @@ methods! {
     /// `store.set`: keep a value under a key, or drop it with `None`.
     StoreSet, "store.set", (String, Option<Vec<u8>>), ();
     /// `store.changes`: a subscription, one item per key another instance
-    /// of this program (a pane's view, its notifier) set on this device for
-    /// the network in hand, once the value is kept: a `store.get` asked
-    /// after the item reads it. An instance never hears its own sets.
+    /// of this program (a pane's view, its notifier) changed on this device
+    /// for the network in hand, once the value is kept: a `store.get` asked
+    /// after the item reads it. A set of the value already kept changes
+    /// nothing and is told to no one. An instance never hears its own sets.
     StoreChanges, "store.changes", (), String;
     // `store.list`: the keys this view keeps under a prefix (empty: every
     // key), as `store.get` scopes them, in byte order. A host older than
