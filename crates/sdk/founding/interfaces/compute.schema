@@ -431,11 +431,6 @@
               "Op__Cancel"
             ],
             [
-              3,
-              "Claim",
-              "Op__Claim"
-            ],
-            [
               4,
               "Events",
               "Op__Events"
@@ -454,11 +449,6 @@
               7,
               "Expire",
               "Op__Expire"
-            ],
-            [
-              8,
-              "Evict",
-              "Op__Evict"
             ],
             [
               9,
@@ -481,21 +471,6 @@
     ],
     [
       "Op__Cancel",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Claim",
       {
         "struct": {
           "fields": {
@@ -539,33 +514,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Event>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Evict",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "events",
-                "u64"
-              ],
-              [
-                "peak",
-                "u64"
-              ],
-              [
-                "tail",
-                "String"
-              ]
             ]
           }
         }
@@ -1089,11 +1037,6 @@
               "Query__Offers"
             ],
             [
-              2,
-              "Claimable",
-              "Query__Claimable"
-            ],
-            [
               3,
               "Pending",
               "Query__Pending"
@@ -1114,25 +1057,6 @@
               "Query__Terms"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Claimable",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1278,11 +1202,6 @@
               "Reply__Offers"
             ],
             [
-              2,
-              "Claimable",
-              "Reply__Claimable"
-            ],
-            [
               3,
               "Pending",
               "Reply__Pending"
@@ -1303,18 +1222,6 @@
               "Reply__Terms"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Claimable",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Queued>"
-            ]
-          }
         }
       }
     ],
@@ -1556,10 +1463,6 @@
               [
                 "stopping/",
                 "()"
-              ],
-              [
-                "evicted/",
-                "u64"
               ],
               [
                 "turn",

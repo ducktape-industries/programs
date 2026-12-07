@@ -3,7 +3,7 @@ name = "compute"
 version.workspace = true
 edition.workspace = true
 
-# The compute extension's chain side: offers, runs queued until a node whose slot's terms take them claims them, and
+# The compute extension's chain side: offers, runs handed in turn to the nodes whose slot's terms take them, and
 # what each run kept committed to files. `program` adds its wasm exports, which only its wasm build
 # turns on.
 [lib]

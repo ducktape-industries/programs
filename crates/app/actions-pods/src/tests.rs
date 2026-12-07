@@ -1,5 +1,5 @@
 // actions-pods on a MockChain with the scheduler and awaits roles, a stand-in for actions and one
-// for compute, the test playing the machine that claims a run: an offer run the block after, the
+// for compute, the test playing the machine a run is handed to: an offer run the block after, the
 // check claimed, its run asked of compute, the run's events heard and the check reported.
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{
@@ -130,9 +130,6 @@ impl Program for Stand {
     }
 }
 
-// The stand-in for compute: a run asked parks its caller until the test, as the machine that
-// claimed it, ends it, or until it expires or is cancelled unclaimed; its events go to the
-// caller's deliver tag as compute's queue sends them.
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 struct Asked {
     requester: ProgramId,
@@ -198,12 +195,6 @@ impl Awaiting for Machine {
                 ASKED.put(&ctx, &id, &run);
                 Ok(())
             }
-            compute::Op::Claim { id } => {
-                let mut run = asked(&ctx, id)?;
-                run.claimed = true;
-                ASKED.put(&ctx, &id, &run);
-                Ok(())
-            }
             compute::Op::Cancel { id } => {
                 let run = asked(&ctx, id)?;
                 let mut cancelled = CANCELLED.get(&ctx)?.unwrap_or_default();
@@ -239,9 +230,7 @@ impl Awaiting for Machine {
                 let expired = Error::new("queue_expired", format!("request {id} expired"));
                 closed(&ctx, id, Err(expired))
             }
-            _ => Err(invalid(
-                "the stand-in takes runs, claims, cancels, events and ends",
-            )),
+            _ => Err(invalid("the stand-in takes runs, cancels, events and ends")),
         }
     }
 }
@@ -463,8 +452,12 @@ impl Node {
         self.chain.submit(ada, compute::PROGRAM, op).unwrap();
     }
 
-    fn claim(&self, id: u64) {
-        self.machine(&compute::Op::Claim { id });
+    fn hand(&self, id: u64) {
+        let machine = self.chain.host(compute::PROGRAM);
+        let write = machine.exec(MockHost::env(compute::PROGRAM));
+        let mut run = asked(&write, id).unwrap();
+        run.claimed = true;
+        ASKED.put(&write, &id, &run);
     }
 
     fn say(&self, id: u64, seq: u64, name: &str, said: Value) {
@@ -579,7 +572,7 @@ fn ran_to_its_end(end: Value) -> Node {
     let mut node = node();
     node.started(1);
     let (id, _) = node.ask();
-    node.claim(id);
+    node.hand(id);
     node.after(1_000);
     node.ended(id, 0, end);
     node
@@ -700,7 +693,7 @@ fn a_held_run_reads_as_queued_for_a_machine_until_a_machine_claims_it() {
         node.machines(),
         [(check, crate::Machine::QueuedForAMachine)]
     );
-    node.claim(id);
+    node.hand(id);
     node.beat(id, 0, json!({"bytes": 0, "line": ""}));
     assert_eq!(
         node.run(check).unwrap().machine,
@@ -718,7 +711,7 @@ fn a_held_run_reads_as_queued_for_a_machine_until_a_machine_claims_it() {
         node.machines(),
         [(check, crate::Machine::QueuedForAMachine)]
     );
-    node.claim(id);
+    node.hand(id);
     node.beat(id, 2, json!({"bytes": 9, "line": "compiling"}));
     assert_eq!(
         node.run(check).unwrap().machine,
@@ -766,7 +759,7 @@ fn a_run_its_machine_refuses_errs_the_check_and_leaves_nothing_to_stop() {
     let mut node = node();
     node.started(1);
     let (id, _) = node.ask();
-    node.claim(id);
+    node.hand(id);
     node.refused(id, "this machine holds no toolchain toolchain");
     let why = "this machine holds no toolchain toolchain".to_owned();
     assert_eq!(node.reports(), [(1, State::Errored, why, None)]);
@@ -790,7 +783,7 @@ fn a_run_whose_call_comes_back_refused_unheard_errs_the_check() {
     let mut node = node();
     node.started(1);
     let (id, _) = node.ask();
-    node.claim(id);
+    node.hand(id);
     node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
     node.machine(&compute::Op::Expire { id });
     let reports = node.reports();
@@ -847,7 +840,7 @@ fn a_rerun_stops_the_earlier_attempts_run_and_reports_it_superseded() {
     let mut node = node();
     node.started(1);
     let (first, _) = node.ask();
-    node.claim(first);
+    node.hand(first);
     node.beat(first, 0, json!({"bytes": 9, "line": "compiling"}));
     let rerun = actions::Op::Rerun { check: 1 };
     let owner = Origin::Signed(OWNER.to_vec());
@@ -873,13 +866,13 @@ fn a_sweep_stops_the_run_of_a_check_that_ended_and_leaves_a_live_run_alone() {
     let mut node = node();
     node.started(1);
     let (first, _) = node.ask();
-    node.claim(first);
+    node.hand(first);
     node.beat(first, 0, json!({"bytes": 9, "line": "compiling"}));
     node.offer(2).unwrap();
     node.after(1_000);
     node.after(0);
     let second = first + 1;
-    node.claim(second);
+    node.hand(second);
     node.beat(second, 0, json!({"bytes": 9, "line": "compiling"}));
     node.report_by_hand(1);
     node.sweep();
@@ -896,7 +889,7 @@ fn a_check_that_stops_running_before_its_run_is_claimed_has_that_run_stopped_at_
     node.sweep();
     assert!(node.held().is_empty());
     assert!(node.cancelled().is_empty(), "no event named its run yet");
-    node.claim(id);
+    node.hand(id);
     node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
     assert_eq!(node.cancelled(), [id]);
     assert_eq!(node.progress(1), None);
@@ -943,7 +936,7 @@ fn a_run_that_keeps_beating_is_never_stopped_for_how_long_it_runs() {
     let mut node = node();
     node.started(1);
     let (id, _) = node.ask();
-    node.claim(id);
+    node.hand(id);
     node.beat(id, 0, json!({"bytes": 0, "line": ""}));
     node.after(86_400_000);
     node.sweep();
@@ -976,7 +969,7 @@ fn each_beat_keeps_the_logs_size_and_last_line_until_the_check_ends() {
     let mut node = node();
     node.started(1);
     let (id, _) = node.ask();
-    node.claim(id);
+    node.hand(id);
     assert_eq!(node.progress(1), None);
     node.beat(id, 0, json!({"bytes": 4096, "line": "Compiling app"}));
     let read = node.progress(1).expect("a beat that reads the log is kept");

@@ -298,21 +298,6 @@ fn run_asking(
     );
 }
 
-fn claimable(chain: &MockChain, node: [u8; 32]) -> Vec<u64> {
-    let query = Query::Claimable {
-        node: node.to_vec(),
-        page: PageRequest::first(10),
-    };
-    let Reply::Claimable(page) = chain.query(PROGRAM, &query).unwrap() else {
-        panic!("Claimable answers a page")
-    };
-    page.items.iter().map(|queued| queued.id).collect()
-}
-
-fn claim(chain: &MockChain, node: [u8; 32], id: u64) -> Result<Vec<u8>, Error> {
-    chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { id })
-}
-
 fn handed(chain: &MockChain, id: u64) -> Option<[u8; 32]> {
     match state(chain, id) {
         Some(State::Assigned { row, .. }) => Some(row.node.try_into().unwrap()),
@@ -734,11 +719,9 @@ fn compute_hands_each_run_to_the_next_node_in_turn_whose_slot_takes_it() {
     );
     run(&chain, agent, &["host=c"]);
     assert!(matches!(state(&chain, 7), Some(State::Queued(_))));
-    assert_eq!(claim(&chain, NODE, 7).unwrap_err().code, code::WRONG_STATE);
     assert_eq!(hand_out(&chain), None);
     assert!(matches!(state(&chain, 7), Some(State::Queued(_))));
     ruled(&chain, &RESERVED, offer(&["host=b", "host=c"], false).terms);
-    assert_eq!(claimable(&chain, RESERVED), [7]);
     assert_eq!(hand_out(&chain), None);
     assert_eq!(handed(&chain, 7), Some(RESERVED));
     run(&chain, agent, &["host=d"]);
@@ -757,8 +740,12 @@ fn compute_hands_each_run_to_the_next_node_in_turn_whose_slot_takes_it() {
     );
     run(&chain, agent, &["host=e"]);
     ruled(&chain, &NODE, offer(&["host=e"], false).terms);
-    claim(&chain, NODE, 9).expect("a placed node still claims a queued run its slot takes");
-    assert_eq!(handed(&chain, 9), Some(NODE));
+    assert_eq!(hand_out(&chain), None);
+    assert_eq!(
+        handed(&chain, 9),
+        Some(NODE),
+        "a hand-out after a terms change hands a run to the node that now takes it"
+    );
     offered(&chain, OWNER_KEY, NODE, None).unwrap();
     run(&chain, agent, &[]);
     run(&chain, agent, &[]);
@@ -770,7 +757,7 @@ fn compute_hands_each_run_to_the_next_node_in_turn_whose_slot_takes_it() {
 }
 
 #[test]
-fn the_turn_and_a_claim_pass_over_a_node_whose_offer_holds_no_toolchain_the_run_names() {
+fn the_turn_passes_over_a_node_whose_offer_holds_no_toolchain_the_run_names() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     let mut with_node = offer(&["host=b"], false);
@@ -794,8 +781,8 @@ fn the_turn_and_a_claim_pass_over_a_node_whose_offer_holds_no_toolchain_the_run_
     );
     run_asking(&chain, agent, node_26, &["host=a"], None, None);
     assert!(matches!(state(&chain, 5), Some(State::Queued(_))));
-    assert_eq!(claimable(&chain, NODE), Vec::<u64>::new());
-    assert_eq!(claim(&chain, NODE, 5).unwrap_err().code, code::WRONG_STATE);
+    assert_eq!(hand_out(&chain), None);
+    assert!(matches!(state(&chain, 5), Some(State::Queued(_))));
     let mut now_with_node = offer(&["host=a"], false);
     (now_with_node.offer.toolchains).push(("node-26".into(), "/opt/node".into()));
     offered(&chain, OWNER_KEY, NODE, Some(now_with_node)).unwrap();
@@ -807,19 +794,29 @@ fn the_turn_and_a_claim_pass_over_a_node_whose_offer_holds_no_toolchain_the_run_
 }
 
 #[test]
-fn no_node_evicts_a_run() {
-    let World { chain, agent } = world();
-    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
-    run(&chain, agent, &[]);
-    let evict = Op::Evict {
-        id: 1,
-        events: 0,
-        peak: 7 << 30,
-        tail: "linking".into(),
+fn the_retired_claim_evict_and_claimable_tags_read_as_nothing() {
+    let mut claim = abi::encode(&Op::Cancel { id: 1 });
+    claim[0] = 3;
+    assert!(Op::try_from_slice(&claim).is_err());
+    let mut evict = vec![8];
+    evict.extend([0; 28]);
+    assert!(Op::try_from_slice(&evict).is_err());
+    let pending = Query::Pending {
+        node: NODE.to_vec(),
+        page: PageRequest::first(1),
     };
-    let refused = from_the_node(&chain, &evict).unwrap_err();
-    assert_eq!(refused.code, code::WRONG_STATE);
-    assert_eq!(handed(&chain, 1), Some(NODE));
+    let mut claimable = abi::encode(&pending);
+    claimable[0] = 2;
+    assert!(Query::try_from_slice(&claimable).is_err());
+    let mut claimable_reply = abi::encode(&Reply::Run(None));
+    claimable_reply[0] = 2;
+    assert!(Reply::try_from_slice(&claimable_reply).is_err());
+    let handing = Op::HandOut {
+        page: PageRequest::first(1),
+    };
+    assert_eq!(abi::encode(&handing)[0], 11);
+    assert_eq!(abi::encode(&pending)[0], 3);
+    assert_eq!(abi::encode(&Reply::Run(None))[0], 4);
 }
 
 #[test]

@@ -34,10 +34,6 @@ pub(crate) fn cancel() -> Op {
     Op::Cancel { id: RUN }
 }
 
-pub(crate) fn claim() -> Op {
-    Op::Claim { id: RUN }
-}
-
 pub(crate) fn events() -> Op {
     Op::Events(vec![Event {
         id: RUN,
@@ -72,15 +68,6 @@ pub(crate) fn end() -> Op {
 
 pub(crate) fn expire() -> Op {
     Op::Expire { id: RUN }
-}
-
-pub(crate) fn evict() -> Op {
-    Op::Evict {
-        id: RUN,
-        events: 3,
-        peak: 12 << 30,
-        tail: "Compiling halo-node".into(),
-    }
 }
 
 pub(crate) fn requeue() -> Op {

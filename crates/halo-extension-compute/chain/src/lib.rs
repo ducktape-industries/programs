@@ -41,39 +41,39 @@ pub enum State {
     ::program::Described,
 )]
 #[ask(Compute)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Offer(Option<crate::Offer>))]
     #[tool_query(description = "A node's offer, or null.", example = crate::examples::offer)]
-    Offer { node: Vec<u8> },
+    Offer { node: Vec<u8> } = 0,
     #[ask(Reply::Offers(PageResponse<(Vec<u8>, crate::Offer)>))]
     #[tool_query(description = "Every node's offer by its key, a page at a time.", example = crate::examples::offers)]
-    Offers { page: PageRequest },
-    #[ask(Reply::Claimable(PageResponse<crate::Queued>))]
-    #[tool_query(description = "The queued runs a node's offer covers, oldest first, a page at a time: what its placement may claim.", example = crate::examples::claimable)]
-    Claimable { node: Vec<u8>, page: PageRequest },
+    Offers { page: PageRequest } = 1,
     #[ask(Reply::Pending(PageResponse<Row>))]
-    #[tool_query(description = "The runs a node claimed and runs now, a page at a time.", example = crate::examples::pending)]
-    Pending { node: Vec<u8>, page: PageRequest },
+    #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::examples::pending)]
+    Pending { node: Vec<u8>, page: PageRequest } = 3,
     #[ask(Reply::Run(Option<State>))]
-    #[tool_query(description = "A run still open: queued, or claimed with its node and whether it is stopping; null once it ended.", example = crate::examples::run)]
-    Run { id: u64 },
+    #[tool_query(description = "A run still open: queued, or handed to a node, with that node and whether it is stopping; null once it ended.", example = crate::examples::run)]
+    Run { id: u64 } = 4,
     #[ask(Reply::Queued(PageResponse<crate::Queued>))]
     #[tool_query(description = "The runs waiting for a node whose slot takes them, oldest first, a page at a time.", example = crate::examples::queued)]
-    Queued { page: PageRequest },
+    Queued { page: PageRequest } = 5,
     #[ask(Reply::Terms(crate::Terms))]
     #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
-    Terms { node: Vec<u8> },
+    Terms { node: Vec<u8> } = 6,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
-    Offer(Option<Offer>),
-    Offers(PageResponse<(Vec<u8>, Offer)>),
-    Claimable(PageResponse<Queued>),
-    Pending(PageResponse<Row>),
-    Run(Option<State>),
-    Queued(PageResponse<Queued>),
-    Terms(Terms),
+    Offer(Option<Offer>) = 0,
+    Offers(PageResponse<(Vec<u8>, Offer)>) = 1,
+    Pending(PageResponse<Row>) = 3,
+    Run(Option<State>) = 4,
+    Queued(PageResponse<Queued>) = 5,
+    Terms(Terms) = 6,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -84,7 +84,6 @@ pub struct OwnersOffer {
 
 pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
-pub const EVICTED: Map<u64, u64> = Map::new("evicted/");
 pub const TURN: Item<Vec<u8>> = Item::new("turn");
 
 pub struct Compute;
@@ -98,7 +97,6 @@ impl Program for Compute {
     const TABLES: &'static [::program::schema::Table] = &[
         OFFERS.table(),
         STOPPING.table(),
-        EVICTED.table(),
         TURN.table(),
         migrate::OFFERED.table(),
     ];
@@ -125,7 +123,6 @@ impl Program for Compute {
                     next: found.next,
                 }))
             }
-            Query::Claimable { node, page } => Ok(Reply::Claimable(claimable(ctx, &node, &page)?)),
             Query::Pending { node, page } => {
                 Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
             }
@@ -179,7 +176,6 @@ impl Awaiting for Compute {
                     .map(drop)
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
-            Op::Claim { id } => claim(&ctx, id, expiring).await,
             Op::Events(events) => {
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
             }
@@ -188,9 +184,6 @@ impl Awaiting for Compute {
                 halo_queue::end_saying(&ctx, id, events, end, last_word).await
             }
             Op::Expire { id } => halo_queue::expire_saying(&ctx, id, last_word),
-            Op::Evict { id, .. } => Err(wrong_state(format!(
-                "run {id} was not evicted: no node evicts a run"
-            ))),
             Op::Requeue { id, why } => requeue(&ctx, id, why, expiring).await,
             Op::Migrate { rows, limit } => {
                 let trusted = config(&ctx)?.trusted;
@@ -285,48 +278,6 @@ fn holds_its_toolchain(offer: &Offer, run: &Run) -> bool {
         return true;
     };
     offer.toolchains.iter().any(|(held, _)| held == named)
-}
-
-fn offer_of(ctx: &QueryCtx, node: &[u8]) -> Result<Offer, Error> {
-    honoured(ctx, node)?.ok_or_else(|| {
-        not_found(format!(
-            "node {} offers no runs, or its offer was its former owner's",
-            abi::hex(node)
-        ))
-    })
-}
-
-fn claimable(
-    ctx: &QueryCtx,
-    node: &[u8],
-    page: &PageRequest,
-) -> Result<PageResponse<Queued>, Error> {
-    let offer = offer_of(ctx, node)?;
-    let terms = halo_queue::terms_on(ctx, node)?;
-    let mut queued = halo_queue::queued(ctx, page)?;
-    let mut taken = Vec::new();
-    for run in std::mem::take(&mut queued.items) {
-        if takes(&terms, &offer, &run_of(&run.ask)?) {
-            taken.push(run);
-        }
-    }
-    queued.items = taken;
-    Ok(queued)
-}
-
-async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    let offer = offer_of(ctx, &node)?;
-    let queued = halo_queue::waiting(ctx, id)?
-        .ok_or_else(|| not_found(format!("run {id} is not queued")))?;
-    let terms = halo_queue::terms_on(ctx, &node)?;
-    if !takes(&terms, &offer, &run_of(&queued.ask)?) {
-        return Err(wrong_state(format!(
-            "node {} does not take run {id}: its compute slot's terms refuse its want, or its offer holds no toolchain the run names",
-            abi::hex(&node)
-        )));
-    }
-    halo_queue::claim(ctx, id, expire).await.map(drop)
 }
 
 async fn hand_out(ctx: &Ctx, id: u64, run: &Run, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
@@ -678,7 +629,6 @@ async fn keep(
 fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     let cancelled = STOPPING.has(ctx, &id);
     STOPPING.remove(ctx, &id);
-    EVICTED.remove(ctx, &id);
     let Err(why) = answer else {
         return None;
     };
@@ -720,7 +670,6 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("body", Value::count(body.len() as u64))],
         ),
         Op::Cancel { id } => run(format!("Cancel run {id}"), *id),
-        Op::Claim { id } => run(format!("Claim run {id}"), *id),
         Op::Events(events) => (
             format!("Send {} events of runs", events.len()),
             vec![field("events", Value::count(events.len() as u64))],
@@ -728,7 +677,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Kept { id, .. } => run(format!("Keep how run {id} ended"), *id),
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
-        Op::Evict { id, .. } => run(format!("Put evicted run {id} back in the queue"), *id),
         Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),
         Op::Migrate { limit, .. } => (
             format!("Recode at most {limit} offers or runs kept in the old shape"),

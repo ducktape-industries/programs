@@ -40,12 +40,12 @@ whatever code of this program runs then, so a Set cuts nothing off. A refused or
 that comes back while its check is still held errs the check.
 
 No count holds a check back: every offered check asks compute for its run the block after. Which
-machine takes a run, and when, is compute's: a run waits queued until a node whose compute slot's terms
-take it claims it, and a node claims what its computer has free for. `Sweep`, and each `Run` before it
+machine takes a run, and when, is compute's: compute hands each run to the next node in turn whose compute slot's terms
+take it, and a run waits queued while none does. `Sweep`, and each `Run` before it
 asks, settles the runs this runner holds: the run of a check that no longer runs is stopped and let
 go, and one a later attempt superseded is retired. No clock ends a check: it ends when its run
 passes, fails or is lost. A queued run waits until a machine takes it or a later attempt
-supersedes it, and a run compute queues again (its node lost it, or evicted it for memory) runs
+supersedes it, and a run compute queues again (its node lost it) runs
 from its start on the next machine.
 
 Every query is answered for anyone.
