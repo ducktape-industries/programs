@@ -681,6 +681,48 @@ fn the_calls_a_follow_names_are_the_assigned_keys_its_writes_add() {
 }
 
 #[test]
+fn a_slots_terms_are_followed_apart_from_its_assigned_calls_and_each_read_of_them_is_told() {
+    use abi::role::halo::{Event as Handed, Seeding};
+    let followed = terms_followed("halo", 5);
+    assert_eq!(followed.id, TERMS_FOLLOWED);
+    assert_ne!(TERMS_FOLLOWED, FOLLOWED);
+    assert_eq!(followed.program, "halo");
+    assert_eq!(followed.prefixes, [halo::TERMS.key(&5u64)]);
+    assert!(!halo::TERMS.key(&6u64).starts_with(&followed.prefixes[0]));
+    let changed = |id: u32| Handed::Changed {
+        id,
+        since: 1,
+        height: 2,
+        writes: Vec::new(),
+    };
+    let seeded = |after: Seeding| Handed::Seeded {
+        id: TERMS_FOLLOWED,
+        since: 1,
+        height: 2,
+        entries: Vec::new(),
+        after,
+    };
+    let unanswered = Handed::Unanswered {
+        id: TERMS_FOLLOWED,
+        since: 1,
+        height: 2,
+        why: String::new(),
+        writes: Vec::new(),
+    };
+    let cut = Handed::Cut {
+        id: TERMS_FOLLOWED,
+        why: String::new(),
+    };
+    assert!(terms_read(&changed(TERMS_FOLLOWED)));
+    assert!(terms_read(&seeded(Seeding::Load)));
+    assert!(terms_read(&seeded(Seeding::Cut)));
+    assert!(terms_read(&unanswered));
+    assert!(!terms_read(&changed(FOLLOWED)));
+    assert!(!terms_read(&cut));
+    assert!(!terms_read(&Handed::Placed { id: 5 }));
+}
+
+#[test]
 fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_as_one() {
     let mut assigned = Assigned {
         due: vec![row_at(3, 6)],

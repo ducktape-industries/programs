@@ -1,4 +1,4 @@
-//! One claimed run on this computer: its inputs placed, its confined run waited on with an `alive`
+//! One run compute handed this computer: its inputs placed, its confined run waited on with an `alive`
 //! beat every `every` ms (stopped once cancelled), each phase a `note`, and what it kept landed on
 //! the chain, which commits it, then this node's upload custody of what the chain holds ended.
 use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
@@ -6,7 +6,7 @@ use compute::{Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Row, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
-use crate::{evicted_peak, inputs, land, process, submit, taken};
+use crate::{inputs, land, process, submit, taken};
 
 struct Said {
     id: u64,
@@ -122,10 +122,7 @@ pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(),
         cache_bound: offer.cache_bound,
         packs: compute::PACKS.to_owned(),
     };
-    let ask = match evicted_peak(ctx, id)? {
-        Some(_) => ProcessAsk::Confined(confined),
-        None => ProcessAsk::Evictable(confined),
-    };
+    let ask = ProcessAsk::Confined(confined);
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
@@ -161,14 +158,9 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
                 land(ctx, &Op::Kept { id, events, kept }).await?;
                 return taken(ctx, put).await;
             }
-            Ok(Waited::Evicted(evicted)) => {
-                let evict = Op::Evict {
-                    id,
-                    events: said.seq,
-                    peak: evicted.peak,
-                    tail: evicted.tail,
-                };
-                return submit(ctx, &evict).await;
+            Ok(Waited::Evicted(_)) => {
+                let why = "the host answered an eviction for a confined run".to_owned();
+                return said.refused(ctx, why).await;
             }
             Ok(Waited::Ended(_)) => {
                 let why = "the host answered a command's end for a confined run".to_owned();

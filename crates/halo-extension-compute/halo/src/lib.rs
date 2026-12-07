@@ -1,14 +1,12 @@
-//! Compute's placed code: each head claims the queued runs its slot's terms take that the host admits
-//! by what it holds and what compute assigns here; it follows the runs claimed here and runs each
-//! new one confined, beating and sending what it kept; a load requeues what an earlier run left.
+//! Compute's placed code: each time it reads its slot's terms, as the slot loads and as they change,
+//! it has compute hand its queue out; it follows the runs compute hands this node and runs each one
+//! confined, beating and sending what it kept; a load requeues what an earlier run left.
 mod inputs;
 mod ran;
 
-use abi::role::halo::{
-    AdmitCores, Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT, Wanting,
-};
+use abi::role::halo::{Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
-use compute::{End, Offer, Op, Row};
+use compute::{End, Offer, Op, PageRequest, Row};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 pub const RESTARTED: &str = "the halo restarted while this run ran";
@@ -32,51 +30,6 @@ fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
     };
     let current = halo_queue::placed_owner(ctx, node)? == Some(made.owner);
     Ok(current.then_some(made.offer))
-}
-
-pub(crate) fn evicted_peak(ctx: &Ctx, id: u64) -> Result<Option<u64>, Error> {
-    compute::EVICTED.row_of(ctx, compute::PROGRAM, &id)
-}
-
-fn wanting(ctx: &Ctx, id: u64) -> Result<Wanting, Error> {
-    let peak = evicted_peak(ctx, id)?;
-    let cores = None;
-    Ok(Wanting { id, cores, peak })
-}
-
-pub fn covered(
-    queued: Vec<halo_queue::Queued>,
-    terms: &halo_queue::Terms,
-) -> Result<Vec<u64>, Error> {
-    let mut covered = Vec::new();
-    for queued in queued {
-        let run: compute::Run = abi::decode(&queued.ask).map_err(program::kernel::error_from)?;
-        if terms.takes(&run.want.labels, Some(run.account)) {
-            covered.push(queued.id);
-        }
-    }
-    Ok(covered)
-}
-
-async fn admitted(
-    ctx: &Ctx,
-    terms: &halo_queue::Terms,
-    assigned_here: &[Row],
-) -> Result<Vec<u64>, Error> {
-    let page = u64::from(abi::role::halo::MAX_PAGE);
-    let queued = halo_queue::placed_queued(ctx, compute::PROGRAM, None, page)?;
-    let covered = covered(queued, terms)?;
-    if covered.is_empty() {
-        return Ok(Vec::new());
-    }
-    let queued = (covered.into_iter())
-        .map(|id| wanting(ctx, id))
-        .collect::<Result<_, _>>()?;
-    let unstarted = (assigned_here.iter())
-        .map(|row| wanting(ctx, row.id))
-        .collect::<Result<_, _>>()?;
-    let admit = AdmitCores { unstarted, queued };
-    process(ctx, &ProcessAsk::AdmitCores(admit)).await
 }
 
 async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
@@ -109,8 +62,17 @@ pub(crate) async fn process<T: BorshDeserialize>(ctx: &Ctx, ask: &ProcessAsk) ->
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
-async fn claimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    submit(ctx, &Op::Claim { id }).await
+async fn hand_out_the_queue(ctx: &Ctx) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let answer = land(ctx, &Op::HandOut { page }).await?;
+        let next: Option<Vec<u8>> = abi::decode(&answer).map_err(program::kernel::error_from)?;
+        let Some(next) = next else {
+            return Ok(());
+        };
+        after = Some(next);
+    }
 }
 
 async fn cut(ctx: &Ctx, row: Row, reason: String) -> Result<(), Error> {
@@ -131,27 +93,16 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
-async fn claims(ctx: &Ctx, node: &[u8], slot: abi::role::halo::PlacementId) -> Result<(), Error> {
-    if offer(ctx, node)?.is_none() {
-        return Ok(());
-    }
-    let terms = halo_queue::placed_terms(ctx, slot)?;
-    let assigned_here = halo_queue::placed_assigned_to(ctx, compute::PROGRAM, node)?;
-    let admitted = admitted(ctx, &terms, &assigned_here).await?;
-    first_refusal(program::all(admitted.into_iter().map(|id| claimed(ctx, id))).await)
-}
-
 impl Awaiting for ComputeHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let placement = placement(&ctx).await?;
-        let slot = placement.id;
-        let node = placement.node;
+        let Placement { id, node, .. } = placement(&ctx).await?;
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
-                halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await
+                halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await?;
+                halo_queue::placed_follow_terms(&ctx, id).await
             }
-            Event::Head { .. } => claims(&ctx, &node, slot).await,
-            Event::Lane { .. } => Ok(()),
+            event if halo_queue::terms_read(&event) => hand_out_the_queue(&ctx).await,
+            Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
                 let assigned = halo_queue::placed_assigned(&ctx, compute::PROGRAM, event)?;
                 let Some(assigned) = assigned else {
@@ -175,47 +126,3 @@ program::export_awaiting!(ComputeHalo);
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod covered_tests {
-    use super::*;
-
-    fn queued(id: u64, labels: &[&str]) -> halo_queue::Queued {
-        queued_with(id, labels, Vec::new())
-    }
-
-    fn queued_with(id: u64, labels: &[&str], body: Vec<u8>) -> halo_queue::Queued {
-        let run = compute::Run {
-            account: 21,
-            body,
-            want: compute::Want {
-                labels: labels.iter().map(|label| (*label).to_owned()).collect(),
-            },
-            every: 1000,
-            keep: "/shared/jobs/J-1-x/runs/r1".to_owned(),
-        };
-        halo_queue::Queued {
-            id,
-            requester: "harness".into(),
-            ask: abi::encode(&run),
-            delivery: halo_queue::Delivery::Whole,
-            made: 1,
-        }
-    }
-
-    #[test]
-    fn runs_a_slot_does_not_take_at_the_queues_head_hold_back_none_behind_them() {
-        let terms = halo_queue::Terms {
-            labels: vec!["linux".to_owned()],
-            reserved: false,
-            callers: None,
-        };
-        let rows = vec![
-            queued(1, &["mac"]),
-            queued(2, &["mac"]),
-            queued(3, &["linux"]),
-            queued(4, &["linux"]),
-        ];
-        assert_eq!(covered(rows, &terms).unwrap(), [3, 4]);
-    }
-}

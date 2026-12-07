@@ -465,6 +465,37 @@ pub async fn placed_follow_assigned(ctx: &Ctx, program: &str, node: &[u8]) -> Re
     placed_follow(ctx, &following(program, vec![assigned_to(node)])).await
 }
 
+pub const TERMS_FOLLOWED: u32 = 1;
+
+pub fn terms_followed(program: &str, id: abi::role::halo::PlacementId) -> FollowAsk {
+    FollowAsk {
+        id: TERMS_FOLLOWED,
+        program: program.to_owned(),
+        prefixes: vec![halo::TERMS.key(&id)],
+    }
+}
+
+pub async fn placed_follow_terms(ctx: &Ctx, id: abi::role::halo::PlacementId) -> Result<(), Error> {
+    let program = ctx.env().role(abi::role::HALO)?.clone();
+    placed_follow(ctx, &terms_followed(&program, id)).await
+}
+
+pub fn terms_read(event: &Handed) -> bool {
+    matches!(
+        event,
+        Handed::Seeded {
+            id: TERMS_FOLLOWED,
+            ..
+        } | Handed::Changed {
+            id: TERMS_FOLLOWED,
+            ..
+        } | Handed::Unanswered {
+            id: TERMS_FOLLOWED,
+            ..
+        }
+    )
+}
+
 pub fn placed_assigned(
     ctx: &QueryCtx,
     program: &str,
