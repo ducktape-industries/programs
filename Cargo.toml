@@ -133,6 +133,15 @@ opt-level = 2
 [profile.dev.package.design]
 opt-level = 2
 
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+
+[profile.dev.package.regalloc2]
+opt-level = 3
+
+[profile.dev.package.wasmparser]
+opt-level = 3
+
 # a view and a program ship as cdylibs for wasm32-unknown-unknown; the release
 # profile is what their bytes come out of.
 [profile.release]
