@@ -7,7 +7,7 @@ use ::task::{
 use conversations::frame::{Given, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
-    Session,
+    LinkWindow, Session,
 };
 use view::prelude::{Changes, Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -388,6 +388,35 @@ fn pressing_a_row_opens_its_task_beside_the_list() {
     has(&cx, &["Ops read as cards", "T-1112 · halo light proof"]);
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
+    assert!(
+        cx.host().requests::<LinkWindow>().is_empty(),
+        "a plain press turns this frame and opens no window"
+    );
+}
+
+#[test]
+fn a_secondary_press_on_a_row_opens_its_task_in_a_new_window_and_leaves_this_frame_as_it_was() {
+    let secondaries = [
+        (true, view::Modifiers::command()),
+        (false, view::Modifiers::control()),
+    ];
+    for (command_keys, secondary) in secondaries {
+        let mut cx = opened_with(false, false);
+        cx.host().handle::<LinkWindow>(|_| Ok(()));
+        cx.simulate_command_keys(command_keys);
+        cx.simulate_resize(1600., 900.);
+        cx.run_until_parked();
+        cx.simulate_click_with("task-1111", secondary);
+        cx.run_until_parked();
+        let link = ducklink::mint("duckpond-725bcad1", ::task::PROGRAM, &["1111"]);
+        assert_eq!(cx.host().requests::<LinkWindow>(), Vec::from_iter(link));
+        lacks(&cx, &["Ops read as cards"]);
+        let showing = cx.host().requests::<HostShowing>();
+        assert!(
+            !showing.iter().any(|shown| shown == "1111"),
+            "this frame stays on what it showed"
+        );
+    }
 }
 
 #[test]

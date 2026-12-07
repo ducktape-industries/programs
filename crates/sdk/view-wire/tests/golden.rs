@@ -1261,6 +1261,17 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 retitled: false,
             },
         ),
+        exchange::<WatchSlotShowing>(
+            (),
+            SlotShowing {
+                window: 2,
+                program: "chat".into(),
+                item: "general".into(),
+                title: "#general".into(),
+                retitled: false,
+                before: "random".into(),
+            },
+        ),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

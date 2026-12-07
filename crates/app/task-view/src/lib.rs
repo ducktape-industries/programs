@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing, HostTitle,
+    LinkWindow,
 };
 use view::prelude::*;
 
@@ -315,10 +316,30 @@ impl Tasks {
         self.list_w = list_width(self.list_w, self.width) + dx;
     }
 
-    fn task_link(&self) -> Option<String> {
+    fn link_of(&self, task: u32) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let number = self.opened?.to_string();
+        let number = task.to_string();
         ducklink::mint(chain, ::task::PROGRAM, &[number.as_str()])
+    }
+
+    pub(crate) fn pick(&mut self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {
+        match in_a_new_window {
+            true => self.open_in_a_new_window(task, cx),
+            false => self.open(Some(task), cx),
+        }
+    }
+
+    fn open_in_a_new_window(&mut self, task: u32, cx: &mut Context<Self>) {
+        let Some(link) = self.link_of(task) else {
+            return;
+        };
+        let opened = cx.host().ask::<LinkWindow>(link);
+        cx.land(opened, |_, opened, cx| {
+            if let Err(refusal) = opened {
+                cx.log_refused("the task's window", &refusal);
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn talk_link(&self) -> Option<String> {
@@ -330,7 +351,7 @@ impl Tasks {
     }
 
     pub(crate) fn open_apart(&mut self, cx: &mut Context<Self>) {
-        if let Some(link) = self.task_link() {
+        if let Some(link) = self.opened.and_then(|task| self.link_of(task)) {
             cx.host().open_link_pane(&link);
         }
     }

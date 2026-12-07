@@ -109,6 +109,7 @@ slot.listed None () -> SlotListed
 slot.notices None () -> SlotNotices
 slot.opened None () -> SlotOpened
 slot.rail None () -> SlotRail
+slot.showing None () -> SlotShowing
 slot.titled None () -> SlotListed
 slot.titles None TitleAsk -> Titles
 slot.windows None () -> SlotWindows
@@ -416,6 +417,7 @@ SlotOpened = Struct { fields: NamedFields([("window", "u32"), ("program", "Strin
 SlotPane = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String")]) }
 SlotRail = Struct { fields: NamedFields([("rows", "Vec<SlotRow>")]) }
 SlotRow = Struct { fields: NamedFields([("program", "String"), ("label", "String"), ("group", "Option<String>"), ("badge", "i64")]) }
+SlotShowing = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool"), ("before", "String")]) }
 SlotWindow = Struct { fields: NamedFields([("window", "u32"), ("panes", "Vec<SlotPane>"), ("front_pane", "u32")]) }
 SlotWindows = Struct { fields: NamedFields([("here", "u32"), ("front", "Option<u32>"), ("windows", "Vec<SlotWindow>")]) }
 SlowBlock = Struct { fields: NamedFields([("height", "u64"), ("total_ms", "u64"), ("behind_ms", "u64"), ("commands", "u64"), ("commands_ms", "u64"), ("executing_ms", "u64"), ("committing_ms", "u64"), ("verifying_ms", "u64"), ("publishing_ms", "u64"), ("recording_ms", "u64"), ("proposer_ms", "u64"), ("history_ms", "u64"), ("receipting_ms", "u64"), ("seating_ms", "u64"), ("snapshot_ms", "u64"), ("slowest", "Option<SlowestTransaction>"), ("commit_step", "Option<SlowestCommitStep>")]) }

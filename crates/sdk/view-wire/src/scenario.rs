@@ -119,6 +119,12 @@ impl Windows for methods::SlotOpened {
     }
 }
 
+impl Windows for methods::SlotShowing {
+    fn renumber(&mut self, number: &dyn Fn(u32) -> u32) {
+        self.window = number(self.window);
+    }
+}
+
 impl Windows for methods::SlotWindows {
     fn renumber(&mut self, number: &dyn Fn(u32) -> u32) {
         self.here = number(self.here);
@@ -172,6 +178,7 @@ macro_rules! kinds {
 kinds! {
     methods::WatchSlotWindows => Feed::State,
     methods::WatchSlotOpened => Feed::Each,
+    methods::WatchSlotShowing => Feed::Each,
     methods::CloseSlotItem => Feed::Asked,
     methods::HostShowing => Feed::Asked,
 }

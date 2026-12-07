@@ -49,6 +49,13 @@ impl Window {
         gpui::Keystroke::parse_with_os(written, os)
             .is_ok_and(|key| key.key == keystroke.key && key.modifiers == keystroke.modifiers)
     }
+    pub fn secondary_held(&self, modifiers: gpui::Modifiers) -> bool {
+        match self.app.command_keys.get() {
+            Some(true) => modifiers.platform,
+            Some(false) => modifiers.control,
+            None => false,
+        }
+    }
     /// Gives the keyboard to the element `id` names in the frame this tick
     /// renders. `id` is the element's own: the SDK, which lowered the ids
     /// above it, sends the host the element's whole path. An id two scopes

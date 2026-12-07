@@ -150,8 +150,8 @@ pane N of window M). REQUEST and ITEM are JSON in the serde shape of the
 method's types; `scenario::kind` knows the kinds a scenario may name, and a
 replay refuses a call of such a kind that the scenario does not list. An item
 of a feed that carries state (`slot.windows`) is what the seat holds by then;
-an item of a feed that carries each happening (`slot.opened`) is the next one
-it hears. A behaviour change adds a scenario at its new level and leaves the
+an item of a feed that carries each happening (`slot.opened`, `slot.showing`) is the
+next one it hears. A behaviour change adds a scenario at its new level and leaves the
 old one as it is. The app pins merged programs, so a scenario changed on one
 side breaks the other side's replay at the app's next pin bump, not at the
 edit.

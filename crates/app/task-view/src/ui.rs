@@ -191,8 +191,10 @@ fn task_row(
 ) -> Stateful<Div> {
     let id = row.id;
     let picked = view.opened == Some(id);
-    let pressed =
-        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open(Some(id), cx));
+    let pressed = cx.listener(move |view: &mut Tasks, click: &ClickEvent, window, cx| {
+        let in_a_new_window = window.secondary_held(click.modifiers());
+        view.pick(id, in_a_new_window, cx)
+    });
     let item = item(view, row, now, ladder, theme, cx);
     let element = design::row(format!("task-{id}"), ladder, theme)
         .min_h(ladder.row_tall)

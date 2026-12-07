@@ -80,8 +80,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `Event::FrameAsked`, `host.framed`, `host.frame_ask` and `host.frame_answer`. Level 51:
 // `blob.section`, one custom section of a blob, read on the host. Level 52: `store.turn`,
 // `notify.sealed`, `notify.opening` and `notify.opened`. Level 53: the manifest's `stills`
-// line and `link.shows`.
-pub const WIRE_LEVEL: u32 = 53;
+// line and `link.shows`. Level 54: `slot.showing`.
+pub const WIRE_LEVEL: u32 = 54;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

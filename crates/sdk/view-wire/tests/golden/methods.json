@@ -2982,6 +2982,18 @@
     "request": null
   },
   {
+    "kind": "slot.showing",
+    "reply": {
+      "before": "random",
+      "item": "general",
+      "program": "chat",
+      "retitled": false,
+      "title": "#general",
+      "window": 2
+    },
+    "request": null
+  },
+  {
     "kind": "slot.close",
     "reply": null,
     "request": {

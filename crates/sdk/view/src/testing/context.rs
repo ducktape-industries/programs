@@ -645,6 +645,22 @@ impl TestAppContext {
     /// the press put the keyboard on it or on the innermost node around it
     /// that can hold it.
     pub fn simulate_click(&mut self, name: &str) {
+        self.click_named(name, gpui::ClickEvent::default());
+    }
+    pub fn simulate_click_with(&mut self, name: &str, modifiers: gpui::Modifiers) {
+        let click = gpui::ClickEvent::Mouse(gpui::MouseClickEvent {
+            down: gpui::MouseDownEvent {
+                modifiers,
+                ..Default::default()
+            },
+            up: gpui::MouseUpEvent {
+                modifiers,
+                ..Default::default()
+            },
+        });
+        self.click_named(name, click);
+    }
+    fn click_named(&mut self, name: &str, click: gpui::ClickEvent) {
         let Some(chain) = button(self.root(), name) else {
             panic!("no button {name:?} in {:?}", self.texts());
         };
@@ -655,7 +671,7 @@ impl TestAppContext {
             |i| i.on_click,
             |handler, _| Event::Click {
                 handler,
-                event: (&gpui::ClickEvent::default()).into(),
+                event: (&click).into(),
             },
         );
         let pressed = focus::pressed(&chain);

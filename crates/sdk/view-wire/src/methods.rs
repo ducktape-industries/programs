@@ -2246,6 +2246,9 @@ methods! {
     NotifySeenAll, "notify.seen_all", (), ();
     /// `host.key`: a subscription to this network's device key ([`KeyState`]): the state at subscribe, then an item per change, handed before the `host.session` item the same change moves. `unknown_request` before.
     WatchKey, "host.key", (), KeyState;
+    /// `slot.showing`: `slot.opened` whose item also names what the pane showed until then
+    /// ([`SlotShowing`]). `unknown_request` before.
+    WatchSlotShowing, "slot.showing", (), SlotShowing;
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
@@ -2259,6 +2262,20 @@ pub struct SlotOpened {
     pub item: String,
     pub title: String,
     pub retitled: bool,
+}
+
+/// A pane of `window` came to show `item` of `program`, titled `title`, having shown `before` until then (empty when it showed none); or, `retitled`, the item it shows took that title.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotShowing {
+    pub window: u32,
+    pub program: String,
+    pub item: String,
+    pub title: String,
+    pub retitled: bool,
+    pub before: String,
 }
 
 /// An item of a program, as `host.showing`'s grammar names it.
