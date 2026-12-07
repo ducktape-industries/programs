@@ -2,6 +2,7 @@ use super::*;
 
 const CONTEXT: &str = "/home/Ada/network";
 const RULE: &str = "/home/Ada/rule.md";
+const DOCTRINE: &str = "/prompts/network/doctrine.md";
 
 fn locked() -> World {
     let unbound: ::program::Roles = ::program::MockHost::roles()
@@ -215,6 +216,37 @@ fn a_file_written_beneath_the_root_before_the_lock_is_read_by_no_one_and_stops_a
     assert!(said.contains("not harness's"), "{said}");
 }
 
+fn seq_of(chain: &MockChain, id: &str) -> u64 {
+    let asked = ::conversations::Query::MessageById {
+        message_id: id.into(),
+    };
+    let ::conversations::Reply::Message(Some(source)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the source message reads");
+    };
+    source.seq
+}
+
+fn with_a_person_only_section() -> World {
+    let world = locked();
+    let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n\n[[section]]\nname = \"Doctrine\"\nfile = \"doctrine.md\"\nperson_only = true\n";
+    commit(
+        &world.chain,
+        ADA,
+        &format!("{CONTEXT}/context.toml"),
+        manifest,
+    );
+    commit(
+        &world.chain,
+        ADA,
+        &format!("{CONTEXT}/doctrine.md"),
+        "Pin one.",
+    );
+    adopted(&world);
+    world
+}
+
 fn revised_by_ada(world: &World, path: &str, height: u64, new_body: &str) {
     let chain = &world.chain;
     chain.at(height, 0);
@@ -224,22 +256,14 @@ fn revised_by_ada(world: &World, path: &str, height: u64, new_body: &str) {
         "s1",
         "Keep notes in /shared/notes from now on.",
     );
-    let asked = ::conversations::Query::MessageById {
-        message_id: "s1".into(),
-    };
-    let ::conversations::Reply::Message(Some(source)) =
-        chain.query(::conversations::PROGRAM, &asked).unwrap()
-    else {
-        panic!("the source message reads");
-    };
     let revise = Op::Revise {
         path: path.into(),
         source: PromptSource {
             channel: "general".into(),
-            seq: source.seq,
+            seq: seq_of(chain, "s1"),
         },
         reason: "notes moved".into(),
-        model_of: None,
+        model_of: Some(world.agent),
     };
     chain.submit(signed(ADA), harness(), &revise).unwrap();
     chain.at(height + 1, 0);
@@ -419,5 +443,90 @@ fn an_agents_own_compaction_text_is_written_new_and_follows_the_networks_on_a_su
     assert_eq!(
         body(chain, &summary)["compaction_instruction"],
         "Keep each decision with its purpose.\n\nCarry every open task."
+    );
+}
+
+#[test]
+fn a_section_the_manifest_marks_person_only_is_revised_by_a_person() {
+    let world = with_a_person_only_section();
+    revised_by_ada(&world, DOCTRINE, 1, "Pin one. Pin two.");
+    assert_eq!(
+        read_file(&world.chain, DOCTRINE).as_deref(),
+        Some("Pin one. Pin two.\n")
+    );
+}
+
+#[test]
+fn an_agent_on_a_persons_message_may_not_revise_the_rule_the_manifest_or_a_person_only_section() {
+    let mut world = with_a_person_only_section();
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    use crate::schema::tests::code_with;
+    use ::program::schema::interface;
+    let codes = [
+        (PROGRAM, code_with(&interface::<Harness>())),
+        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (
+            ::conversations::PROGRAM,
+            code_with(&interface::<::conversations::Conversations>()),
+        ),
+    ];
+    crate::schema::tests::listed(&world.chain, &codes);
+    let chain = &world.chain;
+    world.post(ADA, "general", "s1", "Add a pin to the doctrine.");
+    let seq = seq_of(chain, "s1");
+    let thread = world.opened("m1", "add the pin", Some(WINDOW));
+    let files = [
+        ("rule", "/prompts/network/revise.md"),
+        ("manifest", "/prompts/network/context.toml"),
+        ("doctrine", DOCTRINE),
+    ];
+    let before: Vec<Option<String>> = files
+        .iter()
+        .map(|(_, path)| read_file(chain, path))
+        .collect();
+    let calls: Vec<(&str, &str, Value)> = files
+        .iter()
+        .map(|(call, path)| {
+            let revise = json!({ "revise": {
+                "path": path,
+                "source": { "channel": "general", "seq": seq },
+                "reason": "add the pin",
+                "model_of": null,
+            } });
+            let input = json!({ "program": PROGRAM, "op": revise });
+            (*call, "network_call", input)
+        })
+        .collect();
+    super::schedule::turn(&world, 3, &calls);
+    for (call, path) in files {
+        let refused = super::schedule::refused(chain, thread, call);
+        let why = format!("resolve: {path} is revised by a person, not on a person's message");
+        assert!(refused.contains(&why), "{refused}");
+    }
+    let after: Vec<Option<String>> = files
+        .iter()
+        .map(|(_, path)| read_file(chain, path))
+        .collect();
+    assert_eq!(after, before);
+}
+
+#[test]
+fn a_persons_revise_of_the_manifest_is_written_only_as_a_manifest_that_reads() {
+    let manifest = "/prompts/network/context.toml";
+    let world = with_a_person_only_section();
+    let before = read_file(&world.chain, manifest);
+    revised_by_ada(&world, manifest, 1, "[[section]\nname = ");
+    assert_eq!(read_file(&world.chain, manifest), before);
+    let world = with_a_person_only_section();
+    let flagged = "[[section]]\nname = \"Doctrine\"\nfile = \"doctrine.md\"\nperson_only = \"yes\"";
+    revised_by_ada(&world, manifest, 1, flagged);
+    assert_eq!(read_file(&world.chain, manifest), before);
+    let world = with_a_person_only_section();
+    let reads = "[[section]]\nname = \"Doctrine\"\nfile = \"doctrine.md\"\nperson_only = true";
+    revised_by_ada(&world, manifest, 1, reads);
+    assert_eq!(
+        read_file(&world.chain, manifest),
+        Some(format!("{reads}\n"))
     );
 }

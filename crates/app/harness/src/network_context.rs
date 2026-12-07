@@ -12,6 +12,7 @@ pub const NETWORK_CONTEXT: Map<String, ContextRoot> = Map::new("network-context/
 pub(crate) const CONTEXT_KEPT: Map<String, ContextTold> = Map::new("network-context-kept/");
 pub(crate) const CONTEXT_TOLD: Map<u64, ContextTold> = Map::new("network-context-told/");
 const NETWORK: &str = "network";
+const MANIFEST: &str = "context.toml";
 
 /// The files folder the network's context is read from.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -94,6 +95,30 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
 
 pub(crate) fn forget(ctx: &ExecCtx, thread: u64) {
     CONTEXT_TOLD.remove(ctx, &thread);
+}
+
+pub(crate) fn revised_by_a_person(ctx: &QueryCtx, root: &str, path: &str) -> Result<bool, Error> {
+    if path == format!("{root}/{MANIFEST}") {
+        return Ok(true);
+    }
+    let Ok(sections) = read::sections(ctx, root)? else {
+        return Ok(false);
+    };
+    Ok(sections
+        .iter()
+        .any(|section| section.person_only && section.holds(root, path)))
+}
+
+pub(crate) fn manifest_reads(ctx: &QueryCtx, path: &str, text: &str) -> Result<(), Error> {
+    let Some(root) = root(ctx)? else {
+        return Ok(());
+    };
+    if path != format!("{root}/{MANIFEST}") {
+        return Ok(());
+    }
+    read::parse(text)
+        .map(|_| ())
+        .map_err(|malformed| invalid(format!("write: the new text does not parse: {malformed}")))
 }
 
 fn context_now(ctx: &ExecCtx) -> Result<Option<ContextTold>, Error> {

@@ -673,7 +673,8 @@ the room drops brings none. The network's context (`SetContext { root }`: the va
 an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
-retired, is left out until it is resumed). Each new turn reads the folder's tree and each entry's
+retired, is left out until it is resumed), and `person_only = true` on a section whose file or
+folder only a person revises. Each new turn reads the folder's tree and each entry's
 standing: a conversation not told yet (new, or summarized since) gets every section as one input,
 one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one.
@@ -691,7 +692,9 @@ and writes the answer's text before its `=== note ===` line as the new body, the
 byte for byte, on the snapshot it read (stale otherwise), its commit naming the source, the
 reason and the note, keeping the text it replaced as `<root>/replaced/<snapshot>/…` under the
 snapshot it read, which it answers as `replaced`. An agent's prompt (`<root>/<account>/…`) is revised by that agent, its
-manager or a person; the context by anyone on a person's message; the rule by a person. Each
+manager or a person; the context by anyone on a person's message; the rule, `context.toml` and
+each section it marks `person_only` by a person sending Revise as their own account, never by an
+agent acting on a person's message, refused at `resolve` naming the file. Each
 conversation of the revised agent, or every one for the context, is sent its whole new system
 prompt or context on its next turn, not a list of changes. `Adopt { agent, with }` moves an
 agent's configuration (as `<root>/<account>/config.md`) and opening files, and `with` as more

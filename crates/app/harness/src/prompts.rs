@@ -161,7 +161,7 @@ pub(crate) fn carried(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<()
 enum Owned {
     Agent(Agent),
     Context,
-    Rule,
+    Person { in_context: bool },
 }
 
 fn owned_by(ctx: &QueryCtx, root: &str, path: &str) -> Result<Owned, Error> {
@@ -169,10 +169,14 @@ fn owned_by(ctx: &QueryCtx, root: &str, path: &str) -> Result<Owned, Error> {
     if let Some(context) = context {
         let rule = format!("{context}/{RULE}");
         if path == rule {
-            return Ok(Owned::Rule);
+            return Ok(Owned::Person { in_context: false });
         }
         if beneath(&context, path) {
-            return Ok(Owned::Context);
+            let by_a_person = crate::network_context::revised_by_a_person(ctx, &context, path)?;
+            return Ok(match by_a_person {
+                true => Owned::Person { in_context: true },
+                false => Owned::Context,
+            });
         }
     }
     let below = path.strip_prefix(root).unwrap_or_default();
@@ -206,6 +210,7 @@ fn caller(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
 fn may_revise(
     ctx: &QueryCtx,
     owned: &Owned,
+    path: &str,
     by: AccountNumber,
     author: &Principal,
 ) -> Result<(), Error> {
@@ -235,11 +240,11 @@ fn may_revise(
                 )),
             }
         }
-        Owned::Rule => match by_user {
+        Owned::Person { .. } => match by_user {
             true => Ok(()),
-            false => Err(unauthorized(
-                "resolve: the revise rule is revised by a person",
-            )),
+            false => Err(unauthorized(format!(
+                "resolve: {path} is revised by a person, not on a person's message"
+            ))),
         },
     }
 }
@@ -307,7 +312,7 @@ fn repassing(
 ) -> Result<Agent, Error> {
     let named = match owned {
         Owned::Agent(agent) => Some(agent.number),
-        Owned::Context | Owned::Rule => None,
+        Owned::Context | Owned::Person { .. } => None,
     };
     let number = model_of.or(named).unwrap_or(by);
     harnessed_agent(ctx, number)?.ok_or_else(|| {
@@ -488,8 +493,8 @@ async fn put(
 fn revised(ctx: &ExecCtx, owned: &Owned) -> Result<(), Error> {
     let scope = match owned {
         Owned::Agent(agent) => format!("agent/{}", agent.number),
-        Owned::Context => NETWORK.to_owned(),
-        Owned::Rule => return Ok(()),
+        Owned::Context | Owned::Person { in_context: true } => NETWORK.to_owned(),
+        Owned::Person { in_context: false } => return Ok(()),
     };
     let next = REVISIONS.get(ctx)?.unwrap_or(0) + 1;
     REVISIONS.put(ctx, &next);
@@ -597,7 +602,7 @@ pub(crate) async fn revise(
     let owned = owned_by(ctx, &root, &path)?;
     let (snapshot, before) = before_revise(ctx, &path)?;
     let message = source_message(ctx, by, &source)?;
-    may_revise(ctx, &owned, by, &message.author)?;
+    may_revise(ctx, &owned, &path, by, &message.author)?;
     let (_, rule) = rule_text(ctx)?;
     let agent = repassing(ctx, &owned, model_of, by)?;
     let existed = before.is_some();
@@ -614,6 +619,7 @@ pub(crate) async fn revise(
             invalid(format!("write: the new text does not parse: {malformed}"))
         })?;
     }
+    crate::network_context::manifest_reads(ctx, &path, &written)?;
     let commit_message = format!(
         "revise {path}\n\nsource: chat {}/{} by {:?}\nreason: {reason}\nnote: {note}",
         source.channel, source.seq, message.author

@@ -2,7 +2,28 @@
 use ::program::{BlobId, Error, QueryCtx, code, unexpected_reply};
 use identity_contract::{AccountNumber, Kind, Profile, Standing};
 
-use super::{ContextPiece as Piece, ContextTold as Told};
+use super::{ContextPiece as Piece, ContextTold as Told, MANIFEST};
+
+pub(super) struct Section {
+    name: String,
+    file: Option<String>,
+    folder: Option<String>,
+    pub(super) person_only: bool,
+}
+
+impl Section {
+    pub(super) fn holds(&self, root: &str, path: &str) -> bool {
+        let file = self
+            .file
+            .as_ref()
+            .is_some_and(|file| path == format!("{root}/{file}"));
+        let folder = self
+            .folder
+            .as_ref()
+            .is_some_and(|folder| crate::prompts::beneath(&format!("{root}/{folder}"), path));
+        file || folder
+    }
+}
 
 pub(super) fn tree(ctx: &QueryCtx, root: &str) -> Result<Option<BlobId>, Error> {
     let asked = files::Query::Stat {
@@ -26,33 +47,17 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
         pieces: Vec::new(),
         entry_folders: Vec::new(),
     };
-    let manifest = format!("{root}/context.toml");
-    let parsed = text(ctx, &manifest)?.map(|text| text.parse::<toml::Table>());
-    let table = match parsed {
-        Some(Ok(table)) => table,
-        Some(Err(error)) => {
-            told.pieces.push(problem(&manifest, &error.to_string()));
-            return Ok(told);
-        }
-        None => {
-            told.pieces.push(problem(&manifest, "is not there"));
+    let sections = match sections(ctx, root)? {
+        Ok(sections) => sections,
+        Err(why) => {
+            told.pieces
+                .push(problem(&format!("{root}/{MANIFEST}"), &why));
             return Ok(told);
         }
     };
-    let sections = table
-        .get("section")
-        .and_then(toml::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
     for section in sections {
-        let field = |name: &str| {
-            section
-                .get(name)
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned)
-        };
-        let name = field("name").unwrap_or_else(|| "context".to_owned());
-        if let Some(file) = field("file") {
+        let name = section.name;
+        if let Some(file) = section.file {
             let path = format!("{root}/{file}");
             let said = text(ctx, &path)?.unwrap_or_else(|| format!("({path} is not there)"));
             told.pieces.push(Piece {
@@ -61,7 +66,7 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
                 text: said,
             });
         }
-        if let Some(folder) = field("folder") {
+        if let Some(folder) = section.folder {
             let path = format!("{root}/{folder}");
             told.entry_folders.push((name.clone(), path.clone()));
             for (key, said) in entries(ctx, &path)? {
@@ -74,6 +79,48 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
         }
     }
     Ok(told)
+}
+
+pub(super) fn sections(ctx: &QueryCtx, root: &str) -> Result<Result<Vec<Section>, String>, Error> {
+    let manifest = format!("{root}/{MANIFEST}");
+    Ok(match text(ctx, &manifest)? {
+        Some(text) => parse(&text),
+        None => Err("is not there".to_owned()),
+    })
+}
+
+pub(super) fn parse(text: &str) -> Result<Vec<Section>, String> {
+    let table = text
+        .parse::<toml::Table>()
+        .map_err(|error| error.to_string())?;
+    let Some(listed) = table.get("section") else {
+        return Ok(Vec::new());
+    };
+    let Some(listed) = listed.as_array() else {
+        return Err("section is not a list of [[section]] tables".to_owned());
+    };
+    listed.iter().map(section).collect()
+}
+
+fn section(listed: &toml::Value) -> Result<Section, String> {
+    let field = |name: &str| {
+        listed
+            .get(name)
+            .and_then(toml::Value::as_str)
+            .map(str::to_owned)
+    };
+    let person_only = match listed.get("person_only") {
+        None => false,
+        Some(value) => value
+            .as_bool()
+            .ok_or("person_only is neither true nor false")?,
+    };
+    Ok(Section {
+        name: field("name").unwrap_or_else(|| "context".to_owned()),
+        file: field("file"),
+        folder: field("folder"),
+        person_only,
+    })
 }
 
 pub(super) fn active_agents_only(ctx: &QueryCtx, mut told: Told) -> Result<Told, Error> {
