@@ -158,10 +158,6 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
                 land(ctx, &Op::Kept { id, events, kept }).await?;
                 return taken(ctx, put).await;
             }
-            Ok(Waited::Evicted(_)) => {
-                let why = "the host answered an eviction for a confined run".to_owned();
-                return said.refused(ctx, why).await;
-            }
             Ok(Waited::Ended(_)) => {
                 let why = "the host answered a command's end for a confined run".to_owned();
                 return said.refused(ctx, why).await;

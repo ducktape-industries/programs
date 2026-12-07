@@ -56,9 +56,7 @@ pub(crate) async fn bash(
     match hosted::process(ctx, &next).await? {
         Waited::Ended(ended) => Ok(Outcome::Whole(Whole::json(&said(id, &ended)))),
         Waited::Beat => Err(Refused::new(500, format!("command {id} beat unasked"))),
-        Waited::Phase(_) | Waited::Kept(_) | Waited::Logged { .. } | Waited::Evicted(_) => {
-            Err(confined(id))
-        }
+        Waited::Phase(_) | Waited::Kept(_) | Waited::Logged { .. } => Err(confined(id)),
     }
 }
 
@@ -84,7 +82,7 @@ pub(crate) async fn streamed(
                 answering.sent(ctx, "ended", &said(command, &ended)).await?;
                 break;
             }
-            Ok(Waited::Phase(_) | Waited::Kept(_) | Waited::Logged { .. } | Waited::Evicted(_)) => {
+            Ok(Waited::Phase(_) | Waited::Kept(_) | Waited::Logged { .. }) => {
                 let refused = confined(command);
                 let data = json!({ "status": refused.status, "error": refused.error });
                 answering.sent(ctx, "refused", &data).await?;
