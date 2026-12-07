@@ -49,7 +49,7 @@ that program, asks afresh when those rows change, and lets the ask go when the p
 
 
 - `open/<hex program>.<hex item>`: an item the user opened, with its title as its view, a notice or its program's notifier
-  last gave it, its place in its section, whether it is starred and whether a notice pushed it. A row a notice pushed shows an @ badge until opened.
+  last gave it, its place in its section, whether it is starred and whether a notice marked it. A notice marks its item's row, one already there or a new one, unless that item is the front pane of the focused window; the mark shows until the item is opened or comes to the front of the focused window.
 - `pushed/<hex program>.<hex item>`: the newest notice handled for that item, so a relaunch does
   not push it again.
 
@@ -75,4 +75,5 @@ raises the window that already shows the item or opens one, and the window shows
 
 The rows are per device and per network (spec D2). `src/model.rs` holds them as one state machine:
 what the store holds, what each opening, retitle and notice adds, and the order the rows show in.
-`slot.windows` only says which row is in front.
+`slot.windows` says which row is in front and which copy files notices: the copy in the focused
+window, else, while no window of this network is focused, the copy in its lowest-numbered window.

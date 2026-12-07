@@ -130,10 +130,10 @@ impl Rows {
 
     pub(crate) fn notices_moved(&self, windows: &SlotWindows, notices: &SlotNotices) -> Writes {
         let mut writes = Writes::default();
-        let here_is_in_front = windows.front == Some(windows.here);
-        if !here_is_in_front {
+        if filer(windows) != Some(windows.here) {
             return writes;
         }
+        let attended = front(windows);
         let mut newest: BTreeMap<String, &SlotNotice> = BTreeMap::new();
         for row in notices.rows.iter().filter(|row| !row.item.is_empty()) {
             let key = pushed_key(&row.program, &row.item);
@@ -150,19 +150,37 @@ impl Rows {
             }
             writes.handled.push((key.clone(), row.posted));
             let open = open_key(&row.program, &row.item);
-            if self.open.contains_key(&open) {
+            if attended.as_ref() == Some(&open) {
                 continue;
             }
-            let pushed = OpenItem {
-                program: row.program.clone(),
-                item: row.item.clone(),
-                title: row.title.clone(),
-                place,
-                favourite: false,
-                pushed: true,
+            let pushed = match self.open.get(&open) {
+                Some(item) if item.pushed => continue,
+                Some(item) => OpenItem {
+                    pushed: true,
+                    ..item.clone()
+                },
+                None => {
+                    let item = OpenItem {
+                        program: row.program.clone(),
+                        item: row.item.clone(),
+                        title: row.title.clone(),
+                        place,
+                        favourite: false,
+                        pushed: true,
+                    };
+                    place += 1;
+                    item
+                }
             };
             writes.open.push((open, pushed));
-            place += 1;
+        }
+        let looked_at = attended.and_then(|key| Some((self.open.get(&key)?, key)));
+        if let Some((item, key)) = looked_at.filter(|(item, _)| item.pushed) {
+            let seen = OpenItem {
+                pushed: false,
+                ..item.clone()
+            };
+            writes.open.push((key, seen));
         }
         writes.dropped = self
             .handled
@@ -280,4 +298,12 @@ pub(crate) fn front(windows: &SlotWindows) -> Option<String> {
         .find(|window| window.window == front)?;
     let pane = window.panes.get(window.front_pane as usize)?;
     Some(open_key(&pane.program, &pane.item))
+}
+
+fn filer(windows: &SlotWindows) -> Option<u32> {
+    let numbers = windows.windows.iter().map(|window| window.window);
+    let front = windows
+        .front
+        .filter(|front| numbers.clone().any(|window| window == *front));
+    front.or_else(|| numbers.min())
 }

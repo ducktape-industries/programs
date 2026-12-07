@@ -167,6 +167,53 @@ fn only_the_front_copy_handles_notices_and_a_notice_gone_from_the_centre_drops_i
 }
 
 #[test]
+fn a_notice_lights_a_row_already_there_unless_its_item_is_in_front_and_the_front_clears_it() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"), 1);
+    applied(&mut rows, writes);
+    let on_the_dm = windows(1, 1, &[(1, "chat", "dm")]);
+    let attended = rows.notices_moved(&on_the_dm, &notices(&[("chat", "dm", 10)]));
+    assert!(attended.open.is_empty(), "the item in front takes no mark");
+    applied(&mut rows, attended);
+    let elsewhere = windows(1, 1, &[(1, "pages", "7")]);
+    let later = notices(&[("chat", "dm", 12)]);
+    let lit = rows.notices_moved(&elsewhere, &later);
+    let [(key, item)] = lit.open.as_slice() else {
+        panic!("one row lights: {lit:?}")
+    };
+    assert_eq!(key, &open_key("chat", "dm"));
+    assert!(item.pushed, "the row already there lights");
+    assert_eq!((item.title.as_str(), item.place), ("Kevin", 0));
+    applied(&mut rows, lit);
+    let looked = rows.notices_moved(&on_the_dm, &later);
+    let [(_, seen)] = looked.open.as_slice() else {
+        panic!("the front clears the mark: {looked:?}")
+    };
+    assert!(!seen.pushed);
+}
+
+#[test]
+fn with_no_window_focused_the_lowest_window_files_and_the_open_item_lights() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"), 1);
+    applied(&mut rows, writes);
+    let unfocused = |here| SlotWindows {
+        front: None,
+        ..windows(here, 1, &[(1, "chat", "dm"), (2, "pages", "7")])
+    };
+    let mention = notices(&[("chat", "dm", 10)]);
+    assert!(
+        rows.notices_moved(&unfocused(2), &mention).is_empty(),
+        "one copy files"
+    );
+    let lit = rows.notices_moved(&unfocused(1), &mention);
+    assert!(
+        lit.open[0].1.pushed,
+        "the room on screen out of focus lights"
+    );
+}
+
+#[test]
 fn opening_a_pushed_item_clears_its_mark_and_keeps_its_place_and_a_retitle_keeps_it() {
     let mut rows = Rows::default();
     let front = windows(1, 1, &[(1, "pages", "7")]);
