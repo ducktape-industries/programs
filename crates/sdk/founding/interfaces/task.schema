@@ -1532,6 +1532,11 @@
               17,
               "Counts",
               "Query__Counts"
+            ],
+            [
+              18,
+              "Numbered",
+              "Query__Numbered"
             ]
           ]
         }
@@ -1748,6 +1753,25 @@
               [
                 "task",
                 "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Numbered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
               ],
               [
                 "page",
@@ -2687,6 +2711,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
           "length_range": {
             "end": 4294967295,
             "start": 0

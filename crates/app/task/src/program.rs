@@ -10,8 +10,8 @@ use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
     Opening, assign, brief, counts, file_by_status, first_number, involved, lines, link,
     link_kinds, link_label, link_stamps, links, newest_in_status, newest_steps, note, number_from,
-    open, participants, retitle, river, set_brief, set_link_kind, set_now, set_status, steps, task,
-    tasks, unlink,
+    numbered, open, participants, retitle, river, set_brief, set_link_kind, set_now, set_status,
+    steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -120,6 +120,7 @@ impl Program for Task {
                 Reply::Tasks(newest_in_status(ctx, status, &page)?)
             }
             Query::Counts => Reply::Counts(counts(ctx)?),
+            Query::Numbered { tasks, page } => Reply::Tasks(numbered(ctx, &tasks, &page)?),
         })
     }
 }

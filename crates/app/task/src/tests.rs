@@ -565,6 +565,32 @@ fn each_status_pages_newest_first_and_counts_its_tasks_as_they_move() {
 }
 
 #[test]
+fn numbered_answers_the_tasks_asked_in_their_order_a_page_at_a_time() {
+    let host = host_numbered_from(1104);
+    for title in ["a", "b", "c"] {
+        open(&host, title).unwrap();
+    }
+    let asked = |tasks: Vec<u32>, page: PageRequest| Query::Numbered { tasks, page };
+    let one_missing = asked(vec![1106, 9, 1104], page());
+    assert_eq!(ids(ask(&host, one_missing)), [1106, 1104]);
+    let two = PageRequest {
+        after: None,
+        limit: Some(2),
+    };
+    let first = match ask(&host, asked(vec![1105, 1104, 1106], two)) {
+        Reply::Tasks(tasks) => tasks,
+        other => panic!("{other:?}"),
+    };
+    let first_ids: Vec<u32> = first.items.iter().map(|task| task.id).collect();
+    assert_eq!(first_ids, [1105, 1104]);
+    let rest = PageRequest {
+        after: first.next,
+        limit: Some(2),
+    };
+    assert_eq!(ids(ask(&host, asked(vec![1105, 1104, 1106], rest))), [1106]);
+}
+
+#[test]
 fn filing_by_status_files_tasks_kept_before_once_and_counts_a_move_made_meanwhile_once() {
     let host = host_numbered_from(1104);
     for title in ["a", "b", "c"] {

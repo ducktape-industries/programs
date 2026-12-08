@@ -309,6 +309,13 @@ pub enum Query {
     #[reads(state::COUNTS)]
     #[tool_query(description = "How many tasks each status holds, every status in order, zero included.", example = crate::examples::counts)]
     Counts,
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "The tasks of the numbers given, in their order, a page at a time; a number with no task is left out. What a reader asks for the tasks a block wrote.", example = crate::examples::numbered)]
+    Numbered {
+        tasks: Vec<TaskId>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -449,7 +456,8 @@ fn query_and_reply_variants_only_append() {
             "LinkKinds",
             "Hearing",
             "NewestInStatus",
-            "Counts"
+            "Counts",
+            "Numbered"
         ]
     );
     assert_eq!(

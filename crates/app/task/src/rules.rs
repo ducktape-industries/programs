@@ -460,6 +460,24 @@ pub(crate) fn newest_in_status(
         .try_map(|(_, inverted)| listed(ctx, newest_first(inverted)))
 }
 
+pub(crate) fn numbered(
+    ctx: &QueryCtx,
+    tasks: &[TaskId],
+    page: &PageRequest,
+) -> Result<PageResponse<TaskRow>, Error> {
+    let asked = page
+        .listing(ctx, PageRequest::scope_of(&tasks))?
+        .slice(tasks)?;
+    let rows: Vec<Option<TaskRow>> = (asked.items.iter())
+        .map(|id| TASKS.get(ctx, id))
+        .collect::<Result<_, _>>()?;
+    Ok(PageResponse {
+        height: asked.height,
+        items: rows.into_iter().flatten().collect(),
+        next: asked.next,
+    })
+}
+
 pub(crate) fn counts(ctx: &QueryCtx) -> Result<Vec<(Status, u64)>, Error> {
     STATUSES
         .into_iter()

@@ -239,6 +239,13 @@ pub(crate) fn newest_in_status() -> Query {
     }
 }
 
+pub(crate) fn numbered() -> Query {
+    Query::Numbered {
+        tasks: vec![1104, 1105],
+        page: first_page(),
+    }
+}
+
 pub(crate) fn counts() -> Query {
     Query::Counts
 }
