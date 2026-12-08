@@ -1239,6 +1239,52 @@ fn a_dispatch_ends_no_wake_and_forge_stays_heard() {
 }
 
 #[test]
+fn a_change_leaving_its_merge_line_ends_its_change_and_settled_wakes_saying_why() {
+    let mut world = world();
+    let create = forge::Op::Create {
+        repo: "notes".into(),
+        hash: HashKind::Sha1,
+    };
+    world.forge_op(&create);
+    let open = forge::Op::ChangeOpen {
+        repo: "notes".into(),
+        from: forge::Revision::Ref(b"refs/heads/dev".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "dev".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    world.forge_op(&open);
+    let settled = WaitFor::Settled {
+        repo: "notes".into(),
+        n: 1,
+        until: Until::Either,
+    };
+    let either = world.wake_on(ADA, settled).unwrap();
+    let change = WaitFor::Change {
+        repo: "notes".into(),
+        n: 1,
+    };
+    let moved = world.wake_on(BO, change).unwrap();
+    let left = forge::Watched::Left {
+        repo: "notes".into(),
+        n: 1,
+        into: b"refs/heads/main".to_vec(),
+        reason: "tests failed on its merge commit 1cce65131337".into(),
+    };
+    world.forged(left);
+    world.after(1_000);
+    world.after(0);
+    let words = "change 1 in notes left its merge line into main without landing: tests failed on its merge commit 1cce65131337";
+    let (ada, bo) = (world.ada, world.bo);
+    assert_eq!(
+        world.told(ada),
+        [format!("Wake {either} is over: {words}.")]
+    );
+    assert_eq!(world.told(bo), [format!("Wake {moved} is over: {words}.")]);
+}
+
+#[test]
 fn a_review_ends_a_change_wake_and_leaves_a_settled_one_to_its_merge() {
     let mut world = world();
     let create = forge::Op::Create {

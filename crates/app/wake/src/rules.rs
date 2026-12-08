@@ -544,8 +544,22 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
         | forge::Watched::Status { .. }
         | forge::Watched::Edited { .. }
         | forge::Watched::Staged { .. }
-        | forge::Watched::Left { .. }
         | forge::Watched::Head { .. } => Ok(()),
+        forge::Watched::Left {
+            repo,
+            n,
+            into,
+            reason,
+        } => {
+            let into = String::from_utf8_lossy(&into).into_owned();
+            let branch = into.strip_prefix("refs/heads/").unwrap_or(&into);
+            let how = format!("left its merge line into {branch} without landing: {reason}");
+            let key = Key::Change {
+                repo: repo.clone(),
+                n,
+            };
+            fire(ctx, key, Fired::LeftQueue { repo, n, how })
+        }
         forge::Watched::Reviewed {
             repo,
             n,

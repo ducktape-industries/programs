@@ -8,7 +8,7 @@ use conversations::message::Status;
 use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags};
 
 use crate::contract::{Query, Reply, Watched, valid_repo_name};
-use crate::review_contract::{Change, ReviewDraft, Side, Verdict};
+use crate::review_contract::{Change, ChangeState, ReviewDraft, Side, Verdict};
 use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
 
 pub const CHANGE_KIND: &str = "change";
@@ -109,6 +109,10 @@ enum Event {
     Requested {
         reviewers: Vec<Principal>,
     },
+    Left {
+        into: Vec<u8>,
+        reason: String,
+    },
 }
 
 impl Event {
@@ -120,6 +124,7 @@ impl Event {
             Event::Reviewed { id, .. } => format!("review {id}"),
             Event::NewHead { .. } => "head".into(),
             Event::Requested { .. } => "requested".into(),
+            Event::Left { .. } => "left".into(),
         }
     }
 
@@ -130,7 +135,8 @@ impl Event {
             | Event::Closed
             | Event::Merged
             | Event::NewHead { .. }
-            | Event::Requested { .. } => None,
+            | Event::Requested { .. }
+            | Event::Left { .. } => None,
         }
     }
 
@@ -138,7 +144,7 @@ impl Event {
         match self {
             Event::Opened | Event::NewHead { .. } | Event::Requested { .. } => Status::Running,
             Event::Merged => Status::Passed,
-            Event::Closed => Status::Note,
+            Event::Closed | Event::Left { .. } => Status::Note,
             Event::Reviewed { verdict, .. } => match verdict {
                 Verdict::Approve => Status::Passed,
                 Verdict::RequestChanges => Status::Failed,
@@ -164,6 +170,10 @@ impl Event {
             }
             Event::NewHead { head } => format!("new head {head}"),
             Event::Requested { .. } => "review requested".into(),
+            Event::Left { into, reason } => format!(
+                "left its merge line into {} without landing: {reason}",
+                branch(into)
+            ),
         }
     }
 
@@ -177,7 +187,7 @@ impl Event {
         Ok(match self {
             Event::Opened if asks_review => change.reviewers.clone(),
             Event::Opened => vec![load_repo(ctx, repo)?.owner],
-            Event::Closed | Event::Merged | Event::Reviewed { .. } => {
+            Event::Closed | Event::Merged | Event::Reviewed { .. } | Event::Left { .. } => {
                 std::iter::once(&change.author)
                     .chain(&change.reviewers)
                     .cloned()
@@ -238,8 +248,24 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         Watched::Moved { .. }
         | Watched::Dispatched { .. }
         | Watched::Status { .. }
-        | Watched::Staged { .. }
-        | Watched::Left { .. } => Ok(()),
+        | Watched::Staged { .. } => Ok(()),
+        Watched::Left {
+            repo,
+            n,
+            into,
+            reason,
+        } => {
+            let change = load_change(ctx, repo, *n)?;
+            let still_open = change.state == ChangeState::Open;
+            if !still_open {
+                return Ok(());
+            }
+            let event = Event::Left {
+                into: into.clone(),
+                reason: reason.clone(),
+            };
+            post(ctx, repo, &change, event, None)
+        }
     }
 }
 

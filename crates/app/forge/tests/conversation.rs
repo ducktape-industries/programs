@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use conversations::message::Status;
 use conversations::{Access, Address, Notice, Posting, Readers};
 use program::{Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted};
 use store::Item;
@@ -206,6 +207,60 @@ fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
     );
     assert_eq!(opening.by, Some(person(OWNER)));
     assert_eq!(opening.text, None);
+}
+
+#[test]
+fn leaving_a_merge_line_is_told_in_the_change_s_room_and_a_close_there_is_told_closed_alone() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, vec![person(WRITER)]);
+    let require = Op::RequireStatus {
+        repo: REPO.into(),
+        context: "merge".into(),
+        reporter: person(WRITER),
+        required: true,
+    };
+    act(&sandbox, OWNER, &require).unwrap();
+    let ask = Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: feature.to_hex(),
+    };
+    act(&sandbox, OWNER, &ask).unwrap();
+    let leave = Op::MergeLeave {
+        repo: REPO.into(),
+        n: 1,
+    };
+    act(&sandbox, OWNER, &leave).unwrap();
+    let notices = told(&heard(&sandbox));
+    let left = notices.last().expect("the leaving's notice");
+    assert_eq!(left.at, change_one());
+    assert_eq!(left.notice.group, "left project 1");
+    assert_eq!(
+        left.notice.detail,
+        "left its merge line into main without landing: it was taken out of the merge line"
+    );
+    assert_eq!(left.notice.status, Status::Note);
+    assert_eq!(
+        left.notice.concerns,
+        [11, 12],
+        "the author and the reviewer"
+    );
+    assert_eq!(left.by, None);
+    act(&sandbox, OWNER, &ask).unwrap();
+    let close = Op::ChangeClose {
+        repo: REPO.into(),
+        n: 1,
+    };
+    act(&sandbox, OWNER, &close).unwrap();
+    let groups: Vec<String> = told(&heard(&sandbox))
+        .into_iter()
+        .map(|told| told.notice.group)
+        .collect();
+    assert_eq!(
+        groups,
+        ["opened project 1", "left project 1", "closed project 1"],
+        "a change that closes in its line is told closed alone"
+    );
 }
 
 #[test]

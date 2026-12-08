@@ -154,13 +154,13 @@ pub(crate) fn close(
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);
     save_change(ctx, repo, &change)?;
-    crate::line::left(ctx, repo, n, "it was closed")?;
     let closed = Watched::Closed {
         repo: repo.to_owned(),
         n,
         by: actor.clone(),
     };
     crate::watchers::tell(ctx, &closed)?;
+    crate::line::left(ctx, repo, n, "it was closed")?;
     Ok(OpReply::Change {
         height: env.height,
         n,
@@ -368,7 +368,6 @@ pub(crate) fn merged(
     touched(&mut change, &env);
     enforce_record_size(ctx, &change)?;
     save_change(ctx, repo, &change)?;
-    crate::line::left(ctx, repo, change.n, "it merged outside the line")?;
     let merged = Watched::Merged {
         repo: repo.to_owned(),
         n: change.n,
@@ -376,6 +375,7 @@ pub(crate) fn merged(
         by: actor.clone(),
     };
     crate::watchers::tell(ctx, &merged)?;
+    crate::line::left(ctx, repo, change.n, "it merged outside the line")?;
     Ok(())
 }
 

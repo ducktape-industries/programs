@@ -308,6 +308,31 @@ fn a_closed_change_leaves_and_the_author_or_a_writer_takes_one_out() {
 }
 
 #[test]
+fn a_change_that_closes_in_its_line_is_told_closed_before_it_is_told_left() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    rig.execute(&ask(1, &story.feature)).unwrap();
+    rig.execute(&Op::ChangeClose {
+        repo: REPO.into(),
+        n: 1,
+    })
+    .unwrap();
+    let ended: Vec<&str> = rig
+        .sandbox
+        .heard()
+        .into_iter()
+        .filter_map(|event| match event {
+            Watched::Closed { n: 1, .. } => Some("closed"),
+            Watched::Left { n: 1, .. } => Some("left"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ended, ["closed", "left"]);
+}
+
+#[test]
 fn an_ask_names_the_source_head_and_waits_once() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

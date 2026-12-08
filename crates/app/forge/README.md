@@ -357,7 +357,8 @@ is `Passed` from its reporter, forge checks the review again, moves the target t
 marks the change merged; a status of the same context from anyone else does not count. A required
 status `Failed` or `Errored` there, a squash that cannot be built, a moved source, a close or
 `MergeLeave { repo, n }` (its author, or whom the repository's policy admits) takes the change out
-and tells `Left { repo, n, into, reason }`, and the next change is staged. A target that moves while
+and tells `Left { repo, n, into, reason }` (after `Closed` or `Merged` when the change ended), and
+the next change is staged. A target that moves while
 a change is staged has its squash built again on the new head, and the old commit never lands.
 `MergeLine { repo, into, page }` reads the staged squash and the waiting changes, front first.
 One change per target is staged at a time, and nothing times a staged change out.
@@ -548,12 +549,14 @@ With each event below it also tells conversations, in the op that made the event
 | `Reviewed` | the review's author | `review <id> <repo> <n>` | Passed, Failed or Note by verdict | `review <id>: approved`, `changes requested` or `commented` | the author and the reviewers |
 | `Merged` | | `merged <repo> <n>` | Passed | `merged into <branch>` | the author and the reviewers |
 | `Closed` | | `closed <repo> <n>` | Note | `closed` | the author and the reviewers |
+| `Left` of an open change | | `left <repo> <n>` | Note | `left its merge line into <branch> without landing: <reason>` | the author and the reviewers |
 
 Each notice is a `Notify` at the change's address with kind `change` (`NOTICE`), subject
 `<repo> #<n>: <title>`, link `<forge>/<repo>/change/<n>`, message id `<forge>:notice-<k>` (`k`
 counts forge's notices, `NOTICES`), and `by` the account that acted, which is never among the
 concerns. A review's notice carries its body and each line comment as `text`. A new head and a
-request are posted only when they concern someone besides that account. Every op forge sends
+request are posted only when they concern someone besides that account. A change that leaves
+its line because it closed or merged is told by that `Closed` or `Merged` notice alone. Every op forge sends
 conversations is `Reply::Wanted`: a refusal never fails forge's write.
 
 
