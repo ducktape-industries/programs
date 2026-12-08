@@ -164,7 +164,15 @@ impl Awaiting for Compute {
                     every,
                     keep,
                 };
-                let node = take_turn(&ctx, &run)?;
+                let node = match take_turn(&ctx, &run)? {
+                    Turn::To(node) => Some(node),
+                    Turn::Waits => None,
+                    Turn::Unheld(named) => {
+                        return Err(invalid(format!(
+                            "no node's offer holds toolchain {named:?}, so no node would take this run: compute's Offers names the toolchains offered"
+                        )));
+                    }
+                };
                 let queue = halo_queue::Queue {
                     ask: abi::encode(&run),
                     delivery: Delivery::Events { deliver },
@@ -268,31 +276,34 @@ fn run_of(ask: &[u8]) -> Result<Run, Error> {
     abi::decode(ask).map_err(error_from)
 }
 
-fn takes(terms: &halo_queue::Terms, offer: &Offer, run: &Run) -> bool {
-    terms.takes(&run.want.labels, Some(run.account)) & holds_its_toolchain(offer, run)
+enum Turn {
+    To(Vec<u8>),
+    Waits,
+    Unheld(String),
 }
 
-fn holds_its_toolchain(offer: &Offer, run: &Run) -> bool {
+fn toolchain_of(run: &Run) -> Option<String> {
     let body: Value = serde_json::from_slice(&run.body).unwrap_or_default();
-    let Some(named) = body["toolchain"].as_str() else {
-        return true;
-    };
-    offer.toolchains.iter().any(|(held, _)| held == named)
+    body["toolchain"].as_str().map(str::to_owned)
+}
+
+fn holds(offer: &Offer, toolchain: Option<&str>) -> bool {
+    toolchain.is_none_or(|named| offer.toolchains.iter().any(|(held, _)| held == named))
 }
 
 async fn hand_out(ctx: &Ctx, id: u64, run: &Run, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
-    let Some(node) = take_turn(ctx, run)? else {
+    let Turn::To(node) = take_turn(ctx, run)? else {
         return Ok(());
     };
     halo_queue::assign(ctx, id, node, expire).await.map(drop)
 }
 
-fn take_turn(ctx: &Ctx, run: &Run) -> Result<Option<Vec<u8>>, Error> {
-    let node = next_in_turn(ctx, run)?;
-    if let Some(node) = &node {
+fn take_turn(ctx: &Ctx, run: &Run) -> Result<Turn, Error> {
+    let turn = next_in_turn(ctx, run)?;
+    if let Turn::To(node) = &turn {
         TURN.put(ctx, node);
     }
-    Ok(node)
+    Ok(turn)
 }
 
 async fn hand_out_queued(
@@ -307,13 +318,18 @@ async fn hand_out_queued(
     Ok(queued.next)
 }
 
-fn next_in_turn(ctx: &QueryCtx, run: &Run) -> Result<Option<Vec<u8>>, Error> {
+fn next_in_turn(ctx: &QueryCtx, run: &Run) -> Result<Turn, Error> {
+    let toolchain = toolchain_of(run);
+    let mut held = false;
     for offers in turn_order(ctx)? {
-        if let Some(node) = first_taking(ctx, offers, run)? {
-            return Ok(Some(node));
+        if let Some(node) = first_taking(ctx, offers, run, toolchain.as_deref(), &mut held)? {
+            return Ok(Turn::To(node));
         }
     }
-    Ok(None)
+    Ok(match toolchain {
+        Some(named) if !held => Turn::Unheld(named),
+        _ => Turn::Waits,
+    })
 }
 
 fn turn_order(ctx: &QueryCtx) -> Result<Vec<Range>, Error> {
@@ -326,7 +342,13 @@ fn turn_order(ctx: &QueryCtx) -> Result<Vec<Range>, Error> {
     Ok(vec![after_the_last, up_to_the_last])
 }
 
-fn first_taking(ctx: &QueryCtx, mut offers: Range, run: &Run) -> Result<Option<Vec<u8>>, Error> {
+fn first_taking(
+    ctx: &QueryCtx,
+    mut offers: Range,
+    run: &Run,
+    toolchain: Option<&str>,
+    held: &mut bool,
+) -> Result<Option<Vec<u8>>, Error> {
     loop {
         let page = OFFERS.scan(ctx, offers.clone().limit(u64::from(MAX_PAGE)))?;
         let Some((last, _)) = page.last() else {
@@ -334,7 +356,7 @@ fn first_taking(ctx: &QueryCtx, mut offers: Range, run: &Run) -> Result<Option<V
         };
         offers = offers.after(OFFERS.key(last));
         for (node, made) in page {
-            if takes_in_turn(ctx, &node, &made, run)? {
+            if takes_in_turn(ctx, &node, &made, run, toolchain, held)? {
                 return Ok(Some(node));
             }
         }
@@ -346,16 +368,20 @@ fn takes_in_turn(
     node: &[u8],
     made: &OwnersOffer,
     run: &Run,
+    toolchain: Option<&str>,
+    held: &mut bool,
 ) -> Result<bool, Error> {
     let offered_by_its_owner = claimed_owner(ctx, node)? == Some(made.owner);
     if !offered_by_its_owner {
         return Ok(false);
     }
+    let holds_it = holds(&made.offer, toolchain);
+    *held |= holds_it;
     let Some(slot) = halo_queue::placed_on(ctx, node)? else {
         return Ok(false);
     };
     let terms = halo_queue::terms_of(ctx, slot.id)?;
-    Ok(takes(&terms, &made.offer, run))
+    Ok(holds_it & terms.takes(&run.want.labels, Some(run.account)))
 }
 
 async fn requeue(ctx: &Ctx, id: u64, why: String, expire: impl Fn(u64) -> Op) -> Result<(), Error> {

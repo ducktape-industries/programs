@@ -793,6 +793,32 @@ fn the_turn_passes_over_a_node_whose_offer_holds_no_toolchain_the_run_names() {
 }
 
 #[test]
+fn a_run_naming_a_toolchain_no_offer_holds_is_refused_at_once_and_one_no_slot_takes_waits() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    let op = Op::Run {
+        body: br#"{"toolchain":"none","command":["true"]}"#.to_vec(),
+        want: Want { labels: Vec::new() },
+        every: 20_000,
+        keep: "/shared/x".into(),
+        deliver: Vec::new(),
+        wait: None,
+        unclaimed: None,
+    };
+    ask(&chain, agent, op);
+    let (answers, _) = caller(&chain);
+    let refused = answers.last().unwrap().as_ref().unwrap_err();
+    assert!(refused.message.contains("\"none\""), "{refused:?}");
+    assert_eq!(state(&chain, 1), None, "a refused run is never queued");
+    let rust = br#"{"toolchain":"rust-1.96.1","command":["true"]}"#;
+    run_asking(&chain, agent, rust, &["host=b"], None, None);
+    assert!(
+        matches!(state(&chain, 1), Some(State::Queued(_))),
+        "a run whose toolchain an offer holds waits queued while no slot takes it"
+    );
+}
+
+#[test]
 fn the_retired_claim_evict_and_claimable_tags_read_as_nothing() {
     let mut claim = abi::encode(&Op::Cancel { id: 1 });
     claim[0] = 3;

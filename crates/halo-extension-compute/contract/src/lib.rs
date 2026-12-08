@@ -99,14 +99,14 @@ pub struct Kept {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Confined runs on the nodes whose owners offer them: compute hands each run to the next offering node in turn whose compute slot's terms take its want and whose offer holds the toolchain its body names (it waits queued while none does), streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
+    "Confined runs on the nodes whose owners offer them: compute hands each run to the next offering node in turn whose compute slot's terms take its want and whose offer holds the toolchain its body names (it waits queued while none does; a run naming a toolchain no node's offer holds is refused at once), streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
     #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds and the ports a run may connect to; no offer withdraws it.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> } = 0,
-    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once handed to a node, and how many it may wait queued while no node takes it (none: until compute hands it to one or it is cancelled). The call answers when the run ends.", example = crate::examples::run)]
+    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once handed to a node, and how many it may wait queued while no node takes it (none: until compute hands it to one or it is cancelled). A run naming a toolchain no node's offer holds is refused at once, saying so. The call answers when the run ends.", example = crate::examples::run)]
     Run {
         body: Vec<u8>,
         want: Want,

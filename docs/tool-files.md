@@ -192,7 +192,7 @@ from there.
 A last step may name the labels a compute run wants instead: harness sends program `compute` a
 Run as the agent, which compute hands to the next offering halo node in turn whose compute slot's
 terms take it, and which waits queued while none does (the terms the placement ACL or the vote rules on the slot carry every label the run wants, a
-`reserved` slot takes only runs that want some, and terms that name callers only their runs). The node's compute placement
+`reserved` slot takes only runs that want some, and terms that name callers only their runs); a run naming a toolchain no node's offer holds is refused at once. The node's compute placement
 runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
 harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute
 commits nothing outside it, and only where the agent itself may write.
