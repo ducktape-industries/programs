@@ -1,5 +1,6 @@
-# fmt holds every merge to rustfmt: forge's merge line runs it once on each change's squash, a
-# required status, and a push to main runs it again; a push to dev or to a change runs nothing.
+# fmt, workspace clippy and the harness tests hold every merge: forge's merge line runs each once on
+# each change's squash, a required status, and a push to main runs them again; a push to dev or to a
+# change runs nothing.
 name = "gates"
 
 [on]
@@ -14,4 +15,20 @@ runs-on = ["pods"]
 image = "rust-1.96.1"
 steps = ["""
 cargo fmt --all -- --check
+"""]
+
+[[jobs]]
+id = "clippy"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+cargo clippy --locked --workspace --tests -- -D warnings
+"""]
+
+[[jobs]]
+id = "harness"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+cargo test --locked --no-fail-fast -p harness
 """]

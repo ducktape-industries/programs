@@ -1,6 +1,6 @@
-# Every test of every crate in the workspace (the founding suite included), and the check that no
-# test file names the live node (tests found their own local network), run on each push to dev or
-# main, so a red test anywhere fails the push. Neither is a merge-line status: this is where they run.
+# Every test of every workspace crate but harness (gates.toml#harness runs it on the merge line), and
+# the check that no test file names the live node (tests found their own local network), run on each
+# push to dev or main, so a red test anywhere fails the push. Neither is a merge-line status.
 name = "tests"
 
 [on]
@@ -14,7 +14,7 @@ id = "crates"
 runs-on = ["pods"]
 image = "rust-1.96.1"
 steps = ["""
-cargo test --workspace --locked --no-fail-fast
+cargo test --workspace --exclude harness --locked --no-fail-fast
 """]
 
 [[jobs]]
