@@ -359,6 +359,29 @@ fn a_table_that_reads_a_longer_row_leaves_the_fields_gone_from_its_end_unread() 
     );
 }
 
+mod shared {
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub struct Two<R> {
+        pub first: R,
+        pub second: R,
+    }
+}
+
+#[test]
+fn a_break_in_a_row_type_two_tables_share_is_named_under_each_table() {
+    let old = keeping::<before::Op, shared::Two<longer::Row>>();
+    let new = keeping::<before::Op, shared::Two<longer::Head>>();
+    assert_eq!(
+        diff(&old, &new),
+        [
+            "! tables::first: field op is gone",
+            "! tables::second: field op is gone",
+        ]
+    );
+}
+
 mod asks {
     use borsh::BorshSchema;
 

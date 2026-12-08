@@ -339,7 +339,10 @@ impl Walk<'_> {
             .unwrap_or_default();
         for (name, of) in &old_tables {
             match new_tables.iter().find(|(table, _)| table == name) {
-                Some((_, now)) => self.rows(&format!("tables::{name}"), of, now),
+                Some((_, now)) => {
+                    self.seen.clear();
+                    self.rows(&format!("tables::{name}"), of, now);
+                }
                 None => {
                     let what =
                         format!("table {name} is no longer declared, so nothing reads its rows");
