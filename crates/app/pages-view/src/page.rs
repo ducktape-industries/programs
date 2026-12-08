@@ -202,11 +202,7 @@ impl Pages {
                 let text = row.field.text();
                 let bare = pages::markdown::bare_links(&text).into_iter();
                 links.extend(bare.map(|range| text[range].to_owned()));
-                if let crate::block::Kind::Embed {
-                    link,
-                    show: pages::Show::Card,
-                } = &row.block.kind
-                {
+                if let crate::block::Kind::Embed { link, .. } = &row.block.kind {
                     links.push(link.clone());
                 }
             }

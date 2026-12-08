@@ -268,7 +268,7 @@ impl Pages {
         let skip = match menu.kind {
             MenuKind::Blocks | MenuKind::People => 1,
             MenuKind::Pages => 2,
-            MenuKind::TurnInto | MenuKind::Show => 0,
+            MenuKind::TurnInto => 0,
         };
         let query = text
             .get((menu.from + skip).min(caret)..caret)
@@ -292,10 +292,6 @@ impl Pages {
                 kinds.extend(embedded.filter(|_| hit(words::EMBED)).map(Choice::Embed));
                 kinds
             }
-            MenuKind::Show => match &row.block.kind {
-                Kind::Embed { .. } => crate::blocks::SHOWS.into_iter().map(Choice::Show).collect(),
-                _ => Vec::new(),
-            },
             MenuKind::Pages => self
                 .found()
                 .into_iter()
@@ -371,12 +367,6 @@ impl Pages {
                 let landing = doc.add_after(menu.row, Kind::Paragraph);
                 let row = landing.unwrap_or(menu.row);
                 self.land(Caret { row, at: 0 }, Vec::new(), window);
-            }
-            Choice::Show(show) => {
-                let kind = doc.row(menu.row).map(|row| row.block.kind.clone());
-                if let Some(Kind::Embed { link, .. }) = kind {
-                    doc.turn_into(menu.row, Kind::Embed { link, show });
-                }
             }
             Choice::Page(page, name) => {
                 let Some(url) = ducklink::mint(&chain, pages::PROGRAM, &[&page.to_string()]) else {
@@ -638,16 +628,6 @@ impl Pages {
         cx.notify();
     }
 
-    pub(crate) fn show_menu(&mut self, row: u64, cx: &mut Context<Self>) {
-        self.menu = Some(Menu {
-            row,
-            kind: MenuKind::Show,
-            from: 0,
-            highlight: Default::default(),
-        });
-        cx.notify();
-    }
-
     pub(crate) fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
         self.side = match self.side == side {
             true => Side::None,
@@ -683,6 +663,21 @@ impl Pages {
             Some(target) => self.go(target, cx),
             None => cx.host().open_link(&url),
         }
+    }
+
+    pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {
+        let page = self.doc.as_ref().map(|doc| doc.page.id);
+        let chosen = page.and_then(|page| self.embeds.get(&(page, row)).copied());
+        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link))
+    }
+
+    pub(crate) fn toggle_embed(&mut self, row: u64, link: &str, cx: &mut Context<Self>) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
+        let open = !self.embed_open(row, link);
+        self.embeds.insert((page, row), open);
+        cx.notify();
     }
 
     pub(crate) fn go(&mut self, target: Target, cx: &mut Context<Self>) {
@@ -770,7 +765,6 @@ pub(crate) enum Choice {
     Block(&'static str, &'static str, Kind),
     SubPage,
     Embed(String),
-    Show(pages::Show),
     Page(pages::PageId, String),
     Person(mention_view::MentionChoice),
 }

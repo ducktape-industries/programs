@@ -261,4 +261,13 @@ pub(crate) fn wanted(rows: &mut [Row], next: &mut u64) -> Vec<Want> {
     out
 }
 
-pub(crate) const SHOWS: [pages::Show; 2] = [pages::Show::Card, pages::Show::Live];
+pub(crate) fn opens_at_first(link: &str) -> bool {
+    let Ok(link) = ducklink::Link::parse(link) else {
+        return false;
+    };
+    let canvas = |name: &String| {
+        let extension = name.rsplit_once('.').map(|(_, extension)| extension);
+        extension == Some(canvas_files::EXTENSION)
+    };
+    (link.program == files::PROGRAM) & link.tail.iter().any(canvas)
+}

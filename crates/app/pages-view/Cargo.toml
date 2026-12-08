@@ -21,6 +21,8 @@ serde.workspace = true
 pages = { path = "../pages" }
 # a picture block's image: its file's chunks, which the host reads and decodes at the size drawn
 files = { path = "../files" }
+# whether an embed names a canvas, which a page opens at first
+canvas-files = { path = "../../lib/canvas-files" }
 abi.workspace = true
 # who reads, whose home holds their pages, and every name a mention shows
 identity = { path = "../../system/identity" }

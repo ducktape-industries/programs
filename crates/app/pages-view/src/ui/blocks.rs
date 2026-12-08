@@ -27,7 +27,7 @@ struct Marks {
 
 pub(crate) const LANE_ROOM: f32 = 72.;
 const GUTTER: f32 = 12.;
-const EMBED_MAX_H: f64 = 440.;
+const EMBED_MAX_H: f32 = 440.;
 const TABLE_BORDERS_PX: f32 = 2.;
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
@@ -293,6 +293,7 @@ struct RowSeen {
     names: Vec<String>,
     picture: Option<crate::store::Picture>,
     widths: Vec<f32>,
+    embed: Option<(bool, Option<String>)>,
 }
 
 fn subtree<'a>(row: &'a Row, into: &mut Vec<&'a Row>) {
@@ -344,6 +345,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowS
             _ => None,
         },
         widths: drawn_widths(view, row, ladder),
+        embed: embed_seen(view, row),
     }
 }
 
@@ -651,6 +653,15 @@ struct WordsLook {
     menu_open: bool,
     picture: Option<crate::store::Picture>,
     widths: Vec<f32>,
+    embed: Option<(bool, Option<String>)>,
+}
+
+fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
+    let Kind::Embed { link, .. } = &row.block.kind else {
+        return None;
+    };
+    let label = view.labels.label(link).map(str::to_owned);
+    Some((view.embed_open(row.id, link), label))
 }
 
 fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
@@ -669,6 +680,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
         picture,
         widths: drawn_widths(view, row, &k.ladder),
+        embed: embed_seen(view, row),
     };
     let k = *k;
     let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
@@ -686,85 +698,28 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     .into_any_element()
 }
 
-fn embedded(view: &Pages, row: u64, link: &str, show: pages::Show, cx: Cx, k: &Kit) -> AnyElement {
-    let theme = k.theme;
-    let shown = match show {
-        pages::Show::Card => card(view, row, link, cx, k),
-        pages::Show::Picture | pages::Show::Live => framed(row, link, cx),
+fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let folded = link.to_owned();
+    let toggle = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.toggle_embed(row, &folded, cx)
+    });
+    let opened = link.to_owned();
+    let open =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
+    let card = design::LinkCard {
+        link,
+        label: view.labels.label(link),
+        caption: None,
+        unfolded: view.embed_open(row, link),
+        frame_h: px(EMBED_MAX_H),
     };
-    let choose =
-        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.show_menu(row, cx));
-    let button = design::icon_button(
-        ElementId::Name(format!("pages-embed-show-{row}").into()),
-        design::icon("eye", k.ladder.icon),
-        words::SHOW,
-        &k.ladder,
-        &theme,
-        choose,
-    );
+    let id = format!("pages-embed-{row}");
     div()
-        .relative()
         .flex_1()
         .min_w_0()
-        .child(shown)
-        .child(
-            div()
-                .absolute()
-                .top(space::XS)
-                .right(space::XS)
-                .child(button),
-        )
-        .into_any_element()
-}
-
-fn card(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let theme = k.theme;
-    let shown = (view.labels.label(link).map(str::to_owned)).unwrap_or_else(|| link.to_owned());
-    let opened = link.to_owned();
-    let follow =
-        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
-    div()
-        .id(ElementId::Name(format!("pages-embed-{row}").into()))
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .px(space::MD)
-        .py(space::SM)
-        .bg(theme.surface_raised)
-        .border_1()
-        .border_color(theme.border)
-        .rounded_md()
-        .cursor_pointer()
-        .role(Role::Button)
-        .focusable()
-        .aria_label(shown.clone())
-        .on_click(follow)
-        .child(design::icon("link", k.ladder.icon_row).text_color(theme.muted))
-        .child(div().flex_1().min_w_0().truncate().child(shown))
-        .into_any_element()
-}
-
-fn show_choice(show: pages::Show) -> (&'static str, &'static str) {
-    let (glyph, word) = match show {
-        pages::Show::Card => ("link", words::CARD),
-        pages::Show::Picture | pages::Show::Live => ("play", words::LIVE),
-    };
-    (glyph, word)
-}
-
-fn framed(row: u64, link: &str, cx: Cx) -> AnyElement {
-    let opened = link.to_owned();
-    let asked = cx.listener(move |pages: &mut Pages, asked: &view::FrameAsked, _, cx| {
-        let asks_to_open = asked.kind == view::ASK_TO_OPEN;
-        if asks_to_open {
-            pages.follow(opened.clone(), cx);
-        }
-    });
-    let id = ElementId::Name(format!("pages-embed-{row}").into());
-    view::embed(id, link.to_owned())
-        .on_ask(asked)
-        .w_full()
-        .max_h(rem(EMBED_MAX_H))
+        .child(design::link_card(
+            &id, card, &k.ladder, &k.theme, toggle, open,
+        ))
         .into_any_element()
 }
 
@@ -784,7 +739,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element(),
         Kind::Table { .. } | Kind::SizedTable { .. } => table(view, row, cx, k),
         Kind::Image { url } => picture(view, row, url, k),
-        Kind::Embed { link, show } => embedded(view, row.id, link, *show, cx, k),
+        Kind::Embed { link, .. } => embedded(view, row.id, link, cx, k),
         kind => {
             let area = field(view, row, cx, k);
             let area = match kind_type(kind, &k.ladder) {
@@ -1190,7 +1145,6 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         MenuKind::Pages => words::PAGES_TO_LINK,
         MenuKind::People => words::PEOPLE,
         MenuKind::TurnInto => words::TURN_INTO,
-        MenuKind::Show => words::SHOW,
         MenuKind::Blocks => words::BLOCKS,
     };
     let pick = Rc::new(
@@ -1251,10 +1205,6 @@ fn menu_item(
         Choice::Block(label, glyph, _) => (Some(*glyph), (*label).into(), None, None),
         Choice::SubPage => (Some("file-plus"), words::SUB_PAGE.into(), None, None),
         Choice::Embed(_) => (Some("app-window"), words::EMBED.into(), None, None),
-        Choice::Show(show) => {
-            let (glyph, word) = show_choice(*show);
-            (Some(glyph), word.into(), None, None)
-        }
         Choice::Page(_, title) => (Some("file-text"), title.clone().into(), None, None),
         Choice::Person(person) => (
             None,
@@ -1964,33 +1914,26 @@ mod row_tests {
     }
 
     #[test]
-    fn an_embed_block_frames_its_link_and_opens_it_when_its_frame_asks() {
+    fn a_canvas_embed_starts_open_in_its_card_and_its_title_row_folds_or_opens_it() {
         let embed = pages::Kind::Embed {
             link: FRAME_LINK.into(),
             show: pages::Show::Picture,
         };
         let (mut cx, _) = with_blocks(vec![(7, embed, "")]);
-        let Node::Embed {
-            link,
-            given,
-            on_ask,
-            ..
-        } = cx.node("pages-embed-7").clone()
-        else {
-            panic!("the block is an embed");
+        let Node::Embed { link, .. } = cx.node("pages-embed-7").clone() else {
+            panic!("a canvas starts open, live");
         };
         assert_eq!(link, FRAME_LINK);
-        assert!(given.is_empty(), "a block kept as a picture is drawn live");
-        assert!(on_ask.is_some(), "the page hears its frame");
-        cx.simulate_frame_ask("pages-embed-7", None, "later", Vec::new());
-        cx.run_until_parked();
-        assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
-        cx.simulate_frame_ask("pages-embed-7", None, view::ASK_TO_OPEN, Vec::new());
+        assert!(cx.find("pages-embed-show-7").is_none(), "no Show as button");
+        cx.simulate_click("pages-embed-7-open");
         cx.run_until_parked();
         assert_eq!(
             cx.host().requests::<view::methods::LinkOpen>(),
             [FRAME_LINK.to_owned()]
         );
+        cx.simulate_click("pages-embed-7-unfold");
+        cx.run_until_parked();
+        assert!(cx.find("pages-embed-7").is_none(), "its chevron folds it");
     }
 
     #[test]
@@ -2034,31 +1977,23 @@ mod row_tests {
     }
 
     #[test]
-    fn an_embed_block_is_shown_as_its_menu_picks() {
+    fn any_other_embed_starts_folded_and_its_chevron_runs_it_live() {
         let task = "duck://dognet-b5b6ea90/@ducktape-industries/task/1175";
-        let card = pages::Kind::Embed {
+        let embed = pages::Kind::Embed {
             link: task.into(),
             show: pages::Show::Card,
         };
-        let (mut cx, pages) = with_blocks(vec![(7, card, "")]);
-        cx.host().never::<view::methods::Submit<pages::Pages>>();
-        let carded = cx.node("pages-embed-7").clone();
-        assert!(!matches!(carded, Node::Embed { .. }), "a card runs no view");
-        cx.update(&pages, |view, _, cx| view.show_menu(7, cx));
-        let offered = cx.update(&pages, |view, _, _| view.menu_choices());
-        let shows: Vec<pages::Show> = (offered.into_iter())
-            .filter_map(|choice| match choice {
-                crate::edit::Choice::Show(show) => Some(show),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(shows, [pages::Show::Card, pages::Show::Live]);
-        cx.update(&pages, |view, window, cx| view.pick(1, window, cx));
+        let (mut cx, _) = with_blocks(vec![(7, embed, "")]);
+        assert!(
+            cx.find("pages-embed-7").is_none(),
+            "a folded card runs no view"
+        );
+        cx.simulate_click("pages-embed-7-unfold");
         cx.run_until_parked();
-        let Node::Embed { link, given, .. } = cx.node("pages-embed-7").clone() else {
-            panic!("a live embed runs its view");
+        let Node::Embed { link, .. } = cx.node("pages-embed-7").clone() else {
+            panic!("unfolded, it runs its view live");
         };
-        assert_eq!((link.as_str(), given.is_empty()), (task, true));
+        assert_eq!(link, task);
     }
 
     #[test]

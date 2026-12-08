@@ -5275,6 +5275,7 @@ name = "pages-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "canvas-files",
  "chat",
  "conversations",
  "ducklink",

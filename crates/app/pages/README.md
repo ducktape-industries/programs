@@ -125,8 +125,9 @@ this one.
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
   holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
-  `Picture` or `Live`, changed with `SetKind`; the pages view offers `Card` and `Live` and draws a
-  kept `Picture` live. An `Insert` or `SetKind` whose link does not read as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each
+  `Picture` or `Live`, changed with `SetKind`; the pages view draws every embed, whatever its
+  `show`, as one collapsible card that runs it live when unfolded: a canvas starts unfolded and
+  anything else folded. An `Insert` or `SetKind` whose link does not read as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each
   column's width in hundredths of a rem beside its alignment, set with `SetKind`; markdown
   writes it as the plain table it holds. Answers each edit's block
   revision after it, and moves the page's runs (History). A run that opens while the page's newest

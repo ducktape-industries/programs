@@ -73,7 +73,6 @@ pub(crate) enum MenuKind {
     Pages,
     People,
     TurnInto,
-    Show,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -194,6 +193,8 @@ pub struct Pages {
     pub(crate) showing: Option<(String, String)>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
+    #[serde(skip)]
+    pub(crate) embeds: BTreeMap<(pages::PageId, u64), bool>,
 }
 
 impl Default for Pages {
@@ -250,6 +251,7 @@ impl Default for Pages {
             touch: false,
             showing: None,
             labels: view::labels::Labels::default(),
+            embeds: BTreeMap::new(),
         }
     }
 }
