@@ -632,6 +632,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
         Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::Hearing { resource } => (
+            Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
+            vec![],
+        ),
         Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),
         Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),
         Query::Switches { program } => (

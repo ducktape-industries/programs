@@ -864,6 +864,25 @@
       }
     ],
     [
+      "Hearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "level",
+                "Level"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Holder",
       {
         "struct": {
@@ -1046,6 +1065,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Level",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "Level__All"
+            ],
+            [
+              1,
+              "Mentions",
+              "Level__Mentions"
+            ],
+            [
+              2,
+              "Off",
+              "Level__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Level__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Off",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2641,6 +2709,26 @@
       }
     ],
     [
+      "Option<Hearing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Hearing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Holder>",
       {
         "enum": {
@@ -3718,6 +3806,11 @@
               57,
               "AccountUploads",
               "Query__AccountUploads"
+            ],
+            [
+              58,
+              "Hearing",
+              "Query__Hearing"
             ]
           ]
         }
@@ -4172,6 +4265,21 @@
               [
                 "resources",
                 "Vec<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ]
             ]
           }
@@ -5304,6 +5412,11 @@
               51,
               "AccountUploads",
               "Reply__AccountUploads"
+            ],
+            [
+              52,
+              "Hearing",
+              "Reply__Hearing"
             ]
           ]
         }
@@ -5539,6 +5652,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(Resource, u64)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hearing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Hearing>"
             ]
           }
         }

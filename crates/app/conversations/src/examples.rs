@@ -274,6 +274,10 @@ pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }
 
+pub(crate) fn hearing() -> Query {
+    Query::Hearing { resource: folder() }
+}
+
 pub(crate) fn register_part_label() -> Op {
     Op::RegisterPartLabel {
         part_label: Tags {

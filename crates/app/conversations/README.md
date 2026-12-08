@@ -36,7 +36,8 @@ A program may also say who hears its resources by default with `RegisterHearing 
 sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
 conversations asks it on each post and on each unread count, and reads none: a program that
 registered no hearing states no default (pages answers a page's maker at All; chat registers
-none).
+none). `Query::Hearing { resource }` brokers that hook for readers such as harness, which tells
+an agent's manager when its turn ends with nothing pending on an open place the agent owns.
 
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it

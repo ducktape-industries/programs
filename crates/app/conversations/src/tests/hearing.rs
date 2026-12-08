@@ -116,3 +116,18 @@ fn register_hearing_comes_from_a_program() {
         },
     );
 }
+
+#[test]
+fn hearing_answers_what_the_resources_program_states_and_null_without_a_hook() {
+    let unstated = Talk::with_room(Posting::Anyone);
+    let asked = || Query::Hearing {
+        resource: room(GENERAL),
+    };
+    assert_eq!(unstated.ask(asked()), Reply::Hearing(None));
+    let stated = hearing_by_default();
+    let owner = crate::Hearing {
+        owner: Some(1),
+        level: Level::All,
+    };
+    assert_eq!(stated.ask(asked()), Reply::Hearing(Some(owner)));
+}

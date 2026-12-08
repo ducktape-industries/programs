@@ -754,6 +754,10 @@ pub enum Query {
         from: u64,
         limit: u32,
     } = 57,
+    #[ask(Reply::Hearing(Option<Hearing>))]
+    #[reads(state::HEARING)]
+    #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource.", example = examples::hearing)]
+    Hearing { resource: Resource } = 58,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -821,6 +825,7 @@ pub enum Reply {
     DeviceGroup(Option<(u64, Group)>) = 49,
     AccountKey(Option<AccountKey>) = 50,
     AccountUploads(Vec<(u64, u64, Vec<u8>)>) = 51,
+    Hearing(Option<Hearing>) = 52,
 }
 
 #[derive(
