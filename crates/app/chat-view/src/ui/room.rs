@@ -697,7 +697,6 @@ pub fn composer(
             ..
         }
     );
-    let armors = chat.armors(&target);
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
         Target::Post {
@@ -714,7 +713,6 @@ pub fn composer(
         cancel,
         editable,
         offers_channel,
-        armors,
         &choices,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),

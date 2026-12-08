@@ -180,7 +180,11 @@ exported from the same module.
   and no onchain draft or cleanup debt is kept.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
-- Also in the channel: a thread's reply box offers **Also send to channel**
+- The desktop composer is one row (`composer/binding.rs`): the field, then Attach, Share to
+  channel in a thread, Cancel when editing, and Send on its right, square like the rest. The
+  host marks the focused field 1px inside its edge in the reader's accent (app
+  `a11y::FIELD_MARK`, the kit's `ring` token). Its attachments, quote and mention menu sit above.
+- Share to channel: a thread's reply box offers **Share to channel**
   (`design::checkbox`, desktop and phone), off by default and the draft's own
   (`Draft::to_channel`). A send carries it (`Send::to_channel`), so the reply posts as
   conversations' `Post` with `in_timeline` (`PostMls` in a sealed room): one message
@@ -367,7 +371,7 @@ A direct room between two people, or a members-only channel of people, can be se
 - **Header.** A sealed room says the key is held only by the members' devices, a room sealed before MLS with no group yet included. A device that is no leaf of the room's MLS group yet says it waits for a key from another of your devices. A DM with a program account says it is not encrypted, and who reads it (J-584 §5.1).
 
 ## Armored data (J-840)
-In a room that isn't sealed, the composer's lock (Armor for…) opens a dialog, a sheet on a phone: the room's people other than you, each with how many devices they hold a chat entry on (identity `Devices`), and a field for what to send. Agents and system accounts aren't offered; they hold no device. Armor and send reads `Devices` fresh for the picked people and you, seals what was typed as one age v1 file (core `delivery::age`) to each of those entries' agreement keys and to this device's key (`seal/device`, its chat entry's agreement key), and posts a plain message: `Armored for <@N>, …`, then the file's age ASCII armor (`delivery::armor`) in a `text` code block. A picked person with no chat entry refuses it. A message whose blocks are exactly that paragraph and an armored code block draws as a card; any other armor, such as an age CLI paste under words of its own, draws as the message it is. The card (`armored.rs`, `ui/armored.rs`) shows who it is for, and Copy armor for anyone, which the age CLI opens. Its author and the people it names also get Open. While it seals, the dialog stays open, phone Back included. Open opens it with this device's key into memory only (serde-skipped), shown in place with Copy and Hide, or says it isn't sealed to this device. Chat holds only the armor; chat's ops, state and schema don't change.
+The composer no longer writes armored data (eddy and chief, QA 2487; orthory, QA 4552): it has no lock. A message already posted as `Armored for <@N>, …`, then an age v1 file's ASCII armor (`delivery::armor`) in a `text` code block, still reads. A message whose blocks are exactly that paragraph and an armored code block draws as a card; any other armor, such as an age CLI paste under words of its own, draws as the message it is. The card (`armored.rs`, `ui/armored.rs`) shows who it is for, and Copy armor for anyone, which the age CLI opens. Its author and the people it names also get Open. Open opens it with this device's key into memory only (serde-skipped), shown in place with Copy and Hide, or says it isn't sealed to this device. Chat holds only the armor; chat's ops, state and schema don't change.
 
 ## Proposed ops (J-990)
 

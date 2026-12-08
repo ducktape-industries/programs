@@ -181,7 +181,6 @@ impl Chat {
                 }
             }
             "attach" => self.pick_files(target, cx),
-            "armor" => self.begin_armor(target, cx),
             "paste" => self.paste(target, cx),
             tag => {
                 let removed = tag.strip_prefix("remove:").and_then(|id| id.parse().ok());

@@ -244,7 +244,7 @@ pub(crate) fn presses<V: 'static>(
         move |view: &mut V, tag: &str, window: &mut Window, cx: &mut Context<V>| {
             // a finger's 📎 leaves the keys off the field: the picker's sheet comes up where the
             // keyboard would
-            if !matches!(tag, "attach" | "armor") || !window.touch() {
+            if tag != "attach" || !window.touch() {
                 window.focus(editor.clone());
             }
             handle(view, Event::Action(tag.to_owned()), window, cx);
@@ -338,7 +338,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     cancel: Option<Click>,
     editable: bool,
     offers_channel: bool,
-    armors: bool,
     choices: &[MentionChoice],
     cx: &mut Context<V>,
     handle: F,
@@ -348,6 +347,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let editor = editor(
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
+    .flex_1()
+    .min_w_0()
     .min_h(px(40.))
     .max_h(px(200.))
     .p(design::space::MD)
@@ -357,10 +358,10 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
 
     let menu = mention_menu(draft, key, &editor_id, editable, choices, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
-    rows.push(editor.into_any_element());
     let attaches = !super::Target::edits(key);
     let chips = chips(draft, key, editable, &handle, cx, &design::POINTER);
     rows.extend(chips.map(IntoElement::into_any_element));
+    let field_row = rows.len();
 
     if draft.failed_send.is_some() {
         rows.push(
@@ -416,24 +417,20 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .text_color(cx.global::<Theme>().muted)
     });
 
-    let mut toolbar = div()
-        .mx(design::space::XXS)
+    let mut controls = div()
+        .id(ElementId::Name(format!("{key}/controls").into()))
+        .flex_none()
         .flex()
-        .when(tick.is_some(), |toolbar| toolbar.flex_wrap())
         .items_center()
-        .gap(px(2.));
+        .gap(px(2.))
+        .pr(design::space::XXS);
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
         let theme = cx.global::<Theme>();
         let control = tool_control(key, "attach", "paperclip", words::ATTACH, attach, theme);
-        toolbar = toolbar.child(control);
+        controls = controls.child(control);
     }
-    if armors {
-        let armor = press(editable, "armor".into(), &editor_id, &handle, cx);
-        let theme = cx.global::<Theme>();
-        let control = tool_control(key, "armor", "lock", words::ARMOR_FOR, armor, theme);
-        toolbar = toolbar.child(control);
-    }
+    controls = controls.children(tick);
     let selects = !draft.field.selection().is_empty();
     let formats = (selects & draft.note.is_empty()).then(|| {
         let theme = cx.global::<Theme>();
@@ -460,29 +457,27 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .shadow_md()
     });
     let sendable = editable && draft.can_send();
-    let mut ends = div()
-        .flex_grow(1.)
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(px(2.))
-        .children(tick)
-        .child(div().flex_1());
     if let Some(cancel) = cancel {
-        ends = ends.child(ActionButton {
+        controls = controls.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),
             label: words::CANCEL.into(),
             primary: false,
             on_click: Some(cancel),
         });
     }
-    ends = ends.child(ActionButton {
+    controls = controls.child(ActionButton {
         id: ElementId::Name(format!("{key}/send").into()),
         label: commit.to_owned().into(),
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    rows.push(toolbar.child(ends).into_any_element());
+    let field = div()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .child(editor)
+        .child(controls);
+    rows.insert(field_row, field.into_any_element());
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);

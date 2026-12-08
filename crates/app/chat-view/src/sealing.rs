@@ -184,17 +184,6 @@ fn refused(refusal: Refused) -> Error {
     fault(refusal.0)
 }
 
-pub(crate) async fn random(host: &Host, n: usize) -> Result<Vec<u8>, Error> {
-    let drawn = host.ask::<HostRandom>(n as u32).await?;
-    match drawn.len() == n {
-        true => Ok(drawn),
-        false => Err(Error::new(
-            "host_fault",
-            "host.random answered another length",
-        )),
-    }
-}
-
 fn unhex(text: &str) -> Option<Vec<u8>> {
     let digits = text.as_bytes();
     if !digits.len().is_multiple_of(2) {
@@ -204,18 +193,6 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     (digits.chunks(2))
         .map(|pair| Some(digit(pair[0])? << 4 | digit(pair[1])?))
         .collect()
-}
-
-pub(crate) async fn agreement_keys(
-    host: &Host,
-    accounts: &[u64],
-) -> Result<Vec<(u64, [u8; 32])>, Error> {
-    let targets = targets_of::<Mls>(host, accounts, PEOPLE).await?;
-    let keys = (targets.into_iter()).flat_map(|(account, held)| {
-        held.into_iter()
-            .map(move |target| (account, target.agreement_key))
-    });
-    Ok(keys.collect())
 }
 
 pub(crate) async fn readers(host: &Host, channel: &str) -> Result<Option<Vec<u64>>, Error> {

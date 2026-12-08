@@ -40,7 +40,6 @@ pub(super) fn band(
     let target = editing.unwrap_or(post);
     let key = target.key();
     let above = crate::ui::join::above(chat, &target, cx, theme, ladder);
-    let armors = chat.armors(&target);
     let offers_channel = matches!(
         &target,
         Target::Post {
@@ -97,20 +96,7 @@ pub(super) fn band(
                 theme,
                 ladder,
             );
-            let armor = armors.then(|| {
-                let click = press(editable, "armor".into(), &editor_id, &handle, cx);
-                tool_button(
-                    &key,
-                    "armor",
-                    "lock",
-                    words::ARMOR_FOR,
-                    click,
-                    theme,
-                    ladder,
-                )
-            });
-            let tools = div().flex().items_center().child(attach).children(armor);
-            Some(tools.into_any_element())
+            Some(attach.into_any_element())
         }
     };
     let chips = chips(draft, &key, editable, &handle, cx, ladder);

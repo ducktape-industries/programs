@@ -414,10 +414,6 @@ impl Chat {
         if self.adding.take().is_some() {
             return;
         }
-        if self.armor.ask.is_some() {
-            self.cancel_armor();
-            return;
-        }
         if std::mem::take(&mut self.settings.open) {
             return;
         }

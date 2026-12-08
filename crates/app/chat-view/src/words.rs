@@ -301,7 +301,7 @@ pub(crate) const SEALED_CUSTOM_EMOJI: &str = "A sealed room takes standard emoji
 pub(crate) const EMOJI_NAME: &str = "Emoji name";
 pub(crate) const NOT_A_PICTURE: &str = "That file is not a picture";
 pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
-pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to channel";
+pub(crate) const ALSO_TO_CHANNEL: &str = "Share to channel";
 pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
@@ -663,15 +663,6 @@ pub(crate) fn joined(by: Option<&str>) -> String {
     }
 }
 
-pub(crate) const ARMOR_FOR: &str = "Armor for…";
-pub(crate) const ARMOR_SEND: &str = "Armor and send";
-pub(crate) const ARMOR_WHAT: &str = "What to send";
-pub(crate) const ARMOR_WHAT_HINT: &str = "A key, a password, a note";
-pub(crate) const ARMOR_HOW: &str = "It's sealed with age to each person's device keys and yours. Only they open it; anyone can copy the armor.";
-pub(crate) const ARMOR_READING: &str = "Reading device keys…";
-pub(crate) const ARMOR_NO_ONE: &str = "No one else here can be picked.";
-pub(crate) const ARMOR_NO_KEY: &str = "No device key yet";
-pub(crate) const ARMOR_MISSING: &str = "Someone you picked has no device key now.";
 pub(crate) const ARMOR_OPEN: &str = "Open";
 pub(crate) const ARMOR_HIDE: &str = "Hide";
 pub(crate) const ARMOR_COPY: &str = "Copy armor";
@@ -685,11 +676,4 @@ pub(crate) const ARMOR_YOU: &str = "you";
 
 pub(crate) fn armored_for(names: &str) -> String {
     format!("Armored for {names}")
-}
-
-pub(crate) fn armor_devices(n: usize) -> String {
-    match n {
-        1 => "1 device".to_owned(),
-        n => format!("{n} devices"),
-    }
 }

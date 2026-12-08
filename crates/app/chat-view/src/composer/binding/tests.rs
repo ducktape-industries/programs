@@ -42,7 +42,6 @@ impl Render for ComposerView {
             None,
             true,
             false,
-            false,
             &choices,
             cx,
             |view, event, window, cx| {
@@ -102,7 +101,6 @@ fn lowered_styled(
             "Send",
             None,
             true,
-            false,
             false,
             choices,
             cx,
@@ -427,7 +425,6 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             None,
             false,
             false,
-            false,
             &roster(),
             cx,
             |_: &mut ComposerView, _, _, _| {},
@@ -669,7 +666,6 @@ impl Render for LazyDraft {
             None,
             true,
             false,
-            false,
             &[],
             cx,
             |view: &mut LazyDraft, event, window, cx| {
@@ -756,4 +752,53 @@ fn a_mention_choice_carries_its_hint() {
     assert!(node(&root, "c/mention/<@2>/hint").is_some());
     assert!(clickable(&root, "c/mention/<@2>").is_some(), "still picked");
     assert!(node(&root, "c/mention/<@1>/hint").is_none());
+}
+
+#[test]
+fn the_field_and_its_controls_are_one_row_with_send_last() {
+    let (root, styles) = drawn_styled(&caret("hello", 5));
+    let row = parent_of(&root, "c/controls").expect("the controls sit in a row");
+    let keys: Vec<Option<&str>> = row.children().iter().map(wire::Node::key).collect();
+    assert_eq!(keys, [Some("c/editor"), Some("c/controls")]);
+    let style = &styles[row.style().expect("a styled row")];
+    assert_eq!(style.flex_direction, None, "a row, not a column");
+    let controls = node(&root, "c/controls").unwrap();
+    let order: Vec<Option<&str>> = controls.children().iter().map(wire::Node::key).collect();
+    assert_eq!(order, [Some("c/attach"), Some("c/send")]);
+    assert!(node(&root, "c/armor").is_none(), "no lock");
+}
+
+#[test]
+fn a_reply_shares_to_the_channel_between_attach_and_send() {
+    let (root, _, _) = testing::lower(|cx| {
+        view(
+            &caret("hello", 5),
+            "c",
+            "Reply",
+            "Reply in thread",
+            "Send",
+            None,
+            true,
+            true,
+            &[],
+            cx,
+            |_: &mut ComposerView, _, _, _| {},
+        )
+    });
+    let controls = node(&root, "c/controls").expect("the controls are drawn");
+    let order: Vec<Option<&str>> = controls.children().iter().map(wire::Node::key).collect();
+    assert_eq!(
+        order,
+        [Some("c/attach"), Some("c/to-channel"), Some("c/send")]
+    );
+    assert!(format!("{root:?}").contains("Share to channel"));
+}
+
+fn parent_of<'a>(root: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
+    if root.children().iter().any(|child| child.key() == Some(key)) {
+        return Some(root);
+    }
+    root.children()
+        .iter()
+        .find_map(|child| parent_of(child, key))
 }

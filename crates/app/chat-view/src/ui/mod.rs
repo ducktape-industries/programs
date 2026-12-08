@@ -117,7 +117,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let screen = with_dm_pick(chat, screen, cx, &theme, ladder);
     let screen = with_browse(chat, screen, cx, &theme, ladder);
     let screen = with_adding(chat, screen, cx, &theme, ladder);
-    let screen = with_armor(chat, screen, cx, &theme, ladder);
     match fits {
         true => div()
             .id("chat-fit")
@@ -126,28 +125,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
             .into_any_element(),
         false => screen,
     }
-}
-
-fn with_armor(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.cancel_armor();
-        cx.notify();
-    });
-    let card = armored::dialog(chat, cx, theme, ladder);
-    modal_overlay("chat-armor-overlay", words::ARMOR_FOR, screen, card)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(dialogs::INSET)
-        .backdrop(hsla(0., 0., 0., 0.55))
-        .on_dismiss(dismiss)
-        .into_any_element()
 }
 
 fn with_adding(
