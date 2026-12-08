@@ -44,6 +44,7 @@ mod order;
 mod origin;
 mod parent;
 mod previews;
+pub use previews::{message_label, message_preview};
 mod program;
 mod queries;
 mod quoted;

@@ -1,6 +1,6 @@
 //! Reader-scoped labels for links to conversations and their messages, each path read as a
-//! conversation's link (`link::of`) whose seq names a message of its resource at any part, the
-//! place named as its resource's program names it (`opened::place_label`).
+//! conversation's link (`link::of`) whose seq names a message of its resource at any part; a
+//! message reads the same from any program's link (`message_label`, `message_preview`).
 use crate::reader::Reader;
 use crate::{Address, MsgRow, Principal, Resource};
 use ::program::preview::{Preview, PreviewBody, first_lines};
@@ -43,12 +43,7 @@ pub(crate) fn label(
     let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
         return Ok(None);
     };
-    let author = author_name(ctx, &row.author)?;
-    Ok(Some(format!(
-        "{} · {author}: {}",
-        named(ctx, &at)?,
-        first_line(&row)
-    )))
+    Ok(Some(message_label(ctx, &named(ctx, &at)?, &row)?))
 }
 
 pub(crate) fn preview(
@@ -73,6 +68,20 @@ pub(crate) fn preview(
     let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
         return Ok(None);
     };
+    Ok(Some(message_preview(ctx, &named(ctx, &at)?, &row, lines)?))
+}
+
+pub fn message_label(ctx: &QueryCtx, place: &str, row: &MsgRow) -> Result<String, Error> {
+    let author = author_name(ctx, &row.author)?;
+    Ok(format!("{place} · {author}: {}", first_line(row)))
+}
+
+pub fn message_preview(
+    ctx: &QueryCtx,
+    place: &str,
+    row: &MsgRow,
+    lines: u64,
+) -> Result<Preview, Error> {
     let author = author_name(ctx, &row.author)?;
     let blocks: Vec<String> = row
         .blocks
@@ -80,11 +89,11 @@ pub(crate) fn preview(
         .map(|block| crate::plain_text(std::slice::from_ref(block)))
         .collect();
     let words = first_lines(&blocks.join("\n"), lines).join("\n");
-    Ok(Some(Preview {
-        title: format!("{} · {author}", named(ctx, &at)?),
-        caption: format!("Message {seq}"),
+    Ok(Preview {
+        title: format!("{place} · {author}"),
+        caption: format!("Message {}", row.seq),
         body: PreviewBody::Words(words),
-    }))
+    })
 }
 
 pub(crate) fn first_line(row: &MsgRow) -> String {

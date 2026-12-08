@@ -1,35 +1,86 @@
-//! Reader-scoped labels and previews for links to chat rooms; a link to a message in one is
-//! conversations' to answer.
-use crate::reader::Reader;
+//! Reader-scoped labels and previews for chat's links: `[room]` names the room, `[room, seq]` a
+//! message in it, read from conversations' `Quotes` as the reader (`As`) and worded as there.
 use ::program::preview::{Preview, PreviewBody};
-use ::program::{Error, QueryCtx};
+use ::program::{Error, QueryCtx, unexpected_reply};
+use conversations::{MsgRow, PageRequest};
+
+use crate::reader::Reader;
 
 pub(crate) fn label(
     ctx: &QueryCtx,
     reader: &Reader,
     path: &[String],
 ) -> Result<Option<String>, Error> {
-    Ok(preview(ctx, reader, path, 0)?.map(|preview| preview.title))
+    let Some(linked) = crate::discussed::link(path) else {
+        return Ok(None);
+    };
+    let Some(room) = room_title(ctx, reader, &linked.id)? else {
+        return Ok(None);
+    };
+    let Some(seq) = linked.seq else {
+        return Ok(Some(room));
+    };
+    match message(ctx, reader, &linked.id, seq)? {
+        Some(row) => Ok(Some(conversations::message_label(ctx, &room, &row)?)),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn preview(
     ctx: &QueryCtx,
     reader: &Reader,
     path: &[String],
-    _lines: u64,
+    lines: u64,
 ) -> Result<Option<Preview>, Error> {
-    let [room] = path else {
+    let Some(linked) = crate::discussed::link(path) else {
         return Ok(None);
     };
+    let Some(room) = room_title(ctx, reader, &linked.id)? else {
+        return Ok(None);
+    };
+    let Some(seq) = linked.seq else {
+        return Ok(Some(Preview {
+            title: room,
+            caption: "Chat room".into(),
+            body: PreviewBody::Nothing,
+        }));
+    };
+    match message(ctx, reader, &linked.id, seq)? {
+        Some(row) => Ok(Some(conversations::message_preview(
+            ctx, &room, &row, lines,
+        )?)),
+        None => Ok(None),
+    }
+}
+
+fn room_title(ctx: &QueryCtx, reader: &Reader, room: &str) -> Result<Option<String>, Error> {
     if !reader.may_read(ctx, room)? {
         return Ok(None);
     }
-    let Some(info) = crate::queries::channel(ctx, room)? else {
+    let Some(info) = crate::queries::channel(ctx, &room.to_owned())? else {
         return Ok(None);
     };
-    Ok(Some(Preview {
-        title: format!("#{}", info.channel.name),
-        caption: "Chat room".into(),
-        body: PreviewBody::Nothing,
-    }))
+    Ok(Some(format!("#{}", info.channel.name)))
+}
+
+fn message(ctx: &QueryCtx, reader: &Reader, room: &str, seq: u64) -> Result<Option<MsgRow>, Error> {
+    let quotes = conversations::Query::Quotes {
+        sources: vec![(crate::discussed::resource(room), seq)],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    };
+    let asked = match reader.account(ctx)? {
+        Some(reader) => conversations::Query::As {
+            reader,
+            query: abi::encode(&quotes),
+        },
+        None => quotes,
+    };
+    let program = conversations::PROGRAM;
+    match ctx.query::<conversations::Query, conversations::Reply>(program, &asked)? {
+        conversations::Reply::Quoted(page) => Ok(page.items.into_iter().find_map(|(_, row)| row)),
+        other => Err(unexpected_reply(program, "Quoted", &other)),
+    }
 }

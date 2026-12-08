@@ -26,6 +26,14 @@ with it (the emoji in the first pages, since conversations adds none until the s
 room's write list (its owner, or whom the owner lists) and has conversations delete it. An author
 deletes their own message with conversations' `Delete`.
 
+`LinkPreviews` and `LinkPreview` answer chat's own links for the reader: `[room]` as the room's
+`#name`, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
+conversations words any message (`message_label`, `message_preview`: room, author, first line).
+Chat answers the room itself and reads the message with conversations' `Quotes` through its `As`,
+naming the reader, so a direct room's message answers its peers where conversations' params list
+chat as a proxy, and reads as chat's own account (null) where they do not. A missing, deleted or
+unreadable room or message answers null.
+
 ## Members-only rooms
 
 A room's post policy says who posts there: `Open` lets anyone, `MembersOnly` its owner and the

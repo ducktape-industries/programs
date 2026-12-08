@@ -88,7 +88,7 @@ impl Reader {
         Ok(room.admits(&account, seated))
     }
 
-    fn account(&self, ctx: &QueryCtx) -> Result<Option<Principal>, Error> {
+    pub(crate) fn account(&self, ctx: &QueryCtx) -> Result<Option<Principal>, Error> {
         if let Some(account) = self.account.get() {
             return Ok(account.clone());
         }

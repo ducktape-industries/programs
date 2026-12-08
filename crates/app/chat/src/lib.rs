@@ -242,7 +242,7 @@ pub enum Query {
     #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 32,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Plain-text labels for [channel, message seq] link paths, sorted and deduplicated, a page at a time. Missing, deleted, unsupported or unreadable messages have a null label. Reads as the current reader. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
+    #[tool_query(description = "Plain-text labels for [channel] and [channel, message seq] link paths, sorted and deduplicated, a page at a time: a room as #name, a message as its room, author and first line, at the top level or in a thread, read from conversations as the current reader. Missing, deleted, unsupported or unreadable rooms and messages have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 38,
     #[ask(Reply::MemberCounts(Vec<u64>))]
     #[reads(state::SEAT_COUNTS)]
@@ -250,7 +250,8 @@ pub enum Query {
     MemberCounts { channel_ids: Vec<String> } = 50,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[reads(state::CHANNELS, state::MEMBERS)]
-    #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name; null for a missing or unreadable room. A link to a message in one is conversations' to preview.", example = examples::link_preview)]
+    #[reads(conversations::Conversations: conversations::tables::MESSAGES)]
+    #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name, or a [channel, seq] message's room, author and first lines, read from conversations; null for a missing, deleted or unreadable room or message.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 51,
     #[ask(Reply::Deliveries(Vec<(String, PeerDelivery)>))]
     #[reads(state::DELIVERIES)]
