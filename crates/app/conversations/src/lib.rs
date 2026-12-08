@@ -22,7 +22,7 @@ pub use foreign::{foreign_handle, foreign_of, is_foreign};
 mod examples;
 mod gate;
 pub mod hearing;
-pub use hearing::{Hearing, Level};
+pub use hearing::{Hearing, Level, TopLevel};
 pub mod frame;
 mod index;
 mod leases;
@@ -299,6 +299,8 @@ pub enum Op {
         in_timeline: bool,
         generation_id: Vec<u8>,
     } = 40,
+    #[tool_op(description = "From a program, as itself: RegisterHearing, also naming how a person's untagged message at its resources' top level passes the turn. Listeners: as in a room, an agent that listens there takes it first. AsThread: as in a thread, the agent that answered last there takes it, else the owner who hears it whole. It replaces the program's whole registration; RegisterHearing alone means Listeners.", example = examples::register_hearing_at)]
+    RegisterHearingAt { hearing: Tags, top_level: TopLevel } = 41,
 }
 
 #[derive(
@@ -1219,6 +1221,7 @@ fn op_variants_only_append() {
             "AccountKey",
             "PublishAccountKeyPackages",
             "PostAccountMls",
+            "RegisterHearingAt",
         ]
     );
 }

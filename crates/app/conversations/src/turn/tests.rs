@@ -19,6 +19,7 @@ struct Fake {
     listening: Vec<AccountNumber>,
     last: Option<AccountNumber>,
     agents: Vec<AccountNumber>,
+    as_thread: bool,
 }
 
 impl Fake {
@@ -63,6 +64,11 @@ impl Fake {
         self.agents = accounts.to_vec();
         self
     }
+
+    fn top_level_as_thread(mut self) -> Fake {
+        self.as_thread = true;
+        self
+    }
 }
 
 impl Place for Fake {
@@ -80,6 +86,10 @@ impl Place for Fake {
 
     fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
         Ok(self.agents.clone())
+    }
+
+    fn top_level_as_thread(&self) -> Result<bool, Error> {
+        Ok(self.as_thread)
     }
 }
 
@@ -322,4 +332,62 @@ fn an_agent_cut_to_mentions_or_off_never_takes_an_untagged_message() {
         assert_eq!(turn(top(PERSON), &place), Turn::Nobody, "{hears:?}");
         assert_eq!(turn(reply(PERSON), &place), Turn::Nobody, "{hears:?}");
     }
+}
+
+#[test]
+fn at_a_top_level_that_goes_on_as_a_thread_the_agent_that_answered_last_takes_an_untagged_word_over_the_owner()
+ {
+    let place = Fake::new()
+        .hears_whole(CHIEF)
+        .answered_last(TECH)
+        .top_level_as_thread();
+    assert_eq!(turn(top(PERSON), &place), Turn::One(TECH));
+    let rooms_top_level = Fake::new().hears_whole(CHIEF).answered_last(TECH);
+    assert_eq!(
+        turn(top(PERSON), &rooms_top_level),
+        Turn::One(CHIEF),
+        "a room's top level still goes to whoever listens"
+    );
+}
+
+#[test]
+fn at_a_top_level_that_goes_on_as_a_thread_with_no_one_answered_last_the_owner_hearing_it_whole_takes_it()
+ {
+    let place = Fake::new()
+        .hears_whole(CHIEF)
+        .listens(GRACE)
+        .top_level_as_thread();
+    assert_eq!(turn(top(PERSON), &place), Turn::One(CHIEF));
+    let cut_to_mentions = Fake::new()
+        .hears_whole(CHIEF)
+        .hears(TECH, Hears::Mentions)
+        .answered_last(TECH)
+        .top_level_as_thread();
+    assert_eq!(turn(top(PERSON), &cut_to_mentions), Turn::One(CHIEF));
+}
+
+#[test]
+fn at_a_top_level_that_goes_on_as_a_thread_a_tag_and_an_agents_call_still_decide_over_who_answered_last()
+ {
+    let place = Fake::new()
+        .hears_whole(CHIEF)
+        .answered_last(TECH)
+        .in_room(&[TECH, CHIEF])
+        .top_level_as_thread();
+    let tags = [REVIEWER];
+    let tagged = Said {
+        tags: &tags,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(tagged, &place), Turn::One(REVIEWER));
+    let calling = Said {
+        calls_agents: true,
+        ..top(PERSON)
+    };
+    assert_eq!(turn(calling, &place), Turn::Agents(vec![TECH, CHIEF]));
+    assert_eq!(
+        turn(top(TECH), &place),
+        Turn::Nobody,
+        "an agent's untagged word wakes no one"
+    );
 }

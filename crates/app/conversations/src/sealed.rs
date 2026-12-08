@@ -68,6 +68,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::RemoveEmoji { .. }
         | Op::Register { .. }
         | Op::RegisterHearing { .. }
+        | Op::RegisterHearingAt { .. }
         | Op::RegisterPartLabel { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }

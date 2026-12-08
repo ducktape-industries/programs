@@ -58,6 +58,8 @@ pub trait Place {
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error>;
     /// The place's agents a person's `@agents` calls.
     fn agents(&self) -> Result<Vec<AccountNumber>, Error>;
+    /// Whether its program says its top level goes on as a thread does, the last to answer hearing next.
+    fn top_level_as_thread(&self) -> Result<bool, Error>;
 }
 
 /// Whom a message passes the turn to.
@@ -107,7 +109,8 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         return Ok(Turn::Nobody);
     }
     let last = place.last_responder()?.filter(not_author);
-    if said.top_level {
+    let listeners_come_first = said.top_level && !place.top_level_as_thread()?;
+    if listeners_come_first {
         let listening = listening_agents(place)?;
         if let Some(&earliest) = listening.first() {
             let answered_last = last.filter(|account| listening.contains(account));

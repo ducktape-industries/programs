@@ -1538,3 +1538,27 @@ fn fill_responders_notes_the_last_agent_of_each_part_kept_before_it_was_noted() 
     post_in(&chain, BO, "general", "follow", "and then?", Some(1));
     assert!(held(&chain, chat_source("follow")).contains(&(4, turn())));
 }
+
+#[test]
+fn an_untagged_reply_after_an_agents_reply_that_tagged_another_agent_passes_to_its_author() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    let other: &[u8] = b"other-key";
+    agent_on(&chain, scout, 4);
+    agent_on(&chain, other, 5);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(
+        &chain,
+        scout,
+        "general",
+        "answer",
+        "<@5> has the rest",
+        Some(1),
+    );
+    assert!(held(&chain, chat_source("answer")).contains(&(5, turn())));
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    let follow = held(&chain, chat_source("follow"));
+    assert!(follow.contains(&(4, turn())));
+    assert!(!follow.contains(&(5, turn())));
+}

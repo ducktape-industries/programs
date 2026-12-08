@@ -7,7 +7,7 @@ use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
 use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::hearing::Hearing;
+use crate::hearing::{Hearing, TopLevel};
 use crate::listen::{InRoom, in_room, listeners, manager, watchers};
 use crate::state::{MENTIONED, PARTICIPANTS, TURNS, message};
 use crate::turn::{Hears, Said, Who};
@@ -307,6 +307,11 @@ impl crate::turn::Place for Gathered<'_> {
 
     fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
         Ok(in_room(self.ctx, self.row)?.agents)
+    }
+
+    fn top_level_as_thread(&self) -> Result<bool, Error> {
+        let top_level = crate::hearing::top_level(self.ctx, &self.row.root_key)?;
+        Ok(top_level == TopLevel::AsThread)
     }
 }
 

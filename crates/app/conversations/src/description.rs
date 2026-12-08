@@ -232,6 +232,7 @@ pub fn describe(op: &Op) -> Description {
         Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
         Op::Register { .. } => ("Make resources discussable", vec![]),
         Op::RegisterHearing { .. } => ("Say who hears its resources", vec![]),
+        Op::RegisterHearingAt { .. } => ("Say who hears its resources", vec![]),
         Op::RegisterPartLabel { .. } => ("Say what the parts of its resources are called", vec![]),
         Op::Switch { switch, on } => (
             "Turn a conversation switch",

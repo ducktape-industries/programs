@@ -275,7 +275,12 @@ impl Program for Conversations {
             Op::Sweep { limit } => crate::sealed::sweep(ctx, limit, crate::sealed::swept_program),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
-            Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
+            Op::RegisterHearing { hearing } => {
+                crate::hearing::register(ctx, hearing, crate::TopLevel::Listeners)
+            }
+            Op::RegisterHearingAt { hearing, top_level } => {
+                crate::hearing::register(ctx, hearing, top_level)
+            }
             Op::RegisterPartLabel { part_label } => {
                 crate::opened::register_part_label(ctx, part_label)
             }

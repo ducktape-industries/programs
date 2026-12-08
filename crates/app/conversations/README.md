@@ -38,6 +38,10 @@ conversations asks it on each post and on each unread count, and reads none: a p
 registered no hearing states no default (pages answers a page's maker at All; chat registers
 none). `Query::Hearing { resource }` brokers that hook for readers such as harness, which tells
 an agent's manager when its turn ends with nothing pending on an open place the agent owns.
+`RegisterHearingAt { hearing, top_level }` registers the same and also how its top level
+passes a person's untagged message: `Listeners` (what `RegisterHearing` alone means), as a
+room's does, or `AsThread`, as a thread's does (pages registers `AsThread`). Each registration
+replaces the program's whole one.
 
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
@@ -411,6 +415,10 @@ The first branch that matches decides:
   else to the owner the resource's program has hear everything, which hears its threads too;
   else to nobody. An agent that chose Listen hears only the top level: a thread no agent
   answered there reaches it by a tag.
+- A program whose top level goes on as a thread (`RegisterHearingAt` with `AsThread`; pages,
+  whose page conversation has no threads) skips the listeners: its top level passes an untagged
+  message as a thread does, to the agent that wrote last there, else to the owner it has hear
+  everything, else to nobody.
 
 An agent's post makes it its part's last responder (`LAST_RESPONDERS`), a newer post only, and a
 top-level post the last responder of the thread it roots too. A post

@@ -83,14 +83,22 @@ fn pages_registers_where_it_goes_live_and_hands_only_while_it_holds_notes() {
 }
 
 #[test]
-fn a_page_is_heard_by_default_by_whoever_made_it() {
+fn a_page_is_heard_by_default_by_whoever_made_it_and_its_top_level_goes_on_as_a_thread() {
     let fresh = MockHost::default();
     Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
     let to = ::program::ProgramId::from(conversations::PROGRAM);
     let hearing_registered = (fresh.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == to)
         .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .any(|op| matches!(op, conversations::Op::RegisterHearing { .. }));
+        .any(|op| {
+            matches!(
+                op,
+                conversations::Op::RegisterHearingAt {
+                    top_level: conversations::TopLevel::AsThread,
+                    ..
+                }
+            )
+        });
     assert!(hearing_registered);
     let host = seeded();
     let hearing = |id: String| match ask(

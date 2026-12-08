@@ -1652,6 +1652,11 @@
               40,
               "PostAccountMls",
               "Op__PostAccountMls"
+            ],
+            [
+              41,
+              "RegisterHearingAt",
+              "Op__RegisterHearingAt"
             ]
           ]
         }
@@ -2238,6 +2243,25 @@
               [
                 "hearing",
                 "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterHearingAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hearing",
+                "Tags"
+              ],
+              [
+                "top_level",
+                "TopLevel"
               ]
             ]
           }
@@ -6673,6 +6697,10 @@
               [
                 "switches/",
                 "bool"
+              ],
+              [
+                "hearing-top-level/",
+                "TopLevel"
               ]
             ]
           }
@@ -6695,6 +6723,42 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TopLevel",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Listeners",
+              "TopLevel__Listeners"
+            ],
+            [
+              1,
+              "AsThread",
+              "TopLevel__AsThread"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "TopLevel__AsThread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TopLevel__Listeners",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

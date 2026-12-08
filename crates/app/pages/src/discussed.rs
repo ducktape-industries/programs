@@ -1,5 +1,5 @@
 //! What pages answers conversations about its pages (who reads and posts on each, its title and
-//! its blocks' names) and the ops it sends there: Register, RegisterHearing, RegisterPartLabel and
+//! its blocks' names) and the ops it sends there: Register, RegisterHearingAt, RegisterPartLabel and
 //! its switches, a page's Retell, Follow for whom a page concerns, and a run's edit entry.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
@@ -106,7 +106,13 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
         },
         &Reply::Hearing(None),
     );
-    send(ctx, &conversations::Op::RegisterHearing { hearing });
+    send(
+        ctx,
+        &conversations::Op::RegisterHearingAt {
+            hearing,
+            top_level: conversations::TopLevel::AsThread,
+        },
+    );
     send(
         ctx,
         &conversations::Op::RegisterPartLabel {

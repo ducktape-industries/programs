@@ -18,6 +18,7 @@ type Seq = u64;
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
+pub const HEARING_TOP_LEVEL: Map<String, crate::TopLevel> = Map::new("hearing-top-level/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
@@ -113,6 +114,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PART_HEADS.table(),
     SEQ_PLACES.table(),
     SWITCHES.table(),
+    HEARING_TOP_LEVEL.table(),
 ];
 
 impl store::KeyCodec for crate::Switch {

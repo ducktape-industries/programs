@@ -1,7 +1,7 @@
 //! The hearing rule: a resource program's hearing hook makes its owner hear every top-level post
 //! at the resource and its parts, until it chooses otherwise there; a poster hears by mentions.
 use super::*;
-use crate::{Level, Notices};
+use crate::{Level, Notices, TopLevel};
 
 fn block(id: &str) -> Address {
     Address::at(room(GENERAL), vec![Part::new("block", id)])
@@ -113,6 +113,37 @@ fn register_hearing_comes_from_a_program() {
         &ADA,
         Op::RegisterHearing {
             hearing: rooms::hearing_tags(),
+        },
+    );
+}
+
+#[test]
+fn register_hearing_at_names_the_top_level_and_register_hearing_alone_sets_it_back_to_listeners() {
+    let mut talk = hearing_by_default();
+    let top_level = |talk: &Talk| crate::hearing::top_level(&talk.reads(), &key(GENERAL)).unwrap();
+    assert_eq!(top_level(&talk), TopLevel::Listeners);
+    talk.ok(
+        &ROOM_PROGRAM,
+        Op::RegisterHearingAt {
+            hearing: rooms::hearing_tags(),
+            top_level: TopLevel::AsThread,
+        },
+    );
+    assert_eq!(top_level(&talk), TopLevel::AsThread);
+    let heard = post_at(&mut talk, &BO, block("5"), "five");
+    assert!(heard.contains(&1), "the hearing it names still holds");
+    talk.ok(
+        &ROOM_PROGRAM,
+        Op::RegisterHearing {
+            hearing: rooms::hearing_tags(),
+        },
+    );
+    assert_eq!(top_level(&talk), TopLevel::Listeners);
+    talk.refused(
+        &ADA,
+        Op::RegisterHearingAt {
+            hearing: rooms::hearing_tags(),
+            top_level: TopLevel::AsThread,
         },
     );
 }
