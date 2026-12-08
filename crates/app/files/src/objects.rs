@@ -36,12 +36,16 @@ pub(crate) fn hold_chunks(ctx: &ExecCtx, chunks: &[BlobId], prefix: &[u8]) -> Re
     Ok(())
 }
 
+pub(crate) fn chunk_lines(path: &[String]) -> Vec<u8> {
+    let mut prefix = under(path);
+    prefix.extend_from_slice(&[0; 4]);
+    prefix
+}
+
 pub(crate) fn put_file(ctx: &ExecCtx, body: Vec<u8>, path: &[String]) -> Result<BlobId, Error> {
     let file: FileObj =
         abi::decode(&body).map_err(|refusal| corrupt(FILE, &[], refusal.sentence))?;
-    let mut prefix = under(path);
-    prefix.extend_from_slice(&[0; 4]);
-    hold_chunks(ctx, &file.chunks, &prefix)?;
+    hold_chunks(ctx, &file.chunks, &chunk_lines(path))?;
     put_on(ctx, FILE, body, line(path))
 }
 

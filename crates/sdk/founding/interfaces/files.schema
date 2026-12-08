@@ -622,6 +622,29 @@
       }
     ],
     [
+      "LostFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "missing",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Matched",
       {
         "struct": {
@@ -1510,6 +1533,29 @@
       }
     ],
     [
+      "PageResponse<LostFile>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<LostFile>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Matched>",
       {
         "struct": {
@@ -1964,6 +2010,11 @@
               23,
               "Readers",
               "Query__Readers"
+            ],
+            [
+              24,
+              "Lost",
+              "Query__Lost"
             ]
           ]
         }
@@ -2281,6 +2332,21 @@
       }
     ],
     [
+      "Query__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Owner",
       {
         "struct": {
@@ -2552,6 +2618,11 @@
               22,
               "Readers",
               "Reply__Readers"
+            ],
+            [
+              23,
+              "Lost",
+              "Reply__Lost"
             ]
           ]
         }
@@ -2729,6 +2800,18 @@
                 "entries",
                 "PageResponse<EntryInfo>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lost",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<LostFile>"
             ]
           }
         }
@@ -3116,6 +3199,19 @@
       {
         "sequence": {
           "elements": "Hit",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LostFile>",
+      {
+        "sequence": {
+          "elements": "LostFile",
           "length_range": {
             "end": 4294967295,
             "start": 0

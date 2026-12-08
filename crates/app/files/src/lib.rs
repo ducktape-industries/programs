@@ -10,6 +10,7 @@ mod gate;
 pub use text_reads::grep;
 mod guards;
 mod hold;
+mod lost;
 mod objects;
 mod ops;
 pub mod paths;
@@ -83,7 +84,7 @@ pub enum Op {
     },
     #[tool_op(description = "From files itself only: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
     Vacate { paths: Vec<String> },
-    #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines; open to anyone, and a second chain changes nothing. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
+    #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines; open to anyone, and a second chain changes nothing. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
     HoldHead { after: Option<String> },
     #[tool_op(description = "Rewrite the program ids files stores by the programs role's Renames at height: each renamed watcher hears of commits under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
     Migrate {
@@ -286,6 +287,13 @@ pub struct DiffEntry {
     pub kind: DiffKind,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LostFile {
+    pub path: String,
+    pub file: BlobId,
+    pub missing: Vec<BlobId>,
+}
+
 #[derive(
     Clone,
     Debug,
@@ -450,6 +458,11 @@ pub enum Query {
         after: Option<u64>,
         limit: u32,
     },
+    #[ask(Reply::Lost(PageResponse<LostFile>))]
+    #[reads(state::LOST, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
+    #[tool_query(description = "Each head file whose object or a chunk the network no longer holds, as HoldHead found it walking the head, in path order a page at a time: its path, its file object and the ids the network lacks. A commit that puts, links, moves or removes the path, or a folder above it, takes its row off. Paths in a sealed folder the reader may not read are left out.", example = examples::lost)]
+    Lost { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -495,6 +508,7 @@ pub enum Reply {
     },
     Chain(Vec<(u64, Vec<u8>)>),
     Readers(Vec<u64>),
+    Lost(PageResponse<LostFile>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {

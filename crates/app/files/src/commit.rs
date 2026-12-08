@@ -312,6 +312,7 @@ fn apply(
             let kind = written(ctx, edit, &segments)?;
             let object = FileObj { size, chunks, meta };
             ctx.blob_release_lines(under(&segments));
+            crate::lost::forget(ctx, &segments)?;
             let body = abi::encode(&object);
             let file = put_file(ctx, body.clone(), &segments)?;
             edit.keep(file, body);
@@ -327,11 +328,13 @@ fn apply(
         Step::Remove(segments) => {
             edit.remove(ctx, &segments)?;
             ctx.blob_release_lines(under(&segments));
+            crate::lost::forget(ctx, &segments)?;
             entries.push(entry(&segments, DiffKind::Removed));
         }
         Step::Rename { from, to } => {
             edit.rename(ctx, &from, &to)?;
             ctx.blob_release_lines(under(&from));
+            crate::lost::forget(ctx, &from)?;
             entries.push(entry(&from, DiffKind::Removed));
             entries.push(entry(&to, DiffKind::Added));
             if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
@@ -346,6 +349,7 @@ fn apply(
         Step::Symlink { segments, target } => {
             let kind = written(ctx, edit, &segments)?;
             ctx.blob_release_lines(under(&segments));
+            crate::lost::forget(ctx, &segments)?;
             edit.put(ctx, &segments, Node::Symlink { target }, by, roots)?;
             made(edit, entries);
             entries.push(entry(&segments, kind));

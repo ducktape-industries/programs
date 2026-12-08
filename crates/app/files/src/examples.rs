@@ -142,6 +142,10 @@ pub(crate) fn pins() -> Query {
     Query::Pins { page: every() }
 }
 
+pub(crate) fn lost() -> Query {
+    Query::Lost { page: every() }
+}
+
 pub(crate) fn one_pin() -> Query {
     Query::Pin {
         name: "release-1".into(),

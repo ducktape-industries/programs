@@ -54,7 +54,12 @@ bytes. A commit with no base that finds the path already there, and a commit on 
 older than the records, are refused naming no commit. `HoldHead { after }` puts one folder of the head (the first after
 `after` in path order; the root and the snapshot when none) and each file object in it
 on their lines, then books the next call a block later, so the one-time step for objects
-put before files held them there runs as a chain of bounded calls. Reads (stat, list,
+put before files held them there runs as a chain of bounded calls. A file whose object or
+a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
+(its path, its file object and the ids the network lacks), so the chain goes on past it;
+`Lost { page }` answers those rows in path order, leaving out paths in a sealed folder the
+reader may not read, and a commit that puts, links, moves or removes a path takes the rows
+at and beneath it off. Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
 let go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a
 path no commit has changed since (the `changed/` and `touched/` rows a base is checked by)

@@ -601,3 +601,129 @@ fn a_path_no_commit_changed_since_an_older_snapshot_reads_there_from_the_head() 
     let moved_away = text(&host, "/shared/d/b", Some(first)).unwrap_err();
     assert_eq!(moved_away.code, code::NOT_FOUND, "{}", moved_away.message);
 }
+
+fn uploaded_put(host: &MockHost, path: &str, text: &str) -> (Change, BlobId) {
+    let id = host
+        .exec(MockHost::env("upload"))
+        .blob_put(HashKind::Sha256, CHUNK, text.as_bytes())
+        .unwrap();
+    let change = Change::Put {
+        path: path.into(),
+        exec: false,
+        meta: BTreeMap::new(),
+        content: Content::Chunks {
+            size: text.len() as u64,
+            chunks: vec![id],
+        },
+    };
+    (change, id)
+}
+
+fn chunk_on(path: &str, id: &BlobId) -> Vec<u8> {
+    let mut line = beneath(path);
+    line.extend_from_slice(&[0; 4]);
+    line.extend_from_slice(&abi::encode(id));
+    line
+}
+
+fn chunk_of(host: &MockHost, path: &str) -> BlobId {
+    let file = file_of(host, path);
+    let body = host.borrow().blobs[&file].body.clone();
+    let object: FileObj = abi::decode(&body).unwrap();
+    object.chunks[0]
+}
+
+fn before_files_held_its_chunks(host: &MockHost, path: &str) {
+    let mut chunks = beneath(path);
+    chunks.extend_from_slice(&[0; 4]);
+    host.exec(ada()).blob_release_lines(chunks);
+}
+
+fn lost(host: &MockHost) -> Vec<LostFile> {
+    let Reply::Lost(rows) = ask(
+        host,
+        Query::Lost {
+            page: PageRequest::default(),
+        },
+    )
+    .unwrap() else {
+        panic!("not lost rows")
+    };
+    rows.items
+}
+
+fn lost_tree() -> (MockHost, BlobId) {
+    let host = held_tree();
+    let (change, gone) = uploaded_put(&host, "/shared/d/g", "gone");
+    commit(&host, ada(), head(&host), vec![change]).unwrap();
+    before_files_held_its_chunks(&host, "/shared/d/g");
+    host.exec(MockHost::env("upload")).blob_release(gone);
+    assert!(!held(&host, &gone), "only its upload held it");
+    unheld(&host);
+    (host, gone)
+}
+
+#[test]
+fn hold_head_holds_every_file_that_reads_and_records_one_whose_chunk_is_gone() {
+    let (host, gone) = lost_tree();
+    assert_eq!(
+        chain(&host, None),
+        ["/", "/shared", "/shared/d", "/shared/d/e", "/shared/z"]
+    );
+    all_held(&host);
+    let held_lines = lines(&host);
+    for path in ["/shared/a", "/shared/d/b", "/shared/d/e/c", "/shared/z/f"] {
+        let chunk = chunk_of(&host, path);
+        assert_eq!(
+            held_lines.get(&chunk_on(path, &chunk)),
+            Some(&chunk),
+            "{path}"
+        );
+    }
+    assert_eq!(held_lines.get(&chunk_on("/shared/d/g", &gone)), None);
+    assert_eq!(
+        lost(&host),
+        [LostFile {
+            path: "/shared/d/g".into(),
+            file: file_of(&host, "/shared/d/g"),
+            missing: vec![gone],
+        }]
+    );
+    assert_eq!(
+        chain(&host, None).len(),
+        5,
+        "a second chain changes nothing"
+    );
+    assert_eq!(lost(&host).len(), 1);
+}
+
+#[test]
+fn a_put_at_a_lost_path_or_a_remove_above_it_takes_its_row_off() {
+    let (host, _) = lost_tree();
+    chain(&host, None);
+    commit(
+        &host,
+        ada(),
+        head(&host),
+        vec![put(&host, "/shared/d/g", "back")],
+    )
+    .unwrap();
+    assert_eq!(text(&host, "/shared/d/g", None).unwrap(), "back");
+    assert!(lost(&host).is_empty());
+    let (host, _) = lost_tree();
+    chain(&host, None);
+    commit(&host, ada(), head(&host), vec![removed("/shared/d")]).unwrap();
+    assert!(lost(&host).is_empty());
+}
+
+#[test]
+fn once_hold_head_holds_a_head_file_its_uploads_release_leaves_it_reading() {
+    let host = host();
+    let (change, id) = uploaded_put(&host, "/shared/old", "kept");
+    commit(&host, ada(), None, vec![change]).unwrap();
+    before_files_held_its_chunks(&host, "/shared/old");
+    assert_eq!(chain(&host, None), ["/", "/shared"]);
+    host.exec(MockHost::env("upload")).blob_release(id);
+    assert_eq!(text(&host, "/shared/old", None).unwrap(), "kept");
+    assert!(lost(&host).is_empty());
+}

@@ -1,10 +1,11 @@
 //! `HoldHead`: one folder of the head a call, the first after `after` in path order (the root and
-//! the snapshot when none), put again on its line with each file object in it, the same bytes;
-//! each call books the next a block later, so the one-time hold runs as a chain of bounded calls.
+//! the snapshot when none), put again on its line with each file object and chunk in it; a file
+//! missing an object is held as far as it reads and kept in `lost/` (`lost.rs`).
 use ::program::{BlobId, Error, ExecCtx, Reply};
 
 use crate::objects::{
-    At, FILE, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, decoded, line, put_file, put_on, tree,
+    At, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, chunk_lines, decoded,
+    hold_chunks, line, put_file, put_on, tree,
 };
 use crate::paths::{join, segments};
 use crate::state::HEAD;
@@ -51,10 +52,36 @@ fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Err
             continue;
         };
         path.push(name.clone());
-        put_file(ctx, body(ctx, FILE, file, At::Head)?, &path)?;
+        hold_file(ctx, file, &path)?;
         path.pop();
     }
     Ok(Some(join(&folder)))
+}
+
+fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String]) -> Result<(), Error> {
+    let object_is_gone = ctx.blob_stat(*file).is_none();
+    if object_is_gone {
+        crate::lost::record(ctx, path, *file, vec![*file]);
+        return Ok(());
+    }
+    let body = body(ctx, FILE, file, At::Head)?;
+    let object: FileObj = decoded(FILE, file, &body)?;
+    let (readable, mut missing): (Vec<BlobId>, Vec<BlobId>) = object
+        .chunks
+        .iter()
+        .copied()
+        .partition(|chunk| ctx.blob_stat(*chunk).is_some());
+    if missing.is_empty() {
+        crate::lost::forget(ctx, path)?;
+        put_file(ctx, body, path)?;
+        return Ok(());
+    }
+    missing.sort();
+    missing.dedup();
+    hold_chunks(ctx, &readable, &chunk_lines(path))?;
+    put_on(ctx, FILE, body, line(path))?;
+    crate::lost::record(ctx, path, *file, missing);
+    Ok(())
 }
 
 fn next_folder(

@@ -223,6 +223,7 @@ impl Program for Files {
             Query::Readers { path, after, limit } => Ok(Reply::Readers(crate::sealed::readers_of(
                 ctx, &path, after, limit,
             )?)),
+            Query::Lost { page } => Ok(Reply::Lost(crate::lost::page(ctx, &page)?)),
         }
     }
 }
