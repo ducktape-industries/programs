@@ -103,7 +103,6 @@ impl Program for Chat {
                 until,
                 limit,
             } => crate::unjoined::unjoin_revoked(ctx, since, until, limit),
-            Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }

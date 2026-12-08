@@ -132,12 +132,6 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
-        Op::SetRoomNames { patterns } => {
-            return Description {
-                title: "Set the names this network's rooms take".to_owned(),
-                fields: vec![field("patterns", Value::text(patterns.join(", ")))],
-            };
-        }
         Op::SetPostPolicy {
             channel_id,
             post_policy,

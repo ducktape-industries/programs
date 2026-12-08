@@ -20,7 +20,6 @@ mod previews;
 mod program;
 mod queries;
 mod reader;
-mod room_names;
 mod rules;
 mod state;
 #[cfg(test)]
@@ -44,7 +43,7 @@ pub use program::Chat;
 pub use store::{Cursor, PageRequest, PageResponse};
 
 pub mod tables {
-    pub use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS, ROOM_NAMES};
+    pub use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS};
 }
 
 pub const PROGRAM: &str = "chat";
@@ -84,7 +83,7 @@ pub use mls_groups::credential;
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Open a channel you own, and join it (a seat). channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless channel_id is a program's own.", example = examples::create)]
+    #[tool_op(description = "Open a channel you own, and join it (a seat). channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. name is any text that is not blank.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
@@ -95,7 +94,7 @@ pub enum Op {
         counterpart: AccountNumber,
         name: String,
     } = 1,
-    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless the channel's id is a program's own.", example = examples::rename)]
+    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. name is any text that is not blank.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String } = 2,
     #[tool_op(description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool } = 3,
@@ -146,8 +145,6 @@ pub enum Op {
         counterpart: AccountNumber,
         name: String,
     } = 47,
-    #[tool_op(description = "Set the names this network's rooms take: each pattern an exact name, or one where * stands for any run of characters (draft/*). CreateChannel, CreateChannelWithMeta and RenameChannel then refuse a name no pattern matches, naming the patterns. A direct room, and a room whose id is a program's own (a ':' id such as forge:<repo>:<n>), is named by what opens it and never checked. The empty list, the default, takes any name. Only the validators' vote or an account holding chat's name (programs Owner) may.", example = examples::set_room_names)]
-    SetRoomNames { patterns: Vec<String> } = 52,
     #[tool_op(description = "Join a channel (take a seat), or leave it (joined: false): any account, for itself. A room open to every poster takes anyone; a members-only room seats only whom its owner, or whom the owner lists, seats (SetMembership). Leaving is always yours, and takes off your notify level there. Joining writes a line in the room's timeline that you joined, told to no one. Never a direct room.", example = examples::join)]
     Join { channel_id: String, joined: bool } = 57,
     #[tool_op(description = "CreateChannelWithMeta that also seats each of invited at once, beside you: they have joined the room as it opens.", example = examples::create_inviting)]
@@ -560,7 +557,7 @@ fn op_variants_only_append() {
             "-",
             "-",
             "-",
-            "SetRoomNames",
+            "-",
             "-",
             "-",
             "-",

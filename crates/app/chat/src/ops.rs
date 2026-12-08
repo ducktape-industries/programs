@@ -23,7 +23,6 @@ pub(crate) fn create_channel(
 ) -> Result<(), Error> {
     rules::channel_id(&id, &ctx.env())?;
     rules::name(&name)?;
-    crate::room_names::admits(ctx, &id, &name)?;
     if CHANNELS.has(ctx, &id) {
         return Err(already_exists(format!("channel {id} exists")));
     }
@@ -182,7 +181,6 @@ pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error>
     rules::name(&name)?;
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
-    crate::room_names::admits(ctx, id, &name)?;
     channel.name = name;
     CHANNELS.put(ctx, &channel.id, &channel);
     Ok(())

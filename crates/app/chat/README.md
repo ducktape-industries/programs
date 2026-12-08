@@ -78,14 +78,9 @@ seat taken in a block `since..=until` in an open, unarchived room, the owner's l
 
 ## Room names
 
-A network may name the rooms it keeps. `SetRoomNames { patterns }` sets the list: each pattern
-is an exact name, or one where `*` stands for any run of characters (`draft/*`, `jobs/j-*`).
-While the list holds a pattern, `CreateChannel`, `CreateChannelWithMeta` and `RenameChannel`
-refuse `invalid_input` a name no pattern matches, and the refusal names the patterns. A direct
-room, and a room whose id is a program's own (a `:` id such as `forge:<repo>:<n>`, which only
-that program opens), is named by what opens it and never checked. The empty list, where every
-network starts, takes any name, and a room already open keeps its name until it is renamed.
-Only the validators' vote or an account holding chat's name (programs `Owner`) sets it.
+A room's name is any text that is not blank: `CreateChannel`, `CreateChannelWithMeta`,
+`CreateChannelInviting` and `RenameChannel` refuse `invalid_input` only a blank name. A name with a
+`/` is grouped by its prefix in the app's sidebar, and nothing else reads a name's shape.
 
 ## Channel meta
 

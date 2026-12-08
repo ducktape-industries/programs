@@ -135,12 +135,6 @@ pub(crate) fn member_counts() -> Query {
     }
 }
 
-pub(crate) fn set_room_names() -> Op {
-    Op::SetRoomNames {
-        patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],
-    }
-}
-
 pub(crate) fn channels() -> Query {
     Query::Channels { page: every() }
 }

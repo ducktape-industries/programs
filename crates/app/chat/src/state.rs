@@ -36,7 +36,6 @@ pub struct Unjoin {
 
 pub const PEERS: Map<ChannelId, Peer> = Map::new("linked/");
 pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("delivery/");
-pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -48,7 +47,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     UNJOINED_REVOKED.table(),
     PEERS.table(),
     DELIVERIES.table(),
-    ROOM_NAMES.table(),
     crate::held::HEADS.table(),
     crate::held::MESSAGES.table(),
     crate::held::MESSAGE_IDS.table(),

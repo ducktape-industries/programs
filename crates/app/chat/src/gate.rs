@@ -26,7 +26,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CreateForeignDm { .. }
         | Op::FromPeer { .. }
         | Op::AdoptOwners { .. }
-        | Op::SetRoomNames { .. }
         | Op::Join { .. }
         | Op::CreateChannelInviting { .. }
         | Op::JoinEveryone { .. }

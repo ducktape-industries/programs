@@ -1832,11 +1832,6 @@
               "Op__CreateForeignDm"
             ],
             [
-              52,
-              "SetRoomNames",
-              "Op__SetRoomNames"
-            ],
-            [
               57,
               "Join",
               "Op__Join"
@@ -2324,21 +2319,6 @@
               [
                 "post_policy",
                 "PostPolicy"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SetRoomNames",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "patterns",
-                "Vec<String>"
               ]
             ]
           }
@@ -4498,10 +4478,6 @@
               [
                 "delivery/",
                 "PeerDelivery"
-              ],
-              [
-                "room-names",
-                "Vec<String>"
               ],
               [
                 "head/",
