@@ -690,7 +690,7 @@ fn embedded(view: &Pages, row: u64, link: &str, show: pages::Show, cx: Cx, k: &K
     let theme = k.theme;
     let shown = match show {
         pages::Show::Card => card(view, row, link, cx, k),
-        pages::Show::Picture | pages::Show::Live => framed(row, link, show, cx),
+        pages::Show::Picture | pages::Show::Live => framed(row, link, cx),
     };
     let choose =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.show_menu(row, cx));
@@ -747,21 +747,12 @@ fn card(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
 fn show_choice(show: pages::Show) -> (&'static str, &'static str) {
     let (glyph, word) = match show {
         pages::Show::Card => ("link", words::CARD),
-        pages::Show::Picture => ("image", words::PICTURE),
-        pages::Show::Live => ("play", words::LIVE),
+        pages::Show::Picture | pages::Show::Live => ("play", words::LIVE),
     };
     (glyph, word)
 }
 
-fn framed(row: u64, link: &str, show: pages::Show, cx: Cx) -> AnyElement {
-    let given = match show {
-        pages::Show::Picture => view::Given {
-            still: true,
-            ..view::Given::default()
-        }
-        .to_bytes(),
-        pages::Show::Card | pages::Show::Live => Vec::new(),
-    };
+fn framed(row: u64, link: &str, cx: Cx) -> AnyElement {
     let opened = link.to_owned();
     let asked = cx.listener(move |pages: &mut Pages, asked: &view::FrameAsked, _, cx| {
         let asks_to_open = asked.kind == view::ASK_TO_OPEN;
@@ -771,7 +762,6 @@ fn framed(row: u64, link: &str, show: pages::Show, cx: Cx) -> AnyElement {
     });
     let id = ElementId::Name(format!("pages-embed-{row}").into());
     view::embed(id, link.to_owned())
-        .given(given)
         .on_ask(asked)
         .w_full()
         .max_h(rem(EMBED_MAX_H))
@@ -1947,12 +1937,6 @@ mod row_tests {
         host.never::<view::methods::Query<pages::Pages>>();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.handle::<view::methods::LinkShows>(|links| {
-            let shows = |link: &String| view::methods::Shows {
-                stills: link == FRAME_LINK,
-            };
-            Ok(links.iter().map(|link| Some(shows(link))).collect())
-        });
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         let mut rows = vec![(pages::TITLE, pages::Kind::Title, "T")];
@@ -1996,15 +1980,7 @@ mod row_tests {
             panic!("the block is an embed");
         };
         assert_eq!(link, FRAME_LINK);
-        assert_eq!(
-            given,
-            view::Given {
-                still: true,
-                ..view::Given::default()
-            }
-            .to_bytes(),
-            "a picture asks its view for a still"
-        );
+        assert!(given.is_empty(), "a block kept as a picture is drawn live");
         assert!(on_ask.is_some(), "the page hears its frame");
         cx.simulate_frame_ask("pages-embed-7", None, "later", Vec::new());
         cx.run_until_parked();
@@ -2049,14 +2025,12 @@ mod row_tests {
             (
                 crate::block::Kind::Embed {
                     link: FRAME_LINK.into(),
-                    show: pages::Show::Picture,
+                    show: pages::Show::Live,
                 },
                 String::new()
             ),
-            "the host says the view that opens it draws a still, so it is first a picture"
+            "a new embed is live"
         );
-        let asked: Vec<String> = cx.host().requests::<view::methods::LinkShows>().concat();
-        assert!(asked.iter().any(|link| link == FRAME_LINK), "{asked:?}");
     }
 
     #[test]
@@ -2085,11 +2059,6 @@ mod row_tests {
             panic!("a live embed runs its view");
         };
         assert_eq!((link.as_str(), given.is_empty()), (task, true));
-        assert_eq!(
-            crate::blocks::shows_of(true),
-            [pages::Show::Card, pages::Show::Picture, pages::Show::Live]
-        );
-        assert_eq!(crate::blocks::first_shown(false), pages::Show::Card);
     }
 
     #[test]

@@ -179,7 +179,6 @@ pub struct Frame {
     pub id: String,
     pub name: String,
     pub scene: String,
-    pub stamp: String,
 }
 
 /// The links the document's meta node keeps: each node's children by id.
@@ -227,7 +226,6 @@ impl Document {
                     id: id.to_owned(),
                     name: named.name.as_str().unwrap_or(id).to_owned(),
                     scene: scene.clone(),
-                    stamp: self.stamp(id, &links),
                 });
             }
         }
@@ -238,25 +236,6 @@ impl Document {
         let laid: LaidOut = self.nodes.get(id)?.read();
         let ratio = laid.layout_target_width? / laid.layout_target_height?;
         (ratio.is_finite() & (ratio > 0.)).then_some(ratio)
-    }
-
-    fn stamp(&self, id: &str, links: &Map<String, Value>) -> String {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut seen = std::collections::BTreeSet::new();
-        let mut stack = vec![id.to_owned()];
-        while let Some(at) = stack.pop() {
-            if !seen.insert(at.clone()) {
-                continue;
-            }
-            let node = self.nodes.get(&at).map_or("", Node::text);
-            for byte in at.bytes().chain([0]).chain(node.bytes()).chain([0]) {
-                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-            }
-            let children = links.get(&at).and_then(Value::as_array);
-            let ids = children.into_iter().flatten().filter_map(Value::as_str);
-            stack.extend(ids.map(str::to_owned));
-        }
-        format!("{hash:016x}")
     }
 
     pub fn grida1(&self) -> Grida1<'_> {

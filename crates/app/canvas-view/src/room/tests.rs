@@ -111,7 +111,6 @@ fn a_push_is_written_over_the_snapshot_read_and_acked_once_files_hold_it() {
             patch(PAGE, 4, moves_x(2)),
             patch(OTHER, 4, moves_x(2)),
             push_ok(4, 1, Verdict::Commit),
-            Command::Export(moved),
         ]
     );
 }
@@ -194,7 +193,6 @@ fn a_push_while_one_is_written_waits_its_turn() {
         [
             patch(PAGE, 4, moves_x(2)),
             push_ok(4, 1, Verdict::Commit),
-            Command::Export(first),
             write(2, 2, second),
         ]
     );
@@ -236,7 +234,7 @@ fn a_read_that_is_not_answered_is_read_again_at_the_next_block() {
 }
 
 #[test]
-fn a_viewer_is_shown_each_change_and_only_a_landed_write_of_its_own_asks_for_pictures() {
+fn a_viewer_is_shown_each_change() {
     let mut room = joined();
     assert_eq!(
         room.step(Input::Viewed(OTHER)),
@@ -246,24 +244,6 @@ fn a_viewer_is_shown_each_change_and_only_a_landed_write_of_its_own_asks_for_pic
     let theirs = document(4, json!({"a": {"type": "rect", "x": 5}}));
     let read = room.step(Input::Read(Ok(at(2, theirs.clone()))));
     assert!(read.contains(&Command::Show(OTHER, theirs)));
-    let asked = (read.iter()).any(|command| matches!(command, Command::Export(_)));
-    assert!(!asked, "another client's save is that client's to draw");
-}
-
-#[test]
-fn a_room_whose_file_is_not_there_yet_is_not_on_file_until_one_is_read() {
-    let mut room = Room::default();
-    room.step(Input::Viewed(OTHER));
-    let missing = Found {
-        base: None,
-        object: None,
-        document: Document::default(),
-    };
-    room.step(Input::Read(Ok(missing)));
-    assert!(!room.is_on_file());
-    room.step(Input::FilesChanged);
-    room.step(Input::Read(Ok(start())));
-    assert!(room.is_on_file());
 }
 
 struct Counting;

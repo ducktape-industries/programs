@@ -3,9 +3,3 @@ name = "canvas-files"
 edition.workspace = true
 version.workspace = true
 publish = false
-
-[dependencies]
-serde.workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

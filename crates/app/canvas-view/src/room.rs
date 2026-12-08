@@ -54,8 +54,6 @@ pub enum Input {
     FilesChanged,
     /// The chain reached a height.
     Head { height: u64 },
-    /// Whether the view draws the room still, with no socket: a held room is read and kept.
-    Held(bool),
 }
 
 /// What the room asks of the view.
@@ -67,7 +65,6 @@ pub enum Command {
     Close(u32),
     /// The whole document for a viewer's socket.
     Show(u32, Document),
-    Export(Document),
     /// Read the room's file.
     Read,
     /// Write the document as the room's file, over the snapshot `base`.
@@ -145,13 +142,12 @@ pub struct Room {
     reading: Reading,
     writes: u64,
     unread: bool,
-    held: bool,
 }
 
 impl Room {
     pub fn is_quiet(&self) -> bool {
         let saving = self.writing.is_some() || !self.queued.is_empty();
-        self.sockets.is_empty() && !saving && !self.held
+        self.sockets.is_empty() && !saving
     }
 
     pub fn step(&mut self, input: Input) -> Vec<Command> {
@@ -185,12 +181,6 @@ impl Room {
             Input::Written { write, written } => self.written(write, written, &mut commands),
             Input::FilesChanged => self.read(&mut commands),
             Input::Head { height } => self.headed(height, &mut commands),
-            Input::Held(held) => {
-                self.held = held;
-                if held && self.known.is_none() {
-                    self.read(&mut commands);
-                }
-            }
         }
         commands
     }
@@ -257,10 +247,6 @@ impl Room {
 
     pub fn frames(&self) -> Vec<Frame> {
         (self.known.as_ref()).map_or_else(Vec::new, |known| known.document.frames())
-    }
-
-    pub fn is_on_file(&self) -> bool {
-        (self.known.as_ref()).is_some_and(|known| known.object.is_some())
     }
 
     pub fn document(&self) -> Option<&Document> {
@@ -347,7 +333,6 @@ impl Room {
         let Some(writing) = self.writing.take() else {
             return;
         };
-        let landed = matches!(result, Verdict::Commit);
         let server_clock = (self.known.as_ref()).map_or(0, |known| known.document.clock);
         let ok = Outbound::PushOk {
             server_clock,
@@ -355,9 +340,6 @@ impl Room {
             result,
         };
         commands.push(Command::Send(writing.push.socket, ok));
-        if let (true, Some(known)) = (landed, &self.known) {
-            commands.push(Command::Export(known.document.clone()));
-        }
         self.write_next(commands);
     }
 

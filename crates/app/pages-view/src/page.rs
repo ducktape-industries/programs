@@ -223,50 +223,6 @@ impl Pages {
         );
     }
 
-    pub(crate) fn settle_stills(&mut self, cx: &mut Context<Self>) {
-        let mut links: Vec<String> = Vec::new();
-        if let Some(doc) = &self.doc {
-            for id in doc.order() {
-                if let Some(Kind::Embed { link, .. }) = doc.row(id).map(|row| &row.block.kind) {
-                    links.push(link.clone());
-                }
-            }
-        }
-        links.extend(self.embed_offered());
-        links.sort();
-        links.dedup();
-        links.retain(|link| !self.stills.contains_key(link));
-        if links.is_empty() {
-            return;
-        }
-        for link in &links {
-            self.stills.insert(link.clone(), None);
-        }
-        let asked = cx.host().ask::<view::methods::LinkShows>(links.clone());
-        cx.land(asked, move |this: &mut Pages, shown, cx| {
-            let shows = match shown {
-                Ok(shows) => shows,
-                Err(refusal) => {
-                    if refusal.code != view::methods::refusal::UNKNOWN_REQUEST {
-                        cx.log_refused("asking how its embeds show", &refusal);
-                    }
-                    Vec::new()
-                }
-            };
-            for (at, link) in links.into_iter().enumerate() {
-                let shows = shows.get(at).and_then(Option::as_ref);
-                this.stills
-                    .insert(link, Some(shows.is_some_and(|shows| shows.stills)));
-            }
-            cx.notify();
-        })
-        .detach();
-    }
-
-    pub(crate) fn draws_stills(&self, link: &str) -> bool {
-        self.stills.get(link).copied().flatten().unwrap_or(false)
-    }
-
     pub(crate) fn title_of(&self, page: PageId) -> Option<String> {
         let found = self.found().into_iter().find(|found| found.page == page)?;
         Some(found.title)

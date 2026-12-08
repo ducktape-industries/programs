@@ -261,16 +261,4 @@ pub(crate) fn wanted(rows: &mut [Row], next: &mut u64) -> Vec<Want> {
     out
 }
 
-pub(crate) fn shows_of(stills: bool) -> Vec<pages::Show> {
-    match stills {
-        true => vec![pages::Show::Card, pages::Show::Picture, pages::Show::Live],
-        false => vec![pages::Show::Card, pages::Show::Live],
-    }
-}
-
-pub(crate) fn first_shown(stills: bool) -> pages::Show {
-    match stills {
-        true => pages::Show::Picture,
-        false => pages::Show::Card,
-    }
-}
+pub(crate) const SHOWS: [pages::Show; 2] = [pages::Show::Card, pages::Show::Live];

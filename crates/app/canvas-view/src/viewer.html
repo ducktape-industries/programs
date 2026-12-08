@@ -13,17 +13,11 @@
   const socket = new WebSocket(SOCKET);
   let ready = false;
   let loaded = false;
-  let exportOwed = false;
   let focused = null;
-  let asked = 0;
   const queued = [];
-  const answers = new Map();
   const tell = (message, moved) => {
     if (!ready) return queued.push([message, moved]);
     grida.contentWindow.postMessage(message, "*", moved || []);
-  };
-  const say = (message) => {
-    if (socket.readyState === 1) socket.send(JSON.stringify(message));
   };
   const focus = () => {
     if (!focused) return tell({ type: "grida:fit", selector: "*" });
@@ -32,25 +26,6 @@
     tell({ type: "grida:fit", selector: "selection" });
     tell({ type: "grida:select", nodeIds: [] });
   };
-  const picture = (bytes) => {
-    let text = "";
-    const view = new Uint8Array(bytes);
-    for (let at = 0; at < view.length; at += 32768) text += String.fromCharCode(...view.subarray(at, at + 32768));
-    return btoa(text);
-  };
-  const exported = (nodeId) => new Promise((done) => {
-    const requestId = "preview-" + ++asked;
-    answers.set(requestId, done);
-    tell({ type: "grida:export", requestId, nodeId, format: { format: "PNG", constraints: { type: "scale", value: 1 } } });
-  });
-  const exportFrames = async (frames) => {
-    for (const id of frames) {
-      const bytes = await exported(id);
-      say({ type: "frame", id, png: bytes ? picture(bytes) : null });
-    }
-    say({ type: "exported" });
-  };
-  let frames = [];
   addEventListener("message", (event) => {
     if (event.source !== grida.contentWindow) return;
     const message = event.data || {};
@@ -61,15 +36,6 @@
     if (message.type === "grida:document-load") {
       loaded = true;
       focus();
-      if (exportOwed) {
-        exportOwed = false;
-        exportFrames(frames);
-      }
-    }
-    if (message.type === "grida:export-result") {
-      const done = answers.get(message.requestId);
-      answers.delete(message.requestId);
-      if (done) done(message.data);
     }
   });
   socket.onmessage = (event) => {
@@ -82,11 +48,6 @@
     if (message.type === "focus") {
       focused = message.frame ? message : null;
       if (loaded) focus();
-    }
-    if (message.type === "export") {
-      frames = message.frames;
-      if (loaded) exportFrames(frames);
-      else exportOwed = true;
     }
   };
 })();

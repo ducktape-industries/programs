@@ -6,20 +6,18 @@ mod room;
 mod viewer;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use canvas_files::Previews;
 use files::{BlobId, Change, Content};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use view::methods::{FrameAsking, FrameGiven, FrameTell};
+use view::methods::FrameGiven;
 use view::prelude::*;
 use view::{Div, Web};
 
 use crate::document::{Document, Frame};
 use crate::protocol::Outbound;
 use crate::room::{Command, Found, Input, Room, Unread, Written};
-use crate::viewer::{Asked, Exporting, Heard, Told, VIEWS};
+use crate::viewer::{Told, VIEWS};
 
 pub use canvas_files::{EXTENSION, FOLDER, room_at};
 
@@ -50,10 +48,6 @@ pub struct Canvas {
     #[serde(skip)]
     in_place: bool,
     #[serde(skip)]
-    still: Option<Still>,
-    #[serde(skip)]
-    held: Option<String>,
-    #[serde(skip)]
     page: WebHandle,
     #[serde(skip)]
     viewer: WebHandle,
@@ -67,12 +61,6 @@ pub struct Canvas {
     reads: BTreeMap<String, Task<()>>,
     #[serde(skip)]
     writes: BTreeMap<String, Task<()>>,
-    #[serde(skip)]
-    exporting: BTreeMap<String, Exporting>,
-    #[serde(skip)]
-    redo: BTreeMap<String, Document>,
-    #[serde(skip)]
-    previews: BTreeMap<String, Task<()>>,
 }
 
 impl View for Canvas {
@@ -90,7 +78,6 @@ impl View for Canvas {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
     const OPENS: &'static [&'static str] = &[EXTENSION];
-    const STILLS: bool = true;
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -104,10 +91,7 @@ impl View for Canvas {
         })
         .detach();
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
-            Ok(_) => {
-                view.every_room(|| Input::FilesChanged, cx);
-                view.read_still(cx);
-            }
+            Ok(_) => view.every_room(|| Input::FilesChanged, cx),
             Err(refusal) => cx.log_refused("the files' changes", &refusal),
         })
         .detach();
@@ -157,12 +141,7 @@ impl Render for Canvas {
             }),
         )
         .size_full();
-        div()
-            .size_full()
-            .relative()
-            .child(div().absolute().inset_0().child(viewer))
-            .child(div().absolute().inset_0().child(editor))
-            .into_any_element()
+        editor.into_any_element()
     }
 }
 
@@ -239,8 +218,6 @@ impl Canvas {
                 self.frame = frame;
                 self.viewing = true;
                 self.focus(cx);
-                self.hold_still(cx);
-                self.read_still(cx);
                 cx.notify();
             }
             None => cx.host().log(format!("{route} is no canvas file")),
@@ -249,90 +226,7 @@ impl Canvas {
 
     fn placed(&mut self, framed: view::methods::Framed, cx: &mut Context<Self>) {
         self.in_place = framed.hears;
-        let still = framed.hears && view::Given::of(&framed.given).still;
-        match (still, self.still.is_some()) {
-            (true, false) => self.still = Some(Still::default()),
-            (false, _) => self.still = None,
-            (true, true) => {}
-        }
-        self.hold_still(cx);
-        self.read_still(cx);
         cx.notify();
-    }
-
-    fn hold_still(&mut self, cx: &mut Context<Self>) {
-        let routed = !self.room.is_empty();
-        let held = (routed && self.still.is_some()).then(|| self.room.clone());
-        if held == self.held {
-            return;
-        }
-        if let Some(left) = self.held.take() {
-            self.step(&left, Input::Held(false), cx);
-        }
-        if let Some(room) = &held {
-            self.step(room, Input::Held(true), cx);
-        }
-        self.held = held;
-    }
-
-    fn read_still(&mut self, cx: &mut Context<Self>) {
-        let Some(frame) = self.frame.clone() else {
-            return;
-        };
-        let picture = canvas_files::picture_of(self.room(), &frame);
-        let Some(still) = &mut self.still else {
-            return;
-        };
-        if still.reading.is_some() {
-            still.stale = true;
-            return;
-        }
-        let read = read_picture(cx.host(), picture, still.object);
-        let task = cx.land(read, |view: &mut Canvas, read, cx| {
-            view.still_read(read, cx)
-        });
-        still.reading = Some(task);
-    }
-
-    fn still_read(&mut self, read: Result<Pictured, Error>, cx: &mut Context<Self>) {
-        let Some(still) = &mut self.still else {
-            return;
-        };
-        still.reading = None;
-        match read {
-            Ok(Pictured::Same) => {}
-            Ok(Pictured::Missing) => {
-                still.object = None;
-                still.image = None;
-            }
-            Ok(Pictured::New(object, image)) => {
-                still.object = Some(object);
-                still.image = Some(image);
-            }
-            Err(error) => (cx.host()).log(format!("Canvas: the frame's kept picture: {error:?}")),
-        }
-        let again = std::mem::take(&mut still.stale);
-        if again {
-            self.read_still(cx);
-        }
-        cx.notify();
-    }
-
-    fn still_picture(still: &Still, theme: &Theme) -> AnyElement {
-        let drawn = div()
-            .id("canvas/picture")
-            .absolute()
-            .inset_0()
-            .role(Role::Image)
-            .aria_label("The frame's picture");
-        match &still.image {
-            Some(image) => drawn.child(img(image.clone()).size_full()),
-            None => drawn.p(design::space::MD).child(design::quiet(
-                "No picture of this frame yet: open the canvas once to make one".to_owned(),
-                theme,
-            )),
-        }
-        .into_any_element()
     }
 
     fn in_place(&self, viewer: Web, cx: &mut Context<Self>) -> AnyElement {
@@ -355,43 +249,13 @@ impl Canvas {
                 .into_any_element();
         }
         let ratio = (document.zip(wanted)).and_then(|(document, id)| document.frame_ratio(id));
-        let shown = match &self.still {
-            None => div().absolute().inset_0().child(viewer).into_any_element(),
-            Some(still) => Self::still_picture(still, &theme),
-        };
+        let shown = div().absolute().inset_0().child(viewer);
         let mut placed = div().id("canvas/in-place").relative().w_full().child(shown);
-        if self.still.is_some() {
-            let open = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.ask_to_open(cx));
-            let press = div()
-                .id("canvas/open")
-                .absolute()
-                .inset_0()
-                .cursor_pointer()
-                .role(Role::Button)
-                .focusable()
-                .aria_label("Open the canvas")
-                .on_click(open);
-            placed = placed.child(press);
-        }
         match ratio {
             Some(ratio) => placed.style().aspect_ratio = Some(ratio),
             None => placed = placed.h_full(),
         }
         placed.into_any_element()
-    }
-
-    fn ask_to_open(&mut self, cx: &mut Context<Self>) {
-        let asking = FrameAsking {
-            kind: view::ASK_TO_OPEN.to_owned(),
-            body: Vec::new(),
-        };
-        let told = cx.host().ask::<FrameTell>(asking);
-        cx.land(told, |_, told, cx| {
-            if let Err(refusal) = told {
-                cx.log_refused("asking its embedder to open it", &refusal);
-            }
-        })
-        .detach();
     }
 
     fn forget_pieces(&mut self, cx: &mut Context<Self>) {
@@ -438,7 +302,6 @@ impl Canvas {
             let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
                 view.forget_pieces(cx);
                 view.viewing = false;
-                view.hold_still(cx);
                 cx.notify();
             });
             let glyph = design::icon("pencil", ladder.icon);
@@ -578,7 +441,7 @@ impl Canvas {
             return;
         };
         if piece == Piece::Viewer {
-            return self.viewer_said(&room, at, text, cx);
+            return;
         }
         match protocol::parse(text) {
             Ok(message) => self.step(&room, Input::Message(at, message), cx),
@@ -595,11 +458,6 @@ impl Canvas {
             return;
         };
         self.peers.remove(&at);
-        let exported_by_it =
-            (self.exporting.get(&room)).is_some_and(|exporting| exporting.socket == at);
-        if exported_by_it {
-            self.finish(&room, cx);
-        }
         self.step(&room, Input::Closed(at), cx);
     }
 
@@ -630,8 +488,7 @@ impl Canvas {
                         self.handle(peer.piece).close(peer.socket);
                     }
                 }
-                Command::Show(at, document) => self.show(room, at, &document, cx),
-                Command::Export(document) => self.export(room, &document, Asked::Saved, cx),
+                Command::Show(at, document) => self.show(at, &document),
                 Command::Read => self.read(room, cx),
                 Command::Write {
                     write,
@@ -656,7 +513,7 @@ impl Canvas {
         }
     }
 
-    fn show(&mut self, room: &str, at: u32, document: &Document, cx: &mut Context<Self>) {
+    fn show(&mut self, at: u32, document: &Document) {
         let Some(socket) = self.peers.get(&at).map(|peer| peer.socket) else {
             return;
         };
@@ -665,105 +522,6 @@ impl Canvas {
         let focused =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
-        let on_file = self.rooms.get(room).is_some_and(Room::is_on_file);
-        let shown_alone_on_file = !self.in_place && on_file;
-        if shown_alone_on_file {
-            self.export(room, document, Asked::Shown, cx);
-        }
-    }
-
-    fn export(&mut self, room: &str, document: &Document, asked: Asked, cx: &mut Context<Self>) {
-        if self.exporting.contains_key(room) {
-            if asked == Asked::Saved {
-                self.redo.insert(room.to_owned(), document.clone());
-            }
-            return;
-        }
-        let viewer = (self.peers.iter())
-            .find(|(_, peer)| peer.piece == Piece::Viewer && peer.room == room)
-            .map(|(at, _)| *at);
-        let Some(at) = viewer else {
-            return;
-        };
-        let exporting = Exporting {
-            asked,
-            socket: at,
-            clock: document.clock,
-            frames: document.frames(),
-            ..Exporting::default()
-        };
-        self.exporting.insert(room.to_owned(), exporting);
-        let named = room.to_owned();
-        let host = cx.host();
-        let task = cx.land(
-            read_previews(host, canvas_files::index_of(room)),
-            move |view: &mut Canvas, kept, cx| view.previews_read(&named, kept.ok(), cx),
-        );
-        self.previews.insert(room.to_owned(), task);
-    }
-
-    fn previews_read(&mut self, room: &str, read: Option<Kept>, cx: &mut Context<Self>) {
-        let Some(exporting) = self.exporting.get_mut(room) else {
-            return;
-        };
-        let Some((base, kept)) = read.filter(|(_, kept)| exporting.wanted(kept.as_ref())) else {
-            return self.finish(room, cx);
-        };
-        exporting.base = base;
-        exporting.kept = kept;
-        let frames = exporting.owed();
-        if frames.is_empty() {
-            return match exporting.changes(room) {
-                true => self.keep_previews(room, cx),
-                false => self.finish(room, cx),
-            };
-        }
-        let socket = self.peers.get(&exporting.socket).map(|peer| peer.socket);
-        match socket {
-            Some(socket) => self.viewer.send(socket, Told::Export { frames }.text()),
-            None => self.finish(room, cx),
-        }
-        cx.notify();
-    }
-
-    fn keep_previews(&mut self, room: &str, cx: &mut Context<Self>) {
-        let Some(done) = self.exporting.remove(room) else {
-            return;
-        };
-        let named = room.to_owned();
-        let host = cx.host();
-        let task = cx.land(
-            write_previews(host, room.to_owned(), done),
-            move |view: &mut Canvas, _, cx| view.finish(&named, cx),
-        );
-        self.previews.insert(room.to_owned(), task);
-    }
-
-    fn finish(&mut self, room: &str, cx: &mut Context<Self>) {
-        self.exporting.remove(room);
-        if let Some(document) = self.redo.remove(room) {
-            self.export(room, &document, Asked::Saved, cx);
-        }
-    }
-
-    fn viewer_said(&mut self, room: &str, at: u32, text: &str, cx: &mut Context<Self>) {
-        let Some(exporting) = self
-            .exporting
-            .get_mut(room)
-            .filter(|exporting| exporting.socket == at)
-        else {
-            return;
-        };
-        match viewer::heard(text) {
-            Heard::Frame { id, png } => {
-                let picture = png.as_deref().and_then(viewer::picture);
-                exporting
-                    .pictures
-                    .extend(picture.map(|picture| (id, picture)));
-            }
-            Heard::Exported => self.keep_previews(room, cx),
-            Heard::Other => {}
-        }
     }
 
     fn read(&mut self, room: &str, cx: &mut Context<Self>) {
@@ -861,49 +619,6 @@ async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Er
     }))
 }
 
-#[derive(Default)]
-struct Still {
-    object: Option<BlobId>,
-    image: Option<Arc<Image>>,
-    reading: Option<Task<()>>,
-    stale: bool,
-}
-
-enum Pictured {
-    Same,
-    Missing,
-    New(BlobId, Arc<Image>),
-}
-
-async fn read_picture(host: Host, path: String, held: Option<BlobId>) -> Result<Pictured, Error> {
-    let stat = files::ask::Stat {
-        path: path.clone(),
-        at: None,
-    };
-    let (_, entry) = host.query(stat).await?;
-    let Some(files::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
-        return Ok(Pictured::Missing);
-    };
-    if held.as_ref() == Some(&file) {
-        return Ok(Pictured::Same);
-    }
-    let Some((_, object, bytes)) = read_file(&host, &path).await? else {
-        return Ok(Pictured::Missing);
-    };
-    let image = view::picture::picture_format(&bytes)
-        .map(|format| Arc::new(Image::from_bytes(format, bytes)));
-    Ok(image.map_or(Pictured::Missing, |image| Pictured::New(object, image)))
-}
-
-type Kept = (Option<BlobId>, Option<Previews>);
-
-async fn read_previews(host: Host, path: String) -> Result<Kept, Error> {
-    Ok(match read_file(&host, &path).await? {
-        Some((base, _, bytes)) => (base, serde_json::from_slice(&bytes).ok()),
-        None => (None, None),
-    })
-}
-
 async fn chunked(host: &Host, bytes: &[u8]) -> Result<Option<Content>, Error> {
     let blobs = (bytes.chunks(files::CHUNK_SIZE as usize))
         .map(|chunk| NewBlob {
@@ -970,34 +685,6 @@ async fn write_room(
         base,
         format!("Canvas: {path}"),
         vec![put(path, content)],
-    )
-    .await
-}
-
-async fn write_previews(host: Host, room: String, done: Exporting) -> Result<Written, Error> {
-    let index = serde_json::to_vec(&done.previews(&room))
-        .map_err(|_| view::host::malformed(format!("{room}: the previews did not encode")))?;
-    let mut changes = Vec::new();
-    for (id, picture) in &done.pictures {
-        let Some(content) = chunked(&host, picture).await? else {
-            return Ok(Written::Failed);
-        };
-        changes.push(put(canvas_files::picture_of(&room, id), content));
-    }
-    let Some(content) = chunked(&host, &index).await? else {
-        return Ok(Written::Failed);
-    };
-    changes.push(put(canvas_files::index_of(&room), content));
-    changes.extend(
-        done.gone(&room)
-            .into_iter()
-            .map(|path| Change::Remove { path }),
-    );
-    commit(
-        &host,
-        done.base,
-        format!("Canvas: the pictures of {}", path_of(&room)),
-        changes,
     )
     .await
 }

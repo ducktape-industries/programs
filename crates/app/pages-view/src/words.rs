@@ -61,7 +61,6 @@ pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const EMBED: &str = "Embed";
 pub(crate) const SHOW: &str = "Show as";
 pub(crate) const CARD: &str = "Card";
-pub(crate) const PICTURE: &str = "Picture";
 pub(crate) const LIVE: &str = "Live";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
 pub(crate) const MORE_ACTIONS: &str = "More actions";

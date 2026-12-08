@@ -293,10 +293,7 @@ impl Pages {
                 kinds
             }
             MenuKind::Show => match &row.block.kind {
-                Kind::Embed { link, .. } => (crate::blocks::shows_of(self.draws_stills(link)))
-                    .into_iter()
-                    .map(Choice::Show)
-                    .collect(),
+                Kind::Embed { .. } => crate::blocks::SHOWS.into_iter().map(Choice::Show).collect(),
                 _ => Vec::new(),
             },
             MenuKind::Pages => self
@@ -318,10 +315,6 @@ impl Pages {
 
     pub(crate) fn pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let choice = self.menu_choices().into_iter().nth(index);
-        let stills = match &choice {
-            Some(Choice::Embed(link)) => self.draws_stills(link),
-            _ => false,
-        };
         let Some(menu) = self.menu.take() else { return };
         let Some(choice) = choice else {
             return cx.notify();
@@ -373,7 +366,7 @@ impl Pages {
                 }
             }
             Choice::Embed(link) => {
-                let show = crate::blocks::first_shown(stills);
+                let show = pages::Show::Live;
                 doc.turn_into(menu.row, Kind::Embed { link, show });
                 let landing = doc.add_after(menu.row, Kind::Paragraph);
                 let row = landing.unwrap_or(menu.row);
@@ -780,19 +773,6 @@ pub(crate) enum Choice {
     Show(pages::Show),
     Page(pages::PageId, String),
     Person(mention_view::MentionChoice),
-}
-
-impl Pages {
-    pub(crate) fn embed_offered(&self) -> Option<String> {
-        let menu = self.menu.as_ref()?;
-        if !matches!(menu.kind, MenuKind::Blocks | MenuKind::TurnInto) {
-            return None;
-        }
-        (self.menu_choices().into_iter()).find_map(|choice| match choice {
-            Choice::Embed(link) => Some(link),
-            _ => None,
-        })
-    }
 }
 
 fn embed_link(text: &str) -> Option<String> {

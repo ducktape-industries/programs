@@ -24,8 +24,8 @@
 #                   walks, diffs, the wire's server side), borsh-json (a
 #                   program's values as JSON by the borsh schema it carries),
 #                   model-wire (the harness wire and its provider adapters),
-#                   canvas-files (where a canvas's room and frame previews
-#                   live in files, for the canvas view and chat's cards)
+#                   canvas-files (where a canvas's room lives in files, for
+#                   the canvas view and chat's cards)
 #
 # A view links its program by path and reads its types; a view is a cdylib for
 # wasm32-unknown-unknown on `view`. The host that runs the programs
