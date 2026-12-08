@@ -108,8 +108,11 @@ pub(crate) fn composer_placed(
     cx: &Context<Chat>,
 ) -> impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static + use<> {
     cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        chat.layout.composer = f32::from(bounds.size.height);
-        cx.notify();
+        let composer = f32::from(bounds.size.height);
+        if chat.layout.composer != composer {
+            chat.layout.composer = composer;
+            cx.notify();
+        }
     })
 }
 

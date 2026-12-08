@@ -76,7 +76,7 @@ fn a_chosen_message_lets_go_on_escape_a_press_elsewhere_or_an_arrow() {
     };
     cx.simulate_click("chat-message-m1");
     assert_eq!(chosen(&view), Some((1, Mode::Toolbar)));
-    assert!(cx.find("chat-message-m1-actions").is_some());
+    assert!(!super::message::strip_hidden(&cx, "m1"));
     assert!(
         !matches!(
             cx.find("chat-menu-overlay"),
@@ -88,7 +88,7 @@ fn a_chosen_message_lets_go_on_escape_a_press_elsewhere_or_an_arrow() {
     assert!(root.on_key_down.is_some() && root.consumes_keys.contains(&"escape".into()));
     cx.simulate_key_down("chat-root", "escape");
     assert_eq!(chosen(&view), None);
-    assert!(cx.find("chat-message-m1-actions").is_none());
+    assert!(super::message::strip_hidden(&cx, "m1"));
     assert!(
         cx.interactivity("chat-root").consumes_keys.is_empty(),
         "with nothing to let go, Escape is the host's"
@@ -664,7 +664,7 @@ fn message_menu_icons_use_the_catalog_and_current_theme() {
 }
 
 #[test]
-fn a_message_is_hovered_or_clicked_and_a_second_click_lets_it_go() {
+fn a_click_holds_a_message_past_the_pointer_and_a_second_click_lets_it_go() {
     use crate::state::{Pane, Pointed};
     let (mut cx, view) = opened();
     let state = |view: &Entity<Chat>, seq| view.read(|chat| chat.pointed((Pane::Timeline, seq)));
@@ -676,8 +676,11 @@ fn a_message_is_hovered_or_clicked_and_a_second_click_lets_it_go() {
         first_mouse: false,
     };
     cx.simulate_hover("chat-message-m1-row", true);
-    assert_eq!(state(&view, 1), Pointed::Hover);
-    assert!(cx.find("chat-message-m1-actions").is_some());
+    assert_eq!(
+        state(&view, 1),
+        Pointed::Rest,
+        "the pointer alone is the host's to draw"
+    );
     cx.simulate_mouse_down("chat-message-m1", down());
     cx.simulate_click("chat-message-m1");
     assert_eq!(state(&view, 1), Pointed::Clicked);
@@ -688,11 +691,10 @@ fn a_message_is_hovered_or_clicked_and_a_second_click_lets_it_go() {
         Pointed::Clicked,
         "a click holds past the pointer"
     );
-    assert_eq!(state(&view, 2), Pointed::Hover);
+    assert_eq!(state(&view, 2), Pointed::Rest);
     cx.simulate_hover("chat-message-m2-row", false);
     cx.simulate_hover("chat-message-m1-row", true);
     cx.simulate_mouse_down("chat-message-m1", down());
     cx.simulate_click("chat-message-m1");
-    assert_eq!(state(&view, 1), Pointed::Hover, "a second click lets it go");
-    assert_eq!(state(&view, 2), Pointed::Rest);
+    assert_eq!(state(&view, 1), Pointed::Rest, "a second click lets it go");
 }

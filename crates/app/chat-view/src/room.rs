@@ -364,6 +364,7 @@ impl Chat {
             // the next room's row at the same seq is not the one under
             // the pointer
             self.hovered = None;
+            self.tapped = None;
             // a refusal is said where it happened: another room lets it go
             for draft in self.drafts.values_mut() {
                 draft.hush();
@@ -375,6 +376,7 @@ impl Chat {
             self.menu = None;
             self.copy = None;
             self.hovered = None;
+            self.tapped = None;
         }
         if same && link && self.land_in_place(land, routed, cx) {
             return;

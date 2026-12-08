@@ -70,16 +70,22 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn strip_shown(&self, pane: Pane, seq: u64) -> bool {
-        let hovered = self
-            .hovered
-            .is_some_and(|hovered| hovered.key == (pane, seq));
+    pub(crate) fn strip_shows(&self, pane: Pane, seq: u64) -> StripShows {
+        let threaded_root = pane == Pane::Timeline && self.threaded(pane, seq);
         match self.pointed((pane, seq)) {
-            Pointed::Rest => false,
-            Pointed::Hover => true,
-            Pointed::Clicked => hovered || !(pane == Pane::Timeline && self.threaded(pane, seq)),
+            Pointed::Clicked if !threaded_root => StripShows::Always,
+            Pointed::Rest | Pointed::Tapped | Pointed::Clicked => StripShows::UnderPointer,
         }
     }
+}
+
+/// When a message's action strip shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StripShows {
+    /// Always: a chosen message's.
+    Always,
+    /// While the pointer is on its row or on the strip, as the host draws it.
+    UnderPointer,
 }
 
 #[cfg(test)]

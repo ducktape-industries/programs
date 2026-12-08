@@ -773,13 +773,13 @@ fn a_keyboard_press_on_a_message_opens_its_actions() {
 }
 
 #[test]
-fn a_tap_on_a_message_hovers_it_and_a_long_press_clicks_it_open() {
+fn a_tap_on_a_message_lights_it_and_a_long_press_clicks_it_open() {
     use crate::state::{Pane, Pointed};
     let (mut cx, view) = in_general();
     let state = |view: &Entity<Chat>| view.read(|chat| chat.pointed((Pane::Timeline, 1)));
     tap(&mut cx, "chat-message-m1-row");
     view.read(|chat| assert!(chat.menu.is_none()));
-    assert_eq!(state(&view), Pointed::Hover);
+    assert_eq!(state(&view), Pointed::Tapped);
     tap(&mut cx, "chat-message-m1-row");
     assert_eq!(state(&view), Pointed::Rest, "a second tap lets it go");
     long_press(&mut cx, "chat-message-m1-row");

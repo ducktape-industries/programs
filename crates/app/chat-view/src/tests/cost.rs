@@ -127,33 +127,33 @@ fn measure(
 }
 
 #[test]
-fn a_hover_keeps_every_row_it_did_not_touch() {
+fn a_hover_renders_nothing_however_full_the_room() {
     let (mut cx, _) = busy_room(Rc::new(Cell::new(ROOM_ROWS as u64)));
-    cx.memo_checks(false);
-    cx.simulate_hover("chat-message-m250-row", true);
-    cx.simulate_hover("chat-message-m250-row", false);
-    let seq = ROOM_ROWS;
-    cx.simulate_hover(&format!("chat-message-m{seq}-row"), true);
-    let tick = cx.reports()[0];
-    assert!(tick.rendered);
-    let hovered = format!("chat-message-m{seq}-");
-    let timeline = list_in(cx.node("chat-message-list")).expect("the timeline");
-    let untouched = timeline
-        .children()
-        .iter()
-        .filter(|row| !row.key().unwrap_or_default().starts_with(&hovered));
-    let kept: usize = untouched.map(|row| row.count()).sum();
-    let whole = cx.root().count();
-    let anew = cx.memos_lowered();
-    assert_eq!(anew, [format!("chat-message-m{seq}-drawn")], "lowered anew");
+    let row = format!("chat-message-m{ROOM_ROWS}-row");
+    for over in [true, false] {
+        cx.simulate_hover(&row, over);
+        assert!(!cx.reports().is_empty(), "the view hears the pointer");
+        assert!(
+            cx.reports().iter().all(|tick| !tick.rendered),
+            "the host draws the hover"
+        );
+    }
+}
+
+#[test]
+fn a_pane_moved_whole_renders_nothing_and_a_new_size_does() {
+    let (mut cx, _) = busy_room(Rc::new(Cell::new(ROOM_ROWS as u64)));
+    cx.simulate_bounds("chat-pane", (0., 0.), (900., 700.));
+    cx.simulate_bounds("chat-pane", (40., 30.), (900., 700.));
+    assert!(!cx.reports().is_empty(), "the view hears where it is");
     assert!(
-        kept > whole / 2,
-        "the rows are most of the tree: {kept} of {whole}"
+        cx.reports().iter().all(|tick| !tick.rendered),
+        "a move of the pane draws nothing"
     );
+    cx.simulate_bounds("chat-pane", (40., 30.), (700., 700.));
     assert!(
-        tick.lowered < whole / 4,
-        "{} lowered, {kept} of {whole} kept",
-        tick.lowered
+        cx.reports().iter().any(|tick| tick.rendered),
+        "a new size draws"
     );
 }
 

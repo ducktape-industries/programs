@@ -173,12 +173,10 @@ pub struct Chat {
     // the room list's folders the reader closed, by path; kept on the device
     #[serde(default)]
     pub(crate) closed_folders: BTreeSet<String>,
-    /// Where the pointer is among the message rows: the row that carries
-    /// the action strip, beside a chosen one. One slot whatever the pointer
-    /// entered took last, so a strip that vanished under the pointer (its
-    /// row deleted or scrolled away) leaves nothing once it moves on.
     #[serde(skip)]
     pub(crate) hovered: Option<Hovered>,
+    #[serde(skip)]
+    pub(crate) tapped: Option<(Pane, u64)>,
     /// The working conversation whose draft is open under its mark.
     #[serde(skip)]
     pub(crate) draft_open: Option<u64>,
@@ -461,6 +459,7 @@ impl Chat {
         self.menu = None;
         self.copy = None;
         self.hovered = None;
+        self.tapped = None;
         self.find = None;
         self.room_policy = Default::default();
         self.message_policy = Default::default();
@@ -846,9 +845,16 @@ impl Layout {
         })
     }
 
-    pub(crate) fn placed(&mut self, pane: Place) {
+    pub(crate) fn placed(&mut self, pane: Place) -> bool {
+        let pane = Place {
+            x: 0.,
+            y: 0.,
+            ..pane
+        };
+        let resized = self.pane != Some(pane);
         self.tallest = self.tallest.max(pane.height);
         self.pane = Some(pane);
+        resized
     }
 
     /// A drag's new width, kept inside the pane's own bounds: what the
@@ -983,7 +989,7 @@ pub(crate) struct Hovered {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pointed {
     Rest,
-    Hover,
+    Tapped,
     Clicked,
 }
 
@@ -1023,10 +1029,10 @@ pub enum Control {
 impl Chat {
     pub(crate) fn pointed(&self, key: (Pane, u64)) -> Pointed {
         let clicked = (self.menu.as_ref()).is_some_and(|menu| (menu.pane, menu.seq) == key);
-        let hovered = self.hovered.is_some_and(|hovered| hovered.key == key);
-        match (clicked, hovered) {
+        let tapped = self.tapped == Some(key);
+        match (clicked, tapped) {
             (true, _) => Pointed::Clicked,
-            (false, true) => Pointed::Hover,
+            (false, true) => Pointed::Tapped,
             (false, false) => Pointed::Rest,
         }
     }

@@ -310,6 +310,7 @@ impl Conversation {
             // the next room's row at the same seq is not the one under
             // the pointer
             self.hovered = None;
+            self.tapped = None;
             // a refusal is said where it happened: another room lets it go
             for draft in self.drafts.values_mut() {
                 draft.hush();
@@ -322,6 +323,7 @@ impl Conversation {
             self.menu = None;
             self.copy = None;
             self.hovered = None;
+            self.tapped = None;
         }
         let pending = self.waiting_rows(&id);
         let room = self.room.get_or_insert_default();

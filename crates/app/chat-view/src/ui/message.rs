@@ -6,6 +6,7 @@ use view::prelude::*;
 use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle};
 
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
+use crate::threads_open::StripShows;
 use crate::ui::badge;
 use crate::{Chat, Control, Mode, Pane};
 use chat::Principal;
@@ -59,7 +60,7 @@ pub(crate) struct Seen {
     fold: crate::folds::Fold,
     opened: Vec<String>,
     threaded: bool,
-    strip: bool,
+    strip: crate::threads_open::StripShows,
 }
 
 #[derive(PartialEq)]
@@ -157,7 +158,7 @@ impl Seen {
             fold: chat.fold_of(pane, message),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             threaded: chat.threaded(pane, seq),
-            strip: chat.strip_shown(pane, seq),
+            strip: chat.strip_shows(pane, seq),
         }
     }
 }
@@ -243,8 +244,11 @@ pub fn card(
         .account()
         .and_then(|account| chat.faces.of(account, cx));
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
-    let raised = ranged || pointed == crate::state::Pointed::Hover || is_current_find;
+    let raised = ranged || is_current_find;
+    let rests = !accented && !raised;
     let shade = crate::threads_open::shade(chat.threaded(pane, seq), theme);
+    let lit = shade.hover;
+    let row_group = format!("chat-message-{id}-row");
     let card = div()
         .id(format!("chat-message-{id}-card"))
         .relative()
@@ -264,6 +268,9 @@ pub fn card(
         } else {
             shade.rest
         })
+        .when(rests, |card| {
+            card.group_hover(row_group, move |style| style.bg(lit))
+        })
         .when(message.pending, |card| card.opacity(PENDING_OPACITY))
         .child(message_cell)
         .child(avatar(&message, picture, pane, &mut cells, cx, theme))
@@ -277,8 +284,8 @@ pub fn card(
             ladder,
         ))
         .children(marks(chat, &message, pane, &mut cells, cx, theme, ladder));
-    let strip = (!message.pending && !message.deleted && chat.strip_shown(pane, seq))
-        .then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
+    let standing = !message.pending && !message.deleted;
+    let strip = standing.then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
     let body = div()
         .id(format!("chat-message-{id}-body"))
         .relative()
@@ -301,6 +308,7 @@ pub fn row(
     let focused = chat.message_focused(pane, seq);
     let mut row = div()
         .id(format!("chat-message-{id}-row"))
+        .group(format!("chat-message-{id}-row"))
         .relative()
         .w_full()
         .on_hover(hovers((pane, seq), false, cx))
@@ -388,14 +396,10 @@ fn hovers(
     cx: &mut Context<Chat>,
 ) -> impl Fn(&bool, &mut Window, &mut view::App) + 'static {
     let at = Some(crate::state::Hovered { key, strip });
-    cx.listener(move |chat, over: &bool, _window, cx| {
-        if *over && chat.hovered != at {
-            chat.hovered = at;
-            cx.notify();
-        } else if !*over && chat.hovered == at {
-            chat.hovered = None;
-            cx.notify();
-        }
+    cx.listener(move |chat, over: &bool, _window, _cx| match *over {
+        true => chat.hovered = at,
+        false if chat.hovered == at => chat.hovered = None,
+        false => {}
     })
 }
 
@@ -568,19 +572,35 @@ fn action_strip(
     let rev = message.rev;
     let reacts = chat.offered(pane, seq).react;
     let strip_hover = hovers((pane, seq), true, cx);
+    let shows = chat.strip_shows(pane, seq);
+    let mut under_pointer = Cells {
+        active: None,
+        controls: Vec::new(),
+    };
+    let cells = match shows {
+        StripShows::Always => cells,
+        StripShows::UnderPointer => &mut under_pointer,
+    };
     let actions = div()
         .id(format!("chat-message-{id}-actions"))
         .absolute()
         .right_2()
         .top(gap(message) - STRIP_OVERHANG)
-        .flex()
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
         .block_mouse_except_scroll()
         .on_hover(strip_hover);
-    let cell = |button: AnyElement, key: &str, enabled: bool| {
-        cell(&format!("chat-message-{id}-{key}"), enabled, button)
+    let actions = match shows {
+        StripShows::Always => actions.flex(),
+        StripShows::UnderPointer => actions
+            .hidden()
+            .group_hover(format!("chat-message-{id}-row"), |style| style.flex())
+            .hover(|style| style.flex()),
+    };
+    let cell = |button: AnyElement, key: &str, enabled: bool| match shows {
+        StripShows::Always => cell(&format!("chat-message-{id}-{key}"), enabled, button),
+        StripShows::UnderPointer => button,
     };
     let thread = (chat.offered(pane, seq).thread && message.reply_count == 0).then(|| {
         let active = cells.push(Control::Thread);

@@ -110,12 +110,10 @@ pub struct Conversation {
     pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
     pub(crate) adding: Option<crate::custom::Adding>,
-    /// Where the pointer is among the message rows: the row that carries
-    /// the action strip, beside a chosen one. One slot whatever the pointer
-    /// entered took last, so a strip that vanished under the pointer (its
-    /// row deleted or scrolled away) leaves nothing once it moves on.
     #[serde(skip)]
     pub(crate) hovered: Option<Hovered>,
+    #[serde(skip)]
+    pub(crate) tapped: Option<(Pane, u64)>,
     /// The working conversation whose draft is open under its mark.
     #[serde(skip)]
     pub(crate) draft_open: Option<u64>,
@@ -553,7 +551,7 @@ pub(crate) struct Hovered {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pointed {
     Rest,
-    Hover,
+    Tapped,
     Clicked,
 }
 
@@ -591,10 +589,10 @@ pub enum Control {
 impl Conversation {
     pub(crate) fn pointed(&self, key: (Pane, u64)) -> Pointed {
         let clicked = (self.menu.as_ref()).is_some_and(|menu| (menu.pane, menu.seq) == key);
-        let hovered = self.hovered.is_some_and(|hovered| hovered.key == key);
-        match (clicked, hovered) {
+        let tapped = self.tapped == Some(key);
+        match (clicked, tapped) {
             (true, _) => Pointed::Clicked,
-            (false, true) => Pointed::Hover,
+            (false, true) => Pointed::Tapped,
             (false, false) => Pointed::Rest,
         }
     }

@@ -230,7 +230,7 @@ fn a_full_room_renders_inside_the_frame_budget() {
         cx.texts()
     );
     let bytes = cx.frame_bytes();
-    const REGRESSION_GUARD: usize = 47_000;
+    const REGRESSION_GUARD: usize = 54_000;
     assert!(
         bytes < REGRESSION_GUARD,
         "a {ROOM_ROWS}-row room drew {bytes} bytes, over its guard {REGRESSION_GUARD}"

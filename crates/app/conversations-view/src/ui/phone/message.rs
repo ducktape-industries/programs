@@ -39,11 +39,8 @@ pub(super) fn row(
             chat.show_menu(pane, seq, rev, Mode::More);
             return;
         }
-        let tapped = Some(crate::state::Hovered {
-            key: (pane, seq),
-            strip: false,
-        });
-        chat.hovered = match chat.hovered == tapped {
+        let tapped = Some((pane, seq));
+        chat.tapped = match chat.tapped == tapped {
             true => None,
             false => tapped,
         };
@@ -81,7 +78,7 @@ pub(super) fn row(
             false => design::space::HAIR,
         })
         .pb(design::space::HAIR)
-        .when(pointed == crate::state::Pointed::Hover, |row| {
+        .when(pointed == crate::state::Pointed::Tapped, |row| {
             row.bg(crate::threads_open::shade(chat.threaded(pane, seq), theme).hover)
         })
         .when(

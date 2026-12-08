@@ -4,14 +4,10 @@ use std::rc::Rc;
 use view::{StyleRefinement, Styled};
 
 #[test]
-fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
+fn the_action_strip_hangs_over_the_rows_top_and_the_host_shows_it_under_the_pointer() {
     let (mut cx, _view) = opened();
-    assert!(
-        cx.find("chat-message-m1-actions").is_none(),
-        "no strip on a row the pointer is not over"
-    );
-    cx.simulate_hover("chat-message-m1-row", true);
-    let strip = cx.interactivity("chat-message-m1-actions");
+    let flex = StyleRefinement::default().flex().display;
+    let strip = cx.interactivity("chat-message-m1-actions").clone();
     assert!(
         strip.block_mouse_except_scroll && !strip.occlude,
         "the strip blocks the row above its overhang and lets the wheel through"
@@ -20,7 +16,20 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
         strip.on_hover.is_some(),
         "the strip says when the pointer is on it"
     );
-    assert!(strip.group_hover.is_none());
+    let shown = strip.group_hover.expect("the row's hover shows the strip");
+    assert_eq!(shown.group.to_string(), "chat-message-m1-row");
+    assert_eq!(cx.styles()[shown.style].display, flex);
+    let kept = strip.hover.expect("the strip's own hover keeps it");
+    assert_eq!(
+        cx.styles()[kept].display,
+        flex,
+        "the strip stays under the pointer"
+    );
+    let group = cx.interactivity("chat-message-m1-row").group.clone();
+    assert_eq!(
+        group.map(|group| group.to_string()),
+        Some("chat-message-m1-row".to_owned())
+    );
     let body = cx.style("chat-message-m1-body");
     assert_eq!(
         body.padding.top,
@@ -40,7 +49,8 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
         "half of its 26 over the card"
     );
     assert_eq!(
-        style.visibility, None,
+        style.display,
+        StyleRefinement::default().hidden().display,
         "drawn only while the pointer is on the row"
     );
     let raised = view::Theme::default().surface_raised;
@@ -51,21 +61,22 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
             .and_then(|fill| fill.color())
             .and_then(|background| background.as_solid())
     };
-    assert_eq!(ground(&cx), Some(raised));
-    cx.simulate_hover("chat-message-m1-actions", true);
-    cx.simulate_hover("chat-message-m1-row", false);
-    assert!(
-        cx.find("chat-message-m1-actions").is_some(),
-        "the strip stays under the pointer"
+    assert_ne!(ground(&cx), Some(raised), "at rest");
+    let lit = (cx.interactivity("chat-message-m1-card").group_hover.clone())
+        .expect("the card lights under the pointer");
+    assert_eq!(lit.group.to_string(), "chat-message-m1-row");
+    let lit = cx.styles()[lit.style].background.as_ref();
+    assert_eq!(
+        lit.and_then(|fill| fill.color())
+            .and_then(|background| background.as_solid()),
+        Some(raised)
     );
-    assert_eq!(ground(&cx), Some(raised), "the card keeps its hover ground");
-    cx.simulate_hover("chat-message-m2-row", true);
-    assert!(cx.find("chat-message-m1-actions").is_none());
-    assert!(cx.find("chat-message-m2-actions").is_some());
-    assert_ne!(ground(&cx), Some(raised));
-    cx.simulate_hover("chat-message-m2-row", false);
-    assert!(cx.find("chat-message-m2-actions").is_none());
     cx.simulate_hover("chat-message-m1-row", true);
+    assert!(!cx.reports().is_empty(), "the view hears the pointer");
+    assert!(
+        cx.reports().iter().all(|tick| !tick.rendered),
+        "and draws nothing for it"
+    );
     assert!(
         cx.find("chat-message-m1").unwrap().children().is_empty(),
         "native action clicks must not bubble through selection"
@@ -85,6 +96,11 @@ fn fire(cx: &mut TestAppContext, view: &Entity<Chat>, mine: bool) {
         cx.notify();
     });
     cx.run_until_parked();
+}
+
+pub(super) fn strip_hidden(cx: &TestAppContext, m: &str) -> bool {
+    cx.style(&format!("chat-message-{m}-actions")).display
+        == StyleRefinement::default().hidden().display
 }
 
 pub(super) fn hover(cx: &mut TestAppContext, view: &Entity<Chat>, seq: u64) {
@@ -569,13 +585,13 @@ fn the_timeline_is_a_grid_whose_arrows_walk_messages_and_their_controls() {
     );
     cx.simulate_key_down("chat-message-list", "home");
     assert!(cx.interactivity("chat-message-m1").aria.active_descendant);
-    assert!(cx.find("chat-message-m1-actions").is_none());
+    assert!(strip_hidden(&cx, "m1"));
     cx.simulate_key_down("chat-message-list", "enter");
     view.read(|chat| {
         let menu = chat.menu.as_ref().expect("the message is chosen");
         assert_eq!((menu.seq, menu.mode), (1, Mode::Toolbar));
     });
-    assert!(cx.find("chat-message-m1-actions").is_some());
+    assert!(!strip_hidden(&cx, "m1"));
     cx.simulate_key_down("chat-message-list", "end");
     assert!(
         cx.interactivity("chat-message-m1-more")

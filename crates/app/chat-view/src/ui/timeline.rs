@@ -217,11 +217,12 @@ fn grid(
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
         .map(|message| (message.seq, message.rev));
-    let own = chat.own_message_under_keys(pane, messages, messages.get(at));
+    let active = messages.get(at).map(|message| message.seq);
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         if window.key_from_inside() {
             return;
         }
+        let own = chat.own_message_under_keys(pane, active);
         let shortcut =
             own.and_then(|own| Some((own.seq, own.rev, own.mode_for(&event.keystroke)?)));
         let menu = asked
@@ -234,7 +235,10 @@ fn grid(
         chat.open_menu(pane, seq, rev, mode, window, cx);
         cx.notify();
     });
-    let grid = grid.when_some(own, |grid, own| grid.consumes_own_keys(own.keys()));
+    let shortcuts = chat.editing().is_none();
+    let grid = grid.when(shortcuts, |grid| {
+        grid.consumes_own_keys(crate::shortcuts::OwnMessage::every_key())
+    });
     (grid.on_key_down(keys), active_id, cell)
 }
 

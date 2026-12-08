@@ -65,8 +65,9 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         }
     });
     let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        chat.layout.placed(bounds.into());
-        cx.notify();
+        if chat.layout.placed(bounds.into()) {
+            cx.notify();
+        }
     });
     let fits = chat.fits_content();
     let screen = div()

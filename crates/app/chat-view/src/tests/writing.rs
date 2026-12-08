@@ -1018,12 +1018,12 @@ fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_direct_an
 }
 
 #[test]
-fn the_pane_says_where_it_is_for_the_mention_menu() {
+fn the_pane_keeps_its_size_in_its_own_coordinates() {
     let (mut cx, chat) = opened();
     cx.simulate_bounds("chat-pane", (0., 28.), (766., 501.));
     let pane = crate::composer::Place {
         x: 0.,
-        y: 28.,
+        y: 0.,
         width: 766.,
         height: 501.,
     };

@@ -343,9 +343,10 @@ fn a_thread_below_is_one_grey_with_its_root_indented_and_without_a_head() {
     );
     assert!(cx.find("chat-thread-below-1-head").is_none());
     assert!(cx.find("chat-thread-below-1-close").is_none());
-    cx.simulate_hover("chat-message-m3-row", true);
-    cx.run_until_parked();
-    let hovered = cx.style("chat-message-m3-card").background.clone();
+    let lit = (cx.interactivity("chat-message-m3-card").group_hover.clone())
+        .expect("the card lights under the pointer");
+    assert_eq!(lit.group.to_string(), "chat-message-m3-row");
+    let hovered = cx.styles()[lit.style].background.clone();
     assert!(
         hovered.is_some() && hovered != grey,
         "under the pointer, another grey"
@@ -363,10 +364,18 @@ fn a_selected_root_shows_its_actions_only_under_the_pointer() {
         selected == crate::state::Pointed::Clicked,
         "the root stays selected"
     );
-    assert!(cx.find("chat-message-m1-actions").is_none());
-    cx.simulate_hover("chat-message-m1-row", true);
-    cx.run_until_parked();
-    assert!(cx.find("chat-message-m1-actions").is_some());
+    let strip = cx.style("chat-message-m1-actions");
+    assert_eq!(
+        strip.display,
+        view::Styled::hidden(view::StyleRefinement::default()).display,
+        "hidden away from the pointer"
+    );
+    let shown = (cx
+        .interactivity("chat-message-m1-actions")
+        .group_hover
+        .clone())
+    .expect("shown under the pointer");
+    assert_eq!(shown.group.to_string(), "chat-message-m1-row");
 }
 
 #[test]

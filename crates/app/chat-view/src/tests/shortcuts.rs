@@ -48,11 +48,6 @@ fn delete_asks_before_it_deletes_the_readers_message() {
 fn the_keys_leave_someone_elses_message_alone() {
     let (mut cx, view) = opened();
     pointing_at(&mut cx, "chat-message-m2-row");
-    assert!(
-        cx.interactivity("chat-message-list")
-            .consumes_own_keys
-            .is_empty()
-    );
     cx.simulate_key_down("chat-message-list", "e");
     cx.simulate_key_down("chat-message-list", "delete");
     cx.run_until_parked();

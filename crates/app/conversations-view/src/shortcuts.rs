@@ -28,10 +28,8 @@ impl OwnMessage {
         }
     }
 
-    pub(crate) fn keys(&self) -> Vec<&'static str> {
-        let edit = self.edits.then_some(EDIT);
-        let deletes = DELETES.into_iter().filter(|_| self.deletes);
-        edit.into_iter().chain(deletes).collect()
+    pub(crate) fn every_key() -> Vec<&'static str> {
+        [EDIT].into_iter().chain(DELETES).collect()
     }
 }
 
@@ -53,13 +51,14 @@ impl Conversation {
     pub(crate) fn own_message_under_keys(
         &self,
         pane: Pane,
-        messages: &[ChatMessage],
-        active: Option<&ChatMessage>,
+        active: Option<u64>,
     ) -> Option<OwnMessage> {
-        let pointed = self
-            .hovered
+        let pointed = (self.hovered)
             .filter(|hovered| hovered.key.0 == pane)
-            .and_then(|hovered| messages.iter().find(|message| message.seq == hovered.key.1));
-        self.own_message(pane, pointed.or(active)?)
+            .map(|hovered| hovered.key.1);
+        let messages = self.messages(pane);
+        let under = |seq: u64| messages.iter().find(|message| message.seq == seq);
+        let message = pointed.and_then(under).or_else(|| active.and_then(under))?;
+        self.own_message(pane, message)
     }
 }

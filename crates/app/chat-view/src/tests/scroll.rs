@@ -254,10 +254,8 @@ fn a_hover_folds_no_message_again() {
     };
     let before = folded(&view);
     cx.simulate_hover("chat-message-m1-row", true);
-    assert!(cx.find("chat-message-m1-actions").is_some());
     cx.simulate_hover("chat-message-m1-row", false);
     cx.simulate_hover("chat-message-m2-row", true);
-    assert!(cx.find("chat-message-m2-actions").is_some());
     assert!(Rc::ptr_eq(&before, &folded(&view)), "no row moved");
     cx.update(&view, |chat, _, cx| {
         let rows = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
