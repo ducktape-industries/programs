@@ -64,12 +64,12 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .child(head)
             .child(version_page(view, n, cx, k));
     }
-    let versions = view.history.versions.ready().cloned().unwrap_or_default();
-    let runs = view.history.runs.ready().cloned().unwrap_or_default();
+    let versions = view.history_versions();
+    let runs = view.history_runs();
     let next = versions.first().map_or(1, |version| version.n + 1);
     let items = ordered(&versions, &runs);
     let empty = items.is_empty();
-    let more = view.history.more.is_some().then(|| {
+    let more = view.more_history().then(|| {
         let more = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.more_runs(cx));
         design::button("pages-history-more", words::MORE, &k.ladder, &theme, more).small()
     });

@@ -721,7 +721,7 @@ impl Pages {
             }
             Target::Version(_, n) => {
                 self.side = Side::History;
-                self.read_history(cx);
+                self.history_moved(cx);
                 if self.history.since != Some(n) {
                     self.compare_with(n, cx);
                 }
@@ -729,7 +729,7 @@ impl Pages {
             Target::Run(_, run) => {
                 self.side = Side::History;
                 self.history.expanded = Some(run);
-                self.read_history(cx);
+                self.history_moved(cx);
             }
         }
         cx.notify();

@@ -386,7 +386,7 @@ impl Pages {
         self.read_cursor(cx);
         self.stand_page_row(cx);
         if self.side == crate::Side::History {
-            self.read_history(cx);
+            self.open_history(cx);
         }
         if let Some(landing) = landing {
             self.arrive(landing.target, cx);
@@ -613,7 +613,7 @@ impl Pages {
             let follows_history =
                 (self.side == crate::Side::History) | self.history.since.is_some();
             if follows_history {
-                self.read_history(cx);
+                self.history_moved(cx);
             }
         }
         let Some(doc) = &self.doc else {
@@ -1111,7 +1111,15 @@ mod tests {
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
-            Query::Runs { .. } => Ok(Reply::Runs(answered(vec![ran(3)]))),
+            Query::Runs { list, .. } => Ok(Reply::Runs(match list.after {
+                None => PageResponse {
+                    height: 3,
+                    items: vec![ran(9)],
+                    next: Some(vec![1]),
+                },
+                Some(_) => answered(vec![ran(3)]),
+            })),
+            Query::Versions { .. } => Ok(Reply::Versions(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         let pages = cx.open::<Pages>();
@@ -1119,14 +1127,16 @@ mod tests {
         cx.update(&pages, |view, _, cx| {
             let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
             view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
-            view.history.runs = Loadable::Ready(vec![ran(9)]);
-            view.history.more = Some(vec![1]);
+            view.open_history(cx);
+        });
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
             view.more_runs(cx);
             view.more_runs(cx);
         });
         cx.run_until_parked();
         let listed = pages.read(|view| {
-            let runs = view.history.runs.ready().cloned().unwrap_or_default();
+            let runs = view.history_runs();
             runs.iter().map(|run| run.run).collect::<Vec<u64>>()
         });
         assert_eq!(listed, vec![9, 3]);
@@ -1135,7 +1145,93 @@ mod tests {
             .iter()
             .filter(|query| matches!(query, Query::Runs { .. }))
             .count();
-        assert_eq!(runs_read, 1);
+        assert_eq!(runs_read, 2, "the first page, then the next one once");
+    }
+
+    fn run_at(run: u64, to_seq: u64, state: pages::RunState) -> pages::Run {
+        pages::Run {
+            to_seq,
+            state,
+            ..ran(run)
+        }
+    }
+
+    #[test]
+    fn a_page_that_moves_reads_its_history_from_the_top_down_to_its_open_runs_and_keeps_the_rest() {
+        use pages::RunState::{Closed, Open};
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<conversations::Conversations>>();
+        let moved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let edited = moved.clone();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Runs { list, .. } => {
+                let now = edited.load(std::sync::atomic::Ordering::SeqCst);
+                Ok(Reply::Runs(match (now, list.after) {
+                    (false, None) => PageResponse {
+                        height: 3,
+                        items: vec![run_at(9, 9, Open), ran(5)],
+                        next: Some(vec![1]),
+                    },
+                    (true, None) => PageResponse {
+                        height: 4,
+                        items: vec![ran(12), run_at(9, 11, Closed), ran(5)],
+                        next: Some(vec![2]),
+                    },
+                    (_, Some(_)) => answered(vec![ran(3)]),
+                }))
+            }
+            Query::Versions { .. } => Ok(Reply::Versions(answered(Vec::new()))),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
+            view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
+            view.open_history(cx);
+        });
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.more_runs(cx));
+        cx.run_until_parked();
+        moved.store(true, std::sync::atomic::Ordering::SeqCst);
+        cx.update(&pages, |view, _, cx| view.history_moved(cx));
+        cx.run_until_parked();
+        let listed = pages.read(|view| {
+            let runs = view.history_runs();
+            runs.iter()
+                .map(|run| (run.run, run.to_seq, run.state))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            listed,
+            vec![
+                (12, 12, Closed),
+                (9, 11, Closed),
+                (5, 5, Closed),
+                (3, 3, Closed)
+            ],
+            "the run that grew and closed is replaced, not repeated, and the run read further down stays"
+        );
+        let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
+        let runs_asked: Vec<Option<Vec<u8>>> = asked
+            .iter()
+            .filter_map(|query| match query {
+                Query::Runs { list, .. } => Some(list.after.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(runs_asked, vec![None, Some(vec![1]), None]);
+        let versions_asked = asked
+            .iter()
+            .filter(|query| matches!(query, Query::Versions { .. }))
+            .count();
+        assert_eq!(
+            versions_asked, 2,
+            "the versions are read once, then their top once"
+        );
     }
 
     fn part_at(block: u64, head: u64) -> conversations::PartHead {
