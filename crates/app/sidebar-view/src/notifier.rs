@@ -361,10 +361,12 @@ async fn notice_of(
     }))
 }
 
-async fn said(
-    host: &Host,
-    message_id: &str,
-) -> Result<Option<(String, String)>, view::host::Error> {
+enum Said {
+    Update(String),
+    By(String, String),
+}
+
+async fn said(host: &Host, message_id: &str) -> Result<Option<Said>, view::host::Error> {
     let asked = conversations::ask::MessageById {
         message_id: message_id.to_owned(),
     };
@@ -377,15 +379,24 @@ async fn said(
     let Some(profile) = host.query(identity::ask::Profile { number }).await? else {
         return Ok(None);
     };
-    let line = row.text.lines().next().unwrap_or_default().to_owned();
-    Ok(Some((profile.name, line)))
+    let text = match row.notice() {
+        Some(notice) => &notice.detail,
+        None => &row.text,
+    };
+    let line = text.lines().next().unwrap_or_default().to_owned();
+    match profile.kind {
+        identity::Kind::System(_) => Ok(Some(Said::Update(line))),
+        _ => Ok(Some(Said::By(profile.name, line))),
+    }
 }
 
-fn body(said: Option<(String, String)>, words: String) -> String {
+fn body(said: Option<Said>, words: String) -> String {
     match said {
         _ if words.is_empty() => words,
-        Some((sender, line)) if line.is_empty() => format!("{sender}: {words}"),
-        Some((sender, line)) => format!("{sender}: {line}"),
+        Some(Said::Update(update)) if update.is_empty() => words,
+        Some(Said::Update(update)) => update,
+        Some(Said::By(sender, line)) if line.is_empty() => format!("{sender}: {words}"),
+        Some(Said::By(sender, line)) => format!("{sender}: {line}"),
         None => words,
     }
 }

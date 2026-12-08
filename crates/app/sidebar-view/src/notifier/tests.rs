@@ -121,11 +121,19 @@ impl World {
         });
         host.handle::<Ask<identity::Identity>>(move |query| match query {
             identity::Query::Profile { number } => {
-                Ok(identity::Reply::Profile((number == 8).then(|| {
+                let known = match number {
+                    8 => Some(("ada", identity::Kind::User)),
+                    165 => Some((
+                        "ducktape-industries/task",
+                        identity::Kind::System("ducktape-industries/task".into()),
+                    )),
+                    _ => None,
+                };
+                Ok(identity::Reply::Profile(known.map(|(name, kind)| {
                     identity::Profile {
                         number,
-                        name: "ada".into(),
-                        kind: identity::Kind::User,
+                        name: name.into(),
+                        kind,
                     }
                 })))
             }
@@ -356,6 +364,51 @@ fn a_message_says_who_sent_it_and_its_first_line_and_one_with_no_text_what_it_is
             (4, "Assigned to you"),
             (5, "ada: the build is green"),
             (6, "ada: Mentioned you")
+        ]
+    );
+}
+
+#[test]
+fn a_programs_notice_says_its_update_and_a_persons_notice_says_who_sent_it() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    let notice = |detail: &str| conversations::message::Notice {
+        kind: "task".into(),
+        group: "task-1300".into(),
+        subject: "views read only what changed".into(),
+        link: None,
+        status: conversations::message::Status::Note,
+        detail: detail.into(),
+        concerns: vec![READER],
+    };
+    let posted_by = |seq: u64, author: u64, detail: &str| conversations::MsgRow {
+        message_id: format!("m{seq}"),
+        blocks: vec![conversations::message::Block::Notice(notice(detail))],
+        text: format!("views read only what changed note — {detail}"),
+        ..conversations::MsgRow::by(conversations::Principal::Account(author))
+    };
+    let mut messages = world.messages.borrow_mut();
+    messages.insert("m5".into(), posted_by(5, 165, "status: Active\nmore below"));
+    messages.insert("m6".into(), posted_by(6, 8, "status: Done"));
+    drop(messages);
+    world.heard(mention(5, Actor::Account(8), Kind::Added));
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    cx.host()
+        .stream::<Changes<Attribution>>()
+        .send(heads_to(&[5, 6]));
+    cx.run_until_parked();
+    let posted = cx.host().requests::<NotifyChange>();
+    let bodies: Vec<(u64, &str)> = posted
+        .iter()
+        .map(|notice| (notice.seq, notice.notice.body.as_str()))
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            (4, "Assigned to you"),
+            (5, "status: Active"),
+            (6, "ada: status: Done")
         ]
     );
 }
