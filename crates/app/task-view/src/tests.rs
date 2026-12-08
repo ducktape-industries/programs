@@ -1,14 +1,13 @@
-//! The task view against a fake host: the list's sections by status, each with its count and
-//! folded or open, its river, the period choice, a row opening
-//! its task beside the list or in its place, the task's head, brief and NOW over its conversation,
-//! the rows it answers that conversation's asks with, and the list's width as dragged.
+//! The task view against a fake host: the list's sections by status, their counts and folds, the
+//! river and period, a row opening its task beside the list or in its place, the task's head, its
+//! marked links unfolding in place, the rows it answers its conversation with, and the list width.
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
 use conversations::frame::{Given, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
-    LinkWindow, Session,
+    LinkPane, LinkWindow, Session,
 };
 use view::prelude::{Changes, Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -568,6 +567,26 @@ fn a_task_reads_its_head_brief_and_now_over_its_conversation() {
     );
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
+}
+
+#[test]
+fn a_marked_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    assert!(cx.find("marked-0").is_none(), "a marked link starts folded");
+    cx.simulate_click("marked-0-unfold");
+    cx.run_until_parked();
+    let view::wire::Node::Embed { link, .. } = cx.node("marked-0") else {
+        panic!("the unfolded card holds no frame");
+    };
+    assert_eq!(link, PAGE_LINK, "the frame shows the linked page");
+    cx.simulate_click("marked-0-unfold");
+    cx.run_until_parked();
+    assert!(cx.find("marked-0").is_none(), "pressed again, it folds");
+    cx.simulate_click("marked-0-open");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<LinkPane>(), [PAGE_LINK]);
 }
 
 #[test]

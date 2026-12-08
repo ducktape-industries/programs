@@ -1,6 +1,6 @@
 //! Tasks: a section per status, each newest first and its rows items over bars on one time axis,
-//! and the task picked beside the list: its head with its brief, NOW and marked links over its conversation, in
-//! which the task's steps stand as rows among the messages, read again whenever task writes.
+//! and the task picked beside the list: its head with its brief, NOW and marked links, each read in
+//! place, over its conversation, where its steps stand as rows, read again whenever task writes.
 mod detail;
 mod notifier;
 mod read;
@@ -12,7 +12,7 @@ mod tests;
 mod ui;
 mod words;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use conversations::frame::{ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use serde::{Deserialize, Serialize};
@@ -49,6 +49,8 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) kinds: Option<Listed<(String, String)>>,
     #[serde(skip)]
+    pub(crate) unfolded: BTreeSet<String>,
+    #[serde(skip)]
     pub(crate) people: Option<Listed<u64>>,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
@@ -56,6 +58,8 @@ pub struct Tasks {
     pub(crate) talk: crate::rows::Held,
     #[serde(skip)]
     pub(crate) width: f32,
+    #[serde(skip)]
+    pub(crate) frame_h: f32,
     #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
@@ -277,6 +281,7 @@ impl Tasks {
             self.list_sections(cx);
         }
         self.kinds = None;
+        self.unfolded.clear();
         self.people = None;
         let Some(task) = self.opened else {
             return;
@@ -317,6 +322,13 @@ impl Tasks {
 
     pub(crate) fn drag_list(&mut self, dx: f32) {
         self.list_w = list_width(self.list_w, self.width) + dx;
+    }
+
+    pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(link) {
+            self.unfolded.insert(link.to_owned());
+        }
+        cx.notify();
     }
 
     fn link_of(&self, task: u32) -> Option<String> {

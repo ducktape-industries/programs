@@ -1,8 +1,8 @@
 //! The opened task: its head (title, status, who and when, its people), its brief and NOW, the
-//! links marked with a kind, and under them its conversation, which conversations draws with the
-//! task's steps standing as rows among its messages (`rows`).
+//! links marked with a kind, each a card that unfolds what it links in place, and under them its
+//! conversation, which conversations draws with the task's steps as rows among its messages.
 use view::Div;
-use view::design::{Ladder, Nav, Page};
+use view::design::{Ladder, LinkCard, Nav, Page};
 use view::prelude::*;
 
 use crate::read::status_word;
@@ -135,31 +135,38 @@ fn marked(
     if kinds.rows.is_empty() {
         return None;
     }
-    let mut row = div()
+    let mut cards = div()
         .flex()
-        .flex_wrap()
-        .items_center()
+        .flex_col()
         .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::SM)
         .border_b_1()
         .border_color(theme.border);
+    let frame_h = px(view.frame_h);
     for (index, (link, kind)) in kinds.rows.iter().enumerate() {
-        row = row
-            .child(caption(kind.clone(), ladder, theme))
-            .child(design::link(
-                format!("marked-{index}"),
-                view.labels.shown(link),
-                link.clone(),
-                ladder,
-                theme,
-            ));
+        let toggled = link.clone();
+        let toggle = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| {
+            view.toggle_card(&toggled, cx)
+        });
+        let paned = link.clone();
+        let open = cx
+            .listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&paned));
+        let card = LinkCard {
+            link,
+            label: view.labels.label(link),
+            caption: Some(kind.as_str()),
+            unfolded: view.unfolded.contains(link),
+            frame_h,
+        };
+        let id = format!("marked-{index}");
+        cards = cards.child(design::link_card(&id, card, ladder, theme, toggle, open));
     }
     if kinds.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_kinds(cx));
-        row = row.child(design::button("more-marked", "More", ladder, theme, more).small());
+        cards = cards.child(design::button("more-marked", "More", ladder, theme, more).small());
     }
-    Some(row)
+    Some(cards)
 }
 
 fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {

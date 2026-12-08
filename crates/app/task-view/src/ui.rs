@@ -343,8 +343,10 @@ impl Render for Tasks {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
-        let width = f32::from(window.viewport_size().width);
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width);
         self.width = width;
+        self.frame_h = f32::from(viewport.height) / 3.;
         self.settle(cx);
         let side = design::width::SIDE as f32;
         let beside = design::docks(width, design::width::DETAIL as f32, side);
