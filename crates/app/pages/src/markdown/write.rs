@@ -82,7 +82,7 @@ fn written(node: &Node, lead: usize) -> String {
             format!("{fence}{lang}\n{}\n{fence}", node.text)
         }
         Kind::Divider => "---".to_owned(),
-        Kind::Table { aligns } => table(&node.children, aligns),
+        Kind::Table { aligns } | Kind::SizedTable { aligns, .. } => table(&node.children, aligns),
         Kind::Image { url } => format!("![{words}]({url})"),
         Kind::Raw => node.text.clone(),
         Kind::Embed { link, .. } => format!("<{link}>"),

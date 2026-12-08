@@ -5419,6 +5419,7 @@ dependencies = [
  "pages",
  "serde",
  "serde_json",
+ "unicode-width",
  "view",
  "words",
 ]

@@ -666,3 +666,52 @@ fn only_its_account_removes_a_home_page() {
     run(&host, BO, 5, Op::RemovePage { page: PAGE }).unwrap();
     assert_eq!(behind(&host), 0);
 }
+
+#[test]
+fn a_table_keeps_the_widths_its_columns_were_sized_to() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let aligns = vec![String::new(), String::new()];
+    let table = BlockEdit::Insert {
+        block: 1,
+        parent: None,
+        after: None,
+        kind: Kind::Table {
+            aligns: aligns.clone(),
+        },
+        text: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 2, edit(vec![table])).unwrap();
+    let sized = Kind::SizedTable {
+        aligns,
+        widths: vec![1250, 3000],
+    };
+    let resized = BlockEdit::SetKind {
+        block: 1,
+        kind: sized.clone(),
+    };
+    run(&host, BO, 3, edit(vec![resized])).unwrap();
+    assert_eq!(block(&host, 1).kind, sized);
+}
+
+#[test]
+fn a_table_kept_before_sized_tables_reads_back_as_it_was_written() {
+    let kept: Vec<u8> = [
+        vec![11],
+        1u32.to_le_bytes().to_vec(),
+        3u32.to_le_bytes().to_vec(),
+        b":--".to_vec(),
+    ]
+    .concat();
+    let table = Kind::Table {
+        aligns: vec![":--".into()],
+    };
+    assert_eq!(borsh::to_vec(&table).unwrap(), kept);
+    assert_eq!(borsh::from_slice::<Kind>(&kept).unwrap(), table);
+    let sized = Kind::SizedTable {
+        aligns: Vec::new(),
+        widths: Vec::new(),
+    };
+    assert_eq!(borsh::to_vec(&sized).unwrap()[0], 17);
+}

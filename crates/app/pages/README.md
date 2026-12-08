@@ -126,7 +126,9 @@ this one.
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
   holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
   `Picture` or `Live`, changed with `SetKind`; an `Insert` or `SetKind` whose link does not read
-  as one is refused. Answers each edit's block
+  as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each
+  column's width in hundredths of a rem beside its alignment, set with `SetKind`; markdown
+  writes it as the plain table it holds. Answers each edit's block
   revision after it, and moves the page's runs (History). A run that opens while the page's newest
   run is another's, or while the page has none, leaves one `edit` notice in the page's
   conversation, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`,

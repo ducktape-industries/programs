@@ -13,6 +13,7 @@ use view::{
 
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
+use crate::columns::{self, Asks, Sizing};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::sections::Section;
@@ -27,6 +28,7 @@ struct Marks {
 pub(crate) const LANE_ROOM: f32 = 72.;
 const GUTTER: f32 = 12.;
 const EMBED_MAX_H: f64 = 440.;
+const TABLE_BORDERS_PX: f32 = 2.;
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
     match view.wide {
@@ -61,10 +63,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .w_full()
         .min_w_0()
         .max_w(rem(column_w(view) as f64))
-        .px(match k.ladder.touch {
-            true => space::BLOCK,
-            false => space::XL,
-        })
+        .px(paper_inset(&k.ladder))
         .py(space::XL)
         .flex()
         .flex_col()
@@ -293,6 +292,7 @@ struct RowSeen {
     live: Option<u64>,
     names: Vec<String>,
     picture: Option<crate::store::Picture>,
+    widths: Vec<f32>,
 }
 
 fn subtree<'a>(row: &'a Row, into: &mut Vec<&'a Row>) {
@@ -308,7 +308,7 @@ fn live_editor(view: &Pages, id: u64, section: Option<&Section>) -> Option<u64> 
     (view.editor_of(id).filter(other)).filter(|by| !at_the_head(by))
 }
 
-fn seen(view: &Pages, row: &Row, marks: &Marks) -> RowSeen {
+fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowSeen {
     let id = row.id;
     let section = marks.sections.get(&id).cloned();
     let byline = marks.bylines.get(&id).cloned();
@@ -343,6 +343,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks) -> RowSeen {
             Kind::Image { url } => loaded(view, url),
             _ => None,
         },
+        widths: drawn_widths(view, row, ladder),
     }
 }
 
@@ -366,7 +367,9 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
     let look = RowLook {
         lane: lane_shown(view),
         wide: view.wide,
-        rows: rows.iter().map(|row| seen(view, row, marks)).collect(),
+        rows: (rows.iter())
+            .map(|row| seen(view, row, marks, &k.ladder))
+            .collect(),
     };
     let ids: Vec<u64> = rows.iter().map(|row| row.id).collect();
     let kept = Marks {
@@ -647,6 +650,7 @@ struct WordsLook {
     focused: bool,
     menu_open: bool,
     picture: Option<crate::store::Picture>,
+    widths: Vec<f32>,
 }
 
 fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
@@ -664,6 +668,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         focused: view.focus == Some(id),
         menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
         picture,
+        widths: drawn_widths(view, row, &k.ladder),
     };
     let k = *k;
     let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
@@ -787,7 +792,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             .h(px(1.))
             .bg(theme.border)
             .into_any_element(),
-        Kind::Table { .. } => table(row, cx, k),
+        Kind::Table { .. } | Kind::SizedTable { .. } => table(view, row, cx, k),
         Kind::Image { url } => picture(view, row, url, k),
         Kind::Embed { link, show } => embedded(view, row.id, link, *show, cx, k),
         kind => {
@@ -898,27 +903,110 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         })
 }
 
-fn column_widths(row: &Row) -> Vec<f32> {
-    let columns = row.cells.iter().map(Vec::len).max().unwrap_or(0);
-    let longest_cells: Vec<usize> = (0..columns)
-        .map(|column| {
-            let longest = (row.cells.iter())
-                .filter_map(|cells| cells.get(column))
-                .map(|cell| cell.text().chars().count())
-                .max();
-            longest.unwrap_or(0).max(1)
-        })
-        .collect();
-    let table_chars: usize = longest_cells.iter().sum();
-    (longest_cells.into_iter())
-        .map(|chars| chars as f32 / table_chars as f32)
-        .collect()
+fn paper_inset(ladder: &design::Ladder) -> view::Rems {
+    match ladder.touch {
+        true => space::BLOCK,
+        false => space::XL,
+    }
 }
 
-fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
+fn table_room(view: &Pages, ladder: &design::Ladder) -> f32 {
+    let page = rem(f64::from(column_w(view).min(super::pane_width(view)))).0;
+    let borders = rem(f64::from(TABLE_BORDERS_PX)).0;
+    page - 2. * paper_inset(ladder).0 - borders
+}
+
+fn cell_insets() -> f32 {
+    2. * space::SM.0
+}
+
+fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder) -> Vec<f32> {
+    if !row.block.kind.is_table() {
+        return Vec::new();
+    }
+    let count = row.cells.iter().map(Vec::len).max().unwrap_or(0);
+    let asks: Vec<Asks> = (0..count)
+        .map(|column| {
+            let cells: Vec<String> = (row.cells.iter())
+                .filter_map(|cells| cells.get(column))
+                .map(|cell| cell.text().to_string())
+                .collect();
+            columns::asks(&cells, ladder.body.size.0, cell_insets())
+        })
+        .collect();
+    let dragged = (view.sizing.as_ref())
+        .filter(|sizing| sizing.table == row.id)
+        .filter(|sizing| sizing.from.len() == asks.len());
+    match dragged {
+        Some(sizing) => sizing.widths(),
+        None => {
+            let room = table_room(view, ladder);
+            columns::widths(&asks, row.block.kind.kept_widths(), room)
+        }
+    }
+}
+
+fn column_edges(table: u64, widths: &[f32], cx: Cx, k: &Kit) -> Vec<AnyElement> {
+    let last = widths.len().saturating_sub(1);
+    let mut right = 0.;
+    let mut edges = Vec::new();
+    for (column, width) in widths.iter().enumerate() {
+        right += width;
+        let begun = Sizing::begun(table, column, widths.to_vec(), cell_insets());
+        edges.push(column_edge(begun, right, column < last, cx, k));
+    }
+    edges
+}
+
+fn column_edge(begun: Sizing, right: f32, inner: bool, cx: Cx, k: &Kit) -> AnyElement {
+    let edge = format!("pages-table-{}-edge-{}", begun.table, begun.column);
+    let drawn_line = div()
+        .w(px(1.))
+        .h_full()
+        .when(inner, |drawn| drawn.bg(k.theme.border));
+    let dragging = begun.clone();
+    let dragged = cx.listener(
+        move |view: &mut Pages, delta: &(Pixels, Pixels), window, cx| {
+            let moved = f32::from(delta.0) / f32::from(window.rem_size());
+            view.drag_column(dragging.clone(), moved, cx)
+        },
+    );
+    let released = cx.listener(|view: &mut Pages, _: &(), _, cx| view.release_column(cx));
+    let stepped = cx.listener(move |view: &mut Pages, event: &KeyDownEvent, _, cx| {
+        let step = match event.keystroke.modifiers.shift {
+            true => 4. * space::SM.0,
+            false => space::SM.0,
+        };
+        let moved = match event.keystroke.key.as_str() {
+            "left" => -step,
+            "right" => step,
+            _ => return,
+        };
+        view.step_column(begun.clone(), moved, cx)
+    });
+    let handle = view::resize_handle(ElementId::Name(edge.into()), drawn_line)
+        .on_drag(dragged)
+        .on_release(released)
+        .role(Role::Splitter)
+        .aria_label(words::RESIZE_COLUMN)
+        .aria_orientation(design::Orientation::Vertical)
+        .focusable()
+        .on_key_down(stepped);
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(view::Rems(right))
+        .flex()
+        .child(handle)
+        .into_any_element()
+}
+
+fn table(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     let id = row.id;
     let theme = k.theme;
-    let widths = column_widths(row);
+    let widths = drawn_widths(view, row, &k.ladder);
+    let edges = column_edges(id, &widths, cx, k);
     let lines = row.cells.iter().enumerate().map(|(line, cells)| {
         div()
             .flex()
@@ -933,19 +1021,16 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     cx.listener(move |view: &mut Pages, _: &view::wire::TextChange, _, cx| {
                         view.cell_changed(id, line, column, cx)
                     });
+                let width = widths.get(column).copied().unwrap_or_default();
                 div()
                     .id(ElementId::Name(
                         format!("{}-box", cell_id(id, line, column)).into(),
                     ))
                     .flex_none()
-                    .w(view::relative(widths[column]))
-                    .min_w_0()
+                    .w(view::Rems(width))
                     .overflow_hidden()
                     .px(space::SM)
                     .py(space::XS)
-                    .when(column > 0, |boxed| {
-                        boxed.border_l_1().border_color(theme.border)
-                    })
                     .child(
                         Textarea::new(
                             ElementId::Name(cell_id(id, line, column).into()),
@@ -958,15 +1043,22 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     )
             }))
     });
-    div()
-        .id(ElementId::Name(format!("pages-table-{id}").into()))
-        .flex_1()
-        .min_w_0()
-        .border_1()
-        .border_color(theme.border)
+    let grid = div()
+        .relative()
+        .flex_none()
         .flex()
         .flex_col()
+        .border_1()
+        .border_color(theme.border)
+        .text_size(k.ladder.body.size)
         .children(lines)
+        .children(edges);
+    div()
+        .id(ElementId::Name(format!("pages-table-{id}").into()))
+        .w_full()
+        .flex()
+        .overflow_x_scroll()
+        .child(grid)
         .into_any_element()
 }
 
@@ -1535,38 +1627,145 @@ mod row_tests {
                 cx.notify();
             });
             cx.run_until_parked();
-            let starts = |line: usize| {
-                let mut start = 0.;
-                let mut starts = Vec::new();
-                for column in 0..3 {
-                    let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
-                    let at = format!("width {width}, line {line}, column {column}");
-                    assert_eq!(style.flex_grow, Some(0.), "{at}");
-                    assert_eq!(style.flex_shrink, Some(0.), "{at}");
-                    assert_eq!(
-                        view::testing::drawn_px(style.min_size.width),
-                        Some(0.),
-                        "{at}"
-                    );
-                    let clipped = Some(view::wire::gpui::Overflow::Hidden);
-                    assert_eq!(style.overflow.x, clipped, "{at}");
-                    let Some(view::wire::gpui::Length::Definite(
-                        view::wire::gpui::DefiniteLength::Fraction(share),
-                    )) = style.size.width
-                    else {
-                        panic!("{at} takes no share of the table's width");
-                    };
-                    starts.push(start);
-                    start += share;
-                }
-                let spans_the_table = (start - 1.0f32).abs() < 1e-6;
-                assert!(spans_the_table, "width {width}, line {line} spans {start}");
-                starts
+            let widths = |line: usize| -> Vec<f32> {
+                (0..3)
+                    .map(|column| {
+                        let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
+                        let at = format!("width {width}, line {line}, column {column}");
+                        assert_eq!(style.flex_grow, Some(0.), "{at}");
+                        assert_eq!(style.flex_shrink, Some(0.), "{at}");
+                        let clipped = Some(view::wire::gpui::Overflow::Hidden);
+                        assert_eq!(style.overflow.x, clipped, "{at}");
+                        let drawn = view::testing::drawn_px(style.size.width);
+                        drawn.unwrap_or_else(|| panic!("{at} draws no width of its own"))
+                    })
+                    .collect()
             };
-            let header = starts(0);
-            assert_eq!(starts(1), header, "width {width}");
-            assert_eq!(starts(2), header, "width {width}");
+            let header = widths(0);
+            assert_eq!(widths(1), header, "width {width}");
+            assert_eq!(widths(2), header, "width {width}");
+            let body_px = design::text::BODY.0 * design::ROOT as f32;
+            let cipher_px = cipher.chars().count() as f32 * body_px;
+            assert!(header[1] >= cipher_px, "width {width}: {header:?}");
         }
+    }
+
+    #[test]
+    fn a_dragged_column_edge_widens_its_column_in_every_line_and_its_release_keeps_the_widths() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Submit<pages::Pages>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let rem = f32::from(cx.rem_size());
+        let room = cx.update(&pages, |view, _, _| {
+            crate::ui::blocks::table_room(view, &design::POINTER)
+        }) * rem;
+        let width = |cx: &TestAppContext, line: usize, column: usize| {
+            let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
+            view::testing::drawn_px(style.size.width).expect("a cell draws its own width")
+        };
+        let before = [width(&cx, 0, 0), width(&cx, 0, 1)];
+        assert!(
+            (before[0] + before[1] - room).abs() < 0.05,
+            "{before:?} in {room}"
+        );
+        cx.simulate_drag("pages-table-6-edge-0", 40., 0.);
+        cx.run_until_parked();
+        for line in 0..2 {
+            assert!(
+                (width(&cx, line, 0) - before[0] - 40.).abs() < 0.05,
+                "line {line}"
+            );
+            assert!(
+                (width(&cx, line, 1) - before[1]).abs() < 0.05,
+                "line {line}"
+            );
+        }
+        let sent = || host.requests::<view::methods::Submit<pages::Pages>>();
+        assert!(sent().is_empty(), "a drag sends nothing until it is let go");
+        cx.simulate_release("pages-table-6-edge-0");
+        cx.run_until_parked();
+        let edits: Vec<pages::BlockEdit> = (sent().into_iter())
+            .flat_map(|op| match op {
+                pages::Op::Edit { edits, .. } => edits,
+                _ => Vec::new(),
+            })
+            .collect();
+        let [
+            pages::BlockEdit::SetKind {
+                block: 6,
+                kind: pages::Kind::SizedTable { aligns, widths },
+            },
+        ] = edits.as_slice()
+        else {
+            panic!("{edits:?}");
+        };
+        assert_eq!(aligns, &vec![String::new(); 2]);
+        let kept: Vec<f32> = (widths.iter())
+            .map(|width| *width as f32 / 100. * rem)
+            .collect();
+        assert!((kept[0] - before[0] - 40.).abs() < 0.2, "{kept:?}");
+        assert!((kept[1] - before[1]).abs() < 0.2, "{kept:?}");
+        assert!(
+            (width(&cx, 1, 0) - kept[0]).abs() < 0.2,
+            "the kept width is what is drawn"
+        );
+    }
+
+    #[test]
+    fn an_arrow_on_a_focused_column_edge_keeps_one_step_at_once() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Submit<pages::Pages>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let style = cx.style("pages-cell-6-0-1-box");
+        let second = view::testing::drawn_px(style.size.width).expect("a cell draws its own width");
+        cx.simulate_focus("pages-table-6-edge-1");
+        cx.simulate_key_down("pages-table-6-edge-1", "left");
+        cx.run_until_parked();
+        let sent = host.requests::<view::methods::Submit<pages::Pages>>();
+        let edits: Vec<pages::BlockEdit> = (sent.into_iter())
+            .flat_map(|op| match op {
+                pages::Op::Edit { edits, .. } => edits,
+                _ => Vec::new(),
+            })
+            .collect();
+        let [
+            pages::BlockEdit::SetKind {
+                block: 6,
+                kind: pages::Kind::SizedTable { widths, .. },
+            },
+        ] = edits.as_slice()
+        else {
+            panic!("{edits:?}");
+        };
+        let rem = f32::from(cx.rem_size());
+        let step_px = design::space::SM.0 * rem;
+        let kept = widths[1] as f32 / 100. * rem;
+        assert!(
+            (kept - (second - step_px)).abs() < 0.2,
+            "{kept} after {second}"
+        );
     }
 
     #[test]

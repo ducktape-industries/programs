@@ -101,7 +101,7 @@ impl Row {
     pub(crate) fn takes_text(&self) -> bool {
         !matches!(
             self.block.kind,
-            Kind::Divider | Kind::Table { .. } | Kind::Embed { .. }
+            Kind::Divider | Kind::Table { .. } | Kind::SizedTable { .. } | Kind::Embed { .. }
         )
     }
 
@@ -483,7 +483,7 @@ impl Doc {
         let mut above = tree.nodes.get(&id)?.parent;
         while let Some(parent) = above {
             let node = tree.nodes.get(&parent)?;
-            if let pages::Kind::Table { .. } = node.kind {
+            if node.kind.is_table() {
                 return Some(parent);
             }
             above = node.parent;
@@ -545,9 +545,8 @@ impl Doc {
         let Some(row) = self.row_mut(id) else {
             return;
         };
-        let tables =
-            matches!(kind, Kind::Table { .. }) | matches!(row.block.kind, Kind::Table { .. });
-        match tables {
+        let turned_to_or_from_a_table = kind.is_table() != row.block.kind.is_table();
+        match turned_to_or_from_a_table {
             true => self.rebuild(id),
             false => {
                 row.block.kind = kind;
@@ -869,7 +868,7 @@ impl Doc {
             (false, true, _) => Inline::plain(row.block.inline.text.clone()),
             _ => row.block.inline.clone(),
         };
-        let table = matches!(kind, Kind::Table { .. }) & row.block.rows.is_empty();
+        let table = kind.is_table() & row.block.rows.is_empty();
         row.block.kind = kind;
         if table {
             let blank = || vec![Inline::default(), Inline::default()];
@@ -888,7 +887,7 @@ impl Doc {
 
     pub(crate) fn add_after(&mut self, id: u64, kind: Kind) -> Option<u64> {
         let mut block = Block::new(kind.clone(), Inline::default());
-        if let Kind::Table { .. } = kind {
+        if kind.is_table() {
             block.rows = vec![vec![Inline::default(); 2]; 2];
         }
         let row = self.fresh(block);
@@ -984,6 +983,15 @@ impl Doc {
         };
         if let Kind::Todo { .. } = row.block.kind {
             row.block.checked = !row.block.checked;
+        }
+    }
+
+    pub(crate) fn size_columns(&mut self, id: u64, widths: Vec<u32>) {
+        let Some(row) = self.row_mut(id) else {
+            return;
+        };
+        if let Some(sized) = row.block.kind.sized(widths) {
+            row.block.kind = sized;
         }
     }
 

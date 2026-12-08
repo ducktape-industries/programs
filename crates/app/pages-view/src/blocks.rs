@@ -85,7 +85,7 @@ pub(crate) fn block_of_node(node: &Node) -> Block {
     let mut block = Block::new(kind.clone(), words_of(&kind, &node.text, &node.marks));
     block.checked = node.checked;
     match kind {
-        Kind::Table { .. } => {
+        Kind::Table { .. } | Kind::SizedTable { .. } => {
             block.rows = (node.children.iter())
                 .map(|row| {
                     (row.children.iter())
@@ -107,7 +107,7 @@ pub(crate) fn node_of(block: &Block) -> Node {
     let mut node = Node::new(block.kind.clone(), (block.inline.text.clone(), marks));
     node.checked = block.checked;
     node.children = match block.kind {
-        Kind::Table { .. } => (block.rows.iter())
+        Kind::Table { .. } | Kind::SizedTable { .. } => (block.rows.iter())
             .map(|cells| {
                 let mut row = Node::empty(Kind::Row);
                 row.children = (cells.iter())
@@ -127,7 +127,7 @@ fn block_of(tree: &Tree, id: BlockId) -> Option<(Block, Lines)> {
     let mut block = Block::new(kind.clone(), words_of(&kind, &node.text, &node.marks));
     block.checked = node.checked;
     let mut lines = Vec::new();
-    if let Kind::Table { .. } = node.kind {
+    if node.kind.is_table() {
         for line in tree.children(Some(id)) {
             let cells = tree.children(Some(line));
             let inlines = cells
@@ -151,7 +151,7 @@ pub(crate) fn lone_row_of(tree: &Tree, id: BlockId) -> Option<Row> {
 
 pub(crate) fn row_of(tree: &Tree, id: BlockId) -> Option<Row> {
     let mut row = lone_row_of(tree, id)?;
-    let is_a_table = matches!(row.block.kind, Kind::Table { .. });
+    let is_a_table = row.block.kind.is_table();
     if !is_a_table {
         row.children = rows_under(tree, Some(id));
     }
@@ -248,7 +248,7 @@ fn want_rows(rows: &mut [Row], parent: Option<BlockId>, next: &mut u64, out: &mu
             continue;
         }
         after = Some(row.id);
-        if let Kind::Table { .. } = row.block.kind {
+        if row.block.kind.is_table() {
             want_table(row, next, out);
         }
         want_rows(&mut row.children, Some(row.id), next, out);

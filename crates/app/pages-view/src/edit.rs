@@ -5,8 +5,10 @@ use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
 use crate::block::Kind;
+use crate::columns::Sizing;
 use crate::doc::{Caret, field_id};
 use crate::inline::Inline;
+use crate::pointer::Pointer;
 use crate::store;
 use crate::{Menu, MenuKind, Pages, Selection, Side, words};
 
@@ -568,6 +570,35 @@ impl Pages {
         }
         self.edited(cx);
         cx.notify();
+    }
+
+    pub(crate) fn drag_column(&mut self, begun: Sizing, moved: f32, cx: &mut Context<Self>) {
+        self.pointer = Pointer::Up;
+        let sizing = match self.sizing.take() {
+            Some(sizing) if sizing.drags(&begun) => sizing,
+            _ => begun,
+        };
+        self.sizing = Some(Sizing {
+            moved: sizing.moved + moved,
+            ..sizing
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn release_column(&mut self, cx: &mut Context<Self>) {
+        let Some(sizing) = self.sizing.take() else {
+            return;
+        };
+        if let Some(doc) = &mut self.doc {
+            doc.size_columns(sizing.table, sizing.kept());
+        }
+        self.edited(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn step_column(&mut self, begun: Sizing, moved: f32, cx: &mut Context<Self>) {
+        self.drag_column(begun, moved, cx);
+        self.release_column(cx);
     }
 
     pub(crate) fn end_of_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {

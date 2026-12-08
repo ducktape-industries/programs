@@ -4,6 +4,7 @@
 mod block;
 mod blocks;
 mod byline;
+mod columns;
 mod discussion;
 mod doc;
 mod edit;
@@ -150,6 +151,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) drag: Option<tree::Drag>,
     #[serde(skip)]
+    pub(crate) sizing: Option<columns::Sizing>,
+    #[serde(skip)]
     pub(crate) drawn_rows: BTreeMap<pages::PageId, Bounds<Pixels>>,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
@@ -227,6 +230,7 @@ impl Default for Pages {
             unfolded: BTreeSet::new(),
             unfolding: None,
             drag: None,
+            sizing: None,
             drawn_rows: BTreeMap::new(),
             menu: None,
             page_menu: None,

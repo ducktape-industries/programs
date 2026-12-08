@@ -120,6 +120,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 unicode-normalization = "0.1"
 # harness's agent configuration: the TOML front matter of a file in files.
 toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }
+# A table cell's characters as Unicode's East Asian Width tells full from half width.
+unicode-width = "0.2"
 
 [patch."duck://duckpond-725bcad1/forge/core"]
 store = { path = "crates/sdk/store" }

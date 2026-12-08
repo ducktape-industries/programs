@@ -1249,6 +1249,11 @@
               16,
               "Embed",
               "Kind__Embed"
+            ],
+            [
+              17,
+              "SizedTable",
+              "Kind__SizedTable"
             ]
           ]
         }
@@ -1406,6 +1411,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__SizedTable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "aligns",
+                "Vec<String>"
+              ],
+              [
+                "widths",
+                "Vec<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5823,6 +5847,19 @@
       {
         "sequence": {
           "elements": "[u8; 32]",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
           "length_range": {
             "end": 4294967295,
             "start": 0

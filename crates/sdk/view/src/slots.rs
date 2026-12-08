@@ -68,6 +68,7 @@ pub(crate) enum Kind {
     WebOpen,
     MediaState,
     Drag,
+    Release,
     Dismiss,
     Back,
     ListRequest,

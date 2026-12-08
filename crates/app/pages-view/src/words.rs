@@ -52,6 +52,7 @@ pub(crate) const TYPE_HERE: &str = "Type / for blocks, @ for people, [[ for page
 pub(crate) const HEADING: &str = "Heading";
 pub(crate) const TITLE: &str = "Title";
 pub(crate) const TABLE_CELL: &str = "Table cell";
+pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
 pub(crate) const GONE: &str = "This page no longer exists";
 pub(crate) const NOT_MADE: &str = "The page wasn't made: try again";
 pub(crate) const NOT_SAVED: &str = "The last edit was refused: the next one sends the page again";

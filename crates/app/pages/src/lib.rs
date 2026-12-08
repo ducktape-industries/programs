@@ -101,6 +101,12 @@ pub enum Kind {
     Raw,
     /// What a duck:// link names, drawn in place as `show` says.
     Embed { link: String, show: Show },
+    /// A table whose columns were sized: its rows are its children, each column's alignment and
+    /// its width in hundredths of a rem here.
+    SizedTable {
+        aligns: Vec<String>,
+        widths: Vec<u32>,
+    },
 }
 
 /// How an embed block draws what its link names.
@@ -839,6 +845,33 @@ fn change_variants_only_append() {
         describe::variants::<Change>(),
         [
             "Inserted", "Text", "Marked", "Moved", "Removed", "Kind", "Checked"
+        ]
+    );
+}
+
+#[test]
+fn kind_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Kind>(),
+        [
+            "Title",
+            "Paragraph",
+            "Heading",
+            "Bullet",
+            "Numbered",
+            "Todo",
+            "Quote",
+            "Callout",
+            "Toggle",
+            "Code",
+            "Divider",
+            "Table",
+            "Row",
+            "Cell",
+            "Image",
+            "Raw",
+            "Embed",
+            "SizedTable"
         ]
     );
 }

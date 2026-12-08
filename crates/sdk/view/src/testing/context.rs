@@ -1124,6 +1124,17 @@ impl TestAppContext {
         let handler = *handler;
         self.run(vec![Event::Drag { handler, dx, dy }]);
     }
+    pub fn simulate_release(&mut self, name: &str) {
+        let Node::ResizeHandle {
+            on_release: Some(message),
+            ..
+        } = self.node(name)
+        else {
+            panic!("{name:?} is no resize handle with a release route");
+        };
+        let message = *message;
+        self.run(vec![Event::Message(message)]);
+    }
     /// The modal backdrop of the overlay `name` dismisses it; for a sheet,
     /// its scrim pressed or the panel dragged down.
     pub fn simulate_dismiss(&mut self, name: &str) {

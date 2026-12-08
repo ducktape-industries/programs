@@ -260,3 +260,19 @@ fn a_bare_link_keeps_a_closing_parenthesis_it_opened() {
         .collect();
     assert_eq!(found, [rust, "https://x.y/a_(b)"]);
 }
+
+#[test]
+fn a_sized_table_writes_as_the_table_it_holds_and_reads_back_unsized() {
+    let aligns = || vec![":--".to_owned(), "--:".to_owned()];
+    let plain = read("| a | b |\n|:--|--:|\n| 1 | 2 |\n", &names());
+    let mut sized = plain.clone();
+    sized[0].kind = Kind::SizedTable {
+        aligns: aligns(),
+        widths: vec![800, 1500],
+    };
+    assert_eq!(write(&sized), write(&plain));
+    assert_eq!(
+        kinds(&read(&write(&sized), &names())),
+        [Kind::Table { aligns: aligns() }]
+    );
+}
