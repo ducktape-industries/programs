@@ -180,3 +180,130 @@ fn a_state_kept_by_the_build_before_virtual_clients_loads_hears_and_speaks() {
         Ok(Heard::Said(said, _)) if said == b"again"
     ));
 }
+
+const DEVICES: &str = "devices/chat/1/0";
+
+#[test]
+fn two_devices_of_an_account_share_its_leaf_in_a_room_through_their_device_group() {
+    set_time(1_800_000_000_000);
+    let mut laptop = member(1);
+    let mut phone = member(1);
+    let mut bo = member(2);
+    laptop.found(DEVICES).unwrap();
+    let phone_package = phone.key_package(false).unwrap();
+    let (_, welcome) = laptop.propose(DEVICES, &[phone_package], &[]).unwrap();
+    laptop.settle(DEVICES, true).unwrap();
+    phone
+        .join(DEVICES, &welcome.expect("an add carries a Welcome"))
+        .unwrap();
+
+    assert!(
+        laptop.all_vc(DEVICES),
+        "both devices advertise the virtual-client component"
+    );
+    let emulation = laptop.emulate(DEVICES).unwrap();
+    assert_eq!(
+        phone.emulate(DEVICES).unwrap(),
+        emulation,
+        "both devices name one emulation epoch"
+    );
+    let (key, held) = laptop.account_key().unwrap();
+    assert_eq!(laptop.hold_account_key(&held).unwrap(), key);
+    assert_eq!(phone.hold_account_key(&held).unwrap(), key);
+    let (packages, upload) = laptop.account_key_packages(&key, &emulation, 2).unwrap();
+    assert_eq!(packages.len(), 2);
+    laptop.retain(DEVICES, &upload).unwrap();
+    phone.retain(DEVICES, &upload).unwrap();
+
+    bo.found(ROOM).unwrap();
+    let (_, welcome) = bo.propose(ROOM, &packages[..1], &[]).unwrap();
+    bo.settle(ROOM, true).unwrap();
+    let welcome = welcome.expect("an add carries a Welcome");
+    laptop.join(ROOM, &welcome).unwrap();
+    phone.join(ROOM, &welcome).unwrap();
+    assert_eq!(
+        (laptop.leaf(ROOM), phone.leaf(ROOM)),
+        (Some(1), Some(1)),
+        "one leaf for both devices"
+    );
+
+    assert!(laptop.shared(ROOM) && phone.shared(ROOM) && !bo.shared(ROOM));
+    assert!(!laptop.shared(DEVICES));
+    assert!(
+        !laptop.bound(ROOM) && !phone.bound(ROOM),
+        "a Welcome binds no emulation epoch"
+    );
+    let unconfirmed = phone.say_unconfirmed(ROOM, b"held back").unwrap();
+    assert!(
+        matches!(bo.hear(ROOM, &unconfirmed.message), Ok(Heard::Said(said, _)) if said == b"held back")
+    );
+    assert!(matches!(
+        laptop.hear(ROOM, &unconfirmed.message),
+        Ok(Heard::Said(..))
+    ));
+    phone
+        .confirm(ROOM, unconfirmed.epoch, unconfirmed.generation)
+        .unwrap();
+    let account_is = mls_groups::credential(b"net", 1);
+    let hello = laptop.say(ROOM, b"from the laptop").unwrap();
+    assert!(
+        matches!(bo.hear(ROOM, &hello), Ok(Heard::Said(said, by)) if said == b"from the laptop" && by == account_is)
+    );
+    assert!(
+        matches!(phone.hear(ROOM, &hello), Ok(Heard::Said(said, _)) if said == b"from the laptop"),
+        "a sibling opens the other's post through the shared leaf"
+    );
+    let reply = phone.say(ROOM, b"from the phone").unwrap();
+    assert!(matches!(bo.hear(ROOM, &reply), Ok(Heard::Said(said, _)) if said == b"from the phone"));
+    assert!(
+        matches!(laptop.hear(ROOM, &reply), Ok(Heard::Said(said, _)) if said == b"from the phone")
+    );
+
+    let (commit, _) = phone
+        .propose_emulated(ROOM, &emulation, None, &[], &[])
+        .unwrap();
+    phone.settle(ROOM, true).unwrap();
+    assert!(matches!(bo.hear(ROOM, &commit), Ok(Heard::Moved)));
+    assert!(
+        matches!(laptop.hear(ROOM, &commit), Ok(Heard::Moved)),
+        "a sibling follows the other's commit through the shared leaf"
+    );
+    assert_eq!(
+        (laptop.epoch(ROOM), phone.epoch(ROOM), bo.epoch(ROOM)),
+        (Some(2), Some(2), Some(2))
+    );
+    assert_eq!(
+        laptop.export(ROOM, "key", 32).unwrap(),
+        bo.export(ROOM, "key", 32).unwrap()
+    );
+    let after = laptop.say(ROOM, b"after the phone's commit").unwrap();
+    assert!(
+        matches!(bo.hear(ROOM, &after), Ok(Heard::Said(said, _)) if said == b"after the phone's commit")
+    );
+    assert!(
+        laptop.bound(ROOM) && phone.bound(ROOM),
+        "an account leaf's commit binds its epoch on both devices"
+    );
+    let named = laptop.say_unconfirmed(ROOM, b"named").unwrap();
+    assert!(
+        named.generation_id.is_some(),
+        "a post at a bound epoch names its generation"
+    );
+
+    let (rotated, kept) = laptop.account_key().unwrap();
+    assert_eq!(laptop.hold_account_key(&kept).unwrap(), rotated);
+    assert_eq!(phone.hold_account_key(&kept).unwrap(), rotated);
+    let (commit, _) = phone
+        .propose_emulated(ROOM, &emulation, Some(rotated), &[], &[])
+        .unwrap();
+    phone.settle(ROOM, true).unwrap();
+    assert!(matches!(bo.hear(ROOM, &commit), Ok(Heard::Moved)));
+    assert!(
+        matches!(laptop.hear(ROOM, &commit), Ok(Heard::Moved)),
+        "a sibling follows the account leaf onto its new key"
+    );
+    let renewed = laptop.say(ROOM, b"under the new key").unwrap();
+    assert!(
+        matches!(bo.hear(ROOM, &renewed), Ok(Heard::Said(said, _)) if said == b"under the new key")
+    );
+}

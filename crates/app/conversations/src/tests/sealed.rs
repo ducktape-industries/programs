@@ -821,3 +821,239 @@ fn a_device_group_none_of_whose_leaves_is_live_starts_again_as_the_next_generati
         Some(phone(1))
     );
 }
+
+fn account_handset(registry: &Shared, account: u64) -> Handset {
+    handset(
+        registry,
+        account,
+        mls_groups::account_device(ROOMS, account),
+    )
+}
+
+fn account_key_op(epoch: u64, mls_signature_key: [u8; 32]) -> Op {
+    Op::AccountKey {
+        program: ROOMS.into(),
+        generation: 0,
+        epoch,
+        mls_signature_key,
+        sealed: vec![9; 88],
+    }
+}
+
+fn account_key_of(chat: &Talk, account: u64) -> Option<crate::AccountKey> {
+    let asked = Query::AccountKey {
+        program: ROOMS.into(),
+        account,
+    };
+    let Reply::AccountKey(row) = chat.ask(asked) else {
+        panic!("AccountKey answers AccountKey");
+    };
+    row
+}
+
+#[test]
+fn an_account_leaf_signs_under_its_device_groups_key_and_each_device_of_that_group_acts_for_it() {
+    let (mut chat, registry) = dm();
+    let mut ada = device_handset(&registry, 1, laptop(1));
+    let adas_phone = device_handset(&registry, 1, phone(1));
+    let phone_package = publish(&mut chat, &adas_phone, &ADA);
+    let laptop_key = ada.key.clone();
+    chat.from(&ADA, &laptop_key, seal_devices(0)).unwrap();
+    ada.found(&devices_of(1));
+    let (grow, welcome) = ada.add(&[phone_package]);
+    chat.from(
+        &ADA,
+        &laptop_key,
+        commit_devices(grow, Some(welcome), vec![7; 48]),
+    )
+    .unwrap();
+    ada.merge();
+
+    let mut account = account_handset(&registry, 1);
+    let signature_key: [u8; 32] = account.signer.public().try_into().unwrap();
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop_key, account_key_op(0, signature_key))),
+        code::WRONG_STATE,
+        "the account key is set on the device group's current epoch"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &tablet(1), account_key_op(1, signature_key))),
+        code::UNAUTHORIZED,
+        "only a device of the device group sets it"
+    );
+    chat.from(&ADA, &adas_phone.key, account_key_op(1, signature_key))
+        .unwrap();
+    let unsealed = Op::AccountKey {
+        program: ROOMS.into(),
+        generation: 0,
+        epoch: 1,
+        mls_signature_key: signature_key,
+        sealed: vec![],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &adas_phone.key, unsealed)),
+        code::INVALID_INPUT,
+        "the account key travels sealed to the device group"
+    );
+    chat.from(&ADA, &adas_phone.key, account_key_op(1, signature_key))
+        .unwrap();
+    let row = account_key_of(&chat, 1).unwrap();
+    assert_eq!(
+        (row.epoch, row.mls_signature_key, row.sealed),
+        (1, signature_key, vec![9; 88])
+    );
+
+    let package = account.key_package();
+    let unuploaded = Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&package)],
+        last_resort: None,
+        upload: vec![],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop_key, unuploaded)),
+        code::INVALID_INPUT,
+        "account packages carry their upload for the other devices"
+    );
+    let publish_account = Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&package)],
+        last_resort: None,
+        upload: vec![5; 40],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &tablet(1), publish_account.clone())),
+        code::UNAUTHORIZED,
+        "only a device of the device group publishes the account leaf's packages"
+    );
+    chat.from(&ADA, &laptop_key, publish_account).unwrap();
+    assert_eq!(usable(&chat, &account.key), Some(bytes(&package)));
+    let asked = Query::AccountUploads {
+        program: ROOMS.into(),
+        account: 1,
+        from: 0,
+        limit: 10,
+    };
+    let Reply::AccountUploads(uploads) = chat.ask(asked) else {
+        panic!("AccountUploads answers AccountUploads");
+    };
+    assert_eq!(uploads, [(0, 1, vec![5; 40])]);
+
+    let mut bo = handset(&registry, 2, laptop(2));
+    let bo_key = bo.key.clone();
+    chat.from(&BO, &bo_key, seal_group(ROOM)).unwrap();
+    bo.found(ROOM);
+    let (commit, welcome) = bo.add(&[package]);
+    chat.from(&BO, &bo_key, commit_in(ROOM, commit, Some(welcome)))
+        .unwrap();
+    bo.merge();
+    let leaves = group(&chat, ROOM).unwrap().leaves;
+    let account_leaf = leaves[1].as_ref().map(|leaf| leaf.device.clone());
+    assert_eq!(account_leaf, Some(account.key.clone()));
+    account.join(&welcome_of(&chat, ROOM, 0).unwrap());
+
+    let hello = account.say("from the account leaf");
+    let as_account = |message_id: &str, message: Vec<u8>, generation: u8| Op::PostAccountMls {
+        at: at(ROOM, None),
+        message_id: message_id.into(),
+        message,
+        in_timeline: false,
+        generation_id: vec![generation; 32],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &tablet(1), as_account("outside", hello.clone(), 1))),
+        code::UNAUTHORIZED,
+        "a device outside the device group does not act for the account leaf"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &adas_phone.key, post_mls(ROOM, "own", hello.clone()))),
+        code::UNAUTHORIZED,
+        "a device that holds no leaf of its own posts as the account leaf"
+    );
+    chat.from(
+        &ADA,
+        &adas_phone.key,
+        as_account("inside", hello.clone(), 1),
+    )
+    .unwrap();
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop_key, as_account("twice", hello, 1))),
+        code::WRONG_STATE,
+        "one post a generation id an epoch"
+    );
+    let seq = seq_of(&chat, "inside");
+    let posts = mls_posts(&chat, ROOM, seq - 1);
+    assert_eq!(
+        bo.hear(&posts[0].message),
+        Ok(Some(b"from the account leaf".to_vec()))
+    );
+
+    let bos_phone = handset(&registry, 2, phone(2));
+    let bos_phone_package = publish(&mut chat, &bos_phone, &BO);
+    let (grow, welcome) = account.add(&[bos_phone_package]);
+    assert_eq!(
+        refusal(chat.from(
+            &ADA,
+            &tablet(1),
+            commit_in(ROOM, grow.clone(), Some(welcome.clone()))
+        )),
+        code::UNAUTHORIZED,
+        "an account leaf's commit is framed by a device of its device group"
+    );
+    chat.from(&ADA, &laptop_key, commit_in(ROOM, grow, Some(welcome)))
+        .unwrap();
+    assert_eq!(group(&chat, ROOM).unwrap().epoch, 2);
+
+    let rejoin = Op::Rejoin {
+        resource: room(ROOM),
+    };
+    chat.from(&ADA, &adas_phone.key, rejoin).unwrap();
+    let marked = group(&chat, ROOM).unwrap();
+    assert!(
+        marked.behind && marked.leaves[1].as_ref().unwrap().rejoining,
+        "a device of the device group asks the account leaf to rejoin"
+    );
+
+    registry.borrow_mut().remove(&adas_phone.key);
+    chat.ok(&CY, Op::Sweep { limit: 10 });
+    assert!(
+        account_key_of(&chat, 1).unwrap().retired,
+        "removing a device of the device group retires the account key"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop_key, account_key_op(1, signature_key))),
+        code::WRONG_STATE,
+        "a new account key waits until the device group commits the removed device out"
+    );
+}
+
+#[test]
+fn a_new_account_key_drops_the_packages_held_under_the_old_one() {
+    let (mut chat, registry) = dm();
+    let mut ada = device_handset(&registry, 1, laptop(1));
+    let laptop_key = ada.key.clone();
+    chat.from(&ADA, &laptop_key, seal_devices(0)).unwrap();
+    ada.found(&devices_of(1));
+    let first = account_handset(&registry, 1);
+    let first_key: [u8; 32] = first.signer.public().try_into().unwrap();
+    chat.from(&ADA, &laptop_key, account_key_op(0, first_key))
+        .unwrap();
+    let publish_account = Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&first.key_package())],
+        last_resort: None,
+        upload: vec![5; 40],
+    };
+    chat.from(&ADA, &laptop_key, publish_account).unwrap();
+    assert!(usable(&chat, &first.key).is_some());
+
+    let second = account_handset(&registry, 1);
+    let second_key: [u8; 32] = second.signer.public().try_into().unwrap();
+    chat.from(&ADA, &laptop_key, account_key_op(0, second_key))
+        .unwrap();
+    assert_eq!(usable(&chat, &first.key), None);
+    assert_eq!(
+        account_key_of(&chat, 1).unwrap().mls_signature_key,
+        second_key
+    );
+}

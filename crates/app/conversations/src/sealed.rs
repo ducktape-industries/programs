@@ -49,7 +49,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
             on: false,
             ..
         } => (resource, Takes::Any),
-        Op::PostMls { at, .. } => (&at.resource, Takes::Any),
+        Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } => (&at.resource, Takes::Any),
         Op::React {
             resource, emoji, ..
         } => (resource, Takes::Emoji(emoji)),
@@ -61,6 +61,8 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
         | Op::PublishKeyPackages { .. }
+        | Op::AccountKey { .. }
+        | Op::PublishAccountKeyPackages { .. }
         | Op::Sweep { .. }
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
@@ -213,6 +215,17 @@ pub(crate) fn program_of(root_key: &str) -> Option<String> {
     Resource::of_key(root_key).map(|resource| resource.program)
 }
 
+pub(crate) fn swept_program(key: &str) -> Option<String> {
+    program_of(key).or_else(|| devices_program(key))
+}
+
+fn devices_program(key: &str) -> Option<String> {
+    let (rest, generation) = key.strip_prefix("devices/")?.rsplit_once('/')?;
+    let (program, account) = rest.rsplit_once('/')?;
+    let (account, generation) = (account.parse().ok()?, generation.parse().ok()?);
+    (devices_key(program, account, generation) == key).then(|| program.to_owned())
+}
+
 fn owner(root_key: &str) -> Result<String, Error> {
     program_of(root_key).ok_or_else(|| invalid(format!("{root_key} names no resource")))
 }
@@ -220,11 +233,11 @@ fn owner(root_key: &str) -> Result<String, Error> {
 pub(crate) fn post_mls(
     ctx: &ExecCtx,
     sender: &Principal,
-    root_key: String,
+    (root_key, thread): (String, Option<u64>),
     message_id: String,
-    thread: Option<u64>,
     mls_message: Vec<u8>,
     in_channel: bool,
+    generation_id: Option<Vec<u8>>,
 ) -> Result<(), Error> {
     ctx.sender_account()?;
     let group = group_of(ctx, &root_key)?;
@@ -233,10 +246,19 @@ pub(crate) fn post_mls(
             "commit first: {root_key}'s readers or a device of its group moved since its last commit"
         )));
     }
+    if let Some(account) = mls_groups::stale_account(ctx, &group)? {
+        return Err(wrong_state(format!(
+            "commit first: account {account}'s leaf in {root_key} is under an account key its device group retired or replaced"
+        )));
+    }
     let device = ctx.env().signer()?;
-    if !mls_groups::holds_leaf(ctx, &device, &root_key) {
+    let acts = match &generation_id {
+        None => mls_groups::holds_leaf(ctx, &device, &root_key),
+        Some(_) => mls_groups::acts_for_account(ctx, &device, &group)?,
+    };
+    if !acts {
         return Err(unauthorized(format!(
-            "this frame's key holds no leaf of {root_key}'s group: post from a device a commit added"
+            "this frame's key holds no leaf of {root_key}'s group it posts as: post from a device a commit added, or as an account leaf from a device of its device group"
         )));
     }
     let (swept, head) = swept_to(ctx)?;
@@ -257,6 +279,16 @@ pub(crate) fn post_mls(
             "{root_key} is at epoch {}, not {}: encrypt at the current epoch",
             group.epoch, read.epoch
         )));
+    }
+    if let Some(generation_id) = generation_id {
+        if generation_id.is_empty() {
+            return Err(invalid("an account leaf's post carries its generation id"));
+        }
+        let at = (root_key.clone(), group.epoch, generation_id);
+        if crate::state::ACCOUNT_GENERATIONS.has(ctx, &at) {
+            return Err(wrong_state(crate::GENERATION_TAKEN));
+        }
+        crate::state::ACCOUNT_GENERATIONS.insert(ctx, &at);
     }
     let blocks = vec![Block::paragraph(crate::SEALED)];
     crate::ops::write_placed(
@@ -426,6 +458,54 @@ fn current_devices(
         ))
     })?;
     Ok((generation, devices_key(program, account, generation)))
+}
+
+pub(crate) fn account_key(
+    ctx: &ExecCtx,
+    program: &str,
+    generation: u64,
+    epoch: u64,
+    mls_signature_key: [u8; 32],
+    sealed: Vec<u8>,
+) -> Result<(), Error> {
+    let program = device_program(program)?;
+    let account = ctx.sender_account()?;
+    let (current, key) = current_devices(ctx, &program, account)?;
+    if generation != current {
+        return Err(wrong_state(format!(
+            "your device group for {program} is at generation {current}, not {generation}"
+        )));
+    }
+    mls_groups::set_account_key(ctx, &program, &key, epoch, mls_signature_key, sealed)
+}
+
+pub(crate) fn publish_account_key_packages(
+    ctx: &ExecCtx,
+    program: &str,
+    key_packages: Vec<Vec<u8>>,
+    last_resort: Option<Vec<u8>>,
+    upload: Vec<u8>,
+) -> Result<(), Error> {
+    let program = device_program(program)?;
+    mls_groups::publish_account_key_packages(ctx, &program, key_packages, last_resort, upload)
+}
+
+pub(crate) fn account_uploads(
+    ctx: &QueryCtx,
+    program: &str,
+    account: AccountNumber,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, u64, Vec<u8>)>, Error> {
+    mls_groups::account_uploads(ctx, &program.to_owned(), account, from, limit)
+}
+
+pub(crate) fn account_key_of(
+    ctx: &QueryCtx,
+    program: &str,
+    account: AccountNumber,
+) -> Result<Option<crate::AccountKey>, Error> {
+    mls_groups::account_key(ctx, &program.to_owned(), account)
 }
 
 pub(crate) fn commit_devices(

@@ -19,6 +19,12 @@ struct Phone {
     member: Member,
 }
 
+fn seated(group: &conversations::Group) -> std::collections::BTreeSet<Vec<u8>> {
+    (group.leaves.iter().flatten())
+        .map(|leaf| leaf.device.clone())
+        .collect()
+}
+
 fn talk_query(net: &Network, query: conversations::Query) -> conversations::Reply {
     net.query(conversations::PROGRAM, &query).unwrap()
 }
@@ -253,10 +259,16 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
     );
     assert_eq!(signed[0].purpose, identity::DEVICE_ENTRY_PURPOSE);
     let group = group_of(&net, &room).expect("the DM sealed");
-    assert_eq!((group.epoch, group.behind), (1, false));
-    assert_eq!(group.leaves.iter().flatten().count(), 2, "{group:?}");
+    assert!(!group.behind, "{group:?}");
+    let account_leaf = conversations::account_device(chat::PROGRAM, me);
+    assert_eq!(
+        seated(&group),
+        std::collections::BTreeSet::from([net.key_of(bo), account_leaf]),
+        "this device moved its account to one leaf: {group:?}"
+    );
 
     theirs.join(&net, &room);
+    theirs.catch_up(&net, &room);
     typed(&mut cx, &room, "a sealed hello");
     let posted = submitted(&cx);
     assert!(
@@ -267,7 +279,7 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
     assert!(
         posted
             .iter()
-            .any(|op| matches!(op, conversations::Op::PostMls { .. }))
+            .any(|op| matches!(op, conversations::Op::PostAccountMls { .. }))
     );
     assert!(theirs.read(&net, &room).concat().contains("a sealed hello"));
 
@@ -288,6 +300,7 @@ fn a_quote_of_a_sealed_post_reads_its_opened_text() {
     let room = dm(&net, me, bo);
     let (mut cx, view) = backed(&net, &room);
     theirs.join(&net, &room);
+    theirs.catch_up(&net, &room);
     theirs.say(&net, &room, "from-bo", "quote me under seal");
     heard(&mut cx, &view);
     let seq = view.read(|chat| chat.shown(Pane::Timeline).map(|row| row.seq).max());
@@ -417,6 +430,7 @@ fn a_device_new_to_a_sealed_room_is_committed_in_when_a_device_in_the_room_reads
     read_with_no_post(&cx, before);
     let on_read = commits(&cx, before);
     theirs.join(&net, &room);
+    theirs.catch_up(&net, &room);
     typed(&mut cx, &room, "to the device that joined");
     let group = group_of(&net, &room).unwrap();
     let said = theirs.read(&net, &room).concat();
@@ -464,7 +478,7 @@ fn a_second_instance_on_the_device_reads_on_from_the_member_the_first_moved() {
 fn offered(net: &Network, account: u64) -> Vec<u8> {
     let asked = conversations::Query::KeyPackages {
         program: chat::PROGRAM.into(),
-        devices: vec![net.key_of(account)],
+        devices: vec![conversations::account_device(chat::PROGRAM, account)],
     };
     let conversations::Reply::KeyPackages(mut offered) = talk_query(net, asked) else {
         panic!("KeyPackages answers KeyPackages");
@@ -518,6 +532,7 @@ fn a_device_whose_welcome_does_not_open_asks_to_rejoin_and_is_added_again_in_tha
     net.submit(bo, conversations::PROGRAM, &readd).unwrap();
     theirs.member.settle(&room, true).unwrap();
     heard(&mut cx, &view);
+    theirs.catch_up(&net, &room);
     theirs.say(&net, &room, "from-bo", "after starting over");
     heard(&mut cx, &view);
     assert!(cx.has_text("after starting over"), "{:?}", cx.texts());
@@ -622,18 +637,23 @@ fn a_seal_and_its_commit_are_read_once_a_block_holds_them_not_at_their_receipt()
         "the seal is committed once a block holds it: {committing:?}"
     );
     let group = group_of(&net, &room).expect("the DM sealed");
-    assert_eq!((group.epoch, group.behind), (1, false));
-    assert_eq!(group.leaves.iter().flatten().count(), 2, "{group:?}");
+    assert!(
+        !group.behind && seated(&group).contains(&net.key_of(bo)),
+        "{group:?}"
+    );
 
-    theirs.join(&net, &room);
     typed(&mut cx, &room, "sealed once it landed");
-    let posted = block(&net, me, &pool, &mut cx, &view);
+    let posted = blocks_until(&net, me, &pool, &mut cx, &view, |op| {
+        matches!(op, conversations::Op::PostAccountMls { .. })
+    });
     assert!(
         posted
             .iter()
-            .any(|op| matches!(op, conversations::Op::PostMls { .. })),
+            .any(|op| matches!(op, conversations::Op::PostAccountMls { .. })),
         "{posted:?}"
     );
+    theirs.join(&net, &room);
+    theirs.catch_up(&net, &room);
     assert!(
         theirs
             .read(&net, &room)

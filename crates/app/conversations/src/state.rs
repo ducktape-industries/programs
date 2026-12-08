@@ -5,7 +5,9 @@
 use ::program::Range;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, SWEPT, WELCOMES};
+pub use mls_groups::{
+    ACCOUNT_KEYS, ACCOUNT_UPLOADS, COMMITS, GROUPS, KEY_PACKAGES, SWEPT, WELCOMES,
+};
 use store::{Kind, Map, Owned, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
@@ -54,6 +56,8 @@ pub const SEALED_BODIES: Map<(RootKey, Seq), Body> = Map::new("sealed-body/");
 pub const SEALED_READERS: Set<(AccountNumber, RootKey)> = Set::new("sealed-reader/");
 pub const MLS_BODIES: Map<(RootKey, Seq), Vec<u8>> = Map::new("mls-body/");
 pub type ArchiveEntry = (u64, u64, Vec<u8>);
+pub const ACCOUNT_GENERATIONS: store::Set<(RootKey, u64, Vec<u8>)> =
+    store::Set::new("account-generation/");
 pub const ARCHIVE: Map<(RootKey, AccountNumber, u64), ArchiveEntry> = Map::new("archive/");
 pub const DEVICE_GENERATIONS: Map<String, u64> = Map::new("device-generation/");
 pub const ARCHIVE_CHAINS: Map<(String, u64), Vec<u8>> = Map::new("archive-chain/");
@@ -99,6 +103,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ARCHIVE.table(),
     ARCHIVE_CHAINS.table(),
     DEVICE_GENERATIONS.table(),
+    ACCOUNT_KEYS.table(),
+    ACCOUNT_UPLOADS.table(),
+    ACCOUNT_GENERATIONS.table(),
     SWEPT.table(),
     EMOJIS.table(),
     ATTACHED.table(),

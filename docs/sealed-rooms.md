@@ -140,12 +140,61 @@ client that signs keeps the same rows (chat-view is one). Its keys and seals:
   the openmls storage entries keyed by it plus its own leaf's encryption key pair, as openmls 0.9.2's
   memory storage writes them. `mls_member::Past::open` loads it into a fresh openmls provider.
 
+## Account leaves
+
+An account may hold one leaf in a room for all its devices instead of one per device. The leaf is
+the device `account/<program>/<account>`, and its Ed25519 signature key is a fact of the account's
+device group, kept beside it in mls-groups rather than in identity.
+
+- `AccountKey { program, generation, epoch, mls_signature_key, sealed }` sets that key, from a
+  device holding a leaf of the current device group at its current epoch. `sealed` is the signing
+  key sealed under the device group's archive key of that epoch, so every device of the group, and
+  one that joins later through the archive chain, signs the account leaf. A new key replaces the
+  old one and drops the KeyPackages held under it.
+- `PublishAccountKeyPackages` publishes a batch of the account leaf's KeyPackages from such a
+  device, with its KeyPackageUpload sealed under the device group's archive key of the current
+  epoch. `AccountUploads` answers the uploads in order, so every other device of the account
+  retains each package's seed and opens a Welcome to it.
+- A commit of the account leaf is framed by any device holding a leaf of the account's device
+  group (`mls_groups::acts_for`); a commit must add a leafless reader's account leaf once it has
+  KeyPackages.
+- The devices share the account leaf's sender ratchet, so its posts go as `PostAccountMls` with
+  the generation id openmls gives each one (`create_unconfirmed_message`). The first post at a
+  generation id of an epoch stays; a device refused there hears the other's post, which moves its
+  ratchet on, and posts again. It confirms its own post only once the chain took it.
+- `Rejoin` from a device of the account's device group marks the account leaf rejoining, so the
+  next commit adds the account leaf again by one of its KeyPackages.
+- Removing a device of the account's device group retires its account key (`Sweep`). The account
+  leaf is then no live device: a commit removes it, or adds it again by KeyPackages under a new
+  key, and no post lands in a room that holds it. A device of the group sets the new key only once
+  the group has committed the removed device out, and rotates the account leaf in place: a commit
+  of the account leaf whose path carries the new key (openmls `build_with_new_signer`), under the
+  device group's new emulation epoch, which the removed device never held.
+- The key signs only MLS content, never a chain frame: each device's own signing key frames.
+
 ## In the app
 
 chat-view keeps one MLS store per device (mls-view), sealed under a secret only that view holds, and
 publishes its chat entry at a press (`key.sign` needs one). Before each post it sweeps if chat is
 behind, commits when the room is Behind or owes its first commit, and only then posts. A direct
 room with a peer who has no chat entry yet stays open and says so.
+
+Once a device follows its device group, it moves its account to the account leaf
+(`conversations_sealed::account`). It registers the device group's emulation epoch, sets
+`AccountKey` only while every leaf of the device group advertises the virtual-client component
+(a device on an older app never does, so its account keeps one leaf per device), retains the
+other devices' uploads and publishes account KeyPackages. A device whose own leaf doesn't
+advertise it yet commits a self-update to the device group that does. A room's plan
+(`conversations_sealed::room_plan`) takes an account with an `AccountKey` row as its account
+leaf once that leaf is in the group or has KeyPackages. A commit never removes its committer's
+own leaf (RFC 9420), so a device of a moved account adds the account leaf and removes the
+account's other device leaves, joins the account leaf by that Welcome, and removes its old device
+leaf in a commit of the account leaf. A Welcome binds no emulation epoch, so a device on the
+account leaf commits for it once before it posts at an epoch it joined; that commit, framed under
+the emulation epoch the device registered, binds the epoch for every device of the account.
+Posts of the account leaf go as `PostAccountMls` and are confirmed once the chain applied them. A
+post refused because another device of the account took its generation is not confirmed, so this
+device still opens the other's post; it reads the room on and goes again.
 
 A Welcome the chain can't check may not open on the device it adds. That device sends `Rejoin {
 channel_id }`: chat marks its leaf rejoining and the room Behind, so the next commit removes that

@@ -216,25 +216,63 @@ impl Program for Conversations {
                 devices_epoch,
                 sealed,
             ),
+            Op::AccountKey {
+                program,
+                generation,
+                epoch,
+                mls_signature_key,
+                sealed,
+            } => crate::sealed::account_key(
+                ctx,
+                &program,
+                generation,
+                epoch,
+                mls_signature_key,
+                sealed,
+            ),
+            Op::PublishAccountKeyPackages {
+                program,
+                key_packages,
+                last_resort,
+                upload,
+            } => crate::sealed::publish_account_key_packages(
+                ctx,
+                &program,
+                key_packages,
+                last_resort,
+                upload,
+            ),
             Op::PostMls {
                 at,
                 message_id,
                 message,
                 in_timeline,
-            } => {
-                let (root_key, thread) = place(&at)?;
-                crate::sealed::post_mls(
-                    ctx,
-                    &sender,
-                    root_key,
-                    message_id,
-                    thread,
-                    message,
-                    in_timeline,
-                )
-            }
+            } => crate::sealed::post_mls(
+                ctx,
+                &sender,
+                place(&at)?,
+                message_id,
+                message,
+                in_timeline,
+                None,
+            ),
+            Op::PostAccountMls {
+                at,
+                message_id,
+                message,
+                in_timeline,
+                generation_id,
+            } => crate::sealed::post_mls(
+                ctx,
+                &sender,
+                place(&at)?,
+                message_id,
+                message,
+                in_timeline,
+                Some(generation_id),
+            ),
             Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
-            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit, crate::sealed::program_of),
+            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit, crate::sealed::swept_program),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
@@ -715,6 +753,21 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
+        Query::AccountKey { program, account } => (
+            Reply::AccountKey(crate::sealed::account_key_of(ctx, &program, account)?),
+            vec![],
+        ),
+        Query::AccountUploads {
+            program,
+            account,
+            from,
+            limit,
+        } => (
+            Reply::AccountUploads(crate::sealed::account_uploads(
+                ctx, &program, account, from, limit,
+            )?),
+            vec![],
+        ),
         Query::KeyPackages { program, devices } => (
             Reply::KeyPackages(crate::sealed::key_packages(
                 ctx,

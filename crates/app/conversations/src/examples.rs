@@ -731,6 +731,51 @@ pub(crate) fn archive() -> Op {
     }
 }
 
+pub(crate) fn account_key() -> Op {
+    Op::AccountKey {
+        program: "chat".into(),
+        generation: 0,
+        epoch: 2,
+        mls_signature_key: [0; 32],
+        sealed: vec![0; 88],
+    }
+}
+
+pub(crate) fn publish_account_key_packages() -> Op {
+    Op::PublishAccountKeyPackages {
+        program: "chat".into(),
+        key_packages: vec![vec![0; 306]],
+        last_resort: None,
+        upload: vec![0; 120],
+    }
+}
+
+pub(crate) fn post_account_mls() -> Op {
+    Op::PostAccountMls {
+        at: Address::of(sealed_room()),
+        message_id: "sealed-2".into(),
+        message: vec![0; 220],
+        in_timeline: true,
+        generation_id: vec![0; 32],
+    }
+}
+
+pub(crate) fn account_uploads() -> Query {
+    Query::AccountUploads {
+        program: "chat".into(),
+        account: 15,
+        from: 0,
+        limit: 10,
+    }
+}
+
+pub(crate) fn account_key_query() -> Query {
+    Query::AccountKey {
+        program: "chat".into(),
+        account: 15,
+    }
+}
+
 pub(crate) fn device_group() -> Query {
     Query::DeviceGroup {
         program: "chat".into(),

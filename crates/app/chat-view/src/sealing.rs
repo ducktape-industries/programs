@@ -10,7 +10,7 @@ use conversations::{Block, MsgRow};
 use conversations::{Group, Op};
 use conversations::{SealedRow, WrapRow};
 use mls_member::Refused;
-use mls_view::{Agreement, is_live, mine_live, plan, publish, ready, targets_of};
+use mls_view::{Agreement, is_live, mine_live, publish, ready, targets_of};
 use view::prelude::*;
 
 use crate::Chat;
@@ -105,7 +105,11 @@ async fn keep_devices(host: &Host, slot: &Slot, me: u64) -> Result<bool, Error> 
     let held = ready(host, slot, me).await?;
     let kept = conversations_sealed::devices::<Rooms>(host, &held).await;
     conversations_sealed::send_archives::<Rooms>(host, &held).await;
-    kept
+    let kept = kept?;
+    if kept {
+        conversations_sealed::account::<Rooms>(host, &held).await?;
+    }
+    Ok(kept)
 }
 
 async fn send_archives(host: &Host, slot: &Slot, me: u64) -> Result<(), Error> {
@@ -317,9 +321,11 @@ async fn read_room(
     let (joined, owed, owes) = match &group {
         Some(group) => {
             let joined = read_on(host, &held, channel, group).await?;
-            let plan = plan::<Mls>(host, group, &targets).await?;
-            let owed = group.behind || !plan.is_empty();
-            let commits = !archived && mine_live(&held, &targets) && accounts.contains(&me);
+            let room =
+                conversations_sealed::room_plan::<Rooms>(host, &held, channel, group, &accounts)
+                    .await?;
+            let owed = group.behind || room.owed;
+            let commits = !archived && room.live && accounts.contains(&me);
             let owes = joined && owed && commits;
             (joined, owed, owes)
         }
@@ -353,10 +359,17 @@ async fn sweep(host: &Host) -> Result<(), Error> {
 }
 
 async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
+    let mut committed = false;
+    while commit_once(host, held, channel, me).await? {
+        committed = true;
+    }
+    Ok(committed)
+}
+
+async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
     let committing = held.local.client.turn(channel);
     let _committing = committing.lock().await;
     let accounts = readers(host, channel).await?.unwrap_or_default();
-    let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
     let asked = conversations::ask::Group {
         resource: crate::place::resource(channel),
     };
@@ -367,19 +380,32 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
     if !read_on(host, held, channel, &group).await? {
         return Err(Error::new("wrong_state", words::SEAL_WAITING));
     }
-    let plan = plan::<Mls>(host, &group, &targets).await?;
-    if !group.behind && plan.is_empty() {
+    let room =
+        conversations_sealed::room_plan::<Rooms>(host, held, channel, &group, &accounts).await?;
+    if !group.behind && !room.owed {
         return Ok(false);
     }
-    if !mine_live(held, &targets) || !accounts.contains(&me) {
+    let (plan, rotate) = (room.plan, room.rotate);
+    if !room.live || !accounts.contains(&me) {
         return Err(Error::new("wrong_state", words::DEVICE_NOT_LIVE));
     }
     let (commit, welcome) = {
         let _turn = held.turn(host).await?;
-        let made = held
-            .member
-            .borrow_mut()
-            .propose(channel, &plan.key_packages(), &plan.removes);
+        let emulation = conversations_sealed::emulation::<Rooms>(held);
+        let made = {
+            let mut member = held.member.borrow_mut();
+            match (member.shared(channel), emulation) {
+                (false, _) => member.propose(channel, &plan.key_packages(), &plan.removes),
+                (true, Some(emulation)) => member.propose_emulated(
+                    channel,
+                    &emulation,
+                    rotate,
+                    &plan.key_packages(),
+                    &plan.removes,
+                ),
+                (true, None) => return Err(Error::new("wrong_state", words::SEAL_WAITING)),
+            }
+        };
         let made = made.map_err(refused)?;
         held.keep(host).await?;
         made
@@ -512,13 +538,21 @@ async fn post_mls(
             commit(host, &held, &channel, me).await?;
         }
     }
+    if conversations_sealed::unbound::<Rooms>(&held, &channel) {
+        commit(host, &held, &channel, me).await?;
+    }
     let said = Said {
         message_id: message_id.clone(),
         blocks,
     };
+    let plain = borsh::to_vec(&said).map_err(fault)?;
+    if held.member.borrow().shared(&channel) {
+        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks)?;
+        let post = (channel, message_id, plain, thread, in_channel);
+        return post_as_account(host, &held, post).await;
+    }
     let message = {
         let _turn = held.turn(host).await?;
-        let plain = borsh::to_vec(&said).map_err(fault)?;
         let message = held
             .member
             .borrow_mut()
@@ -535,6 +569,74 @@ async fn post_mls(
         in_timeline: in_channel,
     };
     host.ask::<Submit<::conversations::Conversations>>(op).await
+}
+
+async fn post_as_account(
+    host: &Host,
+    held: &Held,
+    post: (String, String, Vec<u8>, Option<u64>, bool),
+) -> Result<Submitted, Error> {
+    let (channel, message_id, plain, thread, in_channel) = post;
+    loop {
+        let sent = send_as_account(
+            host,
+            held,
+            &channel,
+            &message_id,
+            &plain,
+            thread,
+            in_channel,
+        )
+        .await?;
+        let taken = matches!(&sent, Submitted::Refused { refusal, .. }
+            if refusal.message == conversations::GENERATION_TAKEN);
+        if !taken {
+            return Ok(sent);
+        }
+        let group = (host.query(asked_group(&channel)).await?)
+            .ok_or_else(|| fault("the room has no group"))?;
+        read_on(host, held, &channel, &group).await?;
+    }
+}
+
+async fn send_as_account(
+    host: &Host,
+    held: &Held,
+    channel: &str,
+    message_id: &str,
+    plain: &[u8],
+    thread: Option<u64>,
+    in_channel: bool,
+) -> Result<Submitted, Error> {
+    let sent = {
+        let _turn = held.turn(host).await?;
+        let sent = (held.member.borrow_mut())
+            .say_unconfirmed(channel, plain)
+            .map_err(refused)?;
+        held.keep(host).await?;
+        sent
+    };
+    let generation_id =
+        (sent.generation_id).ok_or_else(|| fault("an account leaf's post names no generation"))?;
+    let op = Op::PostAccountMls {
+        at: crate::place::in_thread(channel, thread),
+        message_id: message_id.to_owned(),
+        message: sent.message,
+        in_timeline: in_channel,
+        generation_id,
+    };
+    let posted = host
+        .ask::<Submit<::conversations::Conversations>>(op)
+        .await?;
+    if let Submitted::Refused { .. } = posted {
+        return Ok(posted);
+    }
+    let _turn = held.turn(host).await?;
+    (held.member.borrow_mut())
+        .confirm(channel, sent.epoch, sent.generation)
+        .map_err(refused)?;
+    held.keep(host).await?;
+    Ok(posted)
 }
 
 pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<String> {

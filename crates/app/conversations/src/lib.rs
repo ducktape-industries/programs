@@ -101,7 +101,9 @@ pub fn group_id(chain_id: &[u8], root_key: &str) -> Vec<u8> {
     abi::encode(&(chain_id.to_vec(), root_key.to_owned()))
 }
 
-pub use mls_groups::credential;
+pub use mls_groups::{account_device, credential};
+
+pub const GENERATION_TAKEN: &str = "another device of this account posted at this generation of the epoch: hear its post, then post again";
 
 #[derive(
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
@@ -273,6 +275,29 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 37,
+    #[tool_op(description = "Set your account leaf's MLS signature key for program's sealed conversations, from a device holding a leaf of generation of your device group at its current epoch, with sealed: its signing key sealed under that epoch's archive key, for every device of yours to sign your account leaf with; it replaces the one before and drops the KeyPackages held under it.", example = examples::account_key)]
+    AccountKey {
+        program: String,
+        generation: u64,
+        epoch: u64,
+        mls_signature_key: [u8; 32],
+        sealed: Vec<u8>,
+    } = 38,
+    #[tool_op(description = "Publish a batch of KeyPackages of your account leaf for program's sealed conversations, signed under its account key, from a device holding a leaf of your current device group, with upload: the batch's KeyPackageUpload sealed under the device group's archive key of its current epoch, for your other devices to open their Welcomes; last_resort replaces the one held before.", example = examples::publish_account_key_packages)]
+    PublishAccountKeyPackages {
+        program: String,
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Option<Vec<u8>>,
+        upload: Vec<u8>,
+    } = 39,
+    #[tool_op(description = "Post an MLS application message of your account leaf at an address of a sealed conversation, from a device of your device group, with the generation id openmls gave it; the first post at a generation id of an epoch stays and another device of yours hears it before it posts again. in_timeline as Post.", example = examples::post_account_mls)]
+    PostAccountMls {
+        at: Address,
+        message_id: String,
+        message: Vec<u8>,
+        in_timeline: bool,
+        generation_id: Vec<u8>,
+    } = 40,
 }
 
 #[derive(
@@ -712,6 +737,22 @@ pub enum Query {
         from: u64,
         limit: u32,
     } = 55,
+    #[ask(Reply::AccountKey(Option<AccountKey>))]
+    #[reads(state::ACCOUNT_KEYS)]
+    #[tool_query(description = "An account's account leaf key for program's sealed conversations: the device group and epoch it was set at, its MLS signature key, and whether it is retired (a device of that group was removed, and a device of the group sets a new one); null before one is set.", example = examples::account_key_query)]
+    AccountKey {
+        program: String,
+        account: AccountNumber,
+    } = 56,
+    #[ask(Reply::AccountUploads(Vec<(u64, u64, Vec<u8>)>))]
+    #[reads(state::ACCOUNT_UPLOADS)]
+    #[tool_query(description = "An account's account leaf KeyPackage uploads for program from number from, at most limit: each one's number, the device group epoch it was sealed at and the sealed upload.", example = examples::account_uploads)]
+    AccountUploads {
+        program: String,
+        account: AccountNumber,
+        from: u64,
+        limit: u32,
+    } = 57,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -777,6 +818,8 @@ pub enum Reply {
     ArchiveChain(Vec<(u64, Vec<u8>)>) = 47,
     Archived(Vec<ArchiveRow>) = 48,
     DeviceGroup(Option<(u64, Group)>) = 49,
+    AccountKey(Option<AccountKey>) = 50,
+    AccountUploads(Vec<(u64, u64, Vec<u8>)>) = 51,
 }
 
 #[derive(
@@ -1018,7 +1061,7 @@ pub enum PlaceEvent {
     },
 }
 
-pub use mls_groups::{Group, Leaf};
+pub use mls_groups::{AccountKey, Group, Leaf};
 
 #[derive(
     BorshSerialize,
@@ -1167,6 +1210,9 @@ fn op_variants_only_append() {
             "SealDevices",
             "CommitDevices",
             "Archive",
+            "AccountKey",
+            "PublishAccountKeyPackages",
+            "PostAccountMls",
         ]
     );
 }

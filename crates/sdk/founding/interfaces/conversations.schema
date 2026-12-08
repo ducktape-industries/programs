@@ -228,6 +228,41 @@
       }
     ],
     [
+      "AccountKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "devices",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ],
+              [
+                "uploads",
+                "u64"
+              ],
+              [
+                "retired",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Address",
       {
         "struct": {
@@ -1534,8 +1569,54 @@
               37,
               "Archive",
               "Op__Archive"
+            ],
+            [
+              38,
+              "AccountKey",
+              "Op__AccountKey"
+            ],
+            [
+              39,
+              "PublishAccountKeyPackages",
+              "Op__PublishAccountKeyPackages"
+            ],
+            [
+              40,
+              "PostAccountMls",
+              "Op__PostAccountMls"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AccountKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1893,6 +1974,37 @@
       }
     ],
     [
+      "Op__PostAccountMls",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
+              ],
+              [
+                "in_timeline",
+                "bool"
+              ],
+              [
+                "generation_id",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__PostMls",
       {
         "struct": {
@@ -1951,6 +2063,33 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PublishAccountKeyPackages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key_packages",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "last_resort",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "upload",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2396,6 +2535,26 @@
               1,
               "Some",
               "Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<AccountKey>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AccountKey"
             ]
           ]
         }
@@ -3549,6 +3708,16 @@
               55,
               "Archived",
               "Query__Archived"
+            ],
+            [
+              56,
+              "AccountKey",
+              "Query__AccountKey"
+            ],
+            [
+              57,
+              "AccountUploads",
+              "Query__AccountUploads"
             ]
           ]
         }
@@ -3563,6 +3732,52 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AccountKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AccountUploads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -5079,6 +5294,16 @@
               49,
               "DeviceGroup",
               "Reply__DeviceGroup"
+            ],
+            [
+              50,
+              "AccountKey",
+              "Reply__AccountKey"
+            ],
+            [
+              51,
+              "AccountUploads",
+              "Reply__AccountUploads"
             ]
           ]
         }
@@ -5091,6 +5316,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AccountKey",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<AccountKey>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AccountUploads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, u64, Vec<u8>)>"
             ]
           }
         }
@@ -6261,6 +6510,18 @@
                 "u64"
               ],
               [
+                "mls-account-key/",
+                "AccountKey"
+              ],
+              [
+                "mls-account-upload/",
+                "(u64, Vec<u8>)"
+              ],
+              [
+                "account-generation/",
+                "()"
+              ],
+              [
                 "mls-swept",
                 "Swept"
               ],
@@ -6526,6 +6787,19 @@
       {
         "sequence": {
           "elements": "(u64, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, u64, Vec<u8>)>",
+      {
+        "sequence": {
+          "elements": "(u64, u64, Vec<u8>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

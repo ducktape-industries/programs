@@ -18,7 +18,7 @@ mod in_view;
 mod tests;
 
 const PAGE: u32 = 200;
-const KEY_PACKAGES: usize = 8;
+pub const KEY_PACKAGES: usize = 8;
 const NONCE: usize = 24;
 
 pub struct Status {
@@ -446,11 +446,13 @@ pub async fn plan<G: Program>(
 }
 
 pub fn my_leaf<G: Program>(held: &Held<G>, group: &Group) -> Option<(u32, u64, bool)> {
-    let key = held.signature_key();
-    (group.leaves.iter().enumerate()).find_map(|(index, leaf)| {
-        let leaf = leaf.as_ref().filter(|leaf| leaf.mls_signature_key == key)?;
-        Some((index as u32, leaf.added, leaf.rejoining))
-    })
+    let member = held.member.borrow();
+    let device = held.signature_key();
+    let mine = (group.leaves.iter().enumerate())
+        .filter_map(|(index, leaf)| Some((index, leaf.as_ref()?)))
+        .filter(|(_, leaf)| member.holds_key(&leaf.mls_signature_key));
+    let (index, leaf) = mine.min_by_key(|(_, leaf)| leaf.mls_signature_key == device)?;
+    Some((index as u32, leaf.added, leaf.rejoining))
 }
 
 pub async fn join<G: Program>(

@@ -8,16 +8,25 @@ use std::collections::BTreeMap;
 use std::time::{Duration, UNIX_EPOCH};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
+use openmls::component::{ComponentId, ComponentType};
+use openmls::components::vc_derivation_info::{
+    EpochId, KeyPackageUpload, VC_COMPONENT_ID, VcEmulationBindings, VirtualClientsError,
+    assemble_vc_key_package_upload, process_vc_key_package_upload,
+};
+use openmls::credentials::NewSignerBundle;
+use openmls::extensions::{AppDataDictionary, AppDataDictionaryExtension, Extension, Extensions};
+use openmls::prelude::tls_codec::{Deserialize as _, DeserializeBytes as _, Serialize as _};
 use openmls::prelude::{
     BasicCredential, Capabilities, Ciphersuite, CredentialWithKey, ExtensionType, GroupId,
     KeyPackage, KeyPackageIn, LeafNodeIndex, MIXED_PLAINTEXT_WIRE_FORMAT_POLICY, MlsGroup,
     MlsGroupCreateConfig, MlsGroupJoinConfig, MlsMessageBodyIn, MlsMessageIn, MlsMessageOut,
     ProcessedMessageContent, ProtocolMessage, ProtocolVersion, StagedWelcome,
 };
+use openmls::prelude::{GroupEpoch, LeafNode, LeafNodeParameters};
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use openmls_traits::OpenMlsProvider;
+use openmls_traits::storage::StorageProvider as _;
 
 pub const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
 
@@ -151,6 +160,19 @@ pub fn set_time(ms: u64) {
     openmls::clock::set_now(UNIX_EPOCH + Duration::from_millis(ms));
 }
 
+pub struct Unconfirmed {
+    pub message: Vec<u8>,
+    pub epoch: u64,
+    pub generation: u32,
+    pub generation_id: Option<Vec<u8>>,
+}
+
+enum Leafing<'a> {
+    Kept,
+    Advertised,
+    Emulated(&'a [u8], Option<[u8; 32]>),
+}
+
 pub struct Member {
     chain: Vec<u8>,
     account: u64,
@@ -261,10 +283,9 @@ impl Member {
     }
 
     pub fn key_package(&self, last_resort: bool) -> Result<Vec<u8>, Refused> {
-        let capabilities = Capabilities::builder()
-            .extensions(vec![ExtensionType::LastResort])
-            .build();
-        let builder = KeyPackage::builder().leaf_node_capabilities(capabilities);
+        let builder = KeyPackage::builder()
+            .leaf_node_capabilities(vc_capabilities())
+            .leaf_node_extensions(vc_extensions()?);
         let builder = match last_resort {
             true => builder.mark_as_last_resort(),
             false => builder,
@@ -344,6 +365,9 @@ impl Member {
             .ciphersuite(SUITE)
             .wire_format_policy(MIXED_PLAINTEXT_WIRE_FORMAT_POLICY)
             .use_ratchet_tree_extension(true)
+            .capabilities(vc_capabilities())
+            .with_leaf_node_extensions(vc_extensions()?)
+            .map_err(refused("VC leaf extensions"))?
             .build();
         MlsGroup::new_with_group_id(
             &self.provider,
@@ -371,8 +395,34 @@ impl Member {
         adds: &[Vec<u8>],
         removes: &[u32],
     ) -> Result<(Vec<u8>, Option<Vec<u8>>), Refused> {
+        self.commit(place, adds, removes, Leafing::Kept)
+    }
+
+    pub fn advertise(&mut self, place: &str) -> Result<(Vec<u8>, Option<Vec<u8>>), Refused> {
+        self.commit(place, &[], &[], Leafing::Advertised)
+    }
+
+    pub fn propose_emulated(
+        &mut self,
+        place: &str,
+        emulation: &[u8],
+        rotate: Option<[u8; 32]>,
+        adds: &[Vec<u8>],
+        removes: &[u32],
+    ) -> Result<(Vec<u8>, Option<Vec<u8>>), Refused> {
+        self.commit(place, adds, removes, Leafing::Emulated(emulation, rotate))
+    }
+
+    fn commit(
+        &mut self,
+        place: &str,
+        adds: &[Vec<u8>],
+        removes: &[u32],
+        leafing: Leafing<'_>,
+    ) -> Result<(Vec<u8>, Option<Vec<u8>>), Refused> {
         let mut group = self.group(place)?;
         let _ = group.clear_pending_commit(self.provider.storage());
+        let signer = self.own_signer(&group)?;
         let mut packages = Vec::new();
         for bytes in adds {
             let package = KeyPackageIn::tls_deserialize_exact(bytes)
@@ -381,18 +431,44 @@ impl Member {
                 .map_err(refused("KeyPackage"))?;
             packages.push(package);
         }
-        let bundle = group
+        let builder = group
             .commit_builder()
             .propose_adds(packages)
-            .propose_removals(removes.iter().map(|leaf| LeafNodeIndex::new(*leaf)))
+            .propose_removals(removes.iter().map(|leaf| LeafNodeIndex::new(*leaf)));
+        let rotate = match leafing {
+            Leafing::Emulated(_, rotate) => rotate,
+            Leafing::Kept | Leafing::Advertised => None,
+        };
+        let builder = match leafing {
+            Leafing::Kept => builder,
+            Leafing::Advertised => builder
+                .leaf_node_parameters(vc_leaf()?)
+                .force_self_update(true),
+            Leafing::Emulated(emulation, _) => builder
+                .leaf_node_parameters(vc_leaf()?)
+                .vc_emulation(
+                    self.provider.crypto(),
+                    self.provider.storage(),
+                    EpochId::new(emulation.to_vec()),
+                )
+                .map_err(refused("commit"))?,
+        };
+        let loaded = builder
             .load_psks(self.provider.storage())
-            .map_err(refused("commit"))?
-            .build(
-                self.provider.rand(),
-                self.provider.crypto(),
-                &self.signer,
-                |_| true,
-            )
+            .map_err(refused("commit"))?;
+        let (rand, crypto) = (self.provider.rand(), self.provider.crypto());
+        let built = match rotate {
+            None => loaded.build(rand, crypto, &signer, |_| true),
+            Some(key) => {
+                let new_signer = self.signer_of(&key)?;
+                let rotated = NewSignerBundle {
+                    signer: &new_signer,
+                    credential_with_key: self.account_credential(&key),
+                };
+                loaded.build_with_new_signer(rand, crypto, &signer, rotated, |_| true)
+            }
+        };
+        let bundle = built
             .map_err(refused("commit"))?
             .stage_commit(&self.provider)
             .map_err(refused("commit"))?;
@@ -438,6 +514,157 @@ impl Member {
         }
     }
 
+    pub fn emulate(&mut self, devices: &str) -> Result<Vec<u8>, Refused> {
+        let mut group = self.group(devices)?;
+        let epoch = group
+            .register_vc_emulation_epoch(self.provider.crypto(), self.provider.storage())
+            .map_err(refused("emulation epoch"))?;
+        Ok(epoch.as_bytes().to_vec())
+    }
+
+    pub fn account_key(&self) -> Result<([u8; 32], Vec<u8>), Refused> {
+        let signer =
+            SignatureKeyPair::new(SUITE.signature_algorithm()).map_err(refused("account key"))?;
+        let held = serde_json::to_vec(&signer).map_err(refused("account key"))?;
+        Ok((key_of(signer.public())?, held))
+    }
+
+    pub fn hold_account_key(&mut self, held: &[u8]) -> Result<[u8; 32], Refused> {
+        let signer: SignatureKeyPair =
+            serde_json::from_slice(held).map_err(refused("account key"))?;
+        signer
+            .store(self.provider.storage())
+            .map_err(refused("account key"))?;
+        key_of(signer.public())
+    }
+
+    fn signer_of(&self, key: &[u8]) -> Result<SignatureKeyPair, Refused> {
+        SignatureKeyPair::read(self.provider.storage(), key, SUITE.signature_algorithm())
+            .ok_or_else(|| Refused("this device holds no signing key for the leaf".to_owned()))
+    }
+
+    fn own_signer(&self, group: &MlsGroup) -> Result<SignatureKeyPair, Refused> {
+        let leaf = group.own_leaf_node().ok_or_else(no_group)?;
+        self.signer_of(leaf.signature_key().as_slice())
+    }
+
+    fn account_credential(&self, key: &[u8; 32]) -> CredentialWithKey {
+        CredentialWithKey {
+            credential: BasicCredential::new(mls_groups::credential(&self.chain, self.account))
+                .into(),
+            signature_key: key.to_vec().into(),
+        }
+    }
+
+    pub fn account_key_packages(
+        &mut self,
+        key: &[u8; 32],
+        emulation: &[u8],
+        count: usize,
+    ) -> Result<(Vec<Vec<u8>>, Vec<u8>), Refused> {
+        let signer = self.signer_of(key)?;
+        let batch = KeyPackage::builder()
+            .leaf_node_capabilities(vc_capabilities())
+            .leaf_node_extensions(vc_extensions()?)
+            .build_vc_batch(
+                SUITE,
+                &self.provider,
+                &signer,
+                self.account_credential(key),
+                EpochId::new(emulation.to_vec()),
+                count,
+            )
+            .map_err(refused("account KeyPackages"))?;
+        let mut packages = Vec::new();
+        let mut infos = Vec::new();
+        for (bundle, info) in batch.key_packages {
+            let package = bundle.key_package().tls_serialize_detached();
+            packages.push(package.map_err(refused("KeyPackage"))?);
+            infos.push(info);
+        }
+        let upload = assemble_vc_key_package_upload(
+            self.provider.storage(),
+            EpochId::new(emulation.to_vec()),
+            batch.generation,
+            infos,
+        )
+        .map_err(refused("KeyPackage upload"))?;
+        let upload = upload
+            .tls_serialize_detached()
+            .map_err(refused("KeyPackage upload"))?;
+        Ok((packages, upload))
+    }
+
+    pub fn shared(&self, place: &str) -> bool {
+        let device = self.signer.public();
+        self.group(place).ok().is_some_and(|group| {
+            (group.own_leaf_node()).is_some_and(|leaf| leaf.signature_key().as_slice() != device)
+        })
+    }
+
+    pub fn bound(&self, place: &str) -> bool {
+        let Ok(group) = self.group(place) else {
+            return false;
+        };
+        let bindings: Result<Option<VcEmulationBindings>, _> = self
+            .provider
+            .storage()
+            .vc_emulation_bindings(group.group_id());
+        matches!(bindings, Ok(Some(bindings)) if bindings.get(group.epoch()).is_some())
+    }
+
+    pub fn advertises(&self, place: &str) -> bool {
+        (self.group(place).ok()).is_some_and(|group| group.own_leaf_node().is_some_and(lists_vc))
+    }
+
+    pub fn all_vc(&self, place: &str) -> bool {
+        self.group(place).ok().is_some_and(|group| {
+            let leaves = group.public_group();
+            (group.members()).all(|member| leaves.leaf(member.index).is_some_and(lists_vc))
+        })
+    }
+
+    pub fn say_unconfirmed(&mut self, place: &str, plain: &[u8]) -> Result<Unconfirmed, Refused> {
+        let mut group = self.group(place)?;
+        let signer = self.own_signer(&group)?;
+        let sent = group
+            .create_unconfirmed_message(&self.provider, &signer, plain)
+            .map_err(refused("message"))?;
+        Ok(Unconfirmed {
+            message: wire(&sent.message)?,
+            epoch: sent.epoch.as_u64(),
+            generation: sent.generation,
+            generation_id: sent.generation_id.map(|id| id.as_slice().to_vec()),
+        })
+    }
+
+    pub fn confirm(&mut self, place: &str, epoch: u64, generation: u32) -> Result<(), Refused> {
+        let mut group = self.group(place)?;
+        group
+            .confirm_application_message(
+                self.provider.storage(),
+                GroupEpoch::from(epoch),
+                generation,
+            )
+            .map_err(refused("message"))
+    }
+
+    pub fn holds_key(&self, key: &[u8; 32]) -> bool {
+        self.signer_of(key).is_ok()
+    }
+
+    pub fn retain(&mut self, devices: &str, upload: &[u8]) -> Result<(), Refused> {
+        let upload = KeyPackageUpload::tls_deserialize_exact_bytes(upload)
+            .map_err(refused("KeyPackage upload"))?;
+        if self.leaf(devices) == Some(upload.leaf_index.u32()) {
+            return Ok(());
+        }
+        match process_vc_key_package_upload(&self.provider, &upload) {
+            Err(VirtualClientsError::MissingEmulationEpochState) => Ok(()),
+            processed => processed.map_err(refused("KeyPackage upload")),
+        }
+    }
+
     pub fn hear(&mut self, place: &str, sent: &[u8]) -> Result<Heard, Refused> {
         let mut group = self.group(place)?;
         let heard = heard(&self.provider, &mut group, sent)?;
@@ -450,14 +677,59 @@ impl Member {
 
     pub fn say(&mut self, place: &str, plain: &[u8]) -> Result<Vec<u8>, Refused> {
         let mut group = self.group(place)?;
+        let signer = self.own_signer(&group)?;
         let sent = group
-            .create_unconfirmed_message(&self.provider, &self.signer, plain)
+            .create_unconfirmed_message(&self.provider, &signer, plain)
             .map_err(refused("message"))?;
         group
             .confirm_application_message(self.provider.storage(), sent.epoch, sent.generation)
             .map_err(refused("message"))?;
         wire(&sent.message)
     }
+}
+
+fn key_of(public: &[u8]) -> Result<[u8; 32], Refused> {
+    public
+        .try_into()
+        .map_err(|_| Refused("an Ed25519 key is 32 bytes".to_owned()))
+}
+
+fn lists_vc(leaf: &LeafNode) -> bool {
+    let Some(dictionary) = leaf.extensions().app_data_dictionary() else {
+        return false;
+    };
+    let listed = dictionary
+        .dictionary()
+        .get(&ComponentId::from(ComponentType::AppComponents));
+    listed.is_some_and(|listed| {
+        Vec::<u16>::tls_deserialize_exact(listed).is_ok_and(|ids| ids.contains(&VC_COMPONENT_ID))
+    })
+}
+
+fn vc_capabilities() -> Capabilities {
+    Capabilities::builder()
+        .extensions(vec![
+            ExtensionType::LastResort,
+            ExtensionType::AppDataDictionary,
+        ])
+        .build()
+}
+
+fn vc_extensions() -> Result<Extensions<LeafNode>, Refused> {
+    let components = vec![VC_COMPONENT_ID]
+        .tls_serialize_detached()
+        .map_err(refused("VC components"))?;
+    let mut dictionary = AppDataDictionary::new();
+    dictionary.insert(ComponentId::from(ComponentType::AppComponents), components);
+    let extension = Extension::AppDataDictionary(AppDataDictionaryExtension::new(dictionary));
+    Extensions::from_vec(vec![extension]).map_err(refused("VC leaf extensions"))
+}
+
+fn vc_leaf() -> Result<LeafNodeParameters, Refused> {
+    Ok(LeafNodeParameters::builder()
+        .with_capabilities(vc_capabilities())
+        .with_extensions(vc_extensions()?)
+        .build())
 }
 
 fn wire(message: &MlsMessageOut) -> Result<Vec<u8>, Refused> {

@@ -44,6 +44,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SealGroup { .. }
         | Op::Commit { .. }
         | Op::PostMls { .. }
+        | Op::PostAccountMls { .. }
         | Op::Rejoin { .. }
         | Op::Sweep { .. }
         | Op::PrepareLive { .. }
@@ -58,7 +59,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Move { .. }
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. }
-        | Op::Archive { .. } => Vec::new(),
+        | Op::Archive { .. }
+        | Op::AccountKey { .. }
+        | Op::PublishAccountKeyPackages { .. } => Vec::new(),
     })
 }
 

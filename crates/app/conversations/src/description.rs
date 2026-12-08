@@ -215,7 +215,15 @@ pub fn describe(op: &Op) -> Description {
                 field("epoch", Value::text(epoch.to_string())),
             ],
         ),
-        Op::PostMls { at, .. } => ("Sealed post", at_fields(at)),
+        Op::AccountKey { program, .. } => (
+            "Set your account leaf key",
+            vec![field("program", Value::text(program))],
+        ),
+        Op::PublishAccountKeyPackages { program, .. } => (
+            "Publish your account leaf's KeyPackages",
+            vec![field("program", Value::text(program))],
+        ),
+        Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } => ("Sealed post", at_fields(at)),
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
         Op::Sweep { limit } => (
             "Sweep sealed bodies",
