@@ -922,16 +922,15 @@ fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
 
 fn granted_and_named(chain: &MockChain, grants: Vec<halo::Capability>) {
     let by_the_vote = ::program::Origin::Program("valset".into());
-    let approved = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: workspace::PROGRAM.into(),
-        code: Some(halo::Code {
-            code: abi::BlobId::Sha256([9; 32]),
-            len: 0,
+        grants: Some(halo::Grants {
             grants,
+            targets: Vec::new(),
         }),
     };
     chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
         .unwrap();
     let asked = halo::Query::Placements {
         node: WORKSPACE_NODE.to_vec(),

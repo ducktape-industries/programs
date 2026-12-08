@@ -301,6 +301,9 @@ fn listed_chat_params() -> Vec<u8> {
     }
 }
 
+pub(crate) const HALO_PLACED: [&str; 3] =
+    [::model::PROGRAM, ::compute::PROGRAM, ::workspace::PROGRAM];
+
 struct Roster;
 
 impl ::program::Program for Roster {
@@ -325,6 +328,16 @@ impl ::program::Program for Roster {
                         program,
                         code: ::program::BlobId::Sha256([0; 32]),
                         params: files_params(),
+                    }),
+                })
+            }
+            programs::Query::Program(program) if HALO_PLACED.contains(&program.as_str()) => {
+                Ok(programs::Reply::Program {
+                    height: ctx.env().height,
+                    entry: Some(programs::Entry {
+                        program,
+                        code: ::program::BlobId::Sha256([9; 32]),
+                        params: Vec::new(),
                     }),
                 })
             }
@@ -2692,16 +2705,15 @@ fn a_mention_reaches_the_agent_under_any_id_harness_is_seated_at() {
 pub(crate) fn placed_by_the_vote(chain: &MockChain, node: &[u8], program: &str) {
     let by_the_vote = Origin::Program("valset".into());
     chain.register("valset", 9_999);
-    let approved = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: program.into(),
-        code: Some(halo::Code {
-            code: BlobId::Sha256([9; 32]),
-            len: 0,
+        grants: Some(halo::Grants {
             grants: Vec::new(),
+            targets: Vec::new(),
         }),
     };
     chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
         .unwrap();
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),

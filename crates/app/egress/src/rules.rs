@@ -1,10 +1,10 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
-//! `services/<name>`), a key serving (nobody, anyone or the keys of the accounts an ownership policy admits, or an Assign list, narrowed by its endpoint's needs; with none chosen, the keys placed with its endpoint, or nobody while it has none; or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! `services/<name>`), a key serving (nobody, anyone or the keys of the accounts an ownership policy admits, or an Assign list, narrowed by its endpoint's needs; with none chosen, the keys whose egress placement holds its endpoint's needs, or nobody while it has none; or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, code, invalid,
-    not_found, unauthorized, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Range, Resource, code,
+    invalid, not_found, unauthorized, wrong_state,
 };
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
@@ -367,7 +367,7 @@ fn placement_covers(ctx: &QueryCtx, key: &[u8], endpoint: &Endpoint) -> Result<b
         .needs
         .iter()
         .all(|need| placed.grants.contains(need));
-    Ok((placed.code == endpoint.code) & granted)
+    Ok(granted)
 }
 
 fn placed_to_serve(ctx: &QueryCtx, key: &[u8], service: &str) -> Result<(), Error> {
@@ -377,9 +377,8 @@ fn placed_to_serve(ctx: &QueryCtx, key: &[u8], service: &str) -> Result<(), Erro
     match placement_covers(ctx, key, &endpoint)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "key {} serves {service} only with an egress placement on halo running its endpoint {} with the grants it needs ({})",
+            "key {} serves {service} only with an egress placement on halo holding the grants its endpoint needs ({})",
             abi::hex(key),
-            abi::hex(endpoint.code.digest()),
             endpoint
                 .needs
                 .iter()
@@ -840,10 +839,8 @@ pub fn placed_assigned(
     Ok(Some((due, lost)))
 }
 
-pub fn placed_coded(ctx: &QueryCtx, code: BlobId) -> Result<Vec<String>, Error> {
-    let code = abi::encode(&code);
-    let rows = CODED.rows_of(ctx, crate::PROGRAM, CODED.prefix_of(&code))?;
-    Ok(rows.into_iter().map(|(_, name)| name).collect())
+pub fn placed_endpoints(ctx: &QueryCtx) -> Result<Vec<(String, Endpoint)>, Error> {
+    ENDPOINTS.rows_of(ctx, crate::PROGRAM, Range::prefix(ENDPOINTS.prefix()))
 }
 
 pub fn placed_endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {

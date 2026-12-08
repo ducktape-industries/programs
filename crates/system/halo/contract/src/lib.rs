@@ -1,7 +1,7 @@
 //! The halo program's interface: its lanes, the nodes that list themselves, the grants each one's
 //! computer accepts and the slots the network places on them, as its callers speak to it.
 pub use abi::role::halo::{
-    Capability, Class, Code, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
+    Capability, Class, Code, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
 };
 
 use abi::{AccountNumber, BlobId};
@@ -80,6 +80,10 @@ pub enum Op {
         program: String,
         grants: Vec<Capability>,
     } = 13,
+    Grants {
+        program: String,
+        grants: Option<Grants>,
+    } = 14,
 }
 
 /// What the placement ACL rules for one slot: the labels a want names it by, whether it takes
@@ -166,6 +170,8 @@ pub enum Query {
     },
     #[ask(Reply::Optional(Vec<Capability>))]
     Optional { program: String },
+    #[ask(Reply::Grants(Option<Grants>))]
+    Grants { program: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -193,6 +199,7 @@ pub enum Reply {
         next: Option<String>,
     },
     Optional(Vec<Capability>),
+    Grants(Option<Grants>),
 }
 
 /// One program's approved halo code.
@@ -224,4 +231,5 @@ pub struct Founded {
 pub struct Genesis {
     pub lanes: Vec<Founded>,
     pub codes: Vec<(String, Code)>,
+    pub grants: Vec<(String, Grants)>,
 }

@@ -443,18 +443,16 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     net.apply(&public(NODE), halo::PROGRAM, &register).await;
     let claim = halo::Op::Claim { node: public(NODE) };
     net.apply(&public(ADA), halo::PROGRAM, &claim).await;
-    let model_code = net.hold(programs::CODE_KIND, b"model halo code").await;
-    let approve = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: model::PROGRAM.into(),
-        code: Some(halo::Code {
-            code: model_code,
-            len: 0,
+        grants: Some(halo::Grants {
             grants: Vec::new(),
+            targets: Vec::new(),
         }),
     };
     let motion = valset::Motion::Role {
         role: abi::role::HALO.into(),
-        op: abi::encode(&approve),
+        op: abi::encode(&granted),
     };
     net.pass(motion).await;
     let place = halo::Op::PlaceOn {

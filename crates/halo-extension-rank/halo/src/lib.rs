@@ -122,4 +122,6 @@ impl Awaiting for RankHalo {
 }
 
 #[cfg(feature = "program")]
-program::export_awaiting!(RankHalo);
+program::export_awaiting!(rank::Rank);
+#[cfg(feature = "program")]
+program::export_halo!(RankHalo);

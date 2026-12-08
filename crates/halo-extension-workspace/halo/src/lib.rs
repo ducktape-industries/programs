@@ -187,7 +187,9 @@ impl Awaiting for WorkspaceHalo {
 }
 
 #[cfg(feature = "program")]
-program::export_awaiting!(WorkspaceHalo);
+program::export_awaiting!(workspace::Workspace);
+#[cfg(feature = "program")]
+program::export_halo!(WorkspaceHalo);
 
 #[cfg(test)]
 mod tests;

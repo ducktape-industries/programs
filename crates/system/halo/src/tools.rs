@@ -3,7 +3,7 @@
 use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Code, Migrated, Op, Query, Terms};
+use crate::{Capability, Class, Code, Grants, Migrated, Op, Query, Terms};
 
 pub(crate) struct Ops;
 
@@ -134,7 +134,7 @@ impl Described for Ops {
             ),
             op(
                 "Migrate",
-                "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its computer accepts keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, for the placement ACL or the vote to place again knowingly. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran. Answers what it did with each (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Anyone.",
+                "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its computer accepts keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, for the placement ACL or the vote to place again knowingly. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran. Answers what it did with each (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Once none remain it also gives each program with approved code and no grants row a row with that code's grants, at most limit a call, and never writes over a row that exists. Anyone.",
                 Op::Migrate { limit: 100 },
             ),
             op(
@@ -143,6 +143,17 @@ impl Described for Ops {
                 Op::Optional {
                     program: "workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
+                },
+            ),
+            op(
+                "Grants",
+                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and a computer the program runs on must accept every grant named. Clearing is refused while the program still runs in a slot.",
+                Op::Grants {
+                    program: "compute".into(),
+                    grants: Some(Grants {
+                        grants: vec![Capability::Process, Capability::Submit],
+                        targets: vec!["blobs".into()],
+                    }),
                 },
             ),
         ]
@@ -229,6 +240,13 @@ impl Described for Queries {
                 "The grants a program's halo code is handed beyond its own on each node that accepts them, empty when the vote named none.",
                 Query::Optional {
                     program: "workspace".into(),
+                },
+            ),
+            query(
+                "Grants",
+                "A program's grants row: the grants its node code is handed and the other programs its node signature may reach, or none when the vote set none.",
+                Query::Grants {
+                    program: "compute".into(),
                 },
             ),
         ]

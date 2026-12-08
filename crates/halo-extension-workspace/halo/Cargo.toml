@@ -9,7 +9,7 @@ edition.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-program = []
+program = ["workspace/program"]
 
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }

@@ -46,8 +46,15 @@ fi
 # A program builds in its own target dir (see the Makefile) and its
 # artifact is copied beside the views.
 for p in $programs; do
-    eval "$WASM_BUILD" --target-dir "$BUILD_TARGET/programs/$p" -p "$p" --features program --message-format=json-render-diagnostics > "$log"
-    built="$BUILD_TARGET/programs/$p/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$p" | tr - _).wasm"
+    crate=$p
+    build=$WASM_BUILD
+    guest="crates/halo-extension-$p/halo/Cargo.toml"
+    if [ -f "$guest" ]; then
+        crate="halo-extension-$p-halo"
+        if grep -q '^host_random = true' "$guest"; then build=$HOST_RANDOM_BUILD; fi
+    fi
+    eval "$build" --target-dir "$BUILD_TARGET/programs/$p" -p "$crate" --features program --message-format=json-render-diagnostics > "$log"
+    built="$BUILD_TARGET/programs/$p/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$crate" | tr - _).wasm"
     cmp -s "$built" "$(artifact "$p")" || cp "$built" "$(artifact "$p")"
     if rebuilt "$p"; then
         echo "$p  $(commas "$(wc -c < "$(artifact "$p")")") B"

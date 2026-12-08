@@ -55,6 +55,10 @@ pub(crate) fn described_code(schema: &BorshSchemaContainer, tools: &Tools) -> Ve
 }
 
 pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
+    let unnamed = (crate::tests::HALO_PLACED.iter())
+        .filter(|placed| !codes.iter().any(|(program, _)| program == *placed))
+        .map(|placed| (*placed, module(&[])));
+    let codes: Vec<(&str, Vec<u8>)> = codes.iter().cloned().chain(unnamed).collect();
     let programs = codes
         .iter()
         .map(|(program, code)| Entry {

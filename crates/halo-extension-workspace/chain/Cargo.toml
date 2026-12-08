@@ -31,4 +31,5 @@ awaits = { path = "../../system/awaits" }
 blob = { workspace = true }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+programs-contract = { path = "../../system/programs/contract" }
 scheduler = { path = "../../system/scheduler" }

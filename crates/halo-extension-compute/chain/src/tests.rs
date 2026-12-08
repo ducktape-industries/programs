@@ -1063,16 +1063,15 @@ fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
-    let approved = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: PROGRAM.into(),
-        code: Some(halo::Code {
-            code: abi::BlobId::Sha256([9; 32]),
-            len: 0,
+        grants: Some(halo::Grants {
             grants: Vec::new(),
+            targets: Vec::new(),
         }),
     };
     chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
         .unwrap();
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),

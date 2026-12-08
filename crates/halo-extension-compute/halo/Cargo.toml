@@ -10,7 +10,7 @@ edition.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-program = []
+program = ["compute/program"]
 
 [dependencies]
 abi = { workspace = true }

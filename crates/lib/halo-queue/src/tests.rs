@@ -156,6 +156,7 @@ fn chain() -> MockChain {
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
+    chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
     chain.seat_awaiting::<Worker>(WORKER);
     chain.seat_awaiting::<Asker>(ASKER);
     chain.hold(OWNER_KEY.to_vec(), OWNER);
@@ -178,16 +179,15 @@ fn chain() -> MockChain {
 fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
     let by_the_vote = Origin::Program("valset".into());
     chain.register("valset", 9_999);
-    let approved = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: WORKER.into(),
-        code: Some(halo::Code {
-            code: abi::BlobId::Sha256([9; 32]),
-            len: 0,
+        grants: Some(halo::Grants {
             grants: Vec::new(),
+            targets: Vec::new(),
         }),
     };
     chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
         .unwrap();
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),

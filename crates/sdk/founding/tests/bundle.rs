@@ -115,10 +115,6 @@ fn release(dir: &Path) {
     }
     let procedure = dir.join(format!("{}.wasm", founding::PROCEDURE));
     fs::write(procedure, module(founding::PROCEDURE)).unwrap();
-    for (program, _) in founding::HALO_CODES {
-        let guest = format!("{program}.halo");
-        fs::write(dir.join(format!("{guest}.wasm")), module(&guest)).unwrap();
-    }
     let programs = founding::PROGRAMS
         .iter()
         .map(|(program, _)| *program)
@@ -180,22 +176,13 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let params = fs::read(out.path().join("halo.params")).unwrap();
     let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
     assert_eq!(lanes.lanes, founding::halo_lanes().lanes);
-    let seeded: Vec<(String, halo::Code)> = founding::HALO_CODES
-        .iter()
-        .map(|(program, grants)| {
-            let guest = module(&format!("{program}.halo"));
-            let shipped = fs::read(out.path().join(format!("{program}.halo.wasm"))).unwrap();
-            assert_eq!(shipped, guest);
-            let entry = founding::code_entry(&guest).unwrap();
-            let code = halo::Code {
-                code: entry.id,
-                len: entry.len,
-                grants: grants.to_vec(),
-            };
-            ((*program).to_owned(), code)
-        })
-        .collect();
-    assert_eq!(lanes.codes, seeded);
+    assert!(lanes.codes.is_empty());
+    assert_eq!(lanes.grants, founding::halo_grants());
+    let compute = halo::Grants {
+        grants: vec![halo::Capability::Process, halo::Capability::Submit],
+        targets: vec!["blobs".into()],
+    };
+    assert!(lanes.grants.contains(&("compute".to_owned(), compute)));
     let pinned: Vec<(&str, bool)> = lanes
         .lanes
         .iter()
@@ -233,11 +220,6 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     named.push("agent-ready.toml".into());
     named.push("default-agents".into());
     named.push(founding::onboarding::FOLDER.into());
-    named.extend(
-        founding::HALO_CODES
-            .iter()
-            .map(|(program, _)| format!("{program}.halo.wasm")),
-    );
     let founded: Vec<&str> = file["programs"]
         .as_array()
         .unwrap()

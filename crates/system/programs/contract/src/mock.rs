@@ -1,7 +1,8 @@
-//! The programs role as a native test of a program's `Migrate` reads it: its op sets the renames.
+//! The programs role as native tests read it: `Renamer` answers the renames its op sets, and
+//! `Rostered` answers every program rostered at `ROSTERED`, with no renames.
 use program::{Error, ExecCtx, Program, ProgramId, QueryCtx, code};
 
-use crate::{Query, Reply};
+use crate::{Entry, Query, Reply};
 
 pub struct Renamer;
 
@@ -30,5 +31,38 @@ impl Program for Renamer {
             None => Vec::new(),
         };
         Ok(Reply::Renames(renames))
+    }
+}
+
+pub struct Rostered;
+
+pub const ROSTERED: abi::BlobId = abi::BlobId::Sha256([9; 32]);
+
+impl Program for Rostered {
+    const NAME: &'static str = "programs";
+    type Op = ();
+    type Query = Query;
+    type Reply = Reply;
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        match query {
+            Query::Program(program) => {
+                let entry = Entry {
+                    program,
+                    code: ROSTERED,
+                    params: Vec::new(),
+                };
+                let height = ctx.env().height;
+                Ok(Reply::Program {
+                    height,
+                    entry: Some(entry),
+                })
+            }
+            Query::Renames(_) => Ok(Reply::Renames(Vec::new())),
+            other => Err(Error::new(
+                code::UNSUPPORTED,
+                format!("the test's roster answers only Program and Renames, not {other:?}"),
+            )),
+        }
     }
 }

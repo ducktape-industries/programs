@@ -1,5 +1,5 @@
 //! The `halo` program: the lanes halo carries, the nodes that list themselves, and the slots the
-//! network places on them, each running its program's approved code. `program` adds the exports.
+//! network places on them, each running its program's live code. `program` adds the exports.
 mod placements;
 mod program;
 mod rules;
@@ -80,6 +80,16 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Optional grants · {program}"),
             vec![field("grants", Value::text(format!("{grants:?}")))],
         ),
+        Op::Grants { program, grants } => (
+            format!("Grants · {program}"),
+            vec![field(
+                "grants",
+                Value::text(match grants {
+                    Some(row) => format!("{:?} reaching {:?}", row.grants, row.targets),
+                    None => "none".to_owned(),
+                }),
+            )],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -92,7 +102,7 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Open", "Set", "Close", "Register", "Leave", "-", "Unplace", "Code", "Claim",
-            "PlaceOn", "Placers", "Terms", "Migrate", "Optional"
+            "PlaceOn", "Placers", "Terms", "Migrate", "Optional", "Grants"
         ]
     );
 }

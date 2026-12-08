@@ -985,6 +985,3 @@ pub fn describe(op: &Op) -> describe::Description {
 }
 
 describe::export!(Op, describe);
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(Model);

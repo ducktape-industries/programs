@@ -228,7 +228,7 @@ pub enum Query {
     Sender { id: u64 },
     #[ask(Reply::Endpoint(Option<Endpoint>))]
     #[reads(state::ENDPOINTS)]
-    #[tool_query(description = "A service's endpoint: the code id of the wasm a serving host runs for it and the capabilities it needs, or null where its host forwards to the base its operator gives it.", example = crate::tools::endpoint)]
+    #[tool_query(description = "A service's endpoint: the code id it names and the grants a serving key's egress placement needs, or null where its host forwards to the base its operator gives it.", example = crate::tools::endpoint)]
     Endpoint { service: String },
     #[ask(Reply::Coded(PageResponse<String>))]
     #[reads(state::CODED)]
@@ -241,7 +241,7 @@ pub enum Query {
         state::RESERVED_NODES,
         state::ENDPOINTS
     )]
-    #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and with an egress placement on halo running its endpoint with every grant it needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
+    #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and with an egress placement on halo holding every grant its endpoint needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
     ServingPage { service: String, page: PageRequest },
     #[ask(Reply::Servers(Option<Servers>))]
     #[reads(

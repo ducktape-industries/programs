@@ -92,6 +92,3 @@ impl Awaiting for Egress {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(Egress);

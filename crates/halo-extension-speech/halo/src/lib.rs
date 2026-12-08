@@ -94,4 +94,6 @@ impl Awaiting for SpeechHalo {
 }
 
 #[cfg(feature = "program")]
-program::export_awaiting!(SpeechHalo);
+program::export_awaiting!(speech::Speech);
+#[cfg(feature = "program")]
+program::export_halo!(SpeechHalo);

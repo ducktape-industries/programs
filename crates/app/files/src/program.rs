@@ -227,6 +227,3 @@ impl Program for Files {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Files);

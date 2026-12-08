@@ -159,13 +159,7 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
         };
         call::send(port, HALO, &claim).await?;
     }
-    let code = halo::ask::Code {
-        program: program.to_owned(),
-    };
-    let Some(code) = call::asked(port, HALO, code).await? else {
-        return Err(format!("This network keeps no halo code for {program}."));
-    };
-    if placed(port, node, program, &code).await? {
+    if placed(port, node, program).await? {
         return Ok(());
     }
     let place = halo::Op::PlaceOn {
@@ -181,7 +175,7 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
         valset::Voted::Counted { votes, needed } => Err(format!(
             "Your vote to place {program} on this node is counted, {votes} of the {needed} it needs: it is placed once the other validators vote for it."
         )),
-        valset::Voted::Enacted => match placed(port, node, program, &code).await? {
+        valset::Voted::Enacted => match placed(port, node, program).await? {
             true => Ok(()),
             false => Err(format!(
                 "The validators' vote passed, but halo refused to place {program} on this node."
@@ -190,12 +184,7 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
     }
 }
 
-async fn placed(
-    port: &impl Port,
-    node: &[u8],
-    program: &str,
-    code: &halo::Code,
-) -> Result<bool, Refused> {
+async fn placed(port: &impl Port, node: &[u8], program: &str) -> Result<bool, Refused> {
     let mut after = None;
     loop {
         let asked = halo::ask::Placements {
@@ -204,9 +193,7 @@ async fn placed(
             limit: Some(halo::MAX_PAGE),
         };
         let (_, placements, next) = call::asked(port, HALO, asked).await?;
-        let same = |placement: &halo::Placement| {
-            placement.program == program && placement.code == code.code
-        };
+        let same = |placement: &halo::Placement| placement.program == program;
         if placements.iter().any(same) {
             return Ok(true);
         }

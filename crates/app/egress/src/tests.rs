@@ -182,6 +182,7 @@ fn founded(roles: Roles) -> MockChain {
     chain.seat::<access::Access>("access");
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
+    chain.seat::<::programs::Programs>(::programs::PROGRAM);
     chain.seat_awaiting::<Egress>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
     let members = [ADA, BO].map(|key| Member {
@@ -195,6 +196,7 @@ fn founded(roles: Roles) -> MockChain {
         queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
+    rostered(&chain);
     for (key, name) in [(OWNER, "Owner"), (OTHER, "Other")] {
         let create = identity::Op::Create {
             name: name.into(),
@@ -205,6 +207,31 @@ fn founded(roles: Roles) -> MockChain {
             .unwrap();
     }
     chain
+}
+
+fn rostered(chain: &MockChain) {
+    use ::program::section::{CUSTOM, MODULE};
+    let name = b"ducktape.build";
+    let mut body = vec![name.len() as u8];
+    body.extend(name);
+    let mut module = MODULE.to_vec();
+    module.extend([1, 1, 0, CUSTOM, body.len() as u8]);
+    module.extend(body);
+    let entry = |program: &str| ::programs::Entry {
+        program: program.into(),
+        code: chain
+            .put_blob(::programs::CODE_KIND, module.clone())
+            .unwrap(),
+        params: Vec::new(),
+    };
+    let genesis = ::programs::Genesis {
+        programs: vec![entry(PROGRAM), entry("valset")],
+        views: Vec::new(),
+        hooks: Vec::new(),
+        roles: ::program::Roles::default(),
+        namespaces: Vec::new(),
+    };
+    chain.init(::programs::PROGRAM, &genesis).unwrap();
 }
 
 fn owner_account(chain: &MockChain) -> AccountNumber {
@@ -233,7 +260,7 @@ fn register_node(chain: &MockChain, node: [u8; 32]) {
         .unwrap();
 }
 
-fn place(chain: &MockChain, node: [u8; 32], code: BlobId, grants: Vec<crate::Capability>) {
+fn place(chain: &MockChain, node: [u8; 32], grants: Vec<crate::Capability>) {
     let by_the_vote = Origin::Program("valset".into());
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "valset".into(),
@@ -241,16 +268,15 @@ fn place(chain: &MockChain, node: [u8; 32], code: BlobId, grants: Vec<crate::Cap
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
-    let approved = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: PROGRAM.into(),
-        code: Some(halo::Code {
-            code,
-            len: 0,
+        grants: Some(halo::Grants {
             grants,
+            targets: Vec::new(),
         }),
     };
     chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
         .unwrap();
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),
@@ -620,13 +646,12 @@ fn an_open_service_takes_any_key_placed_with_its_endpoint_and_grants() {
     assert!(serving(&chain, SERVICE).is_empty());
     assert_eq!(coded(&chain, wasm_id), [SERVICE]);
     register_node(&chain, STRANGER);
-    place(&chain, STRANGER, wasm_id, vec![Capability::Http]);
+    place(&chain, STRANGER, vec![Capability::Http]);
     assert!(serving(&chain, SERVICE).is_empty());
     unplace(&chain, 0);
     place(
         &chain,
         STRANGER,
-        wasm_id,
         vec![Capability::Http, Capability::Process],
     );
     assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);

@@ -89,6 +89,3 @@ impl Awaiting for Speech {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(Speech);

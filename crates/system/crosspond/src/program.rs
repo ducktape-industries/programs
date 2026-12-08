@@ -213,6 +213,3 @@ impl Awaiting for Crosspond {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(Crosspond);

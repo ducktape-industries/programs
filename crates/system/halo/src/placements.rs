@@ -1,17 +1,18 @@
 //! Nodes and slots: a halo lists itself and tells the grants its computer accepts; the placement
-//! ACL or the vote places a program's approved code on it within those grants, in the folder it
-//! names, rules its terms and takes it away; a slot runs whatever held code the vote approves.
+//! ACL or the vote places a program on it within its grants row, in the folder it names, rules
+//! its terms and takes it away; a slot answers its program's live code in programs.
 
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state};
-use abi::carrier::halo::Running;
+use abi::BlobId;
+use abi::carrier::halo::{Granted, Running};
 use identity_contract::AccountNumber;
 use programs_contract::held_code;
 use store::{Item, Map};
 
 use crate::{
-    Approved, Capability, Code, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId, Slot,
-    Terms,
+    Approved, Capability, Code, Grants, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId,
+    Slot, Terms,
 };
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
@@ -23,6 +24,8 @@ pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/")
 const PLACED_FOR: Map<(String, Vec<u8>), PlacementId> = Map::new("g/");
 const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
 const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
+const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
+const GRANTS_COPIED: Item<String> = Item::new("rc");
 const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
 const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
@@ -32,11 +35,71 @@ const PLACERS_KEY: &str = "placers";
 const PLACERS: Item<u64> = Item::new(PLACERS_KEY);
 const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
 
-pub(crate) fn seed(ctx: &ExecCtx, codes: Vec<(String, Code)>) -> Result<(), Error> {
+pub(crate) fn seed(
+    ctx: &ExecCtx,
+    codes: Vec<(String, Code)>,
+    grants: Vec<(String, Grants)>,
+) -> Result<(), Error> {
     for (program, code) in codes {
         CODES.put(ctx, &program, &code);
     }
+    for (program, row) in grants {
+        GRANTS.put(ctx, &program, &ordered(row));
+    }
     Ok(())
+}
+
+pub(crate) fn set_grants(
+    ctx: &ExecCtx,
+    program: String,
+    grants: Option<Grants>,
+) -> Result<(), Error> {
+    ctx.env()
+        .authority()
+        .map_err(|_| unauthorized("a program's grants are set by the validators' vote"))?;
+    let placed = slots_for(ctx, &program)?;
+    let Some(grants) = grants else {
+        if !placed.is_empty() {
+            return Err(wrong_state(format!(
+                "{program} still runs in placements {}: unplace them before clearing its grants",
+                ids(&placed)
+            )));
+        }
+        GRANTS.remove(ctx, &program);
+        return Ok(());
+    };
+    let grants = ordered(grants);
+    let mut refusing = Vec::new();
+    for (node, _) in placed {
+        let missing = missing(&grants.grants, &accepts(ctx, &node)?);
+        if !missing.is_empty() {
+            refusing.push(format!(
+                "node {} accepts no {}",
+                abi::hex(&node),
+                names(&missing)
+            ));
+        }
+    }
+    if !refusing.is_empty() {
+        return Err(invalid(format!(
+            "{program}'s grants name grants computers it runs on do not accept: {}",
+            refusing.join("; ")
+        )));
+    }
+    GRANTS.put(ctx, &program, &grants);
+    Ok(())
+}
+
+fn ordered(mut row: Grants) -> Grants {
+    row.grants.sort();
+    row.grants.dedup();
+    row.targets.sort();
+    row.targets.dedup();
+    row
+}
+
+pub(crate) fn grants(ctx: &QueryCtx, program: &str) -> Result<Option<Grants>, Error> {
+    GRANTS.get(ctx, &program.to_owned())
 }
 
 pub(crate) fn set_code(ctx: &ExecCtx, program: String, code: Option<Code>) -> Result<(), Error> {
@@ -105,10 +168,37 @@ pub(crate) fn optional(ctx: &QueryCtx, program: &str) -> Result<Vec<Capability>,
     Ok(OPTIONAL.get(ctx, &program.to_owned())?.unwrap_or_default())
 }
 
-fn granted(ctx: &QueryCtx, slot: Slot, code: &Code) -> Result<Placement, Error> {
+fn granted(ctx: &QueryCtx, slot: Slot) -> Result<Option<Placement>, Error> {
+    let Some(row) = grants(ctx, &slot.program)? else {
+        return Ok(None);
+    };
+    let Some(code) = rostered(ctx, &slot.program)? else {
+        return Ok(None);
+    };
     let offered = optional(ctx, &slot.program)?;
-    let grants = code.granted(&offered, &accepts(ctx, &slot.node)?);
-    Ok(slot.running(code, grants))
+    let grants = row.granted(&offered, &accepts(ctx, &slot.node)?);
+    Ok(Some(slot.placed(code, grants)))
+}
+
+fn rostered(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, Error> {
+    let Some(programs) = ctx.env().roles.get(abi::role::PROGRAMS).cloned() else {
+        return Ok(None);
+    };
+    let asked = programs_contract::Query::Program(program.to_owned());
+    match ctx.query(programs, &asked)? {
+        programs_contract::Reply::Program { entry, .. } => Ok(entry.map(|entry| entry.code)),
+        _ => Err(invalid(
+            "the programs role answered Program with another reply",
+        )),
+    }
+}
+
+fn admitted(ctx: &QueryCtx, program: &str) -> Result<Grants, Error> {
+    grants(ctx, program)?.ok_or_else(|| {
+        not_found(format!(
+            "{program} has no grants row: the validators' vote sets one with Grants before it is placed"
+        ))
+    })
 }
 
 pub(crate) fn code(ctx: &QueryCtx, program: &str) -> Result<Option<Code>, Error> {
@@ -298,19 +388,16 @@ pub(crate) fn place_on(
     let by = placer(ctx)?;
     listed_node(ctx, &node)?;
     if program.is_empty() {
-        return Err(invalid(
-            "a slot names the program whose approved code it runs",
-        ));
+        return Err(invalid("a slot names the program whose live code it runs"));
     }
     if let Some(folder) = &folder {
         one_folder_name(folder)?;
     }
-    let code = approved(ctx, &program)?;
-    held_code(ctx, code.code)?;
-    let missing = missing(&code.grants, &accepts(ctx, &node)?);
+    let row = admitted(ctx, &program)?;
+    let missing = missing(&row.grants, &accepts(ctx, &node)?);
     if !missing.is_empty() {
         return Err(invalid(format!(
-            "node {} accepts no {}, which {program}'s approved code needs",
+            "node {} accepts no {}, which {program}'s grants row names",
             abi::hex(&node),
             names(&missing)
         )));
@@ -355,7 +442,7 @@ fn one_folder_name(folder: &str) -> Result<(), Error> {
 
 pub(crate) fn set_terms(ctx: &ExecCtx, id: PlacementId, terms: Option<Terms>) -> Result<(), Error> {
     placer(ctx)?;
-    held(ctx, id)?.ok_or_else(|| unplaced(id))?;
+    seated(ctx, id)?.ok_or_else(|| unplaced(id))?;
     let Some(mut terms) = terms else {
         TERMS.remove(ctx, &id);
         return Ok(());
@@ -416,8 +503,31 @@ pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     }
     if placed_all {
         accepts_without_listen(ctx, size)?;
+        grants_from_codes(ctx, size)?;
     }
     ctx.set_return_data(abi::encode(&migrated));
+    Ok(())
+}
+
+fn grants_from_codes(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
+    let mut range = Range::prefix(CODES.prefix());
+    if let Some(after) = GRANTS_COPIED.get(ctx)? {
+        range = range.after(CODES.key(&after));
+    }
+    let rows = CODES.scan(ctx, range.limit(size))?;
+    let last = rows.last().map(|(program, _)| program.clone());
+    for (program, code) in rows {
+        if GRANTS.get(ctx, &program)?.is_none() {
+            let row = Grants {
+                grants: code.grants,
+                targets: Vec::new(),
+            };
+            GRANTS.put(ctx, &program, &row);
+        }
+    }
+    if let Some(last) = last {
+        GRANTS_COPIED.put(ctx, &last);
+    }
     Ok(())
 }
 
@@ -484,12 +594,12 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
-    let held = held(ctx, id)?.ok_or_else(|| unplaced(id))?;
-    let by_its_node = ctx.env().signer().is_ok_and(|key| key == held.node);
+    let (node, program) = seated(ctx, id)?.ok_or_else(|| unplaced(id))?;
+    let by_its_node = ctx.env().signer().is_ok_and(|key| key == node);
     if !by_its_node {
         placer(ctx)?;
     }
-    remove(ctx, &held.node, held.id, &held.program)
+    remove(ctx, &node, id, &program)
 }
 
 pub(crate) fn node(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Node>, Error> {
@@ -557,6 +667,34 @@ pub(crate) fn running(
     Ok((running, next))
 }
 
+pub(crate) fn slots(
+    ctx: &QueryCtx,
+    node: Vec<u8>,
+    after: Option<PlacementId>,
+    limit: Option<u32>,
+) -> Result<(Vec<Granted>, Option<PlacementId>), Error> {
+    let unmoved = PLACED.scan(ctx, PLACED.prefix_of(&node).limit(1))?;
+    if !unmoved.is_empty() {
+        return Err(wrong_state(
+            "placements on this node are kept in the old shape: Migrate moves them to slots first",
+        ));
+    }
+    let mut range = SLOTS.prefix_of(&node);
+    if let Some(after) = after {
+        range = range.after(SLOTS.key(&(node.clone(), after)));
+    }
+    let rows = SLOTS.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
+    let mut slots: Vec<Slot> = rows.into_iter().map(|(_, slot)| slot).collect();
+    let next = cut_page(&mut slots, page_size(limit)).map(|last| last.id);
+    let mut granted = Vec::with_capacity(slots.len());
+    for slot in slots {
+        if let Some(grants) = grants(ctx, &slot.program)? {
+            granted.push(Granted { slot, grants });
+        }
+    }
+    Ok((granted, next))
+}
+
 pub(crate) fn placements(
     ctx: &QueryCtx,
     node: Vec<u8>,
@@ -570,16 +708,20 @@ pub(crate) fn placements(
         slots = slots.after(SLOTS.key(&(node.clone(), after)));
         old = old.after(PLACED.key(&(node.clone(), after)));
     }
-    let mut held = Vec::new();
+    let mut held: Vec<(PlacementId, Option<Placement>)> = Vec::new();
     for (_, slot) in SLOTS.scan(ctx, slots.limit(bound))? {
-        let code = approved(ctx, &slot.program)?;
-        held.push(granted(ctx, slot, &code)?);
+        held.push((slot.id, granted(ctx, slot)?));
     }
     let unmoved = PLACED.scan(ctx, old.limit(bound))?;
-    held.extend(unmoved.into_iter().map(|(_, placed)| placed));
-    held.sort_by_key(|placement| placement.id);
-    let next = cut_page(&mut held, size).map(|last| last.id);
-    Ok((held, next))
+    held.extend(
+        unmoved
+            .into_iter()
+            .map(|(_, placed)| (placed.id, Some(placed))),
+    );
+    held.sort_by_key(|(id, _)| *id);
+    let next = cut_page(&mut held, size).map(|(id, _)| *id);
+    let answered = held.into_iter().filter_map(|(_, placement)| placement);
+    Ok((answered.collect(), next))
 }
 
 pub(crate) fn placement(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {
@@ -591,10 +733,20 @@ fn held(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {
         return Ok(None);
     };
     if let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? {
-        let code = approved(ctx, &slot.program)?;
-        return Ok(Some(granted(ctx, slot, &code)?));
+        return granted(ctx, slot);
     }
     PLACED.get(ctx, &(node, id))
+}
+
+fn seated(ctx: &QueryCtx, id: PlacementId) -> Result<Option<(Vec<u8>, String)>, Error> {
+    let Some(node) = NODE_OF.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    if let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? {
+        return Ok(Some((node, slot.program)));
+    }
+    let placed = PLACED.get(ctx, &(node.clone(), id))?;
+    Ok(placed.map(|placed| (node, placed.program)))
 }
 
 fn needs_on(
@@ -603,8 +755,8 @@ fn needs_on(
 ) -> Result<Vec<(PlacementId, String, Vec<Capability>)>, Error> {
     let mut needs = Vec::new();
     for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(&node.to_vec()))? {
-        let code = approved(ctx, &slot.program)?;
-        needs.push((slot.id, slot.program, code.grants));
+        let row = grants(ctx, &slot.program)?.unwrap_or_default();
+        needs.push((slot.id, slot.program, row.grants));
     }
     for (_, placed) in PLACED.scan(ctx, PLACED.prefix_of(&node.to_vec()))? {
         needs.push((placed.id, placed.program, placed.grants));

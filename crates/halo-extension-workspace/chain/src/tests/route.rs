@@ -54,6 +54,7 @@ fn world() -> World {
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<Blobs>("blobs");
+    chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
     chain.seat_awaiting::<Workspace>(PROGRAM);
     chain.seat_awaiting::<Harness>(HARNESS);
     let owner = user(&chain, OWNER_KEY, "Owner");
@@ -70,15 +71,14 @@ fn world() -> World {
     listed(&chain, &NODE_B, owner);
     let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
     described(&chain, &NODE_B, screened);
-    let approved = halo::Op::Code {
+    let granted = halo::Op::Grants {
         program: PROGRAM.into(),
-        code: Some(halo::Code {
-            code: abi::BlobId::Sha256([9; 32]),
-            len: 0,
+        grants: Some(halo::Grants {
             grants: vec![halo::Capability::Shell],
+            targets: Vec::new(),
         }),
     };
-    by_the_vote(&chain, &approved);
+    by_the_vote(&chain, &granted);
     let optional = halo::Op::Optional {
         program: PROGRAM.into(),
         grants: vec![halo::Capability::Screen],

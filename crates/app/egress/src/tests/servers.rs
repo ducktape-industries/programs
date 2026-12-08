@@ -270,7 +270,7 @@ fn a_service_no_one_chose_servers_for_is_served_only_by_keys_placed_with_its_end
     );
     let placed = [200u8; 32];
     register_node(&chain, placed);
-    place(&chain, placed, code, vec![Capability::Http]);
+    place(&chain, placed, vec![Capability::Http]);
     serve(&chain, placed, &[HTTP]).unwrap();
     assert_eq!(serving(&chain, HTTP), [placed.to_vec()]);
     ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));

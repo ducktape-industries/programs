@@ -6,8 +6,8 @@ use programs_contract::CODE_KIND;
 use valset::{Member, Motion, Valset, Voted};
 
 use crate::{
-    Capability, Class, Code, Founded, Genesis, Halo, Lane, LaneId, MAX_NAME, Node, Op, PROGRAM,
-    Placement, PlacementId, Query, Reply,
+    Capability, Class, Code, Founded, Genesis, Grants, Halo, Lane, LaneId, MAX_NAME, Node, Op,
+    PROGRAM, Placement, PlacementId, Query, Reply,
 };
 
 const VALIDATORS: [u8; 2] = [1, 2];
@@ -35,6 +35,7 @@ fn founded_unheld() -> MockChain {
     chain.seat::<Valset>(valset::PROGRAM);
     chain.seat::<Halo>(PROGRAM);
     chain.seat::<blobs::Blobs>(blobs::PROGRAM);
+    chain.seat::<Roster>(programs_contract::PROGRAM);
     let validators = VALIDATORS
         .iter()
         .map(|n| Member {
@@ -55,6 +56,13 @@ fn founded_unheld() -> MockChain {
             founding("live", Class::Client, false),
         ],
         codes: vec![("compute".into(), founded_code())],
+        grants: vec![(
+            "compute".into(),
+            Grants {
+                grants: founded_code().grants,
+                targets: Vec::new(),
+            },
+        )],
     };
     chain.init(PROGRAM, &lanes).unwrap();
     chain
@@ -65,6 +73,46 @@ fn founded_code() -> Code {
         code: abi::BlobId::Sha256([9; 32]),
         len: 900,
         grants: vec![Capability::Process, Capability::Workdir],
+    }
+}
+
+const UNROSTERED: &str = "unrostered";
+
+struct Roster;
+
+impl ::program::Program for Roster {
+    const NAME: &'static str = programs_contract::PROGRAM;
+    type Op = ();
+    type Query = programs_contract::Query;
+    type Reply = programs_contract::Reply;
+
+    fn query(
+        ctx: &::program::QueryCtx,
+        query: programs_contract::Query,
+    ) -> Result<programs_contract::Reply, Error> {
+        match query {
+            programs_contract::Query::Program(program) => {
+                let digest = match program.as_str() {
+                    "compute" => Some([9; 32]),
+                    UNROSTERED => None,
+                    _ => Some([5; 32]),
+                };
+                let entry = digest.map(|digest| programs_contract::Entry {
+                    program,
+                    code: abi::BlobId::Sha256(digest),
+                    params: Vec::new(),
+                });
+                let height = ctx.env().height;
+                Ok(programs_contract::Reply::Program { height, entry })
+            }
+            programs_contract::Query::Renames(_) => {
+                Ok(programs_contract::Reply::Renames(Vec::new()))
+            }
+            other => Err(Error::new(
+                code::UNSUPPORTED,
+                format!("the roster answers no {other:?}"),
+            )),
+        }
     }
 }
 
@@ -175,6 +223,7 @@ fn founding_refuses_a_repeated_name() {
             founding("blobs", Class::Client, false),
         ],
         codes: Vec::new(),
+        grants: Vec::new(),
     };
     let refused = chain.init(PROGRAM, &repeated).unwrap_err();
     assert_eq!(refused.code, code::ALREADY_EXISTS);

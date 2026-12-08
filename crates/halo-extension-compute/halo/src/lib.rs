@@ -122,7 +122,9 @@ impl Awaiting for ComputeHalo {
 }
 
 #[cfg(feature = "program")]
-program::export_awaiting!(ComputeHalo);
+program::export_awaiting!(compute::Compute);
+#[cfg(feature = "program")]
+program::export_halo!(ComputeHalo);
 
 #[cfg(test)]
 mod tests;

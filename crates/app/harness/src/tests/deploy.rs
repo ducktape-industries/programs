@@ -99,10 +99,15 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
             },
         })
         .collect();
-    for (_, program) in roles.iter() {
-        if !entries.iter().any(|entry| entry.program == *program) {
+    let placed = (crate::tests::HALO_PLACED.iter()).map(|program| program.to_string());
+    let unlisted = roles
+        .iter()
+        .map(|(_, program)| program.clone())
+        .chain(placed);
+    for program in unlisted {
+        if !entries.iter().any(|entry| entry.program == program) {
             entries.push(programs::Entry {
-                program: program.clone(),
+                program,
                 code: world
                     .chain
                     .put_blob(programs::CODE_KIND, module(&[]))

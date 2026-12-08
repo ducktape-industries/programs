@@ -12,7 +12,7 @@ pub use egress_contract::*;
 pub use identity_contract::AccountNumber;
 pub use program::Egress;
 pub use rules::{
-    Placed, placed_assigned, placed_coded, placed_endpoint, placed_follow, placed_served,
+    Placed, placed_assigned, placed_endpoint, placed_endpoints, placed_follow, placed_served,
     service_key,
 };
 pub use store::{PageRequest, PageResponse};

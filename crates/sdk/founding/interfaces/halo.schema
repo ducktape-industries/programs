@@ -270,6 +270,25 @@
       }
     ],
     [
+      "Grants",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "grants",
+                "Vec<Capability>"
+              ],
+              [
+                "targets",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -518,6 +537,11 @@
               13,
               "Optional",
               "Op__Optional"
+            ],
+            [
+              14,
+              "Grants",
+              "Op__Grants"
             ]
           ]
         }
@@ -566,6 +590,25 @@
               [
                 "code",
                 "Option<Code>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Grants",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "grants",
+                "Option<Grants>"
               ]
             ]
           }
@@ -758,6 +801,26 @@
               1,
               "Some",
               "Code"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Grants>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Grants"
             ]
           ]
         }
@@ -1071,6 +1134,11 @@
               11,
               "Optional",
               "Query__Optional"
+            ],
+            [
+              12,
+              "Grants",
+              "Query__Grants"
             ]
           ]
         }
@@ -1104,6 +1172,21 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Grants",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -1333,6 +1416,11 @@
               10,
               "Optional",
               "Reply__Optional"
+            ],
+            [
+              11,
+              "Grants",
+              "Reply__Grants"
             ]
           ]
         }
@@ -1368,6 +1456,18 @@
                 "next",
                 "Option<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Grants",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Grants>"
             ]
           }
         }

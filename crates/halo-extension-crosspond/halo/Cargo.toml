@@ -10,7 +10,7 @@ edition.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-program = []
+program = ["crosspond/program"]
 
 [dependencies]
 crosspond-contract = { path = "../../system/crosspond/contract" }

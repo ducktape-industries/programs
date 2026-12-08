@@ -111,7 +111,8 @@ fn serving_answers_a_page_and_its_next_resumes_it() {
 }
 
 #[test]
-fn an_endpoint_service_is_served_and_elected_only_where_its_code_is_placed_with_its_grants() {
+fn an_endpoint_service_is_served_and_elected_where_egress_is_placed_with_its_grants_whatever_its_code()
+ {
     use crate::{Capability, Endpoint};
     let chain = chain();
     let register = Op::Register {
@@ -153,12 +154,25 @@ fn an_endpoint_service_is_served_and_elected_only_where_its_code_is_placed_with_
     assert_eq!(unplaced.code, code::UNAUTHORIZED);
     let placed = [200u8; 32];
     register_node(&chain, placed);
-    place(&chain, placed, code, vec![Capability::Process]);
+    place(&chain, placed, vec![Capability::Process]);
     let ungranted = serve(&chain, placed, &[SERVICE]).unwrap_err();
     assert_eq!(ungranted.code, code::UNAUTHORIZED);
     unplace(&chain, 0);
-    place(&chain, placed, code, vec![Capability::Http]);
+    place(&chain, placed, vec![Capability::Http]);
     serve(&chain, placed, &[SERVICE]).unwrap();
+    let asked = halo::Query::Placements {
+        node: placed.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("halo answers Placements")
+    };
+    assert_ne!(
+        placements[0].code, code,
+        "the placement runs egress's live code, not the code the endpoint names"
+    );
     for _ in 0..4 {
         ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     }
@@ -167,7 +181,7 @@ fn an_endpoint_service_is_served_and_elected_only_where_its_code_is_placed_with_
     ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     let [unserved] = answers(&chain).try_into().unwrap();
     assert_eq!(unserved.unwrap_err().code, code::NOT_FOUND);
-    place(&chain, placed, code, vec![Capability::Http]);
+    place(&chain, placed, vec![Capability::Http]);
     ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     assert_eq!(assigned(&chain, placed).len(), 5);
 }

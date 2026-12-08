@@ -355,6 +355,17 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             Ok(halo::Op::Optional { program, grants }) => {
                 format!("Let nodes that accept them grant {program} {grants:?}")
             }
+            Ok(halo::Op::Grants {
+                program,
+                grants: Some(row),
+            }) => format!(
+                "Let {program} run on nodes with {:?}, submitting to {:?} beside itself",
+                row.grants, row.targets
+            ),
+            Ok(halo::Op::Grants {
+                program,
+                grants: None,
+            }) => format!("Take away {program}'s halo grants"),
             Err(_) => "A lane change this screen can't read".into(),
         },
         Motion::Role { role, .. } => format!("An op for the {role} role"),

@@ -18,7 +18,7 @@ use std::path::Path;
 
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
-use halo_contract::{Capability, Class, Code, Founded, Genesis};
+use halo_contract::{Capability, Class, Founded, Genesis, Grants};
 use program::schema::roots;
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
@@ -122,21 +122,29 @@ pub fn halo_lanes() -> Genesis {
             },
         ],
         codes: Vec::new(),
+        grants: Vec::new(),
     }
 }
 
-// Each extension's placed code a founding seeds halo with (`<program>.halo.wasm`, which
-// `make wasm-guests` builds), and the capabilities its hosted calls use.
-pub const HALO_CODES: [(&str, &[Capability]); 5] = [
-    ("compute", &[Capability::Process, Capability::Submit]),
-    ("crosspond", &[Capability::Lane, Capability::Submit]),
+// Each extension's grants row a founding seeds halo with: the capabilities its node code's hosted
+// calls use, and the other programs its node signature reaches (compute and workspace hand blobs
+// back to the blobs role, files writes its device's identity entry).
+pub const HALO_GRANTS: [(&str, &[Capability], &[&str]); 5] = [
+    (
+        "compute",
+        &[Capability::Process, Capability::Submit],
+        &["blobs"],
+    ),
+    ("crosspond", &[Capability::Lane, Capability::Submit], &[]),
     (
         "files",
         &[Capability::Lane, Capability::Secrets, Capability::Submit],
+        &["identity"],
     ),
     (
         "model",
         &[Capability::Http, Capability::Secrets, Capability::Submit],
+        &[],
     ),
     (
         "workspace",
@@ -146,6 +154,7 @@ pub const HALO_CODES: [(&str, &[Capability]); 5] = [
             Capability::Submit,
             Capability::Shell,
         ],
+        &["blobs"],
     ),
 ];
 
@@ -153,21 +162,16 @@ pub fn conversations_proxies() -> Vec<abi::ProgramId> {
     vec![harness::PROGRAM.to_owned()]
 }
 
-pub fn halo_codes(release: &Path, out: &Path) -> Result<Vec<(String, Code)>> {
-    let mut codes = Vec::new();
-    for (program, grants) in HALO_CODES {
-        let name = format!("{program}.halo.wasm");
-        let bytes = fs::read(release.join(&name))?;
-        let entry = code_entry(&bytes)?;
-        let code = Code {
-            code: entry.id,
-            len: entry.len,
-            grants: grants.to_vec(),
-        };
-        codes.push((program.to_owned(), code));
-        fs::write(out.join(&name), bytes)?;
-    }
-    Ok(codes)
+pub fn halo_grants() -> Vec<(String, Grants)> {
+    (HALO_GRANTS.iter())
+        .map(|(program, grants, targets)| {
+            let row = Grants {
+                grants: grants.to_vec(),
+                targets: targets.iter().map(|target| (*target).to_owned()).collect(),
+            };
+            ((*program).to_owned(), row)
+        })
+        .collect()
 }
 
 pub fn bundle(
@@ -207,7 +211,7 @@ pub fn bundle(
     fs::write(out.join(abi::founding::FILE), procedure)?;
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
     let halo = Genesis {
-        codes: halo_codes(release, out)?,
+        grants: halo_grants(),
         ..halo_lanes()
     };
     fs::write(out.join("halo.params"), abi::encode(&halo))?;

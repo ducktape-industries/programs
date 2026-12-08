@@ -315,3 +315,14 @@ macro_rules! export_awaiting {
         };
     };
 }
+
+#[macro_export]
+macro_rules! export_halo {
+    ($program:ty) => {
+        #[cfg(target_arch = "wasm32")]
+        #[unsafe(no_mangle)]
+        pub extern "C" fn halo_call(ptr: u32, len: u32) -> u64 {
+            $crate::awaiting::exports::call::<$program>(ptr, len)
+        }
+    };
+}

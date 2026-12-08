@@ -18,9 +18,9 @@ PROGRAM_LINKABLE := abi program store
 EXTENSION_CHAINS := $(wildcard crates/halo-extension-*/chain/Cargo.toml)
 crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))) $(patsubst crates/halo-extension-%/chain/Cargo.toml,%,$(shell grep -l '$1' $(EXTENSION_CHAINS))))
 PROGRAMS := $(call crates_with,^program = \[)
-# Each extension's placed code (crates/halo-extension-<name>/halo, its wasm exports behind
-# `program` as a program's are): `wasm-guests` builds it as $(WASM_OUT)/<name>.halo.wasm, and a
-# founding seeds halo with it as <name>'s halo code (founding's HALO_CODES).
+# An extension with node code (crates/halo-extension-<name>/halo) builds its program from that
+# crate: one wasm holding the chain program's `call` and the node's `halo_call` (`program_crate`).
+# Its chain crate exports no program entry; only its describe module builds from it.
 GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(wildcard crates/halo-extension-*/halo/Cargo.toml))
 # A guest whose wasm supplies getrandom's custom backends says `host_random = true` as a view does.
 HOST_RANDOM_GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(shell grep -l '^host_random = true' $(wildcard crates/halo-extension-*/halo/Cargo.toml)))
@@ -57,7 +57,7 @@ BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 WASM_PROFILE = release
 WASM_OUT = $(BUILD_TARGET)/wasm32-unknown-unknown/$(WASM_PROFILE)
 # The artifacts wasm-modules leaves there (the target dir may hold others).
-ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools) $(foreach g,$(GUESTS),$(g).halo.wasm)
+ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools)
 
 # A wasm artifact is the same bytes from any checkout on any machine of one
 # host triple: panic locations would otherwise carry this checkout's, cargo's
@@ -97,8 +97,10 @@ VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 # ever appears with `program` on, and its artifact is copied into $(WASM_OUT)
 # beside the views'.
 PROGRAM_TARGET = $(BUILD_TARGET)/programs/$1
-program_artifact = $(call PROGRAM_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$1).wasm
-program_build = $(WASM_BUILD) --target-dir $(call PROGRAM_TARGET,$1) -p $1 --features program
+program_crate = $(if $(filter $1,$(GUESTS)),halo-extension-$1-halo,$1)
+wasm_build_of = $(if $(filter $1,$(HOST_RANDOM_GUESTS)),$(HOST_RANDOM_BUILD),$(WASM_BUILD))
+program_artifact = $(call PROGRAM_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$(call program_crate,$1)).wasm
+program_build = $(call wasm_build_of,$1) --target-dir $(call PROGRAM_TARGET,$1) -p $(call program_crate,$1) --features program
 # The programs, their describe modules and the views build one target each
 # (wasm-programs/<name>, wasm-describes/<name>, wasm-views/<view>),
 # each in a target dir of its own, so `make -j` builds them at once. A `+` recipe hands cargo
@@ -168,14 +170,6 @@ $(addprefix wasm-programs/,$(PROGRAMS)): wasm-programs/%:
 	@mkdir -p $(WASM_OUT)
 	+@$(call program_build,$*) && $(call place,$(call program_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).wasm)
 
-## builds every extension's placed code (with `program` on) into $(WASM_OUT)/<name>.halo.wasm.
-wasm-guests: $(addprefix wasm-guests/,$(GUESTS))
-
-.PHONY: wasm-guests $(addprefix wasm-guests/,$(GUESTS))
-$(addprefix wasm-guests/,$(GUESTS)): wasm-guests/%:
-	@mkdir -p $(WASM_OUT)
-	+@$(if $(filter $*,$(HOST_RANDOM_GUESTS)),$(HOST_RANDOM_BUILD),$(WASM_BUILD)) --target-dir $(call PROGRAM_TARGET,halo-extension-$*-halo) -p halo-extension-$*-halo --features program && $(call place,$(call program_artifact,halo-extension-$*-halo),$(WASM_OUT)/$*.halo.wasm)
-
 ## the whole suite; the founding suite runs `make wasm-programs` itself.
 test:
 	$(CARGO) test --workspace
@@ -228,7 +222,7 @@ wasm-procedure:
 
 ## builds every program, its describe module and schema, every view (with
 ## its notifier, when it has one) and the founding procedure under $(WASM_OUT)/, unpacked.
-wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-guests wasm-procedure
+wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-procedure
 	@cd $(WASM_OUT) && ls -l $(ARTIFACTS)
 
 ## packs what wasm-modules built as a founding (crates/sdk/founding):
