@@ -1,5 +1,6 @@
-# Every test of every crate in the workspace (the founding suite included) runs on each push to dev
-# or main, so a red test anywhere fails the push.
+# Every test of every crate in the workspace (the founding suite included), and the check that no
+# test file names the live node (tests found their own local network), run on each push to dev or
+# main, so a red test anywhere fails the push. Neither is a merge-line status: this is where they run.
 name = "tests"
 
 [on]
@@ -14,4 +15,13 @@ runs-on = ["pods"]
 image = "rust-1.96.1"
 steps = ["""
 cargo test --workspace --locked --no-fail-fast
+"""]
+
+[[jobs]]
+id = "live"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+hits=$(git grep -nI -e 'duckpond[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
+if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names the live node: tests found a local network and never run on duckpond'; exit 1; fi
 """]

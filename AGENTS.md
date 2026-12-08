@@ -35,12 +35,12 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 - This repository lives on duckpond's forge as `programs`, and forge's `dev`
   and `main` are its branches of record. Its CI (`.forge/workflows`) runs the
-  interfaces check, gates (rustfmt, and no test file names the live node:
-  tests found a local network) and every crate's tests (`tests.toml`, `cargo
-  test --workspace`). A push to a change runs none of them: forge's merge line
-  runs the required `gates.toml#fmt` and `interfaces.toml#schema` once on the
-  change's squash before it lands, and a push to `dev` or `main` runs gates and
-  tests. Its other checks run as compute runs, by whoever lands a change
+  interfaces check, rustfmt (`gates.toml`), and every crate's tests with the
+  check that no test file names the live node, since tests found a local
+  network (`tests.toml`). A push to a change runs none of them: forge's merge
+  line runs the required `gates.toml#fmt` and `interfaces.toml#schema` once on
+  the change's squash before it lands, a push to `dev` runs tests, and a push
+  to `main` runs gates and tests. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
   Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
   there.

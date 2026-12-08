@@ -1,22 +1,12 @@
-# Tests found their own local network and never run on duckpond: a test file that names the live
-# node fails this check. fmt holds every merge to rustfmt: forge's merge line runs it on each
-# change's squash, a required status, and a push to a change runs nothing.
+# fmt holds every merge to rustfmt: forge's merge line runs it once on each change's squash, a
+# required status, and a push to main runs it again; a push to dev or to a change runs nothing.
 name = "gates"
 
 [on]
-push = ["dev", "main"]
+push = ["main"]
 
 [notify]
 channel = "ci"
-
-[[jobs]]
-id = "live"
-runs-on = ["pods"]
-image = "rust-1.96.1"
-steps = ["""
-hits=$(git grep -nI -e 'duckpond[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
-if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names the live node: tests found a local network and never run on duckpond'; exit 1; fi
-"""]
 
 [[jobs]]
 id = "fmt"
