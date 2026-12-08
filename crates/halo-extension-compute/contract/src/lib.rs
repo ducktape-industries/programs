@@ -40,7 +40,6 @@ pub struct Offer {
     pub read: Vec<String>,
     pub toolchains: Vec<(String, String)>,
     pub connect: Option<Vec<u16>>,
-    pub cache_bound: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -105,7 +104,7 @@ pub struct Kept {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds, the ports a run may connect to and its cache bound; no offer withdraws it.", example = crate::examples::offer)]
+    #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds and the ports a run may connect to; no offer withdraws it.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> } = 0,
     #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once handed to a node, and how many it may wait queued while no node takes it (none: until compute hands it to one or it is cancelled). The call answers when the run ends.", example = crate::examples::run)]
     Run {

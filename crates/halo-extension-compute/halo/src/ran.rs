@@ -119,7 +119,6 @@ pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(),
         read: offer.read,
         toolchains: offer.toolchains,
         connect: offer.connect,
-        cache_bound: offer.cache_bound,
         packs: compute::PACKS.to_owned(),
     };
     let ask = ProcessAsk::Confined(confined);

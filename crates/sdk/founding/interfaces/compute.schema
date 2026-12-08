@@ -399,10 +399,6 @@
               [
                 "connect",
                 "Option<Vec<u16>>"
-              ],
-              [
-                "cache_bound",
-                "Option<u64>"
               ]
             ]
           }

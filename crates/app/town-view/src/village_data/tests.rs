@@ -105,7 +105,6 @@ fn offer_of(node: u8) -> (Vec<u8>, compute::Offer) {
         read: vec![],
         toolchains: vec![],
         connect: None,
-        cache_bound: None,
     };
     (vec![node; 4], offer)
 }

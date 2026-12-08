@@ -1262,7 +1262,6 @@ pub(super) fn computed(mut world: World) -> World {
         read: Vec::new(),
         toolchains: Vec::new(),
         connect: None,
-        cache_bound: None,
     };
     let offered = compute::Op::Offer {
         node: COMPUTE_NODE.to_vec(),

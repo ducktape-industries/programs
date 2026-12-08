@@ -36,7 +36,6 @@ fn offered() -> Offered {
         read: vec!["/nix/store".into()],
         toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
         connect: Some(Vec::new()),
-        cache_bound: None,
     }
 }
 

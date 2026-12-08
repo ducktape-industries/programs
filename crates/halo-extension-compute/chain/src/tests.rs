@@ -153,7 +153,6 @@ fn offer(labels: &[&str], reserved: bool) -> Offered {
         read: vec!["/usr".into()],
         toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
         connect: None,
-        cache_bound: None,
     };
     let terms = halo::Terms {
         labels: labels.iter().map(|label| label.to_string()).collect(),

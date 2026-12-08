@@ -10,7 +10,6 @@ pub(crate) fn offer() -> Op {
         read: Vec::new(),
         toolchains: vec![("rust-1.96.1".into(), "/opt/toolchains/rust-1.96.1".into())],
         connect: Some(Vec::new()),
-        cache_bound: None,
     };
     Op::Offer {
         node: NODE.to_vec(),

@@ -71,7 +71,6 @@ fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Mi
                 read: old.offer.read,
                 toolchains: old.offer.toolchains,
                 connect: old.offer.connect,
-                cache_bound: old.offer.cache_bound,
             };
             let owner = old.owner;
             OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
