@@ -366,9 +366,19 @@ impl Awaiting for Harness {
                 reason,
                 model_of,
             } => crate::prompts::revise(&ctx, path, source, reason, model_of).await,
-            Op::Adopt { agent, with } => crate::prompts::adopt(&ctx, agent, with).await,
-            Op::AdoptContext { rule } => crate::prompts::adopt_context(&ctx, rule).await,
-            Op::Restore { path, snapshot } => crate::prompts::restore(&ctx, path, snapshot).await,
+            Op::Adopt { .. } | Op::AdoptContext { .. } | Op::Restore { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses Adopt, AdoptContext and Restore: a prompt is a plain file, read where it is and written with files as its write list allows",
+            )),
+            Op::Release {
+                path,
+                to,
+                after,
+                limit,
+            } => crate::prompts::release(&ctx, path, to, after, limit).await,
+            Op::RetirePromptRevisions { limit } => {
+                crate::retired::retire_prompt_revisions(&ctx, limit)
+            }
         }
     }
 }

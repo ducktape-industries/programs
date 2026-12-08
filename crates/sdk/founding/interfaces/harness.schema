@@ -3773,6 +3773,16 @@
               74,
               "Covers",
               "Op__Covers"
+            ],
+            [
+              75,
+              "Release",
+              "Op__Release"
+            ],
+            [
+              76,
+              "RetirePromptRevisions",
+              "Op__RetirePromptRevisions"
             ]
           ]
         }
@@ -4304,6 +4314,33 @@
       }
     ],
     [
+      "Op__Release",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "to",
+                "Party"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Renew",
       {
         "struct": {
@@ -4400,6 +4437,21 @@
                 "after",
                 "Option<u64>"
               ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RetirePromptRevisions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "limit",
                 "u64"
@@ -6351,6 +6403,80 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Party",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Party__Account"
+            ],
+            [
+              1,
+              "Program",
+              "Party__Program"
+            ],
+            [
+              3,
+              "Group",
+              "Party__Group"
+            ],
+            [
+              4,
+              "Vote",
+              "Party__Vote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Party__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Vote",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -9762,6 +9888,10 @@
               [
                 "RecodeComputeWatches",
                 "Option<u64>"
+              ],
+              [
+                "Release",
+                "Option<Vec<u8>>"
               ]
             ]
           }

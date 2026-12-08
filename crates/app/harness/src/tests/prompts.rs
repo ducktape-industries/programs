@@ -1,10 +1,9 @@
 use super::*;
 
 const CONTEXT: &str = "/home/Ada/network";
-const RULE: &str = "/home/Ada/rule.md";
-const DOCTRINE: &str = "/prompts/network/doctrine.md";
+const RULE_TEXT: &str = "Rewrite whole; keep it short.";
 
-fn locked() -> World {
+fn networked() -> World {
     let unbound: ::program::Roles = ::program::MockHost::roles()
         .iter()
         .filter(|(role, _)| *role != abi::role::ACCESS)
@@ -25,21 +24,37 @@ fn locked() -> World {
         &format!("{CONTEXT}/network.md"),
         "A test network.",
     );
-    commit(&world.chain, ADA, RULE, "Rewrite whole; keep it short.");
+    commit(
+        &world.chain,
+        ADA,
+        &format!("{CONTEXT}/revise.md"),
+        RULE_TEXT,
+    );
     let set = Op::SetContext {
         root: CONTEXT.into(),
     };
     world.chain.submit(vote(), harness(), &set).unwrap();
-    lock_prompts();
     world
+}
+
+fn with_programs_listed(world: &mut World) {
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    use crate::schema::tests::code_with;
+    use ::program::schema::interface;
+    let codes = [
+        (PROGRAM, code_with(&interface::<Harness>())),
+        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (
+            ::conversations::PROGRAM,
+            code_with(&interface::<::conversations::Conversations>()),
+        ),
+    ];
+    crate::schema::tests::listed(&world.chain, &codes);
 }
 
 fn vote() -> Origin {
     Origin::Program(::program::MockHost::role(abi::role::VALIDATORS))
-}
-
-fn config_of(world: &World) -> String {
-    format!("/prompts/{}/config.md", world.agent)
 }
 
 fn read_file(chain: &MockChain, path: &str) -> Option<String> {
@@ -51,19 +66,6 @@ fn read_file(chain: &MockChain, path: &str) -> Option<String> {
     };
     match chain.query(files::PROGRAM, &asked) {
         Ok(files::Reply::Contents(contents)) => Some(String::from_utf8(contents.bytes).unwrap()),
-        _ => None,
-    }
-}
-
-fn script_of(chain: &MockChain, agent: AccountNumber) -> Option<String> {
-    let asked = identity_contract::Query::Profile { number: agent };
-    let Ok(identity_contract::Reply::Profile(Some(profile))) =
-        chain.query(identity::PROGRAM, &asked)
-    else {
-        return None;
-    };
-    match profile.kind {
-        identity_contract::Kind::Program { script, .. } => script.map(|script| script.config),
         _ => None,
     }
 }
@@ -88,6 +90,11 @@ fn written_by(chain: &MockChain, path: &str, write: ownership::Writers) {
         .unwrap();
 }
 
+fn the_agent_writes(world: &World, path: &str) {
+    let listed = vec![ownership::Party::Account(world.agent)];
+    written_by(&world.chain, path, ownership::Writers::Listed(listed));
+}
+
 fn head(chain: &MockChain) -> BlobId {
     match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
         files::Reply::Head(Some(head)) => head.id,
@@ -95,28 +102,9 @@ fn head(chain: &MockChain) -> BlobId {
     }
 }
 
-fn adopted(world: &World) {
-    let chain = &world.chain;
-    for source in [CONFIG, CONTEXT, RULE] {
-        let harness_too = vec![ownership::Party::Program(harness())];
-        written_by(chain, source, ownership::Writers::Listed(harness_too));
-    }
-    let context = Op::AdoptContext { rule: RULE.into() };
-    chain.submit(vote(), harness(), &context).unwrap();
-    let adopt = Op::Adopt {
-        agent: world.agent,
-        with: Vec::new(),
-    };
-    chain.submit(signed(ADA), harness(), &adopt).unwrap();
-}
-
-fn put_by(chain: &MockChain, key: &[u8], path: &str) -> Result<Vec<u8>, Error> {
-    let base = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
-        files::Reply::Head(head) => head.map(|row| row.id),
-        other => panic!("{other:?}"),
-    };
+fn put_by(chain: &MockChain, origin: Origin, path: &str) -> Result<Vec<u8>, Error> {
     let commit = files::Op::Commit {
-        base,
+        base: Some(head(chain)),
         message: "by hand".into(),
         changes: vec![files::Change::Put {
             path: path.into(),
@@ -128,92 +116,26 @@ fn put_by(chain: &MockChain, key: &[u8], path: &str) -> Result<Vec<u8>, Error> {
             },
         }],
     };
-    chain.submit(signed(key), files::PROGRAM, &commit)
+    chain.submit(origin, files::PROGRAM, &commit)
 }
 
-#[test]
-fn a_configuration_outside_harnesss_root_is_left_out_and_asks_no_model() {
-    let world = locked();
-    let chain = &world.chain;
-    let thread = world.mention("m1", "hello");
-    chain.at(2, 0);
-    assert!(called(chain).is_empty(), "no model is asked");
-    let said = notices(chain, thread).join("\n");
-    assert!(said.contains("outside /prompts"), "{said}");
-}
-
-#[test]
-fn adopt_moves_the_prompt_and_context_beneath_the_root_and_no_one_writes_there_by_hand() {
-    let world = locked();
-    let chain = &world.chain;
-    adopted(&world);
-    assert_eq!(read_file(chain, &config_of(&world)), Some(md(&scout())));
-    assert_eq!(script_of(chain, world.agent), Some(config_of(&world)));
-    assert_eq!(
-        read_file(chain, "/prompts/network/revise.md").as_deref(),
-        Some("Rewrite whole; keep it short.")
-    );
-    assert_eq!(
-        read_file(chain, "/prompts/network/network.md").as_deref(),
-        Some("A test network.")
-    );
-    let network = format!("{CONTEXT}/network.md");
-    for gone in [CONFIG, RULE, network.as_str()] {
-        assert_eq!(read_file(chain, gone), None, "{gone} is moved, not copied");
+fn guard_of(chain: &MockChain, path: &str) -> Option<String> {
+    let asked = files::Query::Guarded { path: path.into() };
+    match chain.query(files::PROGRAM, &asked).unwrap() {
+        files::Reply::Guarded(nearest) => nearest,
+        other => panic!("{other:?}"),
     }
-    for path in [config_of(&world), "/prompts/network/new.md".to_owned()] {
-        let refused = put_by(chain, ADA, &path).unwrap_err();
-        assert_eq!(refused.code, code::UNAUTHORIZED, "{path}");
+}
+
+fn guard_owner(chain: &MockChain, path: &str) -> Option<ownership::Party> {
+    let asked = ownership::Query::Record {
+        program: files::PROGRAM.into(),
+        key: files::guard_key(path),
+    };
+    match chain.query(ownership::PROGRAM, &asked).unwrap() {
+        ownership::Reply::Record(record) => record.map(|record| record.owner),
+        other => panic!("{other:?}"),
     }
-    let thread = world.opened("m1", "hello", Some(WINDOW));
-    chain.at(3, 0);
-    let calls = json!([tool_use(
-        "toolu_p",
-        "files_write",
-        json!({ "path": "/prompts/network/new.md", "content": "a" })
-    )]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    let_call_run(chain, "toolu_p");
-    let (text, failed) = result_of(chain, thread, "toolu_p");
-    assert!(failed, "{text}");
-    assert!(text.contains("harness alone writes"), "{text}");
-}
-
-#[test]
-fn adopt_is_refused_where_harness_may_not_remove_a_source_and_leaves_it_whole() {
-    let world = locked();
-    let chain = &world.chain;
-    written_by(chain, CONFIG, ownership::Writers::Owner);
-    let adopt = Op::Adopt {
-        agent: world.agent,
-        with: Vec::new(),
-    };
-    let refused = chain.submit(signed(ADA), harness(), &adopt).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
-    assert_eq!(read_file(chain, CONFIG), Some(md(&scout())));
-    assert_eq!(read_file(chain, &config_of(&world)), None);
-    assert_eq!(script_of(chain, world.agent).as_deref(), Some(CONFIG));
-}
-
-#[test]
-fn a_file_written_beneath_the_root_before_the_lock_is_read_by_no_one_and_stops_adoption() {
-    let world = locked();
-    let chain = &world.chain;
-    let squatted = config_of(&world);
-    commit(chain, BO, &squatted, &md(&scout()));
-    let adopt = Op::Adopt {
-        agent: world.agent,
-        with: Vec::new(),
-    };
-    let refused = chain.submit(signed(ADA), harness(), &adopt).unwrap_err();
-    assert!(refused.message.contains(&squatted), "{}", refused.message);
-    scripted(chain, world.agent, &squatted);
-    let thread = world.mention("m1", "hello");
-    chain.at(2, 0);
-    assert!(called(chain).is_empty(), "no model is asked");
-    let said = notices(chain, thread).join("\n");
-    assert!(said.contains("not harness's"), "{said}");
 }
 
 fn seq_of(chain: &MockChain, id: &str) -> u64 {
@@ -228,52 +150,41 @@ fn seq_of(chain: &MockChain, id: &str) -> u64 {
     source.seq
 }
 
-fn with_a_person_only_section() -> World {
-    let world = locked();
-    let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n\n[[section]]\nname = \"Doctrine\"\nfile = \"doctrine.md\"\nperson_only = true\n";
-    commit(
-        &world.chain,
-        ADA,
-        &format!("{CONTEXT}/context.toml"),
-        manifest,
-    );
-    commit(
-        &world.chain,
-        ADA,
-        &format!("{CONTEXT}/doctrine.md"),
-        "Pin one.",
-    );
-    adopted(&world);
-    world
+fn front_of(text: &str) -> String {
+    crate::config::front_matter(text).unwrap().to_owned()
 }
 
-fn revised_by_ada(world: &World, path: &str, height: u64, new_body: &str) {
-    let chain = &world.chain;
+fn written_with(chain: &MockChain, height: u64, call: &str, path: &str, content: &str) {
     chain.at(height, 0);
-    world.post(
-        ADA,
-        "general",
-        "s1",
-        "Keep notes in /shared/notes from now on.",
-    );
-    let revise = Op::Revise {
-        path: path.into(),
-        source: PromptSource {
-            channel: "general".into(),
-            seq: seq_of(chain, "s1"),
-        },
-        reason: "notes moved".into(),
-        model_of: Some(world.agent),
-    };
-    chain.submit(signed(ADA), harness(), &revise).unwrap();
+    let calls = json!([tool_use(
+        call,
+        "files_write",
+        json!({ "path": path, "content": content })
+    )]);
+    model_says(chain, calls, "tool_use");
     chain.at(height + 1, 0);
+    let_call_run(chain, call);
+}
+
+fn revise_call(path: &str, seq: u64) -> Value {
+    let revise = json!({ "revise": {
+        "path": path,
+        "source": { "channel": "general", "seq": seq },
+        "reason": "notes moved",
+        "model_of": null,
+    } });
+    json!({ "program": PROGRAM, "op": revise })
+}
+
+fn repassed(chain: &MockChain, height: u64, new_body: &str) {
+    chain.at(height, 0);
     let [request] = called(chain).try_into().expect("one repass asked");
     let sent = body(chain, &request).to_string();
     assert!(
         sent.contains("Keep notes in /shared/notes from now on."),
         "{sent}"
     );
-    assert!(sent.contains("Rewrite whole; keep it short."), "{sent}");
+    assert!(sent.contains(RULE_TEXT), "{sent}");
     let text = format!("{new_body}\n=== note ===\nNotes moved to /shared/notes.");
     let message = json!({
         "id": "msg_1",
@@ -290,8 +201,134 @@ fn revised_by_ada(world: &World, path: &str, height: u64, new_body: &str) {
         headers: Vec::new(),
         body: whole,
     });
-    chain.at(height + 2, 0);
     answer_raw(chain, &request, Answer::Output(output));
+    chain.at(height + 1, 0);
+}
+
+fn revised_by_the_agent(world: &World, path: &str, new_body: &str) -> (u64, String) {
+    let chain = &world.chain;
+    world.post(
+        ADA,
+        "general",
+        "s1",
+        "Keep notes in /shared/notes from now on.",
+    );
+    let seq = seq_of(chain, "s1");
+    let thread = world.opened("m1", "move the notes", Some(WINDOW));
+    super::schedule::turn(world, 3, &[("rev", "network_call", revise_call(path, seq))]);
+    repassed(chain, 5, new_body);
+    (thread, "rev".to_owned())
+}
+
+#[test]
+fn a_prompt_someone_else_wrote_beneath_a_root_harness_owns_is_read_and_asks_the_model() {
+    let world = networked();
+    lock_prompts();
+    let chain = &world.chain;
+    let elsewhere = format!("/prompts/{}/config.md", world.agent);
+    commit(chain, BO, &elsewhere, &md(&scout()));
+    assert_eq!(guard_of(chain, &elsewhere), Some(elsewhere.clone()));
+    scripted(chain, world.agent, &elsewhere);
+    world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(!called(chain).is_empty(), "the model is asked");
+}
+
+#[test]
+fn an_agents_own_write_to_its_prompt_lands_and_reaches_its_live_conversation_as_the_changes() {
+    let world = networked();
+    let chain = &world.chain;
+    the_agent_writes(&world, CONFIG);
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let rewritten = md(&Config {
+        system: "Keep notes in /shared/notes.".into(),
+        ..scout()
+    });
+    written_with(chain, 3, "toolu_p", CONFIG, &rewritten);
+    let (text, failed) = result_of(chain, thread, "toolu_p");
+    assert!(!failed, "{text}");
+    assert_eq!(read_file(chain, CONFIG), Some(rewritten));
+    chain.at(5, 0);
+    let (request, _) = open_request(chain);
+    let sent = body(chain, &request).to_string();
+    assert!(sent.contains("The system prompt changed"), "{sent}");
+    assert!(sent.contains("Keep notes in /shared/notes."), "{sent}");
+}
+
+#[test]
+fn a_write_list_naming_only_people_refuses_an_agents_write_to_the_doctrine() {
+    let world = networked();
+    let chain = &world.chain;
+    let doctrine = format!("{CONTEXT}/doctrine.md");
+    commit(chain, ADA, &doctrine, "Pin one.");
+    written_by(chain, &doctrine, ownership::Writers::Owner);
+    let thread = world.opened("m1", "add a pin", Some(WINDOW));
+    written_with(chain, 3, "toolu_d", &doctrine, "Pin one. Pin two.");
+    let (text, failed) = result_of(chain, thread, "toolu_d");
+    assert!(failed, "{text}");
+    assert!(!text.contains("harness alone writes"), "{text}");
+    assert_eq!(read_file(chain, &doctrine).as_deref(), Some("Pin one."));
+}
+
+#[test]
+fn revise_commits_the_repassed_text_as_the_agent_that_sends_it() {
+    let mut world = networked();
+    with_programs_listed(&mut world);
+    the_agent_writes(&world, CONFIG);
+    let (thread, call) = revised_by_the_agent(&world, CONFIG, "Keep notes in /shared/notes.");
+    let chain = &world.chain;
+    super::schedule::succeeded(chain, thread, &call);
+    let front = front_of(&md(&scout()));
+    assert_eq!(
+        read_file(chain, CONFIG),
+        Some(format!("{front}Keep notes in /shared/notes.\n"))
+    );
+}
+
+#[test]
+fn revise_of_a_file_whose_write_list_leaves_the_agent_out_is_refused_and_leaves_it_whole() {
+    let mut world = networked();
+    with_programs_listed(&mut world);
+    let doctrine = format!("{CONTEXT}/doctrine.md");
+    commit(&world.chain, ADA, &doctrine, "Pin one.");
+    written_by(&world.chain, &doctrine, ownership::Writers::Owner);
+    let (thread, call) = revised_by_the_agent(&world, &doctrine, "Pin one. Pin two.");
+    let chain = &world.chain;
+    super::schedule::refused(chain, thread, &call);
+    assert_eq!(read_file(chain, &doctrine).as_deref(), Some("Pin one."));
+}
+
+#[test]
+fn a_persons_revise_is_refused_as_harness_writes_only_as_its_agents() {
+    let world = networked();
+    let chain = &world.chain;
+    world.post(ADA, "general", "s1", "Keep notes in /shared/notes.");
+    let revise = Op::Revise {
+        path: CONFIG.into(),
+        source: PromptSource {
+            channel: "general".into(),
+            seq: seq_of(chain, "s1"),
+        },
+        reason: "notes moved".into(),
+        model_of: Some(world.agent),
+    };
+    let refused = chain.submit(signed(ADA), harness(), &revise).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert!(refused.message.contains("write the file with files"));
+    assert!(called(chain).is_empty(), "no repass is asked");
+    assert_eq!(read_file(chain, CONFIG), Some(md(&scout())));
+}
+
+#[test]
+fn an_agents_revise_of_the_manifest_is_written_only_as_a_manifest_that_reads() {
+    let manifest = format!("{CONTEXT}/context.toml");
+    let mut world = networked();
+    with_programs_listed(&mut world);
+    the_agent_writes(&world, &manifest);
+    let before = read_file(&world.chain, &manifest);
+    let (thread, call) = revised_by_the_agent(&world, &manifest, "[[section]\nname = ");
+    super::schedule::refused(&world.chain, thread, &call);
+    assert_eq!(read_file(&world.chain, &manifest), before);
 }
 
 #[test]
@@ -323,80 +360,8 @@ fn a_repass_answer_splits_into_its_new_text_and_its_note() {
 }
 
 #[test]
-fn revise_rewrites_the_body_from_a_fresh_repass_and_keeps_the_front_matter() {
-    let world = locked();
-    let chain = &world.chain;
-    adopted(&world);
-    revised_by_ada(
-        &world,
-        &config_of(&world),
-        1,
-        "Keep notes in /shared/notes.",
-    );
-    let written = read_file(chain, &config_of(&world)).unwrap();
-    let before = md(&scout());
-    let front = crate::config::front_matter(&before).unwrap();
-    assert_eq!(written, format!("{front}Keep notes in /shared/notes.\n"));
-}
-
-#[test]
-fn a_revision_reaches_a_live_conversation_as_its_whole_new_system_prompt() {
-    let world = locked();
-    let chain = &world.chain;
-    adopted(&world);
-    let thread = world.opened("m1", "hello", Some(WINDOW));
-    chain.at(3, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Hi." }]),
-        "end_turn",
-    );
-    revised_by_ada(
-        &world,
-        &config_of(&world),
-        4,
-        "Keep notes in /shared/notes, sorted by job.",
-    );
-    chain.at(7, 0);
-    world.mention("m2", "again");
-    let (request, _) = open_request(chain);
-    let sent = body(chain, &request).to_string();
-    assert!(
-        sent.contains("Keep notes in /shared/notes, sorted by job."),
-        "{sent}"
-    );
-    assert!(!sent.contains("Keep notes in /shared."), "{sent}");
-    let told = frames(chain, thread).into_iter().any(|body| match body {
-        Body::Post { text, .. } => text.contains("The system prompt changed"),
-        _ => false,
-    });
-    assert!(!told, "the whole prompt is sent, not a list of changes");
-}
-
-#[test]
-fn restore_writes_back_the_text_a_revise_replaced() {
-    let world = locked();
-    let chain = &world.chain;
-    adopted(&world);
-    let before = head(chain);
-    revised_by_ada(
-        &world,
-        &config_of(&world),
-        1,
-        "Keep notes in /shared/notes.",
-    );
-    assert_ne!(read_file(chain, &config_of(&world)), Some(md(&scout())));
-    let restore = Op::Restore {
-        path: config_of(&world),
-        snapshot: before,
-    };
-    chain.submit(signed(ADA), harness(), &restore).unwrap();
-    assert_eq!(read_file(chain, &config_of(&world)), Some(md(&scout())));
-}
-
-#[test]
-fn an_agents_own_compaction_text_is_written_new_and_follows_the_networks_on_a_summary() {
-    let world = locked();
+fn an_agents_own_compaction_text_beside_its_configuration_follows_the_networks_on_a_summary() {
+    let world = networked();
     let chain = &world.chain;
     commit(
         chain,
@@ -404,7 +369,6 @@ fn an_agents_own_compaction_text_is_written_new_and_follows_the_networks_on_a_su
         &format!("{CONTEXT}/compaction.md"),
         "Keep each decision with its purpose.\n",
     );
-    adopted(&world);
     world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -412,13 +376,9 @@ fn an_agents_own_compaction_text_is_written_new_and_follows_the_networks_on_a_su
         json!([{ "type": "text", "text": "Hi." }]),
         "end_turn",
     );
-    let own = format!("/prompts/{}/compaction.md", world.agent);
-    assert_eq!(read_file(chain, &own), None);
-    revised_by_ada(&world, &own, 4, "Carry every open task.");
-    assert_eq!(
-        read_file(chain, &own).as_deref(),
-        Some("Carry every open task.\n")
-    );
+    chain.at(4, 0);
+    let own = "/home/Ada/agents/compaction.md";
+    commit(chain, ADA, own, "Carry every open task.\n");
     chain.at(7, 0);
     world.mention("m2", "two");
     chain.at(8, 0);
@@ -447,86 +407,40 @@ fn an_agents_own_compaction_text_is_written_new_and_follows_the_networks_on_a_su
 }
 
 #[test]
-fn a_section_the_manifest_marks_person_only_is_revised_by_a_person() {
-    let world = with_a_person_only_section();
-    revised_by_ada(&world, DOCTRINE, 1, "Pin one. Pin two.");
-    assert_eq!(
-        read_file(&world.chain, DOCTRINE).as_deref(),
-        Some("Pin one. Pin two.\n")
-    );
-}
-
-#[test]
-fn an_agent_on_a_persons_message_may_not_revise_the_rule_the_manifest_or_a_person_only_section() {
-    let mut world = with_a_person_only_section();
-    world.chain.seat::<programs::Programs>(programs::PROGRAM);
-    use crate::schema::tests::code_with;
-    use ::program::schema::interface;
-    let codes = [
-        (PROGRAM, code_with(&interface::<Harness>())),
-        (files::PROGRAM, code_with(&interface::<files::Files>())),
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
-        (
-            ::conversations::PROGRAM,
-            code_with(&interface::<::conversations::Conversations>()),
-        ),
-    ];
-    crate::schema::tests::listed(&world.chain, &codes);
+fn release_hands_the_guards_harness_kept_beneath_a_folder_to_one_owner() {
+    let world = networked();
+    lock_prompts();
     let chain = &world.chain;
-    world.post(ADA, "general", "s1", "Add a pin to the doctrine.");
-    let seq = seq_of(chain, "s1");
-    let thread = world.opened("m1", "add the pin", Some(WINDOW));
-    let files = [
-        ("rule", "/prompts/network/revise.md"),
-        ("manifest", "/prompts/network/context.toml"),
-        ("doctrine", DOCTRINE),
-    ];
-    let before: Vec<Option<String>> = files
+    let folder = format!("/prompts/{}", world.agent);
+    let files: Vec<String> = ["config.md", "soul.md", "notes/one.md"]
         .iter()
-        .map(|(_, path)| read_file(chain, path))
+        .map(|name| format!("{folder}/{name}"))
         .collect();
-    let calls: Vec<(&str, &str, Value)> = files
-        .iter()
-        .map(|(call, path)| {
-            let revise = json!({ "revise": {
-                "path": path,
-                "source": { "channel": "general", "seq": seq },
-                "reason": "add the pin",
-                "model_of": null,
-            } });
-            let input = json!({ "program": PROGRAM, "op": revise });
-            (*call, "network_call", input)
-        })
-        .collect();
-    super::schedule::turn(&world, 3, &calls);
-    for (call, path) in files {
-        let refused = super::schedule::refused(chain, thread, call);
-        let why = format!("resolve: {path} is revised by a person, not on a person's message");
-        assert!(refused.contains(&why), "{refused}");
+    for file in &files {
+        put_by(chain, Origin::Program(harness()), file).unwrap();
+        assert_eq!(guard_of(chain, file).as_ref(), Some(file));
     }
-    let after: Vec<Option<String>> = files
-        .iter()
-        .map(|(_, path)| read_file(chain, path))
-        .collect();
-    assert_eq!(after, before);
-}
-
-#[test]
-fn a_persons_revise_of_the_manifest_is_written_only_as_a_manifest_that_reads() {
-    let manifest = "/prompts/network/context.toml";
-    let world = with_a_person_only_section();
-    let before = read_file(&world.chain, manifest);
-    revised_by_ada(&world, manifest, 1, "[[section]\nname = ");
-    assert_eq!(read_file(&world.chain, manifest), before);
-    let world = with_a_person_only_section();
-    let flagged = "[[section]]\nname = \"Doctrine\"\nfile = \"doctrine.md\"\nperson_only = \"yes\"";
-    revised_by_ada(&world, manifest, 1, flagged);
-    assert_eq!(read_file(&world.chain, manifest), before);
-    let world = with_a_person_only_section();
-    let reads = "[[section]]\nname = \"Doctrine\"\nfile = \"doctrine.md\"\nperson_only = true";
-    revised_by_ada(&world, manifest, 1, reads);
-    assert_eq!(
-        read_file(&world.chain, manifest),
-        Some(format!("{reads}\n"))
-    );
+    let to = ownership::Party::Account(world.ada);
+    let release = |after| Op::Release {
+        path: folder.clone(),
+        to: to.clone(),
+        after,
+        limit: 1,
+    };
+    let mut after = None;
+    for _ in 0..8 {
+        let answer = chain.submit(vote(), harness(), &release(after)).unwrap();
+        after = abi::decode::<Option<Vec<u8>>>(&answer).unwrap();
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(after, None, "every page is read");
+    for file in &files {
+        assert_eq!(guard_of(chain, file), Some(folder.clone()), "{file}");
+    }
+    assert_eq!(guard_owner(chain, &folder), Some(to));
+    put_by(chain, signed(ADA), &files[0]).unwrap();
+    let refused = put_by(chain, signed(BO), &files[1]).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
 }

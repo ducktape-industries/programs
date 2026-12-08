@@ -253,7 +253,7 @@ mod op {
             description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
         )]
         IndexChannels { limit: u64 },
-        #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed), and person_only = true on a section only a person revises (Revise). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
+        #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
         SetContext { root: String },
         #[tool_op(description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. The validators' vote, or an account holding the name harness runs under in programs (programs Owner): a person's device trusts the key a gateway names.", example = examples::set_gateway)]
         SetGateway {
@@ -284,7 +284,7 @@ mod op {
         )]
         SetExtensions { extensions: Vec<Extension> } = 61,
         #[tool_op(
-            description = "Rewrite a prompt beneath the files root harness owns, the only way one is written: harness reads the source chat message itself, the network context's revise.md rule whole and the file, and a model asked afresh, without the conversation that asked, writes the file's whole new text under that rule; the front matter stays byte for byte, the commit names the source, the reason and the model's note, and each conversation that reads the file is sent its whole new system prompt or context next. An agent's prompt (<root>/<account>/...) is revised by that agent, its manager or a person; the network's context by anyone on a person's message; the rule, the context's context.toml and each section it marks person_only = true by a person, sending Revise as their own account. model_of names the agent whose model repasses it: the file's agent if omitted, else the sender. Refused naming the step (resolve, source, rule, repass, write), or stale if the file changed meanwhile. A file not there yet is written new from an empty text; one that was there has the text it replaced kept as <root>/replaced/<the snapshot it read>/..., for Restore. A compaction.md (the network context's, then the agent's own) is what its conversations are summarized with, not a prompt, so revising one sends no one a new prompt. Returns the new snapshot, that replaced snapshot, the body's length before and after, and the note.",
+            description = "Rewrite a prompt file whole as the agent that sends it, one way among any writer's: harness reads the source chat message itself (as the agent reads it), the network context's revise.md rule whole and the file, and a model asked afresh, without the conversation that asked, writes the file's whole new text under that rule; the front matter stays byte for byte, and harness commits it as the sending agent on the snapshot it read, so the file's write list judges it as any write of the agent's own, the commit naming the source, the reason and the model's note. An agent harness runs sends it; a person writes a file with files. model_of names the agent whose model repasses it, the sender if omitted. Refused naming the step (resolve, source, rule, repass, write), or stale if the file changed meanwhile. A file not there yet is written new from an empty text. Each conversation that reads the file is told what changed before its next turn, as for any write. Returns the new snapshot, the snapshot it read as replaced, the body's length before and after, and the note.",
             returns = Revised
         )]
         Revise {
@@ -294,17 +294,17 @@ mod op {
             model_of: Option<u64>,
         } = 63,
         #[tool_op(
-            description = "Move an agent's prompt beneath the files root harness owns, byte for byte: its configuration as <root>/<account>/config.md and each opening file, and each file with names, beside it, listed in its opens_with; guard the root as harness's own, remove the sources in the same commit and point the agent's script at the new configuration; refused where harness may not remove a source (its write list must name harness) or where a file beneath <root>/<account> keeps another writer's list. The agent's manager, a person, the validators' vote or an account holding the name harness runs under in programs. Returns the new configuration's path.",
+            description = "Refused: a prompt is a plain file, read where the agent's script names it, so nothing moves it beneath a folder harness owns.",
             returns = String
         )]
         Adopt { agent: u64, with: Vec<String> },
         #[tool_op(
-            description = "Move the network's context folder beneath the files root harness owns as <root>/network, byte for byte, with rule as its revise.md, removing both sources in the same commit as Adopt does, and read the context from there. The validators' vote, or an account holding the name harness runs under in programs. Returns the new root.",
+            description = "Refused: the network's context is read from the folder SetContext names, wherever it is.",
             returns = String
         )]
         AdoptContext { rule: String },
         #[tool_op(
-            description = "Write a prompt beneath the files root harness owns back to the text a Revise kept when it answered snapshot as replaced, keeping the text this replaces the same way, and send each conversation that reads it the whole of it next. A person. Returns as Revise does, its note naming snapshot.",
+            description = "Refused: harness keeps no replaced copies; a prompt's earlier text is files' to keep.",
             returns = Revised
         )]
         Restore { path: String, snapshot: BlobId },
@@ -332,6 +332,20 @@ mod op {
             place: Place,
             covered: bool,
         } = 74,
+        #[tool_op(
+            description = "Hand on the guards harness kept as its own while files' params named it owner of a root, a page at a time: unguard each guard harness holds on the files and folders beneath path, at most limit of them after after, and on the last page guard path if it keeps no guard of its own and transfer path's guard to to, linked to harness's Only me policy until to relinks it. The validators' vote, or an account holding the name harness runs under in programs. Returns the cursor to send as after next, or null once path is handed on.",
+            returns = Option<Vec<u8>>
+        )]
+        Release {
+            path: String,
+            to: ::ownership::Party,
+            after: Option<Vec<u8>>,
+            limit: u64,
+        } = 75,
+        #[tool_op(
+            description = "Let go of the counters that once sent a revised prompt whole: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left."
+        )]
+        RetirePromptRevisions { limit: u64 } = 76,
     }
 }
 pub use op::Op;
@@ -2177,6 +2191,14 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Move at most {limit} pictures kept before they named their source"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::Release { path, to, .. } => (
+            format!("Hand the guards harness kept at {path} to {to}"),
+            vec![field("path", Value::text(path))],
+        ),
+        Op::RetirePromptRevisions { limit } => (
+            "Let go of the prompt revision counters".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2315,6 +2337,8 @@ fn op_variants_only_append() {
             "MovePictures",
             "-",
             "Covers",
+            "Release",
+            "RetirePromptRevisions",
         ]
     );
 }

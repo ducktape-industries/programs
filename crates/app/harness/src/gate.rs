@@ -97,6 +97,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Adopt { .. }
         | Op::AdoptContext { .. }
         | Op::Restore { .. }
+        | Op::Release { .. }
+        | Op::RetirePromptRevisions { .. }
         | Op::SetContext { .. }
         | Op::SetGateway { .. }
         | Op::SetExtensions { .. }

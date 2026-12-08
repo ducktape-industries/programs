@@ -23,7 +23,6 @@ pub(crate) struct Planned {
     kept: KeptSystem,
     to_store: bool,
     notice: Option<String>,
-    refreshed: Option<u64>,
 }
 
 pub(crate) fn planned(
@@ -31,11 +30,8 @@ pub(crate) fn planned(
     thread: &ThreadRow,
     fresh: Vec<String>,
 ) -> Result<Planned, Error> {
-    let refresh = crate::prompts::system_refresh(ctx, thread.id, thread.agent)?;
     let stored = KEPT.get(ctx, &thread.id)?;
-    let since_the_last_summary = stored
-        .filter(|kept| kept.summary == thread.summary)
-        .filter(|_| refresh.is_none());
+    let since_the_last_summary = stored.filter(|kept| kept.summary == thread.summary);
     let Some(kept) = since_the_last_summary else {
         let kept = KeptSystem {
             summary: thread.summary,
@@ -47,7 +43,6 @@ pub(crate) fn planned(
             kept,
             to_store: true,
             notice: None,
-            refreshed: refresh,
         });
     };
     let told = kept.told.as_ref().unwrap_or(&kept.sent);
@@ -57,7 +52,6 @@ pub(crate) fn planned(
             kept,
             to_store: false,
             notice: None,
-            refreshed: None,
         });
     }
     let notice = Some(changes(&kept.sent, &fresh));
@@ -68,7 +62,6 @@ pub(crate) fn planned(
         kept,
         to_store: true,
         notice,
-        refreshed: None,
     })
 }
 
@@ -84,9 +77,6 @@ pub(crate) fn delivered(
     }
     if planned.to_store {
         KEPT.put(ctx, &thread.id, &planned.kept);
-    }
-    if let Some(revision) = planned.refreshed {
-        crate::prompts::system_refreshed(ctx, thread.id, revision);
     }
     Ok(())
 }

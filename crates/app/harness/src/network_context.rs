@@ -46,9 +46,6 @@ pub(crate) fn set(ctx: &ExecCtx, root: String) -> Result<(), Error> {
             "a network context's root is an absolute files path",
         ));
     }
-    if let Some(reason) = crate::prompts::left_out(ctx, &root)? {
-        return Err(invalid(format!("{root} is {reason}")));
-    }
     moved(ctx, root);
     Ok(())
 }
@@ -69,19 +66,13 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     };
     let now = read::active_agents_only(ctx, read)?;
     let told = CONTEXT_TOLD.get(ctx, &thread.id)?;
-    let refresh = crate::prompts::context_refresh(ctx, thread.id)?;
-    let unchanged = told.as_ref() == Some(&now);
-    let nothing_to_tell = unchanged && refresh.is_none();
-    if nothing_to_tell {
+    if told.as_ref() == Some(&now) {
         return Ok(());
     }
-    let text = match (&told, refresh) {
-        (Some(told), None) => render::changes(told, &now),
-        (None, _) | (Some(_), Some(_)) => Some(render::whole(&now, thread.agent)),
+    let text = match &told {
+        Some(told) => render::changes(told, &now),
+        None => Some(render::whole(&now, thread.agent)),
     };
-    if let Some(revision) = refresh {
-        crate::prompts::context_refreshed(ctx, thread.id, revision);
-    }
     CONTEXT_TOLD.put(ctx, &thread.id, &now);
     let Some(text) = text else {
         return Ok(());
@@ -95,18 +86,6 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
 
 pub(crate) fn forget(ctx: &ExecCtx, thread: u64) {
     CONTEXT_TOLD.remove(ctx, &thread);
-}
-
-pub(crate) fn revised_by_a_person(ctx: &QueryCtx, root: &str, path: &str) -> Result<bool, Error> {
-    if path == format!("{root}/{MANIFEST}") {
-        return Ok(true);
-    }
-    let Ok(sections) = read::sections(ctx, root)? else {
-        return Ok(false);
-    };
-    Ok(sections
-        .iter()
-        .any(|section| section.person_only && section.holds(root, path)))
 }
 
 pub(crate) fn manifest_reads(ctx: &QueryCtx, path: &str, text: &str) -> Result<(), Error> {
@@ -126,9 +105,6 @@ fn context_now(ctx: &ExecCtx) -> Result<Option<ContextTold>, Error> {
     let Some(context) = NETWORK_CONTEXT.get(ctx, &network)? else {
         return Ok(None);
     };
-    if crate::prompts::left_out(ctx, &context.root)?.is_some() {
-        return Ok(None);
-    }
     let kept = CONTEXT_KEPT.get(ctx, &network)?;
     let Some(tree) = read::tree(ctx, &context.root)? else {
         return Ok(kept);

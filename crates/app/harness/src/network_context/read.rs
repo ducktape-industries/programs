@@ -8,21 +8,6 @@ pub(super) struct Section {
     name: String,
     file: Option<String>,
     folder: Option<String>,
-    pub(super) person_only: bool,
-}
-
-impl Section {
-    pub(super) fn holds(&self, root: &str, path: &str) -> bool {
-        let file = self
-            .file
-            .as_ref()
-            .is_some_and(|file| path == format!("{root}/{file}"));
-        let folder = self
-            .folder
-            .as_ref()
-            .is_some_and(|folder| crate::prompts::beneath(&format!("{root}/{folder}"), path));
-        file || folder
-    }
 }
 
 pub(super) fn tree(ctx: &QueryCtx, root: &str) -> Result<Option<BlobId>, Error> {
@@ -81,7 +66,7 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
     Ok(told)
 }
 
-pub(super) fn sections(ctx: &QueryCtx, root: &str) -> Result<Result<Vec<Section>, String>, Error> {
+fn sections(ctx: &QueryCtx, root: &str) -> Result<Result<Vec<Section>, String>, Error> {
     let manifest = format!("{root}/{MANIFEST}");
     Ok(match text(ctx, &manifest)? {
         Some(text) => parse(&text),
@@ -99,28 +84,21 @@ pub(super) fn parse(text: &str) -> Result<Vec<Section>, String> {
     let Some(listed) = listed.as_array() else {
         return Err("section is not a list of [[section]] tables".to_owned());
     };
-    listed.iter().map(section).collect()
+    Ok(listed.iter().map(section).collect())
 }
 
-fn section(listed: &toml::Value) -> Result<Section, String> {
+fn section(listed: &toml::Value) -> Section {
     let field = |name: &str| {
         listed
             .get(name)
             .and_then(toml::Value::as_str)
             .map(str::to_owned)
     };
-    let person_only = match listed.get("person_only") {
-        None => false,
-        Some(value) => value
-            .as_bool()
-            .ok_or("person_only is neither true nor false")?,
-    };
-    Ok(Section {
+    Section {
         name: field("name").unwrap_or_else(|| "context".to_owned()),
         file: field("file"),
         folder: field("folder"),
-        person_only,
-    })
+    }
 }
 
 pub(super) fn active_agents_only(ctx: &QueryCtx, mut told: Told) -> Result<Told, Error> {
@@ -157,9 +135,6 @@ fn problem(path: &str, why: &str) -> Piece {
 }
 
 fn text(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
-    if let Some(reason) = crate::prompts::left_out(ctx, path)? {
-        return Ok(Some(format!("({path} left out: {reason})")));
-    }
     match crate::agents::read(ctx, path, None) {
         Ok((_, bytes)) => Ok(Some(String::from_utf8_lossy(&bytes).trim().to_owned())),
         Err(error) if error.code == code::NOT_FOUND => Ok(None),

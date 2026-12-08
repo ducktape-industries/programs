@@ -673,48 +673,40 @@ the room drops brings none. The network's context (`SetContext { root }`: the va
 an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
-retired, is left out until it is resumed), and `person_only = true` on a section whose file or
-folder only a person revises. Each new turn reads the folder's tree and each entry's
+retired, is left out until it is resumed). Each new turn reads the folder's tree and each entry's
 standing: a conversation not told yet (new, or summarized since) gets every section as one input,
 one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one.
-Where files' params name a root harness owns (`Root { name, depth, owner: Program(harness) }`),
-every prompt is kept beneath it: agents' configurations and opening files, and the network's
-context; one read from outside is left out, so an agent whose configuration lies outside asks no
-model and says why. harness alone writes there: it guards the root as its own, and carries no
-agent's files op naming a path beneath it, nor one it can't read. A file beneath the root is
-read only where harness's own guard on the root is the nearest write list at or above it, so one
-someone else wrote there before harness guarded it is left out. `Revise { path, source, reason, model_of }` is the one
-way a prompt changes: harness reads the source chat message itself (as the sender reads it), the
-context's `revise.md` whole and the file, asks the model of `model_of` (else the file's agent,
-else the sender) afresh, the rule its system prompt and none of the asking conversation in it,
-and writes the answer's text before its `=== note ===` line as the new body, the front matter
-byte for byte, on the snapshot it read (stale otherwise), its commit naming the source, the
-reason and the note, keeping the text it replaced as `<root>/replaced/<snapshot>/…` under the
-snapshot it read, which it answers as `replaced`. An agent's prompt (`<root>/<account>/…`) is revised by that agent, its
-manager or a person; the context by anyone on a person's message; the rule, `context.toml` and
-each section it marks `person_only` by a person sending Revise as their own account, never by an
-agent acting on a person's message, refused at `resolve` naming the file. Each
-conversation of the revised agent, or every one for the context, is sent its whole new system
-prompt or context on its next turn, not a list of changes. `Adopt { agent, with }` moves an
-agent's configuration (as `<root>/<account>/config.md`) and opening files, and `with` as more
-opening files, byte for byte, and points its script there, removing the sources in the same
-commit: refused where a source's write list does not admit harness, or where a file beneath
-`<root>/<account>` keeps another writer's list. The agent's manager, a person, the vote or
-harness's name holder adopts. `AdoptContext { rule }` moves the context folder to
-`<root>/network`, `rule` as its `revise.md`, the same way: the vote or the name holder.
-`Restore { path, snapshot }` writes back the text a Revise kept when it answered `snapshot` as
-`replaced`, keeping what it replaces the same way: a person. A Revise of a file not there yet
-writes it new from an empty text and keeps no replaced copy.
+Prompts are plain files. harness reads an agent's configuration, its opening files and the
+network's context wherever the agent's script and `SetContext` point, and checks nothing about who
+wrote them: who may write one is its files write list's to say, as for any file, and an agent
+writes its own prompt with `files_write` where its list admits it. Any write reaches each
+conversation that reads the file the same way, whoever made it: before its next turn as the lines
+that changed (`kept_system.rs`, `network_context.rs`), and whole after its next summary.
+`Revise { path, source, reason, model_of }` is one way to write one: harness reads the source chat
+message itself (as the sender reads it), the context's `revise.md` whole and the file, asks the
+model of `model_of` (else the sender) afresh, the rule its system prompt and none of the asking
+conversation in it, and commits the answer's text before its `=== note ===` line as the new body,
+the front matter byte for byte, as the sending agent on the snapshot it read (stale otherwise), so
+the file's write list judges it; the commit names the source, the reason and the note, and Revise
+answers the snapshot it read as `replaced`. An agent harness runs sends Revise; a person, whom
+harness can't act as, writes with files. A Revise of a file not there yet writes it new from an
+empty text. `Adopt`, `AdoptContext` and `Restore` are refused. `Release { path, to, after, limit }`
+(the vote or harness's name holder) hands on the guards harness kept while files' params named it
+owner of a root: it unguards each guard harness holds beneath `path`, `limit` files and folders a
+call from `after`, and on the last page guards `path` if it keeps no guard of its own and transfers
+that guard to `to`, linked to harness's Only me policy until `to` relinks it; it answers the cursor
+for the next call, or null once `path` is handed on. `RetirePromptRevisions { limit }` (anyone)
+removes at most `limit` rows of the counters that once sent a revised prompt whole; run it until it
+is refused as not_found.
 
 A thread is summarized with one instruction: the text of the context's `compaction.md`, then
-the agent's own `<root>/<account>/compaction.md` where harness's guard holds it, joined by a
+the agent's own `compaction.md` beside its configuration file, joined by a
 blank line, each trimmed and left out when blank. Both are read as the summary is asked, so an
 edit reaches every conversation's next summary and never one already asked. With neither, the
 summary is asked with no instruction and the provider's default applies (Codex: model-wire
 `adapt::SUMMARIZE`; Claude: Anthropic's own, which `compaction.instructions` replaces whole).
-Revise writes both; since no prompt reads a `compaction.md`, revising one sends no conversation
-a new prompt.
+No prompt reads a `compaction.md`, so writing one sends no conversation a new prompt.
 Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops

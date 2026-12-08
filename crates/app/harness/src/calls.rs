@@ -194,7 +194,6 @@ pub(crate) async fn sent_for(
     target: String,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    crate::prompts::carried(ctx, &target, &payload)?;
     match awaits_its_answer(ctx, &target, &payload) {
         true => ctx.call_raw_as(agent, target, payload).await,
         false => ctx.carry_raw_as(agent, target, payload).await,

@@ -106,14 +106,7 @@ pub(crate) fn configured(ctx: &QueryCtx, path: &str) -> Result<Configured, Error
 pub(crate) fn opening_files(ctx: &QueryCtx, at: BlobId, paths: &[String]) -> Vec<String> {
     paths
         .iter()
-        .filter_map(|path| match crate::prompts::left_out(ctx, path) {
-            Ok(Some(reason)) => Some(format!("- {path} left out: {reason}")),
-            Err(error) => Some(format!(
-                "- {path} left out: {}",
-                crate::calls::refusal(&error)
-            )),
-            Ok(None) => opening_file(ctx, at, path),
-        })
+        .filter_map(|path| opening_file(ctx, at, path))
         .collect()
 }
 
@@ -140,13 +133,6 @@ pub(crate) fn configured_file(
     ctx: &QueryCtx,
     path: &str,
 ) -> Result<(Configured, Pin, crate::config::ToolContinuation), Error> {
-    if let Some(reason) = crate::prompts::left_out(ctx, path)? {
-        return Ok((
-            Configured::Unreadable { reason },
-            Pin::default(),
-            crate::config::ToolContinuation::default(),
-        ));
-    }
     let (snapshot, bytes) = match read(ctx, path, None) {
         Ok(read) => read,
         Err(error) => {
