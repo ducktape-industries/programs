@@ -41,7 +41,7 @@ VIEWS := $(call crates_with,^ships = true)
 # any program's contract: `programs`'s signing deps are dev-only, and `-e
 # normal` below is what says so. Every program crate is linked with `program`
 # off, which is what a plain `-p` build below checks.
-VIEW_LINKABLE := telegram-view ducklink program view-wire view design store policy-view markdown settings-view $(PROGRAMS)
+VIEW_LINKABLE := ducklink program view-wire view design store policy-view markdown settings-view $(PROGRAMS)
 VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 
 # Cargo uses this directory for both workspaces.
@@ -77,7 +77,7 @@ WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CAR
 WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --target wasm32-unknown-unknown
 WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
 # A view whose wasm supplies getrandom's custom backends from host.random says `host_random = true`
-# under `[package.metadata.ducktape]` (telegram-view, chat-view): it and its notifier build with
+# under `[package.metadata.ducktape]` (chat-view): it and its notifier build with
 # getrandom's custom cfg, every other crate with none, so no other artifact's bytes move.
 HOST_RANDOM := $(call crates_with,^host_random = true)
 HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
@@ -312,14 +312,6 @@ wasm-reproducible:
 	  if strings $$f | grep -qE "$(CURDIR)|$(HOME)|/rustc/lib/"; then echo "$$f embeds a path of this machine"; strings $$f | grep -E "$(CURDIR)|$(HOME)|/rustc/lib/" | head -3; exit 1; fi; \
 	done; echo "no program or view embeds a path of this checkout, home or toolchain"
 
-# Telegram is deployed later by SetView, outside VIEWS and genesis. view-gate
-# keeps the backend symbol internal before applying the ABI gate, its
-# notifier's two exports included.
-.PHONY: wasm-telegram-view
-wasm-telegram-view:
-	@$(HOST_RANDOM_BUILD) --locked --target-dir $(BUILD_TARGET) -p telegram-view
-	@$(VIEW_GATE) telegram-view $(WASM_OUT)/telegram_view.wasm
-
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
 ## is not optimized), ABI-checked and its size printed: `name  bytes`.
@@ -380,4 +372,3 @@ view-wasm-check:
 	  echo "view-linkable crates reach a forbidden dependency:$$reached"; \
 	  exit 1; \
 	fi
-	+@$(MAKE) --no-print-directory wasm-telegram-view
