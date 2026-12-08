@@ -217,6 +217,7 @@ fn ref_command_decisions() {
     let permissive = Policy {
         allow_force: true,
         allow_delete: true,
+        ..Policy::default()
     };
     let forced = apply_commands(
         &store,
@@ -249,6 +250,33 @@ fn ref_command_decisions() {
     )
     .unwrap();
     assert_eq!(capped[0].1, Err(Refusal::CapReached));
+    let only_merges = Policy {
+        allow_force: true,
+        allow_delete: true,
+        refs_only_merges_move: [b"refs/heads/main".to_vec()].into(),
+    };
+    let held = apply_commands(
+        &store,
+        &refs,
+        &[
+            command(root, child, "refs/heads/main"),
+            command(zero, other, "refs/heads/feature"),
+        ],
+        &only_merges,
+        100,
+    )
+    .unwrap();
+    assert_eq!(held[0].1, Err(Refusal::MovedOnlyByMerges));
+    assert_eq!(held[1].1, Ok(RefUpdate::Set(other)));
+    let undeleted = apply_commands(
+        &store,
+        &refs,
+        &[command(root, zero, "refs/heads/main")],
+        &only_merges,
+        100,
+    )
+    .unwrap();
+    assert_eq!(undeleted[0].1, Err(Refusal::MovedOnlyByMerges));
 }
 
 #[test]
@@ -457,6 +485,7 @@ fn full_push_flow_against_memory_objects() {
         &Policy {
             allow_force: false,
             allow_delete: true,
+            ..Policy::default()
         },
         1000,
     )

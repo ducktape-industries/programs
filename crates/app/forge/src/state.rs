@@ -60,7 +60,7 @@ pub const INVOLVED: Set<(Principal, String, u64)> = Set::new("i/");
 pub const OPEN_CHANGES_BY_SOURCE: Set<(String, Vec<u8>, u64)> = Set::new("j/");
 pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
 // Each repository's protected branches besides its head, which always is: no rebase moves
-// one and no `DeleteBranch` deletes one.
+// one, no `DeleteBranch` deletes one, and where statuses are required no push moves one.
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
 // The programs that watch forge, each with the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");

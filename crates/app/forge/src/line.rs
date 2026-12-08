@@ -7,14 +7,15 @@ use ::program::{
 use store::Listing;
 
 use crate::contract::{
-    CheckState, MergeWaiting, MergedHeads, Op, OpReply, PageResponse, Principal, StagedMerge,
+    CheckState, MergeWaiting, MergedHeads, Op, OpReply, PageResponse, Principal, Repo, StagedMerge,
     Watched,
 };
 use crate::state::{
     MERGE_ASKS, MERGE_BY_COMMIT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING,
-    STATUS_REQUIRED, STATUSES, load_change, load_ref, load_repo, next, parse_oid, repo_hash,
-    resolve, set_ref,
+    STATUS_REQUIRED, STATUSES, load_change, load_ref, load_repo, next, parse_oid, protected,
+    repo_hash, resolve, set_ref,
 };
+use std::collections::BTreeSet;
 
 type Line = (String, Vec<u8>);
 
@@ -315,10 +316,30 @@ fn land(ctx: &ExecCtx, line: &Line, staged: StagedMerge) -> Result<(), Error> {
     set_ref(ctx, repo, into, &commit)
 }
 
-pub(crate) fn refuse_outside_the_line(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {
+fn requires_statuses(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
     let required =
         STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(&repo.to_owned()).limit(1))?;
-    if required.is_empty() {
+    Ok(!required.is_empty())
+}
+
+pub(crate) fn moved_only_by_their_line(
+    ctx: &QueryCtx,
+    name: &str,
+    repo: &Repo,
+    references: &[Vec<u8>],
+) -> Result<BTreeSet<Vec<u8>>, Error> {
+    if !requires_statuses(ctx, name)? {
+        return Ok(BTreeSet::new());
+    }
+    Ok(references
+        .iter()
+        .filter(|reference| protected(ctx, name, repo, reference))
+        .cloned()
+        .collect())
+}
+
+pub(crate) fn refuse_outside_the_line(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {
+    if !requires_statuses(ctx, repo)? {
         return Ok(());
     }
     Err(wrong_state(format!(

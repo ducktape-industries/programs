@@ -277,10 +277,12 @@ pub(crate) fn push(
     };
     let bounds = load_bounds(ctx)?;
     let hash = repo_hash(&repo);
-    let refs = named_refs(ctx, name, request, hash)?;
+    let requested = requested_refs(request, hash);
+    let refs = named_refs(ctx, name, &requested, hash)?;
     let policy = Policy {
         allow_force: repo.settings.allow_force,
         allow_delete: repo.settings.allow_delete,
+        refs_only_merges_move: crate::line::moved_only_by_their_line(ctx, name, &repo, &requested)?,
     };
     let mut objects = ObjectWriter::new(ctx, hash);
     let outcome = server::push(
@@ -315,19 +317,27 @@ pub(crate) fn push(
     Ok(outcome.report)
 }
 
+fn requested_refs(request: &[u8], hash: Hash) -> Vec<Vec<u8>> {
+    match parse_request(request, hash) {
+        Ok(parsed) => parsed
+            .commands
+            .into_iter()
+            .map(|command| command.name)
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 fn named_refs(
     ctx: &QueryCtx,
     name: &str,
-    request: &[u8],
+    requested: &[Vec<u8>],
     hash: Hash,
 ) -> Result<BTreeMap<Vec<u8>, Oid>, Error> {
-    let Ok(parsed) = parse_request(request, hash) else {
-        return Ok(BTreeMap::new());
-    };
     let mut refs = BTreeMap::new();
-    for command in parsed.commands {
-        if let Some(target) = load_ref(ctx, name, &command.name, hash)? {
-            refs.insert(command.name, target);
+    for reference in requested {
+        if let Some(target) = load_ref(ctx, name, reference, hash)? {
+            refs.insert(reference.clone(), target);
         }
     }
     Ok(refs)

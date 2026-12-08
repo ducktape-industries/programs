@@ -82,10 +82,11 @@ fn references(object: &Object, hash: Hash) -> Result<Vec<Oid>> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Policy {
     pub allow_force: bool,
     pub allow_delete: bool,
+    pub refs_only_merges_move: BTreeSet<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +105,7 @@ pub enum Refusal {
     NotACommit,
     NonFastForward,
     DeleteRefused,
+    MovedOnlyByMerges,
     CapReached,
     UnpackFailed,
 }
@@ -121,6 +123,9 @@ impl Refusal {
             Refusal::NotACommit => b"branch must point at a commit",
             Refusal::NonFastForward => b"non-fast-forward",
             Refusal::DeleteRefused => b"deletion prohibited",
+            Refusal::MovedOnlyByMerges => {
+                b"protected branch: only its merge line moves it; open a change into it"
+            }
             Refusal::CapReached => b"history too long to verify; push in smaller steps",
             Refusal::UnpackFailed => b"n/a (unpacker error)",
         }
@@ -160,6 +165,10 @@ fn decide<S: Objects + ?Sized>(
     let name_ok = valid_ref_name(&command.name);
     if !name_ok {
         return Ok(Err(Refusal::BadName));
+    }
+    let only_merges_move_it = policy.refs_only_merges_move.contains(&command.name);
+    if only_merges_move_it {
+        return Ok(Err(Refusal::MovedOnlyByMerges));
     }
     let current = current_refs.get(&command.name);
     let old_matches = match current {

@@ -220,13 +220,21 @@ fn a_landing_stages_the_next_change_on_the_new_head() {
 }
 
 #[test]
-fn a_moved_target_has_the_squash_built_again_and_the_old_one_never_lands() {
+fn an_unprotected_target_a_push_moves_has_the_squash_built_again_and_the_old_one_never_lands() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
     rig.execute(&ask(1, &story.feature)).unwrap();
     let old = staged(&rig);
+    rig.execute(&Op::Configure {
+        repo: REPO.into(),
+        settings: forge::Settings {
+            head: b"refs/heads/clean".to_vec(),
+            ..forge::Settings::default()
+        },
+    })
+    .unwrap();
     rig.execute(&Op::Push {
         repo: REPO.into(),
         request: push_request(&[(oid(&story.root), oid(&story.clean), "refs/heads/main")]),
@@ -349,4 +357,66 @@ fn only_forge_stages_its_line() {
         repo: REPO.into(),
         into: MAIN.to_vec(),
     });
+}
+
+fn push_of(old: Oid, new: Oid, reference: &str) -> Op {
+    Op::Push {
+        repo: REPO.into(),
+        request: push_request(&[(old, new, reference)]),
+        pack: None,
+    }
+}
+
+fn said(report: &[u8]) -> String {
+    String::from_utf8_lossy(report).into_owned()
+}
+
+#[test]
+fn a_protected_branch_of_a_repository_requiring_statuses_takes_no_push() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    let (root, clean) = (oid(&story.root), oid(&story.clean));
+    let zero = Oid::Sha1([0; 20]);
+    let checker = require_merge(&mut rig);
+    let forward = said(
+        &rig.execute(&push_of(root, clean, "refs/heads/main"))
+            .unwrap(),
+    );
+    assert!(
+        forward.contains("ng refs/heads/main protected branch"),
+        "{forward}"
+    );
+    assert_eq!(main_head(&rig), Some(story.root.clone()));
+    let unprotected = said(
+        &rig.execute(&push_of(zero, clean, "refs/heads/side"))
+            .unwrap(),
+    );
+    assert!(unprotected.contains("ok refs/heads/side"), "{unprotected}");
+    rig.execute(&Op::Protect {
+        repo: REPO.into(),
+        branch: b"refs/heads/side".to_vec(),
+        protected: true,
+    })
+    .unwrap();
+    let deleted = said(
+        &rig.execute(&push_of(clean, zero, "refs/heads/side"))
+            .unwrap(),
+    );
+    assert!(
+        deleted.contains("ng refs/heads/side protected branch"),
+        "{deleted}"
+    );
+    rig.execute(&Op::RequireStatus {
+        repo: REPO.into(),
+        context: MERGE.into(),
+        reporter: checker,
+        required: false,
+    })
+    .unwrap();
+    let freed = said(
+        &rig.execute(&push_of(root, clean, "refs/heads/main"))
+            .unwrap(),
+    );
+    assert!(freed.contains("ok refs/heads/main"), "{freed}");
+    assert_eq!(main_head(&rig), Some(story.clean.clone()));
 }

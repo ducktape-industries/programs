@@ -23,7 +23,8 @@ only.
   can also `RequireStatus`: its changes then merge through their target's merge line
   (`MergeAsk`), which lands a change's squash only once that commit carries each required
   context's status `Passed` from the account the requirement names (anyone reports a status
-  under their own account), and both merge operations refuse. Repositories default to none. `Rebase` builds the same kind of commit for an open change on
+  under their own account), both merge operations refuse, and no `Push` moves one of its
+  protected branches. Repositories default to none. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
   number through a rebase. Callers review and test the source they pass to a
   merge; statuses report evidence without moving a branch.
@@ -291,7 +292,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
-| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
+| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
@@ -429,7 +430,10 @@ differs from the target's head); the number and reviews stay.
 A repository's head (`Settings.head`) is always protected; `Protect { branch,
 protected }` adds or removes another protected branch (the head can't be
 unprotected), and `Query::Protected` lists them. No `Rebase` moves a protected
-branch and no `DeleteBranch` deletes one. `DeleteBranch` deletes a branch still at
+branch and no `DeleteBranch` deletes one. In a repository that requires statuses no
+`Push` moves a protected branch either: git's report refuses each command on it
+(`protected branch: only its merge line moves it`), so only its merge line lands commits
+there. `DeleteBranch` deletes a branch still at
 `expected` (`stale` otherwise) unless it is protected or an open change names it as
 its source, which the refusal lists. It ignores `allow_delete`, which governs only
 the deletions a git push asks for. The branch's objects stay, so it can be pushed

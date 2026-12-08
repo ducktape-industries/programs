@@ -75,7 +75,7 @@ pub enum Op {
     Create { repo: String, hash: HashKind },
     #[tool_op(description = "Set a repository's settings: its head branch and whether pushes may force or delete refs. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },
-    #[tool_op(description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it and it fast-forwards unless force is allowed. Returns git's report.", example = crate::examples::push)]
+    #[tool_op(description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Returns git's report.", example = crate::examples::push)]
     Push {
         repo: String,
         request: Vec<u8>,
@@ -153,7 +153,7 @@ pub enum Op {
         branch: Vec<u8>,
         expected: String,
     },
-    #[tool_op(description = "Protect a branch from deletion and force pushes, or stop. A repository's head is always protected. Whoever its policy admits.", example = crate::examples::protect)]
+    #[tool_op(description = "Protect a branch from deletion and rebases, and where the repository requires statuses from every push, so that only its merge line moves it; or stop. A repository's head is always protected. Whoever its policy admits.", example = crate::examples::protect)]
     Protect {
         repo: String,
         branch: Vec<u8>,
