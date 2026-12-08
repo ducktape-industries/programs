@@ -60,3 +60,48 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
             .is_some()
     );
 }
+
+#[test]
+fn a_network_without_huddle_shows_no_huddle_control_and_never_asks_huddle() {
+    let (mut cx, view) = opened();
+    cx.host()
+        .handle::<Ask<programs::Programs>>(|asked| match asked {
+            programs::Query::Program(name) => Ok(programs::Reply::Program {
+                height: 1,
+                entry: (name != huddle::PROGRAM).then(|| programs::Entry {
+                    code: abi::BlobId::Sha256([41; 32]),
+                    program: name,
+                    params: vec![],
+                }),
+            }),
+            _ => panic!("unexpected programs question"),
+        });
+    let asked_before = huddle_asks(&cx);
+    cx.update(&view, |chat, _, cx| {
+        chat.huddles = Default::default();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("chat-room-huddle-live").is_none());
+    assert_eq!(huddle_asks(&cx), asked_before);
+}
+
+fn huddle_asks(cx: &TestAppContext) -> usize {
+    cx.host()
+        .requests::<view::methods::Query<huddle::Huddle>>()
+        .len()
+}
+
+#[test]
+fn a_refused_question_about_huddle_shows_no_huddle_control() {
+    let (mut cx, view) = opened();
+    cx.host()
+        .refuse::<Ask<programs::Programs>>("unavailable", "programs did not answer");
+    cx.update(&view, |chat, _, cx| {
+        chat.huddles = Default::default();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
+}

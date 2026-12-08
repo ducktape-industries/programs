@@ -376,11 +376,11 @@ fn header(
             });
             button("chat-room-join", words::JOIN, ladder, theme, join).kind(design::Kind::Primary)
         }))
-        .child({
+        .children(chat.huddles.runs().then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
             let label = crate::huddles::label(chat.huddles.room.as_ref());
             button("chat-room-huddle", label, ladder, theme, open)
-        })
+        }))
         .child(button(
             "chat-room-details",
             if direct {

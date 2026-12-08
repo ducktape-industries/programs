@@ -75,9 +75,12 @@ pub(super) fn screen(
         back_nav(chat, back),
         ladder,
         theme,
-    )
-    .trailing(huddle(chat, cx, theme, ladder))
-    .trailing(info(chat, cx, theme, ladder));
+    );
+    let page = match chat.huddles.runs() {
+        true => page.trailing(huddle(chat, cx, theme, ladder)),
+        false => page,
+    };
+    let page = page.trailing(info(chat, cx, theme, ladder));
     let picture = chat.dm_peer_picture(cx);
     let page = match chat.dm_peer() {
         Some((peer, agent)) => page.leading(

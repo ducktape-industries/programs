@@ -261,6 +261,20 @@ fn quiet_methods(cx: &mut TestAppContext) {
             huddle::Query::InChannels { .. } => Ok(huddle::Reply::LiveChannels(Vec::new())),
             _ => panic!("unexpected huddle question"),
         });
+    cx.host()
+        .handle::<Ask<programs::Programs>>(|asked| match asked {
+            programs::Query::Program(name) if name == huddle::PROGRAM => {
+                Ok(programs::Reply::Program {
+                    height: 1,
+                    entry: Some(programs::Entry {
+                        code: abi::BlobId::Sha256([41; 32]),
+                        program: name,
+                        params: vec![],
+                    }),
+                })
+            }
+            _ => Err(view::host::Error::new("unsupported", "No preview query")),
+        });
     let _ = cx.host().stand::<harness::Harness>();
     let _ = cx.host().stand::<Identity>();
     cx.host()

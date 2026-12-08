@@ -1,6 +1,6 @@
 //! The huddles a room shows: the call live in the open room and in each of its open threads, and
 //! the rooms of the list holding one, as huddle says them, read again when the asked places
-//! change or huddle writes.
+//! change or huddle writes. On a network that does not run huddle, nothing of it shows.
 use std::collections::{BTreeMap, BTreeSet};
 
 use huddle::{Place, Placed};
@@ -14,8 +14,26 @@ pub(crate) struct Huddles {
     pub(crate) room: Option<Placed>,
     pub(crate) threads: BTreeMap<u64, Placed>,
     pub(crate) live: BTreeSet<String>,
+    program: Program,
     asked: Option<Asked>,
     following: Option<Task<()>>,
+}
+
+/// Whether huddle runs on this network, as programs answers it.
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Program {
+    #[default]
+    Unasked,
+    Asking,
+    Runs,
+    Absent,
+    Refused,
+}
+
+impl Huddles {
+    pub(crate) fn runs(&self) -> bool {
+        self.program == Program::Runs
+    }
 }
 
 /// The places last asked of huddle: the open room, its open threads' roots and the list's rooms.
@@ -36,6 +54,11 @@ pub(crate) fn label(placed: Option<&Placed>) -> String {
 
 impl Chat {
     pub(crate) fn settle_huddles(&mut self, cx: &mut Context<Self>) {
+        match self.huddles.program {
+            Program::Unasked => return self.ask_whether_huddle_runs(cx),
+            Program::Asking | Program::Absent | Program::Refused => return,
+            Program::Runs => {}
+        }
         if self.huddles.following.is_none() {
             let follow =
                 cx.follow::<NamedChanges>(huddle::PROGRAM.to_owned(), |chat, change, cx| {
@@ -119,6 +142,28 @@ impl Chat {
                 chat.huddles.room = room;
                 chat.huddles.threads = threads;
                 chat.huddles.live = live;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn ask_whether_huddle_runs(&mut self, cx: &mut Context<Self>) {
+        self.huddles.program = Program::Asking;
+        let asked = cx
+            .host()
+            .query(programs::ask::Program(huddle::PROGRAM.to_owned()));
+        cx.spawn(async move |chat, cx| {
+            let answered = asked.await;
+            let _ = chat.update(cx, |chat, cx| {
+                chat.huddles.program = match answered {
+                    Ok((_, Some(_))) => Program::Runs,
+                    Ok((_, None)) => Program::Absent,
+                    Err(refusal) => {
+                        cx.log_refused("whether huddle runs", &refusal);
+                        Program::Refused
+                    }
+                };
                 cx.notify();
             });
         })

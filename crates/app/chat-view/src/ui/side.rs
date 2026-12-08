@@ -21,7 +21,7 @@ pub fn thread(
         cx.notify();
     });
     let shown = chat.thread_beside();
-    let huddle = shown.map(|thread| {
+    let huddle = shown.filter(|_| chat.huddles.runs()).map(|thread| {
         let root = thread.root;
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
         let label = crate::huddles::label(chat.huddles.threads.get(&root));

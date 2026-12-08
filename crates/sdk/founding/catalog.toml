@@ -177,12 +177,6 @@ summary = "each agent's memory, harvested from what it is told and what it answe
 needs = ["harness", "model", "scheduler"]
 
 [[programs]]
-id = "huddle"
-title = "Huddle"
-summary = "calls with camera and microphone"
-needs = ["chat"]
-
-[[programs]]
 id = "sidebar"
 title = "Sidebar"
 summary = "the app's sidebar: what you opened and what was pushed to you"

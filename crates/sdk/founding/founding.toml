@@ -124,11 +124,6 @@ id = "ducktape-industries/task"
 code = "task.wasm"
 
 [[programs]]
-id = "huddle"
-code = "huddle.wasm"
-roles = ["huddle"]
-
-[[programs]]
 id = "sidebar"
 code = "sidebar.wasm"
 roles = ["sidebar"]
