@@ -1,4 +1,5 @@
 //! A cursored listing read as far as its list is scrolled.
+use std::cmp::Ordering;
 use std::future::Future;
 use std::ops::Range;
 use std::rc::Rc;
@@ -10,6 +11,8 @@ use crate::host::{Error, Landed, Page, walk};
 use crate::{Context, Task};
 
 type Ask<T> = Rc<dyn Fn(Option<Vec<u8>>) -> LocalBoxFuture<'static, Result<Page<T>, Error>>>;
+type Order<T> = Rc<dyn Fn(&T, &T) -> Ordering>;
+type Topped<T> = (Vec<T>, Option<Vec<u8>>, usize);
 
 /// A cursored listing, held a page at a time: the rows read so far and the
 /// cursor of the page after them. The list that draws it says which rows it
@@ -111,11 +114,20 @@ type Ask<T> = Rc<dyn Fn(Option<Vec<u8>>) -> LocalBoxFuture<'static, Result<Page<
 /// ```
 pub struct Paged<T> {
     ask: Ask<T>,
+    order: Option<Order<T>>,
     rows: Vec<T>,
     next: Option<Vec<u8>>,
     pages: usize,
     reading: Option<(usize, Task<()>)>,
+    topping: Option<Task<()>>,
+    top_again: Option<Bottom<T>>,
     failed: Option<Error>,
+}
+
+/// How far down a read of a newest-first listing's top goes.
+enum Bottom<T> {
+    FirstPage,
+    Row(T),
 }
 
 impl<T> Paged<T> {
@@ -151,12 +163,26 @@ impl<T: PartialEq + 'static> Paged<T> {
     where
         F: Future<Output = Result<Page<T>, Error>> + 'static,
     {
+        Self::listed(ask, None, cx)
+    }
+
+    fn listed<F>(
+        ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
+        order: Option<Order<T>>,
+        cx: &mut Context<Self>,
+    ) -> Self
+    where
+        F: Future<Output = Result<Page<T>, Error>> + 'static,
+    {
         let mut paged = Paged {
             ask: Rc::new(move |after| ask(after).boxed_local()),
+            order,
             rows: Vec::new(),
             next: None,
             pages: 0,
             reading: None,
+            topping: None,
+            top_again: None,
             failed: None,
         };
         paged.read(1, None, cx);
@@ -207,7 +233,8 @@ impl<T: PartialEq + 'static> Paged<T> {
         self.reading = None;
         match landed {
             Ok(Landed::Next((rows, next))) => {
-                self.rows.extend(rows);
+                let below = self.below_the_held(rows);
+                self.rows.extend(below);
                 self.next = next;
                 self.pages += 1;
                 cx.notify();
@@ -220,14 +247,146 @@ impl<T: PartialEq + 'static> Paged<T> {
                     cx.notify();
                 }
             }
-            Err(refusal) => {
-                if self.failed.as_ref() != Some(&refusal) {
-                    cx.notify();
-                }
-                (self.rows, self.next, self.pages) = (Vec::new(), None, 0);
-                self.failed = Some(refusal);
-            }
+            Err(refusal) => self.refused(refusal, cx),
         }
+    }
+
+    fn below_the_held(&self, rows: Vec<T>) -> Vec<T> {
+        match (&self.order, self.rows.last()) {
+            (Some(order), Some(last)) => (rows.into_iter())
+                .filter(|row| order(row, last).is_lt())
+                .collect(),
+            (None, _) | (_, None) => rows,
+        }
+    }
+
+    fn refused(&mut self, refusal: Error, cx: &mut Context<Self>) {
+        if self.failed.as_ref() != Some(&refusal) {
+            cx.notify();
+        }
+        (self.rows, self.next, self.pages) = (Vec::new(), None, 0);
+        self.failed = Some(refusal);
+    }
+}
+
+impl<T: Clone + PartialEq + 'static> Paged<T> {
+    pub fn newest_first<F, K: Ord>(
+        ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
+        key: impl Fn(&T) -> K + 'static,
+        cx: &mut Context<Self>,
+    ) -> Self
+    where
+        F: Future<Output = Result<Page<T>, Error>> + 'static,
+    {
+        let order: Order<T> = Rc::new(move |row, other| key(row).cmp(&key(other)));
+        Self::listed(ask, Some(order), cx)
+    }
+
+    pub fn read_top(&mut self, rows: usize, cx: &mut Context<Self>) {
+        let Some(order) = self.order.clone() else {
+            return self.reread(cx);
+        };
+        let reach = rows.max(1).min(self.rows.len());
+        let bottom = match reach.checked_sub(1) {
+            Some(index) => Bottom::Row(self.rows[index].clone()),
+            None => Bottom::FirstPage,
+        };
+        if self.topping.is_none() {
+            return self.top(bottom, order, cx);
+        }
+        self.top_again = Some(match self.top_again.take() {
+            Some(asked) => lower(&order, asked, bottom),
+            None => bottom,
+        });
+    }
+
+    fn top(&mut self, bottom: Bottom<T>, order: Order<T>, cx: &mut Context<Self>) {
+        let ask = self.ask.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let landed = read_down(ask, bottom, order.clone()).await;
+            let _ = this.update(cx, |paged, cx| paged.topped(landed, order, cx));
+        });
+        self.topping = Some(task);
+    }
+
+    fn topped(
+        &mut self,
+        landed: Result<Topped<T>, Error>,
+        order: Order<T>,
+        cx: &mut Context<Self>,
+    ) {
+        self.topping = None;
+        match landed {
+            Ok(top) => self.take_top(top, &order, cx),
+            Err(refusal) => self.refused(refusal, cx),
+        }
+        if let Some(bottom) = self.top_again.take() {
+            self.top(bottom, order, cx);
+        }
+    }
+
+    fn take_top(
+        &mut self,
+        (fresh, next, pages): Topped<T>,
+        order: &Order<T>,
+        cx: &mut Context<Self>,
+    ) {
+        let older: Vec<T> = match (next.is_some(), fresh.last()) {
+            (false, _) => Vec::new(),
+            (true, None) => self.rows.clone(),
+            (true, Some(last)) => (self.rows.iter())
+                .filter(|row| order(row, last).is_lt())
+                .cloned()
+                .collect(),
+        };
+        let next = match older.is_empty() {
+            true => next,
+            false => self.next.clone(),
+        };
+        let mut rows = fresh;
+        rows.extend(older);
+        let goes_on_moved = next.is_some() != self.next.is_some();
+        let moved = self.failed.take().is_some() || goes_on_moved || rows != self.rows;
+        (self.rows, self.next) = (rows, next);
+        self.pages = self.pages.max(pages);
+        if moved {
+            cx.notify();
+        }
+    }
+}
+
+fn lower<T>(order: &Order<T>, one: Bottom<T>, other: Bottom<T>) -> Bottom<T> {
+    match (one, other) {
+        (Bottom::FirstPage, other) => other,
+        (one, Bottom::FirstPage) => one,
+        (Bottom::Row(one), Bottom::Row(other)) => match order(&one, &other) {
+            Ordering::Less => Bottom::Row(one),
+            Ordering::Equal | Ordering::Greater => Bottom::Row(other),
+        },
+    }
+}
+
+async fn read_down<T>(ask: Ask<T>, bottom: Bottom<T>, order: Order<T>) -> Result<Topped<T>, Error> {
+    let (mut fresh, mut read, mut after) = (Vec::new(), 0, None);
+    loop {
+        let (rows, next) = match walk(|after| ask(after), 1, after).await? {
+            Landed::Next(page) => page,
+            Landed::Again(page, _) => {
+                (fresh, read) = (Vec::new(), 0);
+                page
+            }
+        };
+        read += 1;
+        let reached = match (&bottom, rows.last()) {
+            (Bottom::Row(bottom), Some(last)) => order(last, bottom).is_le(),
+            (Bottom::FirstPage, _) | (Bottom::Row(_), None) => true,
+        };
+        fresh.extend(rows);
+        let done = reached || next.is_none();
+        if done {
+            return Ok((fresh, next, read));
+        }
+        after = next;
     }
 }
 
@@ -240,7 +399,7 @@ mod tests {
     use crate::wire::Event;
     use crate::{Context, Entity, IntoElement, ParentElement, Render, Styled, View, Window};
     use serde::{Deserialize, Serialize};
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::ops::Range;
     use std::rc::Rc;
 
@@ -500,5 +659,266 @@ mod tests {
             done: true,
         }]);
         rows(&view).read(|rows| assert!(rows.is_loading() && rows.rows().is_empty()));
+    }
+
+    type Post = (u64, u32);
+
+    struct Feed;
+    impl Program for Feed {
+        const NAME: &'static str = "feed";
+        type Op = ();
+        type Query = Option<Vec<u8>>;
+        type Reply = Page<Post>;
+
+        fn execute(_: &program::ExecCtx, _: Self::Op) -> Result<(), program::Error> {
+            unreachable!()
+        }
+
+        fn query(_: &program::QueryCtx, _: Self::Query) -> Result<Self::Reply, program::Error> {
+            unreachable!()
+        }
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Newest {
+        #[serde(skip)]
+        rows: Option<Entity<Paged<Post>>>,
+    }
+    impl View for Newest {
+        const NAME: &'static str = "Newest";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+        fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            let host = cx.host();
+            let page = move |after| host.ask::<Query<Feed>>(after);
+            let by_seq = |post: &Post| post.0;
+            self.rows = Some(cx.new(|cx| Paged::newest_first(page, by_seq, cx)));
+        }
+    }
+    impl Render for Newest {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let rows = self.rows.clone().expect("attach built it");
+            let count = rows.read(Paged::count);
+            crate::uniform_list("feed", count, move |range: Range<usize>, _, cx| {
+                rows.update(cx, |rows, cx| rows.show(range.clone(), cx));
+                rows.read(|rows| {
+                    range
+                        .map(|index| match rows.rows().get(index) {
+                            Some((seq, revision)) => {
+                                crate::div().child(format!("post {seq}.{revision}"))
+                            }
+                            None => crate::div().child("Reading…"),
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .size_full()
+            .into_any_element()
+        }
+    }
+
+    #[derive(Clone)]
+    struct Posts(Rc<RefCell<Vec<Post>>>);
+    const PER_SCREEN: usize = 10;
+
+    fn post(cx: &TestAppContext, newest: u64) -> Posts {
+        let posts = Posts(Rc::new(RefCell::new(
+            (1..=newest).rev().map(|seq| (seq, 0)).collect(),
+        )));
+        let served = posts.clone();
+        cx.host()
+            .handle::<Query<Feed>>(move |after| Ok(served.page(after)));
+        posts
+    }
+
+    impl Posts {
+        fn page(&self, after: Option<Vec<u8>>) -> Page<Post> {
+            let below = after.map_or(u64::MAX, |cursor| {
+                u64::from_be_bytes(cursor.try_into().unwrap())
+            });
+            let posts = self.0.borrow();
+            let older: Vec<Post> = (posts.iter().copied())
+                .filter(|(seq, _)| *seq < below)
+                .collect();
+            let page: Vec<Post> = older.iter().copied().take(PER_SCREEN).collect();
+            let goes_on = older.len() > PER_SCREEN;
+            let next = goes_on.then(|| page.last().unwrap().0.to_be_bytes().to_vec());
+            (page, next)
+        }
+
+        fn write(&self, change: impl FnOnce(&mut Vec<Post>)) {
+            change(&mut self.0.borrow_mut());
+        }
+    }
+
+    fn feed_asked(cx: &TestAppContext) -> Vec<Option<u64>> {
+        cx.host()
+            .requests::<Query<Feed>>()
+            .into_iter()
+            .map(|after| after.map(|cursor| u64::from_be_bytes(cursor.try_into().unwrap())))
+            .collect()
+    }
+
+    fn feed(view: &Entity<Newest>) -> Entity<Paged<Post>> {
+        view.read(|newest| newest.rows.clone().expect("attach built it"))
+    }
+
+    fn seqs(view: &Entity<Newest>) -> Vec<u64> {
+        feed(view).read(|rows| rows.rows().iter().map(|(seq, _)| *seq).collect())
+    }
+
+    fn three_pages(cx: &mut TestAppContext) -> (Posts, Entity<Newest>) {
+        let posts = post(cx, 100);
+        let view = cx.open::<Newest>();
+        cx.simulate_range("feed", 5..10);
+        cx.simulate_range("feed", 15..20);
+        assert_eq!(feed_asked(cx), [None, Some(91), Some(81)]);
+        assert_eq!(seqs(&view).len(), 30);
+        (posts, view)
+    }
+
+    #[test]
+    fn a_top_read_reads_only_the_posts_above_the_newest_held() {
+        let mut cx = TestAppContext::new();
+        let (posts, view) = three_pages(&mut cx);
+        posts.write(|posts| {
+            posts.insert(0, (101, 0));
+            posts.insert(0, (102, 0));
+        });
+        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        cx.run_until_parked();
+        let asked = feed_asked(&cx)[3..].to_vec();
+        assert_eq!(asked[0], None, "the first page reaches the top held");
+        assert!(
+            !asked[1..].contains(&None) && !asked[1..].contains(&Some(91)),
+            "only the list's own tail after it: {asked:?}"
+        );
+        let seqs = seqs(&view);
+        assert_eq!(seqs[..3], [102, 101, 100]);
+        let in_order = seqs.windows(2).all(|pair| pair[0] > pair[1]);
+        assert!(in_order, "the tail reads on from its own cursor: {seqs:?}");
+        assert!(seqs.contains(&71), "the rows below stay as held");
+    }
+
+    #[test]
+    fn a_top_read_reaches_down_to_the_row_asked_and_takes_what_changed_above_it() {
+        let mut cx = TestAppContext::new();
+        let (posts, view) = three_pages(&mut cx);
+        posts.write(|posts| {
+            posts.retain(|(seq, _)| *seq != 88);
+            let edited = posts.iter_mut().find(|(seq, _)| *seq == 85).unwrap();
+            edited.1 = 1;
+        });
+        let edited = seqs(&view).iter().position(|seq| *seq == 85).unwrap() + 1;
+        cx.update(&feed(&view), |rows, _, cx| rows.read_top(edited, cx));
+        cx.run_until_parked();
+        let asked = feed_asked(&cx)[3..].to_vec();
+        assert_eq!(asked[..2], [None, Some(91)], "down to the page holding it");
+        assert!(!asked[2..].contains(&None), "{asked:?}");
+        feed(&view).read(|rows| {
+            assert!(rows.rows().contains(&(85, 1)), "the edit");
+            assert!(
+                !rows.rows().iter().any(|(seq, _)| *seq == 88),
+                "the removal"
+            );
+            assert!(rows.rows().contains(&(71, 0)), "the rows below stay");
+            let in_order = rows.rows().windows(2).all(|pair| pair[0].0 > pair[1].0);
+            assert!(in_order, "{:?}", rows.rows());
+        });
+        assert!(cx.has_text("post 85.1"), "{:?}", cx.texts());
+    }
+
+    #[test]
+    fn top_reads_asked_while_one_is_out_run_once_after_it_and_the_same_rows_draw_nothing() {
+        let mut cx = TestAppContext::new();
+        let (_posts, view) = three_pages(&mut cx);
+        let renders = cx.renders();
+        cx.update(&feed(&view), |rows, _, cx| {
+            rows.read_top(1, cx);
+            rows.read_top(1, cx);
+            rows.read_top(12, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            feed_asked(&cx)[3..],
+            [None, None, Some(91)],
+            "the first, then one more reaching the deepest asked"
+        );
+        assert_eq!(cx.renders(), renders, "the same rows drew nothing");
+        assert_eq!(seqs(&view).len(), 30);
+    }
+
+    #[test]
+    fn a_top_read_that_reaches_the_end_holds_the_listing_whole() {
+        let mut cx = TestAppContext::new();
+        let (posts, view) = three_pages(&mut cx);
+        posts.write(|posts| posts.truncate(5));
+        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        cx.run_until_parked();
+        assert_eq!(seqs(&view), [100, 99, 98, 97, 96]);
+        feed(&view).read(|rows| assert_eq!(rows.count(), 5, "no page after the end"));
+    }
+
+    #[test]
+    fn a_top_read_that_takes_the_lowest_row_held_takes_the_tail_cursor_with_it() {
+        let mut cx = TestAppContext::new();
+        let (posts, view) = three_pages(&mut cx);
+        posts.write(|posts| posts.retain(|(seq, _)| *seq != 71));
+        cx.update(&feed(&view), |rows, _, cx| rows.read_top(30, cx));
+        cx.run_until_parked();
+        cx.simulate_range("feed", 25..30);
+        let seqs = seqs(&view);
+        let in_order = seqs.windows(2).all(|pair| pair[0] > pair[1]);
+        assert!(in_order, "the next page reads on below 70, once: {seqs:?}");
+        assert!(seqs.contains(&69), "{seqs:?}");
+        assert!(!seqs.contains(&71));
+    }
+
+    #[test]
+    fn a_top_read_after_a_refusal_reads_the_first_page_and_the_listing_goes_on() {
+        let mut cx = TestAppContext::new();
+        let posts = post(&cx, 100);
+        cx.host().refuse::<Query<Feed>>("not_found", "no such feed");
+        let view = cx.open::<Newest>();
+        feed(&view).read(|rows| assert!(rows.failed().is_some()));
+        cx.host()
+            .handle::<Query<Feed>>(move |after| Ok(posts.page(after)));
+        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        cx.run_until_parked();
+        feed(&view).read(|rows| {
+            assert!(rows.failed().is_none());
+            assert_eq!(rows.rows()[0], (100, 0));
+            assert!(rows.count() > rows.rows().len(), "more to read");
+        });
+    }
+
+    #[test]
+    fn a_top_read_asked_while_one_out_is_refused_still_runs() {
+        let mut cx = TestAppContext::new();
+        let (_posts, view) = three_pages(&mut cx);
+        cx.host().refuse::<Query<Feed>>("not_found", "no such feed");
+        cx.update(&feed(&view), |rows, _, cx| {
+            rows.read_top(1, cx);
+            rows.read_top(1, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            feed_asked(&cx)[3..],
+            [None, None],
+            "the read asked meanwhile ran after the refusal"
+        );
+        feed(&view).read(|rows| assert!(rows.failed().is_some()));
+    }
+
+    #[test]
+    fn a_top_read_of_a_listing_with_nothing_held_reads_its_first_page() {
+        let mut cx = TestAppContext::new();
+        let posts = post(&cx, 0);
+        let view = cx.open::<Newest>();
+        assert!(seqs(&view).is_empty());
+        posts.write(|posts| posts.push((1, 0)));
+        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        cx.run_until_parked();
+        assert_eq!(feed_asked(&cx), [None, None]);
+        assert_eq!(seqs(&view), [1]);
     }
 }

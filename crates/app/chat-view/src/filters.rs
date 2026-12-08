@@ -71,7 +71,8 @@ impl Chat {
                     screenful,
                 )
             };
-            let pages = cx.new(|cx| Paged::new(page, cx));
+            let by_seq = |row: &MsgRow| row.seq;
+            let pages = cx.new(|cx| Paged::newest_first(page, by_seq, cx));
             let landed = cx.observe(&pages, |chat, _, cx| chat.filter_landed(cx));
             Filter {
                 tag,
@@ -119,13 +120,26 @@ impl Chat {
     pub(crate) fn reread_filter(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
         let Some(room) = &self.room else { return };
         let Some(filter) = &room.filter else { return };
-        let wrote = heard.whole()
-            || conversations::view::messages_written(
+        let written = (!heard.whole()).then(|| {
+            conversations::view::messages_written(
                 heard.talk_keys(),
                 &crate::place::address(&room.id),
-            ) != Written::default();
-        if wrote {
-            filter.pages.update(cx, |pages, cx| pages.reread(cx));
+            )
+        });
+        let reach = filter.pages.read(|pages| match &written {
+            None => Some(pages.rows().len()),
+            Some(written) if *written == Written::default() => None,
+            Some(written) => {
+                let replied = written.replies.iter().map(|(_, reply)| *reply);
+                let oldest = written.seqs.iter().copied().chain(replied).min();
+                let above = |row: &&MsgRow| oldest.is_some_and(|oldest| row.seq > oldest);
+                Some(pages.rows().iter().take_while(above).count() + 1)
+            }
+        });
+        if let Some(rows) = reach {
+            filter
+                .pages
+                .update(cx, |pages, cx| pages.read_top(rows, cx));
         }
     }
 

@@ -1,6 +1,6 @@
 //! A room's tag filters: chips only where its `filters` meta names tags, a chip's list exactly chat's
 //! `TagSearch` answer for the room a page at a time, All its own timeline again, and a block reading
-//! a picked filter again only when it wrote the room, on the desktop and on the phone.
+//! a picked filter's top only when it wrote the room, on the desktop and on the phone.
 use super::*;
 
 fn tagged_general() -> Vec<ChannelInfo> {
@@ -80,6 +80,10 @@ fn pick(cx: &mut TestAppContext, chip: &str) {
     cx.run_until_parked();
 }
 
+fn edited(channel: &str, seq: u64) -> Vec<Vec<u8>> {
+    vec![conversations::tables::MESSAGES.key(&(::chat::room(channel).key(), seq))]
+}
+
 #[test]
 fn a_room_without_the_meta_draws_no_chips_and_asks_no_tags() {
     let (cx, view) = opened();
@@ -151,7 +155,46 @@ fn a_block_reads_the_filter_again_only_when_it_wrote_the_room() {
     assert_eq!(asks(&cx).len(), asked, "another room's post");
     changes_talk.send(block(5, posted("general")));
     cx.run_until_parked();
-    assert_eq!(asks(&cx).len(), asked + 1, "the pages held, read again");
+    assert_eq!(
+        asks(&cx).len(),
+        asked + 1,
+        "the first page, down to the newest held"
+    );
+}
+
+#[test]
+fn a_post_reads_only_the_filters_first_page_however_far_it_was_read() {
+    let (mut cx, view) = desk();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
+    pick(&mut cx, "chat-filter-node");
+    reach_first(&mut cx, &view);
+    let asked = asks(&cx).len();
+    let renders = cx.renders();
+    changes_talk.send(block(5, posted("general")));
+    cx.run_until_parked();
+    assert_eq!(asks(&cx)[asked..], [("node".to_owned(), false)]);
+    assert_eq!(shown(&view), [4, 7, 9], "the rows held stay");
+    assert_eq!(cx.renders(), renders, "the same rows drew nothing");
+}
+
+#[test]
+fn a_write_to_an_older_message_reads_down_to_the_page_holding_it() {
+    let (mut cx, view) = desk();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
+    pick(&mut cx, "chat-filter-node");
+    reach_first(&mut cx, &view);
+    let asked = asks(&cx).len();
+    changes_talk.send(block(5, edited("general", 4)));
+    cx.run_until_parked();
+    assert_eq!(
+        asks(&cx)[asked..],
+        [("node".to_owned(), false), ("node".to_owned(), true)]
+    );
+    assert_eq!(shown(&view), [4, 7, 9]);
 }
 
 #[test]
