@@ -1,5 +1,5 @@
 //! What the view reads: a page of one status's tasks newest first, how many tasks each status
-//! holds, and of an opened task its links marked with a kind, its participants and its steps
+//! holds, and of an opened task its links each with its kind, its participants and its steps
 //! newest first, and the task's own row and brief.
 use view::prelude::*;
 
@@ -75,13 +75,13 @@ pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {
         .collect())
 }
 
-pub(crate) async fn kinds_page(
+pub(crate) async fn links_page(
     host: Host,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<(String, String)>, Error> {
+) -> Result<Page<(String, Option<String>)>, Error> {
     let found = host
-        .query(::task::ask::LinkKinds {
+        .query(::task::ask::KindedLinks {
             task,
             page: after(cursor),
         })

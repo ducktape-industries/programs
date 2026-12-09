@@ -1,6 +1,6 @@
 //! The task view against a fake host: the list's sections by status, their counts and folds, the
 //! river and period, a row opening its task beside the list or in its place, the task's head, its
-//! marked links unfolding in place, the rows it answers its conversation with, and the list width.
+//! links under their kinds unfolding in place, the rows answering its conversation, the width.
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
@@ -17,6 +17,7 @@ use super::*;
 const DAY: u64 = 86_400_000;
 const NOW: u64 = 100 * DAY;
 const CHANGE: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
+const CHANGED: &str = "duck://duckpond-725bcad1/forge/programs/change/1669";
 const PAGE_LINK: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1796200001";
 
 fn at(by: u64, time: u64) -> Stamp {
@@ -113,11 +114,12 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             90 * DAY,
         )))),
         Query::Task { .. } => Ok(Reply::Task(None)),
-        Query::LinkKinds { task: 1111, .. } => Ok(Reply::LinkKinds(page(vec![(
-            PAGE_LINK.into(),
-            "Specification".into(),
-        )]))),
-        Query::LinkKinds { .. } => Ok(Reply::LinkKinds(page(Vec::new()))),
+        Query::KindedLinks { task: 1111, .. } => Ok(Reply::KindedLinks(page(vec![
+            (PAGE_LINK.into(), Some("Specification".into())),
+            (CHANGE.into(), None),
+            (CHANGED.into(), Some("Related change".into())),
+        ]))),
+        Query::KindedLinks { .. } => Ok(Reply::KindedLinks(page(Vec::new()))),
         Query::Brief { task: 1111 } => Ok(Reply::Brief(Some(BriefRow {
             text: "Ops read as cards".into(),
             at: at(15, 90 * DAY),
@@ -570,21 +572,39 @@ fn a_task_reads_its_head_brief_and_now_over_its_conversation() {
 }
 
 #[test]
-fn a_marked_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
+fn every_link_shows_under_its_kind_and_one_with_none_under_other() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    assert!(cx.find("marked-0").is_none(), "a marked link starts folded");
-    cx.simulate_click("marked-0-unfold");
+    for card in ["link-0-unfold", "link-1-unfold", "link-2-unfold"] {
+        assert!(cx.find(card).is_some(), "{card}");
+    }
+    let texts = cx.texts();
+    let at = |text: &str| texts.iter().position(|said| said == text);
+    let heads = [at("Related change"), at("Specification"), at("Other")];
+    assert!(heads.iter().all(Option::is_some), "{texts:?}");
+    assert!(
+        heads.is_sorted(),
+        "kinds in order, the unkinded last: {texts:?}"
+    );
+}
+
+#[test]
+fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    let view::wire::Node::Embed { link, .. } = cx.node("marked-0") else {
+    assert!(cx.find("link-0").is_none(), "a link starts folded");
+    cx.simulate_click("link-0-unfold");
+    cx.run_until_parked();
+    let view::wire::Node::Embed { link, .. } = cx.node("link-0") else {
         panic!("the unfolded card holds no frame");
     };
     assert_eq!(link, PAGE_LINK, "the frame shows the linked page");
-    cx.simulate_click("marked-0-unfold");
+    cx.simulate_click("link-0-unfold");
     cx.run_until_parked();
-    assert!(cx.find("marked-0").is_none(), "pressed again, it folds");
-    cx.simulate_click("marked-0-open");
+    assert!(cx.find("link-0").is_none(), "pressed again, it folds");
+    cx.simulate_click("link-0-open");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<LinkPane>(), [PAGE_LINK]);
 }

@@ -8,10 +8,10 @@ use crate::attributed::index;
 use crate::discussed::{discussable, hearing, label, register, set_threads};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
-    Opening, assign, brief, counts, file_by_status, first_number, involved, lines, link,
-    link_kinds, link_label, link_stamps, links, newest_in_status, newest_steps, note, number_from,
-    numbered, open, participants, retitle, river, set_brief, set_link_kind, set_now, set_status,
-    steps, task, tasks, unlink,
+    Opening, assign, brief, counts, file_by_status, first_number, involved, kinded_links, lines,
+    link, link_kinds, link_label, link_stamps, links, newest_in_status, newest_steps, note,
+    number_from, numbered, open, participants, retitle, river, set_brief, set_link_kind, set_now,
+    set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -121,6 +121,9 @@ impl Program for Task {
             }
             Query::Counts => Reply::Counts(counts(ctx)?),
             Query::Numbered { tasks, page } => Reply::Tasks(numbered(ctx, &tasks, &page)?),
+            Query::KindedLinks { task, page } => {
+                Reply::KindedLinks(kinded_links(ctx, task, &page)?)
+            }
         })
     }
 }

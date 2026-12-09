@@ -537,6 +537,17 @@ pub(crate) fn link_kinds(
         .map(|((_, link), kind)| (link, kind)))
 }
 
+pub(crate) fn kinded_links(
+    ctx: &QueryCtx,
+    id: TaskId,
+    page: &PageRequest,
+) -> Result<PageResponse<(String, Option<String>)>, Error> {
+    LINKS.range_of(ctx, &id, page)?.try_map(|key| {
+        let kind = LINK_KINDS.get(ctx, &key)?;
+        Ok((key.1, kind))
+    })
+}
+
 pub(crate) fn brief(ctx: &QueryCtx, id: TaskId) -> Result<Option<BriefRow>, Error> {
     BRIEFS.get(ctx, &id)
 }

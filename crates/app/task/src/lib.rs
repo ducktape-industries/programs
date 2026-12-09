@@ -316,6 +316,10 @@ pub enum Query {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
+    #[ask(Reply::KindedLinks(PageResponse<(String, Option<String>)>))]
+    #[reads(state::LINKS, state::LINK_KINDS)]
+    #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with its kind; null for a link marked with none.", example = crate::examples::kinded_links)]
+    KindedLinks { task: TaskId, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -334,6 +338,7 @@ pub enum Reply {
     LinkKinds(PageResponse<(String, String)>),
     Hearing(Option<conversations::Hearing>),
     Counts(Vec<(Status, u64)>),
+    KindedLinks(PageResponse<(String, Option<String>)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -457,7 +462,8 @@ fn query_and_reply_variants_only_append() {
             "Hearing",
             "NewestInStatus",
             "Counts",
-            "Numbered"
+            "Numbered",
+            "KindedLinks"
         ]
     );
     assert_eq!(
@@ -476,7 +482,8 @@ fn query_and_reply_variants_only_append() {
             "Accounts",
             "LinkKinds",
             "Hearing",
-            "Counts"
+            "Counts",
+            "KindedLinks"
         ]
     );
 }

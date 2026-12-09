@@ -1,5 +1,5 @@
 //! Tasks: a section per status, each newest first and its rows items over bars on one time axis,
-//! and the task picked beside the list: its head with its brief, NOW and marked links, each read in
+//! and the task picked: its head with its brief, NOW and every link under its kind, each read in
 //! place, over its conversation, where its steps stand as rows, read again whenever task writes.
 mod detail;
 mod notifier;
@@ -24,7 +24,7 @@ use view::methods::{
 use view::prelude::*;
 
 pub use crate::notifier::TaskTitles;
-use crate::read::{kinds_page, people_page, read_brief, read_head, steps_page};
+use crate::read::{links_page, people_page, read_brief, read_head, steps_page};
 pub use crate::river::Period;
 view::export_notifier!(TaskTitles);
 use crate::sections::Folded;
@@ -47,7 +47,7 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) counts: Reread<Vec<(Word, u64)>>,
     #[serde(skip)]
-    pub(crate) kinds: Option<Listed<(String, String)>>,
+    pub(crate) links: Option<Listed<(String, Option<String>)>>,
     #[serde(skip)]
     pub(crate) unfolded: BTreeSet<String>,
     #[serde(skip)]
@@ -259,8 +259,8 @@ export_view!(Tasks);
 impl Tasks {
     pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
         self.reread_sections(cx);
-        if let Some(kinds) = &self.kinds {
-            kinds.reread(cx);
+        if let Some(links) = &self.links {
+            links.reread(cx);
         }
         if let Some(people) = &self.people {
             people.reread(cx);
@@ -289,15 +289,15 @@ impl Tasks {
         if self.sections.is_empty() {
             self.list_sections(cx);
         }
-        self.kinds = None;
+        self.links = None;
         self.unfolded.clear();
         self.people = None;
         let Some(task) = self.opened else {
             return;
         };
         let host = cx.host();
-        self.kinds = Some(Listed::new(
-            move |after| kinds_page(host.clone(), task, after),
+        self.links = Some(Listed::new(
+            move |after| links_page(host.clone(), task, after),
             cx,
         ));
         let host = cx.host();
@@ -429,20 +429,20 @@ impl Tasks {
         let Some(chain) = self.chain.clone() else {
             return;
         };
-        let marked: Vec<String> = held(self.kinds.as_ref())
+        let linked: Vec<String> = held(self.links.as_ref())
             .rows
             .into_iter()
             .map(|(link, _)| link)
             .collect();
         self.labels
-            .show(&chain, marked, PAGE, cx, |view: &mut Tasks| {
+            .show(&chain, linked, PAGE, cx, |view: &mut Tasks| {
                 &mut view.labels
             });
     }
 
-    pub(crate) fn more_kinds(&mut self, cx: &mut Context<Self>) {
-        if let Some(kinds) = &self.kinds {
-            kinds.more(cx);
+    pub(crate) fn more_links(&mut self, cx: &mut Context<Self>) {
+        if let Some(links) = &self.links {
+            links.more(cx);
         }
     }
 

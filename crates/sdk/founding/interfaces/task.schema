@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String)",
       {
         "tuple": {
@@ -1149,6 +1160,29 @@
       }
     ],
     [
+      "PageResponse<(String, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(String, String)>",
       {
         "struct": {
@@ -1537,6 +1571,11 @@
               18,
               "Numbered",
               "Query__Numbered"
+            ],
+            [
+              19,
+              "KindedLinks",
+              "Query__KindedLinks"
             ]
           ]
         }
@@ -1612,6 +1651,25 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KindedLinks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
               ],
               [
                 "page",
@@ -1984,6 +2042,11 @@
               13,
               "Counts",
               "Reply__Counts"
+            ],
+            [
+              14,
+              "KindedLinks",
+              "Reply__KindedLinks"
             ]
           ]
         }
@@ -2044,6 +2107,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Hearing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KindedLinks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(String, Option<String>)>"
             ]
           }
         }
@@ -2611,6 +2686,19 @@
       {
         "sequence": {
           "elements": "(String, Option<Stamp>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(String, Option<String>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

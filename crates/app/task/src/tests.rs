@@ -1840,3 +1840,35 @@ fn a_link_is_marked_with_a_kind_as_a_step_and_unlinking_drops_the_kind() {
     assert_eq!(written[before + 2], cleared);
     assert_eq!(written.len(), before + 5);
 }
+
+#[test]
+fn kinded_links_answers_every_link_with_its_kind_or_none() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let spec = "duck://duckpond-725bcad1/@ducktape-industries/pages/1799050801";
+    let plain = "duck://duckpond-725bcad1/@ducktape-industries/pages/1799050802";
+    let link = Op::Link {
+        task: 1104,
+        link: plain.into(),
+    };
+    send(&host, TECH, link).unwrap();
+    let mark = Op::SetLinkKind {
+        task: 1104,
+        link: spec.into(),
+        kind: "Specification".into(),
+    };
+    send(&host, TECH, mark).unwrap();
+    let asked = Query::KindedLinks {
+        task: 1104,
+        page: page(),
+    };
+    let Reply::KindedLinks(links) = ask(&host, asked) else {
+        panic!("KindedLinks answers its own reply");
+    };
+    let kinded = [
+        (PAGE.to_owned(), None),
+        (spec.to_owned(), Some("Specification".to_owned())),
+        (plain.to_owned(), None),
+    ];
+    assert_eq!(links.items, kinded);
+}

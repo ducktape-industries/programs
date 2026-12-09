@@ -1,6 +1,8 @@
-//! The opened task: its head (title, status, who and when, its people), its brief and NOW, the
-//! links marked with a kind, each a card that unfolds what it links in place, and under them its
+//! The opened task: its head (title, status, who and when, its people), its brief and NOW, every
+//! link under its kind, each a card that unfolds what it links in place, and under them its
 //! conversation, which conversations draws with the task's steps as rows among its messages.
+use std::collections::BTreeMap;
+
 use view::Div;
 use view::design::{Ladder, LinkCard, Nav, Page};
 use view::prelude::*;
@@ -125,16 +127,35 @@ fn brief_now(
         .child(now.flex_1().min_w(side))
 }
 
-fn marked(
+type Members<'a> = Vec<(usize, &'a str)>;
+
+fn by_kind(rows: &[(String, Option<String>)]) -> Vec<(Option<&str>, Members<'_>)> {
+    let mut groups: BTreeMap<(bool, Option<&str>), Members<'_>> = BTreeMap::new();
+    for (index, (link, kind)) in rows.iter().enumerate() {
+        let kind = kind.as_deref();
+        groups
+            .entry((kind.is_none(), kind))
+            .or_default()
+            .push((index, link.as_str()));
+    }
+    groups
+        .into_iter()
+        .map(|((_, kind), links)| (kind, links))
+        .collect()
+}
+
+fn linked(
     view: &mut Tasks,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Option<Div> {
-    let kinds = held(view.kinds.as_ref());
-    if kinds.rows.is_empty() {
+    let links = held(view.links.as_ref());
+    if links.rows.is_empty() {
         return None;
     }
+    let groups = by_kind(&links.rows);
+    let kinded = groups.iter().any(|(kind, _)| kind.is_some());
     let mut cards = div()
         .flex()
         .flex_col()
@@ -144,29 +165,49 @@ fn marked(
         .border_b_1()
         .border_color(theme.border);
     let frame_h = px(view.frame_h);
-    for (index, (link, kind)) in kinds.rows.iter().enumerate() {
-        let toggled = link.clone();
-        let toggle = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| {
-            view.toggle_card(&toggled, cx)
-        });
-        let paned = link.clone();
-        let open = cx
-            .listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&paned));
-        let card = LinkCard {
-            link,
-            label: view.labels.label(link),
-            caption: Some(kind.as_str()),
-            unfolded: view.unfolded.contains(link),
-            frame_h,
+    for (kind, members) in groups {
+        let heading = match kind {
+            Some(kind) => Some(kind),
+            None if kinded => Some("Other"),
+            None => None,
         };
-        let id = format!("marked-{index}");
-        cards = cards.child(design::link_card(&id, card, ladder, theme, toggle, open));
+        if let Some(heading) = heading {
+            cards = cards.child(caption(heading.to_owned(), ladder, theme));
+        }
+        for (index, link) in members {
+            cards = cards.child(card(view, index, link, frame_h, ladder, theme, cx));
+        }
     }
-    if kinds.more {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_kinds(cx));
-        cards = cards.child(design::button("more-marked", "More", ladder, theme, more).small());
+    if links.more {
+        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
+        cards = cards.child(design::button("more-links", "More", ladder, theme, more).small());
     }
     Some(cards)
+}
+
+fn card(
+    view: &Tasks,
+    index: usize,
+    link: &str,
+    frame_h: Pixels,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> impl IntoElement {
+    let toggled = link.to_owned();
+    let toggle =
+        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_card(&toggled, cx));
+    let paned = link.to_owned();
+    let open =
+        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&paned));
+    let card = LinkCard {
+        link,
+        label: view.labels.label(link),
+        caption: None,
+        unfolded: view.unfolded.contains(link),
+        frame_h,
+    };
+    design::link_card(&format!("link-{index}"), card, ladder, theme, toggle, open)
 }
 
 fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
@@ -237,7 +278,7 @@ pub(crate) fn task_page(
         .flex_col()
         .child(head(view, &task, ladder, theme, cx))
         .child(brief_now(view, &task, ladder, theme, cx))
-        .children(marked(view, ladder, theme, cx));
+        .children(linked(view, ladder, theme, cx));
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),

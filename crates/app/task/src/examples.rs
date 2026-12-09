@@ -249,3 +249,10 @@ pub(crate) fn numbered() -> Query {
 pub(crate) fn counts() -> Query {
     Query::Counts
 }
+
+pub(crate) fn kinded_links() -> Query {
+    Query::KindedLinks {
+        task: 1104,
+        page: first_page(),
+    }
+}
