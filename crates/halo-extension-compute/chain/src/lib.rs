@@ -1,6 +1,6 @@
 //! The compute extension's chain side: a node's owner offers confined runs, compute hands each run to
 //! the next offering node in turn whose compute slot's terms take it (queued while none does), and
-//! that placement's beats, what it kept (under the asker's folder), its end, expiry or cancel answer.
+//! its node's beats, what it kept and its end answer it, with no expiry; Lost queues it again.
 mod examples;
 mod migrate;
 #[cfg(test)]
@@ -27,6 +27,7 @@ pub use halo_queue::Terms;
 pub enum State {
     Queued(Queued),
     Assigned { row: Row, stopping: bool },
+    Handed { call: Call, stopping: bool },
 }
 
 #[derive(
@@ -51,7 +52,7 @@ pub enum Query {
     #[tool_query(description = "Every node's offer by its key, a page at a time.", example = crate::examples::offers)]
     Offers { page: PageRequest } = 1,
     #[ask(Reply::Pending(PageResponse<Row>))]
-    #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::examples::pending)]
+    #[tool_query(description = "The runs handed to a node, before compute held handed runs with no expiry, that it has not ended, a page at a time; Handed answers every run handed to it.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest } = 3,
     #[ask(Reply::Run(Option<State>))]
     #[tool_query(description = "A run still open: queued, or handed to a node, with that node and whether it is stopping; null once it ended.", example = crate::examples::run)]
@@ -65,6 +66,9 @@ pub enum Query {
     #[ask(Reply::Writes(Vec<String>))]
     #[tool_query(description = "The folders a node's owner lets the runs on its node write beside each run's own tree; none if its owner named none or changed since.", example = crate::examples::writes)]
     Writes { node: Vec<u8> } = 7,
+    #[ask(Reply::Handed(PageResponse<Call>))]
+    #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::examples::handed)]
+    Handed { node: Vec<u8>, page: PageRequest } = 8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -78,6 +82,7 @@ pub enum Reply {
     Queued(PageResponse<Queued>) = 5,
     Terms(Terms) = 6,
     Writes(Vec<String>) = 7,
+    Handed(PageResponse<Call>) = 8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -136,15 +141,21 @@ impl Program for Compute {
             Query::Queued { page } => Ok(Reply::Queued(halo_queue::queued(ctx, &page)?)),
             Query::Terms { node } => Ok(Reply::Terms(halo_queue::terms_on(ctx, &node)?)),
             Query::Writes { node } => Ok(Reply::Writes(folders_written(ctx, &node)?)),
+            Query::Handed { node, page } => {
+                Ok(Reply::Handed(halo_queue::pending_calls(ctx, &node, &page)?))
+            }
         }
     }
 }
 
 impl Awaiting for Compute {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        for id in runs_named(&op) {
+            halo_queue::untimed(&ctx, id).await?;
+        }
         let expiring = |id| Op::Expire { id };
         match op {
-            Op::Offer { node, offer } => offered(&ctx, node, offer, expiring).await,
+            Op::Offer { node, offer } => offered(&ctx, node, offer).await,
             Op::Writes { node, write } => written(&ctx, node, write),
             Op::Run {
                 body,
@@ -185,11 +196,13 @@ impl Awaiting for Compute {
                     ask: abi::encode(&run),
                     delivery: Delivery::Events { deliver },
                     wait,
-                    unclaimed,
+                    unclaimed: unclaimed.filter(|_| node.is_none()),
                 };
-                halo_queue::queue_to(&ctx, queue, node, expiring)
-                    .await
-                    .map(drop)
+                let id = halo_queue::queue(&ctx, queue, expiring).await?;
+                match node {
+                    Some(node) => halo_queue::assign_untimed(&ctx, id, node).await.map(drop),
+                    None => Ok(()),
+                }
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
@@ -199,8 +212,9 @@ impl Awaiting for Compute {
             Op::End { id, events, end } => {
                 halo_queue::end_saying(&ctx, id, events, end, last_word).await
             }
-            Op::Expire { id } => halo_queue::expire_saying(&ctx, id, last_word),
-            Op::Requeue { id, why } => requeue(&ctx, id, why, expiring).await,
+            Op::Expire { id } => expired(&ctx, id),
+            Op::Requeue { id, why } => requeue(&ctx, id, why).await,
+            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Migrate { rows, limit } => {
                 let trusted = config(&ctx)?.trusted;
                 let next = migrate::migrate(&ctx, rows, limit, &trusted)?;
@@ -208,11 +222,30 @@ impl Awaiting for Compute {
                 Ok(())
             }
             Op::HandOut { page } => {
-                let next = hand_out_queued(&ctx, &page, expiring).await?;
+                let next = hand_out_queued(&ctx, &page).await?;
                 ctx.set_return_data(abi::encode(&next));
                 Ok(())
             }
         }
+    }
+}
+
+fn runs_named(op: &Op) -> Vec<u64> {
+    match op {
+        Op::Cancel { id }
+        | Op::Kept { id, .. }
+        | Op::End { id, .. }
+        | Op::Expire { id }
+        | Op::Requeue { id, .. } => vec![*id],
+        Op::Events(events) => events.iter().map(|event| event.id).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    match halo_queue::waiting(ctx, id)? {
+        Some(_) => halo_queue::expire_saying(ctx, id, last_word),
+        None => Ok(()),
     }
 }
 
@@ -237,12 +270,7 @@ fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     }
 }
 
-async fn offered(
-    ctx: &Ctx,
-    node: Vec<u8>,
-    offer: Option<Offer>,
-    expire: impl Fn(u64) -> Op + Copy,
-) -> Result<(), Error> {
+async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), Error> {
     let owner = halo_queue::owner_of(ctx, &node)?;
     if ctx.sender_account()? != owner {
         return Err(unauthorized(format!(
@@ -258,7 +286,7 @@ async fn offered(
     };
     OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
     let oldest = PageRequest::first(u64::from(MAX_PAGE));
-    hand_out_queued(ctx, &oldest, expire).await.map(drop)
+    hand_out_queued(ctx, &oldest).await.map(drop)
 }
 
 fn written(ctx: &Ctx, node: Vec<u8>, write: Vec<String>) -> Result<(), Error> {
@@ -328,11 +356,11 @@ fn holds(offer: &Offer, toolchain: Option<&str>) -> bool {
     toolchain.is_none_or(|named| offer.toolchains.iter().any(|(held, _)| held == named))
 }
 
-async fn hand_out(ctx: &Ctx, id: u64, run: &Run, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
+async fn hand_out(ctx: &Ctx, id: u64, run: &Run) -> Result<(), Error> {
     let Turn::To(node) = take_turn(ctx, run)? else {
         return Ok(());
     };
-    halo_queue::assign(ctx, id, node, expire).await.map(drop)
+    halo_queue::assign_untimed(ctx, id, node).await.map(drop)
 }
 
 fn take_turn(ctx: &Ctx, run: &Run) -> Result<Turn, Error> {
@@ -343,14 +371,10 @@ fn take_turn(ctx: &Ctx, run: &Run) -> Result<Turn, Error> {
     Ok(turn)
 }
 
-async fn hand_out_queued(
-    ctx: &Ctx,
-    page: &PageRequest,
-    expire: impl Fn(u64) -> Op + Copy,
-) -> Result<Option<Vec<u8>>, Error> {
+async fn hand_out_queued(ctx: &Ctx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let queued = halo_queue::queued(ctx, page)?;
     for waiting in queued.items {
-        hand_out(ctx, waiting.id, &run_of(&waiting.ask)?, expire).await?;
+        hand_out(ctx, waiting.id, &run_of(&waiting.ask)?).await?;
     }
     Ok(queued.next)
 }
@@ -421,7 +445,7 @@ fn takes_in_turn(
     Ok(holds_it & terms.takes(&run.want.labels, Some(run.account)))
 }
 
-async fn requeue(ctx: &Ctx, id: u64, why: String, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
+async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     if STOPPING.has(ctx, &id) {
         let cut = End::Cut(format!(
             "run {id} was cancelled and its node lost it: {why}"
@@ -429,26 +453,64 @@ async fn requeue(ctx: &Ctx, id: u64, why: String, expire: impl Fn(u64) -> Op) ->
         return halo_queue::end_saying(ctx, id, 0, cut, last_word).await;
     }
     let node = abi::hex(&ctx.env().signer()?);
+    halo_queue::requeue(ctx, id, requeued(id, &node, &why)).await?;
+    hand_out_again(ctx, id).await
+}
+
+async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let hex = abi::hex(&node);
+    if halo_queue::placed_on(ctx, &node)?.is_some() {
+        return Err(wrong_state(format!(
+            "node {hex} still holds compute's placement: its runs end by what it sends"
+        )));
+    }
+    let page = PageRequest {
+        after: None,
+        limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
+    };
+    let calls = halo_queue::pending_calls(ctx, &node, &page)?.items;
+    if calls.is_empty() {
+        return Err(not_found(format!("no open run is handed to node {hex}")));
+    }
+    let why = format!("node {hex} holds compute's placement no more");
+    for Call { id, .. } in calls {
+        halo_queue::untimed(ctx, id).await?;
+        if STOPPING.has(ctx, &id) {
+            let cut = format!("run {id} was cancelled and its node lost it: {why}");
+            halo_queue::cut_saying(ctx, id, cut, last_word).await?;
+            continue;
+        }
+        halo_queue::put_back(ctx, id, requeued(id, &hex, &why)).await?;
+        hand_out_again(ctx, id).await?;
+    }
+    Ok(())
+}
+
+fn requeued(id: u64, node: &str, why: &str) -> Vec<u8> {
     let line = format!("run {id} was lost by node {node} ({why}) and is queued again");
     let told = json!({
         "line": line,
         "requeued": { "run": id, "node": node, "why": why },
     });
-    halo_queue::requeue(ctx, id, event("note", &told.to_string())).await?;
+    event("note", &told.to_string())
+}
+
+async fn hand_out_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let queued = halo_queue::waiting(ctx, id)?
         .ok_or_else(|| wrong_state(format!("run {id} went back but is not queued")))?;
-    hand_out(ctx, id, &run_of(&queued.ask)?, expire).await
+    hand_out(ctx, id, &run_of(&queued.ask)?).await
 }
 
 fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
     if let Some(queued) = halo_queue::waiting(ctx, id)? {
         return Ok(Some(State::Queued(queued)));
     }
-    let assigned = halo_queue::row(ctx, id)?;
-    Ok(assigned.map(|row| State::Assigned {
-        stopping: STOPPING.has(ctx, &id),
-        row,
-    }))
+    let stopping = STOPPING.has(ctx, &id);
+    if let Some(row) = halo_queue::row(ctx, id)? {
+        return Ok(Some(State::Assigned { row, stopping }));
+    }
+    let handed = halo_queue::call_of(ctx, id)?;
+    Ok(handed.map(|call| State::Handed { call, stopping }))
 }
 
 fn theirs(ctx: &ExecCtx, id: u64, ask: &[u8], requester: &ProgramId) -> Result<(), Error> {
@@ -479,6 +541,11 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         }
         Some(State::Assigned { row, .. }) => {
             theirs(ctx, id, &row.ask, &row.requester)?;
+            STOPPING.insert(ctx, &id);
+            Ok(())
+        }
+        Some(State::Handed { call, .. }) => {
+            theirs(ctx, id, &call.ask, &call.requester)?;
             STOPPING.insert(ctx, &id);
             Ok(())
         }
@@ -672,7 +739,8 @@ async fn keep(
     kept: Kept,
     expire: impl Fn(u64) -> Op,
 ) -> Result<(), Error> {
-    let row = halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open run {id}")))?;
+    let row =
+        halo_queue::call_of(ctx, id)?.ok_or_else(|| not_found(format!("no open run {id}")))?;
     if row.node != ctx.env().signer()? {
         return Err(unauthorized(format!("run {id} is another node's")));
     }
@@ -750,6 +818,10 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
         Op::HandOut { .. } => ("Hand the queued runs out in turn".to_owned(), Vec::new()),
+        Op::Lost { node, limit } => (
+            format!("Queue again up to {limit} runs of node {}", abi::hex(node)),
+            vec![field("limit", Value::count(*limit))],
+        ),
     };
     describe::Description { title, fields }
 }

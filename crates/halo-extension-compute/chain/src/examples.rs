@@ -40,6 +40,13 @@ pub(crate) fn pending() -> Query {
     }
 }
 
+pub(crate) fn handed() -> Query {
+    Query::Handed {
+        node: NODE.to_vec(),
+        page: page(),
+    }
+}
+
 pub(crate) fn run() -> Query {
     Query::Run { id: 7 }
 }

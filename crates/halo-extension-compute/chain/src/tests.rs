@@ -306,7 +306,7 @@ fn run_asking(
 
 fn handed(chain: &MockChain, id: u64) -> Option<[u8; 32]> {
     match state(chain, id) {
-        Some(State::Assigned { row, .. }) => Some(row.node.try_into().unwrap()),
+        Some(State::Handed { call, .. }) => Some(call.node.try_into().unwrap()),
         _ => None,
     }
 }
@@ -465,7 +465,7 @@ fn a_run_goes_at_once_to_a_node_whose_slot_takes_it_whatever_it_holds_and_its_be
     );
     assert!(matches!(
         state(&chain, 1),
-        Some(State::Assigned {
+        Some(State::Handed {
             stopping: false,
             ..
         })
@@ -564,7 +564,7 @@ fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_onc
     let stopping = state(&chain, 2);
     assert!(matches!(
         stopping,
-        Some(State::Assigned { stopping: true, .. })
+        Some(State::Handed { stopping: true, .. })
     ));
 }
 
@@ -1020,23 +1020,92 @@ fn a_run_its_node_refused_or_kept_says_no_second_end() {
 }
 
 #[test]
-fn a_run_that_expires_claimed_or_unclaimed_tells_its_caller_ended_errored() {
+fn a_run_queued_past_its_unclaimed_wait_expires_and_a_handed_one_waits_for_its_node() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run_waiting(&chain, agent, &["host=z"], Some(3), Some(3));
-    run_waiting(&chain, agent, &[], Some(3), None);
-    for height in 2..=8 {
+    run_waiting(&chain, agent, &[], Some(3), Some(3));
+    for height in 2..=80 {
         chain.at(height, 0);
     }
-    let errored = String::from("errored");
-    assert_eq!(ends_heard(&chain), [(1, errored.clone()), (2, errored)]);
+    assert_eq!(ends_heard(&chain), [(1, String::from("errored"))]);
     let (answers, _) = caller(&chain);
-    assert_eq!(answers.len(), 2);
-    for answer in answers {
-        assert_eq!(answer.unwrap_err().code.as_str(), halo_queue::EXPIRED);
-    }
+    let [expired] = answers.try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), halo_queue::EXPIRED);
     assert!(state(&chain, 1).is_none());
-    assert!(state(&chain, 2).is_none());
+    assert!(
+        matches!(state(&chain, 2), Some(State::Handed { .. })),
+        "a handed run ends only by what its node sends"
+    );
+}
+
+#[test]
+fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_cancelled_ends() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    run(&chain, agent, &[]);
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    assert_eq!(handed(&chain, 2), Some(NODE));
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 10,
+    };
+    let anyone = Origin::Signed(OTHER_KEY.to_vec());
+    let held = chain.submit(anyone.clone(), PROGRAM, &lost).unwrap_err();
+    assert_eq!(
+        held.code,
+        code::WRONG_STATE,
+        "a node that holds compute's placement ends its runs itself"
+    );
+    ask(&chain, agent, Op::Cancel { id: 2 });
+    unplaced(&chain, &NODE);
+    chain.submit(anyone.clone(), PROGRAM, &lost).unwrap();
+    assert!(
+        matches!(state(&chain, 1), Some(State::Queued(_))),
+        "no node in turn takes it, so it waits queued"
+    );
+    assert!(state(&chain, 2).is_none(), "a run being cancelled ends");
+    let (answers, heard) = caller(&chain);
+    let cancelled = answers
+        .into_iter()
+        .find_map(Result::err)
+        .expect("the cancelled run's call is answered");
+    assert_eq!(cancelled.code.as_str(), halo_queue::WITHDRAWN);
+    let said: Vec<(String, Value)> = heard.iter().map(data).collect();
+    let requeued = said
+        .iter()
+        .find(|(name, _)| name == "note")
+        .expect("the run that went back tells its caller");
+    assert_eq!(requeued.1["requeued"]["run"], 1);
+    assert_eq!(requeued.1["requeued"]["node"], abi::hex(&NODE));
+    let ended = said
+        .iter()
+        .find(|(name, _)| name == "ended")
+        .expect("the cancelled run tells its caller it ended");
+    assert_eq!(ended.1["run"], 2);
+    assert_eq!(ended.1["outcome"], "cancelled");
+    let none_left = chain.submit(anyone, PROGRAM, &lost).unwrap_err();
+    assert_eq!(none_left.code, code::NOT_FOUND);
+}
+
+fn unplaced(chain: &MockChain, node: &[u8]) {
+    let asked = halo::Query::Placements {
+        node: node.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers a page")
+    };
+    let slot = placements
+        .iter()
+        .find(|placement| placement.program == PROGRAM)
+        .expect("compute is placed on the node");
+    let unplace = halo::Op::Unplace { id: slot.id };
+    let by_the_vote = Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &unplace).unwrap();
 }
 
 #[test]
@@ -1057,9 +1126,19 @@ fn a_cancelled_run_tells_its_caller_ended_cancelled_however_it_closes() {
         end: End::Cut("its command stopped".into()),
     };
     from_the_node(&chain, &cut).unwrap();
-    for height in 3..=8 {
-        chain.at(height, 0);
-    }
+    let restarted = Op::Requeue {
+        id: 3,
+        why: "the halo restarted while this run ran".into(),
+    };
+    from_the_node(&chain, &restarted).unwrap();
+    unplaced(&chain, &NODE);
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 10,
+    };
+    chain
+        .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &lost)
+        .unwrap();
     let cancelled = String::from("cancelled");
     let ends: Vec<(u64, String)> = (1..=4).map(|id| (id, cancelled.clone())).collect();
     assert_eq!(ends_heard(&chain), ends);

@@ -95,3 +95,10 @@ pub(crate) fn hand_out() -> Op {
         page: PageRequest::first(100),
     }
 }
+
+pub(crate) fn lost() -> Op {
+    Op::Lost {
+        node: NODE.to_vec(),
+        limit: 64,
+    }
+}

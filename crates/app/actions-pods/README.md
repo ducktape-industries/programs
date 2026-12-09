@@ -90,6 +90,7 @@ Each alive beat of a run carries its log's size in bytes and last line, or why t
 not read them. Each such beat is kept as the check's `Query::Progress`, with the block height and
 time it was heard, until the check ends. A beat comes every `every` seconds (half a wait of
 `DEFAULT_WAIT` blocks at the block time measured between the check's offer and its run), so a
-read time that stops moving while the check still runs says its run is lost; compute expires a
-run whose beats stop for a whole wait, and that errs the check. An event's `data:` field reads
+read time that stops moving while the check still runs says its run is lost. compute never
+expires a handed run: it ends by what its node sends, or goes back to the queue once its node holds
+compute's placement no more (compute `Lost`), and only its end errs the check. An event's `data:` field reads
 with or without the space after its colon, as Server-Sent Events allow.

@@ -1321,7 +1321,7 @@ fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_
     chain.at(6, 2000);
     chain.at(7, 3000);
     let query = compute_chain::Query::Run { id: 1 };
-    let compute_chain::Reply::Run(Some(compute_chain::State::Assigned { row, .. })) =
+    let compute_chain::Reply::Run(Some(compute_chain::State::Handed { call: row, .. })) =
         chain.query(compute::PROGRAM, &query).unwrap()
     else {
         panic!("compute handed the run to its node")
@@ -1416,14 +1416,19 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
 }
 
 #[test]
-fn a_compute_run_compute_expires_unheard_wakes_its_conversation_with_the_expiry() {
+fn a_compute_run_its_node_cuts_wakes_its_conversation_with_why() {
     let world = computed(world());
     let chain = &world.chain;
     let thread = queued_run(&world);
     chain.at(8, 4000);
-    chain.at(8 + compute::DEFAULT_WAIT + 2, 9000);
+    let cut = compute::Op::End {
+        id: 1,
+        events: 0,
+        end: compute::End::Cut("the halo was killed".into()),
+    };
+    as_compute(chain, &cut);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     let ended = "build call c1 (compute run) ended: ";
     assert!(woke.starts_with(ended), "{woke}");
-    assert!(woke.contains("expired after"), "{woke}");
+    assert!(woke.contains("the halo was killed"), "{woke}");
 }

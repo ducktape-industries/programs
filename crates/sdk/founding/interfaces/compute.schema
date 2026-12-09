@@ -74,6 +74,41 @@
       }
     ],
     [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Chunks",
       {
         "struct": {
@@ -465,6 +500,11 @@
               11,
               "HandOut",
               "Op__HandOut"
+            ],
+            [
+              13,
+              "Lost",
+              "Op__Lost"
             ]
           ]
         }
@@ -567,6 +607,25 @@
               [
                 "kept",
                 "Kept"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -1014,6 +1073,29 @@
       }
     ],
     [
+      "PageResponse<Call>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Call>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Queued>",
       {
         "struct": {
@@ -1099,8 +1181,32 @@
               7,
               "Writes",
               "Query__Writes"
+            ],
+            [
+              8,
+              "Handed",
+              "Query__Handed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1284,8 +1390,25 @@
               7,
               "Writes",
               "Reply__Writes"
+            ],
+            [
+              8,
+              "Handed",
+              "Reply__Handed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Handed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Call>"
+            ]
+          }
         }
       }
     ],
@@ -1446,6 +1569,11 @@
               1,
               "Assigned",
               "State__Assigned"
+            ],
+            [
+              2,
+              "Handed",
+              "State__Handed"
             ]
           ]
         }
@@ -1460,6 +1588,25 @@
               [
                 "row",
                 "Row"
+              ],
+              [
+                "stopping",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "State__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "Call"
               ],
               [
                 "stopping",
@@ -1611,6 +1758,19 @@
       {
         "sequence": {
           "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Call>",
+      {
+        "sequence": {
+          "elements": "Call",
           "length_range": {
             "end": 4294967295,
             "start": 0

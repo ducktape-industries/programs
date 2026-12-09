@@ -4,7 +4,7 @@
 use abi::role::halo::{
     self, Confined, ConfinedWriting, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
 };
-use compute::{Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Row, Run};
+use compute::{Call, Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
@@ -103,7 +103,7 @@ pub fn asked(confined: Confined, write: Vec<String>) -> ProcessAsk {
 
 pub(crate) async fn run(
     ctx: &Ctx,
-    row: Row,
+    row: Call,
     offer: Option<Offer>,
     write: Vec<String>,
 ) -> Result<(), Error> {

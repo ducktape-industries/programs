@@ -6,7 +6,7 @@ mod ran;
 
 use abi::role::halo::{Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
-use compute::{End, Offer, Op, PageRequest, Row};
+use compute::{Call, End, Offer, Op, PageRequest};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 pub const RESTARTED: &str = "the halo restarted while this run ran";
@@ -83,7 +83,7 @@ async fn hand_out_the_queue(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
-async fn cut(ctx: &Ctx, row: Row, reason: String) -> Result<(), Error> {
+async fn cut(ctx: &Ctx, row: Call, reason: String) -> Result<(), Error> {
     let end = Op::End {
         id: row.id,
         events: 0,
@@ -92,7 +92,7 @@ async fn cut(ctx: &Ctx, row: Row, reason: String) -> Result<(), Error> {
     submit(ctx, &end).await
 }
 
-async fn requeue(ctx: &Ctx, row: Row) -> Result<(), Error> {
+async fn requeue(ctx: &Ctx, row: Call) -> Result<(), Error> {
     let why = RESTARTED.to_owned();
     submit(ctx, &Op::Requeue { id: row.id, why }).await
 }
@@ -112,7 +112,7 @@ impl Awaiting for ComputeHalo {
             event if halo_queue::terms_read(&event) => hand_out_the_queue(&ctx).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
-                let assigned = halo_queue::placed_assigned(&ctx, compute::PROGRAM, event)?;
+                let assigned = halo_queue::placed_calls_assigned(&ctx, compute::PROGRAM, event)?;
                 let Some(assigned) = assigned else {
                     return Ok(());
                 };

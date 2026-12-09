@@ -713,6 +713,32 @@ pub async fn assign<O: BorshSerialize>(
     Ok(row)
 }
 
+pub async fn assign_untimed(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<Call, Error> {
+    let waiting = QUEUED
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
+    if let Some(unclaimed) = waiting.expiry {
+        ctx.cancel(unclaimed).await?;
+    }
+    let queued = waiting.queued;
+    let call = Call {
+        id,
+        requester: queued.requester,
+        ask: queued.ask,
+        node,
+        delivery: queued.delivery,
+        assigned: ctx.env().height,
+    };
+    QUEUED.remove(ctx, &id);
+    ASSIGNED.insert(ctx, &(call.node.clone(), id));
+    let held = Held {
+        call: call.clone(),
+        ticket: waiting.ticket,
+    };
+    CALLS.put(ctx, &id, &held);
+    Ok(call)
+}
+
 pub async fn withdraw(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
     withdraw_saying(ctx, id, reason, no_last_word).await
 }
@@ -1085,40 +1111,53 @@ pub fn hand_over(ctx: &ExecCtx, id: u64, node: Vec<u8>, ask: Vec<u8>) -> Result<
 }
 
 pub async fn requeue(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
-    let Open::Timed(stored) = from_its_node(ctx, id)? else {
-        return Err(wrong_state(format!(
-            "request {id} waits with no expiry: its node answers it, hands it on or loses it"
-        )));
-    };
+    let opened = from_its_node(ctx, id)?;
+    queued_again(ctx, id, opened, told).await
+}
+
+pub async fn put_back(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
+    let opened = opened(ctx, id)?;
+    queued_again(ctx, id, opened, told).await
+}
+
+async fn queued_again(ctx: &Ctx, id: u64, opened: Open, told: Vec<u8>) -> Result<(), Error> {
     let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
-    if let Ok(deliver) = deliver_of(id, &stored.row.delivery) {
+    if let Ok(deliver) = deliver_of(id, opened.delivery()) {
         let said = Event {
             id,
             seq: stream.next,
             data: told,
         };
         stream.next += 1;
-        let row = &stored.row;
+        let deliver = deliver.to_vec();
         deliver_ready(
             ctx,
-            &row.requester,
-            &row.delivery,
-            deliver.to_vec(),
+            opened.requester(),
+            opened.delivery(),
+            deliver,
             vec![said],
         );
     }
     drop_early(ctx, id)?;
     STREAMS.put(ctx, &id, &stream);
-    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
-    let Stored { row, ticket, wait } = stored;
-    REQUESTS.remove(ctx, &id);
-    EXPIRIES.remove(ctx, &id);
-    ASSIGNED.remove(ctx, &(row.node.clone(), id));
+    unbooked(ctx, &opened).await?;
+    let (call, ticket, wait) = match opened {
+        Open::Timed(stored) => {
+            REQUESTS.remove(ctx, &id);
+            EXPIRIES.remove(ctx, &id);
+            (Call::from(stored.row), stored.ticket, stored.wait)
+        }
+        Open::Untimed(held) => {
+            CALLS.remove(ctx, &id);
+            (held.call, held.ticket, DEFAULT_WAIT)
+        }
+    };
+    ASSIGNED.remove(ctx, &(call.node.clone(), id));
     let queued = Queued {
         id,
-        requester: row.requester,
-        ask: row.ask,
-        delivery: row.delivery,
+        requester: call.requester,
+        ask: call.ask,
+        delivery: call.delivery,
         made: ctx.env().height,
     };
     let waiting = Waiting {
@@ -1132,14 +1171,18 @@ pub async fn requeue(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
 }
 
 pub async fn cut(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    cut_saying(ctx, id, reason, no_last_word).await
+}
+
+pub async fn cut_saying(
+    ctx: &Ctx,
+    id: u64,
+    reason: String,
+    last_word: LastWord,
+) -> Result<(), Error> {
     let opened = opened(ctx, id)?;
     unbooked(ctx, &opened).await?;
-    close(
-        ctx,
-        opened,
-        Err(Error::new(WITHDRAWN, reason)),
-        no_last_word,
-    )
+    close(ctx, opened, Err(Error::new(WITHDRAWN, reason)), last_word)
 }
 
 pub async fn lose(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
