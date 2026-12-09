@@ -19,7 +19,9 @@ pub(crate) fn tell(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
         return Ok(());
     }
     let program = ctx.env().program.to_string();
-    let path = crate::link::path(&child, Some(row.seq));
+    let mut linked = child.clone();
+    crate::names::Names::current(ctx).address(&mut linked)?;
+    let path = crate::link::path(&linked, Some(row.seq));
     let segments: Vec<&str> = path.iter().map(String::as_str).collect();
     let notice = Notice {
         kind: ACTIVITY.to_owned(),

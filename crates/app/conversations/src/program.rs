@@ -60,7 +60,7 @@ impl Program for Conversations {
         "Relay",
     ];
 
-    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, mut op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;
         if let ::program::Principal::Account(number) = &sender
             && crate::is_foreign(*number)
@@ -69,6 +69,7 @@ impl Program for Conversations {
                 "a user of another network writes here only in the Relay its resource's program sends",
             ));
         }
+        crate::names::op_in(ctx, &mut op)?;
         crate::sealed::admitted(ctx, &op)?;
         match op {
             Op::Post {
@@ -296,11 +297,7 @@ impl Program for Conversations {
                 crate::opened::from_its_program(ctx, &resource)?;
                 crate::ops::relay(ctx, &author, key(&resource)?, write)
             }
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => crate::watchers::migrate(ctx, height, first, last),
+            Op::Migrate { .. } => crate::names::migrate(),
             Op::FillResponders { from, limit } => crate::listen::fill_responders(ctx, from, limit),
         }
     }
@@ -314,7 +311,9 @@ impl Program for Conversations {
     }
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
-        crate::gate::needs(ctx, op)
+        let mut op = op.clone();
+        crate::names::op_in(ctx, &mut op)?;
+        crate::gate::needs(ctx, &op)
     }
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {
@@ -322,19 +321,23 @@ impl Program for Conversations {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::watchers::renamed(ctx, from, to)
+        crate::names::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        match query {
+        let (reader, mut asked) = match query {
             Query::As { reader, query } => {
                 let asked = abi::decode::<Query>(&query).map_err(|_| {
                     invalid("As carries the borsh bytes of one conversations query")
                 })?;
-                answer(ctx, &Reader::naming(ctx, reader), asked)
+                (Reader::naming(ctx, reader), asked)
             }
-            query => answer(ctx, &Reader::of(ctx), query),
-        }
+            query => (Reader::of(ctx), query),
+        };
+        crate::names::query_in(ctx, &mut asked)?;
+        let mut reply = answer(ctx, &reader, asked)?;
+        crate::names::reply_out(ctx, &mut reply)?;
+        Ok(reply)
     }
 }
 
@@ -670,6 +673,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             }
             (Reply::Heads(heads), vec![])
         }
+        Query::Renamed { page } => (
+            Reply::Renamed(crate::state::NAMES.range(ctx, &page)?),
+            vec![],
+        ),
         Query::Wraps { resource, devices } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;

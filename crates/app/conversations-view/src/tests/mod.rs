@@ -152,6 +152,7 @@ impl Talk {
             Query::Busy { .. } => Reply::Busy(None),
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
+            Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
             query => panic!("unexpected conversations query: {query:?}"),
         }
     }

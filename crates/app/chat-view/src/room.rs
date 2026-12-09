@@ -536,7 +536,14 @@ impl Chat {
                 return;
             }
         } else {
-            let rows = queries::roots(cx.host(), id.clone(), viewer, None, first);
+            let rows = queries::roots(
+                cx.host(),
+                id.clone(),
+                viewer,
+                None,
+                first,
+                self.stored.clone(),
+            );
             let stored = (stood && matches!(landing, Landing::Stood))
                 .then(|| view::scroll::get(&cx.host(), &id));
             let read = async move {
@@ -634,7 +641,7 @@ impl Chat {
             self.load_names(cx);
         }
         // the rooms it wrote the row, head or meta of, each read alone; `None`, every room
-        self.moved_channels.heard(heard);
+        self.moved_channels.heard(heard, &self.stored);
         self.visited_heard(heard);
         self.active_heard(heard);
         self.reread_moved(cx);
@@ -661,10 +668,10 @@ impl Chat {
             .is_some_and(|info| info.channel.members_only());
         let resealed = self.room.as_ref().map(|room| room.id.clone()).filter(|id| {
             let seals = chat::dm_peers(id).is_some() || members_only;
-            seals && crate::sealing::seal_moved(heard, id)
+            seals && crate::sealing::seal_moved(heard, id, &self.stored)
         });
         if let Some(me) = self.my_account()
-            && crate::sealing::device_group_moved(heard, me)
+            && crate::sealing::device_group_moved(heard, me, &self.stored)
         {
             self.keep_devices(cx);
         }
@@ -723,6 +730,26 @@ impl Chat {
         if heard.touches(&emojis) {
             self.load_emojis(cx);
         }
+        let renamed = conversations::ask::Renamed {
+            page: PageRequest::every(),
+        };
+        if heard.touches(&renamed) {
+            self.load_stored(cx);
+        }
+    }
+
+    pub(crate) fn load_stored(&mut self, cx: &mut Context<Self>) {
+        let read = queries::stored(cx.host());
+        cx.land(read, |chat, read, cx| match read {
+            Ok(stored) => {
+                if chat.stored != stored {
+                    chat.stored = stored;
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("the renamed programs", &refusal),
+        })
+        .detach();
     }
 
     // every room read again, in place of a read under way
@@ -772,7 +799,11 @@ impl Chat {
         let id = room.id.clone();
         let landed = room.landed;
         let written = (!heard.whole()).then(|| {
-            conversations::view::messages_written(heard.talk_keys(), &crate::place::address(&id))
+            conversations::view::messages_written(
+                heard.talk_keys(),
+                &crate::place::address(&id),
+                &self.stored,
+            )
         });
         let told = !heard.whole();
         let rows_answered = told && room.rows_relied_on();
@@ -838,7 +869,8 @@ impl Chat {
             self.read_seal(id.clone(), cx);
         }
         let saved = (self.my_account()).map(|me| {
-            conversations::tables::SAVED_AT.key(&(me, crate::place::resource(&id).key()))
+            let kept = self.stored.resource(&crate::place::resource(&id));
+            conversations::tables::SAVED_AT.key(&(me, kept.key()))
         });
         let saved_again = saved.is_some_and(|saved| {
             heard.whole() || heard.talk_keys().iter().any(|key| key.starts_with(&saved))
@@ -926,7 +958,7 @@ impl Chat {
             return;
         }
         let shown = (room.messages.ready()).map_or(screenful, |rows| rows.len().max(screenful));
-        let rows = queries::roots(cx.host(), id, viewer, None, shown);
+        let rows = queries::roots(cx.host(), id, viewer, None, shown, self.stored.clone());
         room.rereading_all = true;
         room.rereading = Some(cx.land_moving(Moved::ROWS, rows, |chat, rows, cx| {
             let room = room_of(chat);
@@ -956,7 +988,7 @@ impl Chat {
         let root = thread.root;
         let newest = thread.replies.ready().and_then(|replies| replies.last());
         let newest = newest.map(|reply| reply.seq).filter(|_| newer);
-        let after = newest.map(|seq| queries::replies_after(&id, root, seq));
+        let after = newest.map(|seq| queries::replies_after(&self.stored, &id, root, seq));
         let replies = queries::thread(cx.host(), id, root, viewer, after);
         thread.rereading = Some(
             cx.land_moving(Moved::ROWS, replies, move |chat, replies, cx| {
@@ -1034,7 +1066,14 @@ impl Chat {
         let id = room.id.clone();
         if newer {
             room.reading += 1;
-            let rows = queries::roots(cx.host(), id.clone(), viewer.clone(), None, first);
+            let rows = queries::roots(
+                cx.host(),
+                id.clone(),
+                viewer.clone(),
+                None,
+                first,
+                self.stored.clone(),
+            );
             let room_id = id.clone();
             cx.land_moving(Moved::ROWS, rows, move |chat, rows, cx| {
                 let Some(room) = chat.room.as_mut().filter(|room| room.id == room_id) else {
@@ -1076,8 +1115,10 @@ impl Chat {
     fn active_heard(&mut self, heard: Heard<'_>) {
         let Heard::Talk(change) = heard else { return };
         for info in self.channels.ready().into_iter().flatten() {
-            let head =
-                conversations::tables::HEADS.key(&crate::place::resource(&info.channel.id).key());
+            let kept = self
+                .stored
+                .resource(&crate::place::resource(&info.channel.id));
+            let head = conversations::tables::HEADS.key(&kept.key());
             if change.keys.contains(&head) {
                 self.active.insert(info.channel.id.clone(), change.height);
             }
@@ -1095,6 +1136,7 @@ impl Chat {
             let written = conversations::view::messages_written(
                 heard.talk_keys(),
                 &crate::place::address(id),
+                &self.stored,
             );
             visited.written.merge(written);
             let roster = chat::tables::MEMBERS.key(id);
@@ -1234,7 +1276,14 @@ impl Chat {
             return;
         }
         let id = room.id.clone();
-        let older = queries::roots(cx.host(), id.clone(), viewer, Some(oldest), page);
+        let older = queries::roots(
+            cx.host(),
+            id.clone(),
+            viewer,
+            Some(oldest),
+            page,
+            self.stored.clone(),
+        );
         let task = cx.land_moving(Moved::ROWS, older, move |chat, result, cx| {
             cx.notify();
             let Some(room) = &mut chat.room else { return };

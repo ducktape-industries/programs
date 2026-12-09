@@ -6,9 +6,13 @@ use crate::{Address, MsgRow, Principal, Resource};
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
 
-fn parse(path: &[String]) -> Option<(Address, Option<u64>)> {
+fn parse(ctx: &QueryCtx, path: &[String]) -> Result<Option<(Address, Option<u64>)>, Error> {
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    crate::link::of(&path)
+    let Some((mut at, seq)) = crate::link::of(&path) else {
+        return Ok(None);
+    };
+    crate::names::Names::stored(ctx).address(&mut at)?;
+    Ok(Some((at, seq)))
 }
 
 fn named(ctx: &QueryCtx, at: &Address) -> Result<String, Error> {
@@ -37,7 +41,7 @@ pub(crate) fn label(
     reader: &Reader,
     path: &[String],
 ) -> Result<Option<String>, Error> {
-    let Some((at, Some(seq))) = parse(path) else {
+    let Some((at, Some(seq))) = parse(ctx, path)? else {
         return Ok(None);
     };
     let Some(row) = readable_row(ctx, reader, &at.resource, seq)? else {
@@ -52,7 +56,7 @@ pub(crate) fn preview(
     path: &[String],
     lines: u64,
 ) -> Result<Option<Preview>, Error> {
-    let Some((at, seq)) = parse(path) else {
+    let Some((at, seq)) = parse(ctx, path)? else {
         return Ok(None);
     };
     let Some(seq) = seq else {

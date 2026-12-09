@@ -100,6 +100,7 @@ impl View for Conversation {
         }
         self.load_avatars(cx);
         self.load_emojis(cx);
+        self.load_stored(cx);
         if let Some(room) = &self.room {
             let id = room.id.clone();
             let threads: Vec<u64> = room.threads.keys().copied().collect();

@@ -273,7 +273,7 @@ pub fn describe(op: &Op) -> Description {
             return said(title, fields, text);
         }
         Op::Migrate { height, .. } => (
-            "Follow program renames",
+            "Migrate (refused: renames are followed as they land)",
             vec![field("height", Value::text(height.to_string()))],
         ),
         Op::FillResponders { limit, .. } => (

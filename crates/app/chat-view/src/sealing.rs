@@ -79,8 +79,12 @@ fn trimmed(key: Vec<u8>, tail: usize) -> Vec<u8> {
     key[..key.len() - tail].to_vec()
 }
 
-pub(crate) fn seal_moved(heard: crate::heard::Heard<'_>, channel: &str) -> bool {
-    let id = crate::place::resource(channel).key();
+pub(crate) fn seal_moved(
+    heard: crate::heard::Heard<'_>,
+    channel: &str,
+    stored: &conversations::view::Stored,
+) -> bool {
+    let id = stored.resource(&crate::place::resource(channel)).key();
     let epoch = conversations::tables::ROOM_EPOCHS.key(&id);
     let group = conversations::tables::GROUPS.key(&id);
     let wraps = trimmed(
@@ -94,8 +98,12 @@ pub(crate) fn seal_moved(heard: crate::heard::Heard<'_>, channel: &str) -> bool 
         })
 }
 
-pub(crate) fn device_group_moved(heard: crate::heard::Heard<'_>, me: u64) -> bool {
-    let first = conversations_sealed::devices_place::<Rooms>(me, 0);
+pub(crate) fn device_group_moved(
+    heard: crate::heard::Heard<'_>,
+    me: u64,
+    stored: &conversations::view::Stored,
+) -> bool {
+    let first = conversations_sealed::devices_place(stored.program(chat::PROGRAM), me, 0);
     let every_generation = first.strip_suffix('0').unwrap_or(&first).to_owned();
     let groups = trimmed(conversations::tables::GROUPS.key(&every_generation), 2);
     devices_moved(heard) || heard.talk_keys().iter().any(|key| key.starts_with(&groups))

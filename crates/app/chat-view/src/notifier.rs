@@ -28,6 +28,7 @@ pub struct ChatNotices {
     linked: BTreeMap<conversations::LinkId, String>,
     rooms: Option<Rc<Vec<ChannelInfo>>>,
     moved: Moved,
+    stored: conversations::view::Stored,
     reading_rooms: bool,
     lists: lists::Lists,
 }
@@ -92,6 +93,7 @@ impl ChatNotices {
                 ..Self::default()
             };
             if self.session.connected {
+                self.load_stored(cx);
                 self.load_names(cx);
                 self.load_rooms(cx);
             }
@@ -102,7 +104,13 @@ impl ChatNotices {
     }
 
     fn chat_changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        self.moved.heard(heard);
+        let renamed = conversations::ask::Renamed {
+            page: PageRequest::every(),
+        };
+        if heard.touches(&renamed) {
+            self.load_stored(cx);
+        }
+        self.moved.heard(heard, &self.stored);
         self.load_rooms(cx);
         if self.names.is_none() {
             self.load_names(cx);
@@ -128,6 +136,15 @@ impl ChatNotices {
             }
         })
         .detach();
+    }
+
+    fn load_stored(&mut self, cx: &mut Context<Self>) {
+        let read = crate::queries::stored(cx.host());
+        let landed = |notices: &mut Self, read, cx: &mut Context<Self>| match read {
+            Ok(stored) => notices.stored = stored,
+            Err(refusal) => log_refused(cx, "the renamed programs", &refusal),
+        };
+        self.load(read, landed, cx);
     }
 
     fn load_names(&mut self, cx: &mut Context<Self>) {
@@ -243,13 +260,13 @@ pub(crate) enum ListRead {
 }
 
 impl Moved {
-    pub(crate) fn heard(&mut self, heard: Heard<'_>) {
+    pub(crate) fn heard(&mut self, heard: Heard<'_>, stored: &conversations::view::Stored) {
         match heard {
             Heard::Whole => self.every = true,
             heard => {
                 self.rooms
                     .extend(chat::view::channels_written(heard.chat_keys()));
-                let heads = conversations::view::heads_written(heard.talk_keys());
+                let heads = conversations::view::heads_written(heard.talk_keys(), stored);
                 (self.heads).extend(heads.iter().filter_map(|room| chat::room_of(&room.key())));
             }
         }

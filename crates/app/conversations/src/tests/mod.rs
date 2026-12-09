@@ -38,6 +38,7 @@ mod properties;
 mod quotes;
 mod reactions;
 mod readers;
+mod renames;
 mod rooms;
 mod saved;
 mod sealed;

@@ -299,8 +299,23 @@ An empty deliver removes the watcher. A watcher rereads Busy after notification.
 message_id, author, thread, mentions, notice })` for every post at any resource,
 `thread` being the seq of its thread's first message; the blocks stay here. An empty
 deliver removes the watcher.
-`Migrate { height, first, last }` moves each watcher (of places and of posts) the programs role renamed
-by `height` to its new id, keeping a watch the new id set since; anyone may run it.
+A watcher is kept under its program's stored name (below) and told at its current one.
+
+## Program renames
+
+Every key leads with a resource's root key, `program kind id`, and nothing moves when a program is
+renamed: its rows stay under the name they were first written under. `NAMES` maps each renamed
+program's current name to that stored name (`StoredAs`) and back (`Now`); the programs role's
+`renamed` hook fills it, following a chain of renames to the first name and ending the follow when
+the first name is given back. Inside conversations a program is named by its stored name alone:
+`names::op_in` and `names::query_in` translate an op's or query's resources, addresses and program
+names in, `names::reply_out` translates every reply's resources and root keys out, and hook
+queries, told emits, watcher emits, the program a caller acts as, links read in and links written
+for readers cross the same way. An op or query under either name reaches the same conversation,
+and every answer names the program as it is now. Every query that translates reads `NAMES`.
+`Migrate { height, first, last }` keeps its shape and is refused: renames are followed as their
+hook lands, and the renames landed before this (board, activity, attribution, wake, speech,
+arcade) left their rows under their new names. A retired name is never given to a new program.
 
 ## Each reader's own lists
 

@@ -33,7 +33,9 @@ mod mentions;
 mod watchers;
 pub use mentions::names_an_account;
 mod moved;
+mod names;
 pub use moved::{Held, Moved};
+pub use names::Name;
 pub mod message;
 pub mod notice;
 pub mod read;
@@ -238,7 +240,7 @@ pub enum Op {
         author: Principal,
         write: Carried,
     } = 27,
-    #[tool_op(description = "Rewrite the program ids conversations keeps by the renames landed at height, first..last in id order. Anyone may.", example = examples::migrate)]
+    #[tool_op(description = "Refused: conversations follows each program rename as the programs role's renamed hook lands it, keeping a renamed program's conversations under the name they were first written under, so there is nothing to migrate.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<::program::ProgramId>,
@@ -323,10 +325,12 @@ pub enum Query {
     #[ask(Reply::Message(Option<MsgRow>))]
     #[reads(state::MESSAGE_IDS, state::MESSAGES, state::REACTIONS)]
     #[tool_query(description = "The message a message_id names, if you may read its conversation.", example = examples::by_id)]
+    #[reads(state::NAMES)]
     MessageById { message_id: String } = 0,
     #[ask(Reply::Attention(Option<MsgRow>))]
     #[reads(state::ANSWERED, state::MESSAGES, state::REACTIONS)]
     #[tool_query(description = "The newest of author's threads in a resource that someone else answered last.", example = examples::attention)]
+    #[reads(state::NAMES)]
     ThreadAttention {
         resource: Resource,
         author: Principal,
@@ -334,6 +338,7 @@ pub enum Query {
     #[ask(Reply::Roots(PageResponse<MsgRow>))]
     #[reads(state::ROOTS, state::MESSAGES, state::REACTIONS)]
     #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks.", example = examples::roots)]
+    #[reads(state::NAMES)]
     Roots {
         at: Address,
         viewer: Vec<Principal>,
@@ -342,6 +347,7 @@ pub enum Query {
     #[ask(Reply::Messages(Vec<MsgRow>))]
     #[reads(state::MESSAGES, state::REACTIONS)]
     #[tool_query(description = "The messages of a resource's own timeline around seq: half a page before seq and the rest from it on, in seq order. MessagesAroundAt reads a part's.", example = examples::around)]
+    #[reads(state::NAMES)]
     MessagesAround {
         resource: Resource,
         seq: u64,
@@ -351,6 +357,7 @@ pub enum Query {
     #[ask(Reply::Thread { root: Option<MsgRow>, replies: PageResponse<MsgRow> })]
     #[reads(state::REPLIES, state::MESSAGES, state::REACTIONS)]
     #[tool_query(description = "A thread: its root and a page of its replies in post order.", example = examples::thread_page)]
+    #[reads(state::NAMES)]
     Thread {
         resource: Resource,
         root_seq: u64,
@@ -366,6 +373,7 @@ pub enum Query {
         state::ROOM_WORDS
     )]
     #[tool_query(description = "Messages holding #tag, newest first, in one resource's conversation or every one you read.", example = examples::tag_search)]
+    #[reads(state::NAMES)]
     TagSearch {
         tag: String,
         viewer: Vec<Principal>,
@@ -381,6 +389,7 @@ pub enum Query {
         state::ROOM_WORDS
     )]
     #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read.", example = examples::text_search)]
+    #[reads(state::NAMES)]
     TextSearch {
         text: String,
         viewer: Vec<Principal>,
@@ -390,10 +399,12 @@ pub enum Query {
     #[ask(Reply::Reactors(Vec<ReactedBy>))]
     #[reads(state::REACTIONS)]
     #[tool_query(description = "Who chose each emoji on each of seqs in a resource.", example = examples::reactors)]
+    #[reads(state::NAMES)]
     Reactors { resource: Resource, seqs: Vec<u64> } = 7,
     #[ask(Reply::Listening(PageResponse<Resource>))]
     #[reads(state::LISTENING)]
     #[tool_query(description = "The resources an account listens to.", example = examples::listening)]
+    #[reads(state::NAMES)]
     Listening {
         account: AccountNumber,
         page: PageRequest,
@@ -407,6 +418,7 @@ pub enum Query {
         state::MENTIONED
     )]
     #[tool_query(description = "Where account is in a resource's conversation: following it, and which of roots' threads it follows.", example = examples::followed)]
+    #[reads(state::NAMES)]
     Followed {
         resource: Resource,
         account: AccountNumber,
@@ -415,6 +427,7 @@ pub enum Query {
     #[ask(Reply::Notices(PageResponse<(Resource, Notices)>))]
     #[reads(state::NOTICES)]
     #[tool_query(description = "The resources where account set a notify level, with each level.", example = examples::notices)]
+    #[reads(state::NAMES)]
     Notices {
         account: AccountNumber,
         page: PageRequest,
@@ -422,6 +435,7 @@ pub enum Query {
     #[ask(Reply::Watching(PageResponse<Resource>))]
     #[reads(state::WATCHING)]
     #[tool_query(description = "The resources an account watches.", example = examples::watching)]
+    #[reads(state::NAMES)]
     Watching {
         account: AccountNumber,
         page: PageRequest,
@@ -429,6 +443,7 @@ pub enum Query {
     #[ask(Reply::Chosen { listening: bool, notices: Option<Notices> })]
     #[reads(state::LISTENING, state::NOTICES)]
     #[tool_query(description = "What account chose in a resource: listening and its notify level.", example = examples::chosen)]
+    #[reads(state::NAMES)]
     Chosen {
         account: AccountNumber,
         resource: Resource,
@@ -436,6 +451,7 @@ pub enum Query {
     #[ask(Reply::ChosenBy(Vec<AccountChoice>))]
     #[reads(state::LISTENING, state::NOTICES)]
     #[tool_query(description = "What each of accounts chose in a resource.", example = examples::chosen_by)]
+    #[reads(state::NAMES)]
     ChosenBy {
         resource: Resource,
         accounts: Vec<AccountNumber>,
@@ -443,6 +459,7 @@ pub enum Query {
     #[ask(Reply::PostedIn(PageResponse<Resource>))]
     #[reads(state::POSTED_IN)]
     #[tool_query(description = "The resources whose timeline an account wrote in.", example = examples::posted_in)]
+    #[reads(state::NAMES)]
     PostedIn {
         account: AccountNumber,
         page: PageRequest,
@@ -459,6 +476,7 @@ pub enum Query {
         state::NOTICES
     )]
     #[tool_query(description = "For each (resource, seq read up to) of places: the messages after it, and those meant for account.", example = examples::unread)]
+    #[reads(state::NAMES)]
     Unread {
         account: AccountNumber,
         places: Vec<(Resource, u64)>,
@@ -478,6 +496,7 @@ pub enum Query {
         state::NOTICES
     )]
     #[tool_query(description = "Unread counts for each (resource, read position) of places, timeline and threads apart.", example = examples::read_counts)]
+    #[reads(state::NAMES)]
     ReadCounts {
         account: AccountNumber,
         places: Vec<(Resource, ReadPosition)>,
@@ -497,6 +516,7 @@ pub enum Query {
         state::NOTICES
     )]
     #[tool_query(description = "A page of the places of places holding messages account has not read, rows of each.", example = examples::unreads)]
+    #[reads(state::NAMES)]
     Unreads {
         account: AccountNumber,
         places: Vec<(Resource, ReadPosition)>,
@@ -515,6 +535,7 @@ pub enum Query {
         state::NOTICES
     )]
     #[tool_query(description = "A page of the places of places holding unread messages meant for account (mentions, its threads, direct), rows of each.", example = examples::for_me)]
+    #[reads(state::NAMES)]
     ForMe {
         account: AccountNumber,
         places: Vec<(Resource, ReadPosition)>,
@@ -532,6 +553,7 @@ pub enum Query {
         state::LISTENERS
     )]
     #[tool_query(description = "Who a resource's messages after a seq may be meant for.", example = examples::concerned)]
+    #[reads(state::NAMES)]
     Concerned {
         resource: Resource,
         after: u64,
@@ -540,6 +562,7 @@ pub enum Query {
     #[ask(Reply::Busy(Option<Holder>))]
     #[reads(state::LEASES)]
     #[tool_query(description = "Who other than for_account holds a place, if anyone.", example = examples::busy)]
+    #[reads(state::NAMES)]
     Busy {
         resource: Resource,
         thread: Option<u64>,
@@ -548,6 +571,7 @@ pub enum Query {
     #[ask(Reply::Holders(PageResponse<Holder>))]
     #[reads(state::LEASES)]
     #[tool_query(description = "Everyone holding a place.", example = examples::holders)]
+    #[reads(state::NAMES)]
     Holders {
         resource: Resource,
         thread: Option<u64>,
@@ -556,18 +580,22 @@ pub enum Query {
     #[ask(Reply::Clients(Vec<(u64, Option<String>)>))]
     #[reads(state::CLIENTS)]
     #[tool_query(description = "The client each of seqs in a resource was posted from.", example = examples::clients)]
+    #[reads(state::NAMES)]
     Clients { resource: Resource, seqs: Vec<u64> } = 22,
     #[ask(Reply::Repliers(Vec<(u64, Vec<MsgRow>)>))]
     #[reads(state::REPLIES, state::MESSAGES)]
     #[tool_query(description = "For each of roots in a resource, the first replies of each who replied.", example = examples::repliers)]
+    #[reads(state::NAMES)]
     Repliers { resource: Resource, roots: Vec<u64> } = 23,
     #[ask(Reply::InTimeline(Vec<u64>))]
     #[reads(state::ROOTS)]
     #[tool_query(description = "Which of seqs in a resource show in its own timeline. InTimelineAt asks at a part.", example = examples::in_timeline)]
+    #[reads(state::NAMES)]
     InTimeline { resource: Resource, seqs: Vec<u64> } = 24,
     #[ask(Reply::Quoted(PageResponse<((Resource, u64), Option<MsgRow>)>))]
     #[reads(state::MESSAGES, state::ACCESS, state::FOLLOWING)]
     #[tool_query(description = "The messages each (resource, seq) of sources names, as a quote reads them.", example = examples::quotes)]
+    #[reads(state::NAMES)]
     Quotes {
         sources: Vec<(Resource, u64)>,
         page: PageRequest,
@@ -575,6 +603,7 @@ pub enum Query {
     #[ask(Reply::Saved(PageResponse<SavedMessage>))]
     #[reads(state::SAVED, state::MESSAGES, state::ACCESS, state::FOLLOWING)]
     #[tool_query(description = "The messages account saved, newest saved first.", example = examples::saved)]
+    #[reads(state::NAMES)]
     Saved {
         account: AccountNumber,
         page: PageRequest,
@@ -582,6 +611,7 @@ pub enum Query {
     #[ask(Reply::SavedIn(PageResponse<u64>))]
     #[reads(state::SAVED_AT, state::ACCESS, state::FOLLOWING)]
     #[tool_query(description = "The seqs account saved in one resource.", example = examples::saved_in)]
+    #[reads(state::NAMES)]
     SavedIn {
         account: AccountNumber,
         resource: Resource,
@@ -601,20 +631,24 @@ pub enum Query {
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[reads(state::MESSAGES, state::ACCESS, state::FOLLOWING)]
     #[tool_query(description = "A message link's preview, lines of its text.", example = examples::link_preview)]
+    #[reads(state::NAMES)]
     LinkPreview { path: Vec<String>, lines: u64 } = 31,
     #[ask(Reply::Access(Option<Access>))]
     #[reads(state::ACCESS)]
     #[tool_query(description = "What a resource's program said of it when its conversation was made, or last retold.", example = examples::access)]
+    #[reads(state::NAMES)]
     Access { resource: Resource } = 32,
     #[tool_query(description = "One conversations query, given as its borsh bytes, asked for reader. From a program conversations' params list as a proxy, a peers-only conversation reads as if reader asked; from any other program it reads as that program's own account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 33,
     #[ask(Reply::Sealing(Vec<(Resource, u64)>))]
     #[reads(state::ROOM_EPOCHS)]
     #[tool_query(description = "For each resource, the epoch of its sealed group, for the sealed ones.", example = examples::sealing)]
+    #[reads(state::NAMES)]
     Sealing { resources: Vec<Resource> } = 34,
     #[ask(Reply::Wraps(Vec<WrapRow>))]
     #[reads(state::WRAPS)]
     #[tool_query(description = "A sealed conversation's wraps for each of devices.", example = examples::wraps)]
+    #[reads(state::NAMES)]
     Wraps {
         resource: Resource,
         devices: Vec<[u8; 32]>,
@@ -622,14 +656,17 @@ pub enum Query {
     #[ask(Reply::Sealed(Vec<SealedRow>))]
     #[reads(state::SEALED_BODIES, state::MESSAGES)]
     #[tool_query(description = "The sealed bodies of seqs in a resource.", example = examples::sealed)]
+    #[reads(state::NAMES)]
     Sealed { resource: Resource, seqs: Vec<u64> } = 36,
     #[ask(Reply::Group(Option<Group>))]
     #[reads(state::GROUPS)]
     #[tool_query(description = "A sealed conversation's MLS group.", example = examples::group)]
+    #[reads(state::NAMES)]
     Group { resource: Resource } = 37,
     #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
     #[reads(state::COMMITS)]
     #[tool_query(description = "A sealed group's commits from epoch from, at most limit.", example = examples::commits)]
+    #[reads(state::NAMES)]
     Commits {
         resource: Resource,
         from: u64,
@@ -638,10 +675,12 @@ pub enum Query {
     #[ask(Reply::Welcome(Option<Vec<u8>>))]
     #[reads(state::WELCOMES)]
     #[tool_query(description = "A sealed group's welcome at epoch.", example = examples::welcome)]
+    #[reads(state::NAMES)]
     Welcome { resource: Resource, epoch: u64 } = 39,
     #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
     #[reads(state::KEY_PACKAGES)]
     #[tool_query(description = "The key packages each of devices published under its entry for program.", example = examples::key_packages)]
+    #[reads(state::NAMES)]
     KeyPackages {
         program: String,
         devices: Vec<Vec<u8>>,
@@ -649,6 +688,7 @@ pub enum Query {
     #[ask(Reply::MlsSealed(Vec<MlsRow>))]
     #[reads(state::MLS_BODIES, state::MESSAGES)]
     #[tool_query(description = "A sealed conversation's MLS messages after seq after, at most limit.", example = examples::mls_sealed)]
+    #[reads(state::NAMES)]
     MlsSealed {
         resource: Resource,
         after: u64,
@@ -660,14 +700,17 @@ pub enum Query {
     #[ask(Reply::Heads(Vec<(Resource, u64)>))]
     #[reads(state::HEADS)]
     #[tool_query(description = "The newest seq of each of resources' conversations, replies counted; one with no message yet is left out.", example = examples::heads)]
+    #[reads(state::NAMES)]
     Heads { resources: Vec<Resource> } = 43,
     #[ask(Reply::Label(Option<Label>))]
     #[reads(state::HOOKS)]
     #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook); null where it names none.", example = examples::label)]
+    #[reads(state::NAMES)]
     Label { resource: Resource } = 44,
     #[ask(Reply::Parts(PageResponse<PartHead>))]
     #[reads(state::PART_HEADS)]
     #[tool_query(description = "Each part of a resource that holds a message: its anchor, how many messages show in its timeline and its newest seq, replies counted, at most page.limit.", example = examples::parts)]
+    #[reads(state::NAMES)]
     Parts {
         resource: Resource,
         page: PageRequest,
@@ -675,6 +718,7 @@ pub enum Query {
     #[ask(Reply::Messages(Vec<MsgRow>))]
     #[reads(state::MESSAGES, state::REACTIONS)]
     #[tool_query(description = "The messages at a place (a resource's own timeline or one of its parts) around seq: half a page before seq and the rest from it on, in seq order.", example = examples::around_at)]
+    #[reads(state::NAMES)]
     MessagesAroundAt {
         at: Address,
         seq: u64,
@@ -684,22 +728,27 @@ pub enum Query {
     #[ask(Reply::InTimeline(Vec<u64>))]
     #[reads(state::ROOTS)]
     #[tool_query(description = "Which of seqs show in the timeline at a place: a resource's own (anchor []) or one of its parts.", example = examples::in_timeline_at)]
+    #[reads(state::NAMES)]
     InTimelineAt { at: Address, seqs: Vec<u64> } = 47,
     #[ask(Reply::Switches(Vec<(Switch, bool)>))]
     #[reads(state::SWITCHES)]
     #[tool_query(description = "Each switch of a program's resources' conversations and whether it is on: the value the program turned, else the switch's default (notify_parent off, threads on).", example = examples::switches)]
+    #[reads(state::NAMES)]
     Switches { program: String } = 48,
     #[ask(Reply::Linked(Option<(Resource, Option<u64>)>))]
     #[reads(state::HOOKS)]
     #[tool_query(description = "The resource a duck:// link of this network names, and the seq of the message it names where it names one: a message link as its program's link hook says, or a link in conversations' own form; null where it names none.", example = examples::linked)]
+    #[reads(state::NAMES)]
     Linked { link: String } = 49,
     #[ask(Reply::Label(Option<Label>))]
     #[reads(state::HOOKS, state::PART_LABELS)]
     #[tool_query(description = "What a place is called and the path of the resource program's own link to it: the resource's label hook for its own timeline (anchor []), its program's part label hook for a part; null where it names none.", example = examples::place_label)]
+    #[reads(state::NAMES)]
     PlaceLabel { at: Address } = 50,
     #[ask(Reply::DeviceGroup(Option<(u64, Group)>))]
     #[reads(state::GROUPS, state::DEVICE_GENERATIONS)]
     #[tool_query(description = "An account's current device group for program's sealed conversations, with its generation.", example = examples::device_group)]
+    #[reads(state::NAMES)]
     DeviceGroup {
         program: String,
         account: AccountNumber,
@@ -707,6 +756,7 @@ pub enum Query {
     #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
     #[reads(state::COMMITS)]
     #[tool_query(description = "The commits of generation of an account's device group from epoch from, at most limit.", example = examples::device_commits)]
+    #[reads(state::NAMES)]
     DeviceCommits {
         program: String,
         account: AccountNumber,
@@ -717,6 +767,7 @@ pub enum Query {
     #[ask(Reply::Welcome(Option<Vec<u8>>))]
     #[reads(state::WELCOMES)]
     #[tool_query(description = "The welcome at epoch of generation of an account's device group.", example = examples::device_welcome)]
+    #[reads(state::NAMES)]
     DeviceWelcome {
         program: String,
         account: AccountNumber,
@@ -726,6 +777,7 @@ pub enum Query {
     #[ask(Reply::ArchiveChain(Vec<(u64, Vec<u8>)>))]
     #[reads(state::ARCHIVE_CHAINS)]
     #[tool_query(description = "The archive chain of generation of an account's device group from epoch from, at most limit: each epoch's sealed archive key of the epoch before it.", example = examples::archive_chain)]
+    #[reads(state::NAMES)]
     ArchiveChain {
         program: String,
         account: AccountNumber,
@@ -736,6 +788,7 @@ pub enum Query {
     #[ask(Reply::Archived(Vec<ArchiveRow>))]
     #[reads(state::ARCHIVE)]
     #[tool_query(description = "An account's archive rows of a sealed conversation from epoch from, at most limit, to its readers.", example = examples::archived)]
+    #[reads(state::NAMES)]
     Archived {
         resource: Resource,
         account: AccountNumber,
@@ -745,6 +798,7 @@ pub enum Query {
     #[ask(Reply::AccountKey(Option<AccountKey>))]
     #[reads(state::ACCOUNT_KEYS)]
     #[tool_query(description = "An account's account leaf key for program's sealed conversations: the device group and epoch it was set at, its MLS signature key, and whether it is retired (a device of that group was removed, and a device of the group sets a new one); null before one is set.", example = examples::account_key_query)]
+    #[reads(state::NAMES)]
     AccountKey {
         program: String,
         account: AccountNumber,
@@ -752,6 +806,7 @@ pub enum Query {
     #[ask(Reply::AccountUploads(Vec<(u64, u64, Vec<u8>)>))]
     #[reads(state::ACCOUNT_UPLOADS)]
     #[tool_query(description = "An account's account leaf KeyPackage uploads for program from number from, at most limit: each one's number, the device group epoch it was sealed at and the sealed upload.", example = examples::account_uploads)]
+    #[reads(state::NAMES)]
     AccountUploads {
         program: String,
         account: AccountNumber,
@@ -761,6 +816,7 @@ pub enum Query {
     #[ask(Reply::Hearing(Option<Hearing>))]
     #[reads(state::HEARING)]
     #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource.", example = examples::hearing)]
+    #[reads(state::NAMES)]
     Hearing { resource: Resource } = 58,
     #[ask(Reply::Reached(PageResponse<AccountNumber>))]
     #[reads(
@@ -783,7 +839,12 @@ pub enum Query {
     #[ask(Reply::Place(Option<Address>))]
     #[reads(state::PLACES_OF)]
     #[tool_query(description = "Which conversation place an object of a program sits at, as its program states it through its place hook: an address of one of that program's own resources; null where the program registered no hook, states none, or names another program's resource.", example = examples::place_of)]
+    #[reads(state::NAMES)]
     PlaceOf { object: Resource } = 60,
+    #[ask(Reply::Renamed(PageResponse<(String, Name)>))]
+    #[reads(state::NAMES)]
+    #[tool_query(description = "A page of the renamed programs' names: a current name with the name its conversations are kept under (StoredAs, the first it had), and that kept name with the current one (Now). A client that builds conversations' keys or cursors itself (a view matching written keys, a sealed client naming its device group) builds them from the kept name.", example = examples::renamed)]
+    Renamed { page: PageRequest } = 61,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -854,6 +915,7 @@ pub enum Reply {
     Hearing(Option<Hearing>) = 52,
     Reached(PageResponse<AccountNumber>) = 53,
     Place(Option<Address>) = 54,
+    Renamed(PageResponse<(String, Name)>) = 55,
 }
 
 #[derive(

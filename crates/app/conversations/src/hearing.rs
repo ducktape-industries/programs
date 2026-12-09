@@ -67,7 +67,7 @@ pub enum TopLevel {
 }
 
 pub(crate) fn register(ctx: &ExecCtx, hearing: Tags, top_level: TopLevel) -> Result<(), Error> {
-    let Some(program) = crate::opened::program_of(ctx) else {
+    let Some(program) = crate::opened::program_of(ctx)? else {
         return Err(unauthorized(
             "RegisterHearing comes from a program, as itself",
         ));

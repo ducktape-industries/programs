@@ -73,6 +73,7 @@ impl Chat {
             self.narrowed = Default::default();
             self.load_names(cx);
             self.load_emojis(cx);
+            self.load_stored(cx);
             self.choices = Loadable::Idle;
             self.managed_choices = Loadable::Idle;
             if self.details.is_some() {

@@ -64,11 +64,14 @@ impl<'a> Quoting<'a> {
         if link.chain != *here {
             return None;
         }
-        let (resource, Some(seq)) =
+        let (mut resource, Some(seq)) =
             crate::opened::linked(ctx, &link.program, &link.tail).ok()??
         else {
             return None;
         };
+        crate::names::Names::stored(ctx)
+            .resource(&mut resource)
+            .ok()?;
         Some((resource.key(), seq))
     }
 

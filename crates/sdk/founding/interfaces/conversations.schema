@@ -63,6 +63,17 @@
       }
     ],
     [
+      "(String, Name)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Name"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u64)",
       {
         "tuple": {
@@ -1362,6 +1373,50 @@
                 "tags",
                 "Vec<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -3138,6 +3193,29 @@
       }
     ],
     [
+      "PageResponse<(String, Name)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, Name)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(Vec<String>, Option<String>)>",
       {
         "struct": {
@@ -3885,6 +3963,11 @@
               60,
               "PlaceOf",
               "Query__PlaceOf"
+            ],
+            [
+              61,
+              "Renamed",
+              "Query__Renamed"
             ]
           ]
         }
@@ -4776,6 +4859,21 @@
       }
     ],
     [
+      "Query__Renamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Repliers",
       {
         "struct": {
@@ -5535,6 +5633,11 @@
               54,
               "Place",
               "Reply__Place"
+            ],
+            [
+              55,
+              "Renamed",
+              "Reply__Renamed"
             ]
           ]
         }
@@ -6010,6 +6113,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<ReadCount>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Renamed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(String, Name)>"
             ]
           }
         }
@@ -6737,6 +6852,10 @@
                 "Vec<u8>"
               ],
               [
+                "program-name/",
+                "Name"
+              ],
+              [
                 "room-epoch/",
                 "u64"
               ],
@@ -6994,6 +7113,19 @@
       {
         "sequence": {
           "elements": "(Resource, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Name)>",
+      {
+        "sequence": {
+          "elements": "(String, Name)",
           "length_range": {
             "end": 4294967295,
             "start": 0

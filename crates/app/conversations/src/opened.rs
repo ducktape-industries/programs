@@ -16,15 +16,15 @@ fn access_key(root_key: &str) -> String {
     crate::address::resource_key(root_key).to_owned()
 }
 
-pub(crate) fn program_of(ctx: &ExecCtx) -> Option<ProgramId> {
+pub(crate) fn program_of(ctx: &ExecCtx) -> Result<Option<ProgramId>, Error> {
     match &ctx.env().origin {
-        Origin::Program(program) => Some(program.clone()),
-        Origin::Root | Origin::Signed(_) => None,
+        Origin::Program(program) => crate::names::stored(ctx, program).map(Some),
+        Origin::Root | Origin::Signed(_) => Ok(None),
     }
 }
 
 pub(crate) fn register(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
-    let Some(program) = program_of(ctx) else {
+    let Some(program) = program_of(ctx)? else {
         return Err(unauthorized("Register comes from a program, as itself"));
     };
     match hooks.hand {
@@ -36,7 +36,7 @@ pub(crate) fn register(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
 }
 
 pub(crate) fn register_part_label(ctx: &ExecCtx, part_label: Tags) -> Result<(), Error> {
-    let Some(program) = program_of(ctx) else {
+    let Some(program) = program_of(ctx)? else {
         return Err(unauthorized(
             "RegisterPartLabel comes from a program, as itself",
         ));
@@ -62,7 +62,7 @@ pub(crate) fn place_label(ctx: &QueryCtx, at: &Address) -> Result<Option<crate::
 }
 
 pub(crate) fn register_place_of(ctx: &ExecCtx, place_of: Tags) -> Result<(), Error> {
-    let Some(program) = program_of(ctx) else {
+    let Some(program) = program_of(ctx)? else {
         return Err(unauthorized(
             "RegisterPlaceOf comes from a program, as itself",
         ));
@@ -77,11 +77,15 @@ pub(crate) fn place_of(ctx: &QueryCtx, object: &Resource) -> Result<Option<Addre
     };
     let fields = abi::encode(&(object.kind.clone(), object.id.clone()));
     let place: Option<Address> = ask(ctx, &object.program, &tags, fields, "place")?;
-    Ok(place.filter(|at| at.resource.program == object.program))
+    let Some(mut at) = place else {
+        return Ok(None);
+    };
+    crate::names::Names::stored(ctx).address(&mut at)?;
+    Ok((at.resource.program == object.program).then_some(at))
 }
 
 pub(crate) fn switch(ctx: &ExecCtx, switch: Switch, on: bool) -> Result<(), Error> {
-    let Some(program) = program_of(ctx) else {
+    let Some(program) = program_of(ctx)? else {
         return Err(unauthorized("Switch comes from a program, as itself"));
     };
     SWITCHES.put(ctx, &(program.to_string(), switch), &on);
@@ -165,7 +169,7 @@ pub(crate) fn ask<T: borsh::BorshDeserialize>(
 ) -> Result<T, Error> {
     let mut request = vec![tags.query];
     request.extend(fields);
-    let answer = ctx.query_raw(program.to_owned(), request)?;
+    let answer = ctx.query_raw(crate::names::current(ctx, program)?, request)?;
     match answer.split_first() {
         Some((tag, rest)) if *tag == tags.reply => abi::decode::<T>(rest)
             .map_err(|_| invalid(format!("{program} answered {name} in another shape"))),
@@ -208,7 +212,7 @@ pub(crate) fn linked(
     program: &str,
     tail: &[String],
 ) -> Result<Option<(Resource, Option<u64>)>, Error> {
-    let Some(hooks) = HOOKS.get(ctx, &program.to_owned())? else {
+    let Some(hooks) = HOOKS.get(ctx, &crate::names::stored(ctx, program)?)? else {
         return Ok(None);
     };
     let Some(tags) = hooks.link else {
@@ -252,7 +256,7 @@ pub(crate) fn access(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, E
 }
 
 pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Error> {
-    let Some(program) = program_of(ctx) else {
+    let Some(program) = program_of(ctx)? else {
         return Err(unauthorized(
             "Retell comes from a resource's program, as itself",
         ));
@@ -319,7 +323,8 @@ pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Resu
     }
 }
 
-pub(crate) fn tell_watchers(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
+pub(crate) fn tell_watchers(ctx: &ExecCtx, mut posted: Posted) -> Result<(), Error> {
+    crate::names::Names::current(ctx).resource(&mut posted.resource)?;
     crate::watchers::tell(ctx, &POST_WATCHERS, || Ok(abi::encode(&posted)))
 }
 
@@ -338,7 +343,11 @@ pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<
     };
     let mut payload = vec![tag];
     payload.extend(abi::encode(&told));
-    ctx.emit_raw(resource.program, payload, Answer::None);
+    ctx.emit_raw(
+        crate::names::current(ctx, &resource.program)?,
+        payload,
+        Answer::None,
+    );
     Ok(())
 }
 
@@ -418,12 +427,13 @@ fn message_label(ctx: &QueryCtx, message_id: &str) -> Result<Option<crate::Label
     let Some((root_key, seq)) = MESSAGE_IDS.get(ctx, &message_id.to_owned())? else {
         return Ok(None);
     };
-    let Some(at) = crate::Address::of_root_key(&root_key) else {
+    let Some(mut at) = crate::Address::of_root_key(&root_key) else {
         return Ok(None);
     };
     let Some(named) = label(ctx, &at.resource)? else {
         return Ok(None);
     };
+    crate::names::Names::current(ctx).address(&mut at)?;
     Ok(Some(crate::Label {
         title: named.title,
         path: crate::link::path(&at, Some(seq)),

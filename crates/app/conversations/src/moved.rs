@@ -131,6 +131,27 @@ impl Moved {
             Moved::KeyPackage { .. } | Moved::Emoji { .. } => None,
         }
     }
+
+    fn name(&mut self, names: crate::names::Names) -> Result<(), Error> {
+        match self {
+            Moved::Message { row, .. } => names.key(&mut row.root_key),
+            Moved::Reaction { resource, .. }
+            | Moved::Listener { resource, .. }
+            | Moved::Watcher { resource, .. }
+            | Moved::Notices { resource, .. }
+            | Moved::Saved { resource, .. }
+            | Moved::Epoch { resource, .. }
+            | Moved::Wrap { resource, .. }
+            | Moved::SealedBody { resource, .. }
+            | Moved::SealedReader { resource, .. }
+            | Moved::MlsBody { resource, .. }
+            | Moved::Group { resource, .. }
+            | Moved::DeviceGroup { resource, .. }
+            | Moved::Commit { resource, .. }
+            | Moved::Welcome { resource, .. } => names.resource(resource),
+            Moved::KeyPackage { .. } | Moved::Emoji { .. } => Ok(()),
+        }
+    }
 }
 
 pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error> {
@@ -145,11 +166,11 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
     ctx.set_return_data(abi::encode(&ended));
     if ended {
         HANDING.remove(ctx, &program.to_owned());
-        handed(ctx, program, hand.handed, held.through);
-        return Ok(());
+        return handed(ctx, program, hand.handed, held.through);
     }
     let mut taken = Taken::new();
-    for row in held.rows {
+    for mut row in held.rows {
+        row.name(crate::names::Names::stored(ctx))?;
         if let Some(resource) = row.resource()
             && resource.program != program
         {
@@ -163,19 +184,20 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
     if !taken.is_empty() {
         let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
         let take = ownership::Op::Take {
-            from: program.into(),
+            from: crate::names::current(ctx, program)?.as_str().into(),
             keys: taken,
         };
         ctx.emit(role, &take, ::program::Reply::None);
     }
-    handed(ctx, program, hand.handed, held.through);
-    Ok(())
+    handed(ctx, program, hand.handed, held.through)
 }
 
-fn handed(ctx: &ExecCtx, program: &str, tag: u8, through: Vec<u8>) {
+fn handed(ctx: &ExecCtx, program: &str, tag: u8, through: Vec<u8>) -> Result<(), Error> {
     let mut handed = vec![tag];
     handed.extend(abi::encode(&through));
-    ctx.emit_raw(program.to_owned(), handed, ::program::Reply::None);
+    let program = crate::names::current(ctx, program)?;
+    ctx.emit_raw(program, handed, ::program::Reply::None);
+    Ok(())
 }
 
 fn write(ctx: &ExecCtx, program: &str, row: Moved, taken: &mut Taken) -> Result<(), Error> {

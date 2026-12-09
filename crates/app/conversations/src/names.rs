@@ -1,0 +1,307 @@
+//! Program renames: every row stays under the name its program had when the row was first
+//! written, and a program is named by its current name only where an op, a query, a reply, a
+//! link or an emit crosses into or out of conversations.
+use ::program::{Error, ProgramId, QueryCtx, invalid};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+use crate::state::NAMES;
+use crate::{Address, MsgRow, Op, Query, Reply, Resource};
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub enum Name {
+    StoredAs(ProgramId),
+    Now(ProgramId),
+}
+
+pub(crate) fn stored(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error> {
+    match NAMES.get(ctx, &program.to_owned())? {
+        Some(Name::StoredAs(stored)) => Ok(stored),
+        Some(Name::Now(_)) | None => Ok(program.to_owned()),
+    }
+}
+
+pub(crate) fn current(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error> {
+    match NAMES.get(ctx, &program.to_owned())? {
+        Some(Name::Now(now)) => Ok(now),
+        Some(Name::StoredAs(_)) | None => Ok(program.to_owned()),
+    }
+}
+
+pub(crate) fn renamed(ctx: &::program::ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    if let Some(Name::StoredAs(_)) = NAMES.get(ctx, &to.to_owned())? {
+        return Ok(());
+    }
+    let origin = stored(ctx, from)?;
+    if current(ctx, &origin)? != from {
+        return Ok(());
+    }
+    NAMES.remove(ctx, &from.to_owned());
+    if origin == to {
+        NAMES.remove(ctx, &origin);
+    } else {
+        NAMES.put(ctx, &to.to_owned(), &Name::StoredAs(origin.clone()));
+        NAMES.put(ctx, &origin, &Name::Now(to.to_owned()));
+    }
+    Ok(())
+}
+
+pub(crate) fn migrate() -> Result<(), Error> {
+    Err(invalid(
+        "conversations follows each rename as it lands: there is nothing to migrate",
+    ))
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Names<'a> {
+    ctx: &'a QueryCtx,
+    stored: bool,
+}
+
+impl<'a> Names<'a> {
+    pub(crate) fn stored(ctx: &'a QueryCtx) -> Names<'a> {
+        Names { ctx, stored: true }
+    }
+
+    pub(crate) fn current(ctx: &'a QueryCtx) -> Names<'a> {
+        Names { ctx, stored: false }
+    }
+
+    pub(crate) fn program(self, program: &mut String) -> Result<(), Error> {
+        *program = match self.stored {
+            true => stored(self.ctx, program)?,
+            false => current(self.ctx, program)?,
+        };
+        Ok(())
+    }
+
+    pub(crate) fn resource(self, resource: &mut Resource) -> Result<(), Error> {
+        self.program(&mut resource.program)
+    }
+
+    pub(crate) fn address(self, at: &mut Address) -> Result<(), Error> {
+        self.resource(&mut at.resource)
+    }
+
+    pub(crate) fn key(self, key: &mut String) -> Result<(), Error> {
+        let Some((program, rest)) = key.split_once(' ') else {
+            return Ok(());
+        };
+        let mut program = program.to_owned();
+        self.program(&mut program)?;
+        *key = format!("{program} {rest}");
+        Ok(())
+    }
+
+    pub(crate) fn row(self, row: &mut MsgRow) -> Result<(), Error> {
+        self.key(&mut row.root_key)
+    }
+
+    fn rows<'r>(self, rows: impl IntoIterator<Item = &'r mut MsgRow>) -> Result<(), Error> {
+        rows.into_iter().try_for_each(|row| self.row(row))
+    }
+
+    fn resources<'r>(
+        self,
+        resources: impl IntoIterator<Item = &'r mut Resource>,
+    ) -> Result<(), Error> {
+        resources
+            .into_iter()
+            .try_for_each(|resource| self.resource(resource))
+    }
+}
+
+pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
+    let names = Names::stored(ctx);
+    match op {
+        Op::Post { at, .. }
+        | Op::PostText { at, .. }
+        | Op::Notify { at, .. }
+        | Op::PostMls { at, .. }
+        | Op::PostAccountMls { at, .. } => names.address(at),
+        Op::Edit { resource, .. }
+        | Op::Delete { resource, .. }
+        | Op::React { resource, .. }
+        | Op::Save { resource, .. }
+        | Op::Listen { resource, .. }
+        | Op::SetNotices { resource, .. }
+        | Op::Watch { resource, .. }
+        | Op::ChooseForMany { resource, .. }
+        | Op::Follow { resource, .. }
+        | Op::Take { resource, .. }
+        | Op::Release { resource, .. }
+        | Op::Break { resource, .. }
+        | Op::SealGroup { resource }
+        | Op::Commit { resource, .. }
+        | Op::Rejoin { resource }
+        | Op::PrepareLive { resource }
+        | Op::Relay { resource, .. }
+        | Op::Archive { resource, .. } => names.resource(resource),
+        Op::PublishKeyPackages { program, .. }
+        | Op::SealDevices { program, .. }
+        | Op::CommitDevices { program, .. }
+        | Op::AccountKey { program, .. }
+        | Op::PublishAccountKeyPackages { program, .. }
+        | Op::Move { program, .. } => names.program(program),
+        Op::AddEmoji { .. }
+        | Op::RemoveEmoji { .. }
+        | Op::WatchPlaces { .. }
+        | Op::Sweep { .. }
+        | Op::Register { .. }
+        | Op::Retell { .. }
+        | Op::Migrate { .. }
+        | Op::RegisterHearing { .. }
+        | Op::Switch { .. }
+        | Op::WatchPosts { .. }
+        | Op::RegisterPartLabel { .. }
+        | Op::FillResponders { .. }
+        | Op::RegisterHearingAt { .. }
+        | Op::RegisterPlaceOf { .. } => Ok(()),
+    }
+}
+
+pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
+    let names = Names::stored(ctx);
+    match query {
+        Query::Roots { at, .. }
+        | Query::MessagesAroundAt { at, .. }
+        | Query::InTimelineAt { at, .. }
+        | Query::PlaceLabel { at } => names.address(at),
+        Query::ThreadAttention { resource, .. }
+        | Query::MessagesAround { resource, .. }
+        | Query::Thread { resource, .. }
+        | Query::Reactors { resource, .. }
+        | Query::Followed { resource, .. }
+        | Query::Chosen { resource, .. }
+        | Query::ChosenBy { resource, .. }
+        | Query::Concerned { resource, .. }
+        | Query::Busy { resource, .. }
+        | Query::Holders { resource, .. }
+        | Query::Clients { resource, .. }
+        | Query::Repliers { resource, .. }
+        | Query::InTimeline { resource, .. }
+        | Query::SavedIn { resource, .. }
+        | Query::Access { resource }
+        | Query::Wraps { resource, .. }
+        | Query::Sealed { resource, .. }
+        | Query::Group { resource }
+        | Query::Commits { resource, .. }
+        | Query::Welcome { resource, .. }
+        | Query::MlsSealed { resource, .. }
+        | Query::Label { resource }
+        | Query::Parts { resource, .. }
+        | Query::Archived { resource, .. }
+        | Query::Hearing { resource }
+        | Query::PlaceOf { object: resource } => names.resource(resource),
+        Query::TagSearch { resource, .. } | Query::TextSearch { resource, .. } => {
+            names.resources(resource.iter_mut())
+        }
+        Query::Unread { places, .. } => names.resources(places.iter_mut().map(|(at, _)| at)),
+        Query::ReadCounts { places, .. }
+        | Query::Unreads { places, .. }
+        | Query::ForMe { places, .. } => names.resources(places.iter_mut().map(|(at, _)| at)),
+        Query::Quotes { sources, .. } => names.resources(sources.iter_mut().map(|(at, _)| at)),
+        Query::Sealing { resources } | Query::Heads { resources } => {
+            names.resources(resources.iter_mut())
+        }
+        Query::KeyPackages { program, .. }
+        | Query::Switches { program }
+        | Query::DeviceGroup { program, .. }
+        | Query::DeviceCommits { program, .. }
+        | Query::DeviceWelcome { program, .. }
+        | Query::ArchiveChain { program, .. }
+        | Query::AccountKey { program, .. }
+        | Query::AccountUploads { program, .. } => names.program(program),
+        Query::MessageById { .. }
+        | Query::Listening { .. }
+        | Query::Notices { .. }
+        | Query::Watching { .. }
+        | Query::PostedIn { .. }
+        | Query::Saved { .. }
+        | Query::Attached { .. }
+        | Query::Emojis { .. }
+        | Query::LinkPreviews(_)
+        | Query::LinkPreview { .. }
+        | Query::As { .. }
+        | Query::Swept
+        | Query::Linked { .. }
+        | Query::Reached { .. }
+        | Query::Renamed { .. } => Ok(()),
+    }
+}
+
+pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> {
+    let names = Names::current(ctx);
+    match reply {
+        Reply::Message(row) | Reply::Attention(row) => names.rows(row.iter_mut()),
+        Reply::Roots(page) | Reply::TagHits(page) | Reply::TextHits(page) => {
+            names.rows(page.items.iter_mut())
+        }
+        Reply::Messages(rows) => names.rows(rows.iter_mut()),
+        Reply::Thread { root, replies } => {
+            names.rows(root.iter_mut())?;
+            names.rows(replies.items.iter_mut())
+        }
+        Reply::Repliers(repliers) => {
+            names.rows(repliers.iter_mut().flat_map(|(_, rows)| rows.iter_mut()))
+        }
+        Reply::Listening(page) | Reply::Watching(page) | Reply::PostedIn(page) => {
+            names.resources(page.items.iter_mut())
+        }
+        Reply::Notices(page) => names.resources(page.items.iter_mut().map(|(at, _)| at)),
+        Reply::Sealing(heads) | Reply::Heads(heads) => {
+            names.resources(heads.iter_mut().map(|(at, _)| at))
+        }
+        Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
+        Reply::Place(at) => at.iter_mut().try_for_each(|at| names.address(at)),
+        Reply::Quoted(page) => page.items.iter_mut().try_for_each(|((at, _), row)| {
+            names.resource(at)?;
+            names.rows(row.iter_mut())
+        }),
+        Reply::Saved(page) => names.rows(page.items.iter_mut().map(|saved| &mut saved.message)),
+        Reply::Unread(counts) => counts
+            .iter_mut()
+            .try_for_each(|count| names.key(&mut count.root_key)),
+        Reply::ReadCounts(counts) => counts
+            .iter_mut()
+            .try_for_each(|count| names.key(&mut count.root_key)),
+        Reply::Unreads(page) | Reply::ForMe(page) => page.items.iter_mut().try_for_each(|place| {
+            names.key(&mut place.root_key)?;
+            names.rows(place.root.iter_mut())?;
+            names.rows(place.rows.iter_mut())
+        }),
+        Reply::Reactors(_)
+        | Reply::Followed(_)
+        | Reply::Chosen { .. }
+        | Reply::ChosenBy(_)
+        | Reply::Concerned(_)
+        | Reply::Busy(_)
+        | Reply::Holders(_)
+        | Reply::Clients(_)
+        | Reply::InTimeline(_)
+        | Reply::SavedIn(_)
+        | Reply::Attached(_)
+        | Reply::Emojis(_)
+        | Reply::LinkPreviews(_)
+        | Reply::LinkPreview(_)
+        | Reply::Access(_)
+        | Reply::Wraps(_)
+        | Reply::Sealed(_)
+        | Reply::Group(_)
+        | Reply::Commits(_)
+        | Reply::Welcome(_)
+        | Reply::KeyPackages(_)
+        | Reply::MlsSealed(_)
+        | Reply::Swept { .. }
+        | Reply::Label(_)
+        | Reply::Parts(_)
+        | Reply::Switches(_)
+        | Reply::ArchiveChain(_)
+        | Reply::Archived(_)
+        | Reply::DeviceGroup(_)
+        | Reply::AccountKey(_)
+        | Reply::AccountUploads(_)
+        | Reply::Hearing(_)
+        | Reply::Reached(_)
+        | Reply::Renamed(_) => Ok(()),
+    }
+}

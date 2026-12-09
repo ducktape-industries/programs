@@ -124,6 +124,7 @@ impl Chat {
             conversations::view::messages_written(
                 heard.talk_keys(),
                 &crate::place::address(&room.id),
+                &self.stored,
             )
         });
         let reach = filter.pages.read(|pages| match &written {

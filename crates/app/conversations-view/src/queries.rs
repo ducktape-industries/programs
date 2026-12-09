@@ -29,16 +29,25 @@ pub(crate) async fn emojis(host: Host) -> Result<Vec<conversations::Emoji>, Erro
         .await
 }
 
+pub(crate) async fn stored(host: Host) -> Result<conversations::view::Stored, Error> {
+    let names = host
+        .query_all(|after| conversations::ask::Renamed { page: every(after) })
+        .await?;
+    Ok(conversations::view::Stored::of(names))
+}
+
 pub(crate) async fn roots(
     host: Host,
     channel_id: String,
     viewer: Vec<Principal>,
     below: Option<u64>,
     limit: usize,
+    stored: conversations::view::Stored,
 ) -> Result<(Vec<MsgRow>, bool), Error> {
     let ask = move |ask| host.query(ask);
     let at = crate::place::address(&channel_id);
-    let below = below.map(|seq| ::conversations::roots_below(&at.root_key(), seq));
+    let kept = stored.address(&at).root_key();
+    let below = below.map(|seq| ::conversations::roots_below(&kept, seq));
     ::conversations::view::roots(ask, at, viewer, below, limit, limit as u64).await
 }
 
@@ -199,8 +208,14 @@ pub(crate) fn sorted(mut rows: Vec<MsgRow>) -> Vec<MsgRow> {
     rows
 }
 
-pub(crate) fn replies_after(channel_id: &str, root_seq: u64, seq: u64) -> Vec<u8> {
-    ::conversations::replies_after(&crate::place::resource(channel_id).key(), root_seq, seq)
+pub(crate) fn replies_after(
+    stored: &conversations::view::Stored,
+    channel_id: &str,
+    root_seq: u64,
+    seq: u64,
+) -> Vec<u8> {
+    let kept = stored.resource(&crate::place::resource(channel_id));
+    ::conversations::replies_after(&kept.key(), root_seq, seq)
 }
 
 pub(crate) async fn thread(

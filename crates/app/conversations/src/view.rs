@@ -10,8 +10,8 @@ use store::KeyCodec;
 
 use crate::tables::{HEADS, MESSAGES, REACTIONS, REPLIES, ROOTS};
 use crate::{
-    Address, Kind, LinkId, MsgRow, PageRequest, PageResponse, Principal, Profile, Resource, ask,
-    is_foreign,
+    Address, Kind, LinkId, MsgRow, Name, PageRequest, PageResponse, Principal, Profile, Resource,
+    ask, is_foreign,
 };
 
 pub async fn roster<F, G>(
@@ -261,13 +261,80 @@ pub fn unnamed(principal: &Principal) -> String {
     }
 }
 
-pub fn heads_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTreeSet<Resource> {
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stored {
+    kept: BTreeMap<String, String>,
+    now: BTreeMap<String, String>,
+}
+
+impl Stored {
+    pub fn of(names: Vec<(String, Name)>) -> Stored {
+        let mut stored = Stored::default();
+        for (name, other) in names {
+            match other {
+                Name::StoredAs(kept) => stored.kept.insert(name, kept),
+                Name::Now(now) => stored.now.insert(name, now),
+            };
+        }
+        stored
+    }
+
+    pub fn resource(&self, resource: &Resource) -> Resource {
+        let program = self
+            .kept
+            .get(&resource.program)
+            .unwrap_or(&resource.program);
+        Resource::new(program, &resource.kind, &resource.id)
+    }
+
+    pub fn address(&self, at: &Address) -> Address {
+        Address::at(self.resource(&at.resource), at.anchor.clone())
+    }
+
+    pub fn program<'a>(&'a self, program: &'a str) -> &'a str {
+        self.kept.get(program).map_or(program, String::as_str)
+    }
+
+    fn current(&self, resource: Resource) -> Resource {
+        match self.now.get(&resource.program) {
+            Some(now) => Resource::new(now, &resource.kind, &resource.id),
+            None => resource,
+        }
+    }
+}
+
+pub async fn stored<F: Future<Output = Result<PageResponse<(String, Name)>, Error>>>(
+    ask: impl Fn(ask::Renamed) -> F,
+) -> Result<Stored, Error> {
+    let mut names = Vec::new();
+    let mut after = None;
+    loop {
+        let page = ask(ask::Renamed {
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
+        })
+        .await?;
+        names.extend(page.items);
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(Stored::of(names))
+}
+
+pub fn heads_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    stored: &Stored,
+) -> BTreeSet<Resource> {
     let table = HEADS.key(&());
     keys.into_iter()
         .filter_map(|key| {
             let mut rest = key.strip_prefix(table.as_slice())?;
             let root_key = String::decode_key(&mut rest).filter(|_| rest.is_empty())?;
-            Resource::of_key(&root_key)
+            Some(stored.current(Resource::of_key(&root_key)?))
         })
         .collect()
 }
@@ -290,7 +357,9 @@ impl Written {
 pub fn messages_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     at: &crate::Address,
+    stored: &Stored,
 ) -> Written {
+    let at = stored.address(at);
     let (place, resource) = (at.root_key(), at.resource.key());
     let rows = [MESSAGES.key(&place), REACTIONS.key(&resource)];
     let (roots, replies) = (ROOTS.key(&place), REPLIES.key(&resource));

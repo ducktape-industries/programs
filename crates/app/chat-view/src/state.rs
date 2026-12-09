@@ -139,6 +139,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
+    pub(crate) stored: conversations::view::Stored,
+    #[serde(skip)]
     pub(crate) adding: Option<crate::custom::Adding>,
     // the rooms the reader opened on this device (`kept.rs`) and the ones
     // they listen to: the phone lists both as theirs

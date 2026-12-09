@@ -137,9 +137,8 @@ fn everyone(
 }
 
 pub(crate) fn cleared(ctx: &ExecCtx, root_key: &str, thread: Option<u64>) -> Result<(), Error> {
-    let event = PlaceEvent::Cleared {
-        root_key: root_key.to_owned(),
-        thread,
-    };
+    let mut root_key = root_key.to_owned();
+    crate::names::Names::current(ctx).key(&mut root_key)?;
+    let event = PlaceEvent::Cleared { root_key, thread };
     crate::watchers::tell(ctx, &PLACE_WATCHERS, || Ok(abi::encode(&event)))
 }

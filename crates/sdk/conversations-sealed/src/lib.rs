@@ -51,6 +51,7 @@ pub trait Client: 'static {
 pub struct Local<L> {
     pub client: L,
     devices: RefCell<Option<(String, u64)>>,
+    kept: RefCell<Option<String>>,
     emulation: RefCell<Option<Vec<u8>>>,
     archives: RefCell<Vec<Op>>,
 }
@@ -59,8 +60,8 @@ pub struct Sealed<C>(PhantomData<C>);
 
 pub type Held<C> = mls_view::Held<Sealed<C>>;
 
-pub fn devices_place<C: Client>(account: u64, generation: u64) -> String {
-    format!("devices/{}/{account}/{generation}", C::PROGRAM)
+pub fn devices_place(program: &str, account: u64, generation: u64) -> String {
+    format!("devices/{program}/{account}/{generation}")
 }
 
 enum Place {
@@ -68,18 +69,31 @@ enum Place {
     Room(Resource),
 }
 
+fn devices_of(place: &str) -> Option<(u64, u64)> {
+    let (rest, generation) = place.strip_prefix("devices/")?.rsplit_once('/')?;
+    let (program, account) = rest.rsplit_once('/')?;
+    let (account, generation) = (account.parse().ok()?, generation.parse().ok()?);
+    (devices_place(program, account, generation) == place).then_some((account, generation))
+}
+
 fn place_of<C: Client>(place: &str) -> Place {
-    let prefix = format!("devices/{}/", C::PROGRAM);
-    let parsed = (place.strip_prefix(&prefix))
-        .and_then(|rest| rest.split_once('/'))
-        .and_then(|(account, generation)| Some((account.parse().ok()?, generation.parse().ok()?)));
-    match parsed {
+    match devices_of(place) {
         Some((account, generation)) => Place::Devices {
             account,
             generation,
         },
         None => Place::Room(C::resource(place)),
     }
+}
+
+async fn kept<C: Client>(host: &C::Host, held: &Held<C>) -> Result<String, Error> {
+    if let Some(kept) = held.local.kept.borrow().clone() {
+        return Ok(kept);
+    }
+    let stored = conversations::view::stored(|asked| host.query(asked)).await?;
+    let kept = stored.program(C::PROGRAM).to_owned();
+    *held.local.kept.borrow_mut() = Some(kept.clone());
+    Ok(kept)
 }
 
 async fn device_group<C: Client>(
@@ -324,8 +338,13 @@ pub async fn send_archives<C: Client>(host: &C::Host, held: &Held<C>) {
     }
 }
 
-async fn found<C: Client>(host: &C::Host, held: &Held<C>, generation: u64) -> Result<bool, Error> {
-    let place = devices_place::<C>(held.account, generation);
+async fn found<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    kept: &str,
+    generation: u64,
+) -> Result<bool, Error> {
+    let place = devices_place(kept, held.account, generation);
     let op = Op::SealDevices {
         program: C::PROGRAM.into(),
         generation,
@@ -339,10 +358,11 @@ async fn found<C: Client>(host: &C::Host, held: &Held<C>, generation: u64) -> Re
 }
 
 pub async fn devices<C: Client>(host: &C::Host, held: &Held<C>) -> Result<bool, Error> {
+    let kept = kept::<C>(host, held).await?;
     let Some((generation, group)) = device_group::<C>(host, held.account).await? else {
-        return found::<C>(host, held, 0).await;
+        return found::<C>(host, held, &kept, 0).await;
     };
-    let place = devices_place::<C>(held.account, generation);
+    let place = devices_place(&kept, held.account, generation);
     let kinds = [identity::DeviceKind::Person];
     let targets = mls_view::targets_of::<Sealed<C>>(host, &[held.account], &kinds).await?;
     if !mls_view::follow(host, held, &place, &group).await? {
@@ -354,7 +374,7 @@ pub async fn devices<C: Client>(host: &C::Host, held: &Held<C>) -> Result<bool, 
         });
         return match live {
             true => Ok(false),
-            false => found::<C>(host, held, generation + 1).await,
+            false => found::<C>(host, held, &kept, generation + 1).await,
         };
     }
     *held.local.devices.borrow_mut() = Some((place.clone(), generation));
@@ -421,7 +441,7 @@ async fn key_at<C: Client>(
     generation: u64,
     devices_epoch: u64,
 ) -> Result<Option<[u8; KEY]>, Error> {
-    let devices = devices_place::<C>(held.account, generation);
+    let devices = devices_place(&kept::<C>(host, held).await?, held.account, generation);
     let Some(at) = held.member.borrow().epoch(&devices) else {
         return Ok(None);
     };
@@ -481,9 +501,10 @@ pub async fn room_plan<C: Client>(
     let mut wanted = Vec::new();
     let mut live = false;
     let mut own_key = None;
+    let kept = kept::<C>(host, held).await?;
     for (account, devices) in targets {
         let mine = account == held.account;
-        let moved = moved::<C>(host, group, account, mine && shared).await?;
+        let moved = moved::<C>(host, &kept, group, account, mine && shared).await?;
         if mine {
             let member = held.member.borrow();
             live = match &moved {
@@ -530,6 +551,7 @@ pub async fn room_plan<C: Client>(
 
 async fn moved<C: Client>(
     host: &C::Host,
+    kept: &str,
     group: &Group,
     account: u64,
     in_place: bool,
@@ -542,7 +564,7 @@ async fn moved<C: Client>(
         return Ok(None);
     };
     let leaf = mls_member::Target {
-        device: conversations::account_device(C::PROGRAM, account),
+        device: conversations::account_device(kept, account),
         mls_signature_key: row.mls_signature_key,
     };
     let seated = (group.leaves.iter().flatten()).any(|seated| {
@@ -563,8 +585,8 @@ pub fn upload_label(devices: &str, epoch: u64) -> String {
     format!("account upload {devices} {epoch}")
 }
 
-fn uploads_cursor<C: Client>() -> String {
-    format!("account uploads/{}", C::PROGRAM)
+fn uploads_cursor(kept: &str) -> String {
+    format!("account uploads/{kept}")
 }
 
 pub async fn account<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
@@ -654,7 +676,7 @@ async fn retain_uploads<C: Client>(
     devices: &str,
     generation: u64,
 ) -> Result<(), Error> {
-    let cursor = uploads_cursor::<C>();
+    let cursor = uploads_cursor(&kept::<C>(host, held).await?);
     let from = held.member.borrow().cursor(&cursor);
     let asked = conversations::ask::AccountUploads {
         program: C::PROGRAM.into(),
@@ -693,7 +715,7 @@ async fn publish_account_packages<C: Client>(
     key: &[u8; KEY],
     emulation: &[u8],
 ) -> Result<(), Error> {
-    let device = conversations::account_device(C::PROGRAM, held.account);
+    let device = conversations::account_device(&kept::<C>(host, held).await?, held.account);
     if !<Sealed<C> as Program>::key_packages(host, vec![device])
         .await?
         .is_empty()

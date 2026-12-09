@@ -575,6 +575,13 @@ pub(crate) fn answer_both(
         if let conversations::Query::Switches { program } = &query {
             return Ok(switched(program));
         }
+        if let conversations::Query::Renamed { .. } = &query {
+            return Ok(conversations::Reply::Renamed(conversations::PageResponse {
+                height: 0,
+                items: Vec::new(),
+                next: None,
+            }));
+        }
         match (answer.borrow_mut())(Asked::Talk(query))? {
             Answer::Talk(reply) => Ok(reply),
             other => panic!("conversations asked, chat answered {other:?}"),

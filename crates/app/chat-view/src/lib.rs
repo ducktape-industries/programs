@@ -134,6 +134,7 @@ impl View for Chat {
         }
         self.load_names(cx);
         self.load_emojis(cx);
+        self.load_stored(cx);
         if self.channels.is_idle() {
             self.load_channels(cx);
         }

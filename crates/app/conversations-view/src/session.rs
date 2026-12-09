@@ -59,6 +59,7 @@ impl Conversation {
             self.load_names(cx);
             self.load_avatars(cx);
             self.load_emojis(cx);
+            self.load_stored(cx);
         }
         if reader_changed || (prev.connected && !self.session.connected) {
             for draft in self.drafts.values_mut() {

@@ -54,23 +54,23 @@ fn only_a_program_watches_posts_and_each_post_is_told_until_an_empty_deliver_sto
 }
 
 #[test]
-fn migrate_moves_each_renamed_post_watcher_to_its_new_id() {
+fn a_renamed_post_watcher_keeps_watching_and_is_told_at_its_new_name() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.ok(&FORGE, watch(vec![DELIVER]));
-    let renamer = MockHost::default();
-    chat.store
-        .sibling::<programs_contract::mock::Renamer>(programs::PROGRAM, &renamer);
-    let renames = vec![("forge".to_owned(), "o/forge".to_owned())];
-    let renaming = renamer.exec(MockHost::env("programs"));
-    programs_contract::mock::Renamer::execute(&renaming, renames).unwrap();
-    let migrate = Op::Migrate {
-        height: 0,
-        first: None,
-        last: None,
-    };
-    chat.ok(&ADA, migrate);
+    let ctx = chat.next(&ADA);
+    <crate::Conversations as Program>::renamed(&ctx, "forge", "o/forge").unwrap();
     let watchers = POST_WATCHERS.all(&chat.next(&ADA)).unwrap();
-    assert_eq!(watchers, vec![("o/forge".to_owned(), vec![DELIVER])]);
+    assert_eq!(watchers, vec![("forge".to_owned(), vec![DELIVER])]);
+    chat.store.take_emissions();
+    chat.post(&ADA, "first", "hello", None);
+    let targets: Vec<String> = chat
+        .store
+        .take_emissions()
+        .into_iter()
+        .filter(|told| told.payload.first() == Some(&DELIVER))
+        .map(|told| told.target.to_string())
+        .collect();
+    assert_eq!(targets, vec!["o/forge".to_owned()]);
 }
 
 fn linked(chat: &Talk, link: &str) -> Option<(Resource, Option<u64>)> {

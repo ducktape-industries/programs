@@ -109,6 +109,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
+    pub(crate) stored: conversations::view::Stored,
+    #[serde(skip)]
     pub(crate) adding: Option<crate::custom::Adding>,
     #[serde(skip)]
     pub(crate) hovered: Option<Hovered>,

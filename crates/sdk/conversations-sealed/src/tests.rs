@@ -91,3 +91,19 @@ fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_it
         "the account's own post from the archived device opens too"
     );
 }
+
+#[test]
+fn a_device_group_place_reads_under_any_name_its_program_is_kept_under() {
+    for program in ["chat", "ducktape-industries/chat"] {
+        let place = super::devices_place(program, 7, 2);
+        assert_eq!(super::devices_of(&place), Some((7, 2)), "{place}");
+    }
+    for place in [
+        "devices/chat/x/2",
+        "devices/7/2",
+        "general",
+        "/chat room general",
+    ] {
+        assert_eq!(super::devices_of(place), None, "{place}");
+    }
+}

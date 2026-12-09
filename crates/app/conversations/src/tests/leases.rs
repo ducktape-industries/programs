@@ -297,26 +297,19 @@ fn break_ends_a_places_hold_and_tells_watchers_once() {
 }
 
 #[test]
-fn migrate_moves_each_renamed_place_watcher_to_its_new_id_once() {
+fn migrate_is_refused_and_a_renamed_place_watcher_stays_under_its_first_name() {
     let mut chat = Talk::rooted();
     chat.ok(&FORGE, watch(vec![DELIVER]));
-    let renamer = MockHost::default();
-    chat.store
-        .sibling::<programs_contract::mock::Renamer>(programs::PROGRAM, &renamer);
-    let renames = vec![("forge".to_owned(), "o/forge".to_owned())];
-    let renaming = renamer.exec(MockHost::env("programs"));
-    programs_contract::mock::Renamer::execute(&renaming, renames).unwrap();
     let migrate = Op::Migrate {
         height: 0,
         first: None,
         last: None,
     };
-    chat.ok(&ADA, migrate.clone());
-    let watchers = |chat: &mut Talk| PLACE_WATCHERS.all(&chat.next(&ADA)).unwrap();
-    let moved = vec![("o/forge".to_owned(), vec![DELIVER])];
-    assert_eq!(watchers(&mut chat), moved);
-    chat.ok(&ADA, migrate);
-    assert_eq!(watchers(&mut chat), moved, "a second run moves nothing");
+    chat.refused(&ADA, migrate);
+    let ctx = chat.next(&ADA);
+    <crate::Conversations as Program>::renamed(&ctx, "forge", "o/forge").unwrap();
+    let watchers = PLACE_WATCHERS.all(&chat.next(&ADA)).unwrap();
+    assert_eq!(watchers, vec![("forge".to_owned(), vec![DELIVER])]);
 }
 
 #[test]
