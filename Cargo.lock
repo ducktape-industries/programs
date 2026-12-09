@@ -570,20 +570,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "browser-view"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "ducklink",
- "files",
- "identity",
- "ownership",
- "seal",
- "serde",
- "view",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -967,13 +967,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             "duck://chat/room".into(),
             methods::Pressed::Preview { at: None },
         ),
-        exchange::<methods::LinkWrite>(
-            methods::LinkPut {
-                link: "https://example.com/slot".into(),
-                body: vec![1, 2, 3],
-            },
-            methods::LinkWritten { status: 204 },
-        ),
         exchange::<HostRoute>((), "tx/00ff".into()),
         exchange::<HostId>("msg".into(), "msg-1".into()),
         exchange::<ClockTicks>(1000, ()),

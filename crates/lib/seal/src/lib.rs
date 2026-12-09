@@ -1,5 +1,5 @@
-//! Sealing for chat's rooms and the browser's sync: a key wrapped to each device with HPKE base
-//! mode (RFC 9180), each body under XChaCha20-Poly1305, and a name derived from a key (HKDF-SHA256).
+//! Sealing for chat's rooms: a key wrapped to each device with HPKE base mode (RFC 9180), and each
+//! body under XChaCha20-Poly1305.
 //! It draws no randomness and keeps nothing: the caller brings the random bytes and holds the keys.
 mod hpke;
 #[cfg(test)]
@@ -7,8 +7,6 @@ mod tests;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
-use hkdf::Hkdf;
-use sha2::Sha256;
 
 pub const KEY: usize = 32;
 pub const NONCE: usize = 24;
@@ -37,7 +35,6 @@ pub struct BodyContext<'a> {
 
 const WRAP_LABEL: &str = "ducktape-seal/wrap/v1";
 const BODY_LABEL: &str = "ducktape-seal/body/v1";
-const DERIVE_LABEL: &str = "ducktape-seal/derive/v1";
 
 fn text(out: &mut Vec<u8>, text: &str) {
     out.extend_from_slice(&(text.len() as u32).to_le_bytes());
@@ -68,16 +65,6 @@ impl BodyContext<'_> {
 
 pub fn device_public(secret: &[u8; KEY]) -> [u8; KEY] {
     hpke::public(secret)
-}
-
-pub fn derived(key: &[u8; KEY], purpose: &str) -> [u8; KEY] {
-    let mut info = Vec::new();
-    text(&mut info, DERIVE_LABEL);
-    text(&mut info, purpose);
-    let mut out = [0u8; KEY];
-    (Hkdf::<Sha256>::new(None, key).expand(&info, &mut out))
-        .expect("one SHA-256 block is under HKDF's 255");
-    out
 }
 
 pub fn wrap(

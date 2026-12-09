@@ -1753,20 +1753,6 @@ pub struct LinkContent {
     pub body: Vec<u8>,
     pub next: Option<u64>,
 }
-/// What `link.write` asks: `body` put as the whole of what an `http(s)` link at a public address holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct LinkPut {
-    pub link: String,
-    #[serde(with = "crate::codec::bin")]
-    pub body: Vec<u8>,
-}
-/// What `link.write` answered: the status the link's server gave the put.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct LinkWritten {
-    pub status: u16,
-}
 /// One ask of `op.model_seal`: a browser sign-in begun, or a sign-in's pasted code or an API key made
 /// into the account `to` names, sealed by the host for the node `to` names, for the view to send as
 /// model's Add.
@@ -2168,7 +2154,6 @@ methods! {
     /// Mac) the host opens it in a pane as a `link.open` would and answers [`Pressed::Opened`];
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
     LinkPress, "link.press", String, Pressed;
-    LinkWrite, "link.write", LinkPut, LinkWritten;
     /// `link.shows`: for each link asked, in order, how the view `link.open` would open it in
     /// shows it ([`Shows`]), `None` where no view opens it; `unknown_request` before.
     LinkShows, "link.shows", Vec<String>, Vec<Option<Shows>>;

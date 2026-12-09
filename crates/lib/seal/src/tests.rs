@@ -1,8 +1,8 @@
 //! The suite against RFC 9180's own vectors (A.2.1) and the XChaCha20-Poly1305 draft's (A.3.1),
 //! what each context binds a wrap and a body to, and the wire bytes of a wrap and a body.
 use crate::{
-    BodyContext, KEY, NONCE, Refused, WRAPPED, WrapContext, derived, device_public, hpke,
-    open_body, seal_body, unwrap, wrap,
+    BodyContext, KEY, NONCE, Refused, WRAPPED, WrapContext, device_public, hpke, open_body,
+    seal_body, unwrap, wrap,
 };
 
 fn bytes(text: &str) -> Vec<u8> {
@@ -224,18 +224,4 @@ fn each_context_is_the_borsh_of_its_label_and_fields() {
     };
     let want = borsh::to_vec(&("ducktape-seal/body/v1", "dm-1-2", "m1", 3u64, 9u64)).unwrap();
     assert_eq!(body.aad(), want);
-}
-
-#[test]
-fn a_derived_name_is_fixed_by_its_key_and_purpose_and_is_neither() {
-    let key = [9u8; KEY];
-    let name = derived(&key, "ducktape-browser/mailbox/v1");
-    assert_eq!(name, derived(&key, "ducktape-browser/mailbox/v1"));
-    assert_ne!(name, derived(&key, "ducktape-browser/mailbox/v2"));
-    assert_ne!(name, derived(&[8u8; KEY], "ducktape-browser/mailbox/v1"));
-    assert_ne!(name, key);
-    assert_eq!(
-        name,
-        hex("1edc7e7bba8bd585222dc5c734661388842d44dc46db26958e822df09823ae59")
-    );
 }

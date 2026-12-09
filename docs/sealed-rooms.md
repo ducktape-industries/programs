@@ -35,8 +35,7 @@ chat's entry holds the device's X25519 agreement key (the key old wraps were sea
 pre-MLS history still opens) and its Ed25519 MLS signature key. chat counts an entry only on a
 person's device (`kind: Person`, held by a User account): KeyPackages, commits and every check
 below read that one rule (mls-groups' `Admits::People`; files passes `PeopleAndNodes` for its
-company folders, which also seats a `Node`-kind device). browser-view keeps its own entry
-for its sync between devices (`crates/app/browser-view/src/sync.rs`).
+company folders, which also seats a `Node`-kind device).
 
 ## KeyPackages
 

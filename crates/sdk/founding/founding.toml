@@ -139,7 +139,3 @@ code = "explorer_view.wasm"
 [[views]]
 name = "ducktape-industries/apps"
 code = "apps_view.wasm"
-
-[[views]]
-name = "ducktape-industries/browser"
-code = "browser_view.wasm"

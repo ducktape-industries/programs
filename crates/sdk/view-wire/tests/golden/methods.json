@@ -2387,20 +2387,6 @@
     "request": "duck://chat/room"
   },
   {
-    "kind": "link.write",
-    "reply": {
-      "status": 204
-    },
-    "request": {
-      "body": [
-        1,
-        2,
-        3
-      ],
-      "link": "https://example.com/slot"
-    }
-  },
-  {
     "kind": "host.route",
     "reply": "tx/00ff",
     "request": null

@@ -62,7 +62,6 @@ link.press None String -> Pressed
 link.read None LinkAsk -> LinkContent
 link.shows None Vec<String> -> Vec<Option<Shows>>
 link.window None String -> ()
-link.write None LinkPut -> LinkWritten
 live.publish None LivePublish -> Publishing
 live.send None LiveSend -> ()
 live.subscribe None LiveSubscribe -> LiveItem
@@ -261,8 +260,6 @@ KeyState__Password = Struct { fields: Empty }
 LaneCall = Struct { fields: NamedFields([("node", "Vec<u8>"), ("lane", "String"), ("meta", "Vec<u8>"), ("body", "Vec<u8>")]) }
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }
-LinkPut = Struct { fields: NamedFields([("link", "String"), ("body", "Vec<u8>")]) }
-LinkWritten = Struct { fields: NamedFields([("status", "u16")]) }
 ListAnswer = Struct { fields: NamedFields([("ask", "u64"), ("listing", "Listing")]) }
 ListAsk = Struct { fields: NamedFields([("program", "String"), ("limit", "u32")]) }
 ListAsked = Enum { tag_width: 1, variants: [(0, "Open", "ListAsked__Open"), (1, "Closed", "ListAsked__Closed")] }

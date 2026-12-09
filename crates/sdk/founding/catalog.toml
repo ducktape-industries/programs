@@ -206,12 +206,6 @@ summary = "pages of blocks, edited together"
 needs = ["ducktape-industries/conversations", "ownership"]
 
 [[programs]]
-id = "ducktape-industries/browser"
-view = "browser_view"
-title = "Browser"
-summary = "web pages in tabs"
-
-[[programs]]
 id = "ducktape-industries/releases"
 view = "releases_view"
 title = "Releases"
