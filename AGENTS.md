@@ -89,6 +89,20 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   only to re-apply the delta on a new upstream release, and say so in its
   README.
 
+## Docs move with the code
+
+A document that says what the code no longer does misleads the next reader and the next spec
+(orthory eng 14702/14704).
+
+- A change that alters what a document in this repository says (a path, crate, symbol, op, query,
+  field, flag, route, thread, flow or rule) fixes that document in the same change. The statement
+  is rewritten to what the code now does, or deleted when the thing is gone. It is never left for
+  a later change.
+- The documents are every Markdown file outside `crates/vendor/`: the README, `docs/` and each
+  crate's README. Before a change is ready, its author greps them for every name the change
+  removes, renames or gives a new meaning, and reads the README of each crate the diff touches.
+- The reviewer refuses a change that leaves a document stating what the code no longer does.
+
 ## Code says it, not comments
 
 Code churns; a comment doesn't age with it, and an incident record in a comment traps the next
@@ -109,6 +123,10 @@ line breaks.
 - `conditions`: No `&&` or `||` chained in an `if` or `else if` condition (let chains included).
   Name each piece first, then branch on the names (`let is_ducktape_network = …;`, then
   `if is_ducktape_network`); `&&` inside a closure or a `let` binding is fine.
+- `doc-paths`: Every path a document names must exist in the tree, so a backticked path a changed
+  `.md` file names that the tree doesn't hold fails, and so does one any `.md` file names that the
+  change deletes. Another repository's paths follow its name: `core`, `app`, `tools`,
+  `services`, `infra`, `chief-main`, `qa`, `programs-lab`, `landing`, `auth`.
 - `self-id`: A program names itself by `ctx.env().program`, never by its `PROGRAM` literal, so it
   runs under whatever id a network gives it. Guarded: `crates/app/harness`.
 - `timers`: Nothing in the UI is timer-based, only event-driven: no timers, sleeps, intervals,

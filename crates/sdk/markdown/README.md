@@ -20,7 +20,7 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
 - `desktop`: `render_blocks(name, blocks, theme, on_link)` draws a document, `render` parses and
   draws one (feature `parse`), `block(key, block, theme, on_link)` draws one block, and `code(key,
   lang, text, theme)` a fenced block (a bordered panel scrolling sideways).
-- `phone`: the same at the touch ladder (Expo `src/forge/Document.tsx`): `markdown(name, blocks,
+- `phone`: the same at the touch ladder (the Expo app's forge Document): `markdown(name, blocks,
   on_link, ladder, theme)`, `block` and `code_box`.
 - Links: a pressed link calls the caller's `OnLink` with its raw destination. Where it goes is the
   caller's. `links::target(dir, dest)` reads one: `Web` (an `https://`, `http://` or `duck://`

@@ -487,13 +487,13 @@ Agents' marks are sourced from harness Working, not chat draft rows.
 Human presence is independent of posted-message identity and association.
 
 ## Tests
-`src/tests/` drives the view against the SDK's fake host. `tests/mod.rs`
+`src/tests/` drives the view against the SDK's fake host. `src/tests/mod.rs`
 `configure` answers chat (`chat_reply`: three rooms, two rows in #general,
 a roster of eddy 7, his agent reviewer 8, forge 9 and ada 10), identity (no
 pictures, every agent answering anyone), and ownership with no records; `opened()` seats eddy and opens #general.
 `owned(cx, key, owner, policy, policies)` puts one key on record, with
 identity's names. Every unhandled ask panics, so a new query needs an arm
-there. `tests/phone.rs` holds the phone screens and the 360/390/430 sweep.
+there. `src/tests/phone.rs` holds the phone screens and the 360/390/430 sweep.
 
 ## The notifier
 

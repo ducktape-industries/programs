@@ -113,8 +113,8 @@ snapshot carries the root alone, so `attach` builds the children
 call `.detach()`; dropping it cancels the future and any owned subscription.
 Consume host streams with `while let Some(item) = stream.next().await` and update
 through `WeakEntity`. `TestAppContext` supplies typed fake handlers and feeds,
-input simulation, and tree assertions. See `examples/exported_view.rs` in
-`view` for a whole view, and each app view's `src/tests.rs` (chat and
+input simulation, and tree assertions. See `crates/sdk/view/examples/exported_view.rs`
+for a whole view, and each app view's `src/tests.rs` (chat and
 explorer: `src/tests/`) for its tests.
 
 Snapshot/restore transfers the root view's serde state, not entity identities.
@@ -218,7 +218,7 @@ each as a founding does (`founding::pack_parts`, through founding's `pack`
 bin), stamps the checkout's HEAD as built from the forge repository `REPO`
 names when git sees no change there, and prints its code id
 (`founding::code_id`: the id the blobs contract gives the code framed as a
-`program` blob, never the file's own sha256). The crate writes its interface with an `examples/interface.rs` whose whole
+`program` blob, never the file's own sha256). The crate writes its interface with a `<crate>/examples/interface.rs` whose whole
 `main` is `borsh_json::tools::interface_main::<poll::Poll>()`, `borsh-json` a
 dev-dependency, and its workspace's `[profile.release]` is this one's.
 

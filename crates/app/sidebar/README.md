@@ -78,7 +78,7 @@ programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ remove
 showing it, in any window, as a browser closes a tab. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone.
 
-The rows are per device and per network (spec D2). `src/model.rs` holds them as one state machine:
+The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
 what the store holds, what each opening, retitle and notice adds, and the order the rows show in.
 `slot.windows` says which row is in front and which copy files notices: the copy in the focused
 window, else, while no window of this network is focused, the copy in its lowest-numbered window.

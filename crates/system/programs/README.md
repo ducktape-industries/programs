@@ -64,7 +64,7 @@ network, is [ducktape-for-self-improvement.md](../../../docs/ducktape-for-self-i
 make new-program NAME=poll
 ```
 
-writes `crates/app/poll/` in valset's shape, adds its line to
+writes `crates/app/<NAME>/` (here `poll`) in valset's shape, adds its line to
 `crates/sdk/founding/Cargo.toml` (founding links every program to read its
 schema) and prints what to do next. Nothing else lists it: the workspace
 (`crates/app/*`), the Makefile's `PROGRAMS` and founding's lists and schema
@@ -229,7 +229,7 @@ variants a node shows once it predicts them, before their block: founding's
 `schemas` writes their tags as `<program>.flushes`, and a founding packs them
 as the `ducktape.flushes` section, one byte per tag, left out when there are
 none. A program built outside this repository writes the same tags as
-`interface.flushes` from its `examples/interface.rs`, and `tools/pack.sh` packs
+`interface.flushes` from its `<crate>/examples/interface.rs`, and `tools/pack.sh` packs
 them with `pack --flushes`. A node's flushed layer holds only those frames' writes over the
 confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
 README) hears such a frame at once and of its block only what differs.

@@ -143,7 +143,7 @@ in the room: `notice::why` answers `Why::RoomMention` for an account that listen
 is in it (`Followed::room`, from when it came in), in a thread as well, unless it turned the room
 `Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
 as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only to the
-reader at the screen, never on a host that tells many accounts (`crates/pushd`), and
+reader at the screen, never on a host that tells many accounts (app `crates/pushd`), and
 a count (`Unread`, `ReadCounts` and the queries built on them), which can't tell, counts it as
 `@channel`. `@agents` calls no person: a top-level post with it relates each agent (a program
 account) that listens to the room, holds a seat there or owns it, and relates to it in no other
@@ -224,8 +224,8 @@ there sees it.
 
 The packet's `op` is the receiver's encoding of `Op::FromPeer`, so both networks must run a chat
 whose `FromPeer` tag and `PeerWrite` shapes match, `Block`, `Notice` and `Mark` within them. `Link`
-is tag 33 and `FromPeer` tag 34, written in the enum so an op another change adds never moves them
-(`src/tests/tags.rs`). A variant one side lacks, such as a `Mark` or `Block` appended on one network
+is tag 33 and `FromPeer` tag 34, written in the enum so an op another change adds never moves them.
+A variant one side lacks, such as a `Mark` or `Block` appended on one network
 only, makes that side refuse the packet: the write stands where it was made and is missing on the
 other side.
 
