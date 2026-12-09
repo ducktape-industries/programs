@@ -1293,3 +1293,49 @@ fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
         "and from the store, so the next launch does not bring it back"
     );
 }
+
+#[test]
+fn a_key_seated_after_the_sidebar_opened_reads_that_keys_rows() {
+    use view::methods::{HostSession, Session};
+    let item = |program: &str, item: &str, title: &str| OpenItem {
+        program: program.into(),
+        item: item.into(),
+        title: title.into(),
+        place: 0,
+        favourite: false,
+        pushed: false,
+    };
+    let seated = |signer: &str| Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        signer: signer.into(),
+        ..Session::default()
+    };
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    cx.host().never::<Asked<Programs>>();
+    cx.host()
+        .keep(&open_key("pages", "7"), &item("pages", "7", "Device spec"));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(seated(""));
+    cx.run_until_parked();
+    assert!(cx.has_text("Device spec"));
+
+    cx.host().keep(
+        &open_key("chat", "general"),
+        &item("chat", "general", "Keyed room"),
+    );
+    session.send(seated(""));
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text("Keyed room"),
+        "the same key reads nothing again"
+    );
+
+    session.send(seated("aa01"));
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Keyed room"),
+        "the key seated later shows its rows"
+    );
+}

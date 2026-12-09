@@ -45,6 +45,10 @@ pub struct Sidebar {
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
+    signer: Option<String>,
+    #[serde(skip)]
+    reads: u64,
+    #[serde(skip)]
     windows: SlotWindows,
     #[serde(skip)]
     rail: SlotRail,
@@ -138,6 +142,7 @@ impl View for Sidebar {
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
                 view.chain = session.chain_id;
+                view.seated(session.signer, cx);
                 view.offer_findable(cx);
                 cx.notify();
             }
@@ -213,12 +218,26 @@ impl View for Sidebar {
 }
 
 impl Sidebar {
+    fn seated(&mut self, signer: String, cx: &mut Context<Self>) {
+        let moved = self.signer.as_ref().is_some_and(|read| *read != signer);
+        self.signer = Some(signer);
+        if moved {
+            self.loaded = false;
+            self.read_store(cx);
+        }
+    }
+
     fn read_store(&mut self, cx: &mut Context<Self>) {
+        self.reads += 1;
+        let read = self.reads;
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
             let _ = this.update(cx, |view, cx| {
+                if view.reads != read {
+                    return;
+                }
                 view.rows.open = open;
                 view.rows.handled = handled;
                 view.loaded = true;
@@ -263,7 +282,7 @@ impl Sidebar {
     }
 
     fn write(&mut self, writes: Writes, cx: &mut Context<Self>) {
-        if writes.is_empty() {
+        if writes.is_empty() || !self.loaded {
             return;
         }
         let store = cx.store();
