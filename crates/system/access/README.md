@@ -12,7 +12,11 @@ program itself, and `Op::Move { program, from, to }`, by the program alone, when
 is renamed. A write is allowed by the nearest list at or above the key (its
 `/`-separated ancestors, the key first), else that key's default, else anyone; a delete
 also by the owner of any key above it, and drops the lists at and below it. Queries:
-`List`, `Resource`, `Writers`, `Lists { program, page }`.
+`List`, `Resource`, `Writers`, `Lists { program, page }`, and
+`Judge { program, actor, needs }`, which judges any actor by the same function `Check` runs
+(null when it may, else why not) and drops nothing: a program that acts for an account it
+vouches for (harness `BindFor`, for the account that sent its place's program the op) asks
+it with that account as the actor rather than copying the rule.
 It also keeps who may read each program (`READERS`): `Op::SetReaders { program, policy }`,
 the validators' vote alone, sets the ownership policy that admits a program's readers, and
 `Readable { reader }` answers the account a key or account acts as and each listed program

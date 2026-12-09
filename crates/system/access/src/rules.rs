@@ -55,8 +55,8 @@ pub(crate) fn check(
     needs: Vec<Need>,
 ) -> Result<(), Error> {
     ctx.env().kernel()?;
-    for need in &needs {
-        judge(ctx, &program, &actor, need)?;
+    if let Some(refusal) = judged(ctx, &program, &actor, &needs)? {
+        return Err(unauthorized(refusal));
     }
     let deleted = needs.iter().filter(|need| need.action == Action::Delete);
     for need in deleted {
@@ -65,16 +65,35 @@ pub(crate) fn check(
     Ok(())
 }
 
-fn judge(ctx: &QueryCtx, program: &ProgramId, actor: &[Party], need: &Need) -> Result<(), Error> {
+pub(crate) fn judged(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    actor: &[Party],
+    needs: &[Need],
+) -> Result<Option<String>, Error> {
+    for need in needs {
+        if let Some(refusal) = refusal(ctx, program, actor, need)? {
+            return Ok(Some(refusal));
+        }
+    }
+    Ok(None)
+}
+
+fn refusal(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    actor: &[Party],
+    need: &Need,
+) -> Result<Option<String>, Error> {
     let writers = writers_of(ctx, program, &need.key)?;
     if writers.allows(actor) {
-        return Ok(());
+        return Ok(None);
     }
     let deletes = need.action == Action::Delete;
     if deletes && owns_above(ctx, program, &need.key, actor)? {
-        return Ok(());
+        return Ok(None);
     }
-    Err(unauthorized(format!(
+    Ok(Some(format!(
         "{} may not {} {} in {program}: {}",
         who(actor),
         verb(need.action),

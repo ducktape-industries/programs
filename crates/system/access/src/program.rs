@@ -4,7 +4,9 @@ use ::program::{Error, ExecCtx, Need, Program, QueryCtx, Resource};
 use abi::{carrier, kernel};
 
 use crate::reads::{readable, readers, set_readers};
-use crate::rules::{check, index, list, lists, migrate, moved, resource_of, set, writers_of};
+use crate::rules::{
+    check, index, judged, list, lists, migrate, moved, resource_of, set, writers_of,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Access;
@@ -78,6 +80,11 @@ impl Program for Access {
             Query::Lists { program, page } => Reply::Lists(lists(ctx, &program, &page)?),
             Query::Readable { reader } => Reply::Readable(readable(ctx, &reader)?),
             Query::Readers { page } => Reply::Readers(readers(ctx, &page)?),
+            Query::Judge {
+                program,
+                actor,
+                needs,
+            } => Reply::Judged(judged(ctx, &program, &actor, &needs)?),
         })
     }
 }

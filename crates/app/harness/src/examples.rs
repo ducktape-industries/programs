@@ -39,6 +39,17 @@ pub(crate) fn bind() -> Op {
     }
 }
 
+pub(crate) fn bind_for() -> Op {
+    Op::BindFor {
+        account: 17,
+        thread: 144,
+        place: Place::Resource {
+            resource: ::conversations::Resource::new("ducktape-industries/task", "task", "1330"),
+            root: None,
+        },
+    }
+}
+
 pub(crate) fn new_thread() -> Op {
     Op::NewThread { agent: 21 }
 }

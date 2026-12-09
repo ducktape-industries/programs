@@ -127,6 +127,13 @@ pub enum Query {
     #[ask(Reply::Readers(PageResponse<ReadList>))]
     #[tool_query(description = "Every name that carries a read list, with its policy, a page at a time.", example = examples::readers)]
     Readers { page: PageRequest },
+    #[ask(Reply::Judged(Option<String>))]
+    #[tool_query(description = "Judge whether an actor (the parties a frame acts as: an account, and the program that sent it) may do what needs name on a program's keys, by the rule the kernel's check applies before every op: null when it may, else why not. A program that acts for an account it vouches for asks it with that account as the actor.", example = examples::judge)]
+    Judge {
+        program: ProgramId,
+        actor: Vec<Party>,
+        needs: Vec<Need>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -149,6 +156,7 @@ pub enum Reply {
     Lists(PageResponse<Listed>),
     Readable(Readable),
     Readers(PageResponse<ReadList>),
+    Judged(Option<String>),
 }
 
 /// The access program as its callers speak to it.

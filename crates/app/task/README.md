@@ -28,7 +28,7 @@ At init task sends conversations `Register` with two hooks, `Discussable` and `L
 - `Label` answers the task's title and the path `[n]`.
 - `Hearing` answers the task's owner hearing its whole conversation (`Level::All`), unless the owner chose otherwise there; none where there is no such task. conversations' turn rule then hands a person's untagged post there to the owner, or to the listening agent that answered last.
 
-`Create` and `Open` send `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move.
+`Create` and `Open` send `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move. `Hand { task, owner, conversation }` sets the owner as `Assign` does and sends harness `BindFor { account, thread: conversation, place: task/<n> }`, with the account that sent `Hand` as `account`, so the conversation that works on the task hears its conversation from the same update. harness judges that account as `Bind` judges its own sender, and its refusal refuses the update; task keeps nothing of the binding, which is harness's alone.
 
 ## Who it relates to
 
@@ -63,6 +63,7 @@ Anyone may call every op on any task except `Forged` (forge only), `Posted` (con
 - `Forged(Watched)`: forge only. `Posted(Posted)`: conversations only.
 - `Hear { limit }`: anyone. On its first page registers the hearing hook and subscribes as init does, then keeps up to `limit` more `l/` rows of open tasks in `kc/`, `kp/` and `kt/` from where the last call stopped, writing only what `l/` holds; returns whether it reached the end. A Set that adds the event stream to a running network is followed by `Hear` until it answers true.
 - `SetNow { task, now }`, `SetStatus { task, status }`, `Assign { task, owner }`: anyone. Unchanged writes nothing.
+- `Hand { task, owner, conversation }`: an account whom harness lets bind that conversation (its agent, or whom its lists admit, such as its manager). Refused for a finished task.
 - `Retitle { task, title }`: anyone; a blank title is refused.
 - `Link { task, link }`, `Unlink { task, link }`: anyone. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.
 - `Note { task, text }`: anyone; a blank note is refused.

@@ -2,7 +2,7 @@
 //! closes to posts once the task is finished, its title) and the ops it sends there and to
 //! harness: Register, RegisterHearing, Follow, Retell, the notice of a step (to every agent
 //! involved, and to the people involved only when its status changes),
-//! Covers, CloseBound and the Switch that turns threads in its conversations on or off.
+//! Covers, CloseBound, BindFor and the Switch that turns threads in its conversations on or off.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{
@@ -235,6 +235,18 @@ pub(crate) fn cover(
         resource: resource(task),
         place: harness::Place::of(Address::of(at.clone()), seq),
         covered,
+    };
+    send(ctx, HARNESS, &op);
+}
+
+pub(crate) fn bind_for(ctx: &ExecCtx, task: TaskId, account: AccountNumber, thread: u64) {
+    let op = harness::Op::BindFor {
+        account,
+        thread,
+        place: harness::Place::Resource {
+            resource: resource(task),
+            root: None,
+        },
     };
     send(ctx, HARNESS, &op);
 }

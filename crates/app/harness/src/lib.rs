@@ -347,6 +347,12 @@ mod op {
             description = "Refused: no counter that once sent a revised prompt whole is left."
         )]
         RetirePromptRevisions { limit: u64 } = 76,
+        #[tool_op(description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; anyone else needs the write Bind needs (threads/<n>), judged by access's Judge with account as the actor, and once the agent's manager claims its conversations, that row's policy must admit account. Otherwise as Bind.", example = examples::bind_for)]
+        BindFor {
+            account: AccountNumber,
+            thread: u64,
+            place: Place,
+        } = 77,
     }
 }
 pub use op::Op;
@@ -2223,6 +2229,20 @@ pub fn describe(op: &Op) -> describe::Description {
             "Let go of the prompt revision counters".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::BindFor {
+            account,
+            thread,
+            place,
+        } => (
+            format!(
+                "Bind conversation {thread} to {} for account {account}",
+                place.words()
+            ),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("account", Value::count(*account)),
+            ],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2363,6 +2383,7 @@ fn op_variants_only_append() {
             "Covers",
             "Release",
             "RetirePromptRevisions",
+            "BindFor",
         ]
     );
 }

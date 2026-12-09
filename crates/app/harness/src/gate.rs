@@ -2,7 +2,8 @@
 //! conversation's and its threads' by its manager, anyone's where no list narrows them, and its
 //! threads' kept frames (Record, Ask) and a user's own keys its owner's alone, unless listed.
 use ::program::{
-    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, unexpected_reply,
+    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, unauthorized,
+    unexpected_reply,
 };
 use identity_contract::{AccountNumber, Category, Kind};
 
@@ -46,6 +47,50 @@ pub(crate) fn stewarded(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error
         CONVERSATIONS.put(ctx, &agent, &row);
     }
     Ok(())
+}
+
+pub(crate) fn admits(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    thread: u64,
+    agent: AccountNumber,
+) -> Result<(), Error> {
+    if account == agent {
+        return Ok(());
+    }
+    let harness = ctx.env().program.clone();
+    let access = ctx.env().role(abi::role::ACCESS)?.clone();
+    let asked = access::Query::Judge {
+        program: harness.clone(),
+        actor: vec![Party::Account(account)],
+        needs: vec![Need::write(thread_key(thread))],
+    };
+    match ctx.query::<access::Query, access::Reply>(&access, &asked)? {
+        access::Reply::Judged(None) => {}
+        access::Reply::Judged(Some(refusal)) => return Err(unauthorized(refusal)),
+        other => return Err(unexpected_reply(&access, "Judged", &other)),
+    }
+    if !CONVERSATIONS.has(ctx, &agent) {
+        return Ok(());
+    }
+    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ::ownership::Query::Record {
+        program: harness,
+        key: CONVERSATIONS.key(&agent),
+    };
+    let policy = match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
+        ::ownership::Reply::Record(Some(record)) => record.policy,
+        ::ownership::Reply::Record(None) => return Ok(()),
+        other => return Err(unexpected_reply(&ownership, "Record", &other)),
+    };
+    let asked = ::ownership::Query::Admits { policy, account };
+    match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
+        ::ownership::Reply::Admits(true) => Ok(()),
+        ::ownership::Reply::Admits(false) => Err(unauthorized(format!(
+            "account {account} may not bind agent {agent}'s conversations: policy {policy}, which its manager claimed them under, does not admit it"
+        ))),
+        other => Err(unexpected_reply(&ownership, "Admits", &other)),
+    }
 }
 
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
@@ -118,7 +163,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RetireWaits { .. }
         | Op::RecodeComputeWatches { .. }
         | Op::MovePictures { .. }
-        | Op::Covers { .. } => Vec::new(),
+        | Op::Covers { .. }
+        | Op::BindFor { .. } => Vec::new(),
     })
 }
 

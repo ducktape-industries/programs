@@ -587,6 +587,11 @@
               16,
               "SetThreads",
               "Op__SetThreads"
+            ],
+            [
+              17,
+              "Hand",
+              "Op__Hand"
             ]
           ]
         }
@@ -664,6 +669,29 @@
           "fields": {
             "unnamed_fields": [
               "Watched"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "conversation",
+                "u64"
+              ]
             ]
           }
         }

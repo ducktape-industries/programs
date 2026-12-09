@@ -3783,6 +3783,11 @@
               76,
               "RetirePromptRevisions",
               "Op__RetirePromptRevisions"
+            ],
+            [
+              77,
+              "BindFor",
+              "Op__BindFor"
             ]
           ]
         }
@@ -3905,6 +3910,29 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__BindFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
               [
                 "thread",
                 "u64"

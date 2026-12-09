@@ -19,6 +19,42 @@
       }
     ],
     [
+      "Action",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Write",
+              "Action__Write"
+            ],
+            [
+              1,
+              "Delete",
+              "Action__Delete"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Action__Delete",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Action__Write",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -58,6 +94,25 @@
               [
                 "list",
                 "Ownership"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Need",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
+              ],
+              [
+                "action",
+                "Action"
               ]
             ]
           }
@@ -257,6 +312,26 @@
               1,
               "Some",
               "Party"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
             ]
           ]
         }
@@ -499,8 +574,36 @@
               5,
               "Readers",
               "Query__Readers"
+            ],
+            [
+              6,
+              "Judge",
+              "Query__Judge"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Judge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "actor",
+                "Vec<Party>"
+              ],
+              [
+                "needs",
+                "Vec<Need>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -727,8 +830,25 @@
               5,
               "Readers",
               "Reply__Readers"
+            ],
+            [
+              6,
+              "Judged",
+              "Reply__Judged"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Judged",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
         }
       }
     ],
@@ -856,6 +976,19 @@
       {
         "sequence": {
           "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Need>",
+      {
+        "sequence": {
+          "elements": "Need",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1366,6 +1366,78 @@ fn a_conversation_bound_to_two_places_hears_both_and_its_renew_and_close_take_bo
 }
 
 #[test]
+fn bind_for_from_a_places_program_judges_the_account_it_names_as_bind_judges_its_sender() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let for_account = |account| Op::BindFor {
+        account,
+        thread: a,
+        place: in_room("j-b"),
+    };
+    let its_program = Origin::Program(chat::PROGRAM.into());
+    let signed_alone = chain
+        .submit(signed(ADA), PROGRAM, &for_account(world.ada))
+        .unwrap_err();
+    assert_eq!(
+        signed_alone.code,
+        code::UNAUTHORIZED,
+        "{}",
+        signed_alone.message
+    );
+
+    let thread = crate::thread_key(a);
+    set_list(
+        chain,
+        ADA,
+        PROGRAM,
+        thread.clone(),
+        ::program::Ownership::Owner,
+    );
+    let listed_out = chain
+        .submit(its_program.clone(), PROGRAM, &for_account(world.bo))
+        .unwrap_err();
+    assert_eq!(
+        listed_out.code,
+        code::UNAUTHORIZED,
+        "{}",
+        listed_out.message
+    );
+    assert!(
+        listed_out.message.contains(&thread),
+        "{}",
+        listed_out.message
+    );
+
+    set_list(chain, ADA, PROGRAM, thread, ::program::Ownership::Anyone);
+    let claim = Op::ClaimConversations { agent: world.agent };
+    chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
+    let claimed_out = chain
+        .submit(its_program.clone(), PROGRAM, &for_account(world.bo))
+        .unwrap_err();
+    assert_eq!(
+        claimed_out.code,
+        code::UNAUTHORIZED,
+        "{}",
+        claimed_out.message
+    );
+    assert!(
+        claimed_out.message.contains("policy"),
+        "{}",
+        claimed_out.message
+    );
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), None);
+
+    chain
+        .submit(its_program, PROGRAM, &for_account(world.ada))
+        .unwrap();
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(a));
+}
+
+#[test]
 fn a_bind_of_the_canonical_conversation_leaves_it_canonical() {
     let world = world();
     let chain = &world.chain;

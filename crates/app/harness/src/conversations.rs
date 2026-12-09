@@ -487,6 +487,33 @@ pub(crate) fn renewed(ctx: &ExecCtx, old: &ThreadRow) -> Result<ThreadRow, Error
 }
 
 pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
+    let row = unclosed(ctx, id, &place)?;
+    if !crate::gate::sent_by_agent(ctx, row.agent) {
+        crate::gate::stewarded(ctx, row.agent)?;
+    }
+    attach(ctx, id, &row, place)
+}
+
+pub(crate) fn bind_for(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    id: u64,
+    place: Place,
+) -> Result<(), Error> {
+    let resource = place.resource();
+    if !crate::gate::from_its_program(ctx, &resource)? {
+        return Err(unauthorized(format!(
+            "only {} binds a conversation to {} for the account that sent it",
+            resource.program,
+            place.words()
+        )));
+    }
+    let row = unclosed(ctx, id, &place)?;
+    crate::gate::admits(ctx, account, id, row.agent)?;
+    attach(ctx, id, &row, place)
+}
+
+fn unclosed(ctx: &QueryCtx, id: u64, place: &Place) -> Result<ThreadRow, Error> {
     let row = thread(ctx, id)?;
     if row.closed {
         return Err(wrong_state(format!(
@@ -494,11 +521,12 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
             place.words()
         )));
     }
-    if !crate::gate::sent_by_agent(ctx, row.agent) {
-        crate::gate::stewarded(ctx, row.agent)?;
-    }
+    Ok(row)
+}
+
+fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, row.agent)?;
-    let hears_already = binding(ctx, &row)?.is_none() || crate::agents::keeps_one(ctx, &agent.path);
+    let hears_already = binding(ctx, row)?.is_none() || crate::agents::keeps_one(ctx, &agent.path);
     if hears_already {
         return Ok(());
     }

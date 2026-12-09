@@ -219,6 +219,12 @@ pub enum Op {
     FileByStatus { limit: u32 },
     #[tool_op(description = "Turn thread replies in every task's conversation on or off, a setting of task's own: task tells conversations (Switch threads), which then refuses a reply in a thread at task/<n> and the app offers none; threads already there stay readable. Threads are on until it is sent. Only the validators' vote or an account holding task's name (programs Owner).", example = crate::examples::set_threads)]
     SetThreads { on: bool },
+    #[tool_op(description = "Hand a task to its owner and the conversation of theirs that works on it, in one update: the owner is set as Assign sets it, and task sends harness BindFor so that conversation, by harness's number for it, is bound to the task's conversation too. harness judges the sender of this op as Bind judges its own sender (the conversation's agent, or whom its lists admit, such as its manager), and a refusal there refuses the whole update. A finished task is refused. An account.", example = crate::examples::hand)]
+    Hand {
+        task: TaskId,
+        owner: AccountNumber,
+        conversation: u64,
+    },
 }
 
 #[derive(
@@ -407,6 +413,17 @@ pub fn describe(op: &Op) -> describe::Description {
             "Turn threads off in task conversations".to_owned(),
             Vec::new(),
         ),
+        Op::Hand {
+            task,
+            owner,
+            conversation,
+        } => (
+            format!("Hand task {task} to account {owner}, conversation {conversation}"),
+            vec![
+                field("task", Value::count(u64::from(*task))),
+                field("conversation", Value::count(*conversation)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -434,7 +451,8 @@ fn op_variants_only_append() {
             "Index",
             "SetLinkKind",
             "FileByStatus",
-            "SetThreads"
+            "SetThreads",
+            "Hand"
         ]
     );
 }

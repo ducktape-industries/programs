@@ -210,6 +210,48 @@ fn writers(chain: &MockChain, key: &str) -> Writers {
     }
 }
 
+fn judged(chain: &MockChain, actor: Party, need: Need) -> Option<String> {
+    let asked = Query::Judge {
+        program: "notes".into(),
+        actor: vec![actor],
+        needs: vec![need],
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Judged(refusal) => refusal,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn judge_answers_for_any_actor_what_the_gate_decides_and_drops_nothing() {
+    let chain = chain();
+    own(&chain, ADA, "docs", None);
+    let listed = Ownership::Listed(vec![Party::Account(BEA)]);
+    set(&chain, ADA, "docs", Some(listed.clone())).unwrap();
+    let need = || Need::write("docs/a".to_owned());
+    assert_eq!(judged(&chain, Party::Account(ADA), need()), None);
+    assert_eq!(judged(&chain, Party::Account(BEA), need()), None);
+    let refusal = judged(&chain, Party::Account(CY), need()).expect("CY is refused");
+    let gate = write(&chain, CY, "docs/a").unwrap_err();
+    assert_eq!(gate.code, code::UNAUTHORIZED);
+    assert!(
+        gate.message.contains(&refusal),
+        "{} / {refusal}",
+        gate.message
+    );
+    let delete = Need::delete("docs".to_owned());
+    assert_eq!(judged(&chain, Party::Account(ADA), delete), None);
+    assert_eq!(
+        writers(&chain, "docs/a"),
+        Writers::Listed {
+            at: "docs".into(),
+            owner: Some(Party::Account(ADA)),
+            list: listed,
+        },
+        "a judged delete drops no list"
+    );
+}
+
 #[test]
 fn a_key_no_list_covers_is_anyones_to_write() {
     let chain = chain();

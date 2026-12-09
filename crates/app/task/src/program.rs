@@ -8,8 +8,8 @@ use crate::attributed::index;
 use crate::discussed::{discussable, hearing, label, register, set_threads};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
-    Opening, assign, brief, counts, file_by_status, first_number, involved, kinded_links, lines,
-    link, link_kinds, link_label, link_stamps, links, newest_in_status, newest_steps, note,
+    Opening, assign, brief, counts, file_by_status, first_number, hand, involved, kinded_links,
+    lines, link, link_kinds, link_label, link_stamps, links, newest_in_status, newest_steps, note,
     number_from, numbered, open, participants, retitle, river, set_brief, set_link_kind, set_now,
     set_status, steps, task, tasks, unlink,
 };
@@ -91,6 +91,11 @@ impl Program for Task {
             Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
             Op::FileByStatus { limit } => file_by_status(ctx, limit).map(|_| ()),
             Op::SetThreads { on } => set_threads(ctx, on),
+            Op::Hand {
+                task,
+                owner,
+                conversation,
+            } => hand(ctx, task, owner, conversation),
         }
     }
 

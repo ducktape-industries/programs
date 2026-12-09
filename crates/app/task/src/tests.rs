@@ -422,6 +422,71 @@ fn a_blank_title_or_a_link_that_is_not_a_duck_address_is_refused() {
 }
 
 #[test]
+fn hand_sets_the_owner_and_has_harness_bind_the_conversation_for_its_sender() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    host.take_emitted();
+    let hand = |owner, task| Op::Hand {
+        task,
+        owner,
+        conversation: 4666,
+    };
+    let bound_for = |account| harness::Op::BindFor {
+        account,
+        thread: 4666,
+        place: harness::Place::Resource {
+            resource: crate::resource(1104),
+            root: None,
+        },
+    };
+    let to_harness = |host: &MockHost| -> Vec<harness::Op> {
+        sent_to(host, harness::PROGRAM)
+            .iter()
+            .map(|payload| abi::decode(payload).unwrap())
+            .collect()
+    };
+
+    let written = steps(&host, 1104);
+    send(&host, TECH, hand(TECH, 1104)).unwrap();
+    assert_eq!(to_harness(&host), [bound_for(TECH)]);
+    assert_eq!(
+        steps(&host, 1104),
+        written,
+        "an unchanged owner writes no step"
+    );
+
+    send(&host, ORTHORY, hand(ORTHORY, 1104)).unwrap();
+    assert_eq!(to_harness(&host), [bound_for(ORTHORY)]);
+    assert_eq!(task(&host, 1104).owner, Some(ORTHORY));
+    assert!(steps(&host, 1104).contains(&What::Owner(Some(ORTHORY))));
+
+    let missing = send(&host, TECH, hand(TECH, 1105)).unwrap_err();
+    assert_eq!(
+        missing.code,
+        ::program::code::NOT_FOUND,
+        "{}",
+        missing.message
+    );
+    send(
+        &host,
+        TECH,
+        Op::SetStatus {
+            task: 1104,
+            status: Status::Done,
+        },
+    )
+    .unwrap();
+    host.take_emitted();
+    let finished = send(&host, TECH, hand(TECH, 1104)).unwrap_err();
+    assert!(
+        finished.message.contains("finished"),
+        "{}",
+        finished.message
+    );
+    assert!(sent_to(&host, harness::PROGRAM).is_empty());
+}
+
+#[test]
 fn set_now_adds_a_step_and_an_unchanged_now_writes_nothing() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();

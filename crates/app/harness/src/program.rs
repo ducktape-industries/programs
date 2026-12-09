@@ -339,6 +339,11 @@ impl Awaiting for Harness {
             }
             Op::RetireWaits { ids } => waits::retire_unreadable(&ctx, ids),
             Op::Bind { thread, place } => crate::conversations::bind(&ctx, thread, place),
+            Op::BindFor {
+                account,
+                thread,
+                place,
+            } => crate::conversations::bind_for(&ctx, account, thread, place),
             Op::OpenExternal {
                 agent,
                 place,

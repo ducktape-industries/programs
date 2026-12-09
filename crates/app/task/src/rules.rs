@@ -1,10 +1,10 @@
 //! What each op writes and each query answers: every change to a task is a step of its own, every
 //! write wakes the task's owner unless the owner made it, and finishing a task closes its
 //! conversation.
-use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
+use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, wrong_state};
 
 use crate::attributed::report;
-use crate::discussed::{close_bound, follow, retell, tell, wake};
+use crate::discussed::{bind_for, close_bound, follow, retell, tell, wake};
 use crate::heard::{hear_link, hear_links, unhear_link};
 use crate::state::{
     BRIEFS, BY_STATUS, COUNTS, FILING, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
@@ -311,6 +311,25 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
     }
     kept(ctx, &task, at, &[], &what)?;
     report(ctx, &task);
+    Ok(())
+}
+
+pub(crate) fn hand(
+    ctx: &ExecCtx,
+    id: TaskId,
+    owner: AccountNumber,
+    conversation: u64,
+) -> Result<(), Error> {
+    let task = stored(ctx, id)?;
+    if task.status.is_finished() {
+        return Err(wrong_state(format!(
+            "task {id} is {:?}: a finished task is handed to no one",
+            task.status
+        )));
+    }
+    let account = ctx.sender_account()?;
+    assign(ctx, id, Some(owner))?;
+    bind_for(ctx, id, account, conversation);
     Ok(())
 }
 

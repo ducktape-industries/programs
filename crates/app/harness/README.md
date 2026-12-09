@@ -397,7 +397,14 @@ it came from. It is refused while the agent has another conversation open there.
 conversation that hears the place already is left as it is: one bound to no place (the
 canonical one hears every place no other conversation is bound to), or the one
 conversation of a single_conversation agent. It takes over the waits of the closed
-conversation last bound there, as an `OpenThread` there would. `Close` lets every place
+conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
+is `Bind` sent by the program the place belongs to, as itself (task, as a task update hands
+the task to a conversation), for the account that sent it that op: harness judges `account`
+as `Bind` judges its sender. The agent itself passes; anyone else needs the write of
+`harness::thread_key(thread)`, which harness asks the access role's `Judge` with `account` as
+the actor, and once the agent's conversations are claimed, that row's policy must admit
+`account` (ownership's `Record`, then `Admits`). Sent by anyone but the place's program it is
+refused. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. `CloseBound { resource }` closes every
 open conversation bound to a resource's conversation or a thread in it. Sent by the

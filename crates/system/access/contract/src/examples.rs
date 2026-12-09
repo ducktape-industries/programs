@@ -1,6 +1,6 @@
 //! A working value of each access op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use ::program::{Ownership, Party};
+use ::program::{Need, Ownership, Party};
 
 use crate::{Op, PageRequest, Query, Reader};
 
@@ -88,5 +88,13 @@ pub(crate) fn readers() -> Query {
             after: None,
             limit: Some(20),
         },
+    }
+}
+
+pub(crate) fn judge() -> Query {
+    Query::Judge {
+        program: "harness".into(),
+        actor: vec![Party::Account(17)],
+        needs: vec![Need::write("threads/4871".to_owned())],
     }
 }
