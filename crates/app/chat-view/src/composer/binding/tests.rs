@@ -442,6 +442,26 @@ fn no_claim_is_on_a_key_the_engine_owns() {
     assert!(claims.is_empty() && on_key.is_none() && options.read_only);
 }
 
+#[test]
+fn a_link_is_the_shifted_k_and_the_plain_k_stays_the_apps_search() {
+    let draft = caret("hello", 5);
+    let tag = |stroke| draft.key_tag(&key(stroke), false, &roster(), false);
+    assert_eq!(tag("cmd-shift-k").as_deref(), Some("link"));
+    assert_eq!(tag("ctrl-shift-k").as_deref(), Some("link"));
+    assert_eq!(tag("cmd-k"), None);
+    let chord = |shift| wire::KeyClaim {
+        key: Key::Character("k".into()),
+        modifiers: Modifiers {
+            shift,
+            ..Modifiers::default()
+        },
+        command: true,
+    };
+    let claims = claimed(&draft);
+    assert!(claims.contains(&chord(true)), "{claims:?}");
+    assert!(!claims.contains(&chord(false)), "{claims:?}");
+}
+
 fn key(keystroke: &'static str) -> wire::keyboard::KeyState {
     (&Keystroke::parse(keystroke).unwrap()).into()
 }
