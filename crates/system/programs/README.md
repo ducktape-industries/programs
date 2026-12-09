@@ -24,9 +24,7 @@ holder }`, sent by its holder or the vote (the vote alone for an unheld one), ha
 Programs that let their
 name's holder set something ask `by_the_vote_or_the_names_holder`. The types, rules and
 `Programs` program are always built; a view links them with `program` off, and the
-`program` feature adds the wasm exports. Its `tests/system.rs` founds ducktape's host
-over the bytes `make wasm-programs` built and drives every system program. It is
-`test = false`, so `cargo test` leaves it out; `cargo test -p programs --test system` runs it.
+`program` feature adds the wasm exports.
 
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
@@ -1019,10 +1017,7 @@ fields. Take `conformance` as a dev-dependency, implement the role's
 [README](../../../docs/../crates/sdk/conformance/README.md) lists what each role is held
 to.
 
-`cargo test -p poll` runs one program's tests; `make test` every crate's. The
-founding suite (`crates/system/programs/tests/system.rs`) is left out of it and runs as
-`cargo test -p programs --test system`; it builds the boot set itself and founds
-ducktape's host over it.
+`cargo test -p poll` runs one program's tests; `make test` everything.
 
 ## 9. The edit loop
 

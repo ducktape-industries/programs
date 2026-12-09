@@ -1,4 +1,4 @@
-// The program natively over `program::MockHost`: what the founding suite checks on the host, without the host.
+// The program natively over `program::MockHost`, at its own boundary.
 // Who may change the programs role is `tests/access.rs`.
 
 mod access;

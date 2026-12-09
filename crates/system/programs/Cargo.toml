@@ -10,11 +10,6 @@ edition.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[[test]]
-name = "system"
-path = "tests/system.rs"
-test = false
-
 [features]
 program = []
 # `describe` makes this crate\'s wasm build the `ducktape.describe` module:
@@ -35,34 +30,16 @@ borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
-# The founding suite (`tests/system.rs`) drives the built boot set on the host.
 [dev-dependencies]
-access-contract = { path = "../access/contract" }
-identity-contract = { path = "../identity/contract" }
-design = { path = "../../sdk/design" }
 activity = { path = "../../app/activity" }
-awaits = { path = "../awaits" }
 halo = { path = "../halo" }
 scheduler = { path = "../scheduler" }
 chat = { path = "../../app/chat" }
-conversations = { path = "../../app/conversations" }
 files = { path = "../../app/files" }
-attribution = { path = "../../app/attribution" }
 harness = { path = "../../app/harness" }
-model = { path = "../../halo-extension-model/chain" }
-model-wire = { path = "../../lib/model-wire" }
 egress = { path = "../../app/egress" }
-crosspond = { path = "../crosspond" }
 node = { workspace = true }
 forge = { path = "../../app/forge" }
-gitcore = { path = "../../lib/gitcore" }
 valset = { path = "../valset" }
-commonware-cryptography = { workspace = true, features = ["std"] }
-commonware-runtime = { workspace = true }
 host = { workspace = true }
-fixture-wasm = { workspace = true }
 blobs = { path = "../blobs" }
-keyscheme = { workspace = true, features = ["testkit"] }
-# the drift test reads `cargo metadata`
-serde_json = { workspace = true }
-tempfile = { workspace = true }

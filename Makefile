@@ -162,7 +162,7 @@ program-wasm-check:
 	echo "abi, program and store build for wasm32"
 
 ## builds every program (with `program` on) into $(WASM_OUT)/<name>.wasm, all
-## at once under `make -j`. The founding suite reads the boot set from there.
+## at once under `make -j`.
 wasm-programs: $(addprefix wasm-programs/,$(PROGRAMS))
 
 .PHONY: $(addprefix wasm-programs/,$(PROGRAMS))
@@ -170,8 +170,7 @@ $(addprefix wasm-programs/,$(PROGRAMS)): wasm-programs/%:
 	@mkdir -p $(WASM_OUT)
 	+@$(call program_build,$*) && $(call place,$(call program_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).wasm)
 
-## every crate's tests. The founding suite (crates/system/programs/tests/system.rs)
-## is `test = false` and runs only as `cargo test -p programs --test system`.
+## the whole suite.
 test:
 	$(CARGO) test --workspace
 

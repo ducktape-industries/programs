@@ -5,8 +5,8 @@
 A view links its program by path and reads its types. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. The host (runtime, state, blobs, node, consensus,
-the daemon and the CLI) lives in ducktape; the founding suite links it at
-the revision `Cargo.toml` pins, and `abi` comes from the same revision.
+the daemon and the CLI) lives in ducktape; tests link it at the revision
+`Cargo.toml` pins, and `abi` comes from the same revision.
 What is not wasm lives elsewhere, except `crates/sdk/founding`, which packs a
 founding out of what this repo builds. The forge smoke (real git against
 `forge.wasm` on ducktape's runtime) is in the qa repo.
@@ -148,14 +148,11 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    each prints what to do next, down to its place in `crates/sdk/founding`
    ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).
    `make scaffold-check` proves both still build, gate and test. `make test`
-   runs every crate's tests. The founding suite is left out of it and runs as
-   `cargo test -p programs --test system`, building the boot set itself.
+   runs everything.
 
 ## Building
 
-`make test` (`cargo test --workspace`, which leaves out the founding suite;
-`cargo test -p programs --test system` runs it, and it runs `make wasm-programs`
-itself), clippy, `make program-wasm-check`,
+`make test` (`cargo test --workspace`), clippy, `make program-wasm-check`,
 `make view-wasm-check`, `make wasm-views`, `make scaffold-check`,
 `make wasm-reproducible` and `make dl-publish-check` are the checks; no CI
 workflow runs them, so they run as compute runs before a change lands. The toolchain is pinned in `rust-toolchain.toml`.

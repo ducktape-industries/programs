@@ -2555,16 +2555,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 
 [[package]]
-name = "fixture-wasm"
-version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=49720e85d7811f0ce8263ea57fc9102f416292f0#49720e85d7811f0ce8263ea57fc9102f416292f0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.20",
-]
-
-[[package]]
 name = "flate2"
 version = "1.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5626,42 +5616,26 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
  "activity",
- "attribution",
- "awaits",
  "blob",
  "blobs",
  "borsh",
  "chat",
- "commonware-cryptography",
- "commonware-runtime",
- "conversations",
- "crosspond",
  "describe",
- "design",
  "egress",
  "files",
- "fixture-wasm",
  "forge",
- "gitcore",
  "halo",
  "harness",
  "host",
  "identity",
- "identity-contract",
- "keyscheme",
- "model",
- "model-wire",
  "node",
  "ownership",
  "program",
  "programs-contract",
  "scheduler",
  "scheduler-contract",
- "serde_json",
  "store",
- "tempfile",
  "valset",
  "valset-contract",
 ]
