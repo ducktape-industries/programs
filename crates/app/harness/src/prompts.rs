@@ -1,6 +1,5 @@
-//! Prompts are plain files whose write lists decide who writes them: harness reads them, Revise
-//! rewrites one as the agent that sends it, and Release hands the guards harness kept as its own,
-//! when it owned a root of them, to the owner a folder goes to.
+//! Prompts are plain files whose write lists decide who writes them: harness reads them, and Revise
+//! rewrites one as the agent that sends it.
 use std::collections::BTreeMap;
 
 use ::program::{
@@ -12,51 +11,11 @@ use identity_contract::AccountNumber;
 
 use crate::agents::{Agent, harnessed_agent};
 use crate::config::PromptConfig;
-use crate::network_context::by_the_vote_or_the_names_holder;
 use crate::{Body, Configured, Frame, PromptSource, Revised, Role, Said};
 
 const NOTE: &str = "=== note ===";
 const RULE: &str = "revise.md";
 const COMPACTION: &str = "compaction.md";
-
-fn guarded(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
-    let asked = files::Query::Guarded {
-        path: path.to_owned(),
-    };
-    match ctx.query(files::PROGRAM, &asked)? {
-        files::Reply::Guarded(nearest) => Ok(nearest),
-        other => Err(unexpected_reply(files::PROGRAM, "Guarded", &other)),
-    }
-}
-
-fn held(ctx: &QueryCtx, guard: &str) -> Result<bool, Error> {
-    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Record {
-        program: files::PROGRAM.into(),
-        key: files::guard_key(guard),
-    };
-    let program = ownership::Party::Program(ctx.env().program.clone());
-    let account = match crate::resume::own_account(ctx)? {
-        Principal::Account(number) => Some(ownership::Party::Account(number)),
-        _ => None,
-    };
-    let mine = |owner: &ownership::Party| *owner == program || Some(owner) == account.as_ref();
-    match ctx.query::<ownership::Query, ownership::Reply>(&role, &asked)? {
-        ownership::Reply::Record(record) => Ok(record.is_some_and(|record| mine(&record.owner))),
-        other => Err(unexpected_reply(&role, "Record", &other)),
-    }
-}
-
-fn keeps_its_own_guard(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
-    Ok(guarded(ctx, path)?.as_deref() == Some(path))
-}
-
-fn harness_guards(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
-    match keeps_its_own_guard(ctx, path)? {
-        true => held(ctx, path),
-        false => Ok(false),
-    }
-}
 
 fn sending_agent(ctx: &QueryCtx) -> Result<Agent, Error> {
     let by = match ctx.env().sender {
@@ -401,61 +360,5 @@ pub(crate) async fn revise(
         note,
     };
     ctx.set_return_data(abi::encode(&answer));
-    Ok(())
-}
-
-pub(crate) async fn release(
-    ctx: &Ctx,
-    path: String,
-    to: ownership::Party,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<(), Error> {
-    by_the_vote_or_the_names_holder(ctx, "hands on the guards harness kept")?;
-    let asked = files::Query::Find {
-        prefix: format!("{path}/"),
-        at: None,
-        page: store::PageRequest {
-            after,
-            limit: Some(limit.max(1)),
-        },
-    };
-    let listing = match ctx.query(files::PROGRAM, &asked)? {
-        files::Reply::Listing { entries, .. } => entries,
-        other => return Err(unexpected_reply(files::PROGRAM, "Find", &other)),
-    };
-    for entry in listing.items {
-        if harness_guards(ctx, &entry.path)? {
-            let unguard = files::Op::Unguard { path: entry.path };
-            ctx.call_raw(files::PROGRAM, abi::encode(&unguard)).await?;
-        }
-    }
-    let every_page_read = listing.next.is_none();
-    if every_page_read {
-        handed(ctx, &path, to).await?;
-    }
-    ctx.set_return_data(abi::encode(&listing.next));
-    Ok(())
-}
-
-async fn handed(ctx: &Ctx, path: &str, to: ownership::Party) -> Result<(), Error> {
-    if !keeps_its_own_guard(ctx, path)? {
-        let guard = files::Op::Guard {
-            path: path.to_owned(),
-        };
-        ctx.call_raw(files::PROGRAM, abi::encode(&guard)).await?;
-    }
-    if !held(ctx, path)? {
-        return Err(unauthorized(format!(
-            "{path} keeps a guard harness does not hold: its owner hands it on"
-        )));
-    }
-    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let transfer = ownership::Op::Transfer {
-        program: files::PROGRAM.into(),
-        key: files::guard_key(path),
-        to,
-    };
-    ctx.call_raw(role, abi::encode(&transfer)).await?;
     Ok(())
 }

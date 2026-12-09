@@ -1,10 +1,9 @@
 //! Rows read only to let them go: RetireRoutes removes a bounded page of the routes, pool switches,
-//! preferred and passed-over services kept before the one network pool, and RetirePromptRevisions
-//! the counters that once sent a revised prompt whole.
+//! preferred and passed-over services kept before the one network pool.
 use ::program::{Error, ExecCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::{Item, Kind, Map, Owned, PageRequest, Set};
+use store::{Kind, Map, Owned, PageRequest, Set};
 
 use model_wire::adapt::Provider;
 
@@ -33,11 +32,6 @@ pub const SHARED_SERVICES: Set<(String, AccountNumber)> = Set::new("shared-servi
 pub const PREFERRED_SERVICES: Map<(AccountNumber, String), Vec<RouteService>> =
     Map::new("preferred-services/");
 pub const PASSED: Map<u64, Vec<String>> = Map::new("passed-services/");
-
-pub(crate) const REVISED: Map<String, u64> = Map::new("prompts-revised/");
-pub(crate) const REVISIONS: Item<u64> = Item::new("prompts-revisions");
-pub(crate) const SYSTEM_SEEN: Map<u64, u64> = Map::new("prompts-system-seen/");
-pub(crate) const CONTEXT_SEEN: Map<u64, u64> = Map::new("prompts-context-seen/");
 
 fn first(left: u64) -> PageRequest {
     PageRequest {
@@ -93,39 +87,6 @@ pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         0 => Err(not_found(
             "no provider route, pool switch, preferred or passed service is left",
         )),
-        _ => Ok(()),
-    }
-}
-
-pub(crate) fn retire_prompt_revisions(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let mut gone = 0;
-    if REVISIONS.get(ctx)?.is_some() {
-        ctx.delete(REVISIONS.key());
-        gone += 1;
-    }
-    let left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in REVISED.range(ctx, &first(left))?.items {
-            REVISED.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    let left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in SYSTEM_SEEN.range(ctx, &first(left))?.items {
-            SYSTEM_SEEN.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    let left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in CONTEXT_SEEN.range(ctx, &first(left))?.items {
-            CONTEXT_SEEN.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    match gone {
-        0 => Err(not_found("no prompt revision counter is left")),
         _ => Ok(()),
     }
 }

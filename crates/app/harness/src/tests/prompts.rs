@@ -95,45 +95,10 @@ fn the_agent_writes(world: &World, path: &str) {
     written_by(&world.chain, path, ownership::Writers::Listed(listed));
 }
 
-fn head(chain: &MockChain) -> BlobId {
-    match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
-        files::Reply::Head(Some(head)) => head.id,
-        other => panic!("{other:?}"),
-    }
-}
-
-fn put_by(chain: &MockChain, origin: Origin, path: &str) -> Result<Vec<u8>, Error> {
-    let commit = files::Op::Commit {
-        base: Some(head(chain)),
-        message: "by hand".into(),
-        changes: vec![files::Change::Put {
-            path: path.into(),
-            exec: false,
-            meta: Default::default(),
-            content: files::Content::Chunks {
-                size: 1,
-                chunks: vec![chain.put_blob(files::CHUNK, b"x".to_vec()).unwrap()],
-            },
-        }],
-    };
-    chain.submit(origin, files::PROGRAM, &commit)
-}
-
 fn guard_of(chain: &MockChain, path: &str) -> Option<String> {
     let asked = files::Query::Guarded { path: path.into() };
     match chain.query(files::PROGRAM, &asked).unwrap() {
         files::Reply::Guarded(nearest) => nearest,
-        other => panic!("{other:?}"),
-    }
-}
-
-fn guard_owner(chain: &MockChain, path: &str) -> Option<ownership::Party> {
-    let asked = ownership::Query::Record {
-        program: files::PROGRAM.into(),
-        key: files::guard_key(path),
-    };
-    match chain.query(ownership::PROGRAM, &asked).unwrap() {
-        ownership::Reply::Record(record) => record.map(|record| record.owner),
         other => panic!("{other:?}"),
     }
 }
@@ -407,40 +372,18 @@ fn an_agents_own_compaction_text_beside_its_configuration_follows_the_networks_o
 }
 
 #[test]
-fn release_hands_the_guards_harness_kept_beneath_a_folder_to_one_owner() {
+fn release_and_retire_prompt_revisions_are_refused_once_their_work_is_done() {
     let world = networked();
-    lock_prompts();
     let chain = &world.chain;
-    let folder = format!("/prompts/{}", world.agent);
-    let files: Vec<String> = ["config.md", "soul.md", "notes/one.md"]
-        .iter()
-        .map(|name| format!("{folder}/{name}"))
-        .collect();
-    for file in &files {
-        put_by(chain, Origin::Program(harness()), file).unwrap();
-        assert_eq!(guard_of(chain, file).as_ref(), Some(file));
-    }
-    let to = ownership::Party::Account(world.ada);
-    let release = |after| Op::Release {
-        path: folder.clone(),
-        to: to.clone(),
-        after,
+    let release = Op::Release {
+        path: format!("/prompts/{}", world.agent),
+        to: ownership::Party::Account(world.ada),
+        after: None,
         limit: 1,
     };
-    let mut after = None;
-    for _ in 0..8 {
-        let answer = chain.submit(vote(), harness(), &release(after)).unwrap();
-        after = abi::decode::<Option<Vec<u8>>>(&answer).unwrap();
-        if after.is_none() {
-            break;
-        }
-    }
-    assert_eq!(after, None, "every page is read");
-    for file in &files {
-        assert_eq!(guard_of(chain, file), Some(folder.clone()), "{file}");
-    }
-    assert_eq!(guard_owner(chain, &folder), Some(to));
-    put_by(chain, signed(ADA), &files[0]).unwrap();
-    let refused = put_by(chain, signed(BO), &files[1]).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    let refused = chain.submit(vote(), harness(), &release).unwrap_err();
+    assert_eq!(refused.code, code::UNSUPPORTED, "{}", refused.message);
+    let retire = Op::RetirePromptRevisions { limit: 1 };
+    let refused = chain.submit(signed(ADA), harness(), &retire).unwrap_err();
+    assert_eq!(refused.code, code::UNSUPPORTED, "{}", refused.message);
 }

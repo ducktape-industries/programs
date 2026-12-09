@@ -11465,22 +11465,6 @@
                 "Option<(u64, u64, Tally)>"
               ],
               [
-                "prompts-revised/",
-                "u64"
-              ],
-              [
-                "prompts-revisions",
-                "u64"
-              ],
-              [
-                "prompts-system-seen/",
-                "u64"
-              ],
-              [
-                "prompts-context-seen/",
-                "u64"
-              ],
-              [
                 "stall-told/",
                 "u64"
               ]

@@ -702,14 +702,9 @@ the front matter byte for byte, as the sending agent on the snapshot it read (st
 the file's write list judges it; the commit names the source, the reason and the note, and Revise
 answers the snapshot it read as `replaced`. An agent harness runs sends Revise; a person, whom
 harness can't act as, writes with files. A Revise of a file not there yet writes it new from an
-empty text. `Adopt`, `AdoptContext` and `Restore` are refused. `Release { path, to, after, limit }`
-(the vote or harness's name holder) hands on the guards harness kept while files' params named it
-owner of a root: it unguards each guard harness holds beneath `path`, `limit` files and folders a
-call from `after`, and on the last page guards `path` if it keeps no guard of its own and transfers
-that guard to `to`, linked to harness's Only me policy until `to` relinks it; it answers the cursor
-for the next call, or null once `path` is handed on. `RetirePromptRevisions { limit }` (anyone)
-removes at most `limit` rows of the counters that once sent a revised prompt whole; run it until it
-is refused as not_found.
+empty text. `Adopt`, `AdoptContext`, `Restore`, `Release` and `RetirePromptRevisions` are refused:
+every guard harness kept while files' params named it owner of /prompts is handed on to its folder's
+owner, who relinks or transfers it with ownership, and no prompt revision counter is left.
 
 A thread is summarized with one instruction: the text of the context's `compaction.md`, then
 the agent's own `compaction.md` beside its configuration file, joined by a

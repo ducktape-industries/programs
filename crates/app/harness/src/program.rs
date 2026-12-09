@@ -370,15 +370,10 @@ impl Awaiting for Harness {
                 ::program::code::UNSUPPORTED,
                 "harness refuses Adopt, AdoptContext and Restore: a prompt is a plain file, read where it is and written with files as its write list allows",
             )),
-            Op::Release {
-                path,
-                to,
-                after,
-                limit,
-            } => crate::prompts::release(&ctx, path, to, after, limit).await,
-            Op::RetirePromptRevisions { limit } => {
-                crate::retired::retire_prompt_revisions(&ctx, limit)
-            }
+            Op::Release { .. } | Op::RetirePromptRevisions { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses Release and RetirePromptRevisions: every guard harness kept beneath /prompts is handed on, and no prompt revision counter is left",
+            )),
         }
     }
 }

@@ -334,7 +334,7 @@ mod op {
             covered: bool,
         } = 74,
         #[tool_op(
-            description = "Hand on the guards harness kept as its own while files' params named it owner of a root, a page at a time: unguard each guard harness holds on the files and folders beneath path, at most limit of them after after, and on the last page guard path if it keeps no guard of its own and transfer path's guard to to, linked to harness's Only me policy until to relinks it. The validators' vote, or an account holding the name harness runs under in programs. Returns the cursor to send as after next, or null once path is handed on.",
+            description = "Refused: every guard harness kept while files' params named it owner of a root is handed on; its owner relinks or transfers it with ownership.",
             returns = Option<Vec<u8>>
         )]
         Release {
@@ -344,7 +344,7 @@ mod op {
             limit: u64,
         } = 75,
         #[tool_op(
-            description = "Let go of the counters that once sent a revised prompt whole: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left."
+            description = "Refused: no counter that once sent a revised prompt whole is left."
         )]
         RetirePromptRevisions { limit: u64 } = 76,
     }
