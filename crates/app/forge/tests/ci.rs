@@ -53,6 +53,37 @@ runs-on = ["trusted"]
 steps = ["make"]
 "#;
 
+const ON_PUSH_GOING_ON_ONCE_STARTED: &str = r#"
+[on]
+push = ["main"]
+supersede = "unstarted"
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+"#;
+
+const ON_DISPATCH_GOING_ON_ONCE_STARTED: &str = r#"
+[on]
+dispatch = ["nightly"]
+supersede = "unstarted"
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "mirror"
+runs-on = ["mac"]
+runners = [4]
+needs = ["build"]
+steps = ["mirror"]
+"#;
+
 const NAME_HOLDER: store::Item<u64> = store::Item::new("holder");
 
 type AskedRun = (compute::Want, Vec<u8>, program::Ticket, Vec<u8>);
@@ -413,6 +444,14 @@ fn the_next_push_supersedes_what_its_branch_still_runs() {
 
     let old = check_of(&rig, &first.to_hex(), "build");
     assert_eq!(old.state, CiState::Superseded);
+    let old_status = statuses(&rig, &first.to_hex())
+        .into_iter()
+        .find(|status| status.context == "ci.toml#build")
+        .expect("the superseded build keeps its status");
+    let superseded = CheckState::Superseded {
+        by: Some(second.to_hex()),
+    };
+    assert_eq!(old_status.state, superseded);
     assert_eq!(
         check_of(&rig, &second.to_hex(), "build").state,
         CiState::Queued
@@ -421,6 +460,126 @@ fn the_next_push_supersedes_what_its_branch_still_runs() {
         queued_for(&rig, RUNNER_ACCOUNT),
         [check_of(&rig, &second.to_hex(), "build").id]
     );
+}
+
+#[test]
+fn a_started_run_goes_on_past_a_newer_push_until_the_newer_run_passes_whole() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let first = with_workflow(&mut store, &[], Some(ON_PUSH_GOING_ON_ONCE_STARTED));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let old = check_of(&rig, &first.to_hex(), "build");
+    as_runner(&mut rig, &Op::Claim { check: old.id }).unwrap();
+    let second = with_workflow(&mut store, &[first], Some(ON_PUSH_GOING_ON_ONCE_STARTED));
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+    assert_eq!(
+        check_of(&rig, &first.to_hex(), "build").state,
+        CiState::Running
+    );
+
+    let newer = check_of(&rig, &second.to_hex(), "build");
+    as_runner(&mut rig, &Op::Claim { check: newer.id }).unwrap();
+    as_runner(&mut rig, &passed(newer.id)).unwrap();
+
+    assert_eq!(
+        check_of(&rig, &first.to_hex(), "build").state,
+        CiState::Superseded
+    );
+    let old_status = statuses(&rig, &first.to_hex())
+        .into_iter()
+        .find(|status| status.context == "ci.toml#build")
+        .expect("the overtaken build keeps its status");
+    let superseded = CheckState::Superseded {
+        by: Some(second.to_hex()),
+    };
+    assert_eq!(old_status.state, superseded);
+    assert!(as_runner(&mut rig, &passed(old.id)).is_err());
+}
+
+#[test]
+fn a_run_overtaken_at_its_own_commit_leaves_the_newer_runs_statuses_standing() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(ON_DISPATCH_GOING_ON_ONCE_STARTED));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    let commit = tip.to_hex();
+    let nightly = |payload: &[u8]| Op::Dispatch {
+        repo: REPO.into(),
+        event_type: "nightly".into(),
+        payload: payload.to_vec(),
+        at: forge::Revision::Ref(MAIN.to_vec()),
+    };
+    rig.execute(&nightly(b"first")).unwrap();
+    let old = check_of(&rig, &commit, "build");
+    as_runner(&mut rig, &Op::Claim { check: old.id }).unwrap();
+    rig.execute(&nightly(b"second")).unwrap();
+
+    let newer_build = checks(&rig, &commit)
+        .into_iter()
+        .find(|check| check.job.id == "build" && check.run != old.run)
+        .expect("the newer dispatch queues its own build");
+    as_runner(
+        &mut rig,
+        &Op::Claim {
+            check: newer_build.id,
+        },
+    )
+    .unwrap();
+    as_runner(&mut rig, &passed(newer_build.id)).unwrap();
+    let newer_mirror = checks(&rig, &commit)
+        .into_iter()
+        .find(|check| check.job.id == "mirror" && check.run == newer_build.run)
+        .expect("the newer dispatch queues its own mirror");
+    as_runner(
+        &mut rig,
+        &Op::Claim {
+            check: newer_mirror.id,
+        },
+    )
+    .unwrap();
+    as_runner(&mut rig, &passed(newer_mirror.id)).unwrap();
+
+    let old_states: Vec<CiState> = checks(&rig, &commit)
+        .into_iter()
+        .filter(|check| check.run == old.run)
+        .map(|check| check.state)
+        .collect();
+    assert_eq!(old_states, vec![CiState::Superseded, CiState::Superseded]);
+    let standing: Vec<(String, CheckState)> = statuses(&rig, &commit)
+        .into_iter()
+        .map(|status| (status.context, status.state))
+        .collect();
+    let passed_whole = vec![
+        ("ci.toml#build".to_owned(), CheckState::Passed),
+        ("ci.toml#mirror".to_owned(), CheckState::Passed),
+    ];
+    assert_eq!(standing, passed_whole);
+    assert!(as_runner(&mut rig, &passed(old.id)).is_err());
+}
+
+#[test]
+fn a_rerun_of_a_running_check_leaves_its_status_pending() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(ON_PUSH));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    let commit = tip.to_hex();
+    let build = check_of(&rig, &commit, "build");
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+
+    rig.execute(&Op::Rerun { check: build.id }).unwrap();
+
+    assert_eq!(check_of(&rig, &commit, "build").attempt, 2);
+    let first = checks(&rig, &commit)
+        .into_iter()
+        .find(|check| check.id == build.id)
+        .expect("the first attempt stays readable");
+    assert_eq!(first.state, CiState::Superseded);
+    let status = statuses(&rig, &commit)
+        .into_iter()
+        .find(|status| status.context == "ci.toml#build")
+        .expect("the build keeps its status");
+    assert_eq!(status.state, CheckState::Pending);
 }
 
 fn staged_with_required(rig: &mut Rig, required: &[&str]) -> String {

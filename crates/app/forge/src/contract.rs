@@ -162,7 +162,7 @@ pub enum Op {
     #[tool_op(description = "From a program only: be told of every ref forge moves and every change it opens, reviews, closes or merges, each as deliver followed by the borsh of what happened. An empty deliver stops it.", example = crate::examples::watch)]
     Watch { deliver: Vec<u8> },
     /// The sender's status of a commit in one context (e.g. `ci/test`).
-    #[tool_op(description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed or Errored, with an optional url. Recorded as yours; anyone may report.", example = crate::examples::status)]
+    #[tool_op(description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed, Errored or Superseded (by the commit whose run took its place), with an optional url. Recorded as yours; anyone may report.", example = crate::examples::status)]
     Status {
         repo: String,
         commit: String,
@@ -212,7 +212,7 @@ pub enum Op {
     },
     #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
-    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged. A required status Failed or Errored there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve of expected_from from a named reviewer other than its author. Returns Change.", returns = OpReply, example = crate::examples::merge_ask)]
+    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged. A required status Failed, Errored or Superseded there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve of expected_from from a named reviewer other than its author. Returns Change.", returns = OpReply, example = crate::examples::merge_ask)]
     MergeAsk {
         repo: String,
         n: u64,
@@ -1371,22 +1371,27 @@ pub enum Watched {
 }
 
 // A commit's status in one context, as its reporter sees it; Errored means the checker or what
-// it runs on broke.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+// it runs on broke, Superseded that a newer run took its place before it ended.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum CheckState {
     Pending,
     Passed,
     Failed,
     Errored,
+    /// A newer run took its place: `by` is the commit that run checks, none when nothing did.
+    Superseded {
+        by: Option<String>,
+    },
 }
 
 impl CheckState {
-    pub fn word(self) -> &'static str {
+    pub fn word(&self) -> &'static str {
         match self {
             CheckState::Pending => "pending",
             CheckState::Passed => "passed",
             CheckState::Failed => "failed",
             CheckState::Errored => "errored",
+            CheckState::Superseded { .. } => "superseded",
         }
     }
 }

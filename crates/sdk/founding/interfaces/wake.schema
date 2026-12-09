@@ -76,6 +76,11 @@
               3,
               "Errored",
               "CheckState__Errored"
+            ],
+            [
+              4,
+              "Superseded",
+              "CheckState__Superseded"
             ]
           ]
         }
@@ -110,6 +115,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Superseded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],

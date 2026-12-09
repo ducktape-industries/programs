@@ -564,7 +564,7 @@ fn required_checks(ctx: &QueryCtx, name: &str, oid: &str) -> Result<Checks, Erro
         match STATUSES.get(ctx, &row)?.map(|status| status.state) {
             Some(CheckState::Passed) => checks.passed += 1,
             Some(CheckState::Failed | CheckState::Errored) => checks.failed += 1,
-            Some(CheckState::Pending) | None => checks.pending += 1,
+            Some(CheckState::Pending | CheckState::Superseded { .. }) | None => checks.pending += 1,
         }
     }
     Ok(checks)

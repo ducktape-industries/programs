@@ -322,7 +322,7 @@ fn check_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (foreground, background) = check_colours(status.state, theme);
+    let (foreground, background) = check_colours(&status.state, theme);
     let reporter = forge.principal_name(&status.reporter);
     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);
     div()
@@ -342,18 +342,18 @@ fn check_row(
                 .text_size(design::text::SECONDARY)
                 .child(words::reported(&reporter, &status.context)),
         )
-        .children(status.url.clone().map(|url| {
-            design::mono(url)
+        .children(words::check_caption(status).map(|caption| {
+            design::mono(caption)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
         }))
         .into_any_element()
 }
 
-fn check_colours(state: CheckState, theme: &Theme) -> (Hsla, Hsla) {
+fn check_colours(state: &CheckState, theme: &Theme) -> (Hsla, Hsla) {
     match state {
         CheckState::Passed => (theme.success, theme.success_soft),
-        CheckState::Pending => (theme.muted, theme.surface_raised),
+        CheckState::Pending | CheckState::Superseded { .. } => (theme.muted, theme.surface_raised),
         CheckState::Failed | CheckState::Errored => (theme.danger, theme.danger_soft),
     }
 }

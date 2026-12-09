@@ -140,7 +140,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Archived { repo: r }` | `archived`: whether the repository is archived (`Archive`) |
 | `ArchivedRepos { page }` | `page<RepoInfo>`: the archived repositories, which `Repos` leaves out, in name order |
 | `Boundaries { repo, oids }` | `boundaries: Vec<String>`: which of `oids` (at most `Bounds.page_size`) are commits forge holds without a parent. Only a push whose request names a commit `shallow` (git's own line from a shallow clone) lands one so; every history walk stops there, `Shallow` names one it reaches `shallow`, and once the parents land, by a push to any repository, it is no boundary |
-| `RepoCards { page }` | `page<RepoCard>`: `Repos` as a listing shows it, the most recently active first: each repository's record, its branch and tag counts, its open changes from a branch, and its head branch's commit (oid, summary, author, the statuses the repository requires (`RequireStatus`) counted on it as passed/failed/pending, a required one not reported yet counted pending, and the README's first paragraph there, each at most 350 characters), `None` while the head is unborn or this node cannot read it |
+| `RepoCards { page }` | `page<RepoCard>`: `Repos` as a listing shows it, the most recently active first: each repository's record, its branch and tag counts, its open changes from a branch, and its head branch's commit (oid, summary, author, the statuses the repository requires (`RequireStatus`) counted on it as passed/failed/pending, a required one not reported yet or superseded counted pending, and the README's first paragraph there, each at most 350 characters), `None` while the head is unborn or this node cannot read it |
 
 `Advertise` and `Upload` speak Git's own smart-HTTP framing, so they carry no
 Borsh height envelope. They are not UI list APIs. `Upload` answers `ls-refs`
@@ -355,7 +355,7 @@ the line's front change on the target's current head, keeps it and tells watcher
 `Staged { repo, n, into, commit }`. When a status lands on that commit and every required context
 is `Passed` from its reporter, forge checks the review again, moves the target to the commit and
 marks the change merged; a status of the same context from anyone else does not count. A required
-status `Failed` or `Errored` there, a squash that cannot be built, a moved source, a close or
+status `Failed`, `Errored` or `Superseded` there, a squash that cannot be built, a moved source, a close or
 `MergeLeave { repo, n }` (its author, or whom the repository's policy admits) takes the change out
 and tells `Left { repo, n, into, reason }` (after `Closed` or `Merged` when the change ended), and
 the next change is staged. A target that moves while
@@ -441,7 +441,8 @@ the deletions a git push asks for. The branch's objects stay, so it can be pushe
 again.
 
 `Status` records the sender's state of an exact commit (`Pending`, `Passed`,
-`Failed`, `Errored`) in a context, with a url. Each reporter writes only its own
+`Failed`, `Errored`, or `Superseded { by }` naming the commit whose run took its place) in a
+context, with a url. Each reporter writes only its own
 status. Status reports do not schedule checks or move refs.
 
 Merge queues, trains and Preview execution are retired. Their old operation tags
@@ -586,8 +587,9 @@ watchers `first..=last`) has run over it; a watch set under the new id already i
 forge reads a commit's `.forge/workflows/*.toml` itself when one of its own events names that
 commit, and runs each job as one check. A file is `name`, `on` (`push`: branches, a trailing `*`
 taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`: event types;
-`trigger`, true unless set false; `supersede`: `unstarted` or `never`, every going run when
-left out), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
+`trigger`, true unless set false; `supersede`: `unstarted`, a run a newer one on its line supersedes only before any of its checks
+starts and that otherwise goes on until a newer run of the same file on its line passes whole,
+which supersedes what it still runs; or `never`; every going run when left out), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
 toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
 a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
 placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `cpu`, `memory`
@@ -601,7 +603,10 @@ runs' checks as `Superseded`, as `on.supersede` says.
 Each check is `Waiting` until every job it `needs` passed (`Skipped` once one ended otherwise),
 then `Queued`, `Running`, and ends `Passed`, `Failed`, `Errored` (its runner broke, not the
 code) or `Superseded`. Every change of state is the commit's status `<file>#<job>` reported by
-forge's own account, so `RequireStatus` names forge's account as the reporter. A job naming
+forge's own account (a superseded check's is `Superseded { by }`, naming the commit the newer run
+checks, or none when its change left its merge line; a check superseded by a run at its own commit,
+a rerun or a newer dispatch there, reports nothing, since that run owns the commit's status), so
+`RequireStatus` names forge's account as the reporter. A job naming
 `runners` (account numbers) is queued for those accounts alone: one of them sends `Claim {
 check }`, `Outputs { check, files }` and `Report { check, state, summary, log }`, only the
 claimant once it is claimed, and nobody claims a job naming none. Any other job is a compute

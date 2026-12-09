@@ -7,7 +7,8 @@
 //! name, a change with no title) is the model's: it lives in `actions.rs`,
 //! where the form is checked, and both designs show it as it is.
 use forge::{
-    ChangeState, Comparison, Content, DiffHunk, FileDiff, FileStatus, Mergeability, Verdict,
+    ChangeState, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff, FileStatus,
+    Mergeability, Verdict,
 };
 use view::design;
 
@@ -369,4 +370,50 @@ pub(crate) fn checked_on(commit: &str) -> String {
 
 pub(crate) fn reported(reporter: &str, context: &str) -> String {
     format!("{reporter} / {context}")
+}
+
+pub(crate) fn check_caption(status: &CommitStatus) -> Option<String> {
+    match &status.state {
+        CheckState::Superseded {
+            by: Some(superseding_commit),
+        } => Some(format!(
+            "Superseded by {}",
+            design::short_hex(superseding_commit)
+        )),
+        _ => status.url.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(state: CheckState, url: Option<&str>) -> CommitStatus {
+        CommitStatus {
+            reporter: forge::Principal::Root,
+            context: "tests.toml#crates".into(),
+            state,
+            url: url.map(str::to_owned),
+            height: 1,
+        }
+    }
+
+    #[test]
+    fn a_superseded_check_is_captioned_with_the_commit_that_took_its_place() {
+        let superseding_commit = "9fc7406a".repeat(5);
+        let superseded = CheckState::Superseded {
+            by: Some(superseding_commit.clone()),
+        };
+        let caption = format!("Superseded by {}", design::short_hex(&superseding_commit));
+        assert_eq!(check_caption(&status(superseded, None)), Some(caption));
+    }
+
+    #[test]
+    fn any_other_check_is_captioned_with_its_log() {
+        let log = "/home/forge/checks/programs/c/tests/crates-1/log";
+        let passed = status(CheckState::Passed, Some(log));
+        assert_eq!(check_caption(&passed), Some(log.to_owned()));
+        let unnamed = status(CheckState::Superseded { by: None }, None);
+        assert_eq!(check_caption(&unnamed), None);
+    }
 }

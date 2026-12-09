@@ -445,3 +445,29 @@ fn a_protected_branch_of_a_repository_requiring_statuses_takes_no_push() {
     assert!(freed.contains("ok refs/heads/main"), "{freed}");
     assert_eq!(main_head(&rig), Some(story.clean.clone()));
 }
+
+#[test]
+fn a_superseded_required_status_takes_the_change_out_and_never_lands() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    rig.execute(&ask(1, &story.feature)).unwrap();
+    let front = staged(&rig);
+    let superseded = CheckState::Superseded {
+        by: Some(story.feature.clone()),
+    };
+    report(&mut rig, &front.commit, superseded);
+    assert_eq!(
+        left(&rig),
+        vec![(
+            1,
+            format!(
+                "merge superseded on its merge commit {}",
+                &front.commit[..12]
+            )
+        )]
+    );
+    assert_eq!(main_head(&rig), Some(story.root.clone()));
+    assert!(merged(&rig).is_empty());
+}

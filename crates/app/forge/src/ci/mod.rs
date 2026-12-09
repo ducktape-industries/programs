@@ -70,7 +70,7 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 short(commit),
                 branch(reference)
             );
-            supersede(ctx, repo, reference, &why)?;
+            supersede(ctx, repo, reference, &why, Some(commit.as_str()))?;
             let event = CiEvent::Push {
                 reference: reference.clone(),
             };
@@ -91,7 +91,13 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 "superseded by a dispatch of {event_type} at {}",
                 short(commit)
             );
-            supersede(ctx, repo, &dispatch_line(event_type), &why)?;
+            supersede(
+                ctx,
+                repo,
+                &dispatch_line(event_type),
+                &why,
+                Some(commit.as_str()),
+            )?;
             let event = CiEvent::Dispatch {
                 event_type: event_type.clone(),
             };
@@ -121,7 +127,7 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
             repo, n, reason, ..
         } => {
             let why = format!("superseded: change {n} left its merge line: {reason}");
-            supersede(ctx, repo, &merge_line(*n), &why)
+            supersede(ctx, repo, &merge_line(*n), &why, None)
         }
         _ => Ok(()),
     }
@@ -136,7 +142,7 @@ fn changed(
     by: Option<Principal>,
 ) -> Result<(), Error> {
     let why = format!("superseded by change {n}'s head {}", short(head));
-    supersede(ctx, repo, &change_line(n), &why)?;
+    supersede(ctx, repo, &change_line(n), &why, Some(head))?;
     let started = Started {
         target: change_target(ctx, repo, n)?,
         ..started(repo, head, event, by)
@@ -281,7 +287,7 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
 
 fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
     let why = format!("superseded by change {n}'s squash {}", short(commit));
-    supersede(ctx, repo, &merge_line(n), &why)?;
+    supersede(ctx, repo, &merge_line(n), &why, Some(commit))?;
     let forge = own(ctx)?;
     let mut wanted: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for ((_, context), reporter) in
@@ -525,7 +531,7 @@ fn queue(ctx: &ExecCtx, run: &CiRun, job: CiJob, attempt: u32) -> Result<(), Err
     CI_CHECKS.put(ctx, &id, &check);
     CI_BY_COMMIT.insert(ctx, &(check.repo.clone(), check.commit.clone(), id));
     CI_BY_RUN.insert(ctx, &(run.id, id));
-    report_status(ctx, &check)?;
+    report_status(ctx, &check, None)?;
     match waits {
         true => release(ctx, run.id),
         false => offer(ctx, &check),
@@ -578,7 +584,7 @@ pub(crate) async fn ask(awaiting: &Ctx, id: u64) -> Result<(), Error> {
     check.state = CiState::Running;
     check.started = Some(ctx.env().height);
     CI_CHECKS.put(ctx, &id, &check);
-    report_status(ctx, &check)?;
+    report_status(ctx, &check, None)?;
     let ran = awaiting.call_raw(compute::PROGRAM, abi::encode(&run)).await;
     let Err(refused) = ran else {
         return Ok(());
@@ -928,6 +934,7 @@ fn ended(ctx: &ExecCtx, check: &CiCheck, data: &Value) -> Result<Ending, Error> 
         summary,
         log,
         reporter: own(ctx)?,
+        superseding_commit: None,
     })
 }
 
@@ -980,6 +987,7 @@ struct Ending {
     summary: String,
     log: Option<String>,
     reporter: Principal,
+    superseding_commit: Option<String>,
 }
 
 impl Ending {
@@ -989,6 +997,7 @@ impl Ending {
             summary,
             log: None,
             reporter: Principal::Root,
+            superseding_commit: None,
         }
     }
 }
@@ -1005,11 +1014,14 @@ fn finish(ctx: &ExecCtx, mut check: CiCheck, ending: Ending) -> Result<(), Error
     check.log = ending.log;
     let_go(ctx, &check);
     CI_CHECKS.put(ctx, &check.id, &check);
-    report_status(ctx, &check)?;
+    report_status(ctx, &check, ending.superseding_commit)?;
     if check.state == CiState::Passed {
         bring_back_skipped(ctx, &check)?;
     }
     release(ctx, check.run)?;
+    if passed_all(&of_run(ctx, check.run)?) {
+        overtake(ctx, &load_run(ctx, check.run)?)?;
+    }
     if matches!(check.state, CiState::Failed | CiState::Errored) {
         let run = load_run(ctx, check.run)?;
         let red = Red {
@@ -1045,12 +1057,25 @@ fn let_go(ctx: &ExecCtx, check: &CiCheck) {
     }
 }
 
-fn report_status(ctx: &ExecCtx, check: &CiCheck) -> Result<(), Error> {
+fn report_status(
+    ctx: &ExecCtx,
+    check: &CiCheck,
+    superseding_commit: Option<String>,
+) -> Result<(), Error> {
+    let superseded = check.state == CiState::Superseded;
+    let by_its_own_commit = superseding_commit.as_deref() == Some(check.commit.as_str());
+    let newer_run_owns_the_status = superseded && by_its_own_commit;
+    if newer_run_owns_the_status {
+        return Ok(());
+    }
     let state = match check.state {
         CiState::Queued | CiState::Running | CiState::Waiting => CheckState::Pending,
         CiState::Passed => CheckState::Passed,
         CiState::Failed => CheckState::Failed,
-        CiState::Errored | CiState::Superseded | CiState::Skipped => CheckState::Errored,
+        CiState::Superseded => CheckState::Superseded {
+            by: superseding_commit,
+        },
+        CiState::Errored | CiState::Skipped => CheckState::Errored,
     };
     let report = Report {
         commit: check.commit.clone(),
@@ -1083,7 +1108,7 @@ fn release(ctx: &ExecCtx, run: u64) -> Result<(), Error> {
                     check.finished = Some(ctx.env().height);
                     check.summary = why;
                     CI_CHECKS.put(ctx, &check.id, &check);
-                    report_status(ctx, &check)?;
+                    report_status(ctx, &check, None)?;
                 }
             }
             moved = true;
@@ -1235,7 +1260,7 @@ pub(crate) fn claim(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         CI_QUEUED_FOR.remove(ctx, &(*runner, id));
     }
     CI_CHECKS.put(ctx, &id, &check);
-    report_status(ctx, &check)
+    report_status(ctx, &check, None)
 }
 
 pub(crate) fn report(
@@ -1273,6 +1298,7 @@ pub(crate) fn report(
         summary,
         log,
         reporter: Principal::Account(account),
+        superseding_commit: None,
     };
     finish(ctx, check, ending)
 }
@@ -1332,6 +1358,7 @@ fn queue_again(
             summary: format!("superseded by attempt {attempt}"),
             log: running.log.clone(),
             reporter: Principal::Root,
+            superseding_commit: Some(running.commit.clone()),
         };
         finish(ctx, running.clone(), ending)?;
     }
@@ -1360,34 +1387,71 @@ fn bring_back_skipped(ctx: &ExecCtx, passed: &CiCheck) -> Result<(), Error> {
     Ok(())
 }
 
-fn supersede(ctx: &ExecCtx, repo: &str, line: &[u8], why: &str) -> Result<(), Error> {
+fn supersede(
+    ctx: &ExecCtx,
+    repo: &str,
+    line: &[u8],
+    why: &str,
+    superseding_commit: Option<&str>,
+) -> Result<(), Error> {
     let on = (repo.to_owned(), line.to_vec());
     for (_, _, run) in CI_LINES.scan(ctx, CI_LINES.prefix_of(&on))? {
-        if CI_KEEP_STARTED.has(ctx, &run) {
-            CI_KEEP_STARTED.remove(ctx, &run);
-            let started = of_run(ctx, run)?
-                .iter()
-                .any(|check| check.started.is_some());
-            if started {
-                CI_LINES.remove(ctx, &(repo.to_owned(), line.to_vec(), run));
-                continue;
-            }
+        let checks = of_run(ctx, run)?;
+        let started = checks.iter().any(|check| check.started.is_some());
+        let runs_on_once_started = CI_KEEP_STARTED.has(ctx, &run);
+        let goes_on = runs_on_once_started && started && !ended_all(&checks);
+        if goes_on {
+            continue;
         }
-        for check in of_run(ctx, run)? {
-            if !check.state.going() {
-                continue;
-            }
-            let mut check = check;
-            check.state = CiState::Superseded;
-            check.finished = Some(ctx.env().height);
-            check.summary = why.to_owned();
-            check.reporter = Some(own(ctx)?);
-            let_go(ctx, &check);
-            CI_CHECKS.put(ctx, &check.id, &check);
-            report_status(ctx, &check)?;
+        end_on_line(ctx, repo, line, run, why, superseding_commit)?;
+    }
+    Ok(())
+}
+
+fn end_on_line(
+    ctx: &ExecCtx,
+    repo: &str,
+    line: &[u8],
+    run: u64,
+    why: &str,
+    superseding_commit: Option<&str>,
+) -> Result<(), Error> {
+    for check in of_run(ctx, run)? {
+        if !check.state.going() {
+            continue;
         }
-        keep_newest_passed_outputs(ctx, run, &of_run(ctx, run)?)?;
-        CI_LINES.remove(ctx, &(repo.to_owned(), line.to_vec(), run));
+        let mut check = check;
+        check.state = CiState::Superseded;
+        check.finished = Some(ctx.env().height);
+        check.summary = why.to_owned();
+        check.reporter = Some(own(ctx)?);
+        let_go(ctx, &check);
+        CI_CHECKS.put(ctx, &check.id, &check);
+        report_status(ctx, &check, superseding_commit.map(str::to_owned))?;
+    }
+    keep_newest_passed_outputs(ctx, run, &of_run(ctx, run)?)?;
+    CI_LINES.remove(ctx, &(repo.to_owned(), line.to_vec(), run));
+    CI_KEEP_STARTED.remove(ctx, &run);
+    Ok(())
+}
+
+fn overtake(ctx: &ExecCtx, passed: &CiRun) -> Result<(), Error> {
+    let Some(line) = superseding_line(&passed.event) else {
+        return Ok(());
+    };
+    let on = (passed.repo.clone(), line.clone());
+    let why = format!(
+        "superseded: {} passed whole on {}",
+        passed.workflow,
+        short(&passed.commit)
+    );
+    for (_, _, run) in CI_LINES.scan(ctx, CI_LINES.prefix_of(&on))? {
+        let older = run < passed.id;
+        let same_file = load_run(ctx, run)?.workflow == passed.workflow;
+        let overtaken = older && same_file;
+        if overtaken {
+            end_on_line(ctx, &passed.repo, &line, run, &why, Some(&passed.commit))?;
+        }
     }
     Ok(())
 }

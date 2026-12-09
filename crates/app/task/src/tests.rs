@@ -1296,7 +1296,8 @@ fn a_finished_task_hears_nothing_until_reopened_and_an_unlinked_change_reaches_n
 }
 
 #[test]
-fn a_check_that_ends_on_a_linked_changes_head_as_forge_reads_it_is_a_step_and_pending_is_not() {
+fn a_check_that_ends_on_a_linked_changes_head_as_forge_reads_it_is_a_step_and_pending_or_superseded_is_not()
+ {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     let head = head();
@@ -1315,6 +1316,11 @@ fn a_check_that_ends_on_a_linked_changes_head_as_forge_reads_it_is_a_step_and_pe
     };
     let before = task(&host, id).steps;
     from_program(&host, forge::PROGRAM, status(forge::CheckState::Pending)).unwrap();
+    assert_eq!(task(&host, id).steps, before);
+    let superseded = forge::CheckState::Superseded {
+        by: Some(head.clone()),
+    };
+    from_program(&host, forge::PROGRAM, status(superseded)).unwrap();
     assert_eq!(task(&host, id).steps, before);
     from_program(&host, forge::PROGRAM, status(forge::CheckState::Failed)).unwrap();
     assert_eq!(

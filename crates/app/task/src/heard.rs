@@ -337,7 +337,10 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
             commit,
             status,
         } => {
-            if status.state == CheckState::Pending {
+            if matches!(
+                status.state,
+                CheckState::Pending | CheckState::Superseded { .. }
+            ) {
                 return Ok(());
             }
             let linking = linking_the_checked_commit(ctx, &repo, &commit)?;

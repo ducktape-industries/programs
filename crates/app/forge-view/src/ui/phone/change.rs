@@ -1267,15 +1267,15 @@ fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
                     let state = parts::badge(
                         id(format!("{row_id}-state")),
                         status.state.word(),
-                        check_tint(status.state),
+                        check_tint(&status.state),
                         ladder,
                         theme,
                     );
                     let row = Row::titled(id(row_id), words::reported(&reporter, &status.context))
                         .tail(state);
-                    let row = match &status.url {
-                        Some(url) => row.caption(
-                            parts::caption(url.clone(), ladder, theme)
+                    let row = match words::check_caption(status) {
+                        Some(caption) => row.caption(
+                            parts::caption(caption, ladder, theme)
                                 .font_family(design::fonts::FAMILY_MONO),
                         ),
                         None => row,
@@ -1289,10 +1289,10 @@ fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     drawn
 }
 
-fn check_tint(state: CheckState) -> Tint {
+fn check_tint(state: &CheckState) -> Tint {
     match state {
         CheckState::Passed => Tint::Ok,
-        CheckState::Pending => Tint::Plain,
+        CheckState::Pending | CheckState::Superseded { .. } => Tint::Plain,
         CheckState::Failed | CheckState::Errored => Tint::Danger,
     }
 }

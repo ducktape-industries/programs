@@ -21,13 +21,21 @@ pub(crate) fn status(
 ) -> Result<(), Error> {
     let hash = repo_hash(&load_repo(ctx, repo)?);
     let commit = parse_oid(hash, &report.commit)?.to_hex();
+    let state = match report.state {
+        CheckState::Superseded {
+            by: Some(superseding_commit),
+        } => CheckState::Superseded {
+            by: Some(parse_oid(hash, &superseding_commit)?.to_hex()),
+        },
+        state => state,
+    };
     if report.context.trim().is_empty() {
         return Err(invalid("a status names its context"));
     }
     let row = CommitStatus {
         reporter: actor.clone(),
         context: report.context,
-        state: report.state,
+        state,
         url: report.url,
         height: ctx.env().height,
     };
