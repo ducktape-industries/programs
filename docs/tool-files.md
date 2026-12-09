@@ -165,6 +165,9 @@ body = { path = "$path", offset = "$offset" }   # the tool's arguments
 as = "read"
 ```
 
+Its labels are filled in as a body's strings are (`labels = ["$where"]`, `labels = ["host=$host"]`),
+and each must come out a string; an absent optional input in a label fails the call, naming it.
+
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, paced by the call's
 `every` where a service request gets the `every` header, its events taken from `workspace` alone.
@@ -203,6 +206,9 @@ compute = { labels = ["host=orthorymain"] }   # optional: compute = {}
 body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", keep = { to = "$keep_to", outputs = "files" } }
 ```
 
+Its labels are filled in as a workspace step's are, so a tool can take the label as an input
+(`labels = ["$label"]`); the run wants the filled-in label, never the reference.
+
 It always streams, paced like a workspace stream (the run beats every `every`), told to its
 conversation as each `note` and answered by its `ended` or `refused` event, from `compute` alone.
 
@@ -226,8 +232,8 @@ query), only the unreserved characters pass, so a value may hold `&`, `=`, `/` o
 ## Checked before it is offered
 
 harness reads every tool file before each model call. A file is offered only when it parses with no
-unknown keys, its `name` is its file's and none of harness's own tools', every `$` names an input or
-an earlier step's `as`, every query or op step's body fits its program's live schema (read from
+unknown keys, its `name` is its file's and none of harness's own tools', every `$` in a step's body,
+`keep`, `target` or `labels` names an input or an earlier step's `as`, every query or op step's body fits its program's live schema (read from
 the program's code), and every service step names a service, a method and a target, each `$` string standing for a value of any type. A file that fails is left out,
 and the agent's system prompt says why in one line, in the codec's own words:
 

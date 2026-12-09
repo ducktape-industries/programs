@@ -1432,3 +1432,56 @@ fn a_compute_run_its_node_cuts_wakes_its_conversation_with_why() {
     assert!(woke.starts_with(ended), "{woke}");
     assert!(woke.contains("the halo was killed"), "{woke}");
 }
+
+const WHERE: &str = r#"name = "built"
+description = "Run a build on the machine named."
+
+[input]
+where = { type = "string", description = "the label the run wants" }
+command = { type = "array", description = "the command" }
+
+[[step]]
+compute = { labels = ["$where"] }
+body = { command = "$command", keep = { to = "/shared/runs/1" } }
+"#;
+
+#[test]
+fn a_compute_step_s_labels_are_filled_from_its_input_as_its_body_is() {
+    let world = computed(world());
+    let chain = &world.chain;
+    commit(chain, ADA, "/home/Scout/tools/built.toml", WHERE);
+    let _thread = world.opened("m1", "build it", Some(WINDOW));
+    let input = json!({ "where": "host=a", "command": ["true"] });
+    turn(chain, 3, &[("c1", "built", input)]);
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let query = compute_chain::Query::Run { id: 1 };
+    let compute_chain::Reply::Run(Some(compute_chain::State::Handed { call: row, .. })) =
+        chain.query(compute::PROGRAM, &query).unwrap()
+    else {
+        panic!("compute handed the run its filled label wants to the node that carries it")
+    };
+    let run: compute::Run = abi::decode(&row.ask).unwrap();
+    assert_eq!(run.want.labels, ["host=a"]);
+}
+
+#[test]
+fn a_compute_step_whose_labels_name_no_input_is_left_out_naming_the_step_and_the_reference() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let stray = WHERE
+        .replace("name = \"built\"", "name = \"stray\"")
+        .replace("[\"$where\"]", "[\"$label\"]");
+    commit(chain, ADA, "/home/Scout/tools/stray.toml", &stray);
+    let asked = Query::AgentTools { agent: world.agent };
+    let Reply::AgentTools(listed) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("AgentTools answers AgentTools")
+    };
+    let why = "tool stray: step 1 (compute compute): labels: $label names no input and no earlier step's `as`";
+    assert!(
+        listed.problems.iter().any(|problem| problem == why),
+        "{:?}",
+        listed.problems
+    );
+}

@@ -138,11 +138,11 @@ enum Sends {
         stream: bool,
     },
     Workspace {
-        want: workspace::Want,
+        labels: Vec<String>,
         stream: bool,
     },
     Compute {
-        want: compute::Want,
+        labels: Vec<String>,
     },
 }
 
@@ -408,6 +408,17 @@ fn targeted(pieces: &[Piece], bound: &Map<String, Value>) -> Result<String, Stri
     Ok(target)
 }
 
+// the labels a step wants, each filled in as a body's string is, and still a string
+fn wanted(labels: &[String], bound: &Map<String, Value>) -> Result<Vec<String>, String> {
+    labels
+        .iter()
+        .map(|label| match said(label, bound)? {
+            Value::String(text) => Ok(text),
+            other => Err(format!("label `{label}` is {}, not a string", kind(&other))),
+        })
+        .collect()
+}
+
 fn dropped(value: &Value, absent: &BTreeSet<String>) -> bool {
     let Some(text) = value.as_str() else {
         return false;
@@ -603,9 +614,7 @@ fn workspace_sends(
     tool: Option<String>,
     stream: Option<bool>,
 ) -> Result<(Sends, String), String> {
-    let want = workspace::Want {
-        labels: wanted.labels,
-    };
+    let labels = wanted.labels;
     let Some(tool) = tool else {
         return Err(format!(
             "step {n}: a workspace step names its tool, as tool = \"bash\""
@@ -617,7 +626,7 @@ fn workspace_sends(
             "step {n}: only the last step streams, since a stream's end is the call's result"
         ));
     }
-    Ok((Sends::Workspace { want, stream }, tool))
+    Ok((Sends::Workspace { labels, stream }, tool))
 }
 
 fn compute_sends(
@@ -637,10 +646,8 @@ fn compute_sends(
             "step {n}: a compute step's body is the run: its command, inputs and keep"
         ));
     }
-    let want = compute::Want {
-        labels: wanted.labels,
-    };
-    Ok((Sends::Compute { want }, compute::PROGRAM.to_owned()))
+    let labels = wanted.labels;
+    Ok((Sends::Compute { labels }, compute::PROGRAM.to_owned()))
 }
 
 fn step_checked(
@@ -732,6 +739,9 @@ fn step_checked(
     if let Sends::Service { target, .. } = &checked.sends {
         references(&Value::String(target.clone()), known)
             .map_err(|why| format!("{label}: {why}"))?;
+    }
+    if let Sends::Workspace { labels, .. } | Sends::Compute { labels } = &checked.sends {
+        references(&json!(labels), known).map_err(|why| format!("{label}: labels: {why}"))?;
     }
     let fits = match (&checked.sends, &checked.body) {
         (Sends::Query(interface), Some(body)) => interface
@@ -1111,7 +1121,11 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     then: Box::new(then),
                 });
             }
-            Sends::Workspace { want, stream } => {
+            Sends::Workspace { labels, stream } => {
+                let want = workspace::Want {
+                    labels: wanted(labels, &walk.bound)
+                        .map_err(|why| invalid(format!("{label}: {why}")))?,
+                };
                 let tool = step.program.clone();
                 if tool == "screenshot" && (keep.is_some() || *stream) {
                     return Err(invalid(format!(
@@ -1133,10 +1147,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 };
                 let about = format!("workspace {tool}");
                 if *stream {
-                    let request = Streamed::Routed {
-                        want: want.clone(),
-                        call,
-                    };
+                    let request = Streamed::Routed { want, call };
                     return Ok(Run::Paced {
                         request,
                         body: None,
@@ -1145,7 +1156,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 }
                 let delivery = workspace::Delivery::Whole;
                 let op = workspace::Op::Route {
-                    want: want.clone(),
+                    want,
                     call,
                     delivery,
                     wait: None,
@@ -1175,7 +1186,11 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     then: Box::new(then),
                 });
             }
-            Sends::Compute { want } => {
+            Sends::Compute { labels } => {
+                let want = compute::Want {
+                    labels: wanted(labels, &walk.bound)
+                        .map_err(|why| invalid(format!("{label}: {why}")))?,
+                };
                 let mut body = body.unwrap_or_else(|| json!({}));
                 let keep = (body["keep"].as_object_mut()).and_then(|keep| keep.remove("to"));
                 let Some(Value::String(keep)) = keep else {
@@ -1185,7 +1200,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 };
                 let request = Streamed::Compute {
                     body: body.to_string().into_bytes(),
-                    want: want.clone(),
+                    want,
                     keep,
                     every: None,
                 };
