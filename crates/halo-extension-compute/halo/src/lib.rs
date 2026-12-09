@@ -32,6 +32,14 @@ fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
     Ok(current.then_some(made.offer))
 }
 
+fn writes(ctx: &Ctx, node: &[u8]) -> Result<Vec<String>, Error> {
+    let Some(named) = compute::WRITES.row_of(ctx, compute::PROGRAM, &node.to_vec())? else {
+        return Ok(Vec::new());
+    };
+    let current = halo_queue::placed_owner(ctx, node)? == Some(named.owner);
+    Ok(if current { named.write } else { Vec::new() })
+}
+
 async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
     let answer = ctx.call_raw(PLACEMENT, Vec::new()).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
@@ -109,11 +117,13 @@ impl Awaiting for ComputeHalo {
                     return Ok(());
                 };
                 let offer = offer(&ctx, &node)?;
+                let write = writes(&ctx, &node)?;
                 let requeued = assigned.left.into_iter().map(|row| requeue(&ctx, row));
                 let mut ended = program::all(requeued).await;
                 let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
                 ended.extend(program::all(cuts).await);
-                let runs = (assigned.due.into_iter()).map(|row| ran::run(&ctx, row, offer.clone()));
+                let runs = (assigned.due.into_iter())
+                    .map(|row| ran::run(&ctx, row, offer.clone(), write.clone()));
                 ended.extend(program::all(runs).await);
                 first_refusal(ended)
             }

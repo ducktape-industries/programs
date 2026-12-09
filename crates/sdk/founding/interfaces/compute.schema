@@ -457,6 +457,11 @@
               "Op__Migrate"
             ],
             [
+              12,
+              "Writes",
+              "Op__Writes"
+            ],
+            [
               11,
               "HandOut",
               "Op__HandOut"
@@ -658,6 +663,25 @@
               [
                 "unclaimed",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Writes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "write",
+                "Vec<String>"
               ]
             ]
           }
@@ -929,6 +953,25 @@
       }
     ],
     [
+      "OwnersWrites",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "write",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -1051,6 +1094,11 @@
               6,
               "Terms",
               "Query__Terms"
+            ],
+            [
+              7,
+              "Writes",
+              "Query__Writes"
             ]
           ]
         }
@@ -1151,6 +1199,21 @@
       }
     ],
     [
+      "Query__Writes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Queued",
       {
         "struct": {
@@ -1216,6 +1279,11 @@
               6,
               "Terms",
               "Reply__Terms"
+            ],
+            [
+              7,
+              "Writes",
+              "Reply__Writes"
             ]
           ]
         }
@@ -1288,6 +1356,18 @@
           "fields": {
             "unnamed_fields": [
               "Terms"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Writes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
             ]
           }
         }
@@ -1455,6 +1535,10 @@
               [
                 "offers/",
                 "OwnersOffer"
+              ],
+              [
+                "writes/",
+                "OwnersWrites"
               ],
               [
                 "stopping/",

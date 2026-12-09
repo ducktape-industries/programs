@@ -1,7 +1,9 @@
 //! One run compute handed this computer: its inputs placed, its confined run waited on with an `alive`
 //! beat every `every` ms (stopped once cancelled), each phase a `note`, and what it kept landed on
 //! the chain, which commits it, then this node's upload custody of what the chain holds ended.
-use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
+use abi::role::halo::{
+    self, Confined, ConfinedWriting, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
+};
 use compute::{Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Row, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
@@ -92,7 +94,19 @@ fn stopping(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     compute::STOPPING.row_of(ctx, compute::PROGRAM, &id)
 }
 
-pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(), Error> {
+pub fn asked(confined: Confined, write: Vec<String>) -> ProcessAsk {
+    match write.is_empty() {
+        true => ProcessAsk::Confined(confined),
+        false => ProcessAsk::ConfinedWriting(ConfinedWriting { confined, write }),
+    }
+}
+
+pub(crate) async fn run(
+    ctx: &Ctx,
+    row: Row,
+    offer: Option<Offer>,
+    write: Vec<String>,
+) -> Result<(), Error> {
     let id = row.id;
     let said = Said { id, seq: 0 };
     let Some(offer) = offer else {
@@ -121,7 +135,7 @@ pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(),
         connect: offer.connect,
         packs: compute::PACKS.to_owned(),
     };
-    let ask = ProcessAsk::Confined(confined);
+    let ask = asked(confined, write);
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,

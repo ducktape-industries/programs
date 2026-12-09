@@ -130,6 +130,14 @@ pub enum Op {
     Requeue { id: u64, why: String } = 9,
     #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, and answer where to go on (null once none is left). An old run whose want named owners names compute's trusted labels.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,
+    #[tool_op(description = "The node's owner names the folders the runs on its node may write beside each run's own tree (as a macOS user's temp folder, which Xcode's tools write whatever TMPDIR says); an empty list writes none. Withdrawing the offer clears it.", example = crate::examples::writes)]
+    Writes { node: Vec<u8>, write: Vec<String> } = 12,
     #[tool_op(description = "Anyone: hand a page of the queued runs, oldest first, each to the next offering node in turn whose compute slot's terms take it, and answer where the next page starts (null once none is left); a run no node takes stays queued. A placed node sends it as its compute slot loads.", returns = Option<Vec<u8>>, example = crate::examples::hand_out)]
     HandOut { page: PageRequest } = 11,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OwnersWrites {
+    pub owner: AccountNumber,
+    pub write: Vec<String>,
 }

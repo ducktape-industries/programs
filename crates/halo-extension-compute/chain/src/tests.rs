@@ -379,6 +379,39 @@ fn only_the_nodes_owner_offers_its_runs() {
     assert_eq!(read, Reply::Offer(None));
 }
 
+fn writes_of(chain: &MockChain) -> Reply {
+    let query = Query::Writes {
+        node: NODE.to_vec(),
+    };
+    chain.query(PROGRAM, &query).unwrap()
+}
+
+fn wrote(chain: &MockChain, key: &[u8], write: &[&str]) -> Result<Vec<u8>, Error> {
+    let op = Op::Writes {
+        node: NODE.to_vec(),
+        write: write.iter().map(|path| path.to_string()).collect(),
+    };
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
+}
+
+#[test]
+fn only_the_nodes_owner_names_the_folders_its_runs_write_and_withdrawing_the_offer_clears_them() {
+    let World { chain, .. } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    let stranger = wrote(&chain, OTHER_KEY, &["/tmp/shared"]).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    let relative = wrote(&chain, OWNER_KEY, &["tmp"]).unwrap_err();
+    assert_eq!(relative.code, code::INVALID_INPUT);
+    assert_eq!(writes_of(&chain), Reply::Writes(Vec::new()));
+    wrote(&chain, OWNER_KEY, &["/tmp/shared"]).unwrap();
+    assert_eq!(writes_of(&chain), Reply::Writes(vec!["/tmp/shared".into()]));
+    wrote(&chain, OWNER_KEY, &[]).unwrap();
+    assert_eq!(writes_of(&chain), Reply::Writes(Vec::new()));
+    wrote(&chain, OWNER_KEY, &["/tmp/shared"]).unwrap();
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    assert_eq!(writes_of(&chain), Reply::Writes(Vec::new()));
+}
+
 #[test]
 fn an_offer_withdrawn_before_migrate_stays_withdrawn() {
     let World { chain, .. } = world();
