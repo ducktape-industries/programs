@@ -372,8 +372,8 @@ fn a_selected_root_shows_its_actions_only_under_the_pointer() {
     );
     let strip = cx.style("chat-message-m1-actions");
     assert_eq!(
-        strip.display,
-        view::Styled::hidden(view::StyleRefinement::default()).display,
+        strip.visibility,
+        view::Styled::invisible(view::StyleRefinement::default()).visibility,
         "hidden away from the pointer"
     );
     let shown = (cx

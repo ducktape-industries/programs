@@ -594,9 +594,10 @@ fn action_strip(
     let actions = match shows {
         StripShows::Always => actions.flex(),
         StripShows::UnderPointer => actions
-            .hidden()
-            .group_hover(format!("chat-message-{id}-row"), |style| style.flex())
-            .hover(|style| style.flex()),
+            .flex()
+            .invisible()
+            .group_hover(format!("chat-message-{id}-row"), |style| style.visible())
+            .hover(|style| style.visible()),
     };
     let cell = |button: AnyElement, key: &str, enabled: bool| match shows {
         StripShows::Always => cell(&format!("chat-message-{id}-{key}"), enabled, button),

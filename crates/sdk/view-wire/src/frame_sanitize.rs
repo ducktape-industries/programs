@@ -135,8 +135,8 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-pub(crate) struct Walk {
-    styles: usize,
+pub(crate) struct Walk<'a> {
+    styles: &'a Styles,
     pub(crate) active_descendant: bool,
     pub(crate) in_sheet: bool,
     pub(crate) sheet_seen: bool,
@@ -145,10 +145,10 @@ pub(crate) struct Walk {
     pub(crate) cuts: SanitizeReport,
 }
 
-impl Walk {
-    pub(crate) fn new(styles: &Styles) -> Self {
+impl<'a> Walk<'a> {
+    pub(crate) fn new(styles: &'a Styles) -> Self {
         Self {
-            styles: styles.len(),
+            styles,
             active_descendant: false,
             in_sheet: false,
             sheet_seen: false,
@@ -159,10 +159,15 @@ impl Walk {
     }
 
     pub(crate) fn style(&self, id: StyleId) -> Result<(), &'static str> {
-        match (id.0 as usize) < self.styles {
+        match (id.0 as usize) < self.styles.len() {
             true => Ok(()),
             false => Err("a node names a style its table does not hold"),
         }
+    }
+
+    pub(crate) fn sets_display(&self, id: StyleId) -> bool {
+        let style = self.styles.get(id);
+        style.is_some_and(|style| style.display.is_some())
     }
 
     pub(crate) fn cut(&mut self, kind: fn(&mut SanitizeReport) -> &mut usize, count: usize) {

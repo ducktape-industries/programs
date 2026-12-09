@@ -248,6 +248,14 @@ without either: `Hosted::frames_hear` says which.
   twice in a scope are refused by the host, naming the id and its scope; a
   view's test fails in the same words, since `TestAppContext` holds every
   frame to the host's sanitizer.
+- A style the pointer decides changes how a node looks, never whether it is
+  laid out. gpui lays a frame out and prepaints it before it hit-tests the
+  pointer, then paints with the pointer it reads there, so a node shown only
+  by the pointer would be painted without being prepainted. The host refuses
+  a frame whose `hover`, `group_hover` or file drag-over style sets `display`
+  (`flex()`, `block()`, `hidden()`), and a view's test fails the same way.
+  Show and hide by the pointer with `invisible()` and `visible()`, which only
+  painting reads; the node keeps its box either way.
 - A text field is bound from birth: `Input::new(id, &self.name, label)` and
   `Textarea::new(id, &self.body, label)` take the `TextField` of the view
   they show. The host owns the editing; what is typed lands in the field

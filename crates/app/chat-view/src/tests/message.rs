@@ -6,7 +6,7 @@ use view::{StyleRefinement, Styled};
 #[test]
 fn the_action_strip_hangs_over_the_rows_top_and_the_host_shows_it_under_the_pointer() {
     let (mut cx, _view) = opened();
-    let flex = StyleRefinement::default().flex().display;
+    let visible = StyleRefinement::default().visible().visibility;
     let strip = cx.interactivity("chat-message-m1-actions").clone();
     assert!(
         strip.block_mouse_except_scroll && !strip.occlude,
@@ -18,13 +18,19 @@ fn the_action_strip_hangs_over_the_rows_top_and_the_host_shows_it_under_the_poin
     );
     let shown = strip.group_hover.expect("the row's hover shows the strip");
     assert_eq!(shown.group.to_string(), "chat-message-m1-row");
-    assert_eq!(cx.styles()[shown.style].display, flex);
+    assert_eq!(cx.styles()[shown.style].visibility, visible);
+    assert_eq!(
+        cx.styles()[shown.style].display,
+        None,
+        "the pointer changes how it looks, never its layout"
+    );
     let kept = strip.hover.expect("the strip's own hover keeps it");
     assert_eq!(
-        cx.styles()[kept].display,
-        flex,
+        cx.styles()[kept].visibility,
+        visible,
         "the strip stays under the pointer"
     );
+    assert_eq!(cx.styles()[kept].display, None);
     let group = cx.interactivity("chat-message-m1-row").group.clone();
     assert_eq!(
         group.map(|group| group.to_string()),
@@ -50,8 +56,13 @@ fn the_action_strip_hangs_over_the_rows_top_and_the_host_shows_it_under_the_poin
     );
     assert_eq!(
         style.display,
-        StyleRefinement::default().hidden().display,
-        "drawn only while the pointer is on the row"
+        StyleRefinement::default().flex().display,
+        "laid out whether or not the pointer is on the row"
+    );
+    assert_eq!(
+        style.visibility,
+        StyleRefinement::default().invisible().visibility,
+        "painted only while the pointer is on the row"
     );
     let raised = view::Theme::default().surface_raised;
     let ground = |cx: &TestAppContext| {
@@ -100,8 +111,8 @@ fn fire(cx: &mut TestAppContext, view: &Entity<Chat>, mine: bool) {
 }
 
 pub(super) fn strip_hidden(cx: &TestAppContext, m: &str) -> bool {
-    cx.style(&format!("chat-message-{m}-actions")).display
-        == StyleRefinement::default().hidden().display
+    cx.style(&format!("chat-message-{m}-actions")).visibility
+        == StyleRefinement::default().invisible().visibility
 }
 
 pub(super) fn hover(cx: &mut TestAppContext, view: &Entity<Chat>, seq: u64) {

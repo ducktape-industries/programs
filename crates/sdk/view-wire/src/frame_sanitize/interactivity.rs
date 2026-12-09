@@ -16,6 +16,16 @@ pub(super) fn sanitize_interactivity(
     for style in interactivity.styles() {
         walk.style(style)?;
     }
+    let decided_by_pointer = [interactivity.hover, interactivity.file_drag_over]
+        .into_iter()
+        .flatten()
+        .chain(interactivity.group_hover.as_ref().map(|group| group.style));
+    if decided_by_pointer
+        .into_iter()
+        .any(|style| walk.sets_display(style))
+    {
+        return Err("a style the pointer decides sets display");
+    }
     let mut keys = interactivity
         .consumes_keys
         .iter()
