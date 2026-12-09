@@ -55,7 +55,7 @@ steps = ["make"]
 
 const NAME_HOLDER: store::Item<u64> = store::Item::new("holder");
 
-type AskedRun = (compute::Want, Vec<u8>, program::Ticket);
+type AskedRun = (compute::Want, Vec<u8>, program::Ticket, Vec<u8>);
 
 const ASKED: store::Item<Vec<AskedRun>> = store::Item::new("asked");
 
@@ -78,15 +78,20 @@ impl program::Awaiting for Compute {
     async fn execute(ctx: program::Ctx, op: compute::Op) -> Result<(), program::Error> {
         use awaits_contract::Resolve as _;
         match op {
-            compute::Op::Run { want, deliver, .. } => {
+            compute::Op::Run {
+                want,
+                deliver,
+                body,
+                ..
+            } => {
                 let ticket = ctx.defer()?;
                 let mut asked = ASKED.get(&ctx)?.unwrap_or_default();
-                asked.push((want, deliver, ticket));
+                asked.push((want, deliver, ticket, body));
                 ASKED.put(&ctx, &asked);
                 Ok(())
             }
             compute::Op::Cancel { .. } => {
-                for (_, _, ticket) in ASKED.get(&ctx)?.unwrap_or_default() {
+                for (_, _, ticket, _) in ASKED.get(&ctx)?.unwrap_or_default() {
                     let withdrawn = program::Error::new("queue_withdrawn", "the run was withdrawn");
                     ctx.resolve(ticket, Err(withdrawn))?;
                 }
@@ -146,6 +151,15 @@ fn directory(store: &mut MemoryObjects, entries: &[(&str, Mode, Oid)]) -> Oid {
 }
 
 fn with_workflow(store: &mut MemoryObjects, parents: &[Oid], workflow: Option<&str>) -> Oid {
+    with_workflow_at(store, parents, workflow, TIME as i64)
+}
+
+fn with_workflow_at(
+    store: &mut MemoryObjects,
+    parents: &[Oid],
+    workflow: Option<&str>,
+    time: i64,
+) -> Oid {
     let readme = blob(store, b"# Project\n");
     let mut root = Vec::new();
     if let Some(workflow) = workflow {
@@ -156,7 +170,7 @@ fn with_workflow(store: &mut MemoryObjects, parents: &[Oid], workflow: Option<&s
     }
     root.push(("README.md", Mode::Regular, readme));
     let tree = directory(store, &root);
-    commit(store, tree, parents, TIME as i64, "step")
+    commit(store, tree, parents, time, "step")
 }
 
 fn push(rig: &mut Rig, store: &MemoryObjects, commands: &[(Oid, Oid, &str)]) {
@@ -256,7 +270,7 @@ fn a_job_on_compute_awaits_its_run_and_errs_when_the_run_comes_back_refused() {
         rig.sandbox.chain.at(rig.height, TIME + second * 1_000);
     }
     let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
-    let [(want, deliver, _)] = asked.try_into().expect("one run asked of compute");
+    let [(want, deliver, _, _)] = asked.try_into().expect("one run asked of compute");
     assert_eq!(want.labels, ["trusted"]);
     let build = check_of(&rig, &commit, "build");
     let event = compute::Event {
@@ -541,4 +555,139 @@ fn adopting_the_old_ci_asks_its_required_statuses_of_forge() {
         required,
         [("ci.toml#build".to_owned(), Principal::Account(FORGE))]
     );
+}
+
+const ON_CHANGE_ON_COMPUTE: &str = r#"
+[on]
+change = ["opened"]
+
+[[jobs]]
+id = "check"
+runs-on = ["trusted"]
+steps = ["make check"]
+"#;
+
+const PLACES_A_FORGE_INPUT: &str = r#"
+[on]
+push = ["main"]
+
+[[jobs]]
+id = "lint"
+runs-on = ["trusted"]
+steps = ["make lint"]
+inputs = [{path = "tools", forge = {repo = "{repo}", rev = "{rev}"}}]
+"#;
+
+fn with_compute(rig: &mut Rig) {
+    rig.sandbox.chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    rig.sandbox
+        .chain
+        .seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    rig.sandbox.chain.seat_awaiting::<Compute>(compute::PROGRAM);
+}
+
+fn inputs_asked_for(rig: &mut Rig, commit: &str) -> serde_json::Value {
+    for second in 1..=2 {
+        rig.advance();
+        rig.sandbox.chain.at(rig.height, TIME + second * 1_000);
+    }
+    let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
+    asked
+        .into_iter()
+        .map(|(_, _, _, body)| serde_json::from_slice::<serde_json::Value>(&body).unwrap())
+        .map(|body| body["inputs"].clone())
+        .find(|inputs| inputs[0]["forge"]["commit"] == commit)
+        .unwrap_or_else(|| panic!("no run asked of compute checks out {commit}"))
+}
+
+#[test]
+fn a_push_checks_out_the_branchs_previous_head_down_to_its_merge_base() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    with_compute(&mut rig);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let first = with_workflow(&mut store, &[], Some(ON_PUSH_ON_COMPUTE));
+    let second = with_workflow(&mut store, &[first], Some(ON_PUSH_ON_COMPUTE));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+
+    let inputs = inputs_asked_for(&mut rig, &second.to_hex());
+    let target = serde_json::json!({"branch": "main", "commit": first.to_hex(), "depth": 1});
+    assert_eq!(inputs[0]["path"], REPO);
+    assert_eq!(inputs[0]["forge"]["depth"], 2);
+    assert_eq!(inputs[0]["forge"]["target"], target);
+}
+
+#[test]
+fn a_change_checks_out_its_target_head_down_to_their_merge_base() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    with_compute(&mut rig);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], None, TIME as i64);
+    let moved = with_workflow_at(&mut store, &[base], None, TIME as i64 + 1);
+    let topic = with_workflow_at(
+        &mut store,
+        &[base],
+        Some(ON_CHANGE_ON_COMPUTE),
+        TIME as i64 + 2,
+    );
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), moved, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+    rig.execute(&Op::ChangeOpen {
+        repo: REPO.into(),
+        from: reference("topic"),
+        into: MAIN.to_vec(),
+        title: "Topic".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    })
+    .unwrap();
+
+    let inputs = inputs_asked_for(&mut rig, &topic.to_hex());
+    let target = serde_json::json!({"branch": "main", "commit": moved.to_hex(), "depth": 2});
+    assert_eq!(inputs[0]["forge"]["depth"], 2);
+    assert_eq!(inputs[0]["forge"]["target"], target);
+}
+
+#[test]
+fn a_forge_input_places_a_repositorys_commit_read_as_the_run_starts() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    with_compute(&mut rig);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let workflow = PLACES_A_FORGE_INPUT
+        .replace("{repo}", REPO)
+        .replace("{rev}", "main");
+    let tip = with_workflow(&mut store, &[], Some(&workflow));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+
+    let commit = tip.to_hex();
+    let inputs = inputs_asked_for(&mut rig, &commit);
+    let placed = serde_json::json!({
+        "path": "tools",
+        "forge": {"repo": REPO, "commit": commit, "depth": 1},
+    });
+    assert_eq!(inputs[1], placed);
+}
+
+#[test]
+fn a_forge_input_whose_rev_forge_cannot_read_errs_its_run_and_queues_no_check() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let workflow = PLACES_A_FORGE_INPUT
+        .replace("{repo}", REPO)
+        .replace("{rev}", "nowhere");
+    let tip = with_workflow(&mut store, &[], Some(&workflow));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+
+    let commit = tip.to_hex();
+    let errored = statuses(&rig, &commit)
+        .into_iter()
+        .any(|status| status.context == "ci.toml" && status.state == CheckState::Errored);
+    assert!(errored);
+    assert!(checks(&rig, &commit).is_empty());
 }

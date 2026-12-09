@@ -102,6 +102,21 @@ pub struct CiRun {
     pub notify: Option<String>,
 }
 
+/// The branch a run's commit is checked against, at the commit it held when the run started.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CiTarget {
+    pub branch: String,
+    pub commit: String,
+}
+
+/// A commit of a forge repository placed at `path` before a job's steps run, read as its run started.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CiForgeInput {
+    pub path: String,
+    pub repo: String,
+    pub commit: String,
+}
+
 /// One attempt of one job of a run; `run_at` is its compute run's duck:// address.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct CiCheck {

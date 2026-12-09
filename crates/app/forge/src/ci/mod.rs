@@ -13,12 +13,14 @@ use serde_json::{Value, json};
 use store::{Item, Listing};
 
 use crate::checks::Report;
-use crate::ci_contract::{CiCheck, CiEvent, CiJob, CiNeed, CiOutput, CiOutputs, CiRun, CiState};
+use crate::ci_contract::{
+    CiCheck, CiEvent, CiForgeInput, CiJob, CiNeed, CiOutput, CiOutputs, CiRun, CiState, CiTarget,
+};
 use crate::contract::{CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
 use crate::state::{
-    CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS, CI_HOLDING,
-    CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS, CI_QUEUED_FOR,
-    CI_RUNS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
+    CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS, CI_FORGE_INPUTS,
+    CI_HOLDING, CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS,
+    CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
 };
 use workflow::{Supersede, WORKFLOWS};
 
@@ -34,6 +36,7 @@ struct Started<'a> {
     event: CiEvent,
     by: Option<Principal>,
     payload: Option<Vec<u8>>,
+    target: Option<CiTarget>,
 }
 
 fn started<'a>(
@@ -48,6 +51,7 @@ fn started<'a>(
         event,
         by,
         payload: None,
+        target: None,
     }
 }
 
@@ -56,6 +60,7 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         Watched::Moved {
             repo,
             reference,
+            old,
             new: Some(commit),
             by,
             ..
@@ -69,7 +74,11 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
             let event = CiEvent::Push {
                 reference: reference.clone(),
             };
-            start(ctx, &started(repo, commit, event, by.clone()))
+            let started = Started {
+                target: branch_target(reference, old.clone()),
+                ..started(repo, commit, event, by.clone())
+            };
+            start(ctx, &started)
         }
         Watched::Dispatched {
             repo,
@@ -128,7 +137,71 @@ fn changed(
 ) -> Result<(), Error> {
     let why = format!("superseded by change {n}'s head {}", short(head));
     supersede(ctx, repo, &change_line(n), &why)?;
-    start(ctx, &started(repo, head, event, by))
+    let started = Started {
+        target: change_target(ctx, repo, n)?,
+        ..started(repo, head, event, by)
+    };
+    start(ctx, &started)
+}
+
+fn change_target(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<CiTarget>, Error> {
+    let Some(change) = crate::state::CHANGES.get(ctx, &(repo.to_owned(), n))? else {
+        return Ok(None);
+    };
+    let hash = crate::state::repo_hash(&load_repo(ctx, repo)?);
+    let head = crate::state::load_ref(ctx, repo, &change.into, hash)?;
+    Ok(branch_target(&change.into, head.map(|oid| oid.to_hex())))
+}
+
+fn branch_target(reference: &[u8], commit: Option<String>) -> Option<CiTarget> {
+    let branch = reference.strip_prefix(b"refs/heads/")?;
+    Some(CiTarget {
+        branch: String::from_utf8(branch.to_vec()).ok()?,
+        commit: commit?,
+    })
+}
+
+type PinnedForgeInputs = Vec<(String, Vec<CiForgeInput>)>;
+
+fn pinned_forge_inputs(
+    ctx: &QueryCtx,
+    parsed: &workflow::Workflow,
+) -> Result<PinnedForgeInputs, String> {
+    let mut pinned = Vec::new();
+    for (job, inputs) in &parsed.forge_inputs {
+        let mut placed = Vec::new();
+        for input in inputs {
+            let commit = pinned_commit(ctx, &input.repo, &input.rev).map_err(|refused| {
+                format!(
+                    "job {job:?}: input {:?} names {} at {}, which forge cannot read: {}",
+                    input.path, input.repo, input.rev, refused.message
+                )
+            })?;
+            placed.push(CiForgeInput {
+                path: input.path.clone(),
+                repo: input.repo.clone(),
+                commit,
+            });
+        }
+        pinned.push((job.clone(), placed));
+    }
+    Ok(pinned)
+}
+
+fn pinned_commit(ctx: &QueryCtx, repo: &str, rev: &str) -> Result<String, Error> {
+    let hash = crate::state::repo_hash(&load_repo(ctx, repo)?);
+    let revision = match crate::state::parse_oid(hash, rev) {
+        Ok(oid) => return Ok(oid.to_hex()),
+        Err(_) if rev.starts_with("refs/") => Revision::Ref(rev.as_bytes().to_vec()),
+        Err(_) => Revision::Ref(format!("refs/heads/{rev}").into_bytes()),
+    };
+    Ok(crate::state::resolve(ctx, repo, &revision, hash)?.to_hex())
+}
+
+fn keep_forge_inputs(ctx: &ExecCtx, run: u64, pinned: PinnedForgeInputs) {
+    for (job, inputs) in pinned {
+        CI_FORGE_INPUTS.put(ctx, &(run, job), &inputs);
+    }
 }
 
 pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Error> {
@@ -186,7 +259,15 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
             stored(ctx, started, &file, named, Some(why))?;
             continue;
         }
+        let pinned = match pinned_forge_inputs(ctx, &parsed) {
+            Ok(pinned) => pinned,
+            Err(why) => {
+                record(ctx, started, &file, named, Some(why))?;
+                continue;
+            }
+        };
         let run = record(ctx, started, &file, named, None)?;
+        keep_forge_inputs(ctx, run.id, pinned);
         for mut job in parsed.jobs {
             if let Some(text) = &handed {
                 job.env.retain(|(name, _)| name != DISPATCH_PAYLOAD);
@@ -219,7 +300,10 @@ fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
         return Ok(());
     }
     let event = CiEvent::Merge { n };
-    let started = started(repo, commit, event, None);
+    let started = Started {
+        target: change_target(ctx, repo, n)?,
+        ..started(repo, commit, event, None)
+    };
     let files: BTreeMap<String, Result<String, String>> = match workflow_files(ctx, repo, commit) {
         Ok(files) => files.into_iter().collect(),
         Err(refused) => {
@@ -256,7 +340,15 @@ fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
             notify: parsed.notify.clone(),
             supersede: Supersede::Every,
         };
+        let pinned = match pinned_forge_inputs(ctx, &parsed) {
+            Ok(pinned) => pinned,
+            Err(why) => {
+                unrunnable(ctx, &started, &file, &jobs, &why)?;
+                continue;
+            }
+        };
         let run = record(ctx, &started, &file, named, None)?;
+        keep_forge_inputs(ctx, run.id, pinned);
         for job in parsed.only(&jobs) {
             queue(ctx, &run, job, 1)?;
         }
@@ -353,6 +445,9 @@ fn stored(
         notify: named.notify,
     };
     CI_RUNS.put(ctx, &id, &run);
+    if let Some(target) = &started.target {
+        CI_TARGETS.put(ctx, &id, target);
+    }
     CI_BY_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), id));
     let never_superseded = named.supersede == Supersede::Never;
     if let Some(line) = superseding_line(&run.event).filter(|_| !never_superseded) {
@@ -508,9 +603,11 @@ fn alive_every(block_ms: u64) -> Result<u64, String> {
 }
 
 fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op, String> {
+    let mut inputs = vec![checkout(ctx, check)?];
+    inputs.extend(placed_forge_inputs(ctx, check)?);
     let needed = needed(ctx, check.id)?;
     let cache = cache_line(ctx, check).map_err(|refused| refused.message)?;
-    let body = run_body(check, needed, cache);
+    let body = run_body(check, inputs, needed, cache);
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let labels = check
         .job
@@ -534,11 +631,61 @@ pub(crate) fn heard_as(check: u64) -> Vec<u8> {
     [vec![HEARD_TAG], check.to_le_bytes().to_vec()].concat()
 }
 
-fn run_body(check: &CiCheck, needed: Vec<Value>, cache: Value) -> Value {
-    let mut inputs = vec![json!({
-        "path": check.repo,
-        "forge": {"repo": check.repo, "commit": check.commit, "depth": 1},
-    })];
+fn checkout(ctx: &ExecCtx, check: &CiCheck) -> Result<Value, String> {
+    let target = CI_TARGETS
+        .get(ctx, &check.run)
+        .map_err(|refused| refused.message)?;
+    let mut forge = json!({"repo": check.repo, "commit": check.commit, "depth": 1});
+    if let Some(target) = target {
+        let (ahead, behind) = commits_apart(ctx, &check.repo, &check.commit, &target.commit)?;
+        forge["depth"] = json!(ahead.saturating_add(1));
+        forge["target"] = json!({
+            "branch": target.branch,
+            "commit": target.commit,
+            "depth": behind.saturating_add(1),
+        });
+    }
+    Ok(json!({"path": check.repo, "forge": forge}))
+}
+
+fn commits_apart(
+    ctx: &ExecCtx,
+    repo: &str,
+    commit: &str,
+    target: &str,
+) -> Result<(u64, u64), String> {
+    let bounds = load_bounds(ctx).map_err(|refused| refused.message)?;
+    let compared = crate::reads::comparison(
+        ctx,
+        ctx.env().height,
+        &bounds,
+        repo,
+        &Revision::Oid(commit.to_owned()),
+        &Revision::Oid(target.to_owned()),
+    );
+    let Ok(crate::contract::Reply::Compare { comparison, .. }) = compared else {
+        return Ok((0, 0));
+    };
+    match comparison.base {
+        Some(_) => Ok((comparison.ahead, comparison.behind)),
+        None => Ok((0, 0)),
+    }
+}
+
+fn placed_forge_inputs(ctx: &ExecCtx, check: &CiCheck) -> Result<Vec<Value>, String> {
+    let pinned = CI_FORGE_INPUTS
+        .get(ctx, &(check.run, check.job.id.clone()))
+        .map_err(|refused| refused.message)?;
+    let placed = pinned.unwrap_or_default().into_iter().map(|input| {
+        json!({
+            "path": input.path,
+            "forge": {"repo": input.repo, "commit": input.commit, "depth": 1},
+        })
+    });
+    Ok(placed.collect())
+}
+
+fn run_body(check: &CiCheck, mut inputs: Vec<Value>, needed: Vec<Value>, cache: Value) -> Value {
     for input in &check.job.inputs {
         inputs.push(json!({"path": input.path, "files": {"path": input.files}}));
     }

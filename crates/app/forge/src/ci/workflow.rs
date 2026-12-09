@@ -69,7 +69,21 @@ struct JobFile {
 #[serde(deny_unknown_fields)]
 struct InputFile {
     path: String,
-    files: String,
+    files: Option<String>,
+    forge: Option<ForgeFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ForgeFile {
+    repo: String,
+    rev: String,
+}
+
+pub(crate) struct ForgeInput {
+    pub(crate) path: String,
+    pub(crate) repo: String,
+    pub(crate) rev: String,
 }
 
 pub(crate) struct Workflow {
@@ -82,6 +96,7 @@ pub(crate) struct Workflow {
     dispatch: Vec<String>,
     pub(crate) supersede: Supersede,
     pub(crate) jobs: Vec<CiJob>,
+    pub(crate) forge_inputs: Vec<(String, Vec<ForgeInput>)>,
 }
 
 /// Which of this workflow's earlier runs a newer run on the same line ends.
@@ -122,6 +137,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     };
     let mut ids = BTreeSet::new();
     let mut jobs = Vec::new();
+    let mut forge_inputs = Vec::new();
     for job in file.jobs {
         if !ids.insert(job.id.clone()) {
             return Err(format!(
@@ -135,17 +151,37 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
                 job.id
             ));
         }
-        let inputs = job.inputs.into_iter().map(|input| CiInput {
-            path: input.path,
-            files: input.files,
-        });
+        let mut inputs = Vec::new();
+        let mut placed = Vec::new();
+        for input in job.inputs {
+            match (input.files, input.forge) {
+                (Some(files), None) => inputs.push(CiInput {
+                    path: input.path,
+                    files,
+                }),
+                (None, Some(forge)) => placed.push(ForgeInput {
+                    path: input.path,
+                    repo: forge.repo,
+                    rev: forge.rev,
+                }),
+                _ => {
+                    return Err(format!(
+                        "job {:?}: input {:?} names exactly one of files and forge",
+                        job.id, input.path
+                    ));
+                }
+            }
+        }
+        if !placed.is_empty() {
+            forge_inputs.push((job.id.clone(), placed));
+        }
         jobs.push(CiJob {
             id: job.id,
             runs_on: job.runs_on,
             image: job.image,
             steps: job.steps,
             env: job.env.into_iter().collect(),
-            inputs: inputs.collect(),
+            inputs,
             needs: job.needs,
             runners: job.runners.unwrap_or_default(),
         });
@@ -179,6 +215,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         supersede,
         push: file.on.push,
         jobs,
+        forge_inputs,
     })
 }
 

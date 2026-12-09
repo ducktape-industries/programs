@@ -588,7 +588,9 @@ commit, and runs each job as one check. A file is `name`, `on` (`push`: branches
 taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`: event types;
 `trigger`, true unless set false; `supersede`: `unstarted` or `never`, every going run when
 left out), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
-toolchain), `steps`, `env`, `inputs` (`{path, files}`), `needs` and `runners`; `cpu`, `memory`
+toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
+a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
+placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `cpu`, `memory`
 and `scratch` are read and ignored, and any other key makes the file a run with an error and no
 check. A ref moved by a push or merge starts the files whose `on.push` takes the branch; a change
 opened or given a new head starts `on.change`; a `Dispatch` starts `on.dispatch`; `Trigger {
@@ -611,6 +613,17 @@ check's `run_at` is then the run's duck:// address; its `ended` event's outcome 
 verdict and its outputs the check's, and forge cancels a run whose check ended otherwise. The
 outs of the jobs a check needs are its blob inputs at `needs/<job>/<path>`, and forge holds a
 run's outputs until a newer run of the same repository, file and event passes whole.
+
+A compute run's work tree holds the repository at `<repo>/`, checked out at the check's commit
+with forge as its `origin`, and with the run's target as `origin/<branch>`: for a change opened
+or given a new head, its target branch at the commit it held then; for a merge line's squash,
+the target head the squash was built on; for a push, the branch's previous head. A push that
+makes a branch, a `Trigger` and a `Dispatch` name no target, and their checkout holds the commit
+alone. Each side reaches down to the two commits' merge base and no further: forge counts the
+commits each holds that the other lacks, as `Compare` does within `Bounds.log_walk`, and asks
+compute for one more than that on each side, so `git merge-base HEAD origin/<branch>` finds the
+base. A pair forge cannot count, or one with no common base, is fetched one commit deep on each
+side.
 
 A run's cache line is `<repo> <branch>`: a check of a commit a protected branch (or the
 repository's head) already holds, or of a commit a merge line staged into a protected target,

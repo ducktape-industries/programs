@@ -10,7 +10,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use gitcore::{Hash, Oid};
 use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
-use crate::ci_contract::{CiCheck, CiNeed, CiOutputs, CiRun};
+use crate::ci_contract::{CiCheck, CiForgeInput, CiNeed, CiOutputs, CiRun, CiTarget};
 use crate::contract::{
     Bounds, Change, ChangeState, Collection, CommitStatus, MergeWaiting, ObjectKind, Principal,
     Repo, Review, Revision, StagedMerge, Watched, valid_repo_name,
@@ -85,6 +85,8 @@ pub const MERGE_STAGING: Map<u64, (String, Vec<u8>)> = Map::new("merge-staging/"
 pub const CI_LAST_RUN: Item<u64> = Item::new("ci-last-run");
 pub const CI_LAST_CHECK: Item<u64> = Item::new("ci-last-check");
 pub const CI_RUNS: Map<u64, CiRun> = Map::new("ci-runs/");
+pub const CI_TARGETS: Map<u64, CiTarget> = Map::new("ci-targets/");
+pub const CI_FORGE_INPUTS: Map<(u64, String), Vec<CiForgeInput>> = Map::new("ci-forge-inputs/");
 pub const CI_CHECKS: Map<u64, CiCheck> = Map::new("ci-checks/");
 pub const CI_BY_COMMIT: Set<(String, String, u64)> = Set::new("ci-by-commit/");
 pub const CI_BY_RUN: Set<(u64, u64)> = Set::new("ci-by-run/");
