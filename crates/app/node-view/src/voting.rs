@@ -336,13 +336,19 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                 "A node op only the node's own key makes".into()
             }
             Ok(halo::Op::Claim { .. }) => "A claim only the account a node asks makes".into(),
-            Ok(halo::Op::Placers {
-                policy: Some(policy),
-            }) => {
-                format!("Let ownership policy {policy} place halo programs")
+            Ok(halo::Op::Placers { .. }) => {
+                "Name one placement ACL for every halo program, which halo no longer takes".into()
             }
-            Ok(halo::Op::Placers { policy: None }) => {
-                "Leave placing halo programs to the vote alone".into()
+            Ok(halo::Op::PlacersOf {
+                program,
+                policy: Some(policy),
+            }) => format!("Let ownership policy {policy} place {program} on attached nodes"),
+            Ok(halo::Op::PlacersOf {
+                program,
+                policy: None,
+            }) => format!("Leave placing {program} on attached nodes to the vote alone"),
+            Ok(halo::Op::Allow { .. } | halo::Op::Attach { .. }) => {
+                "A node op only the node's owner makes".into()
             }
             Ok(halo::Op::Terms { id, terms: Some(_) }) => {
                 format!("Set the terms of placement {id}")

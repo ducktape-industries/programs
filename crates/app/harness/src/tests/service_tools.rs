@@ -970,6 +970,12 @@ fn workspaced(mut world: World) -> World {
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
     let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
+    crate::tests::attached_by(chain, ADA, &WORKSPACE_NODE);
+    let allow = halo::Op::Allow {
+        node: WORKSPACE_NODE.to_vec(),
+        grants: screened.clone(),
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &allow).unwrap();
     described(chain, &WORKSPACE_NODE, screened.clone());
     crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
     granted_and_named(chain, screened);
@@ -1255,6 +1261,7 @@ pub(super) fn computed(mut world: World) -> World {
         node: COMPUTE_NODE.to_vec(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
+    crate::tests::attached_by(chain, ADA, &COMPUTE_NODE);
     crate::tests::placed_by_the_vote(chain, &COMPUTE_NODE, compute::PROGRAM);
     ruled(chain, &["host=a"]);
     let offer = compute::Offer {

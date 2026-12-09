@@ -150,7 +150,7 @@ as = "read"
 
 A step may name the labels it wants of a machine instead: harness sends program `workspace` a tool
 call as the agent, and workspace queues it until a placed node claims it whose workspace
-placement's terms take it (the terms the placement ACL or the vote rules on the placement carry
+placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
 grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
@@ -191,7 +191,7 @@ from there.
 
 A last step may name the labels a compute run wants instead: harness sends program `compute` a
 Run as the agent, which compute hands to the next offering halo node in turn whose compute slot's
-terms take it, and which waits queued while none does (the terms the placement ACL or the vote rules on the slot carry every label the run wants, a
+terms take it, and which waits queued while none does (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the slot carry every label the run wants, a
 `reserved` slot takes only runs that want some, and terms that name callers only their runs); a run naming a toolchain no node's offer holds is refused at once. The node's compute placement
 runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
 harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute

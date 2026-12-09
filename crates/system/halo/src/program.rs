@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
 use abi::carrier;
 
 use crate::placements::{
-    claim, code, codes, describe, grants, leave, machine, migrate, node, nodes, nodes_of, optional,
-    place_on, placement, placements, register, running, set_code, set_grants, set_optional,
-    set_placers, set_terms, slots, terms, unplace,
+    allow, attach, claim, code, codes, describe, grants, hosting, leave, machine, migrate, node,
+    nodes, nodes_of, optional, place_on, placement, placements, placers, register, retired_placers,
+    running, set_code, set_grants, set_optional, set_placers_of, set_terms, slots, terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -52,11 +52,14 @@ impl Program for Halo {
                 program,
                 folder,
             } => place_on(ctx, node, program, folder),
-            Op::Placers { policy } => set_placers(ctx, policy),
+            Op::Placers { .. } => retired_placers(),
             Op::Terms { id, terms } => set_terms(ctx, id, terms),
             Op::Migrate { limit } => migrate(ctx, limit),
             Op::Optional { program, grants } => set_optional(ctx, program, grants),
             Op::Grants { program, grants } => set_grants(ctx, program, grants),
+            Op::Allow { node, grants } => allow(ctx, node, grants),
+            Op::Attach { node, attached } => attach(ctx, node, attached),
+            Op::PlacersOf { program, policy } => set_placers_of(ctx, program, policy),
         }
     }
 
@@ -150,6 +153,15 @@ impl Program for Halo {
             }
             Query::Optional { program } => Reply::Optional(optional(ctx, &program)?),
             Query::Grants { program } => Reply::Grants(grants(ctx, &program)?),
+            Query::Hosting { key } => Reply::Hosting(hosting(ctx, &key)?),
+            Query::PlacersOf { after, limit } => {
+                let (placers, next) = placers(ctx, after, limit)?;
+                Reply::PlacersOf {
+                    height: ctx.env().height,
+                    placers,
+                    next,
+                }
+            }
         })
     }
 }

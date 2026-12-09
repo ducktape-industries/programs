@@ -1,5 +1,5 @@
-//! The halo program's interface: its lanes, the nodes that list themselves, the grants each one's
-//! computer accepts and the slots the network places on them, as its callers speak to it.
+//! The halo program's interface: its lanes, the nodes that list themselves, what each one's owner
+//! lets it take and run, and the slots placed on them, as its callers speak to it.
 pub use abi::role::halo::{
     Capability, Class, Code, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
 };
@@ -13,14 +13,14 @@ pub const PROGRAM: &str = "halo";
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Node {
     pub key: Vec<u8>,
-    /// The account that claimed the node: the record of who admitted the machine.
+    /// The account that claimed the node: it says what the node runs, takes and lets the chain place.
     pub owner: Option<AccountNumber>,
     /// The account the node's own Register asks to claim it.
     pub asks: Option<AccountNumber>,
     pub since: u64,
 }
 
-/// Lanes from the vote or their namespace's program; nodes by own key; slots by the placement ACL.
+/// Lanes from the vote or their namespace's program; nodes by own key; slots by owner or chain.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -49,7 +49,7 @@ pub enum Op {
     } = 3,
     /// Unlists the signing key with its slots, a page of them at a time.
     Leave = 4,
-    /// Removes a slot: the placement ACL, the node itself or the vote.
+    /// Removes a slot: the node's owner, the node itself, or on a chain-placed node its placers or the vote.
     Unplace {
         id: PlacementId,
     } = 6,
@@ -66,6 +66,7 @@ pub enum Op {
         program: String,
         folder: Option<String>,
     } = 9,
+    /// Retired: placers are named per program by PlacersOf.
     Placers {
         policy: Option<u64>,
     } = 10,
@@ -84,10 +85,25 @@ pub enum Op {
         program: String,
         grants: Option<Grants>,
     } = 14,
+    /// The node's owner names the grants the node takes, within what its computer can do.
+    Allow {
+        node: Vec<u8>,
+        grants: Vec<Capability>,
+    } = 15,
+    /// The node's owner turns on or off whether the chain places on the node.
+    Attach {
+        node: Vec<u8>,
+        attached: bool,
+    } = 16,
+    /// The vote or the program itself names the policy whose accounts place it, or none.
+    PlacersOf {
+        program: String,
+        policy: Option<u64>,
+    } = 17,
 }
 
-/// What the placement ACL rules for one slot: the labels a want names it by, whether it takes
-/// only wants naming one of them, and the accounts that may call it (anyone when none).
+/// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
+/// them, and the accounts that may call it (anyone when none).
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Terms {
     pub labels: Vec<String>,
@@ -106,6 +122,23 @@ impl Terms {
         };
         carried & named_when_reserved & called
     }
+}
+
+/// What a node's owner rules for it: whether the chain places there, the grants it allows, and
+/// the grants the node takes, those allowed within what its computer can do.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Hosting {
+    pub node: Node,
+    pub chain_places: bool,
+    pub allowed: Vec<Capability>,
+    pub takes: Vec<Capability>,
+}
+
+/// The policy whose admitted accounts place one program on chain-placed nodes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProgramPlacers {
+    pub program: String,
+    pub policy: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -172,6 +205,15 @@ pub enum Query {
     Optional { program: String },
     #[ask(Reply::Grants(Option<Grants>))]
     Grants { program: String },
+    /// What one node's owner rules for it, or none for an unlisted key.
+    #[ask(Reply::Hosting(Option<Hosting>))]
+    Hosting { key: Vec<u8> },
+    /// Programs' placers in program order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::PlacersOf { height: u64, placers: Vec<ProgramPlacers>, next: Option<String> })]
+    PlacersOf {
+        after: Option<String>,
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -200,6 +242,12 @@ pub enum Reply {
     },
     Optional(Vec<Capability>),
     Grants(Option<Grants>),
+    Hosting(Option<Hosting>),
+    PlacersOf {
+        height: u64,
+        placers: Vec<ProgramPlacers>,
+        next: Option<String>,
+    },
 }
 
 /// One program's approved halo code.

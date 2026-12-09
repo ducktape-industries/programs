@@ -289,6 +289,33 @@
       }
     ],
     [
+      "Hosting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Node"
+              ],
+              [
+                "chain_places",
+                "bool"
+              ],
+              [
+                "allowed",
+                "Vec<Capability>"
+              ],
+              [
+                "takes",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -542,8 +569,61 @@
               14,
               "Grants",
               "Op__Grants"
+            ],
+            [
+              15,
+              "Allow",
+              "Op__Allow"
+            ],
+            [
+              16,
+              "Attach",
+              "Op__Attach"
+            ],
+            [
+              17,
+              "PlacersOf",
+              "Op__PlacersOf"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Allow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "grants",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Attach",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "attached",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -715,6 +795,25 @@
       }
     ],
     [
+      "Op__PlacersOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "policy",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Register",
       {
         "struct": {
@@ -821,6 +920,26 @@
               1,
               "Some",
               "Grants"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Hosting>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Hosting"
             ]
           ]
         }
@@ -1070,6 +1189,25 @@
       }
     ],
     [
+      "ProgramPlacers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "policy",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1139,6 +1277,16 @@
               12,
               "Grants",
               "Query__Grants"
+            ],
+            [
+              13,
+              "Hosting",
+              "Query__Hosting"
+            ],
+            [
+              14,
+              "PlacersOf",
+              "Query__PlacersOf"
             ]
           ]
         }
@@ -1187,6 +1335,21 @@
               [
                 "program",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hosting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1342,6 +1505,25 @@
       }
     ],
     [
+      "Query__PlacersOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Terms",
       {
         "struct": {
@@ -1421,6 +1603,16 @@
               11,
               "Grants",
               "Reply__Grants"
+            ],
+            [
+              12,
+              "Hosting",
+              "Reply__Hosting"
+            ],
+            [
+              13,
+              "PlacersOf",
+              "Reply__PlacersOf"
             ]
           ]
         }
@@ -1468,6 +1660,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Grants>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hosting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Hosting>"
             ]
           }
         }
@@ -1585,6 +1789,29 @@
               [
                 "next",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PlacersOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "placers",
+                "Vec<ProgramPlacers>"
+              ],
+              [
+                "next",
+                "Option<String>"
               ]
             ]
           }
@@ -1724,6 +1951,19 @@
       {
         "sequence": {
           "elements": "Placement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ProgramPlacers>",
+      {
+        "sequence": {
+          "elements": "ProgramPlacers",
           "length_range": {
             "end": 4294967295,
             "start": 0

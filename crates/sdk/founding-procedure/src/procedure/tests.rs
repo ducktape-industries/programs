@@ -46,6 +46,7 @@ struct Chain {
     agents: Vec<(String, u64, u64)>,
     voter_keyed: bool,
     placed: Vec<String>,
+    attached: bool,
     accounts: Vec<model::State>,
     tickets: Vec<awaits_contract::TicketRow>,
     listing: Vec<String>,
@@ -196,6 +197,21 @@ impl Fake {
                     next: None,
                 },
                 halo::Query::Code { .. } => halo::Reply::Code(Some(code())),
+                halo::Query::Grants { .. } => halo::Reply::Grants(Some(halo::Grants {
+                    grants: code().grants,
+                    targets: Vec::new(),
+                })),
+                halo::Query::Hosting { key } => halo::Reply::Hosting(Some(halo::Hosting {
+                    node: halo::Node {
+                        key,
+                        owner: Some(FOUNDER_ACCOUNT),
+                        asks: None,
+                        since: 0,
+                    },
+                    chain_places: chain.attached,
+                    allowed: Vec::new(),
+                    takes: Vec::new(),
+                })),
                 halo::Query::Placements { node, .. } => {
                     let placed = chain.placed.iter().enumerate();
                     let placements = placed.map(|(id, program)| halo::Placement {
@@ -337,6 +353,12 @@ impl Fake {
             }
             "model" => {
                 chain.accounts.push(model::State::Waiting);
+                Vec::new()
+            }
+            "halo" => {
+                if let halo::Op::Attach { attached, .. } = decoded(op) {
+                    chain.attached = attached;
+                }
                 Vec::new()
             }
             "harness" => match decoded::<harness::Op>(op) {
@@ -526,6 +548,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         Some("ducktape-industries/conversations Notify")
     );
     assert!(fake.chain.borrow().placed.contains(&"model".to_owned()));
+    assert!(fake.chain.borrow().attached);
     let agents = fake
         .chain
         .borrow()

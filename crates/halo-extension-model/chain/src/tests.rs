@@ -101,6 +101,13 @@ fn chain_with(params: Vec<u8>) -> MockChain {
         chain
             .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
             .unwrap();
+        let attach = halo::Op::Attach {
+            node: node.to_vec(),
+            attached: true,
+        };
+        chain
+            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &attach)
+            .unwrap();
         placed_by_the_vote(&chain, &node);
     }
     chain

@@ -258,6 +258,13 @@ fn register_node(chain: &MockChain, node: [u8; 32]) {
     chain
         .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
+    let attach = halo::Op::Attach {
+        node: node.to_vec(),
+        attached: true,
+    };
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &attach)
+        .unwrap();
 }
 
 fn place(chain: &MockChain, node: [u8; 32], grants: Vec<crate::Capability>) {

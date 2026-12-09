@@ -1,5 +1,6 @@
-//! The `halo` program: the lanes halo carries, the nodes that list themselves, and the slots the
-//! network places on them, each running its program's live code. `program` adds the exports.
+//! The `halo` program: the lanes halo carries, the nodes that list themselves, what each one's owner
+//! lets it run and take, and the slots placed on them, each running its program's live code.
+//! `program` adds the exports.
 mod placements;
 mod program;
 mod rules;
@@ -10,6 +11,13 @@ mod tools;
 pub use halo_contract::*;
 pub use placements::{NODES, TERMS};
 pub use program::Halo;
+
+fn policy_text(policy: &Option<u64>) -> describe::Value {
+    describe::Value::text(match policy {
+        Some(policy) => policy.to_string(),
+        None => "none".to_owned(),
+    })
+}
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
@@ -43,14 +51,8 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
         Op::Placers { policy } => (
-            "Name the placement ACL".to_owned(),
-            vec![field(
-                "policy",
-                Value::text(match policy {
-                    Some(policy) => policy.to_string(),
-                    None => "none".to_owned(),
-                }),
-            )],
+            "Name the placement ACL (retired)".to_owned(),
+            vec![field("policy", policy_text(policy))],
         ),
         Op::Terms { id, terms } => (
             format!("Terms · placement {id}"),
@@ -90,6 +92,24 @@ pub fn describe(op: &Op) -> describe::Description {
                 }),
             )],
         ),
+        Op::Allow { node, grants } => (
+            "Allow grants on a node".to_owned(),
+            vec![
+                field("node", Value::text(abi::hex(node))),
+                field("grants", Value::text(format!("{grants:?}"))),
+            ],
+        ),
+        Op::Attach { node, attached } => (
+            match attached {
+                true => "Let the chain place on a node".to_owned(),
+                false => "Stop the chain placing on a node".to_owned(),
+            },
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::PlacersOf { program, policy } => (
+            format!("Placers · {program}"),
+            vec![field("policy", policy_text(policy))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -101,8 +121,24 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Open", "Set", "Close", "Register", "Leave", "-", "Unplace", "Code", "Claim",
-            "PlaceOn", "Placers", "Terms", "Migrate", "Optional", "Grants"
+            "Open",
+            "Set",
+            "Close",
+            "Register",
+            "Leave",
+            "-",
+            "Unplace",
+            "Code",
+            "Claim",
+            "PlaceOn",
+            "Placers",
+            "Terms",
+            "Migrate",
+            "Optional",
+            "Grants",
+            "Allow",
+            "Attach",
+            "PlacersOf"
         ]
     );
 }

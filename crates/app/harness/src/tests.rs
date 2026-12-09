@@ -444,6 +444,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         node: NODE.to_vec(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
+    attached_by(&chain, ADA, &NODE);
     placed_by_the_vote(&chain, &NODE, model::PROGRAM);
     holds_account(&chain, SERVICE, ACCOUNT, false);
     let register = egress::Op::Register {
@@ -2701,6 +2702,14 @@ fn a_mention_reaches_the_agent_under_any_id_harness_is_seated_at() {
     assert_eq!(world.threads().len(), 1, "the agent hears its mention");
     world.chain.at(2, 0);
     learn(&world.chain, Some(WINDOW));
+}
+
+pub(crate) fn attached_by(chain: &MockChain, owner: &[u8], node: &[u8]) {
+    let attach = halo::Op::Attach {
+        node: node.to_vec(),
+        attached: true,
+    };
+    chain.submit(signed(owner), halo::PROGRAM, &attach).unwrap();
 }
 
 pub(crate) fn placed_by_the_vote(chain: &MockChain, node: &[u8], program: &str) {

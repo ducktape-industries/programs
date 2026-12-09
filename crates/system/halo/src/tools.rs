@@ -48,7 +48,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[returns::<Vec<Migrated>>("Migrate")];
-    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with the grants each one's computer accepts, and the slots the network places on them, each running its program's code as the validators' vote approved it, with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under; the placement ACL or the vote decides what runs where, and a node's owner is only the record of who admitted it.";
+    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running its program's code as the validators' vote approved it, with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (Allow; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -76,7 +76,7 @@ impl Described for Ops {
             ),
             op(
                 "Register",
-                "List the signing key as a node and ask an account to claim it, the record of who admitted the machine; listed already, the owner stays until the asked account claims it, and it keeps its since.",
+                "List the signing key as a node and ask an account to claim it as its owner; listed already, the owner stays until the asked account claims it, and it keeps its since. A new node takes every default grant but shell and does not let the chain place on it, until its owner says otherwise with Allow and Attach.",
                 Op::Register { owner: 15 },
             ),
             op(
@@ -86,12 +86,12 @@ impl Described for Ops {
             ),
             op(
                 "Unplace",
-                "Take a slot away, with its terms and ports: the placement ACL, the node's own key or the validators' vote.",
+                "Take a slot away, with its terms and ports: the node's owner, the node's own key, or, on a node its owner attached, the program's placers or the validators' vote.",
                 Op::Unplace { id: 0 },
             ),
             op(
                 "Code",
-                "Set the halo code every slot of a program runs and the capabilities it needs, or clear it: the validators' vote only. Refused when the network's blobs do not hold the code as a program blob, or while a computer it runs on accepts none of a grant it adds (naming each such node); clearing it is refused while it still runs anywhere. A founded network starts with what its founding packed.",
+                "Set the halo code every slot of a program runs and the capabilities it needs, or clear it: the validators' vote only. Refused when the network's blobs do not hold the code as a program blob, or while a node it runs on takes none of a grant it adds (naming each such node); clearing it is refused while it still runs anywhere. A founded network starts with what its founding packed.",
                 Op::Code {
                     program: "compute".into(),
                     code: Some(Code {
@@ -103,12 +103,12 @@ impl Described for Ops {
             ),
             op(
                 "Claim",
-                "Claim a node whose Register asks your account, as the record of who admitted it; its slots stay, since they are the network's.",
+                "Claim a node whose Register asks your account: you become its owner, who switches what it runs, the grants it takes and whether the chain places on it. Its slots stay.",
                 Op::Claim { node: node_key() },
             ),
             op(
                 "PlaceOn",
-                "Run a program's approved halo code on a listed node: the placement ACL or the validators' vote. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when no code is approved for the program, when the network's blobs do not hold that code as a program blob (no node could load it), or when the node's computer accepts none of a grant that code needs. A second PlaceOn of the same program on that node keeps its id and terms.",
+                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do). A second PlaceOn of the same program on that node keeps its id and terms. Where the sender both owns the node and is admitted by the chain there, it places for the chain.",
                 Op::PlaceOn {
                     node: node_key(),
                     program: "compute".into(),
@@ -117,12 +117,12 @@ impl Described for Ops {
             ),
             op(
                 "Placers",
-                "Name the ownership policy whose admitted accounts place, unplace and rule terms beside the validators' vote (the placement ACL), or none: the validators' vote only.",
+                "Retired, always refused: PlacersOf names one program's placers.",
                 Op::Placers { policy: Some(150) },
             ),
             op(
                 "Terms",
-                "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). The placement ACL or the validators' vote.",
+                "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). On a node its owner attached, the program's placers or the validators' vote rule them whole; the node's owner changes only who may call, to one or more accounts.",
                 Op::Terms {
                     id: 0,
                     terms: Some(Terms {
@@ -134,12 +134,12 @@ impl Described for Ops {
             ),
             op(
                 "Migrate",
-                "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its computer accepts keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, for the placement ACL or the vote to place again knowingly. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran. Answers what it did with each (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Once none remain it also gives each program with approved code and no grants row a row with that code's grants, at most limit a call, and never writes over a row that exists. Anyone.",
+                "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its node takes keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, to be placed again knowingly. Once none remain, it moves the one network-wide placers policy to each program with approved code, and gives each node listed before owners switched it the grants its computer accepts and lets the chain place on it, as before. It also gives each program with approved code and no grants row a row with that code's grants, never writing over a row that exists. Each of these goes at most limit a call. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran, and a node is ruled as it was. Answers what it did with each placement (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Anyone.",
                 Op::Migrate { limit: 100 },
             ),
             op(
                 "Optional",
-                "Name the grants a program's halo code is handed beyond the ones its Code needs, on each node whose computer accepts them, or none to clear them: the validators' vote only. A node that accepts none of them still runs the code with its own grants.",
+                "Name the grants a program's halo code is handed beyond the ones its Code needs, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants.",
                 Op::Optional {
                     program: "workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
@@ -147,13 +147,37 @@ impl Described for Ops {
             ),
             op(
                 "Grants",
-                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and a computer the program runs on must accept every grant named. Clearing is refused while the program still runs in a slot.",
+                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and every node the program runs on must take every grant named. Clearing is refused while the program still runs in a slot.",
                 Op::Grants {
                     program: "compute".into(),
                     grants: Some(Grants {
                         grants: vec![Capability::Process, Capability::Submit],
                         targets: vec!["blobs".into()],
                     }),
+                },
+            ),
+            op(
+                "Allow",
+                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant the node no longer takes is taken away.",
+                Op::Allow {
+                    node: node_key(),
+                    grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
+                },
+            ),
+            op(
+                "Attach",
+                "Turn on or off whether the chain places on a node: its owner only. On, each program's placers and the validators' vote place, unplace and rule terms there beside the owner; off, only the owner does: slots already placed stay, each back on the owner's terms (calls from the owner alone, by the node's own label), so nothing the chain ruled there outlives it.",
+                Op::Attach {
+                    node: node_key(),
+                    attached: true,
+                },
+            ),
+            op(
+                "PlacersOf",
+                "Name the ownership policy whose admitted accounts place, unplace and rule terms of one program on nodes whose owner attached them, or none: the validators' vote or that program itself.",
+                Op::PlacersOf {
+                    program: "compute".into(),
+                    policy: Some(150),
                 },
             ),
         ]
@@ -202,12 +226,12 @@ impl Described for Queries {
             ),
             query(
                 "Terms",
-                "One slot's terms as the placement ACL ruled them, or null: none ruled.",
+                "One slot's terms as its owner or the chain ruled them, or null: none ruled.",
                 Query::Terms { id: 0 },
             ),
             query(
                 "Machine",
-                "The grants a node's computer accepts as it told them, or null: it told none, and accepts every grant but screen and input.",
+                "The grants a node's computer can do as it told them, or null: it told none, and can do every grant but screen and input.",
                 Query::Machine { key: node_key() },
             ),
             answered(
@@ -237,7 +261,7 @@ impl Described for Queries {
             ),
             query(
                 "Optional",
-                "The grants a program's halo code is handed beyond its own on each node that accepts them, empty when the vote named none.",
+                "The grants a program's halo code is handed beyond its own on each node that takes them, empty when the vote named none.",
                 Query::Optional {
                     program: "workspace".into(),
                 },
@@ -247,6 +271,19 @@ impl Described for Queries {
                 "A program's grants row: the grants its node code is handed and the other programs its node signature may reach, or none when the vote set none.",
                 Query::Grants {
                     program: "compute".into(),
+                },
+            ),
+            query(
+                "Hosting",
+                "What one node's owner rules for it: the node, whether the chain places on it, the grants its owner allows and the grants it takes (those within what its computer can do); null for an unlisted key.",
+                Query::Hosting { key: node_key() },
+            ),
+            query(
+                "PlacersOf",
+                "Each program's placers policy in program order after a program, at most limit (100 if omitted), with next to read on.",
+                Query::PlacersOf {
+                    after: None,
+                    limit: Some(20),
                 },
             ),
         ]

@@ -1,5 +1,6 @@
 //! After genesis, on the network: the founder's account, the validator vote its node holds for it,
-//! every halo code the network approves held, and the halo programs placed on the node.
+//! every halo code the network approves held, and the halo programs placed on the node, which the
+//! founder lets the network place on and allows the grants they need.
 
 use abi::founding::{InputKind, Reply};
 use halo_contract as halo;
@@ -162,6 +163,7 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
     if placed(port, node, program).await? {
         return Ok(());
     }
+    hosted(port, node, program).await?;
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),
         program: program.to_owned(),
@@ -182,6 +184,41 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
             )),
         },
     }
+}
+
+async fn hosted(port: &impl Port, node: &[u8], program: &str) -> Result<(), Refused> {
+    let asked = halo::ask::Hosting { key: node.to_vec() };
+    let Some(hosting) = call::asked(port, HALO, asked).await? else {
+        return Err("This node is not listed on the network.".to_owned());
+    };
+    let row = halo::ask::Grants {
+        program: program.to_owned(),
+    };
+    let needs = call::asked(port, HALO, row)
+        .await?
+        .unwrap_or_default()
+        .grants;
+    let unallowed: Vec<halo::Capability> = (needs.iter())
+        .filter(|grant| !hosting.allowed.contains(grant))
+        .copied()
+        .collect();
+    if !unallowed.is_empty() {
+        let mut grants = hosting.allowed;
+        grants.extend(unallowed);
+        let allow = halo::Op::Allow {
+            node: node.to_vec(),
+            grants,
+        };
+        call::send(port, HALO, &allow).await?;
+    }
+    if !hosting.chain_places {
+        let attach = halo::Op::Attach {
+            node: node.to_vec(),
+            attached: true,
+        };
+        call::send(port, HALO, &attach).await?;
+    }
+    Ok(())
 }
 
 async fn placed(port: &impl Port, node: &[u8], program: &str) -> Result<bool, Refused> {

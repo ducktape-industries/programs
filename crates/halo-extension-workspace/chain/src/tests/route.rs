@@ -32,6 +32,21 @@ fn listed(chain: &MockChain, node: &[u8], owner: AccountNumber) {
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
+    let ruled = [
+        halo::Op::Attach {
+            node: node.to_vec(),
+            attached: true,
+        },
+        halo::Op::Allow {
+            node: node.to_vec(),
+            grants: halo::Capability::ALL.to_vec(),
+        },
+    ];
+    for op in ruled {
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &op)
+            .unwrap();
+    }
 }
 
 fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {

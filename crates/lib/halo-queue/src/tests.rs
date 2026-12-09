@@ -171,6 +171,13 @@ fn chain() -> MockChain {
         chain
             .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
             .unwrap();
+        let attach = halo::Op::Attach {
+            node: node.to_vec(),
+            attached: true,
+        };
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &attach)
+            .unwrap();
     }
     placed_by_the_vote(&chain, &NODE);
     chain
@@ -470,6 +477,13 @@ fn placed_other(chain: &MockChain) {
     };
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
+        .unwrap();
+    let attach = halo::Op::Attach {
+        node: OTHER.to_vec(),
+        attached: true,
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &attach)
         .unwrap();
     placed_by_the_vote(chain, &OTHER);
 }
