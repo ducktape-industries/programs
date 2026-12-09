@@ -400,6 +400,7 @@ fn resize_handle_round_trip_retains_routes_and_checks_its_child() {
         })),
         style: PLAIN,
         interactivity: Default::default(),
+        hold: None,
     });
     frame.styles = common::table(&[gen_native_style(&mut Rng::new(99))]);
     let mut decoded: Frame = decode(&encode(&frame)).unwrap();
@@ -420,6 +421,53 @@ fn resize_handle_round_trip_retains_routes_and_checks_its_child() {
         (Some(1), Some(2), Some(u32::MAX))
     );
     assert_eq!(cursor, Some(mouse::Cursor::ResizingHorizontally));
+}
+
+#[test]
+fn a_resize_hold_crosses_and_one_no_host_can_hold_is_dropped() {
+    let hold = view_wire::ResizeHold {
+        side: view_wire::HoldSide::After,
+        axis: view_wire::HoldAxis::Width,
+        size: 330.,
+        min: 280.,
+        max: 704.,
+    };
+    assert_eq!(
+        (hold.moved(-100.), hold.moved(100.), hold.moved(-1000.)),
+        (430., 280., 704.)
+    );
+    let unheld = [
+        (hold, true),
+        (
+            view_wire::ResizeHold {
+                size: f32::NAN,
+                ..hold
+            },
+            false,
+        ),
+        (view_wire::ResizeHold { min: 800., ..hold }, false),
+    ];
+    for (hold, kept) in unheld {
+        let mut frame = gen_frame_with(&mut Rng::new(17), 0, 0);
+        frame.root = Some(Node::ResizeHandle {
+            id: ElementIdWire::Name("divider".into()),
+            on_press: None,
+            on_release: None,
+            on_drag: Some(1),
+            cursor: None,
+            content: Box::new(Node::Space),
+            style: PLAIN,
+            interactivity: Default::default(),
+            hold: Some(hold),
+        });
+        frame.styles = common::table(&[gen_native_style(&mut Rng::new(99))]);
+        let mut decoded: Frame = decode(&encode(&frame)).unwrap();
+        sanitized(&mut decoded).unwrap();
+        let Some(Node::ResizeHandle { hold: crossed, .. }) = decoded.root else {
+            panic!("a resize handle");
+        };
+        assert_eq!(crossed.is_some(), kept, "{hold:?}");
+    }
 }
 
 #[test]

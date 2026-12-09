@@ -89,6 +89,7 @@ fn edge(
     design::edge(
         format!("chat-thread-below-{root}-edge"),
         words::RESIZE_THREAD,
+        None,
         theme,
         cx,
         move |chat: &mut Conversation, dy| {

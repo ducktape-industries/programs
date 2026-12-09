@@ -49,6 +49,7 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
             .child(design::divider(
                 "members-list-resize",
                 words::RESIZE_LIST,
+                list_held(view),
                 &theme,
                 cx,
                 |view, dx| {
@@ -68,10 +69,20 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
 
 /// The list's width: dragged or [`LIST`], within [`LIST_W`] and never
 /// taking the detail's [`DETAIL_MIN`].
-fn list_width(view: &Members) -> f32 {
+fn list_bounds(view: &Members) -> (f32, f32) {
     let (lo, hi) = LIST_W;
     let room = view.width - f32::from(DETAIL_MIN);
-    view.list.unwrap_or(LIST).clamp(lo, room.clamp(lo, hi))
+    (lo, room.clamp(lo, hi))
+}
+
+fn list_width(view: &Members) -> f32 {
+    let (least, most) = list_bounds(view);
+    view.list.unwrap_or(LIST).clamp(least, most)
+}
+
+fn list_held(view: &Members) -> design::Held {
+    let (least, most) = list_bounds(view);
+    design::Held::before(list_width(view), least, most)
 }
 
 /// The chosen account, scrolling on its own; `over` the list it carries

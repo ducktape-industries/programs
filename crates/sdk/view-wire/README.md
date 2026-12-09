@@ -35,6 +35,13 @@ ranges the host lays out as their `shown` text while no end of the selection lie
 in the span, and as themselves while one does, drawn faint either way. The host
 carries them across its own edits as it carries marks.
 
+A `Node::ResizeHandle` carries `hold` (wire level 55): the pane beside it that the
+host sizes while it is dragged, as `ResizeHold { side, axis, size, min, max }`. A host
+that reads it draws that pane at `ResizeHold::moved` of the drag so far and sends no
+`Event::Drag` while the handle is held, then one with the whole move as it is let go;
+a host before level 55 sends each move. `frame_sanitize` drops a hold no host can hold
+(a size that is not finite, or `min` above `max`).
+
 A `Node::Field` and a `Node::RichText` name a `language` when their whole text is
 code (wire level 44): the host colours it by that language, a fence's name or a
 file name, and an unknown one stays plain. A `Node::RichText` also carries

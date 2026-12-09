@@ -395,6 +395,7 @@ fn list_and_resize_handle_interactivity_is_sanitized() {
             on_release: None,
             on_drag: None,
             cursor: None,
+            hold: None,
             content: Box::new(Node::List {
                 id: ElementIdWire::Name("rows".into()),
                 path: vec![

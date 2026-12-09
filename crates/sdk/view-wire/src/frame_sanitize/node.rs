@@ -86,8 +86,11 @@ fn sanitize_fields(
     authored_path: &[ElementIdWire],
 ) -> Result<(), Refused> {
     match node {
+        Node::ResizeHandle { style, hold, .. } => {
+            walk.style(*style)?;
+            *hold = hold.filter(crate::ResizeHold::holds);
+        }
         Node::Container(crate::ContainerNode { style, .. })
-        | Node::ResizeHandle { style, .. }
         | Node::Sensor { style, .. }
         | Node::Text(crate::TextNode { style, .. }) => walk.style(*style)?,
         Node::Space | Node::Unknown { .. } | Node::Deferred { .. } => {}

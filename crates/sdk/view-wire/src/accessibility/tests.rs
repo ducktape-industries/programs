@@ -111,6 +111,7 @@ fn handle(interactivity: Interactivity) -> Node {
         on_drag: Some(1),
         cursor: None,
         content: Box::new(Node::empty()),
+        hold: None,
     }
 }
 

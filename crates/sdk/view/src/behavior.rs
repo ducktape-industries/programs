@@ -77,15 +77,17 @@ impl Styled for Sensor {
 pub struct ResizeHandle {
     interactivity: Box<Interactivity>,
     child: AnyElement,
-    listeners: Box<HandleListeners>,
+    grip: Box<Grip>,
     cursor: Option<CursorStyle>,
 }
 
-/// What a resize handle hears: each move while it is held, and its letting go.
+/// What a resize handle hears (each move while it is held, and its letting
+/// go) and the pane beside it the host holds while it is dragged.
 #[derive(Default)]
-struct HandleListeners {
+struct Grip {
     drag: Option<EventListener<(Pixels, Pixels)>>,
     release: Option<EventListener<()>>,
+    hold: Option<wire::ResizeHold>,
 }
 
 pub fn resize_handle(id: impl Into<ElementId>, child: impl IntoElement) -> ResizeHandle {
@@ -94,7 +96,7 @@ pub fn resize_handle(id: impl Into<ElementId>, child: impl IntoElement) -> Resiz
     ResizeHandle {
         interactivity,
         child: child.into_any_element(),
-        listeners: Box::default(),
+        grip: Box::default(),
         cursor: Some(CursorStyle::ResizeLeftRight),
     }
 }
@@ -104,17 +106,22 @@ impl ResizeHandle {
         mut self,
         listener: impl Fn(&(Pixels, Pixels), &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.listeners.drag = Some(Box::new(listener));
+        self.grip.drag = Some(Box::new(listener));
         self
     }
 
     pub fn on_release(mut self, listener: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
-        self.listeners.release = Some(Box::new(listener));
+        self.grip.release = Some(Box::new(listener));
         self
     }
 
     pub fn cursor(mut self, cursor: CursorStyle) -> Self {
         self.cursor = Some(cursor);
+        self
+    }
+
+    pub fn holds(mut self, hold: wire::ResizeHold) -> Self {
+        self.grip.hold = Some(hold);
         self
     }
 }
@@ -141,20 +148,21 @@ impl Element for ResizeHandle {
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         let style = lowering.style(&self.interactivity.base_style);
         let interactivity = self.interactivity.into_wire(lowering);
-        let listeners = *self.listeners;
+        let grip = *self.grip;
         wire::Node::ResizeHandle {
             id: lowering.own_id(),
             on_press: None,
-            on_release: listeners
+            on_release: grip
                 .release
                 .map(|listener| lowering.route(crate::slots::Kind::Release, listener)),
-            on_drag: listeners
+            on_drag: grip
                 .drag
                 .map(|listener| lowering.route(crate::slots::Kind::Drag, listener)),
             cursor: self.cursor.map(wire_cursor),
             content: Box::new(lowering.lower(self.child)),
             style,
             interactivity,
+            hold: grip.hold,
         }
     }
 }

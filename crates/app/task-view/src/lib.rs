@@ -181,14 +181,23 @@ pub(crate) fn held<T: Clone + PartialEq + 'static>(listed: Option<&Listed<T>>) -
     }
 }
 
-pub fn list_width(dragged: f32, width: f32) -> f32 {
+fn list_bounds(width: f32) -> (f32, f32) {
     let side = design::width::SIDE as f32;
-    let widest = (width - design::width::DETAIL as f32).max(side);
+    (side, (width - design::width::DETAIL as f32).max(side))
+}
+
+pub fn list_width(dragged: f32, width: f32) -> f32 {
+    let (side, widest) = list_bounds(width);
     let wanted = match dragged > 0. {
         true => dragged,
         false => width * ui::LIST_SHARE,
     };
     wanted.clamp(side, widest)
+}
+
+pub(crate) fn list_held(dragged: f32, width: f32) -> design::Held {
+    let (side, widest) = list_bounds(width);
+    design::Held::before(list_width(dragged, width), side, widest)
 }
 
 fn answer(host: Host, ask: u64, body: Vec<u8>, cx: &mut Context<Tasks>) {
@@ -321,7 +330,8 @@ impl Tasks {
     }
 
     pub(crate) fn drag_list(&mut self, dx: f32) {
-        self.list_w = list_width(self.list_w, self.width) + dx;
+        let (side, widest) = list_bounds(self.width);
+        self.list_w = (list_width(self.list_w, self.width) + dx).clamp(side, widest);
     }
 
     pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {

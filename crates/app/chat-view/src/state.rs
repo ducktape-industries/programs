@@ -830,11 +830,8 @@ impl Layout {
     /// settings clamped at read, never written back, so a narrow window
     /// leaves no mark on a wide one after it (rule 12).
     pub(crate) fn clamped(&self) -> Layout {
-        let (w, _) = self.viewport;
-        let side = w - ROOM_KEEPS_W;
-        let (lo, hi) = DETAILS_W;
-        let details = self.details.clamp(lo, side.clamp(lo, hi));
-        let thread = self.thread.clamp(THREAD_MIN_W, side.max(THREAD_MIN_W));
+        let details = self.details.clamp(DETAILS_W.0, self.details_most());
+        let thread = self.thread.clamp(THREAD_MIN_W, self.thread_most());
         Layout {
             details,
             thread,
@@ -865,13 +862,33 @@ impl Layout {
         resized
     }
 
-    /// A drag's new width, kept inside the pane's own bounds: what the
-    /// viewport allows is settled at read ([`Self::clamped`]).
+    fn details_most(&self) -> f32 {
+        let (lo, hi) = DETAILS_W;
+        (self.viewport.0 - ROOM_KEEPS_W).clamp(lo, hi)
+    }
+
+    fn thread_most(&self) -> f32 {
+        (self.viewport.0 - ROOM_KEEPS_W).max(THREAD_MIN_W)
+    }
+
+    pub(crate) fn held_details(&self) -> view::design::Held {
+        let shown = self.clamped().details;
+        view::design::Held::after(shown, DETAILS_W.0, self.details_most())
+    }
+
+    pub(crate) fn held_thread(&self) -> view::design::Held {
+        let shown = self.clamped().thread;
+        view::design::Held::after(shown, THREAD_MIN_W, self.thread_most())
+    }
+
+    /// A drag's new width, from the width the pane is drawn at, kept inside
+    /// the pane's own bounds: what the viewport allows is settled at read
+    /// ([`Self::clamped`]).
     pub(crate) fn drag_details(&mut self, dx: f32) {
-        self.details = (self.details - dx).clamp(DETAILS_W.0, DETAILS_W.1);
+        self.details = (self.clamped().details - dx).clamp(DETAILS_W.0, DETAILS_W.1);
     }
     pub(crate) fn drag_thread(&mut self, dx: f32) {
-        self.thread = (self.thread - dx).max(THREAD_MIN_W);
+        self.thread = (self.clamped().thread - dx).max(THREAD_MIN_W);
     }
 
     /// Whether a side pane `side` wide fits beside the room's

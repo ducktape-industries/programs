@@ -80,8 +80,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `Event::FrameAsked`, `host.framed`, `host.frame_ask` and `host.frame_answer`. Level 51:
 // `blob.section`, one custom section of a blob, read on the host. Level 52: `store.turn`,
 // `notify.sealed`, `notify.opening` and `notify.opened`. Level 53: the manifest's `stills`
-// line and `link.shows`. Level 54: `slot.showing`.
-pub const WIRE_LEVEL: u32 = 54;
+// line and `link.shows`. Level 54: `slot.showing`. Level 55: `Node::ResizeHandle`'s `hold`,
+// the pane the host sizes while the handle is dragged.
+pub const WIRE_LEVEL: u32 = 55;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;
@@ -152,8 +153,8 @@ mod styled_nodes;
 pub use styled_nodes::{ContainerNode, TextNode, TextTransform};
 mod node;
 pub use node::{
-    Anchor, AnchoredFitMode, AnchoredPositionMode, ImageObjectFit, ImageStyle, Node, RemoteMedia,
-    SvgSource, SvgTransformation, safe_asset_path,
+    Anchor, AnchoredFitMode, AnchoredPositionMode, HoldAxis, HoldSide, ImageObjectFit, ImageStyle,
+    Node, RemoteMedia, ResizeHold, SvgSource, SvgTransformation, safe_asset_path,
 };
 mod accessibility;
 pub use accessibility::{Fault, FaultKind, audit};

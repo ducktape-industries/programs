@@ -28,6 +28,7 @@ fn gen_tree(rng: &mut Rng, depth: usize, width: usize) -> Node {
                 content: Box::new(node),
                 style: PLAIN,
                 interactivity: Default::default(),
+                hold: None,
             },
             3 => Node::Sensor {
                 id: gen_id(rng),

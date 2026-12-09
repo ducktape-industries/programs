@@ -250,7 +250,8 @@ above) and its composer, indented, with no head row, as tall as its replies up t
 room's pane and scrolled inside that height. Root and box share one grey, the same for every
 thread, with a lighter grey under the pointer (`threads_open::shade`); a selected root shows its
 actions only under the pointer;
-its edge (`design::edge`) is dragged, or moved by the arrow keys, between nothing and the whole
+its edge (`design::edge`, holding no pane: the height is its replies', not a box beside the
+edge, so each move ticks the view) is dragged, or moved by the arrow keys, between nothing and the whole
 pane, and the height it was left at lasts while the app runs (`threads_open.rs`). Several
 threads stay open at once: `Room::threads` holds one entry per open root, each with its own
 replies, cursor, drawn list and scroll (`Pane::Thread(root)`). Beside the room, the side pane
@@ -264,6 +265,9 @@ theme, with the destructive action in the danger tone. Reaction emoji remain
 message content, not menu action icons. Labels, order and action routes are unchanged.
 The desktop thread can be widened beyond a fixed maximum; its displayed width
 still fits the available viewport without overwriting the saved width preference.
+A drag of the thread or details divider starts from the width the pane is drawn at, and the
+divider hands the host that width and its bounds (`Layout::held_thread`, `held_details`), so
+the host moves the pane while it is held and the view ticks once, as it is let go.
 Desktop and phone threads offer Latest when scrolled away from the last reply.
 It returns only that thread to its newest reply, following remaining reply pages;
 the room's position and navigation stay unchanged.

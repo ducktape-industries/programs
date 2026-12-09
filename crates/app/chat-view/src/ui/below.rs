@@ -90,6 +90,7 @@ fn edge(room: String, root: u64, theme: &Theme, cx: &mut Context<Chat>) -> impl 
     design::edge(
         format!("chat-thread-below-{root}-edge"),
         words::RESIZE_THREAD,
+        None,
         theme,
         cx,
         move |chat: &mut Chat, dy| {

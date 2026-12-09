@@ -32,6 +32,7 @@ pub(crate) fn render(
             .child(design::divider(
                 id("forge-files-resize"),
                 "Resize the file tree",
+                forge.layout.files_held(),
                 theme,
                 cx,
                 |forge: &mut Forge, dx| {

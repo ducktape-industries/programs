@@ -17,8 +17,12 @@ pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
 
+fn side_most(view: &Pages) -> f32 {
+    (view.width - SIDE_W).max(SIDE_W)
+}
+
 pub(crate) fn side_w(view: &Pages) -> f32 {
-    view.side_w.clamp(SIDE_W, (view.width - SIDE_W).max(SIDE_W))
+    view.side_w.clamp(SIDE_W, side_most(view))
 }
 
 pub(crate) fn pane_width(view: &Pages) -> f32 {
@@ -430,6 +434,7 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let divider = design::divider(
         "pages-side-resize",
         words::RESIZE_SIDE,
+        design::Held::after(side_w(view), SIDE_W, side_most(view)),
         &k.theme,
         cx,
         |view: &mut Pages, dx| view.drag_side(dx),

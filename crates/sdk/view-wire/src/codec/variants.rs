@@ -95,6 +95,7 @@ by_variant! {
         },
         ResizeHandle {
             id, style, interactivity: Optional, on_press, on_release, on_drag, cursor, content,
+            hold,
         },
         Deferred { priority, content },
         Sensor { id, style, on_bounds, child },

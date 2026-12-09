@@ -655,6 +655,29 @@ fn the_list_beside_a_task_takes_the_width_it_is_dragged_to_within_its_bounds() {
     });
     cx.run_until_parked();
     tasks.read(|tasks| assert_eq!(list_width(tasks.list_w, 1600.), shown + 40.));
+    let held = view::wire::ResizeHold {
+        side: view::wire::HoldSide::Before,
+        axis: view::wire::HoldAxis::Width,
+        size: shown + 40.,
+        min: side,
+        max: 1600. - detail,
+    };
+    assert_eq!(
+        crate::list_held(tasks.read(|tasks| tasks.list_w), 1600.),
+        view::design::Held::before(shown + 40., side, 1600. - detail)
+    );
+    cx.update(&tasks, |tasks, _, cx| {
+        tasks.drag_list(-5000.);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    tasks.read(|tasks| {
+        assert_eq!(
+            tasks.list_w, side,
+            "a drag past the edge stops at the least width"
+        );
+        assert_eq!(list_width(tasks.list_w, 1600.), held.moved(-5000.));
+    });
 }
 
 #[test]

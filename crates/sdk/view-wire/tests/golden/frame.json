@@ -498,6 +498,43 @@
                   "content": "divider",
                   "transform": null
                 }
+              },
+              "hold": {
+                "side": "After",
+                "axis": "Width",
+                "size": 330.0,
+                "min": 280.0,
+                "max": 704.0
+              }
+            }
+          },
+          {
+            "ResizeHandle": {
+              "id": {
+                "Name": "handle-edge"
+              },
+              "style": 0,
+              "interactivity": {},
+              "on_press": null,
+              "on_release": 7,
+              "on_drag": 8,
+              "cursor": "ResizingColumn",
+              "content": {
+                "Text": {
+                  "id": {
+                    "Name": "edge"
+                  },
+                  "style": 0,
+                  "content": "edge",
+                  "transform": null
+                }
+              },
+              "hold": {
+                "side": "Before",
+                "axis": "Height",
+                "size": 120.0,
+                "min": 0.0,
+                "max": 600.0
               }
             }
           },

@@ -46,6 +46,7 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
             .child(design::divider(
                 id("forge-rail-resize"),
                 "Resize the repository list",
+                forge.layout.tree_held(),
                 &theme,
                 cx,
                 |forge: &mut Forge, dx| {

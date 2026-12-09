@@ -1006,6 +1006,12 @@ HighlightStyle struct
   underline: Option(TypeName("UnderlineStyle"))
   strikethrough: Option(TypeName("StrikethroughStyle"))
   fade_out: Option(F32)
+HoldAxis enum
+  0 Width: Unit
+  1 Height: Unit
+HoldSide enum
+  0 Before: Unit
+  1 After: Unit
 HoverListenerMode enum
   0 InputModalityAware: Unit
   1 InputModalityIndependent: Unit
@@ -1360,6 +1366,7 @@ Node enum
     on_drag: Option(U32)
     cursor: Option(TypeName("Cursor"))
     content: TypeName("Node")
+    hold: Option(TypeName("ResizeHold"))
   6 Deferred struct
     priority: U64
     content: TypeName("Node")
@@ -1544,6 +1551,12 @@ Request struct
   id: U64
   kind: Str
   payload: Bytes
+ResizeHold struct
+  side: TypeName("HoldSide")
+  axis: TypeName("HoldAxis")
+  size: F32
+  min: F32
+  max: F32
 Result enum
   0 Ok: NewType(Bytes)
   1 Err: NewType(TypeName("Error"))

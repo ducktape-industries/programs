@@ -2732,29 +2732,87 @@ const STEP: f32 = 8.;
 /// The line between two panes, dragged to move it: `drag` takes the
 /// horizontal delta (and clamps the layout it moves). `label` names it
 /// ("Resize the room list"); focused, left and right move it by [`STEP`].
+/// `held` is the pane it sizes: the host draws it at the drag while the line
+/// is held and hands `drag` the whole move as it is let go.
 pub fn divider<V: 'static>(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
+    held: Held,
     theme: &Theme,
     cx: &mut crate::Context<V>,
     drag: impl Fn(&mut V, f32) + 'static,
 ) -> crate::ResizeHandle {
     let line = div().w(crate::px(1.)).h_full().bg(theme.border);
-    splitter(id, label, line, Across::Columns, theme, cx, drag)
+    splitter(
+        id,
+        label,
+        line,
+        Across::Columns,
+        Some(held),
+        theme,
+        cx,
+        drag,
+    )
 }
 
 /// The line under a pane, dragged to make the pane shorter or taller:
 /// `drag` takes the vertical delta. `label` names it; focused, up and down
-/// move it by [`STEP`].
+/// move it by [`STEP`]. `held`, when the pane is the box beside the line,
+/// lets the host draw it at the drag as [`divider`]'s does.
 pub fn edge<V: 'static>(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
+    held: Option<Held>,
     theme: &Theme,
     cx: &mut crate::Context<V>,
     drag: impl Fn(&mut V, f32) + 'static,
 ) -> crate::ResizeHandle {
     let line = div().w_full().h(crate::px(1.)).bg(theme.border);
-    splitter(id, label, line, Across::Rows, theme, cx, drag)
+    splitter(id, label, line, Across::Rows, held, theme, cx, drag)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    side: crate::wire::HoldSide,
+    size: f32,
+    min: f32,
+    max: f32,
+}
+
+impl Held {
+    pub fn before(size: f32, min: f32, max: f32) -> Self {
+        let side = crate::wire::HoldSide::Before;
+        Self {
+            side,
+            size,
+            min,
+            max,
+        }
+    }
+
+    pub fn after(size: f32, min: f32, max: f32) -> Self {
+        let side = crate::wire::HoldSide::After;
+        Self {
+            side,
+            size,
+            min,
+            max,
+        }
+    }
+
+    fn wire(self, across: Across) -> crate::wire::ResizeHold {
+        let axis = match across {
+            Across::Columns => crate::wire::HoldAxis::Width,
+            Across::Rows => crate::wire::HoldAxis::Height,
+        };
+        crate::wire::ResizeHold {
+            side: self.side,
+            axis,
+            size: self.size,
+            min: self.min,
+            max: self.max,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2763,11 +2821,13 @@ enum Across {
     Rows,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn splitter<V: 'static>(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     line: Div,
     across: Across,
+    held: Option<Held>,
     theme: &Theme,
     cx: &mut crate::Context<V>,
     drag: impl Fn(&mut V, f32) + 'static,
@@ -2811,7 +2871,12 @@ fn splitter<V: 'static>(
         drag(view, delta);
         cx.notify();
     });
-    crate::resize_handle(id, line)
+    let handle = crate::resize_handle(id, line);
+    let handle = match held {
+        Some(held) => handle.holds(held.wire(across)),
+        None => handle,
+    };
+    handle
         .on_drag(dragged)
         .cursor(cursor)
         .role(Role::Splitter)
@@ -3954,6 +4019,7 @@ mod tests {
                 .child(divider(
                     "panes-resize",
                     "Resize the list",
+                    Held::before(200., 100., 400.),
                     &theme,
                     cx,
                     |panes: &mut Self, dx| panes.moved.push(dx),
@@ -3961,6 +4027,7 @@ mod tests {
                 .child(edge(
                     "panes-edge",
                     "Resize the pane",
+                    Some(Held::after(120., 0., 600.)),
                     &theme,
                     cx,
                     |panes: &mut Self, dy| panes.edged.push(dy),
@@ -4004,6 +4071,34 @@ mod tests {
         }
         cx.simulate_drag("panes-edge", 0., 5.);
         panes.read(|panes| assert_eq!(panes.edged, [-8., 8., -32., 32., 5.]));
+    }
+
+    #[test]
+    fn a_divider_and_an_edge_hand_the_host_the_pane_they_hold() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let _ = cx.open::<Panes>();
+        let held = |cx: &crate::testing::TestAppContext, name: &str| match cx.find(name) {
+            Some(crate::wire::Node::ResizeHandle { hold, .. }) => *hold,
+            _ => panic!("{name} is a resize handle"),
+        };
+        let hold = |side, axis, size, min, max| {
+            Some(crate::wire::ResizeHold {
+                side,
+                axis,
+                size,
+                min,
+                max,
+            })
+        };
+        use crate::wire::{HoldAxis, HoldSide};
+        assert_eq!(
+            held(&cx, "panes-resize"),
+            hold(HoldSide::Before, HoldAxis::Width, 200., 100., 400.)
+        );
+        assert_eq!(
+            held(&cx, "panes-edge"),
+            hold(HoldSide::After, HoldAxis::Height, 120., 0., 600.)
+        );
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]

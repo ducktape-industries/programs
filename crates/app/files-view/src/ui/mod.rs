@@ -46,11 +46,20 @@ impl Layout {
     }
 }
 
-fn list_width(view: &Files) -> f32 {
+fn list_bounds(view: &Files) -> (f32, f32) {
     let available = view.width - DIVIDER_W;
-    view.list_width
-        .unwrap_or(available / 2.)
-        .clamp(LIST_KEEPS, (available - DETAIL_KEEPS).max(LIST_KEEPS))
+    (LIST_KEEPS, (available - DETAIL_KEEPS).max(LIST_KEEPS))
+}
+
+fn list_width(view: &Files) -> f32 {
+    let (least, most) = list_bounds(view);
+    let available = view.width - DIVIDER_W;
+    view.list_width.unwrap_or(available / 2.).clamp(least, most)
+}
+
+fn list_held(view: &Files) -> design::Held {
+    let (least, most) = list_bounds(view);
+    design::Held::before(list_width(view), least, most)
 }
 
 pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
@@ -135,6 +144,7 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         .child(design::divider(
             "files-list-resize",
             words::RESIZE_LIST,
+            list_held(view),
             &k.theme,
             cx,
             |view, dx| {

@@ -630,6 +630,12 @@ impl Layout {
         self.tree = self.tree.clamp(TREE_MIN, TREE_MAX);
         self.files = self.files.clamp(FILES_MIN, FILES_MAX);
     }
+    pub fn tree_held(&self) -> view::design::Held {
+        view::design::Held::before(self.tree, TREE_MIN, TREE_MAX)
+    }
+    pub fn files_held(&self) -> view::design::Held {
+        view::design::Held::before(self.files, FILES_MIN, FILES_MAX)
+    }
     pub fn narrow(&self) -> bool {
         self.width < NARROW_BELOW
     }

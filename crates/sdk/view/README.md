@@ -276,6 +276,11 @@ without either: `Hosted::frames_hear` says which.
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
   `design`'s `segmented`, `icon_button`, `divider` and `edge` take the words
   assistive technology reads; the audit catches one given none.
+- `design::divider` takes the pane it sizes as a `Held` (`Held::before` or
+  `Held::after` the line: the size the pane is drawn at, its least and its most),
+  and `design::edge` an optional one: the host draws that pane at the drag while
+  the line is held and hands `drag` the whole move as it is let go
+  (`ResizeHandle::holds`, the wire's `hold`).
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked

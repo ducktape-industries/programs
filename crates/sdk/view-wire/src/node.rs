@@ -4,6 +4,45 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ResizeHold {
+    pub side: HoldSide,
+    pub axis: HoldAxis,
+    pub size: f32,
+    pub min: f32,
+    pub max: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HoldSide {
+    Before,
+    After,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HoldAxis {
+    Width,
+    Height,
+}
+
+impl ResizeHold {
+    pub fn holds(&self) -> bool {
+        [self.size, self.min, self.max]
+            .iter()
+            .all(|n| n.is_finite())
+            && 0. <= self.min
+            && self.min <= self.max
+    }
+
+    pub fn moved(&self, delta: f32) -> f32 {
+        let grown = match self.side {
+            HoldSide::Before => delta,
+            HoldSide::After => -delta,
+        };
+        (self.size + grown).clamp(self.min, self.max)
+    }
+}
+
 /// The reference point used by the native GPUI anchored element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Anchor {
@@ -204,6 +243,8 @@ pub enum Node {
         on_drag: Option<u32>,
         cursor: Option<mouse::Cursor>,
         content: Box<Node>,
+        #[serde(default)]
+        hold: Option<ResizeHold>,
     },
     /// A deferred draw, painted after everything in the frame that is not.
     Deferred {

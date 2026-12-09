@@ -284,6 +284,7 @@ fn connected(
         (false, false) => design::divider(
             "chat-widget-resize",
             "Resize the widget",
+            chat.layout.held_details(),
             theme,
             cx,
             |chat, dx| chat.layout.drag_details(dx),
@@ -291,6 +292,7 @@ fn connected(
         (true, _) => design::divider(
             "chat-details-resize",
             "Resize channel details",
+            chat.layout.held_details(),
             theme,
             cx,
             |chat, dx| chat.layout.drag_details(dx),
@@ -298,6 +300,7 @@ fn connected(
         (false, true) => design::divider(
             "chat-thread-resize",
             "Resize the thread",
+            chat.layout.held_thread(),
             theme,
             cx,
             |chat, dx| chat.layout.drag_thread(dx),

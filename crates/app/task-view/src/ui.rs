@@ -365,6 +365,7 @@ impl Render for Tasks {
             design::divider(
                 "tasks-list-resize",
                 "Resize the task list",
+                crate::list_held(self.list_w, width),
                 &theme,
                 cx,
                 |view: &mut Tasks, dx| view.drag_list(dx),

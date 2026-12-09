@@ -211,6 +211,8 @@ const TREE: &[Trace] = &[
     trace::<view_wire::CanvasShape>,
     trace::<view_wire::DispatchPhase>,
     trace::<view_wire::ElementIdAtom>,
+    trace::<view_wire::HoldAxis>,
+    trace::<view_wire::HoldSide>,
     trace::<view_wire::HoverListenerMode>,
     trace::<view_wire::ImageData>,
     trace::<view_wire::ImageObjectFit>,

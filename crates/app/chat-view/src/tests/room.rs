@@ -1028,6 +1028,37 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
 }
 
 #[test]
+fn a_thread_drag_starts_from_the_width_it_is_drawn_at_which_the_host_holds() {
+    let (mut cx, view) = opened();
+    cx.simulate_resize(1920., 800.);
+    message::hover(&mut cx, &view, 1);
+    cx.simulate_click("chat-message-m1-thread");
+    cx.run_until_parked();
+    cx.simulate_drag("chat-thread-resize", -600., 0.);
+    cx.simulate_resize(1044., 800.);
+    let Some(wire::Node::ResizeHandle {
+        hold: Some(hold), ..
+    }) = cx.find("chat-thread-resize")
+    else {
+        panic!("the thread divider holds its pane");
+    };
+    let hold = *hold;
+    assert_eq!(
+        hold,
+        wire::ResizeHold {
+            side: wire::HoldSide::After,
+            axis: wire::HoldAxis::Width,
+            size: 704.,
+            min: 280.,
+            max: 704.,
+        }
+    );
+    cx.simulate_drag("chat-thread-resize", 100., 0.);
+    view.read(|chat| assert_eq!(chat.layout.thread, hold.moved(100.)));
+    view.read(|chat| assert_eq!(chat.layout.thread, 604.));
+}
+
+#[test]
 fn the_readers_post_in_a_linked_room_says_whether_it_reached_the_other_network() {
     let (mut cx, view) = opened();
     answer_both(
