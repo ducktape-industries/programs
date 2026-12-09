@@ -9,7 +9,7 @@ mod tests;
 mod tools;
 
 pub use halo_contract::*;
-pub use placements::{NODES, TERMS};
+pub use placements::{NODES, PLACED_FOR, TERMS};
 pub use program::Halo;
 
 fn policy_text(policy: &Option<u64>) -> describe::Value {

@@ -496,6 +496,74 @@ pub fn terms_read(event: &Handed) -> bool {
     )
 }
 
+pub const PLACEMENTS_FOLLOWED: u32 = 2;
+
+pub fn placements_followed(halo: &str, program: &str) -> FollowAsk {
+    FollowAsk {
+        id: PLACEMENTS_FOLLOWED,
+        program: halo.to_owned(),
+        prefixes: vec![halo::PLACED_FOR.key(&program.to_owned())],
+    }
+}
+
+pub async fn placed_follow_placements(ctx: &Ctx, program: &str) -> Result<(), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    placed_follow(ctx, &placements_followed(&halo, program)).await
+}
+
+pub fn placements_lost(
+    event: &Handed,
+    holding: impl FnOnce() -> Result<Vec<Vec<u8>>, Error>,
+) -> Result<Option<Vec<Vec<u8>>>, Error> {
+    let lost = match event {
+        Handed::Changed {
+            id: PLACEMENTS_FOLLOWED,
+            writes,
+            ..
+        }
+        | Handed::Unanswered {
+            id: PLACEMENTS_FOLLOWED,
+            writes,
+            ..
+        } => {
+            let removed = writes.iter().filter(|(_, value)| value.is_none());
+            removed
+                .map(|(key, _)| placed_node(key))
+                .collect::<Result<_, _>>()?
+        }
+        Handed::Seeded {
+            id: PLACEMENTS_FOLLOWED,
+            entries,
+            ..
+        } => {
+            let placed = entries.iter().map(|(key, _)| placed_node(key));
+            let placed = placed.collect::<Result<Vec<_>, _>>()?;
+            let holding = holding()?.into_iter();
+            holding.filter(|node| !placed.contains(node)).collect()
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(lost))
+}
+
+fn placed_node(key: &[u8]) -> Result<Vec<u8>, Error> {
+    halo::PLACED_FOR.key_of(key).map(|(_, node)| node)
+}
+
+pub fn nodes_holding(ctx: &QueryCtx, program: &str) -> Result<Vec<Vec<u8>>, Error> {
+    let mut scan = ASSIGNED.prefix_of(&());
+    let mut nodes = Vec::new();
+    loop {
+        let first = ASSIGNED.rows_of(ctx, program, scan.clone().limit(1))?;
+        let Some((node, _)) = first.into_iter().next() else {
+            return Ok(nodes);
+        };
+        let past = ASSIGNED.prefix_of(&node).end;
+        scan.start = past.ok_or_else(|| wrong_state("a node's runs end at the last key"))?;
+        nodes.push(node);
+    }
+}
+
 pub fn placed_assigned(
     ctx: &QueryCtx,
     program: &str,

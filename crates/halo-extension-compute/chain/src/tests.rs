@@ -1137,15 +1137,19 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_can
         limit: 10,
     };
     let anyone = Origin::Signed(OTHER_KEY.to_vec());
-    let held = chain.submit(anyone.clone(), PROGRAM, &lost).unwrap_err();
+    let answered = |chain: &MockChain| -> LostRuns {
+        let answer = chain.submit(anyone.clone(), PROGRAM, &lost).unwrap();
+        abi::decode(&answer).unwrap()
+    };
     assert_eq!(
-        held.code,
-        code::WRONG_STATE,
+        answered(&chain),
+        LostRuns::Placed,
         "a node that holds compute's placement ends its runs itself"
     );
+    assert_eq!(handed(&chain, 1), Some(NODE));
     ask(&chain, agent, Op::Cancel { id: 2 });
     unplaced(&chain, &NODE);
-    chain.submit(anyone.clone(), PROGRAM, &lost).unwrap();
+    assert_eq!(answered(&chain), LostRuns::Back { left: false });
     assert!(
         matches!(state(&chain, 1), Some(State::Queued(_))),
         "no node in turn takes it, so it waits queued"
@@ -1170,8 +1174,35 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_can
         .expect("the cancelled run tells its caller it ended");
     assert_eq!(ended.1["run"], 2);
     assert_eq!(ended.1["outcome"], "cancelled");
-    let none_left = chain.submit(anyone, PROGRAM, &lost).unwrap_err();
-    assert_eq!(none_left.code, code::NOT_FOUND);
+    assert_eq!(
+        answered(&chain),
+        LostRuns::Back { left: false },
+        "a second Lost for the node finds nothing to send back"
+    );
+}
+
+#[test]
+fn lost_sends_back_a_page_at_a_time_and_says_while_runs_are_left() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    for _ in 0..3 {
+        run(&chain, agent, &[]);
+    }
+    unplaced(&chain, &NODE);
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 2,
+    };
+    let anyone = Origin::Signed(OTHER_KEY.to_vec());
+    let answered = |chain: &MockChain| -> LostRuns {
+        let answer = chain.submit(anyone.clone(), PROGRAM, &lost).unwrap();
+        abi::decode(&answer).unwrap()
+    };
+    assert_eq!(answered(&chain), LostRuns::Back { left: true });
+    assert_eq!(answered(&chain), LostRuns::Back { left: false });
+    for id in 1..=3 {
+        assert!(matches!(state(&chain, id), Some(State::Queued(_))));
+    }
 }
 
 fn unplaced(chain: &MockChain, node: &[u8]) {

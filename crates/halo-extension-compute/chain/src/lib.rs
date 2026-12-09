@@ -215,7 +215,11 @@ impl Awaiting for Compute {
             }
             Op::Expire { id } => expired(&ctx, id),
             Op::Requeue { id, why } => requeue(&ctx, id, why).await,
-            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
+            Op::Lost { node, limit } => {
+                let lost = lost(&ctx, node, limit).await?;
+                ctx.set_return_data(abi::encode(&lost));
+                Ok(())
+            }
             Op::Migrate { rows, limit } => {
                 let trusted = config(&ctx)?.trusted;
                 let next = migrate::migrate(&ctx, rows, limit, &trusted)?;
@@ -459,23 +463,18 @@ async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     hand_out_again(ctx, id).await
 }
 
-async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
-    let hex = abi::hex(&node);
+async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
     if halo_queue::placed_on(ctx, &node)?.is_some() {
-        return Err(wrong_state(format!(
-            "node {hex} still holds compute's placement: its runs end by what it sends"
-        )));
+        return Ok(LostRuns::Placed);
     }
+    let hex = abi::hex(&node);
     let page = PageRequest {
         after: None,
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
     };
-    let calls = halo_queue::pending_calls(ctx, &node, &page)?.items;
-    if calls.is_empty() {
-        return Err(not_found(format!("no open run is handed to node {hex}")));
-    }
+    let handed = halo_queue::pending_calls(ctx, &node, &page)?;
     let why = format!("node {hex} holds compute's placement no more");
-    for Call { id, .. } in calls {
+    for Call { id, .. } in handed.items {
         halo_queue::untimed(ctx, id).await?;
         if STOPPING.has(ctx, &id) {
             let cut = format!("run {id} was cancelled and its node lost it: {why}");
@@ -485,7 +484,9 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         halo_queue::put_back(ctx, id, requeued(id, &hex, &why)).await?;
         hand_out_again(ctx, id).await?;
     }
-    Ok(())
+    Ok(LostRuns::Back {
+        left: handed.next.is_some(),
+    })
 }
 
 fn requeued(id: u64, node: &str, why: &str) -> Vec<u8> {

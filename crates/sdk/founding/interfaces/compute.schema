@@ -430,6 +430,49 @@
       }
     ],
     [
+      "LostRuns",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Placed",
+              "LostRuns__Placed"
+            ],
+            [
+              1,
+              "Back",
+              "LostRuns__Back"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "LostRuns__Back",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "left",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LostRuns__Placed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Migrating",
       {
         "enum": {
@@ -1599,6 +1642,10 @@
               [
                 "HandOut",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "Lost",
+                "LostRuns"
               ]
             ]
           }
