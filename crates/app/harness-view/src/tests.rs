@@ -1,3 +1,4 @@
+mod account_order;
 mod add_form;
 mod armed;
 mod budget;
@@ -315,6 +316,9 @@ struct Net {
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
+    model_order: Vec<String>,
+    model_owners: Option<u64>,
+    owners_group: Vec<u64>,
 }
 
 // The one node model's accounts are held on.
@@ -476,6 +480,9 @@ impl Default for Net {
             runs_no_model: false,
             halo: Vec::new(),
             here: None,
+            model_order: Vec::new(),
+            model_owners: None,
+            owners_group: Vec::new(),
         }
     }
 }
@@ -980,6 +987,9 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 ownership::Query::Defaults { .. } => ownership::Reply::Defaults(page(Vec::new())),
                 ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(None),
                 ownership::Query::Open { .. } => ownership::Reply::Open(None),
+                ownership::Query::InGroup { group, account } => ownership::Reply::InGroup(
+                    net.model_owners == Some(group) && net.owners_group.contains(&account),
+                ),
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
@@ -1010,6 +1020,16 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
             model::Query::Usage { .. } => model::Reply::Usage(page(net.model_usage.clone())),
+            model::Query::Order { provider } => {
+                let mut names: Vec<String> = (net.models.iter())
+                    .filter(|held| held.account.provider == provider)
+                    .map(|held| held.account.name.clone())
+                    .collect();
+                let place = |name: &String| net.model_order.iter().position(|it| it == name);
+                names.sort_by_key(|name| place(name).unwrap_or(usize::MAX));
+                model::Reply::Order(names)
+            }
+            model::Query::Owners => model::Reply::Owners(net.model_owners),
             model::Query::Ready { provider } => {
                 let count = net
                     .serving

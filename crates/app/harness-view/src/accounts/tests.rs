@@ -7,6 +7,7 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
             accounts,
             nodes,
             here: None,
+            orders: false,
         }),
         ..AccountsDraft::default()
     }
@@ -220,4 +221,54 @@ fn with_no_session_sign_in_again_begins_nothing_and_says_why() {
     assert!(matches!(then, Then::Stay));
     assert!(!draft.shown);
     assert!(draft.problem.is_some());
+}
+
+#[test]
+fn accounts_stand_in_the_order_model_asks_them() {
+    let held = vec![
+        account("claude-15-1", "anthropic"),
+        account("claude-15-2", "anthropic"),
+        account("claude-18-1", "anthropic"),
+    ];
+    let order = ["claude-18-1".to_owned(), "claude-15-1".to_owned()];
+    let names: Vec<String> = (in_order(held, &order).into_iter())
+        .map(|account| account.name)
+        .collect();
+    assert_eq!(names, ["claude-18-1", "claude-15-1", "claude-15-2"]);
+}
+
+#[test]
+fn an_owner_moves_each_account_only_among_its_providers() {
+    let held = [
+        account("claude-31-1", "anthropic"),
+        account("claude-18-1", "anthropic"),
+        account("claude-31-2", "anthropic"),
+        account("chatgpt-31-1", "openai"),
+    ];
+    assert_eq!(
+        moves(&held, true),
+        [
+            [None, Some(1)],
+            [Some(0), Some(2)],
+            [Some(1), None],
+            [None, None]
+        ]
+    );
+    assert_eq!(moves(&held, false), [[None, None]; 4]);
+}
+
+#[test]
+fn a_move_sends_models_order_and_rereads_once_done() {
+    let mut draft = draft(&[1], vec![account("claude-31-1", "anthropic")]);
+    let press = Press::Move("anthropic".into(), "claude-31-1".into(), 0);
+    let order = model::Op::Order {
+        provider: "anthropic".into(),
+        name: "claude-31-1".into(),
+        at: 0,
+    };
+    assert_eq!(sent(draft.press(press, Some(31))), Step::Op(order));
+    assert!(matches!(
+        draft.press(Press::Done(Ok(None)), Some(31)),
+        Then::Reread
+    ));
 }

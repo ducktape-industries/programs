@@ -1,16 +1,18 @@
-//! The model accounts screen, desktop and phone alike: each account model holds (whose, whether its
-//! node took it, lapsed or failed it), the add form with the node it goes to and the pasted code,
-//! and the provider pick the setup forms draw from the same accounts.
+//! The model accounts screen, desktop and phone alike: each account model holds, in the order it asks
+//! them (whose, its node's word, the owners group's Up and Down), the add form with the node it
+//! goes to and the pasted code, and the provider pick the setup forms draw from the same accounts.
 use view::design::{Ladder, size, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::{caption, pick, waiting};
 use crate::Agents;
-use crate::accounts::{Kind, Press};
+use crate::accounts::{Kind, Press, moves};
 use crate::words::serving_words;
 
 pub(crate) const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the network's nodes serve agents with, each held by the node it was added to.";
+
+pub(crate) const ORDER: &str = "A call asks its provider's accounts from the top: the first one serving takes it, and one its provider limited is passed over until its limit ends. A new account goes last, and a member of the owners group moves one with Up and Down.";
 
 fn pressing(
     press: Press,
@@ -62,6 +64,7 @@ fn input(field: Input, theme: &Theme) -> Input {
 
 fn row(
     account: &model::Account,
+    [up, down]: [Option<u64>; 2],
     me: Option<u64>,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -93,6 +96,26 @@ fn row(
         pressing(Press::Remove(account.provider.clone(), name.clone()), cx),
     )
     .kind(design::Kind::Quiet);
+    let up = up.map(|at| {
+        design::button(
+            SharedString::from(format!("account-up-{key}")),
+            "Up",
+            ladder,
+            theme,
+            pressing(Press::Move(account.provider.clone(), name.clone(), at), cx),
+        )
+        .kind(design::Kind::Quiet)
+    });
+    let down = down.map(|at| {
+        design::button(
+            SharedString::from(format!("account-down-{key}")),
+            "Down",
+            ladder,
+            theme,
+            pressing(Press::Move(account.provider.clone(), name.clone(), at), cx),
+        )
+        .kind(design::Kind::Quiet)
+    });
     div()
         .id(SharedString::from(format!("account-{key}")))
         .flex()
@@ -120,6 +143,8 @@ fn row(
         )
         .child(state)
         .children(again)
+        .children(up)
+        .children(down)
         .child(remove)
 }
 
@@ -250,10 +275,12 @@ pub(crate) fn section(
     let draft = &view.accounts;
     let body = match &draft.held {
         Loadable::Ready(held) | Loadable::Reloading(held, ..) => {
+            let moves = moves(&held.accounts, held.orders);
             let rows: Vec<Stateful<Div>> = view::keyed(&held.accounts, |account| {
                 format!("held-{}-{}", account.provider, account.name)
             })
-            .map(|(_, account)| row(account, view.me, cx, theme, ladder))
+            .zip(moves)
+            .map(|((_, account), moves)| row(account, moves, view.me, cx, theme, ladder))
             .collect();
             div()
                 .flex()
@@ -301,7 +328,8 @@ pub(crate) fn section(
                             1,
                             theme,
                         ))
-                        .child(caption(ABOUT, theme)),
+                        .child(caption(ABOUT, theme))
+                        .child(caption(ORDER, theme)),
                 )
                 .children(view.me.map(|_| add)),
         )

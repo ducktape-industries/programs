@@ -1,6 +1,6 @@
-//! The model accounts model holds on chain, read like any program: whose each is and whether its
-//! node took it, lapsed or failed it with its words. One added is sealed by the host for the node the
-//! person chose among those model is placed on (`op.model_seal`) and sent as model's Add.
+//! The model accounts model holds on chain, each provider's in the order model asks them: whose each
+//! is, whether its node took, lapsed or failed it, and Up and Down for a member of model's owners
+//! group. One added is sealed by the host for the node the person chose and sent as model's Add.
 use halo_contract as halo;
 use serde::{Deserialize, Serialize};
 use view::methods::{
@@ -81,6 +81,7 @@ pub(crate) struct Held {
     pub accounts: Vec<model::Account>,
     pub nodes: Vec<Vec<u8>>,
     pub here: Option<Vec<u8>>,
+    pub orders: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -110,6 +111,7 @@ pub(crate) enum Press {
     Open,
     Finish,
     Remove(String, String),
+    Move(String, String, u64),
     Done(Result<Option<Login>, String>),
 }
 
@@ -287,6 +289,10 @@ impl AccountsDraft {
             Press::Remove(provider, name) => {
                 Then::Send(Box::new(Step::Op(model::Op::Remove { provider, name })))
             }
+            Press::Move(provider, name, at) => {
+                let order = model::Op::Order { provider, name, at };
+                Then::Send(Box::new(Step::Op(order)))
+            }
             Press::Done(Ok(Some(login))) => {
                 self.sending = None;
                 self.login = Some(login);
@@ -315,6 +321,25 @@ pub(crate) fn ordered(mut nodes: Vec<Vec<u8>>, here: Option<&[u8]>) -> Vec<Vec<u
         nodes.insert(0, node);
     }
     nodes
+}
+
+pub(crate) fn in_order(mut accounts: Vec<model::Account>, order: &[String]) -> Vec<model::Account> {
+    let place = |name: &String| order.iter().position(|listed| listed == name);
+    accounts.sort_by_key(|account| place(&account.name).unwrap_or(order.len()));
+    accounts
+}
+
+pub(crate) fn moves(accounts: &[model::Account], orders: bool) -> Vec<[Option<u64>; 2]> {
+    let mut moves = Vec::with_capacity(accounts.len());
+    for same in accounts.chunk_by(|one, next| one.provider == next.provider) {
+        let last = same.len() - 1;
+        for place in 0..same.len() {
+            let up = (orders && place > 0).then(|| place as u64 - 1);
+            let down = (orders && place < last).then(|| place as u64 + 1);
+            moves.push([up, down]);
+        }
+    }
+    moves
 }
 
 async fn runs_model(host: &Host, node: &[u8]) -> Result<bool, Error> {
@@ -373,7 +398,14 @@ async fn here(host: &Host) -> Result<Option<Vec<u8>>, Error> {
     }
 }
 
-pub(crate) async fn held(host: Host) -> Result<Held, Error> {
+async fn orders(host: &Host, account: u64) -> Result<bool, Error> {
+    let Some(group) = host.query(model::ask::Owners).await? else {
+        return Ok(false);
+    };
+    host.query(ownership::ask::InGroup { group, account }).await
+}
+
+pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     let read = host
         .query_all(|after| model::ask::Accounts {
             page: read::page(after),
@@ -383,13 +415,24 @@ pub(crate) async fn held(host: Host) -> Result<Held, Error> {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
         read => read?,
     };
-    let accounts: Vec<model::Account> = rows.into_iter().map(|held| held.account).collect();
+    let mut accounts = Vec::with_capacity(rows.len());
+    for same in rows.chunk_by(|one, next| one.account.provider == next.account.provider) {
+        let provider = same[0].account.provider.clone();
+        let order = host.query(model::ask::Order { provider }).await?;
+        let held = same.iter().map(|held| held.account.clone()).collect();
+        accounts.extend(in_order(held, &order));
+    }
+    let orders = match me {
+        Some(account) if !accounts.is_empty() => orders(&host, account).await?,
+        _ => false,
+    };
     let here = here(&host).await?;
     let nodes = ordered(model_nodes(&host).await?, here.as_deref());
     Ok(Held {
         accounts,
         nodes,
         here,
+        orders,
     })
 }
 
@@ -439,7 +482,8 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
 impl Agents {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
-        cx.load(self, held(host), |view| &mut view.accounts.held);
+        let me = self.me;
+        cx.load(self, held(host, me), |view| &mut view.accounts.held);
     }
 
     pub(crate) fn press_account(&mut self, press: Press, cx: &mut Context<Self>) {
