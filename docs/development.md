@@ -182,10 +182,10 @@ its schema and any view embedded (`crates/sdk/founding`), stamped with the commi
 from (`ducktape.source`, which the programs role's `Sources` reads back; a checkout with changes
 git sees stamps none), `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
-address are filled, and `catalog.toml`: every program and view a founder may pick, at founding
-or later from the app (`crates/sdk/founding/catalog.toml`, each with its title, line, needs and,
+address are filled, and `catalog.toml`: every program and view a network may run, founded with it
+or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title, line, needs and,
 written in, its code file, params and roles), every one it offers packed beside the founded ones.
-`founding.toml`'s programs are the default pick: they stand in the catalog's order, each after
+`founding.toml`'s programs are what a new network founds with, every one, with no pick: they stand in the catalog's order, each after
 what its `init` calls, and hold every program each of them needs; the build refuses one that
 does not.
 It also carries `founding.wasm` (`crates/sdk/founding-procedure`): the founding procedure

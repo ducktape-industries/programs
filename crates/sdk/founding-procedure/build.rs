@@ -46,29 +46,17 @@ fn table(path: &str) -> toml::Table {
         .unwrap_or_else(|error| panic!("{path} reads as toml: {error}"))
 }
 
-fn offered(out: &mut String) {
+fn founded(out: &mut String) {
     let catalog = table(CATALOG);
     let founding = table(FOUNDING);
     let programs = rows(&founding, "programs").into_iter();
-    let programs = programs.map(|row| (word(row, "id"), words(row, "roles")));
+    let programs = programs.map(|row| word(row, "id"));
     let views = rows(&founding, "views").into_iter();
-    let views = views.map(|row| (word(row, "name"), Vec::new()));
-    out.push_str("pub const FOUNDED: &[Offered] = &[\n");
-    for (id, roles) in programs.chain(views) {
-        let offered = rows(&catalog, "programs");
-        let Some(row) = offered.into_iter().find(|row| word(row, "id") == id) else {
-            continue;
-        };
-        writeln!(
-            out,
-            "    Offered {{ id: {id:?}, title: {:?}, summary: {:?}, roles: &{roles:?}, needs: &{:?} }},",
-            word(row, "title"),
-            word(row, "summary"),
-            words(row, "needs"),
-        )
-        .expect("a string takes a write");
-    }
-    out.push_str("];\n");
+    let views = views.map(|row| word(row, "name"));
+    let offered = rows(&catalog, "programs");
+    let offered = |id: &&str| offered.iter().any(|row| word(row, "id") == *id);
+    let founded: Vec<&str> = programs.chain(views).filter(offered).collect();
+    writeln!(out, "pub const FOUNDED: &[&str] = &{founded:?};").expect("a string takes a write");
 }
 
 fn onboarding(out: &mut String) {
@@ -126,7 +114,7 @@ fn onboarding(out: &mut String) {
 
 fn main() {
     let mut out = String::new();
-    offered(&mut out);
+    founded(&mut out);
     onboarding(&mut out);
     let dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     std::fs::write(Path::new(&dir).join("pack.rs"), out).expect("OUT_DIR takes pack.rs");

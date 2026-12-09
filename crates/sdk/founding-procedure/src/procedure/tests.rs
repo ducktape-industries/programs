@@ -64,7 +64,6 @@ struct Fake {
     found: RefCell<Option<Found>>,
     seed: Option<&'static str>,
     fails: Option<&'static str>,
-    untick: Vec<&'static str>,
     running: Option<Vec<&'static str>>,
     unlisted: bool,
 }
@@ -116,27 +115,22 @@ impl Fake {
 
     fn ask(&self, input: abi::founding::Input) -> Reply {
         self.asked.borrow_mut().push(input.title.clone());
-        let chosen = |many: bool| match &input.kind {
-            abi::founding::InputKind::Choose { choices, .. } => {
+        let chosen = || match &input.kind {
+            abi::founding::InputKind::Choose { choices, many } => {
                 let picked = choices.iter().filter(|choice| choice.chosen);
                 let ids: Vec<String> = picked.map(|choice| choice.id.clone()).collect();
-                assert!(many | (ids.len() == 1), "{} offers one choice", input.title);
+                assert!(
+                    !*many && ids.len() == 1,
+                    "{} offers one choice",
+                    input.title
+                );
                 Reply::Chosen(ids)
             }
             other => panic!("{} asks {other:?}", input.title),
         };
         match input.title.as_str() {
             "Name your network" => Reply::Text("pond".into()),
-            "Where members reach this node" => chosen(false),
-            "Programs" => match chosen(true) {
-                Reply::Chosen(ids) => {
-                    let kept = ids
-                        .into_iter()
-                        .filter(|id| !self.untick.contains(&id.as_str()));
-                    Reply::Chosen(kept.collect())
-                }
-                other => other,
-            },
+            "Where members reach this node" => chosen(),
             "Your name" => Reply::Text("Ada".into()),
             "Model account" => Reply::ModelAccount(ModelAccount {
                 provider: "anthropic".into(),
@@ -145,7 +139,7 @@ impl Fake {
                 kind: "key".into(),
                 sealed: vec![4],
             }),
-            "Your team's model" => chosen(false),
+            "Your team's model" => chosen(),
             other => panic!("the procedure asks {other}"),
         }
     }
@@ -272,9 +266,8 @@ impl Fake {
                 let runs = match &self.running {
                     Some(running) => running.contains(&id.as_str()),
                     None => {
-                        let fixed = super::setup::fixed().contains(&id.as_str());
                         let mut picked = found.iter().flat_map(|found| found.picked.iter());
-                        fixed | picked.any(|picked| *picked == id)
+                        picked.any(|picked| *picked == id)
                     }
                 };
                 let entry = runs.then(|| programs_contract::Entry {
@@ -520,11 +513,10 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let first = [
         "Name your network",
         "Where members reach this node",
-        "Programs",
         "Your name",
     ];
-    assert_eq!(&asked[..4], first);
-    assert_eq!(&asked[4..], ["Model account", "Your team's model"]);
+    assert_eq!(&asked[..3], first);
+    assert_eq!(&asked[3..], ["Model account", "Your team's model"]);
     let found = fake.found.borrow().clone().unwrap();
     assert_eq!(
         (found.network.as_str(), found.halo.as_str()),
@@ -563,12 +555,17 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         Some("files Guard")
     );
     assert_eq!(ops(&fake, "files")[0], "files Commit");
-    assert!(
-        found
-            .picked
-            .contains(&"ducktape-industries/apps".to_owned())
-    );
-    assert!(!found.picked.contains(&"programs".to_owned()));
+    let founded: Vec<&str> = found.picked.iter().map(String::as_str).collect();
+    assert_eq!(founded, super::pack::FOUNDED);
+    for id in [
+        "programs",
+        "chat",
+        "harness",
+        "model",
+        "ducktape-industries/apps",
+    ] {
+        assert!(founded.contains(&id), "a new network founds {id}");
+    }
 }
 
 fn new() -> Start {
@@ -604,22 +601,12 @@ fn a_provider_whose_listing_ends_with_no_models_ends_the_founding() {
 }
 
 #[test]
-fn leaving_a_program_out_leaves_out_what_needs_it_and_the_chain_decides_what_is_set_up() {
+fn what_is_set_up_follows_what_the_chain_runs() {
     let fake = Fake {
-        untick: vec!["model"],
         running: Some(vec!["model", "harness"]),
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
-    let programs = fake
-        .asked
-        .borrow()
-        .iter()
-        .filter(|asked| *asked == "Programs")
-        .count();
-    assert_eq!(programs, 2);
-    let found = fake.found.borrow().clone().unwrap();
-    assert!(!found.picked.contains(&"harness".to_owned()));
     let chain = fake.chain.borrow();
     assert!(chain.placed.contains(&"model".to_owned()));
     assert!(!chain.placed.contains(&"crosspond".to_owned()));
