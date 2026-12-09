@@ -625,7 +625,8 @@ compute for one more than that on each side, so `git merge-base HEAD origin/<bra
 base. A pair forge cannot count, or one with no common base, is fetched one commit deep on each
 side.
 
-A run's cache line is `<repo> <branch>`: a check of a commit a protected branch (or the
+A run's cache line is its job's own, `<repo>/<workflow>/<job> <branch>` (the job its label
+names), so one job's run never sweeps away another job's units: a check of a commit a protected branch (or the
 repository's head) already holds, or of a commit a merge line staged into a protected target,
 writes that branch's line; any other reads its change's target's line, or the head's, and
 writes nothing. A merge line's staged commit runs only the jobs the repository requires

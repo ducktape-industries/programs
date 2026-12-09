@@ -711,7 +711,7 @@ fn cache_line(ctx: &ExecCtx, check: &CiCheck) -> Result<Value, Error> {
     let run = load_run(ctx, check.run)?;
     let line = |branch: &[u8], writes: bool| {
         let branch = String::from_utf8_lossy(branch).into_owned();
-        json!({"line": format!("{} {branch}", check.repo), "writes": writes})
+        json!({"line": format!("{} {branch}", job_name(check)), "writes": writes})
     };
     let target = match &run.event {
         CiEvent::Merge { n } | CiEvent::Opened { n } | CiEvent::Updated { n } => {
@@ -753,11 +753,12 @@ fn holds(ctx: &ExecCtx, repo: &str, commit: &str, branch: &[u8]) -> bool {
 }
 
 fn label(check: &CiCheck) -> String {
+    format!("check {} {}", check.id, job_name(check))
+}
+
+fn job_name(check: &CiCheck) -> String {
     let workflow = check.workflow.trim_end_matches(".toml");
-    format!(
-        "check {} {}/{workflow}/{}",
-        check.id, check.repo, check.job.id
-    )
+    format!("{}/{workflow}/{}", check.repo, check.job.id)
 }
 
 fn script(repo: &str, steps: &[String]) -> String {

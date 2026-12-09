@@ -51,9 +51,6 @@ pub fn heard_as(check: u64) -> Vec<u8> {
     tag
 }
 
-// The labels it registers under, and the compute want a check whose runs-on holds a label asks;
-// a check no label of `wants` matches asks the default want. A check's run writes the cache line of
-// the first ref of `lines` whose history holds its commit, and otherwise only reads the first's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub labels: Vec<String>,

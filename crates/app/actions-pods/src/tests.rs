@@ -611,7 +611,7 @@ fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
     assert_eq!(body["inputs"][1], given);
     assert_eq!(body["env"], json!({"FEATURE_SETS": "forge:program"}));
     assert_eq!(body["keep"], json!({"outputs": "blobs"}));
-    let unheld = json!({"line": "programs refs/heads/dev", "writes": false});
+    let unheld = json!({"line": "programs/gates/gates refs/heads/dev", "writes": false});
     assert_eq!(body["cache"], unheld, "no forge here holds the commit");
     let label = body["label"].as_str().unwrap_or_default();
     assert!(label.starts_with("check ") && label.ends_with(" programs/gates/gates"));
@@ -621,24 +621,25 @@ fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
 }
 
 #[test]
-fn a_check_writes_the_first_line_whose_ref_holds_its_commit_and_else_reads_the_first() {
+fn a_check_writes_its_jobs_line_at_the_first_ref_holding_its_commit_and_else_reads_the_first() {
     let lines = ["refs/heads/dev".to_owned(), "refs/heads/main".to_owned()];
-    let on_main = crate::rules::line_for("app", &lines, |line| line == "refs/heads/main");
+    let on_main =
+        crate::rules::line_for("app/gates/unit", &lines, |line| line == "refs/heads/main");
     assert_eq!(
         on_main,
-        json!({"line": "app refs/heads/main", "writes": true})
+        json!({"line": "app/gates/unit refs/heads/main", "writes": true})
     );
-    let on_both = crate::rules::line_for("app", &lines, |_| true);
+    let on_both = crate::rules::line_for("app/gates/unit", &lines, |_| true);
     assert_eq!(
         on_both,
-        json!({"line": "app refs/heads/dev", "writes": true})
+        json!({"line": "app/gates/unit refs/heads/dev", "writes": true})
     );
-    let nowhere = crate::rules::line_for("app", &lines, |_| false);
+    let nowhere = crate::rules::line_for("app/gates/unit", &lines, |_| false);
     assert_eq!(
         nowhere,
-        json!({"line": "app refs/heads/dev", "writes": false})
+        json!({"line": "app/gates/unit refs/heads/dev", "writes": false})
     );
-    let unlined = crate::rules::line_for("app", &[], |_| true);
+    let unlined = crate::rules::line_for("app/gates/unit", &[], |_| true);
     assert_eq!(unlined, serde_json::Value::Null);
 }
 

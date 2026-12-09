@@ -252,7 +252,8 @@ fn passed(check: u64) -> Op {
 }
 
 #[test]
-fn a_job_on_compute_awaits_its_run_and_errs_when_the_run_comes_back_refused() {
+fn a_job_on_compute_asks_its_own_cache_line_awaits_its_run_and_errs_when_the_run_comes_back_refused()
+ {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     rig.sandbox.chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     rig.sandbox
@@ -270,8 +271,14 @@ fn a_job_on_compute_awaits_its_run_and_errs_when_the_run_comes_back_refused() {
         rig.sandbox.chain.at(rig.height, TIME + second * 1_000);
     }
     let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
-    let [(want, deliver, _, _)] = asked.try_into().expect("one run asked of compute");
+    let [(want, deliver, _, body)] = asked.try_into().expect("one run asked of compute");
     assert_eq!(want.labels, ["trusted"]);
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let line = format!("{REPO}/ci/build refs/heads/main");
+    assert_eq!(
+        body["cache"],
+        serde_json::json!({"line": line, "writes": true})
+    );
     let build = check_of(&rig, &commit, "build");
     let event = compute::Event {
         id: 1,

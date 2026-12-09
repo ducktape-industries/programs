@@ -57,9 +57,11 @@ names none), `sh -c` over the job's steps with `set -e`, the job's env, the repo
 check's commit at `$WORK/<repo>`, each job input, and each output of a job it needs at
 `$WORK/needs/<job>/<path>` (`$NEEDS` names that folder), and a `label`, `check <id>
 <repo>/<workflow>/<job>`. The machine sets `$WORK`, `$OUT`, `$TMPDIR`, `$HOME` and `$CACHE`
-itself. `$CACHE` is the machine's cache line `<repo> <ref>` for the first ref of the params'
-`lines` whose history holds the check's commit (forge `Compare`, `ahead` 0), which the run writes
-when it passes; a check no such ref holds reads the first ref's line and leaves nothing in it.
+itself. `$CACHE` is the machine's cache line `<repo>/<workflow>/<job> <ref>`, the job's own, for
+the first ref of the params' `lines` whose history holds the check's commit (forge `Compare`,
+`ahead` 0), which the run writes when it passes; a check no such ref holds reads the first ref's
+line and leaves nothing in it. Each job keeps its own line, so a job's passed run leaves in it what
+its own build used and nothing another job's build needs.
 With no `lines`, a run keeps this runner's own line, as every requester's run does. A run asks for
 no cores: the machine alone decides what each run holds. A job's `cpu`, `memory` and `scratch` asks
 (actions `Asks`) are not read: a run writes only its own folders. The repository is the check's commit alone (a forge input of `depth` 1:

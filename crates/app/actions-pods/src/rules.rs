@@ -121,7 +121,9 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
 fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, String> {
     let needed = needed(ctx, check.id)?;
     let config = config(ctx).map_err(|refused| refused.message)?;
-    let cache = line_for(&check.repo, &config.lines, |line| holds(ctx, check, line));
+    let cache = line_for(&job_name(check), &config.lines, |line| {
+        holds(ctx, check, line)
+    });
     let body = run_body(check, needed, cache);
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let want = config.want_for(&check.job.runs_on);
@@ -350,12 +352,12 @@ fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value) -> Value {
     })
 }
 
-pub(crate) fn line_for(repo: &str, lines: &[String], holds: impl Fn(&str) -> bool) -> Value {
+pub(crate) fn line_for(job: &str, lines: &[String], holds: impl Fn(&str) -> bool) -> Value {
     let holding = lines.iter().find(|line| holds(line.as_str()));
     let Some(line) = holding.or(lines.first()) else {
         return Value::Null;
     };
-    json!({"line": format!("{repo} {line}"), "writes": holding.is_some()})
+    json!({"line": format!("{job} {line}"), "writes": holding.is_some()})
 }
 
 fn holds(ctx: &QueryCtx, check: &CheckRow, reference: &str) -> bool {
@@ -369,11 +371,12 @@ fn holds(ctx: &QueryCtx, check: &CheckRow, reference: &str) -> bool {
 }
 
 fn label(check: &CheckRow) -> String {
+    format!("check {} {}", check.id, job_name(check))
+}
+
+fn job_name(check: &CheckRow) -> String {
     let workflow = check.workflow.trim_end_matches(".toml");
-    format!(
-        "check {} {}/{workflow}/{}",
-        check.id, check.repo, check.job.id
-    )
+    format!("{}/{workflow}/{}", check.repo, check.job.id)
 }
 
 fn script(repo: &str, steps: &[String]) -> String {
