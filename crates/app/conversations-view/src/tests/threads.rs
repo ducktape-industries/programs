@@ -25,3 +25,46 @@ fn a_program_that_turned_threads_off_offers_no_reply_in_thread() {
     view.read(|chat| assert!(!chat.offered(Pane::Timeline, 1).thread));
     assert!(cx.find("chat-menu-reply").is_none());
 }
+
+#[test]
+fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
+    let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(4, 8, "the one reply")
+    });
+    let (mut cx, view) = a_whole_page(talk);
+    cx.simulate_resize(800., 600.);
+    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.run_until_parked();
+    assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
+    let tallest = view.read(|chat| {
+        let room = (chat.room.as_ref()).map_or(String::new(), |room| room.id.clone());
+        chat.threads_open.tallest(&room, 2, chat.room_height())
+    });
+    let cap = view.read(|chat| chat.list_cap(Pane::Thread(2)));
+    assert_eq!(cap, Some(px(tallest)));
+    fn list(node: &view::wire::Node) -> Option<&view::wire::Node> {
+        if matches!(node, view::wire::Node::List { .. }) {
+            return Some(node);
+        }
+        node.children().iter().find_map(list)
+    }
+    let replies = list(cx.node("chat-thread-below-2")).expect("its replies list");
+    assert!(
+        matches!(
+            replies,
+            view::wire::Node::List {
+                sizing: view::wire::ListSizingBehavior::Infer,
+                ..
+            }
+        ),
+        "the replies list is sized by its rows, not given the cap as its height"
+    );
+    let style = &cx.styles()[replies.style().expect("the list's style")];
+    assert_eq!(
+        style.max_size.height,
+        Some(px(tallest).into()),
+        "and stops at the cap, where it scrolls"
+    );
+}

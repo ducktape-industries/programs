@@ -19,13 +19,15 @@ pub(super) fn list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let fits = chat.list_cap(pane).is_some();
     let frame = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
             Pane::Thread(_) => "chat-thread-messages",
         })
         .relative()
-        .flex_1()
+        .when(fits, |el| el.flex_initial())
+        .when(!fits, |el| el.flex_1())
         .min_h(px(0.))
         .flex()
         .flex_col();
@@ -98,6 +100,12 @@ fn rows(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
+    let cap = chat.list_cap(pane);
+    let fits = cap.is_some();
+    let sizing = match fits {
+        true => ListSizingBehavior::Infer,
+        false => ListSizingBehavior::Auto,
+    };
     let projection = chat.burst_projection(pane);
     let messages = projection.messages;
     let groups = projection.groups;
@@ -202,7 +210,10 @@ fn rows(
         Pane::Timeline => list.py(design::space::SM),
         Pane::Thread(_) => list.pb(design::space::LG),
     })
-    .flex_1()
+    .with_sizing_behavior(sizing)
+    .when_some(cap, |list, cap| list.max_h(cap))
+    .when(fits, |list| list.flex_initial())
+    .when(!fits, |list| list.flex_1())
     .min_h(px(0.))
     .w_full()
 }

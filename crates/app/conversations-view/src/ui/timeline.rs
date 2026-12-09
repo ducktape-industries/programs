@@ -26,12 +26,14 @@ pub fn list(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let messages = chat.messages(pane);
+    let fits = chat.list_cap(pane).is_some();
     let content = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
             Pane::Thread(_) => "chat-thread-messages",
         })
-        .flex_1()
+        .when(fits, |el| el.flex_initial())
+        .when(!fits, |el| el.flex_1())
         .min_h(px(0.))
         .flex()
         .flex_col();
@@ -60,7 +62,8 @@ pub fn list(
                     .relative()
                     .flex()
                     .flex_col()
-                    .flex_1()
+                    .when(fits, |el| el.flex_initial())
+                    .when(!fits, |el| el.flex_1())
                     .min_h(px(0.))
                     .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
                     .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
@@ -235,6 +238,12 @@ fn rows(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let ladder = *ladder;
+    let cap = chat.list_cap(pane);
+    let fits = cap.is_some();
+    let sizing = match fits {
+        true => ListSizingBehavior::Infer,
+        false => ListSizingBehavior::Auto,
+    };
     let projection = chat.burst_projection(pane);
     let groups = projection.groups;
     let original_indices = projection.original_indices;
@@ -362,10 +371,18 @@ fn rows(
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
     )
-    .flex_1()
+    .with_sizing_behavior(sizing)
+    .when_some(cap, |list, cap| list.max_h(cap))
+    .when(fits, |list| list.flex_initial())
+    .when(!fits, |list| list.flex_1())
     .min_h(px(0.))
     .w_full();
-    grid.flex().flex_col().flex_1().min_h(px(0.)).child(list)
+    let grid = grid.flex().flex_col();
+    let grid = match fits {
+        true => grid.flex_initial(),
+        false => grid.flex_1(),
+    };
+    grid.min_h(px(0.)).child(list)
 }
 
 fn body_of(

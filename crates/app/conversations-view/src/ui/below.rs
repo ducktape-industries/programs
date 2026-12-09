@@ -1,6 +1,6 @@
 //! A thread open below its message: in a place with threads an indented box under its root, one
-//! grey with it, holding the side pane's body, its replies as tall as its edge is dragged; in a
-//! place without them its replies, drawn as rows in the conversation's own flow under their root.
+//! grey with it, holding the side pane's body, its replies as tall as they are up to their cap; in
+//! a place without them its replies, drawn as rows in the conversation's own flow under their root.
 use view::design::{Ladder, space};
 use view::prelude::*;
 
@@ -25,18 +25,19 @@ pub(crate) fn thread(
         (false, false) => body(chat, room, thread, cx, theme, ladder),
     };
     let mut body = body.into_iter();
-    let replies = body.next();
-    let replies = div()
-        .id(format!("chat-thread-below-{root}-replies"))
-        .w_full()
-        .flex()
-        .flex_col()
-        .children(replies);
+    let replies = div().w_full().flex().flex_col().children(body.next());
+    let id = format!("chat-thread-below-{root}-replies");
     if flat {
-        return Some(replies.into_any_element());
+        return Some(replies.id(id).into_any_element());
     }
-    let tall = (chat.threads_open).tallest(&room.id, root, chat.room_height());
-    let replies = replies.h(px(tall));
+    let replies_settled = thread.replies.ready().is_some() && thread.paging.is_none();
+    let room_id = room.id.clone();
+    let drawn = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
+        let height = f32::from(bounds.size.height);
+        chat.threads_open
+            .drawn(&room_id, root, height, replies_settled);
+    });
+    let replies = sensor(id, replies).on_bounds(drawn);
     let boxed = div()
         .id(format!("chat-thread-below-{root}"))
         .w_full()

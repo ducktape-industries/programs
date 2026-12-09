@@ -1,5 +1,5 @@
-//! A thread open below its message: how tall its box stands, seven tenths of the conversation's
-//! pane until the reader drags its edge; each conversation's roots apart.
+//! A thread open below its message: its replies stand as tall as they are, at most seven tenths of
+//! the conversation's pane, until the reader drags its edge; each conversation's roots apart.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -8,20 +8,34 @@ use view::prelude::*;
 use crate::state::Pointed;
 use crate::{Conversation, Pane};
 
-const OPENS_AT_OF_THE_PANE: f32 = 0.7;
+const OPENS_AT_MOST_OF_THE_PANE: f32 = 0.7;
 
 #[derive(Serialize, Deserialize, Default)]
 pub(crate) struct ThreadsOpening {
     dragged_to: BTreeMap<String, BTreeMap<u64, f32>>,
+    #[serde(skip)]
+    drawn_at: BTreeMap<String, BTreeMap<u64, f32>>,
 }
 
 impl ThreadsOpening {
     pub(crate) fn tallest(&self, room: &str, root: u64, pane: f32) -> f32 {
-        at(&self.dragged_to, room, root).unwrap_or(pane * OPENS_AT_OF_THE_PANE)
+        at(&self.dragged_to, room, root).unwrap_or(pane * OPENS_AT_MOST_OF_THE_PANE)
+    }
+
+    pub(crate) fn drawn(&mut self, room: &str, root: u64, height: f32, replies_settled: bool) {
+        (self.drawn_at.entry(room.to_owned()).or_default()).insert(root, height);
+        let dragged = (self.dragged_to.get_mut(room)).and_then(|roots| roots.get_mut(&root));
+        if let Some(dragged) = dragged.filter(|_| replies_settled) {
+            *dragged = dragged.min(height);
+        }
     }
 
     pub(crate) fn drag(&mut self, room: &str, root: u64, dy: f32, pane: f32) {
-        let to = (self.tallest(room, root, pane) + dy).clamp(0., pane.max(0.));
+        let from = match at(&self.dragged_to, room, root) {
+            Some(dragged) => dragged,
+            None => at(&self.drawn_at, room, root).unwrap_or(self.tallest(room, root, pane)),
+        };
+        let to = (from + dy).clamp(0., pane.max(0.));
         (self.dragged_to.entry(room.to_owned()).or_default()).insert(root, to);
     }
 
@@ -61,6 +75,17 @@ impl Conversation {
         (self.room.as_ref()).is_some_and(|room| !crate::place::threads(&room.id))
     }
 
+    pub(crate) fn list_cap(&self, pane: Pane) -> Option<Pixels> {
+        let Pane::Thread(root) = pane else {
+            return None;
+        };
+        let room = (self.room.as_ref()).filter(|_| !self.flat())?;
+        let tallest = self
+            .threads_open
+            .tallest(&room.id, root, self.room_height());
+        Some(px(tallest))
+    }
+
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
         match pane {
             Pane::Thread(_) => true,
@@ -93,23 +118,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_thread_opens_at_seven_tenths_of_the_pane_whatever_it_holds() {
+    fn a_thread_opens_at_most_seven_tenths_of_the_pane() {
         let opening = ThreadsOpening::default();
         assert_eq!(opening.tallest("a", 1, 1000.), 700.);
     }
 
     #[test]
-    fn a_drag_moves_the_box_from_where_it_stands() {
+    fn a_first_drag_starts_from_the_height_drawn_not_the_cap() {
         let mut opening = ThreadsOpening::default();
+        opening.drawn("a", 1, 200., true);
         opening.drag("a", 1, -50., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 650.);
+        assert_eq!(opening.tallest("a", 1, 1000.), 150.);
         opening.drag("a", 1, -30., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 620.);
+        assert_eq!(opening.tallest("a", 1, 1000.), 120.);
     }
 
     #[test]
     fn a_drag_keeps_the_box_between_nothing_and_the_whole_pane() {
         let mut opening = ThreadsOpening::default();
+        opening.drawn("a", 1, 600., true);
         opening.drag("a", 1, 900., 1000.);
         assert_eq!(opening.tallest("a", 1, 1000.), 1000.);
         opening.drag("a", 1, -5000., 1000.);
@@ -118,8 +145,22 @@ mod tests {
     }
 
     #[test]
+    fn a_height_dragged_past_the_replies_settles_on_them_once_they_are_read() {
+        let mut opening = ThreadsOpening::default();
+        opening.drawn("a", 1, 300., true);
+        opening.drag("a", 1, 400., 1000.);
+        opening.drawn("a", 1, 80., false);
+        assert_eq!(opening.tallest("a", 1, 1000.), 700.);
+        opening.drawn("a", 1, 320., true);
+        assert_eq!(opening.tallest("a", 1, 1000.), 320.);
+        opening.drag("a", 1, -20., 1000.);
+        assert_eq!(opening.tallest("a", 1, 1000.), 300.);
+    }
+
+    #[test]
     fn each_thread_and_each_rooms_root_keeps_its_own_height() {
         let mut opening = ThreadsOpening::default();
+        opening.drawn("a", 1, 700., true);
         opening.drag("a", 1, -100., 1000.);
         assert_eq!(opening.tallest("a", 1, 1000.), 600.);
         assert_eq!(opening.tallest("a", 2, 1000.), 700.);
