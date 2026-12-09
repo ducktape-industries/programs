@@ -76,6 +76,9 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if matches!(frame.body, Body::Turn { .. }) {
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
+    if matches!(frame.body, Body::Post { .. }) {
+        crate::stalled::heard(ctx, thread.id);
+    }
     crate::usage::recorded(ctx, thread, &frame)?;
     crate::extensions::recorded(ctx, thread, &frame)?;
     FRAMES.put(ctx, &(thread.id, seq), &frame)?;
@@ -790,6 +793,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     SPLICES_CHECKED.remove(ctx, &thread.id);
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
+    crate::stalled::let_go(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
@@ -991,10 +995,11 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
 pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     retire(ctx, id)?;
     crate::idle_compaction::arm(ctx, id).await?;
-    match THREADS.get(ctx, &id)? {
-        Some(row) => crate::public_activity::settled(ctx, &row),
-        None => Ok(()),
-    }
+    let Some(row) = THREADS.get(ctx, &id)? else {
+        return Ok(());
+    };
+    crate::public_activity::settled(ctx, &row)?;
+    crate::stalled::judge(ctx, id).await
 }
 
 pub(crate) type Calls = Vec<(u64, String)>;

@@ -618,4 +618,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::retired::REVISIONS.table(),
     crate::retired::SYSTEM_SEEN.table(),
     crate::retired::CONTEXT_SEEN.table(),
+    crate::stalled::STALL_TOLD.table(),
 ];

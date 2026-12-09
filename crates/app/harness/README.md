@@ -655,7 +655,14 @@ A wait, a wake or a booked run's report for a conversation that has closed reach
 whose `Armed` lists the waits it took over. `Wakes` lists a pending booked run under the
 open conversation its report will reach, following closed predecessors through their heirs,
 not under the closed predecessors. With no heir the report is a notice on the closed one,
-never delivered to another. A mention, a direct message or a
+never delivered to another.
+A bound conversation whose turn ends with nothing to wake it again (`Wakes` lists nothing,
+and no failure is recorded for it), on a place whose program names its agent the owner that
+hears it (conversations' `Hearing`) and that is still open to posts (conversations' `Access`),
+having posted nothing that names an account since the last message it heard, has stalled:
+harness sends its manager one line about it in the manager report, the same report a
+recorded failure goes to, once for the input it last answered. A task its agent owns is such a
+place until it is finished; a chat room, whose program names no owner, never is. A mention, a direct message or a
 thread reply that reaches a conversation stays the agent's until the agent posts or
 reacts in its place (that thread, or anywhere in that room for a message outside a
 thread; a reaction answers where the message it is on sits): when the conversation

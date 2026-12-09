@@ -11479,6 +11479,10 @@
               [
                 "prompts-context-seen/",
                 "u64"
+              ],
+              [
+                "stall-told/",
+                "u64"
               ]
             ]
           }

@@ -62,6 +62,7 @@ mod rooms;
 mod routes;
 mod schema;
 mod sessions;
+mod stalled;
 mod state;
 mod streams;
 mod summaries;

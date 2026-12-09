@@ -841,6 +841,9 @@ pub(crate) fn own_posts(
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         let _ = crate::public_activity::posted(ctx, writer, &row);
+        if let Ok(named) = ::conversations::names_an_account(ctx, &row.blocks) {
+            crate::stalled::posted(ctx, writer, named);
+        }
         let _ = crate::unanswered::answered(ctx, agent, &crate::rooms::room(&row), row.thread);
     }
 }
