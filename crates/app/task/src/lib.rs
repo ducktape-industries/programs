@@ -74,7 +74,7 @@ pub enum Happened {
     Opened { head: String },
     /// A linked change's source moved to this head.
     Pushed { head: String },
-    /// A linked change was reviewed with this verdict.
+    /// A linked change was reviewed with this verdict, heard before a review's id was kept.
     Reviewed { verdict: String },
     /// A linked change merged as this commit.
     Merged { commit: String },
@@ -88,6 +88,8 @@ pub enum Happened {
     },
     /// A message was posted at this seq, at the top or in the thread its first message's seq names.
     Said { seq: u64, thread: Option<u64> },
+    /// A linked change was reviewed: the review's id on that change, and its verdict.
+    Review { id: u64, verdict: String },
 }
 
 /// One task; its links and steps are tables of their own.
@@ -173,7 +175,7 @@ pub enum Op {
         now: String,
         links: Vec<String>,
     },
-    #[tool_op(description = "Set a task's NOW, the one line saying what is being done on it now; each change is a step. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_now)]
+    #[tool_op(description = "Set a task's NOW, the one line saying what is being done on it now; each change is a step. Write it for the task's requester, in their language: one or two plain sentences saying what is being handled and what comes next, with no commit, change, run or check numbers or block heights (guide: Writing a task). Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_now)]
     SetNow { task: TaskId, now: String },
     #[tool_op(description = "Set a task's status; each change is a step. Moving it to done or cancelled finishes it: its conversation takes no more posts and harness closes every conversation bound there. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_status)]
     SetStatus { task: TaskId, status: Status },
@@ -188,7 +190,7 @@ pub enum Op {
     Link { task: TaskId, link: String },
     #[tool_op(description = "Unlink a duck:// address from a task; a step. One not linked writes nothing. Anyone.", example = crate::examples::unlink)]
     Unlink { task: TaskId, link: String },
-    #[tool_op(description = "Add a note to a task's steps. A blank note is refused. Anyone.", example = crate::examples::note)]
+    #[tool_op(description = "Add a note to a task's steps, written plainly for a person reading the task. A linked change's events land as steps by themselves, so a note does not repeat them, and detail between agents goes in the task's conversation (guide: Writing a task). A blank note is refused. Anyone.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
     #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and every agent involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
     Open {
@@ -199,7 +201,7 @@ pub enum Op {
         links: Vec<String>,
         brief: String,
     },
-    #[tool_op(description = "Set a task's brief, what it is for; each change is a step. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
+    #[tool_op(description = "Set a task's brief, what it is for, as its requester would put it; each change is a step (guide: Writing a task). Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
     SetBrief { task: TaskId, brief: String },
     #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking every agent involved in each but whoever acted.", example = crate::examples::forged)]
     Forged(forge::Watched),

@@ -9,6 +9,7 @@ mod rows;
 mod sections;
 #[cfg(test)]
 mod tests;
+mod told;
 mod ui;
 mod words;
 
@@ -56,6 +57,8 @@ pub struct Tasks {
     pub(crate) rows_rev: u64,
     #[serde(skip)]
     pub(crate) talk: crate::rows::Held,
+    #[serde(skip)]
+    pub(crate) told: crate::told::Told,
     #[serde(skip)]
     pub(crate) width: f32,
     #[serde(skip)]
@@ -398,10 +401,24 @@ impl Tasks {
             return answer(host, ask, Vec::new(), cx);
         };
         let after = rows_ask.after;
-        let read = steps_page(host, task, after.clone());
+        let read = steps_page(host.clone(), task, after.clone());
+        let chain = self.chain.clone();
         cx.spawn(async move |this, cx| {
             let page = read.await;
-            let _ = this.update(cx, |view, cx| view.rows_read(ask, task, after, page, cx));
+            let wanted = match &page {
+                Ok((steps, _)) => {
+                    (this.update(cx, |view, _| view.told.wanted(task, steps))).unwrap_or_default()
+                }
+                Err(_) => Vec::new(),
+            };
+            let found = match chain {
+                Some(chain) => crate::told::read_all(host, chain, wanted).await,
+                None => Vec::new(),
+            };
+            let _ = this.update(cx, |view, cx| {
+                view.told.keep(task, found);
+                view.rows_read(ask, task, after, page, cx)
+            });
         })
         .detach();
     }
@@ -418,7 +435,7 @@ impl Tasks {
             Ok((steps, next)) => {
                 let labels = &self.labels;
                 let label = |link: &str| labels.shown(link).to_string();
-                self.talk.page(task, after, steps, next, &label)
+                self.talk.page(task, after, steps, next, &label, &self.told)
             }
             Err(_) => Rows::default(),
         };

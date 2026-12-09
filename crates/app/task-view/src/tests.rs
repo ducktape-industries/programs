@@ -64,7 +64,8 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
 fn reviewed() -> What {
     What::Happened {
         link: Some(CHANGE.into()),
-        happened: Happened::Reviewed {
+        happened: Happened::Review {
+            id: 4,
             verdict: "approve".into(),
         },
     }
@@ -201,6 +202,7 @@ fn hosted(empty: bool) -> TestAppContext {
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| answer(query, empty));
     answer_the_host(&cx);
+    told_by_forge(&cx);
     cx
 }
 
@@ -805,4 +807,62 @@ fn a_phone_draws_each_rows_river_under_its_item_and_opens_a_task_in_its_place() 
     cx.simulate_click("task-1111");
     cx.run_until_parked();
     has(&cx, &["Ops read as cards"]);
+}
+
+fn told_by_forge(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Asked<forge::Forge>>(|query| match query {
+            forge::Query::Review {
+                repo,
+                n: 1490,
+                id: 4,
+            } if repo == "programs" => Ok(forge::Reply::Review {
+                height: 140,
+                review: forge::Review {
+                    id: 4,
+                    author: forge::Principal::Account(56),
+                    height: 92,
+                    time: 92 * DAY,
+                    draft: forge::ReviewDraft {
+                        commit_oid: "dd75c25e1f04".into(),
+                        base_oid: None,
+                        verdict: forge::Verdict::Approve,
+                        body: "Cards read the schema the program declares.\nNo copy of it is kept."
+                            .into(),
+                        comments: Vec::new(),
+                    },
+                },
+            }),
+            other => panic!("unexpected forge query: {other:?}"),
+        });
+}
+
+#[test]
+fn a_reviews_row_says_what_the_review_said_as_forge_keeps_it() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let first = rows_asked(&mut cx, 1, None);
+    let review = (first.items.iter())
+        .find(|row| row.key == "step-3")
+        .expect("the review's row");
+    assert_eq!(
+        review.pieces.last(),
+        Some(&conversations::frame::Piece::Text(
+            "Cards read the schema the program declares.".into()
+        ))
+    );
+    assert_eq!(
+        review.details,
+        [vec![conversations::frame::Piece::Text(
+            "No copy of it is kept.".into()
+        )]]
+    );
+    rows_asked(&mut cx, 2, None);
+    let asked = cx.host().requests::<Asked<forge::Forge>>();
+    assert_eq!(
+        asked.len(),
+        1,
+        "a review's words are read once for the task"
+    );
 }

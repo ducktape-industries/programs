@@ -276,6 +276,11 @@
               6,
               "Said",
               "Happened__Said"
+            ],
+            [
+              7,
+              "Review",
+              "Happened__Review"
             ]
           ]
         }
@@ -350,6 +355,25 @@
             "named_fields": [
               [
                 "head",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Happened__Review",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "verdict",
                 "String"
               ]
             ]

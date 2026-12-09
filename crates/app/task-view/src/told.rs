@@ -1,0 +1,161 @@
+//! What a linked change's steps said, read from forge, which keeps it: a pushed commit's message
+//! and a review's words never change, so the opened task holds them; a change's body can be
+//! edited, so it is read again each time the rows are answered.
+use std::collections::HashMap;
+
+use ::task::{Happened, Step, What};
+use view::prelude::*;
+
+type Forge = Query<forge::Forge>;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Fact {
+    Opened(String),
+    Commit(String, String),
+    Review(String, u64),
+}
+
+impl Fact {
+    fn settled(&self) -> bool {
+        !matches!(self, Fact::Opened(_))
+    }
+}
+
+fn fact(what: &What) -> Option<Fact> {
+    let What::Happened {
+        link: Some(link),
+        happened,
+    } = what
+    else {
+        return None;
+    };
+    match happened {
+        Happened::Opened { .. } => Some(Fact::Opened(link.clone())),
+        Happened::Pushed { head } => Some(Fact::Commit(link.clone(), head.clone())),
+        Happened::Review { id, .. } => Some(Fact::Review(link.clone(), *id)),
+        _ => None,
+    }
+}
+
+pub fn lines(words: Option<&str>) -> (Option<String>, Vec<String>) {
+    let mut lines = (words.unwrap_or_default().lines())
+        .map(|line| line.trim_start_matches('#').trim())
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned);
+    let gist = lines.next();
+    (gist, lines.collect())
+}
+
+#[derive(Default)]
+pub struct Told {
+    task: Option<u32>,
+    words: HashMap<Fact, String>,
+}
+
+impl Told {
+    pub fn of(&self, what: &What) -> Option<&str> {
+        let fact = fact(what)?;
+        self.words.get(&fact).map(String::as_str)
+    }
+
+    pub fn wanted(&mut self, task: u32, steps: &[Step]) -> Vec<Fact> {
+        if self.task != Some(task) {
+            *self = Told {
+                task: Some(task),
+                words: HashMap::new(),
+            };
+        }
+        let mut wanted = Vec::new();
+        for fact in steps.iter().filter_map(|step| fact(&step.what)) {
+            let held = fact.settled() && self.words.contains_key(&fact);
+            if !held && !wanted.contains(&fact) {
+                wanted.push(fact);
+            }
+        }
+        wanted
+    }
+
+    pub fn keep(&mut self, task: u32, found: Vec<(Fact, String)>) {
+        if self.task == Some(task) {
+            self.words.extend(found);
+        }
+    }
+}
+
+fn change_of(link: &str, chain: &str) -> Option<(String, u64)> {
+    let link = ducklink::Link::parse(link).ok()?;
+    let on_this_chain = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
+    if !on_this_chain || link.program != forge::PROGRAM {
+        return None;
+    }
+    forge::change_link(&link.tail)
+}
+
+fn first() -> forge::PageRequest {
+    forge::PageRequest {
+        after: None,
+        limit: Some(1),
+    }
+}
+
+async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
+    let words = match &fact {
+        Fact::Opened(link) => {
+            let (repo, n) = change_of(link, &chain)?;
+            let asked = forge::Query::Change {
+                repo,
+                n,
+                page: first(),
+            };
+            match host.ask::<Forge>(asked).await.ok()? {
+                forge::Reply::Change { change, .. } => change.body,
+                _ => return None,
+            }
+        }
+        Fact::Commit(link, head) => {
+            let (repo, _) = change_of(link, &chain)?;
+            let asked = forge::Query::Log {
+                repo,
+                from: forge::Revision::Oid(head.clone()),
+                exclude: None,
+                page: first(),
+            };
+            match host.ask::<Forge>(asked).await.ok()? {
+                forge::Reply::Log { page, .. } => {
+                    let commit = page.items.into_iter().next()?;
+                    String::from_utf8_lossy(&commit.message).into_owned()
+                }
+                _ => return None,
+            }
+        }
+        Fact::Review(link, id) => {
+            let (repo, n) = change_of(link, &chain)?;
+            let asked = forge::Query::Review { repo, n, id: *id };
+            match host.ask::<Forge>(asked).await.ok()? {
+                forge::Reply::Review { review, .. } => review.draft.body,
+                _ => return None,
+            }
+        }
+    };
+    Some((fact, words))
+}
+
+pub async fn read_all(host: Host, chain: String, wanted: Vec<Fact>) -> Vec<(Fact, String)> {
+    let reads = (wanted.into_iter()).map(|fact| read(host.clone(), chain.clone(), fact));
+    let found = futures::future::join_all(reads).await;
+    found.into_iter().flatten().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    const CHANGE: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
+
+    #[test]
+    fn a_forge_change_link_on_this_chain_names_its_repo_and_number() {
+        assert_eq!(
+            super::change_of(CHANGE, "duckpond-725bcad1"),
+            Some(("programs".to_owned(), 1490))
+        );
+        assert_eq!(super::change_of(CHANGE, "elsewhere-00000000"), None);
+    }
+}

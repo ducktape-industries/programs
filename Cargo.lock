@@ -6992,6 +6992,8 @@ version = "0.1.0"
 dependencies = [
  "conversations",
  "ducklink",
+ "forge",
+ "futures",
  "identity",
  "programs-contract",
  "serde",

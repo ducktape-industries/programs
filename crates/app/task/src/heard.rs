@@ -315,13 +315,13 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
         Watched::Reviewed {
             repo,
             n,
+            id,
             verdict,
             by,
-            ..
         } => {
             let verdict = verdict_word(&verdict).to_owned();
             let at = stamped(ctx, Some(&by))?;
-            on_change(ctx, repo, n, Happened::Reviewed { verdict }, at)
+            on_change(ctx, repo, n, Happened::Review { id, verdict }, at)
         }
         Watched::Merged { repo, n, oid, by } => {
             let at = stamped(ctx, Some(&by))?;

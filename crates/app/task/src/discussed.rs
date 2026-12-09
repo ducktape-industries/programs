@@ -125,7 +125,9 @@ fn told(what: &What) -> String {
         What::Happened { happened, .. } => match happened {
             Happened::Opened { head } => format!("change opened at {}", short(head)),
             Happened::Pushed { head } => format!("pushed {}", short(head)),
-            Happened::Reviewed { verdict } => format!("reviewed: {verdict}"),
+            Happened::Reviewed { verdict } | Happened::Review { verdict, .. } => {
+                format!("reviewed: {verdict}")
+            }
             Happened::Merged { commit } => format!("merged as {}", short(commit)),
             Happened::Closed => "change closed".to_owned(),
             Happened::Checked { context, state, .. } => format!("{context}: {state}"),

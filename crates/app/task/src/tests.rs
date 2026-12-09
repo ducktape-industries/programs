@@ -1287,7 +1287,8 @@ fn a_change_event_on_a_linked_change_is_a_step_that_wakes_the_owner() {
         last(&host, id),
         What::Happened {
             link: Some(CHANGE.into()),
-            happened: Happened::Reviewed {
+            happened: Happened::Review {
+                id: 1,
                 verdict: "approve".into()
             }
         }

@@ -18,6 +18,8 @@ task = { path = "../task" }
 identity = { path = "../../system/identity" }
 # the task's own conversation, embedded, and the rows of its steps handed to it
 conversations = { path = "../conversations" }
+forge = { path = "../forge" }
+futures.workspace = true
 # a row opens its task by the task's duck:// link
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true

@@ -7,6 +7,7 @@ use ::task::{Happened, Status, Step, What};
 use conversations::frame::{Piece, Row, Rows, Tone};
 
 use crate::read::status_word;
+use crate::told::{Told, lines};
 
 pub fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
@@ -51,7 +52,7 @@ fn happened(link: Option<&str>, happened: &Happened, label: &dyn Fn(&str) -> Str
     pieces.extend(match happened {
         Happened::Opened { head } => vec![Piece::Text(format!("opened at {}", short(head)))],
         Happened::Pushed { head } => vec![Piece::Text(format!("pushed {}", short(head)))],
-        Happened::Reviewed { verdict } => vec![
+        Happened::Reviewed { verdict } | Happened::Review { verdict, .. } => vec![
             Piece::Text("reviewed".into()),
             Piece::State {
                 text: verdict.clone(),
@@ -255,6 +256,7 @@ impl Held {
         steps: Vec<Step>,
         next: Option<Vec<u8>>,
         label: &dyn Fn(&str) -> String,
+        told: &Told,
     ) -> Rows {
         let seqs: BTreeSet<u32> = steps.iter().map(|step| step.seq).collect();
         let fresh = |seq: u32| seqs.contains(&seq);
@@ -265,12 +267,12 @@ impl Held {
             };
         }
         if self.task != Some(task) || after != self.next {
-            let items = rows(&steps, &fresh, label);
+            let items = rows(&steps, &fresh, label, told);
             return Rows { items, next };
         }
         self.steps.extend(steps);
         self.next.clone_from(&next);
-        let items = rows(&self.steps, &fresh, label);
+        let items = rows(&self.steps, &fresh, label, told);
         Rows { items, next }
     }
 }
@@ -283,6 +285,7 @@ fn rows(
     newest_first: &[Step],
     fresh: &dyn Fn(u32) -> bool,
     label: &dyn Fn(&str) -> String,
+    told: &Told,
 ) -> Vec<Row> {
     let mut rows: Vec<(Row, bool)> = Vec::new();
     let mut checks: Vec<Checks> = Vec::new();
@@ -336,13 +339,19 @@ fn rows(
                 }
             }
             what => {
+                let (gist, rest) = lines(told.of(what));
+                let mut pieces = own(what, label);
+                pieces.extend(gist.map(Piece::Text));
                 let row = Row {
                     key: format!("step-{}", step.seq),
                     time: step.at.time,
                     actors: vec![step.at.by],
-                    pieces: own(what, label),
+                    pieces,
                     link: link_of(what),
-                    details: Vec::new(),
+                    details: rest
+                        .into_iter()
+                        .map(|line| vec![Piece::Text(line)])
+                        .collect(),
                 };
                 rows.push((row, fresh(step.seq)));
             }
@@ -409,7 +418,7 @@ mod tests {
     }
 
     fn rows(newest_first: &[Step], named: &dyn Fn(&str) -> String) -> Vec<Row> {
-        super::rows(newest_first, &|_| true, named)
+        super::rows(newest_first, &|_| true, named, &Told::default())
     }
 
     #[test]
@@ -419,7 +428,7 @@ mod tests {
             step(5, 37, checked("aaaaaaa1", "crates", "passed")),
             step(4, 21, What::Note("between".into())),
         ];
-        let first = held.page(1111, None, newer, Some(vec![4]), &named);
+        let first = held.page(1111, None, newer, Some(vec![4]), &named, &Told::default());
         let keys: Vec<&str> = first.items.iter().map(|row| row.key.as_str()).collect();
         assert_eq!(keys, ["checks-5", "step-4"]);
         let older = vec![
@@ -427,7 +436,7 @@ mod tests {
             step(2, 37, checked("aaaaaaa1", "crates", "failed")),
             step(1, 21, What::Note("before".into())),
         ];
-        let second = held.page(1111, Some(vec![4]), older, None, &named);
+        let second = held.page(1111, Some(vec![4]), older, None, &named, &Told::default());
         let keys: Vec<&str> = second.items.iter().map(|row| row.key.as_str()).collect();
         assert_eq!(keys, ["checks-5", "step-1"], "the fold again, whole");
         let fold = &second.items[0];
@@ -439,7 +448,7 @@ mod tests {
             tone: Tone::Good
         }));
         let stray = vec![step(8, 21, What::Note("stray".into()))];
-        let stray = held.page(1111, Some(vec![9]), stray, None, &named);
+        let stray = held.page(1111, Some(vec![9]), stray, None, &named, &Told::default());
         assert_eq!(stray.items.len(), 1);
         assert_eq!(held.steps.len(), 5, "an ask off the held pages leaves them");
     }
@@ -503,6 +512,60 @@ mod tests {
                 text: "Active".into(),
                 tone: Tone::Good
             }
+        );
+    }
+
+    #[test]
+    fn a_linked_changes_step_says_its_first_line_of_what_forge_keeps_and_folds_the_rest() {
+        let opened = What::Happened {
+            link: Some(CHANGE.into()),
+            happened: Happened::Opened {
+                head: "aaaaaaa1".into(),
+            },
+        };
+        let pushed = What::Happened {
+            link: Some(CHANGE.into()),
+            happened: Happened::Pushed {
+                head: "bbbbbbb2".into(),
+            },
+        };
+        let mut told = Told::default();
+        let steps = [step(2, 21, pushed), step(1, 21, opened)];
+        let body = crate::told::Fact::Opened(CHANGE.into());
+        let commit = crate::told::Fact::Commit(CHANGE.into(), "bbbbbbb2".into());
+        assert_eq!(told.wanted(1111, &steps), [commit.clone(), body.clone()]);
+        let words = "## Rows say what they did\n\nEach row reads forge.\n\nNo copy is kept.";
+        let found = vec![
+            (commit, "Fix the fold".into()),
+            (body.clone(), words.into()),
+        ];
+        told.keep(1111, found);
+        assert_eq!(
+            told.wanted(1111, &steps),
+            [body],
+            "a change's body can be edited, so it is read again; a commit's message is held"
+        );
+        let rows = super::rows(&steps, &|_| true, &named, &told);
+        assert_eq!(
+            rows[0].pieces.last(),
+            Some(&Piece::Text("Fix the fold".into()))
+        );
+        assert!(rows[0].details.is_empty());
+        assert_eq!(
+            rows[1].pieces.last(),
+            Some(&Piece::Text("Rows say what they did".into()))
+        );
+        assert_eq!(
+            rows[1].details,
+            [
+                vec![Piece::Text("Each row reads forge.".into())],
+                vec![Piece::Text("No copy is kept.".into())]
+            ]
+        );
+        assert_eq!(
+            told.wanted(1112, &steps).len(),
+            2,
+            "another task reads its own"
         );
     }
 
