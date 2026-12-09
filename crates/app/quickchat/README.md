@@ -14,10 +14,10 @@ None. Quickchats are numbered from 1.
 
 ## Ops
 
-- `Open { agent }`, any account: the sender opens a quickchat with `agent`. It takes the next number, is listed for both, and the sender follows its conversation (conversations `Follow`). quickchat sends harness `OpenThread { agent, place: quickchat/<n> }`, so a conversation of the agent's own is bound to this quickchat alone; harness's refusal (an account that is no agent, an agent whose configuration keeps one conversation) refuses the open, so no quickchat stands without its agent. Returns the number.
+- `Open { agent }`, any account: the sender opens a quickchat with `agent`. It takes the next number, is listed for both, and the sender follows its conversation (conversations `Follow`). quickchat sends harness `OpenThread { agent, place: quickchat/<n> }`, so a conversation of the agent's own is bound to this quickchat alone, or, for an agent whose configuration keeps one conversation, that one conversation hears it as it hears every place. harness's refusal (an account that is no agent) refuses the open, so no quickchat stands without its agent. Returns the number.
 - `Retitle { quickchat, title }`, the quickchat's opener or its agent: names it. A blank title is refused. Once the opener has named it, the agent's `Retitle` is refused (`wrong_state`), so a name the person gave stays. Naming it as it is named writes nothing.
 
-An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a conversation bound to a quickchat, and again only when the topic has clearly changed.
+An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a quickchat, and again only when the topic has clearly changed.
 
 ## Queries
 

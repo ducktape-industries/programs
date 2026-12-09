@@ -380,8 +380,10 @@ renew never leaves its place without a conversation.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
 conversation, its canonical one: every input it hears goes there, whatever the place (a
 room another conversation is bound to, a Forge review request, a chat thread), and harness
-refuses `ForkThread`, `OpenThread`, `OpenWork` and `Bind` for it, and `NewThread`
-while it has a current conversation; `Renew` of that conversation starts it afresh. A
+refuses `ForkThread` and `OpenWork` for it, and `NewThread` while it has a current
+conversation; `Renew` of that conversation starts it afresh. `OpenThread` for it binds
+nothing and answers that one conversation, opening it if the agent has none, so a place that
+opens a conversation for its agent (a quickchat) reaches it, and `Bind` leaves it as it is. A
 conversation bound before the setting was turned on hears nothing more, and what it
 holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
 as the configuration's `single_conversation`.

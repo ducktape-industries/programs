@@ -1,6 +1,6 @@
 //! An agent's conversations: a canonical thread and threads anyone binds to a place
-//! (`OpenThread`). The agent or its manager renews the canonical one, its manager forks it, and it
-//! closes once idle and no longer current.
+//! (`OpenThread`, which answers the canonical one for an agent that keeps one). The agent or its
+//! manager renews the canonical one, its manager forks it, and it closes once idle and no longer current.
 use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
@@ -361,7 +361,12 @@ fn bound_anew(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, E
 
 pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, number)?;
-    let row = bound_anew(ctx, &agent, place)?;
+    let row = if crate::agents::keeps_one(ctx, &agent.path) {
+        located(ctx, &agent, &place)?;
+        conversation(ctx, &agent, "")?
+    } else {
+        bound_anew(ctx, &agent, place)?
+    };
     THREADS.put(ctx, &row.id, &row);
     ctx.set_return_data(abi::encode(&row.id));
     Ok(())

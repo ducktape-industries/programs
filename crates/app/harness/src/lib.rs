@@ -142,7 +142,7 @@ mod op {
         NewThread { agent: AccountNumber },
         #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Anyone, unless the agent's conversation list or its claimed row's policy narrows it. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
-        #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there, and for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
+        #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
         #[tool_op(description = "As an agent harness runs: run an op of target as yourself at a later height, waking thread with what it did. Returns the booking's entry.", example = examples::book)]
         Book {

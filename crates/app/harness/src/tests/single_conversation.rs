@@ -1,5 +1,5 @@
 //! An agent whose configuration says single_conversation keeps one conversation: every place it
-//! hears reaches it, harness opens no other, and Renew starts it afresh; a direct message it
+//! hears reaches it, an open answers it and harness opens no other, and Renew starts it afresh; a direct message it
 //! doesn't answer reaches its manager with its text.
 use super::*;
 
@@ -76,7 +76,7 @@ fn the_agent_query_answers_single_conversation_in_its_config() {
 }
 
 #[test]
-fn an_agent_that_keeps_one_conversation_takes_no_other_and_renews_it() {
+fn an_agent_that_keeps_one_conversation_answers_an_open_with_it_takes_no_other_and_renews_it() {
     let world = world();
     let chain = &world.chain;
     commit(chain, ADA, CONFIG, &single(&scout()));
@@ -86,8 +86,10 @@ fn an_agent_that_keeps_one_conversation_takes_no_other_and_renews_it() {
         channel: "j-a".into(),
     };
     let agent = world.agent;
-    let open = refused(chain, &Op::OpenThread { agent, place });
-    assert!(open.contains("single_conversation"), "{open}");
+    let open = chain.submit(signed(ADA), PROGRAM, &Op::OpenThread { agent, place });
+    let answered_with: u64 = abi::decode(&open.unwrap()).unwrap();
+    assert_eq!(answered_with, main);
+    assert_eq!(current(chain, agent), Some(main));
     let fork = refused(chain, &Op::ForkThread { agent });
     assert!(fork.contains("single_conversation"), "{fork}");
     let again = refused(chain, &Op::NewThread { agent });
@@ -109,6 +111,39 @@ fn an_agent_that_keeps_one_conversation_takes_no_other_and_renews_it() {
         .map(|row| row.id)
         .collect();
     assert_eq!(open, [heir]);
+}
+
+#[test]
+fn an_open_for_an_agent_with_no_conversation_yet_starts_its_one_conversation() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &single(&scout()));
+    room(&world, "j-a");
+    let agent = world.agent;
+    assert_eq!(current(chain, agent), None);
+    let place = Place::Channel {
+        channel: "j-a".into(),
+    };
+    let open = chain.submit(signed(ADA), PROGRAM, &Op::OpenThread { agent, place });
+    let one: u64 = abi::decode(&open.unwrap()).unwrap();
+    assert_eq!(current(chain, agent), Some(one));
+    let unknown = Place::Channel {
+        channel: "j-none".into(),
+    };
+    refused(
+        chain,
+        &Op::OpenThread {
+            agent,
+            place: unknown,
+        },
+    );
+    let open: Vec<u64> = world
+        .threads()
+        .into_iter()
+        .filter(|row| !row.closed)
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(open, [one]);
 }
 
 #[test]
