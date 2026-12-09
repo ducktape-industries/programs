@@ -314,6 +314,68 @@
       }
     ],
     [
+      "KeptFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
+              ],
+              [
+                "exec",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptFiles",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "outcome",
+                "Outcome"
+              ],
+              [
+                "exit_code",
+                "Option<i32>"
+              ],
+              [
+                "line",
+                "String"
+              ],
+              [
+                "tail",
+                "String"
+              ],
+              [
+                "files",
+                "Vec<KeptFile>"
+              ],
+              [
+                "outputs",
+                "Vec<Output>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LabeledOffer",
       {
         "struct": {
@@ -505,6 +567,11 @@
               13,
               "Lost",
               "Op__Lost"
+            ],
+            [
+              14,
+              "KeptFiles",
+              "Op__KeptFiles"
             ]
           ]
         }
@@ -607,6 +674,29 @@
               [
                 "kept",
                 "Kept"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeptFiles",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "events",
+                "u64"
+              ],
+              [
+                "kept",
+                "KeptFiles"
               ]
             ]
           }
@@ -1797,6 +1887,19 @@
       {
         "sequence": {
           "elements": "Event",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<KeptFile>",
+      {
+        "sequence": {
+          "elements": "KeptFile",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,6 +1,9 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use crate::{End, Event, Kept, Migrating, Offer, Op, Outcome, PageRequest, Want, stream_end};
+use crate::{
+    End, Event, Kept, KeptFile, KeptFiles, Migrating, Offer, Op, Outcome, PageRequest, Want,
+    stream_end,
+};
 
 const NODE: [u8; 32] = [0xab; 32];
 const RUN: u64 = 7;
@@ -58,6 +61,28 @@ pub(crate) fn kept() -> Op {
         outputs: Vec::new(),
     };
     Op::Kept {
+        id: RUN,
+        events: 1,
+        kept,
+    }
+}
+
+pub(crate) fn kept_files() -> Op {
+    let script = KeptFile {
+        path: "/shared/jobs/J-1-x/runs/r1/out/run.sh".into(),
+        size: 0,
+        chunks: Vec::new(),
+        exec: true,
+    };
+    let kept = KeptFiles {
+        outcome: Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        files: vec![script],
+        outputs: Vec::new(),
+    };
+    Op::KeptFiles {
         id: RUN,
         events: 1,
         kept,

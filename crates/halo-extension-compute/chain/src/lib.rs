@@ -208,7 +208,8 @@ impl Awaiting for Compute {
             Op::Events(events) => {
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
             }
-            Op::Kept { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
+            Op::Kept { id, events, kept } => keep(&ctx, id, events, kept.into(), expiring).await,
+            Op::KeptFiles { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
             Op::End { id, events, end } => {
                 halo_queue::end_saying(&ctx, id, events, end, last_word).await
             }
@@ -234,6 +235,7 @@ fn runs_named(op: &Op) -> Vec<u64> {
     match op {
         Op::Cancel { id }
         | Op::Kept { id, .. }
+        | Op::KeptFiles { id, .. }
         | Op::End { id, .. }
         | Op::Expire { id }
         | Op::Requeue { id, .. } => vec![*id],
@@ -591,14 +593,14 @@ fn writable(
     ctx: &QueryCtx,
     account: AccountNumber,
     trusted: bool,
-    changes: &[Chunks],
+    files_kept: &[KeptFile],
 ) -> Result<(), Error> {
     let program = ctx.env().program.clone();
     let ownership_program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let mut admitted: Vec<String> = Vec::new();
-    for chunks in changes {
+    for file in files_kept {
         let asked = files::Query::Guarded {
-            path: chunks.path.clone(),
+            path: file.path.clone(),
         };
         let answer = ctx.query_raw(files::PROGRAM, abi::encode(&asked))?;
         let guard = match abi::decode(&answer).map_err(error_from)? {
@@ -631,7 +633,7 @@ fn writable(
         if !admits {
             return Err(unauthorized(format!(
                 "account {account} may not write {}: the write list at {guard} leaves it out",
-                chunks.path
+                file.path
             )));
         }
         admitted.push(guard);
@@ -644,38 +646,42 @@ async fn committed(
     id: u64,
     run: &Run,
     node: &[u8],
-    kept: &Kept,
+    kept: &KeptFiles,
 ) -> Result<BlobId, Error> {
-    let outside = (kept.changes.iter()).find(|chunks| !within(&run.keep, &chunks.path));
-    if let Some(chunks) = outside {
+    let outside = (kept.files.iter()).find(|file| !within(&run.keep, &file.path));
+    if let Some(file) = outside {
         return Err(unauthorized(format!(
             "{} is outside {}, the folder run {id} keeps to",
-            chunks.path, run.keep
+            file.path, run.keep
         )));
     }
     let trusted = trusted_run(ctx, run, node)?;
-    writable(ctx, run.account, trusted, &kept.changes)?;
+    writable(ctx, run.account, trusted, &kept.files)?;
     let head = ctx.query_raw(files::PROGRAM, abi::encode(&files::Query::Head))?;
     let base = match abi::decode(&head).map_err(error_from)? {
         files::Reply::Head(row) => row.map(|row| row.id),
         _ => return Err(wrong_state("files answered Head with another reply")),
     };
-    let changes = kept.changes.iter().map(|chunks| files::Change::Put {
-        path: chunks.path.clone(),
-        exec: false,
-        meta: Default::default(),
-        content: files::Content::Chunks {
-            size: chunks.size,
-            chunks: chunks.chunks.clone(),
-        },
-    });
     let commit = files::Op::Commit {
         base,
         message: format!("compute run {id}: {}", kept.line),
-        changes: changes.collect(),
+        changes: puts(&kept.files),
     };
     let answer = ctx.call_raw(files::PROGRAM, abi::encode(&commit)).await?;
     abi::decode(&answer).map_err(error_from)
+}
+
+fn puts(files_kept: &[KeptFile]) -> Vec<files::Change> {
+    let put = |file: &KeptFile| files::Change::Put {
+        path: file.path.clone(),
+        exec: file.exec,
+        meta: Default::default(),
+        content: files::Content::Chunks {
+            size: file.size,
+            chunks: file.chunks.clone(),
+        },
+    };
+    files_kept.iter().map(put).collect()
 }
 
 pub fn blob_json(id: &BlobId) -> Value {
@@ -694,7 +700,7 @@ pub fn word(outcome: Outcome) -> &'static str {
     }
 }
 
-pub fn ended(id: u64, keep: &str, kept: &Kept, committed: Result<BlobId, Error>) -> Value {
+pub fn ended(id: u64, keep: &str, kept: &KeptFiles, committed: Result<BlobId, Error>) -> Value {
     let (said, line, outcome) = match committed {
         Ok(snapshot) => (
             json!({ "path": keep, "snapshot": blob_json(&snapshot) }),
@@ -736,7 +742,7 @@ async fn keep(
     ctx: &Ctx,
     id: u64,
     events: u64,
-    kept: Kept,
+    kept: KeptFiles,
     expire: impl Fn(u64) -> Op,
 ) -> Result<(), Error> {
     let row =
@@ -809,7 +815,9 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Send {} events of runs", events.len()),
             vec![field("events", Value::count(events.len() as u64))],
         ),
-        Op::Kept { id, .. } => run(format!("Keep how run {id} ended"), *id),
+        Op::Kept { id, .. } | Op::KeptFiles { id, .. } => {
+            run(format!("Keep how run {id} ended"), *id)
+        }
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
         Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),

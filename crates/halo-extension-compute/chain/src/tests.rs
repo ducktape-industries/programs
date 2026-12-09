@@ -694,6 +694,91 @@ fn a_node_keeps_nothing_outside_the_folder_its_asker_named_and_a_run_names_an_ab
 }
 
 #[test]
+fn a_node_keeping_files_with_their_modes_is_held_to_the_folder_its_asker_named() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    chain.at(2, 0);
+    let script = KeptFile {
+        path: "/shared/elsewhere/out/run.sh".into(),
+        size: 0,
+        chunks: Vec::new(),
+        exec: true,
+    };
+    let kept = KeptFiles {
+        outcome: Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        files: vec![script],
+        outputs: Vec::new(),
+    };
+    let sent = Op::KeptFiles {
+        id: 1,
+        events: 0,
+        kept,
+    };
+    let stranger = chain
+        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &sent)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &sent)
+        .unwrap();
+    let (_, heard) = caller(&chain);
+    let (name, said) = data(&heard[0]);
+    assert_eq!(name, "ended");
+    assert_eq!(said["outcome"], "errored");
+    let line = said["line"].as_str().unwrap();
+    assert!(line.contains("is outside /shared/x"), "{line}");
+    assert!(state(&chain, 1).is_none());
+}
+
+#[test]
+fn each_kept_file_is_put_executable_as_the_run_left_it_and_an_old_kept_puts_none_executable() {
+    let file = |path: &str, exec| KeptFile {
+        path: path.into(),
+        size: 4,
+        chunks: vec![abi::BlobId::Sha256([1; 32])],
+        exec,
+    };
+    let kept = [
+        file("/shared/x/out/run.sh", true),
+        file("/shared/x/log", false),
+    ];
+    let modes: Vec<(String, bool)> = puts(&kept)
+        .into_iter()
+        .map(|change| {
+            let files::Change::Put { path, exec, .. } = change else {
+                panic!("a kept file is put");
+            };
+            (path, exec)
+        })
+        .collect();
+    let expected = [
+        ("/shared/x/out/run.sh".to_owned(), true),
+        ("/shared/x/log".to_owned(), false),
+    ];
+    assert_eq!(modes, expected);
+    let old = Kept {
+        outcome: Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        changes: vec![Chunks {
+            path: "/shared/x/out/run.sh".into(),
+            size: 4,
+            chunks: vec![abi::BlobId::Sha256([1; 32])],
+        }],
+        outputs: Vec::new(),
+    };
+    let read = KeptFiles::from(old);
+    assert_eq!(read.files, [file("/shared/x/out/run.sh", false)]);
+    assert_eq!(read.line, "exit code 0");
+}
+
+#[test]
 fn compute_keeps_for_a_trusted_run_only_where_the_folders_list_names_compute() {
     let policy = |write| ownership::Policy {
         id: 1,
