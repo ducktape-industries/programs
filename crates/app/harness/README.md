@@ -503,9 +503,10 @@ held inputs change that destination only when consumed. The queries accept
 page limits and cursors and default to one row; `tool_limit` controls the nested
 first tool page, whose continuation is available through `ActivityTools`. These are
 page sizes, not total limits. Harness derives forming answers from partial reply pieces and the existing live-call lifecycle; it stores no separate draft row. Calls keep a private execution position under their existing identity so a completed or restarted newer call cannot revive an older answer; public CallRow bytes remain unchanged.
-A conversation with a permanent chat binding publishes activity within that binding.
-Without a permanent binding, activity uses the exact input place that starts its turn,
-a direct room as much as any other. Input with no place cannot establish this origin, and
+A conversation with a permanent binding publishes activity within that binding, and every
+conversation, bound or not, also publishes it at the exact input place that starts its turn,
+where its answer goes: a direct room, a place its bound resource covers or a page's block as
+much as any other. Input with no place cannot establish this origin, and
 consuming input from a different place clears the active origin rather than moving its work. Incidental reactions
 and tool destinations never grant visibility in another room. Lifecycle continuations
 retain only the origin active when consumed; a held wake cannot revive an origin that

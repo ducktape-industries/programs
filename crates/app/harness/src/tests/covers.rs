@@ -265,3 +265,33 @@ fn a_covered_message_edited_wakes_no_one_and_only_its_notice_pairs_with_it() {
     notice_of(&world, "task", "n1", told, "told of the review again");
     assert!(!heard(chain, task, "told of the review again"));
 }
+
+#[test]
+fn a_turn_heard_through_coverage_works_where_it_was_heard() {
+    let world = schemed();
+    let chain = &world.chain;
+    greeted(&world);
+    channel(&world, "task");
+    channel(&world, "eng");
+    let task = opened_at(&world, "task");
+    covers(&world, "task", room("eng"), true).unwrap();
+    let said = format!("<@{}> a review in eng", world.agent);
+    world.post(ADA, "eng", "e1", &said);
+    assert!(heard(chain, task, "a review in eng"));
+    chain.at(4, 0);
+    let working = |channel: &str| {
+        let asked = Query::Working {
+            at: ::conversations::Address::of(chat::room(channel)),
+            page: PageRequest::first(10),
+        };
+        let Reply::Working(page) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("a page of work")
+        };
+        page.items
+    };
+    let [work] = &working("eng")[..] else {
+        panic!("the turn works where it was heard: {:?}", working("eng"));
+    };
+    assert_eq!(work.conversation, task);
+    assert_eq!(work.place.room(), "eng");
+}

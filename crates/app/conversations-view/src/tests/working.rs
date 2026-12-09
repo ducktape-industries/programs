@@ -41,8 +41,29 @@ fn a_mark_stands_beside_the_message_it_answers() {
     let (cx, _view, _) = opened_with(answering(works));
     assert!(cx.find("chat-message-m2-mark-41").is_some());
     assert!(cx.has_text("ada · thinking…"));
+    let marks = "chat-message-m2-marks";
+    assert!(
+        (cx.node("chat-message-m2-contents").children().iter())
+            .any(|child| child.key() == Some(marks)),
+        "the marks stand under the message's text, covering none of it"
+    );
     assert!(cx.find("chat-working-41").is_none());
     assert!(cx.find("chat-message-m1-mark-41").is_none());
+}
+
+#[test]
+fn on_a_phone_a_mark_stands_under_the_message_it_answers() {
+    let works = vec![work(41, Some(2), ActivityState::Preparing, "")];
+    let (mut cx, _view, _) = opened_with(answering(works));
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m2-mark-41").is_some());
+    let marks = "chat-message-m2-marks";
+    assert!(
+        (cx.node("chat-message-m2-row").children().iter()).all(|child| child.key() != Some(marks)),
+        "the marks stand under the message, not beside it"
+    );
 }
 
 #[test]

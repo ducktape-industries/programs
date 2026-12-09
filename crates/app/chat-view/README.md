@@ -610,7 +610,7 @@ its link's read lands (`Seen.links`), and a redraw reads nothing again.
 
 ## Agent marks
 
-While an agent works in the room, a small mark at the right of the message it answers says
+While an agent works in the room, a small mark under the text of the message it answers says
 `<name> · thinking…` (asking its model or running a tool) or `<name> · writing…` (writing a
 post). The message answered is the root of the thread the agent's post goes to, from its draft's
 `at` and `reply_to`, or, before a draft, the thread of the input that woke it. A mark answering no

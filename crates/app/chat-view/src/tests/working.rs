@@ -93,6 +93,19 @@ fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
             cx.texts()
         );
         assert!(cx.has_text("reviewer · thinking…"));
+        let marks = "chat-message-m2-marks";
+        match phone {
+            true => assert!(
+                (cx.node("chat-message-m2-row").children().iter())
+                    .all(|child| child.key() != Some(marks)),
+                "on a phone the marks stand under the message, not beside it"
+            ),
+            false => assert!(
+                (cx.node("chat-message-m2-contents").children().iter())
+                    .any(|child| child.key() == Some(marks)),
+                "on a wide pane the marks stand under the message's text, covering none of it"
+            ),
+        }
         assert!(cx.find("chat-message-m1-mark-41").is_none());
         assert!(cx.find("chat-working-41").is_none());
 

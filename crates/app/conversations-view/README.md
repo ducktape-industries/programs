@@ -63,7 +63,7 @@ a session.
 
 ## Agent marks
 
-While an agent works in the conversation, a small mark at the right of the message it answers
+While an agent works in the conversation, a small mark under the text of the message it answers
 says `<name> · thinking…` or `<name> · writing…`; one answering no message, or one not loaded,
 stands at the end. Pressing it opens the agent's draft under it. The view reads harness's
 `Working` for the whole conversation as one standing question (`working.rs`); where a mark stands

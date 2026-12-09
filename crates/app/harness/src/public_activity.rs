@@ -124,10 +124,9 @@ fn answered_where_bound(ctx: &ExecCtx, row: &ThreadRow) -> Result<Option<Place>,
 }
 
 pub(crate) fn begin(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    let canonical = crate::conversations::binding(ctx, row)?.is_none();
     let origin = crate::state::ACTIVITY_INPUTS
         .get(ctx, &row.id)?
-        .filter(|(frame, _)| canonical && *frame == row.last_input)
+        .filter(|(frame, _)| *frame == row.last_input)
         .map(|(_, place)| place);
     match origin {
         Some(place) => crate::state::ACTIVITY_ORIGINS.put(ctx, &row.id, &place),
@@ -149,9 +148,6 @@ fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<
             None => at,
             Some(_) => here,
         }));
-    }
-    if bound.is_some() {
-        return Ok(None);
     }
     Ok(crate::state::ACTIVITY_ORIGINS
         .get(ctx, &row.id)?

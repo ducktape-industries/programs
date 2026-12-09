@@ -11,5 +11,7 @@ view (chat-view, conversations-view) shares to draw harness's `Working`.
 - `Shown`, `mark` and `draft`: the mark's words and face on the agent tint, filled while its
   draft is open, and the open draft under a caption naming whose it is. The view gives the mark
   its role and press, and draws the draft's text with its own message drawer.
+- `under`: the row a message's marks stand in, under its text and above its draft, on every pane
+  width, so a mark takes no width from the text and covers none of it.
 
 Tests (`src/tests.rs`) hold `spot`, `Doing` and when a draft opens.

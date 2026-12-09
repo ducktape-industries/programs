@@ -1,5 +1,5 @@
 //! Who is writing or thinking in a conversation and beside which message: where each agent's
-//! mark from harness's Working stands in a pane, and the mark and draft every conversation view draws.
+//! mark from harness's Working stands in a pane, and the mark, its box and draft every view draws.
 #[cfg(test)]
 mod tests;
 
@@ -111,6 +111,18 @@ pub fn mark(
         .aria_live(view::accesskit::Live::Polite)
         .aria_label(shown.said())
         .child(shown.said())
+}
+
+pub fn under(
+    id: impl Into<ElementId>,
+    faces: impl IntoIterator<Item = impl IntoElement>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_wrap()
+        .gap(design::space::XXS)
+        .children(faces)
 }
 
 /// An open mark's draft: the post as written so far, under a caption naming whose it is.

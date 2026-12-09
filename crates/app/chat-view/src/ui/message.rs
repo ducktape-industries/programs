@@ -282,8 +282,7 @@ pub fn card(
             cx,
             theme,
             ladder,
-        ))
-        .children(marks(chat, &message, pane, &mut cells, cx, theme, ladder));
+        ));
     let standing = !message.pending && !message.deleted;
     let strip = standing.then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
     let body = div()
@@ -431,15 +430,8 @@ fn marks(
             design::item(face, view::Role::Button, active),
         ));
     }
-    let column = div()
-        .id(format!("chat-message-{}-marks", message.id))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .items_end()
-        .gap(design::space::XXS)
-        .children(faces);
-    Some(column.into_any_element())
+    let id = format!("chat-message-{}-marks", message.id);
+    Some(working_view::under(id, faces).into_any_element())
 }
 
 fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElement {
@@ -715,6 +707,7 @@ fn content(
     let proposal = proposal_controls(chat, &message, pane, cells, cx, theme, ladder);
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
+    let marked = marks(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::working::draft_under(chat, pane, &message, cx, theme, ladder);
     let reactions = match message.reactions.is_empty() {
         true => None,
@@ -739,6 +732,7 @@ fn content(
         .children(fold)
         .children(edited_mark(&message, theme))
         .children(delivery_mark(chat, &message, theme))
+        .children(marked)
         .children(working)
         .children(reactions)
         .children(replies)
