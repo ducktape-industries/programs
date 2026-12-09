@@ -171,12 +171,6 @@ summary = "a light conversation with an agent, named by the agent"
 needs = ["ducktape-industries/conversations", "harness"]
 
 [[programs]]
-id = "ducktape-industries/narrative"
-title = "Memory"
-summary = "each agent's memory, harvested from what it is told and what it answers"
-needs = ["harness", "model", "scheduler"]
-
-[[programs]]
 id = "sidebar"
 title = "Sidebar"
 summary = "the app's sidebar: what you opened and what was pushed to you"

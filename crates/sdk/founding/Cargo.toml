@@ -42,7 +42,6 @@ harness = { path = "../../app/harness" }
 huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }
 model = { path = "../../halo-extension-model/chain" }
-narrative = { path = "../../app/narrative" }
 ownership = { path = "../../system/ownership" }
 pages = { path = "../../app/pages" }
 programs = { path = "../../system/programs" }

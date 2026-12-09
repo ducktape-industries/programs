@@ -3,7 +3,7 @@
 //! the block after, under its own tag.
 use super::*;
 
-const EXTENSION: &str = "narrative";
+const EXTENSION: &str = "listener";
 const TAG: [u8; 1] = [0];
 
 fn vote() -> Origin {

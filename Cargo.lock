@@ -2700,7 +2700,6 @@ dependencies = [
  "huddle",
  "identity",
  "model",
- "narrative",
  "ownership",
  "pages",
  "program",
@@ -4730,36 +4729,6 @@ name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
-
-[[package]]
-name = "narrative"
-version = "0.1.0"
-dependencies = [
- "abi",
- "anyhow",
- "borsh",
- "describe",
- "harness",
- "identity",
- "identity-contract",
- "model",
- "model-wire",
- "narrative-memory",
- "program",
- "scheduler-contract",
- "serde",
- "serde_json",
- "store",
-]
-
-[[package]]
-name = "narrative-memory"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "node"
