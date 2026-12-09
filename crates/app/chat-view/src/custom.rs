@@ -341,7 +341,7 @@ impl Chat {
         });
         let again = touch && reacted;
         match again {
-            true => self.close_menu(),
+            true => self.close_menu(cx),
             false => self.react(seq, emoji, true, cx),
         }
     }
@@ -376,7 +376,7 @@ impl Chat {
                         if let Some(name) = &named {
                             adding.name = TextField::new(name.clone());
                         }
-                        chat.close_menu();
+                        chat.close_menu(cx);
                         chat.adding = Some(adding);
                     }
                     None => chat.notice = words::NOT_A_PICTURE.to_owned(),

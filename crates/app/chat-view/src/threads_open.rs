@@ -76,7 +76,7 @@ impl Chat {
             ThreadsOpen::BelowTheirMessage => ThreadsOpen::BesideTheRoom,
             ThreadsOpen::BesideTheRoom => ThreadsOpen::BelowTheirMessage,
         };
-        self.close_threads();
+        self.close_threads(cx);
         self.save_threads_open(cx);
         cx.notify();
     }

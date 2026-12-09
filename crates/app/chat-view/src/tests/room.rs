@@ -164,6 +164,7 @@ fn unread_rooms_carry_a_dot_and_the_open_room_a_divider() {
             ],
             cx,
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -179,6 +180,7 @@ fn unread_rooms_carry_a_dot_and_the_open_room_a_divider() {
         });
         chat.channels_arrived(vec![channel("general", "General", 9)], cx);
         assert_eq!(chat.reads.boundary, 3);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -381,6 +383,7 @@ fn a_link_to_a_forge_room_lands_in_it() {
         };
         let room = chat.room.as_mut().unwrap();
         room.messages = super::ready(vec![line]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -427,6 +430,7 @@ fn a_forge_line_in_a_job_room_names_its_change_and_opens_it_in_forge() {
             ..conversations::MsgRow::by(Principal::Account(9))
         };
         room.messages = super::ready(vec![line]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -457,6 +461,7 @@ fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
             ..conversations::MsgRow::by(Principal::Account(7))
         };
         room.messages = super::ready(vec![line]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -504,6 +509,7 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     let seat_both = |cx: &mut TestAppContext| {
         cx.update(&view, |chat, _, cx| {
             chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]);
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -632,6 +638,7 @@ fn a_landed_room_rereads_its_window() {
     );
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().landed = true;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.refresh(cx);
     });
@@ -649,6 +656,7 @@ fn jump_to_latest_floats_over_the_list() {
             at_tail: false,
             ..Room::default()
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -725,6 +733,7 @@ fn an_arrow_in_the_thread_moves_in_the_thread_not_the_room() {
                 ..Thread::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -759,6 +768,7 @@ fn older_history_leaves_a_marked_rows_routes_alone() {
         let mut dated = row(3, 7, "dated");
         dated.time = 1_790_264_527_000;
         messages.push(dated);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -768,6 +778,7 @@ fn older_history_leaves_a_marked_rows_routes_alone() {
     cx.update(&view, |chat, _, cx| {
         let messages = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
         messages.insert(0, row(10, 8, "older"));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -805,6 +816,7 @@ fn every_message_row_says_its_place_in_its_set() {
                 ..Thread::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -889,6 +901,7 @@ fn the_window_is_named_for_the_open_room() {
     let (mut cx, view) = opened();
     assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General"]);
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.names = Loadable::Idle;
         chat.choose("dm-7-8".into(), cx);
@@ -896,6 +909,7 @@ fn the_window_is_named_for_the_open_room() {
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General", ""]);
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.accounts = Default::default();
         chat.load_names(cx);
@@ -923,6 +937,7 @@ fn opening_the_timeline_does_not_read_an_unopened_threads_reply() {
         });
         chat.channels_arrived(vec![channel("general", "General", 4)], cx);
         assert!(chat.unread(&channel("general", "General", 4)));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
 }
@@ -967,6 +982,7 @@ fn pending_counts_do_not_clear_an_unopened_threads_unread() {
             ..Room::default()
         });
         chat.channels_landed(vec![channel("general", "General", 4)], cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

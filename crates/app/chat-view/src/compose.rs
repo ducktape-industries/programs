@@ -138,6 +138,27 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         let key = target.key();
+        let held = self.composer_inputs(&key);
+        self.composer_event(target, event, window, cx);
+        if self.composer_inputs(&key) != held {
+            self.settle(crate::settle::Moved::DRAFTS, cx);
+        }
+    }
+
+    fn composer_inputs(&self, key: &str) -> (Option<bool>, Option<Option<String>>, Option<String>) {
+        let quote = self.drafts.get(key).map(|draft| draft.quote.clone());
+        let words = self.typing.words.get(key).copied();
+        (words, quote, self.editing().map(|target| target.key()))
+    }
+
+    fn composer_event(
+        &mut self,
+        target: Target,
+        event: Event,
+        window: &mut view::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = target.key();
         let naming = (self.drafts.get(&key)).and_then(|draft| draft.typed());
         let choices = match (&event, naming) {
             (Event::Action(_), Some((':', typed))) => self.naming_choices(':', &typed),
@@ -157,6 +178,7 @@ impl Chat {
         let changed = matches!(event, Event::Changed(_));
         let outcome = draft.handle(event, &key, &choices, window);
         if outcome != Outcome::Unchanged {
+            draft.drawn_as = Some(draft.drawn());
             cx.notify();
         }
         let words = !draft.body().is_empty();
@@ -191,7 +213,7 @@ impl Chat {
         }
     }
 
-    /// Makes the drafts agree with the screen, before every frame: each
+    /// Makes the drafts agree with the screen, whenever the place or a draft moves: each
     /// composer the frame draws has its stored draft, whatever wrote the
     /// room, the thread or the menu, so the draft a frame lowers is the one
     /// that hears what is typed into it. (An edit's is seeded with its

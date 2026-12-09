@@ -48,6 +48,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
         }),
     );
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.channels_landed(
             vec![channel("general", "General", 3), channel("dm-7-8", "dm", 2)],
@@ -60,6 +61,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-8-unread").is_some());
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("dm-7-8".into(), cx)
     });
@@ -489,6 +491,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
     );
 
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("dm-7-8".into(), cx)
     });
@@ -619,6 +622,7 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     });
     cx.update(&view, |chat, _, cx| {
         chat.close_room();
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -177,7 +177,7 @@ pub(crate) fn side_button(
     chat.widget_path(Slot::Side)?;
     let title = chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title);
     let toggle = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.toggle_widget_side();
+        chat.toggle_widget_side(cx);
         cx.notify();
     });
     let button = design::button("chat-room-widget", title.to_owned(), ladder, theme, toggle);
@@ -191,7 +191,7 @@ pub(crate) fn side(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.toggle_widget_side();
+        chat.toggle_widget_side(cx);
         cx.notify();
     });
     let title = chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title);

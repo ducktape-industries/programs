@@ -35,6 +35,7 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
     live_in(&cx, room.clone());
     cx.update(&view, |chat, _, cx| {
         chat.huddles = Default::default();
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -79,6 +80,7 @@ fn a_network_without_huddle_shows_no_huddle_control_and_never_asks_huddle() {
     let asked_before = huddle_asks(&cx);
     cx.update(&view, |chat, _, cx| {
         chat.huddles = Default::default();
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -100,6 +102,7 @@ fn a_refused_question_about_huddle_shows_no_huddle_control() {
         .refuse::<Ask<programs::Programs>>("unavailable", "programs did not answer");
     cx.update(&view, |chat, _, cx| {
         chat.huddles = Default::default();
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

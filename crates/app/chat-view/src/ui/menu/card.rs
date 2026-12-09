@@ -69,7 +69,7 @@ pub(super) fn card(
     });
     let open = |link: String| {
         Some(Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            chat.close_menu();
+            chat.close_menu(cx);
             cx.notify();
             chat.open_link(link.clone(), cx);
         })) as Press)

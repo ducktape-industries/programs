@@ -117,6 +117,7 @@ fn paged_with(
     };
     cx.update(&view, |chat, _, cx| {
         chat.layout.placed(pane);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     (cx, view)
@@ -163,6 +164,7 @@ fn before_any_pane_is_placed_a_room_reads_a_screenful_of_the_window() {
     cx.update(&view, |chat, _, cx| {
         chat.layout.pane = None;
         chat.layout.tallest = 0.;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     let before = asked(&cx).len();
@@ -257,16 +259,19 @@ fn a_thread_opened_again_shows_its_replies_at_once_and_reads_them_behind() {
     open(&mut cx, "chat-sidebar-channel-general");
     cx.update(&view, |chat, _, cx| {
         chat.open_thread(595, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
-        chat.close_thread(595);
+        chat.close_thread(595, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     let before = asked(&cx).len();
     cx.update(&view, |chat, _, cx| {
         chat.open_thread(595, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     view.read(|chat| {
@@ -286,6 +291,7 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
     open(&mut cx, "chat-sidebar-channel-general");
     cx.update(&view, |chat, _, cx| {
         chat.open_thread(595, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -316,6 +322,7 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
                 ..Default::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -414,6 +421,7 @@ fn a_refused_catch_up_read_is_read_again_when_the_room_opens_again() {
     refusing.set(false);
     for room in ["dm-7-8", "general"] {
         cx.update(&view, |chat, _, cx| {
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
             chat.choose(room.into(), cx)
         });
@@ -501,6 +509,7 @@ fn a_catch_up_read_of_an_ended_visit_never_lands_over_the_new_visits() {
     );
     for room in ["dm-7-8", "general"] {
         cx.update(&view, |chat, _, cx| {
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
             chat.choose(room.into(), cx)
         });
@@ -559,6 +568,7 @@ fn a_whole_thread_follows_its_end_and_one_with_pages_left_does_not() {
     open(&mut cx, "chat-sidebar-channel-general");
     cx.update(&view, |chat, _, cx| {
         chat.open_thread(595, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -569,6 +579,7 @@ fn a_whole_thread_follows_its_end_and_one_with_pages_left_does_not() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.threads.get_mut(&595).unwrap().has_more = true;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -639,6 +650,7 @@ fn stood(cx: &mut TestAppContext, name: &str, item_ix: usize, offset: f32) {
 fn thread_open(cx: &mut TestAppContext, view: &Entity<Chat>, root: u64) {
     cx.update(view, |chat, _, cx| {
         chat.open_thread(root, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -1103,6 +1115,7 @@ fn a_file_no_held_row_carries_is_let_go() {
     let gone = ("/home/a/gone.png".to_owned(), [7; 32]);
     cx.update(&view, |chat, _, cx| {
         (chat.shown_files).insert(gone.clone(), crate::attach::Shown::default());
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

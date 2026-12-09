@@ -620,6 +620,7 @@ impl Chat {
             (None, _) => {}
         }
         self.follow_unread(cx);
+        self.settle_proposals(cx);
         cx.notify();
     }
 
@@ -962,7 +963,7 @@ impl Chat {
     }
 
     pub(crate) fn enlarge_face(&mut self, account: u64, name: String, cx: &mut Context<Self>) {
-        self.close_menu();
+        self.close_menu(cx);
         self.enlarged = Some(Enlarged::Face { account, name });
         cx.notify();
     }

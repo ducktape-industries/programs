@@ -676,7 +676,7 @@ pub fn composer(
     let draft = chat
         .drafts
         .get(&key)
-        .expect("seated by `Chat::render` before the frame");
+        .expect("seated by `Chat::seat_drafts` when the place or the drafts moved");
     let choices = draft.typed().map_or_else(Vec::new, |(sigil, typed)| {
         chat.naming_choices(sigil, &typed)
     });
@@ -685,7 +685,7 @@ pub fn composer(
         Target::Edit { .. } => (
             "Save",
             Some(Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
-                chat.close_menu();
+                chat.close_menu(cx);
                 cx.notify();
             })) as crate::composer::Click),
         ),

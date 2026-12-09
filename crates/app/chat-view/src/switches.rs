@@ -21,6 +21,7 @@ impl Chat {
         let reading = cx.land(read, move |chat, read, cx| {
             chat.switches.insert(landed, read.into());
             cx.notify();
+            chat.settle(crate::settle::Moved::PLACE, cx);
         });
         self.switches.insert(program, Loadable::Loading(reading));
     }

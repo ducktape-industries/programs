@@ -826,6 +826,7 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
         };
         *rows = jobs();
         chat.widgets.now = Some(NOW);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

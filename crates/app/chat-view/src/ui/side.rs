@@ -17,7 +17,7 @@ pub fn thread(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.close_thread_beside();
+        chat.close_thread_beside(cx);
         cx.notify();
     });
     let shown = chat.thread_beside();

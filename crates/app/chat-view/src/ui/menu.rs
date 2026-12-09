@@ -333,21 +333,21 @@ fn act(
         Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, window, cx),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
         Action::Save => {
-            chat.close_menu();
+            chat.close_menu(cx);
             chat.toggle_saved(seq, cx);
         }
         Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, window, cx),
         Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, window, cx),
         Action::CopyText => {
             let text = text_of(chat, pane, seq);
-            chat.close_menu();
+            chat.close_menu(cx);
             if let Some(text) = text {
                 chat.copy_text(text, words::MESSAGE_TEXT, cx);
             }
         }
         Action::CopyLink => {
             let link = chat.message_link(seq);
-            chat.close_menu();
+            chat.close_menu(cx);
             match link {
                 Some(link) => chat.copy_text(link, words::MESSAGE_LINK, cx),
                 None => cx.host().log("no message link: the session names no chain"),
@@ -360,7 +360,7 @@ fn act(
         }
         Action::WorkRecord => {
             let link = work_record(chat, pane, seq);
-            chat.close_menu();
+            chat.close_menu(cx);
             if let Some(link) = link {
                 chat.open_link(link, cx);
             }
@@ -380,7 +380,7 @@ fn work_record(chat: &Chat, pane: Pane, seq: u64) -> Option<String> {
 
 fn delete(_chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let cancel = cx.listener(|chat, _: &ClickEvent, _, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let confirm = Some({

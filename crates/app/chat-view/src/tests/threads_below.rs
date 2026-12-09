@@ -39,6 +39,7 @@ fn replied(cx: &mut TestAppContext, view: &Entity<Chat>, at: usize, root: u64, r
                 ..Thread::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -47,6 +48,7 @@ fn replied(cx: &mut TestAppContext, view: &Entity<Chat>, at: usize, root: u64, r
 fn open_thread(cx: &mut TestAppContext, view: &Entity<Chat>, root: u64) {
     cx.update(view, |chat, _, cx| {
         chat.open_thread(root, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -109,6 +111,7 @@ fn with_nothing_kept_a_thread_opens_beside_the_room() {
     let (mut cx, view) = nothing_kept();
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().messages.ready_mut().unwrap()[0].reply_count = 1;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -130,6 +133,7 @@ fn a_thread_opens_below_its_message_and_its_replies_control_folds_it() {
     let (mut cx, view) = below();
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().messages.ready_mut().unwrap()[0].reply_count = 1;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -152,6 +156,7 @@ fn an_open_thread_shows_hide_thread_on_its_root_even_with_no_replies() {
     let (mut cx, view) = below();
     cx.update(&view, |chat, _, cx| {
         chat.open_thread(1, cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -241,6 +246,7 @@ fn a_thread_whose_replies_are_dragged_shut_is_not_read() {
     shown(&mut cx, "chat-timeline", 0..rows);
     cx.update(&view, |chat, _, cx| {
         chat.threads_open.drag("general", 1, -5000., 1000.);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     replied(&mut cx, &view, 0, 1, 900);

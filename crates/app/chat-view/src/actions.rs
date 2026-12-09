@@ -101,11 +101,12 @@ impl Chat {
         rev: u32,
         mode: Mode,
         window: &mut view::Window,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
         if !self.show_menu(pane, seq, rev, mode) {
             return;
         }
+        self.settle(crate::settle::Moved::PLACE, cx);
         match self.editing() {
             // the edit field takes the keys as it opens: what is typed
             // edits, and Enter saves; left in the room's composer, the
@@ -166,9 +167,10 @@ impl Chat {
         true
     }
 
-    pub(crate) fn close_menu(&mut self) {
+    pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
         self.menu = None;
         self.menu_picture = None;
+        self.settle(crate::settle::Moved::PLACE, cx);
     }
 
     // Who chose `emoji` on the message at `seq`, by name, as the room last
@@ -681,6 +683,7 @@ impl Chat {
                 self.load_choices(cx);
             }
         }
+        self.settle(crate::settle::Moved::PLACE, cx);
     }
 
     // ---------- copying and links ----------
@@ -771,7 +774,7 @@ impl Chat {
     }
 
     pub(crate) fn open_in_pane(&mut self, link: String, cx: &mut Context<Self>) {
-        self.close_menu();
+        self.close_menu(cx);
         match links::pressed_link(link, &self.session.chain_id) {
             Some(url) => cx.host().open_link_pane(&url),
             None => cx.host().log("no link to open: the session names no chain"),

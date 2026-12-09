@@ -36,6 +36,7 @@ fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
         let room = chat.room.as_mut().unwrap();
         room.messages = super::ready(rows);
         room.has_older = false;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -127,6 +128,7 @@ fn human_thread_and_unread_boundaries_keep_original_rows_separate() {
     install(&mut cx, &view, program_rows());
     cx.update(&view, |chat, _, cx| {
         chat.reads.boundary = 1;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -140,6 +142,7 @@ fn revealing_a_target_opens_its_group_and_can_be_closed_again() {
     install(&mut cx, &view, program_rows());
     cx.update(&view, |chat, _, cx| {
         chat.reveal_burst(Pane::Timeline, 2);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -174,6 +177,7 @@ fn a_linked_target_expands_without_overriding_a_later_user_collapse() {
     install(&mut cx, &view, program_rows());
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().focused = Some((Pane::Timeline, 2));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -225,6 +229,7 @@ fn the_thread_root_and_its_replies_are_not_one_burst() {
                 ..Default::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -240,6 +245,7 @@ fn a_closed_group_includes_new_output_and_preserves_its_disclosure_choice() {
     cx.update(&view, |chat, _, cx| {
         let rows = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
         rows.insert(2, row(4, 9, "next output"));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -346,6 +352,7 @@ fn long_program_messages_collapse_without_copied_bodies_on_phone() {
                 kind: chat::Kind::System("forge-chat".into()),
             },
         ]));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

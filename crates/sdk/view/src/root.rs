@@ -278,6 +278,21 @@ impl<V: 'static> Context<'_, V> {
         T: PartialEq + 'static,
         F: Future<Output = Result<T, Error>> + 'static,
     {
+        self.reread_then(view, at, work, read_again, |_, _| {});
+    }
+
+    // `reread`, and `then` each time an answer has landed in the slot.
+    pub fn reread_then<T, F>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
+        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+        then: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) where
+        T: PartialEq + 'static,
+        F: Future<Output = Result<T, Error>> + 'static,
+    {
         let slot = at(view);
         let out = matches!(slot.shown, Loadable::Loading(_) | Loadable::Reloading(..));
         if out || slot.out.is_some() {
@@ -304,7 +319,9 @@ impl<V: 'static> Context<'_, V> {
                         slot.shown = Loadable::from(result);
                         cx.notify();
                     }
-                    if std::mem::take(&mut slot.again) {
+                    let again = std::mem::take(&mut slot.again);
+                    then(view, cx);
+                    if again {
                         read_again(view, cx);
                     }
                 });
@@ -317,7 +334,9 @@ impl<V: 'static> Context<'_, V> {
             work,
             move |view| &mut land(view).shown,
             move |view, cx| {
-                if std::mem::take(&mut at(view).again) {
+                let again = std::mem::take(&mut at(view).again);
+                then(view, cx);
+                if again {
                     read_again(view, cx);
                 }
             },
@@ -752,6 +771,8 @@ mod follow_tests {
     #[derive(Default, Serialize, Deserialize)]
     struct Recount {
         value: Reread<u64>,
+        #[serde(skip)]
+        landed: u32,
     }
     impl View for Recount {
         const NAME: &'static str = "Recount";
@@ -762,11 +783,12 @@ mod follow_tests {
     }
     impl Recount {
         fn read(&mut self, cx: &mut Context<Self>) {
-            cx.reread(
+            cx.reread_then(
                 self,
                 |view| &mut view.value,
                 |_, cx| cx.host().ask::<Query<Counter>>(()),
                 Self::read,
+                |view, _| view.landed += 1,
             );
         }
     }
@@ -807,6 +829,24 @@ mod follow_tests {
             2,
             "one more read, and no other"
         );
+    }
+
+    // `then` runs once for each answer that lands, a refusal read again included.
+    #[test]
+    fn a_reread_runs_then_once_each_answer_lands() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Counter>>("stale", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.landed, 1));
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.landed, 2));
+        cx.host().handle::<Query<Counter>>(|()| Ok(6));
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        view.read(|view| assert_eq!((view.value.ready(), view.landed), (Some(&6), 3)));
     }
 
     // A read refused on every block keeps its failure on screen while it is read again: the

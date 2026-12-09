@@ -411,6 +411,7 @@ fn channel_create_preserves_busy_and_account_gates() {
     cx.simulate_click("chat-sidebar-new-channel");
     cx.update(&view, |chat, _, cx| {
         chat.create.as_mut().unwrap().busy = true;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -434,6 +435,7 @@ fn channel_create_preserves_busy_and_account_gates() {
         let create = chat.create.as_mut().unwrap();
         create.busy = false;
         chat.session.account = None;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -456,6 +458,7 @@ fn channel_create_preserves_busy_and_account_gates() {
     cx.update(&view, |chat, _, cx| {
         chat.session.account = Some(7);
         chat.session.connected = false;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -488,6 +491,7 @@ fn a_members_only_room_takes_its_owner_and_its_members() {
                 Vec::new()
             };
             chat.room.as_mut().unwrap().members = Loadable::Ready(seats);
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
         view.read(|chat| chat.write_gate())
@@ -615,6 +619,7 @@ fn the_first_key_is_kept_however_the_room_came_on_screen() {
     types(&mut cx, &view, "draft-general", "a");
 
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("dm-7-9".into(), cx)
     });
@@ -673,6 +678,7 @@ fn a_thread_draft_stays_out_of_a_room_whose_name_ends_in_its_root() {
     .key();
     types(&mut cx, &view, &reply, "half a reply");
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("general-1".into(), cx)
     });
@@ -695,6 +701,7 @@ fn a_draft_left_blank_goes_and_one_with_text_stays() {
         |view: &Entity<Chat>| view.read(|chat| chat.drafts.keys().cloned().collect::<Vec<_>>());
     let choose = |cx: &mut TestAppContext, room: &str| {
         cx.update(&view, |chat, _, cx| {
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
             chat.choose(room.into(), cx)
         });
@@ -723,6 +730,7 @@ fn an_edit_emptied_keeps_its_draft_while_it_is_open() {
     edit(&mut cx, &view, 1);
     types(&mut cx, &view, "edit-general-1", "");
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.open("general".into(), cx);
     });
@@ -774,6 +782,7 @@ fn a_message_of_files_alone_opens_its_edit_and_the_save_keeps_its_files() {
             mode: Mode::More,
             at: (611., 455.),
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -862,6 +871,7 @@ fn an_edit_cancelled_leaves_no_draft_and_opens_from_the_message_again() {
     assert_eq!(held(&cx, "edit-general-1"), "hello", "seeded again");
     // one that holds a send stays: the send is not in the message
     cx.update(&view, |chat, _, cx| {
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         let failed_send = Some(crate::composer::Send {
             body: "x".into(),
@@ -983,6 +993,7 @@ fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_direct_an
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
         chat.opened.insert("random".into());
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.host()
@@ -1080,6 +1091,7 @@ fn a_refusal_notice_goes_when_the_room_changes() {
     let (mut cx, view) = refused_in_general();
     cx.update(&view, |chat, _, cx| {
         chat.open("dm-7-8".into(), cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -36,6 +36,7 @@ impl Chat {
                 chat.host_draws_embeds =
                     hosted.as_ref().is_some_and(|hosted| hosted.draws_embeds());
                 cx.notify();
+                chat.settle(crate::settle::Moved::HOST, cx);
             });
         })
         .detach();
@@ -118,7 +119,7 @@ impl Chat {
     }
 
     pub(crate) fn copy_picture(&mut self, file: Attachment, cx: &mut Context<Self>) {
-        self.close_menu();
+        self.close_menu(cx);
         let chunks = self
             .shown_files
             .get(&key_of(&file))

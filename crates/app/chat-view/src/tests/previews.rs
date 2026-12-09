@@ -118,6 +118,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             message.author = Principal::Account(chat::FOREIGN | 18);
             message.blocks = conversations::parse_message(&body);
             chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -168,6 +169,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             message.blocks = conversations::parse_message(added);
             rows.push(message);
             chat.room.as_mut().unwrap().messages = Loadable::Ready(rows);
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -216,6 +218,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         cx.update(&view, |chat, _, cx| {
             let room = chat.room.as_mut().unwrap();
             room.messages = super::ready(vec![room.messages.ready().unwrap()[0].clone()]);
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
         cx.run_until_parked();

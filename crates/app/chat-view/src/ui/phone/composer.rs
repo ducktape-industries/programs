@@ -278,7 +278,7 @@ fn edit_bar(
     ladder: &Ladder,
 ) -> Div {
     let stop = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     div()

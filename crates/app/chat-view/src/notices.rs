@@ -9,6 +9,7 @@ impl Chat {
     pub(crate) fn channels_landed(&mut self, channels: Vec<ChannelInfo>, cx: &mut Context<Self>) {
         self.channels_arrived(channels, cx);
         self.save_reads(cx);
+        self.settle(crate::settle::Moved::CHANNELS, cx);
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {

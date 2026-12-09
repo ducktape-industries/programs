@@ -64,6 +64,7 @@ impl Chat {
                 cx.follow::<NamedChanges>(huddle::PROGRAM.to_owned(), |chat, change, cx| {
                     if change.is_ok() {
                         chat.huddles.asked = None;
+                        chat.settle_huddles(cx);
                         cx.notify();
                     }
                 });
@@ -164,6 +165,7 @@ impl Chat {
                         Program::Refused
                     }
                 };
+                chat.settle_huddles(cx);
                 cx.notify();
             });
         })

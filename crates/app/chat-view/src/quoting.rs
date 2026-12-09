@@ -145,7 +145,7 @@ impl Chat {
 
     pub(crate) fn copy_quote(&mut self, seq: u64, cx: &mut Context<Self>) {
         if let Some(link) = self.message_link(seq) {
-            self.close_menu();
+            self.close_menu(cx);
             self.copy_text(format!("> [Quoted message]({link})"), "message quote", cx);
         }
     }
@@ -174,7 +174,11 @@ impl Chat {
         let draft = self.drafts.entry(key.clone()).or_default();
         draft.quote = Some(link);
         draft.quote_preview = None;
-        self.close_menu();
+        self.close_menu(cx);
+        self.settle(
+            crate::settle::Moved::DRAFTS | crate::settle::Moved::PLACE,
+            cx,
+        );
         crate::composer::focus(window, &key);
         cx.notify();
     }
@@ -308,6 +312,7 @@ impl Chat {
                 if written_while_reading {
                     chat.read_quotes(cx);
                 }
+                chat.settle_quotes(cx);
                 if rows_moved {
                     cx.notify();
                 }

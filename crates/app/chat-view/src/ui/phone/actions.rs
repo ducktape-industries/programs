@@ -31,7 +31,7 @@ pub(super) fn sheet(
     let messages = chat.messages(pane);
     let message = messages.iter().find(|message| message.seq == menu.seq)?;
     let close = cx.listener(|chat, _: &(), _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let body = div()
@@ -71,7 +71,7 @@ pub(super) fn reactors(
         .iter()
         .find(|reaction| &reaction.emoji == emoji)?;
     let close = cx.listener(|chat, _: &(), _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let head = design::sheet_head("chat-reactors-head", theme).child(
@@ -152,7 +152,7 @@ fn quick(
             let react = emoji.clone();
             let press = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
-                chat.close_menu();
+                chat.close_menu(cx);
                 chat.react(seq, react.clone(), !mine, cx)
             });
             let glyph = chat.custom.glyph(&emoji, picker::CELL_EMOJI);
@@ -260,7 +260,7 @@ fn rows(
         };
         let save = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.close_menu();
+            chat.close_menu(cx);
             chat.toggle_saved(seq, cx);
         });
         rows.push(row("chat-actions-save", icon, label, false, Box::new(save)));
@@ -269,7 +269,7 @@ fn rows(
         let text = message.body.clone();
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.close_menu();
+            chat.close_menu(cx);
             chat.copy_text(text.clone(), "message text", cx);
         });
         rows.push(row(
@@ -283,7 +283,7 @@ fn rows(
     if let Some(link) = link {
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.close_menu();
+            chat.close_menu(cx);
             chat.copy_text(link.clone(), words::MESSAGE_LINK, cx);
         });
         rows.push(row(
@@ -398,7 +398,7 @@ pub(super) fn with_confirm(
     theme: &Theme,
 ) -> AnyElement {
     let cancel = cx.listener(|chat, _: &(), _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let scrim = match theme.dark {
@@ -422,7 +422,7 @@ pub(super) fn with_confirm(
 
 fn delete_dialog(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let cancel = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let delete = cx.listener(|chat, _: &ClickEvent, _window, cx| {

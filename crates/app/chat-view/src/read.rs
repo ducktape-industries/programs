@@ -115,6 +115,7 @@ impl Chat {
         }
         self.save_reads(cx);
         self.count_reads(cx);
+        self.settle(crate::settle::Moved::READS, cx);
         cx.notify();
     }
 

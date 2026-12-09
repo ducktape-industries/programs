@@ -3,8 +3,14 @@
 The Chat view: channels, direct messages, threads, search and widgets over the
 `chat` program, on the desktop (`ui/`) and the phone (`ui/phone/`, the Expo
 app's screens). `lib.rs` picks the design once per frame by `window.touch()`;
-`render` never mutates, and what an event changes lands in `room`, `actions`,
-`search`, `compose` and `policies`. Chat's NOTIFIER (`notifier.rs`) is
+`render` only takes the viewport into `layout`, settling it when it moved,
+and what an event changes lands in `room`, `actions`,
+`search`, `compose` and `policies`. What chat derives from its state (drafts
+seated, quotes, previews, reads, policies, typing and the rest) is settled by
+`Chat::settle` (`settle.rs`) when an event moves one of its inputs (the place,
+the rows, the channels, the names, the session, a draft, the viewport, who
+holds the room, what the host offers), never
+because a frame is drawn. Chat's NOTIFIER (`notifier.rs`) is
 exported from the same module.
 
 ## Panes and screens
@@ -416,7 +422,8 @@ moves the cursor past their own posts up to the first anyone else wrote.
 Reads land in `Loadable` slots. `room_policy` and `message_policy` are
 `policy_view::Editing` slots: the room's is read while its details, a
 message's menu or its archived strip ask it, the message's while its menu or
-sheet is open (`settle_policies`, each frame). What the reader may do follows
+sheet is open (`settle_policies`, settled when the place, the channels or a
+busy foot moves). What the reader may do follows
 them: `may_change_room` (rename, archive, seat and remove members, delete
 others' messages) and `may_edit` (edit) answer the item's policy once read,
 and the rule from before policies (the channel's owner, the message's author)

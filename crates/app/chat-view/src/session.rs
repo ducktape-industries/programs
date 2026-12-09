@@ -100,6 +100,7 @@ impl Chat {
             self.load_channels(cx);
             self.refresh(cx);
         }
+        self.settle(crate::settle::Moved::SESSION, cx);
     }
 
     pub(crate) fn visibility_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -114,6 +115,7 @@ impl Chat {
         }
         self.reads.visible = visible;
         self.reads.entering = visible;
+        self.settle(crate::settle::Moved::PLACE, cx);
         if visible && self.session.connected {
             self.reread_channels(cx);
         }
@@ -203,6 +205,7 @@ impl Chat {
         if self.names.ready() != Some(&names) {
             self.names = Loadable::Ready(names);
             cx.notify();
+            self.settle(crate::settle::Moved::NAMES, cx);
         }
     }
 
@@ -252,9 +255,14 @@ impl Chat {
     pub(crate) fn load_channels(&mut self, cx: &mut Context<Self>) {
         // a link that came back: the sidebar says the rooms are loading
         self.channels = Loadable::Idle;
-        cx.load(self, channels(cx.host()), |chat| &mut chat.channels);
-        // the next frame asks again which rooms the reader listens to
+        cx.load_then(
+            self,
+            channels(cx.host()),
+            |chat| &mut chat.channels,
+            |chat, cx| chat.settle(crate::settle::Moved::CHANNELS, cx),
+        );
         self.listening_asked = false;
+        self.settle(crate::settle::Moved::SESSION, cx);
     }
 
     pub(crate) fn load_listening(&mut self, cx: &mut Context<Self>) {

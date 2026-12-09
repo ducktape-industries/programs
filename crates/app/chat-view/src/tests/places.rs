@@ -622,6 +622,7 @@ fn a_root_with_replies_held_by_any_read_has_them_read_once() {
         if let Some(rows) = room.messages.ready_mut() {
             rows.insert(0, older);
         }
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -44,6 +44,7 @@ fn a_bare_links_picture_is_read_whole_and_shown() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         linked(chat, false);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -75,6 +76,7 @@ fn a_bare_link_an_embed_draws_is_neither_read_nor_carded() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         linked(chat, true);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -101,6 +103,7 @@ fn a_refused_read_is_asked_again_once_the_session_changes() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         linked(chat, false);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -132,6 +135,7 @@ fn a_bare_links_text_shows_under_its_message() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         linked(chat, false);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -150,6 +154,7 @@ fn a_link_nothing_reads_shows_nothing_more() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         linked(chat, false);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -144,12 +144,13 @@ impl Chat {
         self.widgets.side && self.widget_path(Slot::Side).is_some()
     }
 
-    pub(crate) fn toggle_widget_side(&mut self) {
+    pub(crate) fn toggle_widget_side(&mut self, cx: &mut Context<Self>) {
         self.widgets.side = !self.widgets.side;
         if self.widgets.side {
             self.details = None;
-            self.close_thread_beside();
+            self.close_thread_beside(cx);
         }
+        self.settle(crate::settle::Moved::PLACE, cx);
     }
 
     pub(crate) fn fold_widget(&mut self) {
@@ -300,9 +301,9 @@ impl Chat {
             live.shown = shown;
             cx.notify();
         }
-        // a program to follow anew is followed from the next frame
         if landed.follows.is_some() && live.follows != landed.follows {
             live.follows = landed.follows;
+            self.settle_widgets(cx);
             cx.notify();
         }
     }

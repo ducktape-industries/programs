@@ -60,6 +60,7 @@ mod sealing;
 mod search;
 mod session;
 mod settings;
+mod settle;
 mod shortcuts;
 mod snippets;
 mod specs;
@@ -148,42 +149,14 @@ impl View for Chat {
         if unanswered {
             self.search_now(cx);
         }
+        self.settle(settle::Moved::ALL, cx);
     }
 }
 
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // the panes clamp to it before the frame that shows them
-        self.take_viewport(window);
-        self.seat_drafts();
-        self.settle_quotes(cx);
-        self.settle_previews(cx);
-        self.settle_huddles(cx);
-        self.stand_post_facts(cx);
-        // names land async: the frame is the one place that sees each
-        self.settle_title(cx);
-        self.settle_opened(cx);
-        self.settle_reads(window.touch(), cx);
-        self.settle_showing(cx);
-        self.settle_dm_heads(cx);
-        self.settle_files(cx);
-        self.settle_proposals(cx);
-        self.settle_opening();
-        self.settle_widgets(cx);
-        self.settle_rules(cx);
-        self.settle_policies(cx);
-        self.settle_busy(cx);
-        self.settle_switches(cx);
-        self.settle_flat_replies(cx);
-        self.settle_questions(cx);
-        self.settle_inbox(cx);
-        self.settle_typing(cx);
-        self.load_seated(false, cx);
-        // the one pick: a phone draws the Expo app's own screens, every
-        // other window the desktop's (STRUCTURE v2)
-        // the rooms the reader listens to: both lists hold them, and `#` offers them
-        if !self.listening_asked {
-            self.load_listening(cx);
+        if self.take_viewport(window) {
+            self.settle(settle::Moved::VIEWPORT, cx);
         }
         if window.touch() {
             ui::phone::render(self, cx)
@@ -195,10 +168,16 @@ impl Render for Chat {
 
 impl Chat {
     // The pane's size, as the host lays the frame out.
-    fn take_viewport(&mut self, window: &Window) {
+    fn take_viewport(&mut self, window: &Window) -> bool {
         let size = window.viewport_size();
-        self.layout.viewport = (size.width.into(), size.height.into());
-        self.layout.rem = window.rem_size().into();
+        let viewport: (f32, f32) = (size.width.into(), size.height.into());
+        let rem: f32 = window.rem_size().into();
+        let touch = window.touch();
+        let held = (self.layout.viewport, self.layout.rem, self.layout.touch);
+        self.layout.viewport = viewport;
+        self.layout.rem = rem;
+        self.layout.touch = touch;
+        held != (viewport, rem, touch)
     }
 }
 

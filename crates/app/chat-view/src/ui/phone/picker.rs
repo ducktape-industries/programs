@@ -47,7 +47,7 @@ pub(super) fn sheet(
         .as_ref()
         .filter(|menu| menu.mode == Mode::Reactions)?;
     let close = cx.listener(|chat, _: &(), _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let fit = fit(chat);

@@ -51,6 +51,7 @@ fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
                 text: "rich".into(),
                 ..MsgRow::by(Principal::Account(7))
             });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -113,6 +114,7 @@ fn a_room_link_names_the_room_and_the_app_opens_it_here() {
         linked.message_id = "rooms".into();
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(linked);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -177,6 +179,7 @@ fn a_headers_block_number_opens_explorer_at_that_block() {
             .ready_mut()
             .unwrap()
             .push(late);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -205,6 +208,7 @@ fn a_header_tells_the_time_and_a_new_day_opens_under_a_divider() {
             late.time = time;
             messages.push(late);
         }
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -242,6 +246,7 @@ fn a_day_turns_at_the_readers_midnight_and_says_today_and_yesterday() {
             },
         ];
         chat.today = Some(crate::message::day_of(morning));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -271,6 +276,7 @@ fn list_lines_render_as_list_rows() {
             .ready_mut()
             .unwrap()
             .push(list);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -309,6 +315,7 @@ fn an_indented_list_line_nests_under_the_item_above_it_on_a_desk_and_a_phone() {
             .ready_mut()
             .unwrap()
             .push(list);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -341,6 +348,7 @@ fn a_nested_list_line_and_each_card_it_links_indent_apart() {
             .ready_mut()
             .unwrap()
             .push(list);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -371,6 +379,7 @@ fn an_offset_landing_late_moves_the_day_dividers() {
             messages.push(late);
         }
         chat.watch(cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -397,6 +406,7 @@ fn a_typed_table_and_heading_draw_as_the_shared_ones() {
         table.message_id = "table".into();
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(table);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -438,6 +448,7 @@ fn every_link_on_this_chain_draws_its_line_and_its_embed_under_it() {
         pages.message_id = "pages".into();
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(pages);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -485,6 +496,7 @@ fn a_page_link_another_network_sends_stays_a_link_and_ours_draws_the_page() {
         };
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().extend([ours, theirs]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -510,6 +522,7 @@ fn export_markdown_screens() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages = super::ready(vec![parsed_row(1, 7, TYPED_TABLE)]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -549,6 +562,7 @@ fn a_notice_draws_as_one_line_naming_whom_it_is_for() {
             blocks: vec![conversations::Block::Notice(notice)],
             ..MsgRow::by(Principal::Account(7))
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -600,6 +614,7 @@ fn a_notices_path_link_opens_on_the_sessions_own_chain() {
             blocks: vec![conversations::Block::Notice(notice)],
             ..MsgRow::by(Principal::Account(9))
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -631,6 +646,7 @@ fn a_page_link_draws_as_a_card_that_unfolds_inline_up_to_a_third_of_the_pane() {
         };
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(linked);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -714,6 +730,7 @@ fn a_card_for_linked_text_is_titled_by_the_page_label_once_it_lands() {
         };
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(linked);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -744,6 +761,7 @@ pub(super) fn a_code_block_opens_on_its_panel_unless_it_names_a_language(
     cx.update(view, |chat, _, cx| {
         let room = chat.room.as_mut().expect("a room is open");
         room.messages = ready(vec![parsed_row(1, 7, bare), parsed_row(2, 7, named)]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

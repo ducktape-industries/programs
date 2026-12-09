@@ -152,6 +152,10 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) listening_asked: bool,
     #[serde(skip)]
+    pub(crate) unsettled: crate::settle::Moved,
+    #[serde(skip)]
+    pub(crate) settling: bool,
+    #[serde(skip)]
     pub(crate) posted: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) seated: Option<BTreeSet<String>>,
@@ -408,6 +412,11 @@ impl Chat {
 
     /// The phone's Back: a dialog closes first, then the top page.
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        self.back_one(cx);
+        self.settle(crate::settle::Moved::PLACE, cx);
+    }
+
+    fn back_one(&mut self, cx: &mut Context<Self>) {
         if self.enlarged.take().is_some() {
             return;
         }
@@ -437,7 +446,7 @@ impl Chat {
         }
         match self.pages().top() {
             Page::Details => self.details = None,
-            Page::Thread => self.close_thread_beside(),
+            Page::Thread => self.close_thread_beside(cx),
             Page::Room => self.back_from_room(cx),
             Page::Search => self.search_clear(),
             Page::Inbox => self.inbox_open = false,
@@ -783,6 +792,8 @@ pub struct Layout {
     /// the room composer's height: the timeline's last rows scroll up from under it
     #[serde(skip)]
     pub(crate) composer: f32,
+    #[serde(skip)]
+    pub(crate) touch: bool,
 }
 
 impl Default for Layout {
@@ -796,6 +807,7 @@ impl Default for Layout {
             pane: None,
             tallest: 0.,
             composer: 0.,
+            touch: false,
         }
     }
 }

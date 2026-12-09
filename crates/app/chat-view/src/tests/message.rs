@@ -93,6 +93,7 @@ fn fire(cx: &mut TestAppContext, view: &Entity<Chat>, mine: bool) {
                 count: 2,
                 reacted_by_me: mine,
             });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -109,6 +110,7 @@ pub(super) fn hover(cx: &mut TestAppContext, view: &Entity<Chat>, seq: u64) {
             key: (Pane::Timeline, seq),
             strip: false,
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -123,6 +125,7 @@ fn copy_range_keeps_its_distinct_message_plate() {
             anchor: 1,
             head: 2,
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -178,6 +181,7 @@ fn a_reaction_chip_is_named_by_its_emoji_whether_toggled_or_not() {
                 reacted_by_me: mine,
             });
         }
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -220,6 +224,7 @@ fn a_reaction_chip_names_who_chose_it() {
                 reacted_by_me: true,
             });
         room.read_marks(cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -367,6 +372,7 @@ fn the_strip_and_the_glyph_buttons_are_at_least_24_px_each_way() {
             key: (Pane::Timeline, 1),
             strip: false,
         });
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -407,6 +413,7 @@ fn thread_root_uses_reply_count_as_a_separator() {
                 ..Thread::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -423,6 +430,7 @@ fn replies_read_as_a_button() {
         {
             rows[0].reply_count = 3;
         }
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -649,6 +657,7 @@ fn a_reaction_chip_is_its_own_cell_of_the_row() {
                 ..Thread::default()
             },
         );
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -754,6 +763,7 @@ fn a_reaction_chip_is_its_own_cell_of_the_row() {
             .iter_mut()
             .find(|info| info.channel.id == "general");
         general.unwrap().channel.archived = true;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -877,6 +887,7 @@ fn enter_acts_on_the_cell_the_redrawn_card_highlights() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap()[0].reactions = both;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     let fire = "chat-message-m1-reaction-🔥";
@@ -893,6 +904,7 @@ fn enter_acts_on_the_cell_the_redrawn_card_highlights() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap()[0].reactions.remove(0);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

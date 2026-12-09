@@ -82,6 +82,7 @@ fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(
             .find(|info| info.channel.id == "general")
             .expect("general is listed");
         change(general);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -91,6 +92,7 @@ fn rows_are(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
     cx.update(view, |chat, _, cx| {
         let room = chat.room.as_mut().expect("a room is open");
         room.messages = super::ready(rows);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -136,6 +138,7 @@ fn an_unread_room_wears_its_dot_and_a_read_one_none() {
             .places
             .positions
             .insert("general".into(), conversations::ReadPosition::at(1));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -339,6 +342,7 @@ fn a_room_scrolled_up_offers_latest() {
     );
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().expect("a room is open").at_tail = false;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -360,6 +364,7 @@ fn a_refused_older_page_is_said_at_the_lists_end() {
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().expect("a room is open").has_older = true;
         chat.load_older(cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -435,6 +440,7 @@ fn create_with_no_account_says_why_and_neither_a_tap_nor_return_sends() {
     assert!(!cx.has_text("Create an account to create a channel"));
     cx.update(&view, |chat, _, cx| {
         chat.session.account = None;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -565,6 +571,7 @@ fn a_refused_room_says_why_and_retry_reads_it_again() {
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().messages =
             Loadable::Failed(view::host::Error::new("refused", "the room is gone"));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -580,6 +587,7 @@ fn a_room_whose_read_had_no_answer_is_read_again_on_the_next_block() {
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().messages =
             Loadable::Failed(view::host::Error::new("node_failed", "no answer came back"));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -612,6 +620,7 @@ fn a_day_opens_under_its_separator_and_the_chains_today_says_today() {
     assert!(!cx.has_text("Today"));
     cx.update(&view, |chat, _, cx| {
         chat.today = Some(crate::message::day_of(21 * day));
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -623,6 +632,7 @@ fn the_first_unread_message_opens_under_new() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
         chat.reads.boundary = 1;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -886,7 +896,8 @@ fn a_reaction_chip_takes_the_readers_own_back_and_plus_opens_the_picker() {
     cx.simulate_click("chat-message-m1-reaction-add");
     assert!(cx.find("chat-picker-sheet").is_some());
     cx.update(&view, |chat, _, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.simulate_click("chat-message-m1-reaction-👍");
@@ -1166,6 +1177,7 @@ fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
             ..conversations::MsgRow::by(chat::Principal::Account(7))
         };
         room.messages = super::ready(vec![line]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -1545,12 +1557,14 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
     cx.simulate_click("Channel details");
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().expect("a room is open").members = Loadable::Idle;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
     assert!(cx.has_text("Loading members…"));
     cx.update(&view, |chat, _, cx| {
         chat.channels = Loadable::Idle;
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -1566,6 +1580,7 @@ fn the_owner_removes_a_member_from_their_sheet() {
             height: 1,
             time: 0,
         }]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -1589,6 +1604,7 @@ fn the_owner_removes_themselves_from_their_own_row() {
             height: 1,
             time: 0,
         }]);
+        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -1907,6 +1923,7 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
                     ..Default::default()
                 },
             );
+            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
             if paging_first {
                 chat.load_more_replies(1, cx);

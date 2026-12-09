@@ -157,7 +157,7 @@ fn with_menu(
     ladder: &Ladder,
 ) -> AnyElement {
     let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.close_menu();
+        chat.close_menu(cx);
         cx.notify();
     });
     let mode = chat.menu.as_ref().map(|menu| menu.mode);
