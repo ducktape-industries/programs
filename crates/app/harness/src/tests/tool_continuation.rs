@@ -375,18 +375,22 @@ fn described(chain: &MockChain, name: &str) -> String {
 }
 
 #[test]
-fn a_nil_tool_tells_the_model_a_turn_of_it_alone_ends_there() {
+fn only_the_post_tells_the_model_a_turn_that_calls_it_ends_there() {
     let world = world();
     let chain = &world.chain;
     world.opened("m1", "name it", Some(WINDOW));
     chain.at(3, 0);
-    assert!(described(chain, "post").ends_with(crate::tools::ENDS_TURN));
-    assert!(described(chain, "thread_topic").ends_with(crate::tools::ENDS_TURN));
-    assert!(!described(chain, "files_list").contains(crate::tools::ENDS_TURN));
+    let ends = "A turn that posts ends with it";
+    assert!(described(chain, "post").contains(ends));
+    for tool in ["thread_topic", "files_move", "files_list"] {
+        let description = described(chain, tool);
+        assert!(!description.contains(ends), "{tool}: {description}");
+        assert!(!description.contains("ends here"), "{tool}: {description}");
+    }
 }
 
 #[test]
-fn a_turn_of_nil_tools_alone_asks_nothing_until_the_next_input() {
+fn a_turn_of_nil_tools_alone_asks_the_model_again_with_their_answers() {
     for mode in [ToolContinuation::Async, ToolContinuation::Sync] {
         let world = world();
         let chain = &world.chain;
@@ -399,20 +403,53 @@ fn a_turn_of_nil_tools_alone_asks_nothing_until_the_next_input() {
             "tool_use",
         );
         chain.at(4, 0);
-        assert_waiting(chain, thread, 1);
         let_call_run(chain, "t");
+        chain.at(6, 0);
+        let nil = in_place(chain, "t");
+        assert_eq!(nil["content"], json!(crate::tools::NIL_ANSWER));
+        assert_eq!(nil["is_error"], json!(false));
+        assert_eq!(thread_row(chain, thread).open_calls, 0);
+    }
+}
+
+#[test]
+fn a_turn_that_posts_asks_nothing_until_the_next_input() {
+    for mode in [ToolContinuation::Async, ToolContinuation::Sync] {
+        let world = world();
+        let chain = &world.chain;
+        configure(chain, mode);
+        let thread = world.opened("m1", "name it", Some(WINDOW));
+        chain.at(3, 0);
+        model_says(
+            chain,
+            json!([
+                tool_use("t", "thread_topic", json!({"topic":"naming"})),
+                tool_use(
+                    "p",
+                    "post",
+                    json!({"ends":true,"at":room_at("general"),"text":"named"})
+                )
+            ]),
+            "tool_use",
+        );
+        chain.at(4, 0);
+        assert_waiting(chain, thread, 2);
+        let_call_run(chain, "t");
+        let_call_run(chain, "p");
         chain.at(6, 0);
         let arrived = frames(chain, thread)
             .iter()
-            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "t"));
+            .any(|body| matches!(body, Body::Arrived { .. }));
         assert!(!arrived);
         assert!(held(chain, thread).is_empty());
         assert_waiting(chain, thread, 0);
         world.mention("m2", "and now?");
         chain.at(8, 0);
-        let nil = in_place(chain, "t");
-        assert_eq!(nil["content"], json!(crate::tools::NIL_ANSWER));
-        assert_eq!(nil["is_error"], json!(false));
+        assert_eq!(
+            in_place(chain, "t")["content"],
+            json!(crate::tools::NIL_ANSWER)
+        );
+        assert_eq!(in_place(chain, "p")["content"], json!(crate::tools::POSTED));
     }
 }
 
@@ -489,7 +526,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
     assert!(failed, "{text}");
     assert!(texts(chain).contains(&Body::arrived("p", "post", &text, true)));
     let [nil]: [Value; 1] = tool_results(chain, "p").try_into().unwrap();
-    assert_eq!(nil["content"], json!(crate::tools::NIL_ANSWER));
+    assert_eq!(nil["content"], json!(crate::tools::POSTED));
 }
 
 #[test]

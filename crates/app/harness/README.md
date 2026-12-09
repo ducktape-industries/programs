@@ -130,8 +130,9 @@ context reaches it, harness summarizes the thread before its next turn; at least
 absent: a thread summarizes only when the next answer would not fit), an optional `tool_continuation` (`async`, the default: ask the model again as soon as a
 result or a message arrives, while other calls may still be outstanding; or `sync`: before
 starting another model request, wait until all outstanding tool calls have terminal results,
-except calls made with `detach: true` and nil tools; in both, a call's acknowledgement alone
-never asks the model; tools still run concurrently, and this setting refreshes for existing
+except calls made with `detach: true` and nil tools; in both, a result call's acknowledgement
+alone never asks the model, while a turn made only of nil calls (none of them a `post`) is asked
+again with their fixed answers; tools still run concurrently, and this setting refreshes for existing
 conversations),
 an optional `branches`, accepted and ignored (harness opens no per-thread conversations),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
@@ -572,10 +573,11 @@ under `async` every call is detached already. A nil tool (`post`, `chat_react`,
 `thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
 `forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
-and says nothing more unless it fails; its failure arrives as an input. A turn whose only new
-inputs are nil tools' answers ends there (it records as settled): the model is asked again only
-when a result, a failure or a message arrives, so a turn that means to go on calls its next
-tool beside the nil one, as each nil tool's description and its answer say. Input arriving during tool work never
+and says nothing more unless it fails; its failure arrives as an input. A nil tool's fixed
+answer is input like any result, so a turn of nil tools alone asks the model again at once,
+unless the turn posts: a post hands the turn on, so a turn that holds one ends there (it records
+as settled) and the model is asked again only when a result, a failure or a message arrives, as
+the post tool's description and its answer say. Input arriving during tool work never
 bypasses that wait. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
 held and follows the results; behind a turn the model paused (`pause_turn`, mid server

@@ -1798,7 +1798,11 @@ fn acknowledge(
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
-            let text = crate::tools::NIL_ANSWER.to_owned();
+            let text = match crate::tools::posts(tool) {
+                true => crate::tools::POSTED,
+                false => crate::tools::NIL_ANSWER,
+            };
+            let text = text.to_owned();
             Body::Result {
                 call: call.to_owned(),
                 tool: tool.to_owned(),
@@ -1888,6 +1892,13 @@ fn record(
         crate::model_change::answered(ctx, thread, &lane.provider, &actual_model)?;
     }
     tallies::turned(ctx, thread.id, &usage)?;
+    let posted = asked
+        .iter()
+        .any(|(_, _, tool, _)| crate::tools::posts(tool));
+    let only_nil = asked.iter().all(|(_, _, tool, _)| {
+        crate::tools::answer(ctx, thread.agent, tool) == crate::tools::Answer::Nil
+    });
+    let answers_carry_on = only_nil && !posted;
     let mut calls = Vec::new();
     let turn_frame = thread.frames;
     let mut recorded = match thread.last_input > upto {
@@ -1918,6 +1929,9 @@ fn record(
             }
             Some(Live { outcome, .. }) => {
                 let quiet = acknowledge(ctx, thread, &call, &tool, &input)?;
+                if answers_carry_on {
+                    recorded = Recorded::Due;
+                }
                 if let Some(body) = outcome {
                     let key = (thread.id, call.clone());
                     crate::calls::QUIET.remove(ctx, &key);
@@ -1937,6 +1951,9 @@ fn record(
                 }
                 Placed::Relaying => {
                     acknowledge(ctx, thread, &call, &tool, &input)?;
+                    if answers_carry_on {
+                        recorded = Recorded::Due;
+                    }
                     calls.push((index, call));
                 }
             },

@@ -70,7 +70,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
     let native = tools::CATALOG.iter().map(|entry| {
         json!({
             "name": entry.name,
-            "description": crate::tools::described(entry.description, entry.answer),
+            "description": entry.description,
             "input_schema": crate::tools::offered((entry.schema)(), entry.answer),
             "eager_input_streaming": true,
         })
@@ -78,10 +78,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
     let written = files.iter().map(|tool| {
         json!({
             "name": tool.name,
-            "description": crate::tools::described(
-                &format!("{} (tool file {})", tool.description, tool.path),
-                tool.answer,
-            ),
+            "description": format!("{} (tool file {})", tool.description, tool.path),
             "input_schema": crate::tools::offered(tool.schema(), tool.answer),
             "eager_input_streaming": true,
         })

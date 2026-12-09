@@ -69,17 +69,14 @@ pub(crate) fn header(header: &Header) -> String {
     let native = tools::CATALOG.iter().map(|entry| {
         json!({
             "name": entry.name,
-            "description": crate::tools::described(entry.description, entry.answer),
+            "description": entry.description,
             "schema": crate::tools::offered((entry.schema)(), entry.answer),
         })
     });
     let written = header.file_tools.iter().map(|tool| {
         json!({
             "name": tool.name,
-            "description": crate::tools::described(
-                &format!("{} (tool file {})", tool.description, tool.path),
-                tool.answer,
-            ),
+            "description": format!("{} (tool file {})", tool.description, tool.path),
             "schema": crate::tools::offered(tool.schema(), tool.answer),
         })
     });
