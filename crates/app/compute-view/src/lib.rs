@@ -269,7 +269,7 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
     };
     for (node, offer) in offers.items {
         let page = first(u64::from(abi::role::halo::MAX_PAGE));
-        let asked = compute::ask::Pending {
+        let asked = compute::ask::Handed {
             node: node.clone(),
             page,
         };

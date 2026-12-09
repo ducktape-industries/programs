@@ -1,4 +1,4 @@
-use compute::{Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, Row, Want};
+use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, Want};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -39,15 +39,14 @@ fn offered() -> Offered {
     }
 }
 
-fn row(id: u64, account: u64) -> Row {
-    Row {
+fn handed(id: u64, account: u64) -> Call {
+    Call {
         id,
         requester: "actions-pods".into(),
         ask: ask(account),
         node: NODE.to_vec(),
         delivery: Delivery::Events { deliver: vec![2] },
         assigned: 91,
-        expiry: Default::default(),
     }
 }
 
@@ -78,10 +77,10 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
             },
             more,
         ))),
-        Query::Pending { node, page: asked } if node == NODE => {
+        Query::Handed { node, page: asked } if node == NODE => {
             let most = u64::from(abi::role::halo::MAX_PAGE);
             assert_eq!(asked.limit, Some(most), "a page of the node's runs");
-            Ok(Reply::Pending(page(vec![row(41, 21)], false)))
+            Ok(Reply::Handed(page(vec![handed(41, 21)], false)))
         }
         Query::Terms { node } if node == NODE => Ok(Reply::Terms(compute::Terms {
             labels: vec!["host=lat1".into()],
