@@ -141,27 +141,32 @@ fn a_room_link_names_the_room_and_the_app_opens_it_here() {
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3"));
 }
 
-/// A person's avatar opens their identity page, the page a mention of
-/// them opens; the press is the avatar's, so the message stays unchosen.
-/// (An agent's opens its card: `agents.rs`.)
 #[test]
-fn an_avatar_opens_its_authors_profile() {
+fn an_avatar_opens_its_authors_card_whose_profile_is_the_mentions_page() {
     let (mut cx, view) = opened();
+    assert_eq!(
+        cx.interactivity("chat-message-m1-avatar")
+            .aria
+            .label
+            .as_deref(),
+        Some("Open eddy’s card")
+    );
     cx.simulate_click("chat-message-m1-avatar");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+    view.read(|chat| {
+        let mode = chat.menu.as_ref().map(|menu| menu.mode);
+        assert_eq!(mode, Some(crate::Mode::Profile));
+        assert!(chat.copy.is_none());
+    });
+    cx.simulate_click("chat-card-open-profile");
     cx.run_until_parked();
     let opened = cx.host().requests::<view::methods::LinkOpen>();
     assert_eq!(
         opened.last().map(String::as_str),
         Some("duck://testnet-0a1b2c3d/identity/7")
     );
-    assert_eq!(
-        cx.interactivity("chat-message-m1-avatar")
-            .aria
-            .label
-            .as_deref(),
-        Some("Open eddy’s profile")
-    );
-    view.read(|chat| assert!(chat.menu.is_none() && chat.copy.is_none()));
+    view.read(|chat| assert!(chat.menu.is_none()));
 }
 
 #[test]

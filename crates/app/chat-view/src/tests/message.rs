@@ -577,7 +577,7 @@ fn the_timeline_is_a_grid_whose_arrows_walk_messages_and_their_controls() {
 
     cx.simulate_key_down("chat-message-list", "right");
     let avatar = cx.interactivity("chat-message-m1-avatar");
-    assert_eq!(avatar.role, Some(view::Role::Link));
+    assert_eq!(avatar.role, Some(view::Role::Button));
     assert!(avatar.aria.active_descendant && !avatar.focusable);
     cx.simulate_key_down("chat-message-list", "right");
     let link = cx.interactivity("chat-message-m1-height");

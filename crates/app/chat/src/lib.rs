@@ -456,6 +456,17 @@ pub fn foreign_dm_channel_id(
     format!("dm-{account}-{theirs}@{link}")
 }
 
+pub fn direct_channel_id(
+    mine: AccountNumber,
+    peer: AccountNumber,
+    afar: Option<(LinkId, AccountNumber)>,
+) -> String {
+    match afar {
+        Some((link, theirs)) => foreign_dm_channel_id(mine, theirs, link),
+        None => dm_channel_id(mine, peer),
+    }
+}
+
 pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, LinkId, AccountNumber)> {
     let (account, there) = channel_id.strip_prefix("dm-")?.split_once('-')?;
     let (theirs, link) = there.split_once('@')?;

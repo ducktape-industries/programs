@@ -8,6 +8,7 @@ use crate::words;
 use view::design::Ladder;
 
 mod actions;
+mod card;
 mod composer;
 mod message;
 mod parts;
@@ -24,6 +25,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
         .or_else(|| actions::sheet(chat, cx, &theme, ladder))
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
+        .or_else(|| card::sheet(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));

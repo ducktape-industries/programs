@@ -1,6 +1,6 @@
-//! Agents in the room, read from identity alone: whom they would not
-//! answer, said before the reader writes; where their work is shown; and
-//! the card an agent's face opens.
+//! Authors in the room, read from identity alone: whom an agent would not
+//! answer, said before the reader writes; and the card an author's face or
+//! name opens, which sends them a message.
 use super::*;
 use identity::Ownership;
 
@@ -45,6 +45,7 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
                         row(2, 11, "on it"),
                         row(3, 12, "done"),
                         row(4, 13, "idle"),
+                        row(5, 14, "hi"),
                     ])))
                 }
                 query => chat_reply(query),
@@ -146,31 +147,6 @@ fn a_dm_header_says_when_the_agent_will_not_reply() {
 }
 
 #[test]
-fn an_agents_message_opens_its_work_record() {
-    let (mut cx, view) = agents();
-    let more = |cx: &mut TestAppContext, seq| {
-        cx.update(&view, |chat, window, cx| {
-            cx.notify();
-            chat.open_menu(Pane::Timeline, seq, 0, Mode::More, window, cx);
-        });
-        cx.run_until_parked();
-    };
-    more(&mut cx, 2);
-    assert!(cx.has_text("View work record"));
-    cx.simulate_click("chat-menu-work-record");
-    cx.run_until_parked();
-    assert_eq!(
-        opened_link(&cx).as_deref(),
-        Some("duck://testnet-0a1b2c3d/harness/11/chat/general")
-    );
-    view.read(|chat| assert!(chat.menu.is_none()));
-    for seq in [1, 4] {
-        more(&mut cx, seq);
-        assert!(cx.find("chat-menu-work-record").is_none(), "message {seq}");
-    }
-}
-
-#[test]
 fn an_agents_face_opens_its_card() {
     let (mut cx, view) = agents();
     assert!(
@@ -191,45 +167,66 @@ fn an_agents_face_opens_its_card() {
     assert!(cx.find("chat-card-badge").is_some());
     assert!(cx.has_text("Agent · managed by ada"));
     assert!(cx.has_text("Answers its manager and bo"));
+    assert!(cx.find("chat-card-work-record").is_none());
     assert_eq!(
         focus_given(&cx),
-        named("chat-card-work-record"),
+        named("chat-card-send-message"),
         "its first button takes the keys"
     );
-    cx.simulate_click("chat-card-work-record");
-    cx.run_until_parked();
-    assert_eq!(
-        opened_link(&cx).as_deref(),
-        Some("duck://testnet-0a1b2c3d/harness/12/chat/general")
-    );
-    view.read(|chat| assert!(chat.menu.is_none()));
-
-    cx.simulate_click("chat-message-m2-avatar");
-    cx.run_until_parked();
-    assert!(cx.has_text("Answers its manager only"));
     cx.simulate_click("chat-card-open-profile");
     cx.run_until_parked();
     assert_eq!(
         opened_link(&cx).as_deref(),
-        Some("duck://testnet-0a1b2c3d/identity/11")
+        Some("duck://testnet-0a1b2c3d/identity/12")
     );
+    view.read(|chat| assert!(chat.menu.is_none()));
 
-    cx.simulate_click("chat-message-m4-avatar");
+    cx.simulate_click("chat-message-m2-author");
     cx.run_until_parked();
-    assert!(cx.has_text("Answers anyone"), "{:?}", cx.texts());
-    assert!(cx.find("chat-card-work-record").is_none());
-    assert_eq!(focus_given(&cx), named("chat-card-open-profile"));
+    assert!(cx.has_text("Answers its manager only"));
+    cx.simulate_click("chat-card-send-message");
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(chat.menu.is_none());
+        let room = chat.room.as_ref().map(|room| room.id.as_str());
+        assert_eq!(room, Some("dm-7-11"), "the room already open");
+    });
 }
 
 #[test]
-fn a_persons_face_opens_their_profile() {
+fn a_persons_card_sends_them_a_message_in_a_room_not_yet_open() {
     let (mut cx, view) = agents();
-    cx.simulate_click("chat-message-m1-avatar");
+    cx.simulate_click("chat-message-m5-avatar");
     cx.run_until_parked();
-    assert_eq!(
-        opened_link(&cx).as_deref(),
-        Some("duck://testnet-0a1b2c3d/identity/7")
+    assert!(opened_link(&cx).is_none(), "the card, not the profile page");
+    view.read(|chat| {
+        let menu = chat.menu.as_ref().expect("the card is open");
+        assert_eq!((menu.seq, menu.mode), (5, Mode::Profile));
+    });
+    assert!(
+        cx.find("chat-card-answers").is_none(),
+        "only an agent's answers"
     );
-    view.read(|chat| assert!(chat.menu.is_none()));
-    assert!(cx.find("chat-card").is_none());
+    assert_eq!(focus_given(&cx), named("chat-card-send-message"));
+    cx.simulate_click("chat-card-send-message");
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(chat.menu.is_none());
+        let room = chat.room.as_ref().map(|room| room.id.as_str());
+        assert_eq!(room, Some("dm-7-14"));
+    });
+    assert!(cx.find("draft-dm-7-14/editor").is_some(), "its composer");
+}
+
+#[test]
+fn the_readers_own_card_offers_no_message() {
+    let (mut cx, view) = agents();
+    cx.simulate_click("chat-message-m1-author");
+    cx.run_until_parked();
+    view.read(|chat| {
+        let mode = chat.menu.as_ref().map(|menu| menu.mode);
+        assert_eq!(mode, Some(Mode::Profile));
+    });
+    assert!(cx.find("chat-card-send-message").is_none());
+    assert_eq!(focus_given(&cx), named("chat-card-open-profile"));
 }

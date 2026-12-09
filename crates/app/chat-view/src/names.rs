@@ -92,14 +92,6 @@ pub fn direct_of_mine(mine: u64, channel_id: &str) -> bool {
     dm_peer_of(mine, channel_id).is_some() || afar
 }
 
-pub(crate) fn direct_room(names: &Names, mine: u64, peer: &Principal) -> Option<String> {
-    let account = peer.account()?;
-    Some(match names.afar(account) {
-        Some((link, theirs)) => chat::foreign_dm_channel_id(mine, theirs, link),
-        None => chat::dm_channel_id(mine, account),
-    })
-}
-
 pub(crate) fn peer_key(peer: &Principal) -> String {
     match peer {
         Principal::Account(account) => account.to_string(),
@@ -231,7 +223,8 @@ mod tests {
         let room = chat::foreign_dm_channel_id(1, 18, 1);
         assert_eq!(direct_peer_of(&names, 1, &room), Some(chief.clone()));
         assert_eq!(direct_peer_of(&names, 2, &room), None);
-        assert_eq!(direct_room(&names, 1, &chief), Some(room));
+        assert_eq!(chat::direct_channel_id(1, number, names.afar(number)), room);
+        assert_eq!(chat::direct_channel_id(1, 7, names.afar(7)), "dm-1-7");
         let unheard = chat::foreign_dm_channel_id(1, 7, 2);
         assert_eq!(direct_peer_of(&names, 1, &unheard), None);
         assert!(direct_of_mine(1, &unheard));

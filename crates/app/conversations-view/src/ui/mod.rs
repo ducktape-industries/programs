@@ -128,7 +128,7 @@ fn with_menu(
     let mode = chat.menu.as_ref().map(|menu| menu.mode);
     let label = match mode {
         Some(crate::Mode::Reactions) => words::ADD_REACTION,
-        Some(crate::Mode::Profile) => "Agent profile",
+        Some(crate::Mode::Profile) => "Author card",
         _ => "Message menu",
     };
     let overlay = modal_overlay(

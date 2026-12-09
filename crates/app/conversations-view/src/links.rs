@@ -23,13 +23,8 @@ pub fn program_link(chain: &str, program: &str, channel: &str) -> Option<String>
     ducklink::mint(chain, program, &path)
 }
 
-/// `duck://<chain>/<calls>/<agent>/chat/<channel>`: where the program an
-/// agent's script calls shows its work in a room, by the place it keeps it
-/// under (`chat/<channel>`), the channel percent-encoded like any segment.
-/// None without a chain.
-pub fn work_record(chain: &str, calls: &str, agent: u64, channel: &str) -> Option<String> {
-    let agent = agent.to_string();
-    ducklink::mint(chain, calls, &[&agent, ::chat::PROGRAM, channel])
+pub(crate) fn room_link(chain: &str, channel: &str) -> Option<String> {
+    ducklink::mint(chain, ::chat::PROGRAM, &[channel])
 }
 
 /// `duck://explorer/block/<height>`: the host's short link to a view on
@@ -256,20 +251,14 @@ mod tests {
         );
         assert_eq!(program_link(CHAIN, "forge", "general"), None);
         assert_eq!(program_link(CHAIN, "chat", "forge:web:3"), None);
+        let link = room_link(CHAIN, "dm-7-14").unwrap();
+        assert_eq!(link, "duck://testnet-0a1b2c3d/chat/dm-7-14");
+        let room = Address::of(::chat::room("dm-7-14"));
         assert_eq!(
-            work_record(CHAIN, "harness", 12, "general").as_deref(),
-            Some("duck://testnet-0a1b2c3d/harness/12/chat/general")
+            link_target(CHAIN, &link),
+            Some((crate::place::of_address(&room), 0))
         );
-        let link = work_record(CHAIN, "harness", 12, "forge:web:3").unwrap();
-        assert_eq!(
-            link,
-            "duck://testnet-0a1b2c3d/harness/12/chat/forge%3Aweb%3A3"
-        );
-        assert_eq!(
-            ducklink::Link::parse(&link).unwrap().tail,
-            ["12", "chat", "forge:web:3"]
-        );
-        assert_eq!(work_record("", "harness", 12, "general"), None);
+        assert_eq!(room_link("", "dm-7-14"), None);
     }
 
     #[test]

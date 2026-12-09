@@ -493,22 +493,12 @@ fn avatar(
     let control = Control::Profile(account);
     let active = cells.push(control.clone());
     let open = acts(pane, message.seq, message.rev, control, cx);
-    let (label, role) = match message.agent {
-        true => (
-            format!("Open {}’s card", message.author),
-            view::Role::Button,
-        ),
-        false => (
-            format!("Open {}’s profile", message.author),
-            view::Role::Link,
-        ),
-    };
     let face = face
         .cursor_pointer()
-        .aria_label(label)
+        .aria_label(format!("Open {}’s card", message.author))
         .on_click(open)
         .consumes_click();
-    cell(&id, true, design::item(face, role, active))
+    cell(&id, true, design::item(face, view::Role::Button, active))
 }
 
 // the face over a draft, as a post's author wears it, with nothing to press
@@ -689,7 +679,9 @@ fn content(
         true => Some(header(
             &message,
             chat.is_saved(message.seq),
+            pane,
             cells,
+            cx,
             theme,
             ladder,
         )),
@@ -979,21 +971,41 @@ fn replies(
 fn header(
     message: &ChatMessage,
     saved: bool,
+    pane: Pane,
     cells: &mut Cells,
+    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let author = div()
+        .id(format!("chat-message-{}-author", message.id))
+        .text_size(design::text::BODY)
+        .font_weight(view::FontWeight::MEDIUM)
+        .child(message.author.clone());
+    let author = match message.from.account() {
+        Some(account) => {
+            let open = acts(
+                pane,
+                message.seq,
+                message.rev,
+                Control::Profile(account),
+                cx,
+            );
+            author
+                .role(view::Role::Button)
+                .aria_label(format!("Open {}’s card", message.author))
+                .cursor_pointer()
+                .on_click(open)
+                .consumes_click()
+        }
+        None => author,
+    };
     let mut header = div()
         .id(format!("chat-message-{}-header", message.id))
         .flex()
         .items_center()
         .gap_1()
-        .child(
-            div()
-                .text_size(design::text::BODY)
-                .font_weight(view::FontWeight::MEDIUM)
-                .child(message.author.clone()),
-        );
+        .child(author);
     if let Some(origin) = crate::origins::draw(message, theme, ladder) {
         header = header.child(origin);
     }

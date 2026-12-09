@@ -158,7 +158,6 @@ enum Action {
     CopyText,
     CopyLink,
     CopyImage,
-    WorkRecord,
     WhoCanEdit,
     Edit,
     Delete,
@@ -177,7 +176,6 @@ fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
         (Action::CopyLink, chat.message_link(seq).is_some()),
         (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
-        (Action::WorkRecord, work_record(chat, pane, seq).is_some()),
         (Action::WhoCanEdit, chat.message_item(pane, seq).is_some()),
         (Action::Edit, offers.edit),
         (Action::Delete, offers.delete),
@@ -281,13 +279,6 @@ fn action_item(
             press,
             *theme,
         ),
-        Action::WorkRecord => Item::new(
-            "chat-menu-work-record",
-            "clipboard-list",
-            "View work record",
-            press,
-            *theme,
-        ),
         Action::WhoCanEdit => Item::new(
             "chat-menu-who-can-edit",
             "lock-keyhole",
@@ -358,13 +349,6 @@ fn act(
                 chat.copy_picture(file, cx);
             }
         }
-        Action::WorkRecord => {
-            let link = work_record(chat, pane, seq);
-            chat.close_menu(cx);
-            if let Some(link) = link {
-                chat.open_link(link, cx);
-            }
-        }
     }
 }
 
@@ -372,10 +356,6 @@ fn text_of(chat: &Chat, pane: Pane, seq: u64) -> Option<String> {
     let messages = chat.messages(pane);
     let message = messages.iter().find(|message| message.seq == seq)?;
     (!message.deleted && !message.body.is_empty()).then(|| message.body.clone())
-}
-
-fn work_record(chat: &Chat, pane: Pane, seq: u64) -> Option<String> {
-    chat.work_record(&chat.author(pane, seq)?)
 }
 
 fn delete(_chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {

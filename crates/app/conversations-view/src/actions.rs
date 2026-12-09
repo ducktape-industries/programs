@@ -182,16 +182,7 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         match control {
-            // an agent's face opens its card; a person's, their profile
-            Control::Profile(account) => {
-                let agent = self.names.ready().is_some_and(|names| {
-                    crate::message::agent(names, &Principal::Account(account))
-                });
-                match agent {
-                    true => self.open_menu(pane, seq, rev, Mode::Profile, window, cx),
-                    false => self.open_link(account.to_string(), cx),
-                }
-            }
+            Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, window, cx),
             Control::Height(link) => cx.host().open_link(&link),
             Control::ProgramOpen(link) => self.open_link(link, cx),
             Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),
@@ -450,26 +441,30 @@ impl Conversation {
         links::conversation_link(chain, &crate::place::address(&id), Some(seq))
     }
 
-    /// Where the program the agent `author`'s script calls shows its work
-    /// in this room ([`links::work_record`]). None for an author that is no
-    /// agent with a script, or before the session names a chain.
-    pub(crate) fn work_record(&self, author: &Principal) -> Option<String> {
-        let names = self.names.ready()?;
-        let Some(chat::Kind::Program {
-            category: chat::Category::Agent,
-            script: Some(script),
-            ..
-        }) = names.kind(author)
-        else {
-            return None;
-        };
-        let agent = author.account()?;
-        links::work_record(
-            &self.session.chain_id,
-            &script.calls,
-            agent,
-            &self.room_id(),
-        )
+    pub(crate) fn may_message(&self, author: &Principal) -> bool {
+        let listed = self.names.ready().is_some_and(|names| names.listed(author));
+        let someone_else = (author.account())
+            .zip(self.my_account())
+            .is_some_and(|(account, mine)| account != mine);
+        listed && someone_else
+    }
+
+    pub(crate) fn message_author(&mut self, author: Principal, cx: &mut Context<Self>) {
+        self.close_menu();
+        let names = self.names.ready();
+        let room = (self.my_account())
+            .zip(author.account())
+            .map(|(mine, account)| {
+                let afar = names.and_then(|names| names.afar(account));
+                chat::direct_channel_id(mine, account, afar)
+            });
+        let link = room.and_then(|room| links::room_link(&self.session.chain_id, &room));
+        match link {
+            Some(link) => cx.host().open_link(&link),
+            None => cx
+                .host()
+                .log("no direct room to open: the session names no chain or reader"),
+        }
     }
 
     pub(crate) fn rooms(&self) -> links::Rooms {

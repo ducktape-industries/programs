@@ -1,8 +1,8 @@
-//! Sender profile entry from a phone message header.
+//! The author card from a phone message header.
 use super::*;
 
 #[test]
-fn both_header_targets_open_the_intended_sender_profile_on_touch() {
+fn both_header_targets_open_the_senders_card_on_touch() {
     for (message, account, name) in [(1, 7, "eddy"), (2, 8, "reviewer")] {
         for target in ["avatar", "author"] {
             let (mut cx, view) = in_general();
@@ -11,18 +11,32 @@ fn both_header_targets_open_the_intended_sender_profile_on_touch() {
             assert_eq!(control.role, Some(view::Role::Button));
             assert_eq!(
                 control.aria.label.as_deref(),
-                Some(format!("Open {name}’s profile").as_str())
+                Some(format!("Open {name}’s card").as_str())
             );
             assert!(control.focusable);
             assert!(control.consumes_click);
             tap(&mut cx, &id);
+            cx.run_until_parked();
+            assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+            view.read(|chat| {
+                let menu = chat.menu.as_ref().expect("the card");
+                assert_eq!((menu.seq, menu.mode), (message, crate::Mode::Profile));
+            });
+            assert!(cx.find("chat-card-sheet").is_some());
+            assert!(cx.find("chat-actions-sheet").is_none());
+            let offers_message = cx.find("chat-card-send-message").is_some();
+            assert_eq!(
+                offers_message,
+                account != 7,
+                "{name}: not on the reader's own"
+            );
+            tap(&mut cx, "chat-card-open-profile");
             cx.run_until_parked();
             assert_eq!(
                 cx.host().requests::<view::methods::LinkOpen>(),
                 vec![format!("duck://testnet-0a1b2c3d/identity/{account}")]
             );
             view.read(|chat| assert!(chat.menu.is_none()));
-            assert!(cx.find("chat-actions-sheet").is_none());
         }
     }
 }
@@ -41,7 +55,7 @@ fn a_body_tap_stays_in_the_room_and_a_long_press_opens_actions() {
 }
 
 #[test]
-fn a_thread_header_opens_its_sender_profile() {
+fn a_thread_header_opens_its_senders_card() {
     let (mut cx, view) = in_general();
     let mut root = row(1, 7, "hello");
     root.reply_count = 1;
@@ -50,6 +64,9 @@ fn a_thread_header_opens_its_sender_profile() {
     cx.run_until_parked();
     assert!(cx.find("chat-thread-page").is_some());
     tap(&mut cx, "chat-message-m1-author");
+    cx.run_until_parked();
+    assert!(cx.find("chat-card-sheet").is_some());
+    tap(&mut cx, "chat-card-open-profile");
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
@@ -93,11 +110,11 @@ fn header_controls_accept_keyboard_activation() {
                 },
             }]);
             cx.run_until_parked();
-            assert_eq!(
-                cx.host().requests::<view::methods::LinkOpen>(),
-                vec!["duck://testnet-0a1b2c3d/identity/7".to_string()]
-            );
-            view.read(|chat| assert!(chat.menu.is_none()));
+            assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+            view.read(|chat| {
+                let mode = chat.menu.as_ref().map(|menu| menu.mode);
+                assert_eq!(mode, Some(crate::Mode::Profile));
+            });
         }
     }
 }

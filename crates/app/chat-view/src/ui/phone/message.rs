@@ -115,7 +115,7 @@ pub(super) fn row(
                             ladder.avatar,
                             theme,
                         ));
-                    profile(avatar, message, cx, theme, ladder)
+                    profile(avatar, message, pane, cx, theme, ladder)
                 })),
         )
         .child(content(chat, message, pane, cx, theme, ladder));
@@ -207,7 +207,7 @@ fn content(
         .children(
             message
                 .show_author
-                .then(|| byline(message, chat.is_saved(message.seq), cx, theme, ladder)),
+                .then(|| byline(message, pane, chat.is_saved(message.seq), cx, theme, ladder)),
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
@@ -268,20 +268,22 @@ fn proposal_controls(
 fn profile(
     element: Stateful<Div>,
     message: &ChatMessage,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let Some(account) = message.from.account() else {
+    if message.from.account().is_none() {
         return element;
-    };
+    }
+    let (seq, rev) = (message.seq, message.rev);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.open_link(account.to_string(), cx);
+        chat.show_menu(pane, seq, rev, crate::Mode::Profile);
         cx.notify();
     });
     let element = element
         .role(Role::Button)
-        .aria_label(format!("Open {}’s profile", message.author))
+        .aria_label(format!("Open {}’s card", message.author))
         .focusable()
         .on_click(open)
         .consumes_click();
@@ -290,6 +292,7 @@ fn profile(
 
 fn byline(
     message: &ChatMessage,
+    pane: Pane,
     saved: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -328,6 +331,7 @@ fn byline(
                     .child(message.author.clone()),
             ),
             message,
+            pane,
             cx,
             theme,
             ladder,

@@ -939,7 +939,7 @@ pub enum Mode {
     Reactions,
     Editing,
     Delete,
-    /// an agent author's card, opened from its avatar
+    /// an author's card, opened from their face or name
     Profile,
     // who chose one reaction (`Chat::reactors_of`), from a phone chip's
     // long press
@@ -1021,7 +1021,7 @@ pub(crate) enum Pointed {
 /// A control on a message card: what pressing it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Control {
-    /// a run's avatar: its author's identity page
+    /// a run's face or name: its author's card
     Profile(u64),
     /// the block link in the header: `link`
     Height(String),

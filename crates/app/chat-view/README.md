@@ -112,10 +112,15 @@ exported from the same module.
   words typed after `@`, the anchored menu with its rows and keys, the
   `<@N>` token a pick inserts and how a mention is drawn. The composer and
   the pages view (page editor and comment box) use it alike.
-- Sender profiles: tapping a phone message’s avatar or author name opens that
-  account’s identity profile, in the room and its thread. Message-body taps stay
-  in the room; long presses keep their message actions. The author name keeps
-  its compact text-line height; the avatar retains the larger touch target.
+- The author card (`ui/menu/card.rs`, `ui/phone/card.rs`): pressing a message
+  author’s face or name, a person’s or an agent’s, in the room and its thread,
+  opens their card, a popover on the desktop and a sheet on the phone. It shows
+  the face, name, badge and, for an agent, whom it answers; Send message opens
+  the direct room with them as the new-DM picker does, offered to a reader with
+  an account for anyone but themselves, and Open profile opens their identity
+  profile. Message-body taps stay in the room; long presses keep their message
+  actions. The author name keeps its compact text-line height; the avatar
+  retains the larger touch target.
 - The room: its timeline (`ui/timeline.rs`, `ui/phone/timeline.rs`) and
   composer; a message's menu (desktop `ui/menu.rs` at the pointer, phone
   `ui/phone/actions.rs` as a sheet), the reaction picker and the delete

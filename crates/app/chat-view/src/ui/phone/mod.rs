@@ -9,6 +9,7 @@ use view::design::Ladder;
 
 mod actions;
 mod browse;
+mod card;
 mod composer;
 mod details;
 mod dm_pick;
@@ -31,6 +32,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
         .or_else(|| actions::sheet(chat, cx, &theme, ladder))
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
+        .or_else(|| card::sheet(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))
         .or_else(|| details::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))

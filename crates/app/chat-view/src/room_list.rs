@@ -493,11 +493,10 @@ impl Chat {
 
     pub(crate) fn open_dm(&mut self, peer: Principal, cx: &mut Context<Self>) {
         let names = self.names.ready().unwrap_or(&NO_NAMES);
-        let Some(room) =
-            (self.my_account()).and_then(|mine| crate::names::direct_room(names, mine, &peer))
-        else {
+        let (Some(mine), Some(account)) = (self.my_account(), peer.account()) else {
             return;
         };
+        let room = chat::direct_channel_id(mine, account, names.afar(account));
         self.dm_pick = None;
         self.choose(room, cx);
     }

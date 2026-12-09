@@ -1,26 +1,27 @@
-//! An agent author's card, opened from its avatar: what it is, whom it
-//! answers, and the ways to its work in this room and to its profile. The
-//! card reads identity only; what the agent did is the program its script
-//! calls to show.
+//! An author's card, opened from their face or name: who they are, whom an agent answers, and the
+//! ways to a direct room with them and to their profile. The popover draws it here; the phone draws
+//! the same `who` in a sheet.
 use view::prelude::*;
 
 use super::{Item, Press};
 use crate::ui::badge;
 use crate::{Conversation, Menu, Pane};
+use chat::Principal;
 use conversations::view::Names;
 use view::design::Ladder;
 
-const WORK_RECORD: &str = "chat-card-work-record";
-const OPEN_PROFILE: &str = "chat-card-open-profile";
+pub(crate) const SEND_MESSAGE: &str = "chat-card-send-message";
+pub(crate) const OPEN_PROFILE: &str = "chat-card-open-profile";
 const PICTURE: &str = "chat-card-picture";
 const WIDTH: f32 = 280.;
 
-/// The card's first button, which takes the keys on open.
 pub fn focus_key(chat: &Conversation, pane: Pane, seq: u64) -> &'static str {
-    let author = chat.author(pane, seq);
-    match author.and_then(|author| chat.work_record(&author)) {
-        Some(_) => WORK_RECORD,
-        None => OPEN_PROFILE,
+    let offers_message = chat
+        .author(pane, seq)
+        .is_some_and(|author| chat.may_message(&author));
+    match offers_message {
+        true => SEND_MESSAGE,
+        false => OPEN_PROFILE,
     }
 }
 
@@ -37,9 +38,51 @@ pub(super) fn card(
     let Some(account) = author.account() else {
         return div().into_any_element();
     };
+    let send = chat.may_message(&author).then(|| {
+        let peer = author.clone();
+        let press = Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            cx.notify();
+            chat.message_author(peer.clone(), cx);
+        })) as Press;
+        Item::text(SEND_MESSAGE, "Send message", Some(press), *theme)
+    });
+    let open = Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.close_menu();
+        cx.notify();
+        chat.open_link(account.to_string(), cx);
+    })) as Press;
+    let profile = Item::text(OPEN_PROFILE, "Open profile", Some(open), *theme);
+    div()
+        .id("chat-card")
+        .w(px(WIDTH))
+        .flex()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .child(who(chat, &author, account, cx, theme, ladder))
+        .child(
+            div()
+                .flex()
+                .justify_end()
+                .gap_2()
+                .children(send)
+                .child(profile),
+        )
+        .into_any_element()
+}
+
+pub(crate) fn who(
+    chat: &Conversation,
+    author: &Principal,
+    account: u64,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let name = names.member(&author);
+    let name = names.member(author);
+    let agent = crate::message::agent(names, author);
     let mut who = div().flex().flex_col().items_start().gap_1().child(
         div()
             .id("chat-card-name")
@@ -47,19 +90,25 @@ pub(super) fn card(
             .font_weight(view::FontWeight::SEMIBOLD)
             .child(name.clone()),
     );
-    if let Some(label) = names.badge(&author) {
+    if let Some(label) = names.badge(author) {
+        let (foreground, background) = match agent {
+            true => (theme.agent, theme.agent_soft),
+            false => (theme.muted, theme.surface_raised),
+        };
         who = who.child(badge(
             "chat-card-badge",
             label,
             ladder,
-            theme.agent,
-            theme.agent_soft,
+            foreground,
+            background,
         ));
     }
     let anyone = identity::Ownership::Anyone;
-    let answers = chat.ownerships.ready().map(|ownerships| {
-        crate::names::answers(names, ownerships.get(&account).unwrap_or(&anyone))
-    });
+    let answers = (chat.ownerships.ready())
+        .filter(|_| agent)
+        .map(|ownerships| {
+            crate::names::answers(names, ownerships.get(&account).unwrap_or(&anyone))
+        });
     let answers = answers.map(|line| {
         div()
             .id("chat-card-answers")
@@ -67,28 +116,12 @@ pub(super) fn card(
             .text_color(theme.muted)
             .child(line)
     });
-    let open = |link: String| {
-        Some(Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            chat.close_menu();
-            cx.notify();
-            chat.open_link(link.clone(), cx);
-        })) as Press)
-    };
-    let work = chat
-        .work_record(&author)
-        .map(|link| Item::text(WORK_RECORD, "View work record", open(link), *theme));
-    let profile = Item::text(
-        OPEN_PROFILE,
-        "Open profile",
-        open(account.to_string()),
-        *theme,
-    );
     let picture = chat.faces.of(account, cx);
     let pictured = picture.is_some();
     let face = avatar(
         "chat-card-avatar",
         &name,
-        true,
+        agent,
         picture,
         theme.surface_raised,
         theme,
@@ -114,22 +147,11 @@ pub(super) fn card(
         false => face.into_any_element(),
     };
     div()
-        .id("chat-card")
-        .w(px(WIDTH))
         .flex()
         .flex_col()
         .gap_2()
-        .p_3()
         .child(div().flex().items_center().gap_2().child(face).child(who))
         .children(answers)
-        .child(
-            div()
-                .flex()
-                .justify_end()
-                .gap_2()
-                .children(work)
-                .child(profile),
-        )
         .into_any_element()
 }
 
