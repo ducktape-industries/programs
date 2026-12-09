@@ -7048,6 +7048,7 @@ dependencies = [
  "ducklink",
  "forge",
  "harness",
+ "identity-contract",
  "program",
  "programs",
  "store",

@@ -515,6 +515,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             )?),
             vec![],
         ),
+        Query::Reached { message_id, page } => (
+            Reply::Reached(crate::attributed::reached_by(ctx, &message_id, &page)?),
+            vec![],
+        ),
         Query::Busy {
             resource,
             thread,

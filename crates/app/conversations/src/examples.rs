@@ -529,6 +529,13 @@ pub(crate) fn concerned() -> Query {
     }
 }
 
+pub(crate) fn reached() -> Query {
+    Query::Reached {
+        message_id: "general-4".into(),
+        page: twenty(),
+    }
+}
+
 pub(crate) fn busy() -> Query {
     Query::Busy {
         resource: room(),

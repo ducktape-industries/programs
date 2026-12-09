@@ -4,7 +4,7 @@
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 
 use crate::attributed::report;
-use crate::discussed::{close_bound, follow, retell, wake};
+use crate::discussed::{close_bound, follow, retell, tell, wake};
 use crate::heard::{hear_link, hear_links, unhear_link};
 use crate::state::{
     BRIEFS, BY_STATUS, COUNTS, FILING, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
@@ -85,17 +85,6 @@ pub(crate) fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
     task.updated = at;
 }
 
-pub(crate) fn recorded(
-    ctx: &ExecCtx,
-    task: &TaskRow,
-    at: Stamp,
-    told: &[AccountNumber],
-    woke_by: &What,
-) -> Result<(), Error> {
-    TASKS.put(ctx, &task.id, task);
-    wake(ctx, task, at, told, woke_by, None)
-}
-
 fn kept(
     ctx: &ExecCtx,
     task: &TaskRow,
@@ -103,8 +92,13 @@ fn kept(
     told: &[AccountNumber],
     woke_by: &What,
 ) -> Result<(), Error> {
+    keep(ctx, task, at);
+    wake(ctx, task, at, told, woke_by, None)
+}
+
+fn keep(ctx: &ExecCtx, task: &TaskRow, at: Stamp) {
     PARTICIPANTS.insert(ctx, &(task.id, at.by));
-    recorded(ctx, task, at, told, woke_by)
+    TASKS.put(ctx, &task.id, task);
 }
 
 fn titled(title: String) -> Result<String, Error> {
@@ -263,22 +257,33 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
     };
     let what = What::Status(status);
     step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &[], &what)?;
-    if was_finished != finishes {
-        hear_links(ctx, id, !finishes)?;
-        report(ctx, &task);
-        retell(ctx, id);
-        for account in task.owner.into_iter().chain(task.requester) {
-            if finishes {
-                INVOLVED.remove(ctx, &(account, id));
-            } else {
-                INVOLVED.insert(ctx, &(account, id));
-            }
+    keep(ctx, &task, at);
+    match (was_finished, finishes) {
+        (false, false) => tell(ctx, &task, at, &[], &what, None)?,
+        (false, true) => {
+            tell(ctx, &task, at, &[], &what, None)?;
+            turn_posting(ctx, &task, false)?;
+            close_bound(ctx, id);
         }
+        (true, false) => {
+            turn_posting(ctx, &task, true)?;
+            tell(ctx, &task, at, &[], &what, None)?;
+        }
+        (true, true) => {}
     }
-    let newly_finished = finishes && !was_finished;
-    if newly_finished {
-        close_bound(ctx, id);
+    Ok(())
+}
+
+fn turn_posting(ctx: &ExecCtx, task: &TaskRow, opens: bool) -> Result<(), Error> {
+    hear_links(ctx, task.id, opens)?;
+    report(ctx, task);
+    retell(ctx, task.id);
+    for account in task.owner.into_iter().chain(task.requester) {
+        if opens {
+            INVOLVED.insert(ctx, &(account, task.id));
+        } else {
+            INVOLVED.remove(ctx, &(account, task.id));
+        }
     }
     Ok(())
 }

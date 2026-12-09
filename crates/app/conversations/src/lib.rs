@@ -760,6 +760,24 @@ pub enum Query {
     #[reads(state::HEARING)]
     #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource.", example = examples::hearing)]
     Hearing { resource: Resource } = 58,
+    #[ask(Reply::Reached(PageResponse<AccountNumber>))]
+    #[reads(
+        state::MESSAGE_IDS,
+        state::MESSAGES,
+        state::TURNS,
+        state::ACCESS,
+        state::FOLLOWING,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENERS,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to, each account it tags and each agent its turn went to, none where they turned its place off.", example = examples::reached)]
+    Reached {
+        message_id: String,
+        page: PageRequest,
+    } = 59,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -828,6 +846,7 @@ pub enum Reply {
     AccountKey(Option<AccountKey>) = 50,
     AccountUploads(Vec<(u64, u64, Vec<u8>)>) = 51,
     Hearing(Option<Hearing>) = 52,
+    Reached(PageResponse<AccountNumber>) = 53,
 }
 
 #[derive(

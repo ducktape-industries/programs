@@ -3835,6 +3835,11 @@
               58,
               "Hearing",
               "Query__Hearing"
+            ],
+            [
+              59,
+              "Reached",
+              "Query__Reached"
             ]
           ]
         }
@@ -4654,6 +4659,25 @@
       }
     ],
     [
+      "Query__Reached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Reactors",
       {
         "struct": {
@@ -5441,6 +5465,11 @@
               52,
               "Hearing",
               "Reply__Hearing"
+            ],
+            [
+              53,
+              "Reached",
+              "Reply__Reached"
             ]
           ]
         }
@@ -5868,6 +5897,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<((Resource, u64), Option<MsgRow>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Reached",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
             ]
           }
         }

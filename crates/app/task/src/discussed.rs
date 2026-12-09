@@ -1,6 +1,7 @@
 //! What task answers conversations about a task's conversation (it exists, anyone reads it, it
 //! closes to posts once the task is finished, its title) and the ops it sends there and to
-//! harness: Register, RegisterHearing, Follow, Retell, the notice that wakes everyone involved,
+//! harness: Register, RegisterHearing, Follow, Retell, the notice of a step (to every agent
+//! involved, and to the people involved only when its status changes),
 //! Covers, CloseBound and the Switch that turns threads in its conversations on or off.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
@@ -141,18 +142,21 @@ pub(crate) fn wake(
     what: &What,
     about: Option<String>,
 ) -> Result<(), Error> {
-    let posted_in_its_own_conversation = matches!(
-        what,
-        What::Happened {
-            link: None,
-            happened: Happened::Said { .. }
-        }
-    );
-    let told_by_no_notice = task.status.is_finished() || posted_in_its_own_conversation;
-    if told_by_no_notice {
+    if task.status.is_finished() {
         return Ok(());
     }
-    let concerns = involved_but(ctx, task, at.by, said_to)?;
+    tell(ctx, task, at, said_to, what, about)
+}
+
+pub(crate) fn tell(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    at: Stamp,
+    said_to: &[AccountNumber],
+    what: &What,
+    about: Option<String>,
+) -> Result<(), Error> {
+    let concerns = involved_but(ctx, task, at.by, said_to, what)?;
     if concerns.is_empty() {
         return Ok(());
     }
@@ -185,7 +189,9 @@ fn involved_but(
     task: &TaskRow,
     author: AccountNumber,
     said_to: &[AccountNumber],
+    what: &What,
 ) -> Result<Vec<AccountNumber>, Error> {
+    let people_hear_it = matches!(what, What::Status(_));
     let participants = PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&task.id))?;
     let everyone = (task.owner.into_iter())
         .chain(task.requester)
@@ -199,9 +205,23 @@ fn involved_but(
         if stays_asleep {
             continue;
         }
+        if !people_hear_it && !is_agent(ctx, account)? {
+            continue;
+        }
         involved.push(account);
     }
     Ok(involved)
+}
+
+fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::Profile { number: account };
+    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&identity, &asked)? {
+        identity_contract::Reply::Profile(profile) => Ok(profile.is_some_and(|profile| {
+            matches!(profile.kind, identity_contract::Kind::Program { .. })
+        })),
+        other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
+    }
 }
 
 pub(crate) fn cover(

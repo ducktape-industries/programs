@@ -126,6 +126,22 @@ pub(crate) fn said_for(
     crate::readers::query(ctx, agent, conversations::PROGRAM, &asked)
 }
 
+pub(crate) fn message_for(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    resource: conversations::Resource,
+    seq: u64,
+) -> Option<conversations::MsgRow> {
+    let asked = conversations::Query::Quotes {
+        sources: vec![(resource, seq)],
+        page: store::PageRequest::first(1),
+    };
+    match said_for(ctx, agent, &asked) {
+        Ok(conversations::Reply::Quoted(found)) => found.items.into_iter().find_map(|(_, row)| row),
+        _ => None,
+    }
+}
+
 pub(crate) fn raw_for(
     ctx: &QueryCtx,
     agent: AccountNumber,

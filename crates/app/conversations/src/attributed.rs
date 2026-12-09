@@ -6,10 +6,11 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
 use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
+use store::{PageRequest, PageResponse};
 
 use crate::hearing::{Hearing, TopLevel};
 use crate::listen::{InRoom, in_room, listeners, manager, watchers};
-use crate::state::{MENTIONED, PARTICIPANTS, TURNS, message};
+use crate::state::{MENTIONED, MESSAGE_IDS, PARTICIPANTS, TURNS, message};
 use crate::turn::{Hears, Said, Who};
 use crate::{AccountNumber, Block, Kind, Mark, MsgRow, Principal, RoomMention};
 
@@ -189,35 +190,8 @@ pub(crate) fn report(
     old: Option<&MsgRow>,
     row: &MsgRow,
 ) -> Result<(), Error> {
-    let thread = thread_before(ctx, row)?;
-    let listening = listeners(ctx, row)?;
-    let watching = watchers(ctx, row)?;
-    let calls = |row: &MsgRow| calls_agents(row) || calls_people(row).is_some();
-    let either_calls = calls(row) || old.is_some_and(calls);
-    let room = match either_calls {
-        true => in_room(ctx, row)?,
-        false => InRoom::default(),
-    };
-    let peers = crate::opened::peers(ctx, &row.root_key)?.unwrap_or_default();
     let turn = turned_to(ctx, row)?;
-    let related = |row: &MsgRow, muted: &BTreeSet<AccountNumber>| {
-        relations(row, &peers, &thread, &listening, &room, &watching, muted)
-    };
-    let peer_agents = peer_agents(ctx, &peers)?;
-    let asked: BTreeSet<AccountNumber> = related(row, &BTreeSet::new())
-        .into_iter()
-        .map(|relation| relation.recipient)
-        .chain(turn.iter().copied())
-        .filter(|recipient| !peer_agents.contains(recipient))
-        .collect();
-    let muted = crate::hearing::muted(ctx, &row.root_key, &asked)?;
-    let mut after = related(row, &muted);
-    let heard_turn = turn.into_iter().filter(|taker| !muted.contains(taker));
-    after.extend(heard_turn.map(|recipient| Relation {
-        recipient,
-        reason: Reason::Defined(TURN.into()),
-        detail: Vec::new(),
-    }));
+    let after = reached(ctx, old, row, turn)?;
     let unrelated = after.is_empty() && (old.is_none() || !held(ctx, row)?);
     if unrelated {
         return Ok(());
@@ -244,6 +218,43 @@ pub(crate) fn report(
     Ok(())
 }
 
+fn reached(
+    ctx: &QueryCtx,
+    old: Option<&MsgRow>,
+    row: &MsgRow,
+    turn: Vec<AccountNumber>,
+) -> Result<Vec<Relation>, Error> {
+    let thread = thread_before(ctx, row)?;
+    let listening = listeners(ctx, row)?;
+    let watching = watchers(ctx, row)?;
+    let calls = |row: &MsgRow| calls_agents(row) || calls_people(row).is_some();
+    let either_calls = calls(row) || old.is_some_and(calls);
+    let room = match either_calls {
+        true => in_room(ctx, row)?,
+        false => InRoom::default(),
+    };
+    let peers = crate::opened::peers(ctx, &row.root_key)?.unwrap_or_default();
+    let related = |row: &MsgRow, muted: &BTreeSet<AccountNumber>| {
+        relations(row, &peers, &thread, &listening, &room, &watching, muted)
+    };
+    let peer_agents = peer_agents(ctx, &peers)?;
+    let asked: BTreeSet<AccountNumber> = related(row, &BTreeSet::new())
+        .into_iter()
+        .map(|relation| relation.recipient)
+        .chain(turn.iter().copied())
+        .filter(|recipient| !peer_agents.contains(recipient))
+        .collect();
+    let muted = crate::hearing::muted(ctx, &row.root_key, &asked)?;
+    let mut after = related(row, &muted);
+    let heard_turn = turn.into_iter().filter(|taker| !muted.contains(taker));
+    after.extend(heard_turn.map(|recipient| Relation {
+        recipient,
+        reason: Reason::Defined(TURN.into()),
+        detail: Vec::new(),
+    }));
+    Ok(after)
+}
+
 fn turned_to(ctx: &ExecCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
     let key = (row.root_key.clone(), row.seq);
     if row.deleted {
@@ -251,6 +262,43 @@ fn turned_to(ctx: &ExecCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
         return Ok(Vec::new());
     }
     Ok(TURNS.get(ctx, &key)?.unwrap_or_default())
+}
+
+pub(crate) fn reached_by(
+    ctx: &QueryCtx,
+    message_id: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&message_id.to_owned()))?;
+    let accounts = reached_accounts(ctx, message_id)?;
+    Ok(listing.reply(
+        accounts
+            .into_iter()
+            .map(|account| (account.to_be_bytes().to_vec(), account)),
+    ))
+}
+
+fn reached_accounts(ctx: &QueryCtx, message_id: &str) -> Result<BTreeSet<AccountNumber>, Error> {
+    let mut accounts = BTreeSet::new();
+    let Some((root_key, seq)) = MESSAGE_IDS.get(ctx, &message_id.to_owned())? else {
+        return Ok(accounts);
+    };
+    let row = message(ctx, &root_key, seq)?;
+    let turn = TURNS.get(ctx, &(root_key, seq))?.unwrap_or_default();
+    let turn_reason = Reason::Defined(TURN.into());
+    for relation in reached(ctx, None, &row, turn)? {
+        let took_its_turn = relation.reason == turn_reason;
+        let tagged = relation.reason == Reason::Mention;
+        let is_person = matches!(
+            crate::listen::kind(ctx, relation.recipient)?,
+            Some(Kind::User)
+        );
+        let reaches = took_its_turn || tagged || is_person;
+        if reaches {
+            accounts.insert(relation.recipient);
+        }
+    }
+    Ok(accounts)
 }
 
 pub(crate) fn pass_turn(ctx: &ExecCtx, row: &MsgRow, author: Option<&Kind>) -> Result<(), Error> {

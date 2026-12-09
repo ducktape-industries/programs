@@ -761,10 +761,11 @@ fn said_in(
         None => format!(" (reply_to {} to answer in its thread)", row.seq),
     };
     let text = format!(
-        "{who}{from} {verb} in {place}{listened}, message {seq}{in_thread}:\n{body}",
+        "{who}{from} {verb} in {place}{listened}, message {seq}{in_thread}:\n{body}{named}",
         place = said_where(ctx, &row)?,
         seq = row.seq,
         body = heard_text(&row.blocks),
+        named = named_by_notice(ctx, &row, reader)?,
     );
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
@@ -774,6 +775,29 @@ fn said_in(
         pictures: pictures::of_message(&row.blocks),
         room: Some(crate::rooms::room(&row)),
     })
+}
+
+fn named_by_notice(
+    ctx: &QueryCtx,
+    row: &conversations::MsgRow,
+    reader: AccountNumber,
+) -> Result<String, Error> {
+    let link = row.notice().and_then(|notice| notice.link.clone());
+    let Some(link) = link else {
+        return Ok(String::new());
+    };
+    let Some((resource, seq)) = crate::covers::message_of(ctx, &link)? else {
+        return Ok(String::new());
+    };
+    let Some(named) = crate::reading::message_for(ctx, reader, resource, seq) else {
+        return Ok(String::new());
+    };
+    Ok(format!(
+        "\n\nThe message it names, {author}'s message {seq} in {place}:\n{body}",
+        author = name_of(ctx, &named.author),
+        place = said_where(ctx, &named)?,
+        body = heard_text(&named.blocks),
+    ))
 }
 
 pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {

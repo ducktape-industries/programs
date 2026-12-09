@@ -4,7 +4,7 @@
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply};
 use conversations::{MsgRow, Resource};
 use identity_contract::AccountNumber;
-use store::{Map, PageRequest, Set};
+use store::{Map, Set};
 
 use crate::agents::thread;
 use crate::state::BOUND;
@@ -102,15 +102,7 @@ fn covered_message(
     let Some((resource, seq)) = message_of(ctx, link)? else {
         return Ok(None);
     };
-    let asked = conversations::Query::Quotes {
-        sources: vec![(resource.clone(), seq)],
-        page: PageRequest::first(1),
-    };
-    let said = match crate::reading::said_for(ctx, row.agent, &asked) {
-        Ok(conversations::Reply::Quoted(found)) => found.items.into_iter().find_map(|(_, row)| row),
-        _ => None,
-    };
-    let Some(said) = said else {
+    let Some(said) = crate::reading::message_for(ctx, row.agent, resource.clone(), seq) else {
         return Ok(None);
     };
     let places = crate::agents::places_of(&crate::rooms::room(&said), said.thread)?;
@@ -119,7 +111,7 @@ fn covered_message(
     Ok(heard_here.then(|| (resource.key(), seq)))
 }
 
-fn message_of(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, u64)>, Error> {
+pub(crate) fn message_of(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, u64)>, Error> {
     let Ok(parsed) = ducklink::Link::parse(link) else {
         return Ok(None);
     };

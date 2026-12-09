@@ -734,15 +734,7 @@ fn said_at(
     resource: conversations::Resource,
     seq: u64,
 ) -> Option<conversations::Address> {
-    let asked = conversations::Query::Quotes {
-        sources: vec![(resource.clone(), seq)],
-        page: PageRequest::first(1),
-    };
-    let said = match crate::reading::said_for(ctx, agent, &asked) {
-        Ok(conversations::Reply::Quoted(found)) => found.items.into_iter().find_map(|(_, row)| row),
-        _ => None,
-    };
-    match said {
+    match crate::reading::message_for(ctx, agent, resource.clone(), seq) {
         Some(row) => crate::rooms::address(&row).ok(),
         None => Some(conversations::Address::of(resource)),
     }

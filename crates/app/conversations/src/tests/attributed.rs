@@ -1512,6 +1512,40 @@ fn an_untagged_reply_passes_its_turn_to_the_threads_last_agent_once_however_it_i
 }
 
 #[test]
+fn reached_answers_the_people_a_post_relates_whom_it_tags_and_the_agent_its_turn_went_to() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    let quiet: &[u8] = b"quiet-key";
+    agent_on(&chain, scout, 4);
+    agent_on(&chain, quiet, 5);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, scout, "general", "answer", "an answer", Some(1));
+    post_in(&chain, quiet, "general", "aside", "an aside", Some(1));
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    post(&chain, CY, "general", "tag", "<@2> and <@5> look");
+    let reached = |message_id: &str| {
+        let asked = Query::Reached {
+            message_id: message_id.into(),
+            page: PageRequest::every(),
+        };
+        let reply: crate::Reply = chain.query(crate::PROGRAM, &asked).unwrap();
+        match reply {
+            crate::Reply::Reached(page) => page.items,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        reached("follow"),
+        [1, 5],
+        "the thread's person and the agent its turn went to, not an agent it only relates"
+    );
+    assert_eq!(reached("answer"), [1]);
+    assert_eq!(reached("tag"), [2, 5]);
+    assert!(reached("no-such-message").is_empty());
+}
+
+#[test]
 fn fill_responders_notes_the_last_agent_of_each_part_kept_before_it_was_noted() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";

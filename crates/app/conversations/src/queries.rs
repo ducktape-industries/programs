@@ -306,7 +306,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::DeviceGroup(_)
         | Reply::AccountKey(_)
         | Reply::AccountUploads(_)
-        | Reply::Hearing(_) => vec![],
+        | Reply::Hearing(_)
+        | Reply::Reached(_) => vec![],
     }
 }
 

@@ -19,6 +19,8 @@ conversations = { path = "../conversations" }
 attribution = { path = "../attribution" }
 # a finished task asks harness to close the conversations bound there
 harness = { path = "../harness" }
+# identity says which accounts involved are agents: every step wakes them, a person hears a status change alone
+identity-contract = { path = "../../system/identity/contract" }
 # `SetThreads`: only the vote or the holder of task's name turns threads in its conversations
 programs = { path = "../../system/programs" }
 # task hears forge's change events for the changes its tasks link, named by forge's change links

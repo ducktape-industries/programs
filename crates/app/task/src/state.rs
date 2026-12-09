@@ -1,7 +1,6 @@
-//! Every table task keeps: the tasks by number, the next number, each task's links, who linked each
-//! and when and the kind each is marked with, steps, brief and participants, the indexes its
-//! listings page over and how many tasks each status holds, and the open tasks linking each change,
-//! place and thread, which events match.
+//! Every table task keeps: tasks by number, the next number, each task's links with who linked each,
+//! when and its kind, steps, brief and participants, the indexes its listings page over, how many
+//! tasks each status holds, and the open tasks linking each change, merged commit, place and thread.
 use store::{Item, Map, Set};
 
 use crate::{AccountNumber, BriefRow, Stamp, Step, TaskId, TaskRow};
@@ -18,6 +17,7 @@ pub const INVOLVED: Set<(AccountNumber, TaskId)> = Set::new("i/");
 pub const BRIEFS: Map<TaskId, BriefRow> = Map::new("r/");
 pub const PARTICIPANTS: Set<(TaskId, AccountNumber)> = Set::new("p/");
 pub const CHANGES_LINKED: Map<(String, u64, TaskId), String> = Map::new("kc/");
+pub const COMMITS_LINKED: Map<(String, String, TaskId), String> = Map::new("kk/");
 pub const PLACES_LINKED: Map<(String, TaskId), String> = Map::new("kp/");
 pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
 pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
@@ -38,6 +38,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     BRIEFS.table(),
     PARTICIPANTS.table(),
     CHANGES_LINKED.table(),
+    COMMITS_LINKED.table(),
     PLACES_LINKED.table(),
     THREADS_LINKED.table(),
     HEARD.table(),

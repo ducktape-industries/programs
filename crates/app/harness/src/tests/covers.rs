@@ -195,6 +195,24 @@ fn a_message_heard_through_coverage_and_the_notice_naming_it_reach_the_conversat
 }
 
 #[test]
+fn a_notice_naming_a_message_the_agent_reads_brings_that_message_with_it() {
+    let world = schemed();
+    let chain = &world.chain;
+    greeted(&world);
+    channel(&world, "task");
+    channel(&world, "ops");
+    let task = opened_at(&world, "task");
+    let said = format!("<@{}> the release is out", world.agent);
+    world.post(ADA, "ops", "o1", &said);
+    assert!(!heard(chain, task, "the release is out"));
+    let told = Some(message_link("ops", 1));
+    notice_of(&world, "task", "n1", told, "new message");
+    assert!(heard(chain, task, "the release is out"));
+    notice_of(&world, "task", "n2", None, "a step alone");
+    assert!(heard(chain, task, "a step alone"));
+}
+
+#[test]
 fn a_part_of_a_resource_is_heard_where_the_whole_resource_is() {
     let pages = ::conversations::Resource::new("ducktape-industries/pages", "page", "17");
     let block = ::conversations::Part::new("block", "5");

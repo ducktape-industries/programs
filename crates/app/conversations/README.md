@@ -424,6 +424,11 @@ An agent's post makes it its part's last responder (`LAST_RESPONDERS`), a newer 
 top-level post the last responder of the thread it roots too. A post
 keeps whom its turn went to (`TURNS`), and its edit relates the same accounts again, so
 attribution sees nothing new and nobody wakes twice; deleting it takes the turn back.
+`Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by
+itself: each person it relates to, each account it tags and each agent its turn went to, by the
+same relations and muting `report` tells attribution; an agent it relates only by a thread,
+listening or watching is not among them, since that relation wakes no one. A program told of a
+post (`WatchPosts`) leaves them out of a notice of it, so nobody is told one post twice.
 `FillResponders { from, limit }` (anyone) notes the last responders of the messages kept before
 conversations noted them: `limit` messages from the key `from`, in (place, seq) order, answering
 the key to send next, none once every message is read; a newer responder noted already stays.

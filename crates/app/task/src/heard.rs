@@ -8,7 +8,9 @@ use forge::{CheckState, Verdict, Watched};
 
 use crate::discussed::{TASK, cover};
 use crate::rules::step;
-use crate::state::{CHANGES_LINKED, HEARD, LINKS, PLACES_LINKED, TASKS, THREADS_LINKED};
+use crate::state::{
+    CHANGES_LINKED, COMMITS_LINKED, HEARD, LINKS, PLACES_LINKED, TASKS, THREADS_LINKED,
+};
 use crate::{AccountNumber, Happened, Op, PageRequest, Stamp, TaskId, What};
 
 enum Named {
@@ -55,7 +57,13 @@ fn placed(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
     }))
 }
 
-fn source_head(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<String>, Error> {
+#[derive(Default)]
+struct Heads {
+    source: Option<String>,
+    merged: Option<String>,
+}
+
+fn heads(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Heads, Error> {
     let asked = forge::Query::Change {
         repo: repo.to_owned(),
         n,
@@ -65,9 +73,16 @@ fn source_head(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<String>, Err
         },
     };
     match ctx.query::<_, forge::Reply>(forge::PROGRAM, &asked) {
-        Ok(forge::Reply::Change { source_head, .. }) => Ok(source_head),
+        Ok(forge::Reply::Change {
+            source_head,
+            change,
+            ..
+        }) => Ok(Heads {
+            source: source_head,
+            merged: change.merge_oid,
+        }),
         Ok(other) => Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
-        Err(missing) if missing.code == code::NOT_FOUND => Ok(None),
+        Err(missing) if missing.code == code::NOT_FOUND => Ok(Heads::default()),
         Err(failed) => Err(failed),
     }
 }
@@ -75,7 +90,12 @@ fn source_head(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<String>, Err
 pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), Error> {
     let kept = address.to_owned();
     match named(ctx, address)? {
-        Some(Named::Change { repo, n }) => CHANGES_LINKED.put(ctx, &(repo, n, id), &kept),
+        Some(Named::Change { repo, n }) => {
+            if let Some(merged) = heads(ctx, &repo, n)?.merged {
+                COMMITS_LINKED.put(ctx, &(repo.clone(), merged, id), &kept);
+            }
+            CHANGES_LINKED.put(ctx, &(repo, n, id), &kept);
+        }
         Some(Named::Place { resource }) => {
             PLACES_LINKED.put(ctx, &(resource.key(), id), &kept);
             cover(ctx, id, &resource, None, true);
@@ -91,7 +111,12 @@ pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), 
 
 pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), Error> {
     match named(ctx, address)? {
-        Some(Named::Change { repo, n }) => CHANGES_LINKED.remove(ctx, &(repo, n, id)),
+        Some(Named::Change { repo, n }) => {
+            if let Some(merged) = heads(ctx, &repo, n)?.merged {
+                COMMITS_LINKED.remove(ctx, &(repo.clone(), merged, id));
+            }
+            CHANGES_LINKED.remove(ctx, &(repo, n, id));
+        }
         Some(Named::Place { resource }) => {
             PLACES_LINKED.remove(ctx, &(resource.key(), id));
             cover(ctx, id, &resource, None, false);
@@ -221,6 +246,14 @@ fn on_change(ctx: &ExecCtx, repo: String, n: u64, what: Happened, at: Stamp) -> 
     happened(ctx, linking.collect(), &heard)
 }
 
+fn keep_merged_commit(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
+    let change = (repo.to_owned(), n);
+    for ((_, _, id), address) in CHANGES_LINKED.scan(ctx, CHANGES_LINKED.prefix_of(&change))? {
+        COMMITS_LINKED.put(ctx, &(repo.to_owned(), commit.to_owned(), id), &address);
+    }
+    Ok(())
+}
+
 fn verdict_word(verdict: &Verdict) -> &'static str {
     match verdict {
         Verdict::Approve => "approve",
@@ -240,10 +273,26 @@ fn checked_at_head(
     for ((_, n, id), address) in rows {
         let at_head = match asked {
             Some((asked_n, at_head)) if asked_n == n => at_head,
-            _ => source_head(ctx, repo, n)?.as_deref() == Some(commit),
+            _ => heads(ctx, repo, n)?.source.as_deref() == Some(commit),
         };
         asked = Some((n, at_head));
         if at_head {
+            linking.push((id, address));
+        }
+    }
+    Ok(linking)
+}
+
+fn linking_the_checked_commit(
+    ctx: &ExecCtx,
+    repo: &str,
+    commit: &str,
+) -> Result<Vec<(TaskId, String)>, Error> {
+    let mut linking = checked_at_head(ctx, repo, commit)?;
+    let key = (repo.to_owned(), commit.to_owned());
+    for ((_, _, id), address) in COMMITS_LINKED.scan(ctx, COMMITS_LINKED.prefix_of(&key))? {
+        let told_at_its_head = linking.iter().any(|(linked, _)| *linked == id);
+        if !told_at_its_head {
             linking.push((id, address));
         }
     }
@@ -276,6 +325,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
         }
         Watched::Merged { repo, n, oid, by } => {
             let at = stamped(ctx, Some(&by))?;
+            keep_merged_commit(ctx, &repo, n, &oid)?;
             on_change(ctx, repo, n, Happened::Merged { commit: oid }, at)
         }
         Watched::Closed { repo, n, by } => {
@@ -290,7 +340,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
             if status.state == CheckState::Pending {
                 return Ok(());
             }
-            let linking = checked_at_head(ctx, &repo, &commit)?;
+            let linking = linking_the_checked_commit(ctx, &repo, &commit)?;
             let checked = Happened::Checked {
                 commit,
                 context: status.context,
@@ -312,50 +362,85 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
     }
 }
 
-pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
-    from(ctx, conversations::PROGRAM)?;
-    let Posted {
-        resource,
-        seq,
-        author,
-        thread,
-        mentions,
-        notice,
-        ..
-    } = posted;
-    if notice {
-        return Ok(());
-    }
-    let heard = Heard {
-        happened: Happened::Said { seq, thread },
-        at: stamped(ctx, Some(&author))?,
-        told: &mentions,
-        about: message_link(ctx, &resource, seq),
-    };
+fn linking_the_post(
+    ctx: &QueryCtx,
+    resource: &conversations::Resource,
+    thread: Option<u64>,
+) -> Result<Vec<(TaskId, Option<String>)>, Error> {
     let is_this_program = resource.program == ctx.env().program;
     let is_a_task_room = resource.kind == TASK;
     let own_room = is_this_program && is_a_task_room;
     if own_room {
-        let Ok(id) = resource.id.parse::<TaskId>() else {
-            return Ok(());
-        };
-        return happened_on(ctx, id, None, &heard);
+        let task = resource.id.parse::<TaskId>().ok();
+        return Ok(task.map(|id| (id, None)).into_iter().collect());
     }
     let key = resource.key();
     let places = PLACES_LINKED.scan(ctx, PLACES_LINKED.prefix_of(&key))?;
-    let mut linking: Vec<(TaskId, String)> = places
+    let mut linking: Vec<(TaskId, Option<String>)> = places
         .into_iter()
-        .map(|((_, id), address)| (id, address))
+        .map(|((_, id), address)| (id, Some(address)))
         .collect();
     if let Some(first) = thread {
         let threads = THREADS_LINKED.scan(ctx, THREADS_LINKED.prefix_of(&(key, first)))?;
         linking.extend(
             threads
                 .into_iter()
-                .map(|((_, _, id), address)| (id, address)),
+                .map(|((_, _, id), address)| (id, Some(address))),
         );
     }
-    happened(ctx, linking, &heard)
+    Ok(linking)
+}
+
+fn reached_by(ctx: &QueryCtx, message_id: &str) -> Result<Vec<AccountNumber>, Error> {
+    let program = conversations::PROGRAM;
+    let mut reached = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = conversations::Query::Reached {
+            message_id: message_id.to_owned(),
+            page: PageRequest { after, limit: None },
+        };
+        let page = match ctx.query::<_, conversations::Reply>(program, &asked)? {
+            conversations::Reply::Reached(page) => page,
+            other => return Err(unexpected_reply(program, "Reached", &other)),
+        };
+        reached.extend(page.items);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(reached),
+        }
+    }
+}
+
+pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
+    from(ctx, conversations::PROGRAM)?;
+    let Posted {
+        resource,
+        seq,
+        message_id,
+        author,
+        thread,
+        notice,
+        ..
+    } = posted;
+    if notice {
+        return Ok(());
+    }
+    let linking = linking_the_post(ctx, &resource, thread)?;
+    if linking.is_empty() {
+        return Ok(());
+    }
+    let told = reached_by(ctx, &message_id)?;
+    let heard = Heard {
+        happened: Happened::Said { seq, thread },
+        at: stamped(ctx, Some(&author))?,
+        told: &told,
+        about: message_link(ctx, &resource, seq),
+    };
+    for (id, link) in linking {
+        happened_on(ctx, id, link, &heard)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {

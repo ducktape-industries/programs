@@ -190,7 +190,7 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(description = "Add a note to a task's steps. A blank note is refused. Anyone.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
-    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and everyone involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
+    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and every agent involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
     Open {
         title: String,
         owner: Option<AccountNumber>,
@@ -201,9 +201,9 @@ pub enum Op {
     },
     #[tool_op(description = "Set a task's brief, what it is for; each change is a step. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
     SetBrief { task: TaskId, brief: String },
-    #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking everyone involved in each but whoever acted.", example = crate::examples::forged)]
+    #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking every agent involved in each but whoever acted.", example = crate::examples::forged)]
     Forged(forge::Watched),
-    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is), waking everyone involved in each but its author and whoever it mentions; a post in a task's own conversation wakes no one through task, since conversations hands it on itself. Notices are not steps.", example = crate::examples::posted)]
+    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is), waking every agent involved in each but its author and whoever the post already reaches. Notices are not steps.", example = crate::examples::posted)]
     Posted(conversations::Posted),
     #[tool_op(description = "Register task's hearing with conversations, subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
