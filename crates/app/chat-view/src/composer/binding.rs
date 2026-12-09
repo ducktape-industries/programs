@@ -7,7 +7,7 @@ use crate::words;
 use std::rc::Rc;
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Deferred, Div, Stateful, wire};
+use view::{Deferred, Div, MouseButton, Stateful, wire};
 
 // What the composer hears: the host's text moved, a key it claimed went
 // down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
@@ -35,6 +35,9 @@ pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
 /// A press on a composer control.
 pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub(crate) type Presses = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+const FIELD_FLOOR: f32 = 40.;
+const BOX_EDGES: f32 = 2.;
 
 impl Draft {
     /// Runs `event` on the draft under the composer `key`, asking the host
@@ -271,6 +274,7 @@ pub(crate) fn editor<V: 'static>(
     let keyed = handle.clone();
     let mut area = Textarea::new(ElementId::Name(key.to_owned().into()), &draft.field, label)
         .quiet()
+        .caret_only()
         .placeholder(placeholder)
         .read_only(!editable)
         .on_change(
@@ -347,9 +351,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let editor = editor(
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
-    .flex_1()
-    .min_w_0()
-    .min_h(px(40.))
+    .min_h(px(FIELD_FLOOR))
     .max_h(px(200.))
     .p(design::space::MD)
     .text_size(design::text::BODY);
@@ -359,14 +361,13 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let menu = mention_menu(draft, key, &editor_id, editable, choices, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
     let attaches = !super::Target::edits(key);
-    let chips = chips(draft, key, editable, &handle, cx, &design::POINTER);
-    rows.extend(chips.map(IntoElement::into_any_element));
+    let chips = chips(draft, key, editable, &handle, cx, &design::POINTER)
+        .map(|chips| chips.px(design::space::MD).pb(design::space::MD));
     let field_row = rows.len();
 
     if draft.failed_send.is_some() {
         rows.push(
             div()
-                .mx(design::space::MD)
                 .flex()
                 .items_center()
                 .gap_2()
@@ -392,7 +393,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         rows.push(
             div()
                 .id(ElementId::Name(format!("{key}/held").into()))
-                .mx(design::space::MD)
                 .p_2()
                 .bg(raised)
                 .text_color(muted)
@@ -424,7 +424,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .flex()
         .items_center()
         .gap(px(2.))
-        .pr(design::space::XXS);
+        .h(px(FIELD_FLOOR + BOX_EDGES));
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
         let theme = cx.global::<Theme>();
@@ -471,11 +471,17 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
+    let theme = *cx.global::<Theme>();
+    let within = field_box(draft, key, label, theme.border_strong, &theme)
+        .flex_1()
+        .min_w_0()
+        .child(editor)
+        .children(chips);
     let field = div()
         .flex()
-        .items_center()
-        .gap(px(2.))
-        .child(editor)
+        .items_end()
+        .gap(design::space::SM)
+        .child(within)
         .child(controls);
     rows.insert(field_row, field.into_any_element());
     if let Some(tick) = tick {
@@ -494,7 +500,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .border_1()
         .border_color(cx.global::<Theme>().border)
         .bg(cx.global::<Theme>().background)
-        .pb(design::space::XXS)
+        .p(design::space::SM)
         .children(rows)
         .children(formats)
         .children(notice);
@@ -544,6 +550,32 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Stat
         Some(dismiss) => notice.on_click(dismiss),
         None => notice,
     }
+}
+
+pub(crate) fn field_box(
+    draft: &Draft,
+    key: &str,
+    label: &str,
+    edge: Hsla,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let theme = *theme;
+    let focused = key.to_owned();
+    div()
+        .id(ElementId::Name(format!("{key}/box").into()))
+        .role(Role::Group)
+        .aria_label(label.to_owned())
+        .flex()
+        .flex_col()
+        .border_1()
+        .border_color(edge)
+        .bg(theme.background)
+        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+            super::draft::focus(window, &focused)
+        })
+        .when_some(draft.box_focus.as_ref(), |within, focus| {
+            design::focus_within(within.track_focus(focus), &theme)
+        })
 }
 
 // Files the host holds, dropped on the composer, to `handle`.
@@ -662,8 +694,13 @@ pub(crate) fn chips<V: 'static>(
             .child(named)
             .child(remove)
     });
-    let row = div().flex().flex_wrap().gap(design::space::SM);
-    Some(row.px(design::space::MD).children(chips))
+    Some(
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(design::space::SM)
+            .children(chips),
+    )
 }
 
 #[cfg(test)]

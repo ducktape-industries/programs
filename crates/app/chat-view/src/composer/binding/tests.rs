@@ -759,7 +759,7 @@ fn the_field_and_its_controls_are_one_row_with_send_last() {
     let (root, styles) = drawn_styled(&caret("hello", 5));
     let row = parent_of(&root, "c/controls").expect("the controls sit in a row");
     let keys: Vec<Option<&str>> = row.children().iter().map(wire::Node::key).collect();
-    assert_eq!(keys, [Some("c/editor"), Some("c/controls")]);
+    assert_eq!(keys, [Some("c/box"), Some("c/controls")]);
     let style = &styles[row.style().expect("a styled row")];
     assert_eq!(style.flex_direction, None, "a row, not a column");
     let controls = node(&root, "c/controls").unwrap();
@@ -790,7 +790,7 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
     assert_eq!(order, [Some("c/attach"), Some("c/send")]);
     let field_row = parent_of(&root, "c/controls").expect("the field's row");
     let keys: Vec<Option<&str>> = field_row.children().iter().map(wire::Node::key).collect();
-    assert_eq!(keys, [Some("c/editor"), Some("c/controls")]);
+    assert_eq!(keys, [Some("c/box"), Some("c/controls")]);
     let column = parent_of(&root, "c/to-channel").expect("the share row is drawn");
     let rows = column.children();
     let field_at = rows
@@ -808,4 +808,50 @@ fn parent_of<'a>(root: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
     root.children()
         .iter()
         .find_map(|child| parent_of(child, key))
+}
+
+#[test]
+fn the_box_holds_the_field_and_takes_the_focus_look_for_all_of_it() {
+    let (root, _, _) = testing::lower(|cx| {
+        let mut draft = caret("hello", 5);
+        draft.box_focus = Some(cx.focus_handle());
+        view(
+            &draft,
+            "c",
+            "New message",
+            "Message #general",
+            "Send",
+            None,
+            true,
+            false,
+            &[],
+            cx,
+            |_: &mut ComposerView, _, _, _| {},
+        )
+    });
+    testing::assert_accessible(&root);
+    let field_box = parent_of(&root, "c/editor").expect("the field sits in a box");
+    assert_eq!(field_box.key(), Some("c/box"));
+    let wire::Node::Container(wire::ContainerNode {
+        interactivity: Some(interactivity),
+        ..
+    }) = field_box
+    else {
+        panic!("the box is a container that hears focus")
+    };
+    assert!(
+        interactivity.focus_handle.is_some(),
+        "it tracks the draft's handle"
+    );
+    assert!(
+        interactivity.in_focus.is_some(),
+        "a look while focus is inside it"
+    );
+    let wire::Node::Field { options, .. } = field_node(&root) else {
+        panic!("the editor")
+    };
+    assert!(
+        options.caret_only,
+        "the host draws no ring of its own inside the box"
+    );
 }

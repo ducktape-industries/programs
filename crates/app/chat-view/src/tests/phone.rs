@@ -726,11 +726,11 @@ fn a_long_link_in_the_rooms_field_leaves_send_on_screen() {
         "draft-general/editor",
         "duck://testnet-00000000/chat/channel-0123456789abcdef-0123456789012345/2761",
     );
-    let field = cx.style("draft-general/editor");
+    let within = cx.style("draft-general/box");
     assert_eq!(
-        (field.flex_grow, field.min_size.width),
+        (within.flex_grow, within.min_size.width),
         (Some(1.), Some(px(0.).into())),
-        "the field takes the row's rest and may wrap under its longest word, so send keeps its place"
+        "the field's box takes the row's rest and may wrap under its longest word, so send keeps its place"
     );
     assert!(cx.find("send").is_some());
 }

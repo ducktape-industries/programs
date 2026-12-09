@@ -51,7 +51,7 @@ impl Chat {
         use Moved as M;
         let at = |inputs: Moved| moved.meets(inputs);
         if at(M::PLACE | M::DRAFTS) {
-            self.seat_drafts();
+            self.seat_drafts(cx);
         }
         if at(M::ROWS | M::PLACE | M::DRAFTS) {
             self.settle_quotes(cx);

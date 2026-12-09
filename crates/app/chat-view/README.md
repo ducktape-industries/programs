@@ -186,11 +186,18 @@ exported from the same module.
   and no onchain draft or cleanup debt is kept.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
-- The desktop composer is one row (`composer/binding.rs`): the field, then Attach, Cancel
-  when editing, and Send on its right, square like the rest. In a thread, Share to channel
-  sits on a small row of its own under that row, so the field keeps the pane's width. The
-  host marks the focused field 1px inside its edge in the reader's accent (app
-  `a11y::FIELD_MARK`, the kit's `ring` token). Its attachments, quote and mention menu sit above.
+- The desktop composer is a card padded SM on every side (`composer/binding.rs`). Inside it is
+  one row: the field's box (`field_box`), then Attach, Cancel when editing, and Send on its
+  right, square like the rest. The box holds the editor and, along its bottom, the draft's
+  file chips. The row aligns its ends and the controls are one box-line tall, so they sit at
+  the box's bottom edge as it grows. The box tracks a focus handle the draft keeps
+  (`Draft::box_focus`, seated with the draft by `Chat::seat_drafts`) and wears the accent
+  focus ring (`design::focus_within`) while focus is anywhere inside it. The editor is
+  `caret_only`, so the host draws no ring of its own around the text, and a press on the box's
+  padding gives the keyboard back to the editor. The phone's field and its thread card take
+  the same box, chips under the text. In a thread, Share to channel sits on a small row of its
+  own under the field's row, so the box keeps the pane's width. The quote and mention menu sit
+  above.
 - Share to channel: a thread's reply box offers **Share to channel**
   (`design::checkbox`, desktop and phone), off by default and the draft's own
   (`Draft::to_channel`). A send carries it (`Send::to_channel`), so the reply posts as

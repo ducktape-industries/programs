@@ -220,7 +220,7 @@ impl Chat {
     /// message where its menu opens.) A draft whose composer is off screen
     /// stays while it holds something: the map is saved whole, and must
     /// not grow with every room opened or every edit begun.
-    pub(crate) fn seat_drafts(&mut self) {
+    pub(crate) fn seat_drafts(&mut self, cx: &mut Context<Self>) {
         let mut shown = Vec::new();
         if let Some(room) = &self.room {
             let post = |thread| {
@@ -236,6 +236,7 @@ impl Chat {
         for key in shown {
             let draft = self.drafts.entry(key).or_default();
             draft.drawn_as = Some(draft.drawn());
+            draft.box_focus.get_or_insert_with(|| cx.focus_handle());
         }
     }
 

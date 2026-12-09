@@ -2548,3 +2548,37 @@ fn a_picture_let_go_and_held_again_while_it_is_read_is_drawn() {
         "held again in the tick its read answers, its picture is drawn"
     );
 }
+
+#[test]
+fn a_files_chip_sits_in_the_composers_box_under_its_field() {
+    fn keyed<'a>(node: &'a view::wire::Node, key: &str) -> Option<&'a view::wire::Node> {
+        if node.key() == Some(key) {
+            return Some(node);
+        }
+        node.children().iter().find_map(|child| keyed(child, key))
+    }
+    let (mut cx, _view) = opened();
+    files_host(&mut cx);
+    holds_puts(&mut cx);
+    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 1)]);
+    cx.run_until_parked();
+    let field_box = keyed(cx.root(), "draft-general/box").expect("the composer's box");
+    let first = field_box.children().first().and_then(view::wire::Node::key);
+    assert_eq!(first, Some("draft-general/editor"), "the text comes first");
+    let under = field_box.children().last().expect("the files' row");
+    assert!(
+        keyed(under, "draft-general/file/1").is_some(),
+        "the chip, under the text"
+    );
+    let view::wire::Node::Container(view::wire::ContainerNode {
+        interactivity: Some(interactivity),
+        ..
+    }) = field_box
+    else {
+        panic!("the box is a container that hears focus")
+    };
+    assert!(
+        interactivity.focus_handle.is_some(),
+        "seated with its draft"
+    );
+}

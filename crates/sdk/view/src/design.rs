@@ -1335,6 +1335,11 @@ pub fn focus_shown_on_ink<E: InteractiveElement>(element: E, theme: &Theme) -> E
     element.focus_visible(|_| focus_ring(theme.primary_foreground))
 }
 
+pub fn focus_within<E: InteractiveElement>(element: E, theme: &Theme) -> E {
+    let ring = focus_ring(theme.accent);
+    element.in_focus(move |_| ring)
+}
+
 /// What a [`Button`] is among its neighbours.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
