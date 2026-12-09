@@ -306,6 +306,21 @@ pub(crate) fn place_label() -> Query {
     }
 }
 
+pub(crate) fn register_place_of() -> Op {
+    Op::RegisterPlaceOf {
+        place_of: Tags {
+            query: 28,
+            reply: 26,
+        },
+    }
+}
+
+pub(crate) fn place_of() -> Query {
+    Query::PlaceOf {
+        object: Resource::new("ducktape-industries/pages", "block", "7.5"),
+    }
+}
+
 pub(crate) fn switch() -> Op {
     Op::Switch {
         switch: crate::Switch::Threads,

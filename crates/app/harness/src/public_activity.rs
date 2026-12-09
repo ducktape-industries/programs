@@ -110,8 +110,7 @@ pub(crate) fn input(
         None => crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id),
     }
     if let Some(place) = place {
-        ACTIVITY_CHANNELS.insert(ctx, &(row.id, place.room()));
-        ACTIVITY_PLACES.put(ctx, &(place.room(), row.id), &place);
+        filed(ctx, row.id, &place);
     }
     Ok(())
 }
@@ -178,8 +177,24 @@ pub(crate) fn wrote(ctx: &ExecCtx, conversation: u64, partial: &Partial) {
 }
 
 pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
+    filed(ctx, conversation, place);
+}
+
+fn filed(ctx: &ExecCtx, conversation: u64, place: &Place) {
     ACTIVITY_CHANNELS.insert(ctx, &(conversation, place.room()));
     ACTIVITY_PLACES.put(ctx, &(place.room(), conversation), place);
+    if let Some(whole) = part_of(place) {
+        crate::state::ACTIVITY_PARTS.insert(ctx, &(whole, place.room(), conversation));
+    }
+}
+
+fn part_of(place: &Place) -> Option<String> {
+    let Place::Part { at, .. } = place else {
+        return None;
+    };
+    Some(crate::rooms::of(&::conversations::Address::of(
+        at.resource.clone(),
+    )))
 }
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
@@ -200,6 +215,10 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
         crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id);
         crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id);
         for (_, channel) in ACTIVITY_CHANNELS.scan(ctx, ACTIVITY_CHANNELS.prefix_of(&row.id))? {
+            let filed = ACTIVITY_PLACES.get(ctx, &(channel.clone(), row.id))?;
+            if let Some(whole) = filed.as_ref().and_then(part_of) {
+                crate::state::ACTIVITY_PARTS.remove(ctx, &(whole, channel.clone(), row.id));
+            }
             ACTIVITY_PLACES.remove(ctx, &(channel.clone(), row.id));
             ACTIVITY_CHANNELS.remove(ctx, &(row.id, channel));
         }
@@ -300,12 +319,7 @@ fn current(
             let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true)? else {
                 continue;
             };
-            let working = matches!(
-                activity.state,
-                ActivityState::Preparing | ActivityState::Answering
-            ) || activity.state == ActivityState::Tools
-                && !activity.tools.items.is_empty();
-            let local = within(&activity.place) && working;
+            let local = within(&activity.place) && at_work(&activity);
             if local {
                 rows.push((
                     ACTIVITY_PLACES.key(&(channel.clone(), conversation)),
@@ -322,6 +336,13 @@ fn current(
         }
     }
     Ok(listing.reply(rows))
+}
+
+fn at_work(activity: &Activity) -> bool {
+    matches!(
+        activity.state,
+        ActivityState::Preparing | ActivityState::Answering
+    ) || activity.state == ActivityState::Tools && !activity.tools.items.is_empty()
 }
 
 fn forming_post(partial: &Partial) -> Option<(Place, String, String)> {
@@ -366,23 +387,73 @@ pub(crate) fn working(
     let timeline = ::conversations::Address::at(at.resource.clone(), at.timeline().to_vec());
     let room = crate::rooms::of(&timeline);
     let scope = PageRequest::scope_of(&("working", &room));
-    current(ctx, &room, scope, |_| true, asked)?.try_map(|(activity, _)| {
-        let Activity {
-            conversation,
-            agent,
-            place,
-            state,
-            text,
-            tools: _,
-        } = activity;
-        Ok(Working {
-            conversation,
-            agent,
-            place,
-            state,
-            text,
+    current(ctx, &room, scope, |_| true, asked)?.try_map(|(activity, _)| Ok(as_working(activity)))
+}
+
+pub(crate) fn working_in_parts(
+    ctx: &QueryCtx,
+    resource: &::conversations::Resource,
+    asked: &PageRequest,
+) -> Result<PageResponse<Working>, Error> {
+    let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
+    let scope = PageRequest::scope_of(&("working-in-parts", &whole));
+    let cursor = asked.open(&scope)?;
+    let listing = page(asked).listing(ctx, scope)?;
+    let parts = crate::state::ACTIVITY_PARTS;
+    let storage_scope = parts.key(&whole);
+    let mut after = cursor.map(|cursor| {
+        program::abi::encode(&store::Cursor {
+            scope: storage_scope,
+            ..cursor
         })
-    })
+    });
+    let mut rows = Vec::new();
+    loop {
+        let slice = parts.range_of(
+            ctx,
+            &whole,
+            &PageRequest::resume(after, listing.limit().saturating_add(1)),
+        )?;
+        for (_, part, conversation) in slice.items {
+            let Some(at) = ACTIVITY_PLACES.get(ctx, &(part.clone(), conversation))? else {
+                continue;
+            };
+            let Some((activity, _)) = projected(ctx, conversation, at, Some(1), true)? else {
+                continue;
+            };
+            if !at_work(&activity) {
+                continue;
+            }
+            let key = parts.key(&(whole.clone(), part, conversation));
+            rows.push((key, as_working(activity)));
+            if rows.len() as u64 > listing.limit() {
+                return Ok(listing.reply(rows));
+            }
+        }
+        after = slice.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(listing.reply(rows))
+}
+
+fn as_working(activity: Activity) -> Working {
+    let Activity {
+        conversation,
+        agent,
+        place,
+        state,
+        text,
+        tools: _,
+    } = activity;
+    Working {
+        conversation,
+        agent,
+        place,
+        state,
+        text,
+    }
 }
 
 fn projected(

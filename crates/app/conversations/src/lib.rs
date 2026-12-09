@@ -301,6 +301,8 @@ pub enum Op {
     } = 40,
     #[tool_op(description = "From a program, as itself: RegisterHearing, also naming how a person's untagged message at its resources' top level passes the turn. Listeners: as in a room, an agent that listens there takes it first. AsThread: as in a thread, the agent that answered last there takes it, else the owner who hears it whole. It replaces the program's whole registration; RegisterHearing alone means Listeners.", example = examples::register_hearing_at)]
     RegisterHearingAt { hearing: Tags, top_level: TopLevel } = 41,
+    #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
+    RegisterPlaceOf { place_of: Tags } = 42,
 }
 
 #[derive(
@@ -778,6 +780,10 @@ pub enum Query {
         message_id: String,
         page: PageRequest,
     } = 59,
+    #[ask(Reply::Place(Option<Address>))]
+    #[reads(state::PLACES_OF)]
+    #[tool_query(description = "Which conversation place an object of a program sits at, as its program states it through its place hook: an address of one of that program's own resources; null where the program registered no hook, states none, or names another program's resource.", example = examples::place_of)]
+    PlaceOf { object: Resource } = 60,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -847,6 +853,7 @@ pub enum Reply {
     AccountUploads(Vec<(u64, u64, Vec<u8>)>) = 51,
     Hearing(Option<Hearing>) = 52,
     Reached(PageResponse<AccountNumber>) = 53,
+    Place(Option<Address>) = 54,
 }
 
 #[derive(
@@ -1241,6 +1248,7 @@ fn op_variants_only_append() {
             "PublishAccountKeyPackages",
             "PostAccountMls",
             "RegisterHearingAt",
+            "RegisterPlaceOf",
         ]
     );
 }

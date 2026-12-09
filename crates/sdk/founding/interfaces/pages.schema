@@ -62,6 +62,25 @@
       }
     ],
     [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "After",
       {
         "enum": {
@@ -2823,6 +2842,26 @@
       }
     ],
     [
+      "Option<Address>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Address"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<CitationSource>",
       {
         "enum": {
@@ -3717,6 +3756,11 @@
               27,
               "Search",
               "Query__Search"
+            ],
+            [
+              28,
+              "PlaceOf",
+              "Query__PlaceOf"
             ]
           ]
         }
@@ -4036,6 +4080,25 @@
               [
                 "anchor",
                 "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PlaceOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
               ]
             ]
           }
@@ -4408,6 +4471,11 @@
               25,
               "Hits",
               "Reply__Hits"
+            ],
+            [
+              26,
+              "Place",
+              "Reply__Place"
             ]
           ]
         }
@@ -4612,6 +4680,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Listed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Place",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Address>"
             ]
           }
         }

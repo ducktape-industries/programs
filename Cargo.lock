@@ -5237,6 +5237,7 @@ dependencies = [
  "conversations",
  "ducklink",
  "files",
+ "harness",
  "identity",
  "mention-view",
  "pages",
@@ -5245,6 +5246,7 @@ dependencies = [
  "unicode-width",
  "view",
  "words",
+ "working-view",
 ]
 
 [[package]]

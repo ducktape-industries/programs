@@ -130,6 +130,7 @@ impl Pages {
     pub(crate) fn read_discussion(&mut self, cx: &mut Context<Self>) {
         self.read_editing(cx);
         self.read_parts(cx);
+        self.read_working(cx);
     }
 
     pub(crate) fn read_editing(&mut self, cx: &mut Context<Self>) {

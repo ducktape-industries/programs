@@ -177,6 +177,9 @@ impl Program for Harness {
             Query::Working { at, page } => Ok(Reply::Working(crate::public_activity::working(
                 ctx, &at, &page,
             )?)),
+            Query::WorkingInParts { resource, page } => Ok(Reply::Working(
+                crate::public_activity::working_in_parts(ctx, &resource, &page)?,
+            )),
             Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),

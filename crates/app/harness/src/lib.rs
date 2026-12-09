@@ -1865,6 +1865,29 @@ pub enum Query {
         at: ::conversations::Address,
         page: PageRequest,
     },
+    #[ask(Reply::Working(PageResponse<Working>))]
+    #[reads(
+        state::ACTIVITY_PARTS,
+        state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
+        state::BOUND,
+        state::ALSO,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::PARTIALS,
+        state::PIECES,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::CALL_POSITIONS,
+        state::FRAMES
+    )]
+    #[tool_query(description = "Who is working now at the parts of one resource (a page's blocks, say), every part at once: the rows Working answers at each part of it, in part order. The resource's own conversation is Working's to answer.", example = examples::working_in_parts)]
+    WorkingInParts {
+        resource: ::conversations::Resource,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2428,6 +2451,7 @@ fn query_variants_only_append() {
             "WaitsNotOver",
             "LinkPreviews",
             "Working",
+            "WorkingInParts",
         ]
     );
 }

@@ -234,6 +234,7 @@ pub fn describe(op: &Op) -> Description {
         Op::RegisterHearing { .. } => ("Say who hears its resources", vec![]),
         Op::RegisterHearingAt { .. } => ("Say who hears its resources", vec![]),
         Op::RegisterPartLabel { .. } => ("Say what the parts of its resources are called", vec![]),
+        Op::RegisterPlaceOf { .. } => ("Say where its objects are discussed", vec![]),
         Op::Switch { switch, on } => (
             "Turn a conversation switch",
             vec![

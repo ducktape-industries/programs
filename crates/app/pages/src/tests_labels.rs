@@ -155,3 +155,139 @@ fn the_part_label_hook_pages_registers_asks_its_part_label_query() {
     let answered = abi::encode(&Reply::Label(None));
     assert_eq!(answered[0], registered.reply);
 }
+
+fn mentioned_objects(host: &MockHost) -> Vec<attribution::Object> {
+    host.take_emissions()
+        .into_iter()
+        .filter(|message| message.target == attribution::PROGRAM)
+        .filter_map(|message| match abi::decode(&message.payload) {
+            Ok(attribution::Op::Attribute(update)) => Some(update.object),
+            _ => None,
+        })
+        .collect()
+}
+
+fn label(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Label> {
+    let asked = Query::Label {
+        kind: kind.into(),
+        id: id.into(),
+    };
+    match Pages::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap() {
+        Reply::Label(label) => label,
+        other => panic!("Label answers a label, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_mention_in_a_block_or_a_version_note_is_named_by_its_page_and_links_where_it_stands() {
+    let host = MockHost::default();
+    made(&host, 7, "Roadmap", 1);
+    host.take_emissions();
+    let mention = vec![Marked {
+        start: 0,
+        end: 5,
+        style: Style::Mention("<@21>".into()),
+    }];
+    let typed = Op::Edit {
+        page: 7,
+        tag: 0,
+        edits: vec![BlockEdit::Insert {
+            block: 5,
+            parent: None,
+            after: None,
+            kind: Kind::Paragraph,
+            text: "@tech look".into(),
+            marks: mention.clone(),
+        }],
+    };
+    run(&host, 1, 2, typed);
+    let freeze = Op::Freeze {
+        page: 7,
+        note: "@tech v1".into(),
+        marks: mention,
+    };
+    run(&host, 1, 3, freeze);
+    let told = mentioned_objects(&host);
+    let named = |parts: &[&str]| {
+        Some(conversations::Label {
+            title: "Roadmap".into(),
+            path: path(parts),
+        })
+    };
+    let read_back = |host: &MockHost| -> Vec<_> {
+        (told.iter())
+            .map(|object| label(host, &object.kind, &object.id))
+            .collect()
+    };
+    assert_eq!(
+        read_back(&host),
+        vec![named(&["7", "5"]), named(&["7", "v", "1"])]
+    );
+    assert_eq!(label(&host, "page", "7"), named(&["7"]));
+    for (kind, id) in [
+        ("block", "7"),
+        ("block", "7.x"),
+        ("version", "7.1"),
+        ("run", "7.1"),
+    ] {
+        assert_eq!(label(&host, kind, id), None, "{kind} {id}");
+    }
+    run(&host, 1, 4, Op::RemovePage { page: 7 });
+    assert_eq!(read_back(&host), vec![None, None]);
+}
+
+fn place_of(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Address> {
+    let asked = Query::PlaceOf {
+        kind: kind.into(),
+        id: id.into(),
+    };
+    match Pages::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap() {
+        Reply::Place(place) => place,
+        other => panic!("PlaceOf answers a place, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_page_block_or_version_sits_in_its_pages_conversation_and_a_block_where_its_comments_are() {
+    let host = MockHost::default();
+    made(&host, 7, "Roadmap", 1);
+    first_block(&host, 7, 5, "Ship the comment row", 2);
+    made(&host, 8, "Gone", 3);
+    first_block(&host, 8, 5, "Also gone", 4);
+    run(&host, 1, 5, Op::RemovePage { page: 8 });
+    let page = conversations::Address::of(crate::discussed::resource(7));
+    let comments = crate::discussed::block_address(7, 5);
+    assert_eq!(place_of(&host, "block", "7.5"), Some(comments));
+    assert_eq!(place_of(&host, "page", "7"), Some(page.clone()));
+    assert_eq!(place_of(&host, "version", "7.v1"), Some(page));
+    assert_eq!(place_of(&host, "block", "7.6"), None);
+    assert_eq!(place_of(&host, "block", "8.5"), None);
+    assert_eq!(place_of(&host, "block", "7"), None);
+    assert_eq!(place_of(&host, "run", "7.1"), None);
+}
+
+#[test]
+fn the_place_hook_pages_registers_asks_its_place_of_query() {
+    let fresh = MockHost::default();
+    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
+    let to = ::program::ProgramId::from(conversations::PROGRAM);
+    let registered = (fresh.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == to)
+        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
+        .find_map(|op| match op {
+            conversations::Op::RegisterPlaceOf { place_of } => Some(place_of),
+            _ => None,
+        })
+        .expect("pages registers a place hook");
+    let mut asked = vec![registered.query];
+    asked.extend(abi::encode(&(
+        crate::discussed::BLOCK.to_owned(),
+        "7.5".to_owned(),
+    )));
+    let expected = Query::PlaceOf {
+        kind: crate::discussed::BLOCK.into(),
+        id: "7.5".into(),
+    };
+    assert_eq!(abi::decode::<Query>(&asked).unwrap(), expected);
+    assert_eq!(abi::encode(&Reply::Place(None))[0], registered.reply);
+}

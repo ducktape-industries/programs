@@ -120,6 +120,9 @@ impl Program for Pages {
                 Reply::Label(part_label(ctx, &kind, &id, &anchor)?)
             }
             Query::Search { place, text, list } => Reply::Hits(search(ctx, &place, &text, &list)?),
+            Query::PlaceOf { kind, id } => {
+                Reply::Place(crate::discussed::place_of(ctx, &kind, &id)?)
+            }
         })
     }
 }

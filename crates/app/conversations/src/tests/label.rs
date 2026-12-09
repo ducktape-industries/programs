@@ -1,8 +1,9 @@
 //! A resource's label is its program's to give: conversations asks the label hook and answers
 //! it, and a program with no hook, or a resource it does not know, has none. A part of a
-//! resource is labelled the same way through its program's part label hook.
-use super::rooms::LINE;
-use super::{ADA, GENERAL, Talk, at, room};
+//! resource is labelled the same way through its program's part label hook, and an object is placed
+//! through its program's place hook.
+use super::rooms::{LINE, ROOMS, STRAY, place_of_tags};
+use super::{ADA, GENERAL, ROOM_PROGRAM, Talk, at, room};
 use crate::{Address, Label, Op, Part, Posting, Query, Reply, Resource, Tags};
 
 fn label(talk: &Talk, resource: Resource) -> Option<Label> {
@@ -95,4 +96,39 @@ fn a_part_label_hook_is_registered_by_its_program_and_never_by_a_signer() {
     };
     assert_eq!(talk.refused(&ADA, register), ::program::code::UNAUTHORIZED);
     assert!(place_label(&talk, line(GENERAL, "3")).is_some());
+}
+
+fn place_of(talk: &Talk, object: Resource) -> Option<Address> {
+    let Reply::Place(place) = talk.ask(Query::PlaceOf { object }) else {
+        panic!("PlaceOf answers a place");
+    };
+    place
+}
+
+#[test]
+fn an_object_sits_where_its_program_places_it_and_only_in_that_programs_conversations() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    let line_three = Resource::new(ROOMS, LINE, &format!("{GENERAL}.3"));
+    assert_eq!(place_of(&talk, line_three.clone()), None);
+    let place_of_tags = Op::RegisterPlaceOf {
+        place_of: place_of_tags(),
+    };
+    talk.ok(&ROOM_PROGRAM, place_of_tags);
+    assert_eq!(place_of(&talk, line_three), Some(line(GENERAL, "3")));
+    assert_eq!(
+        place_of(&talk, Resource::new(ROOMS, LINE, "absent.3")),
+        None
+    );
+    assert_eq!(place_of(&talk, Resource::new(ROOMS, STRAY, GENERAL)), None);
+    let unheard = Resource::new("elsewhere", LINE, &format!("{GENERAL}.3"));
+    assert_eq!(place_of(&talk, unheard), None);
+}
+
+#[test]
+fn a_place_hook_is_registered_by_its_program_and_never_by_a_signer() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    let register = Op::RegisterPlaceOf {
+        place_of: place_of_tags(),
+    };
+    assert_eq!(talk.refused(&ADA, register), ::program::code::UNAUTHORIZED);
 }

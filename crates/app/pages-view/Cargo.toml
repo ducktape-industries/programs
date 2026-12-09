@@ -31,6 +31,9 @@ ducklink = { path = "../../sdk/ducklink" }
 # a search's terms and where they stand in a found block's text, as pages cuts them
 words = { path = "../../lib/words" }
 # a table cell's characters, full or half width, for its columns' widths
+# who works now at the page's blocks, and the mark each agent shows beside one
+harness = { path = "../harness" }
+working-view = { path = "../../sdk/working-view" }
 unicode-width.workspace = true
 
 [dev-dependencies]

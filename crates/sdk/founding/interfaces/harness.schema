@@ -7382,6 +7382,11 @@
               78,
               "Working",
               "Query__Working"
+            ],
+            [
+              79,
+              "WorkingInParts",
+              "Query__WorkingInParts"
             ]
           ]
         }
@@ -8568,6 +8573,25 @@
               [
                 "at",
                 "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__WorkingInParts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ],
               [
                 "page",
@@ -10899,6 +10923,10 @@
               [
                 "activity-place/",
                 "Place"
+              ],
+              [
+                "activity-part/",
+                "()"
               ],
               [
                 "conversations/",

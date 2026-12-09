@@ -94,6 +94,10 @@ pub(super) enum RoomsQuery {
         id: String,
         anchor: Vec<crate::Part>,
     } = 8,
+    PlaceOf {
+        kind: String,
+        id: String,
+    } = 9,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -108,6 +112,7 @@ pub(super) enum RoomsReply {
     Label(Option<Label>) = 5,
     Holds(bool) = 6,
     Hearing(Option<crate::Hearing>) = 7,
+    Place(Option<crate::Address>) = 8,
 }
 
 pub(super) fn hooks() -> Hooks {
@@ -133,6 +138,12 @@ pub(super) const LINE: &str = "line";
 
 pub(super) fn part_label_tags() -> Tags {
     Tags { query: 8, reply: 5 }
+}
+
+pub(super) const STRAY: &str = "stray";
+
+pub(super) fn place_of_tags() -> Tags {
+    Tags { query: 9, reply: 8 }
 }
 
 fn change(ctx: &ExecCtx, id: &str, edit: impl FnOnce(&mut Row)) -> Result<(), Error> {
@@ -258,6 +269,22 @@ impl Program for Rooms {
                     title: format!("Line {line} of room {id}"),
                     path: vec![id, line],
                 }))
+            }
+            RoomsQuery::PlaceOf { kind, id } => {
+                let line = id.split_once('.');
+                let place = match (kind.as_str(), line) {
+                    (LINE, Some((room, line))) if ROWS.has(ctx, &room.to_owned()) => {
+                        let resource = crate::Resource::new(ROOMS, KIND, room);
+                        Some(crate::Address::at(resource, vec![crate::Part::new(LINE, line)]))
+                    }
+                    (STRAY, _) => Some(crate::Address::of(crate::Resource::new(
+                        "elsewhere",
+                        KIND,
+                        &id,
+                    ))),
+                    _ => None,
+                };
+                RoomsReply::Place(place)
             }
             RoomsQuery::Holds { message_id } => RoomsReply::Holds(HELD.all(ctx)?.into_iter().any(
                 |(_, row)| matches!(row, Moved::Message { row, .. } if row.message_id == message_id),

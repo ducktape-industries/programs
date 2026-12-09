@@ -421,6 +421,13 @@ pub(crate) fn working() -> Query {
     }
 }
 
+pub(crate) fn working_in_parts() -> Query {
+    Query::WorkingInParts {
+        resource: ::conversations::Resource::new("ducktape-industries/pages", "page", "7"),
+        page: page(),
+    }
+}
+
 pub(crate) fn post_facts() -> Query {
     Query::PostFacts {
         messages: vec!["harness-11-post".into()],

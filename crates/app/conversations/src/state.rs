@@ -20,6 +20,7 @@ pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
 pub const HEARING_TOP_LEVEL: Map<String, crate::TopLevel> = Map::new("hearing-top-level/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
+pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
@@ -74,6 +75,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HOOKS.table(),
     HEARING.table(),
     PART_LABELS.table(),
+    PLACES_OF.table(),
     HANDING.table(),
     FOLLOWING.table(),
     FOLLOWED.table(),

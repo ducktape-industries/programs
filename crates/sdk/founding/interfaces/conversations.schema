@@ -1657,6 +1657,11 @@
               41,
               "RegisterHearingAt",
               "Op__RegisterHearingAt"
+            ],
+            [
+              42,
+              "RegisterPlaceOf",
+              "Op__RegisterPlaceOf"
             ]
           ]
         }
@@ -2284,6 +2289,21 @@
       }
     ],
     [
+      "Op__RegisterPlaceOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place_of",
+                "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Rejoin",
       {
         "struct": {
@@ -2647,6 +2667,26 @@
               1,
               "Some",
               "AccountKey"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Address>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Address"
             ]
           ]
         }
@@ -3840,6 +3880,11 @@
               59,
               "Reached",
               "Query__Reached"
+            ],
+            [
+              60,
+              "PlaceOf",
+              "Query__PlaceOf"
             ]
           ]
         }
@@ -4614,6 +4659,21 @@
               [
                 "at",
                 "Address"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PlaceOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "object",
+                "Resource"
               ]
             ]
           }
@@ -5470,6 +5530,11 @@
               53,
               "Reached",
               "Reply__Reached"
+            ],
+            [
+              54,
+              "Place",
+              "Reply__Place"
             ]
           ]
         }
@@ -5873,6 +5938,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PartHead>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Place",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Address>"
             ]
           }
         }
@@ -6577,6 +6654,10 @@
               ],
               [
                 "part-label/",
+                "Tags"
+              ],
+              [
+                "place-of/",
                 "Tags"
               ],
               [

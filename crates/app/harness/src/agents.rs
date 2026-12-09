@@ -496,6 +496,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
 struct Designation {
     place: String,
     places: Vec<String>,
+    heard_at: Option<String>,
     text: String,
     pictures: Vec<Picture>,
     // the chat room a message came from
@@ -611,9 +612,17 @@ fn designation(
             "{who} related you to {program}'s {} {} ({:?}).",
             object.kind, object.id, change.reason
         );
+        let asked = conversations::Query::PlaceOf {
+            object: conversations::Resource::new(program, &object.kind, &object.id),
+        };
+        let heard_at = match ctx.query(conversations::PROGRAM, &asked) {
+            Ok(conversations::Reply::Place(at)) => at.map(|at| Place::of(at, None).key()),
+            _ => None,
+        };
         return Ok(Designation {
             place,
             places: Vec::new(),
+            heard_at,
             text,
             pictures: Vec::new(),
             room: None,
@@ -667,6 +676,7 @@ fn reacted(
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
         place: Place::at(&crate::rooms::room(&row), None)?.key(),
+        heard_at: places.first().cloned(),
         places,
         text,
         pictures: Vec::new(),
@@ -771,6 +781,7 @@ fn said_in(
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
         place: Place::at(&crate::rooms::room(&row), None)?.key(),
+        heard_at: places.first().cloned(),
         places,
         text,
         pictures: pictures::of_message(&row.blocks),
@@ -944,6 +955,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let Designation {
         place,
         places,
+        heard_at,
         text,
         pictures,
         room,
@@ -983,7 +995,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         author: actor,
         text,
     };
-    crate::turns::say_from_activity(ctx, &mut thread, body, pictures, places.first().cloned())?;
+    crate::turns::say_from_activity(ctx, &mut thread, body, pictures, heard_at)?;
     THREADS.put(ctx, &thread.id, &thread);
     resume::heard(ctx, thread.id)?;
     crate::unanswered::deliver(ctx, agent.number)?;
@@ -1080,17 +1092,10 @@ fn waited(
         let Designation {
             text,
             pictures,
-            places,
+            heard_at,
             ..
         } = designation(ctx, change, actor, quoted)?;
-        return crate::waits::end_seen(
-            ctx,
-            wait,
-            text,
-            pictures,
-            &channel,
-            places.first().cloned(),
-        );
+        return crate::waits::end_seen(ctx, wait, text, pictures, &channel, heard_at);
     }
     Ok(None)
 }

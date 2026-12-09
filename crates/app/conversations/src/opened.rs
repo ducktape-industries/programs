@@ -7,7 +7,8 @@ use ::program::{
 };
 
 use crate::state::{
-    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, POST_WATCHERS, SWITCHES,
+    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, PLACES_OF,
+    POST_WATCHERS, SWITCHES,
 };
 use crate::{Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Told};
 
@@ -58,6 +59,25 @@ pub(crate) fn place_label(ctx: &QueryCtx, at: &Address) -> Result<Option<crate::
         part.to_vec(),
     ));
     ask(ctx, &at.resource.program, &tags, fields, "part label")
+}
+
+pub(crate) fn register_place_of(ctx: &ExecCtx, place_of: Tags) -> Result<(), Error> {
+    let Some(program) = program_of(ctx) else {
+        return Err(unauthorized(
+            "RegisterPlaceOf comes from a program, as itself",
+        ));
+    };
+    PLACES_OF.put(ctx, &program.to_string(), &place_of);
+    Ok(())
+}
+
+pub(crate) fn place_of(ctx: &QueryCtx, object: &Resource) -> Result<Option<Address>, Error> {
+    let Some(tags) = PLACES_OF.get(ctx, &object.program)? else {
+        return Ok(None);
+    };
+    let fields = abi::encode(&(object.kind.clone(), object.id.clone()));
+    let place: Option<Address> = ask(ctx, &object.program, &tags, fields, "place")?;
+    Ok(place.filter(|at| at.resource.program == object.program))
 }
 
 pub(crate) fn switch(ctx: &ExecCtx, switch: Switch, on: bool) -> Result<(), Error> {

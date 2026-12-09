@@ -403,6 +403,143 @@ fn a_canonical_turn_heard_in_a_direct_room_works_there_and_not_where_it_sidepost
     assert!(shown(&world.chain).is_empty());
 }
 
+const BOARDS: &str = "boards";
+
+#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+enum BoardsOp {
+    Discuss = 0,
+}
+
+#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+enum BoardsQuery {
+    PlaceOf { kind: String, id: String } = 0,
+}
+
+#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+enum BoardsReply {
+    Place(Option<::conversations::Address>) = 0,
+}
+
+struct Boards;
+
+fn card(id: &str) -> ::conversations::Address {
+    let board = ::conversations::Resource::new(BOARDS, "board", "1");
+    ::conversations::Address::at(board, vec![::conversations::Part::new("card", id)])
+}
+
+impl ::program::Program for Boards {
+    const NAME: &'static str = BOARDS;
+    type Op = BoardsOp;
+    type Query = BoardsQuery;
+    type Reply = BoardsReply;
+
+    fn execute(ctx: &::program::ExecCtx, op: BoardsOp) -> Result<(), Error> {
+        let BoardsOp::Discuss = op;
+        let hook = ::conversations::Op::RegisterPlaceOf {
+            place_of: ::conversations::Tags { query: 0, reply: 0 },
+        };
+        ctx.emit(::conversations::PROGRAM, &hook, ::program::Reply::None);
+        Ok(())
+    }
+
+    fn query(_: &::program::QueryCtx, query: BoardsQuery) -> Result<BoardsReply, Error> {
+        let BoardsQuery::PlaceOf { kind, id } = query;
+        Ok(BoardsReply::Place((kind == "card").then(|| card(&id))))
+    }
+}
+
+#[test]
+fn a_turn_another_programs_object_woke_works_where_that_program_places_the_object() {
+    let mut world = world();
+    world.chain.seat::<Boards>(BOARDS);
+    let chain = &world.chain;
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: BOARDS.into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    chain
+        .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
+        .unwrap();
+    let mention = attribution::Op::Attribute(attribution::Update {
+        object: attribution::Object {
+            kind: "card".into(),
+            id: "5".into(),
+        },
+        revision: 1,
+        actor: attribution::Actor::Account(world.ada),
+        relations: vec![attribution::Relation {
+            recipient: world.agent,
+            reason: attribution::Reason::Mention,
+            detail: Vec::new(),
+        }],
+        transfers: Vec::new(),
+    });
+    chain
+        .submit(
+            Origin::Program(BOARDS.into()),
+            attribution::PROGRAM,
+            &mention,
+        )
+        .unwrap();
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let at_card = Query::Working {
+        at: card("5"),
+        page: PageRequest::first(10),
+    };
+    let Reply::Working(page) = chain.query(PROGRAM, &at_card).unwrap() else {
+        panic!()
+    };
+    let [work] = &page.items[..] else {
+        panic!("a turn a card's mention woke works at that card: {page:?}");
+    };
+    assert_eq!(work.agent, world.agent);
+    assert_eq!(
+        work.place,
+        Place::Part {
+            at: card("5"),
+            root: None
+        }
+    );
+    let in_board = Query::WorkingInParts {
+        resource: card("5").resource,
+        page: PageRequest::first(10),
+    };
+    let Reply::Working(parts) = chain.query(PROGRAM, &in_board).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        parts.items, page.items,
+        "the board answers its card's work at once"
+    );
+    let elsewhere = Query::WorkingInParts {
+        resource: ::conversations::Resource::new(BOARDS, "board", "2"),
+        page: PageRequest::first(10),
+    };
+    let Reply::Working(none) = chain.query(PROGRAM, &elsewhere).unwrap() else {
+        panic!()
+    };
+    assert!(none.items.is_empty());
+    world.chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "done" }]),
+        "end_turn",
+    );
+    let Reply::Working(after) = chain.query(PROGRAM, &in_board).unwrap() else {
+        panic!()
+    };
+    assert!(after.items.is_empty(), "a settled turn leaves its part");
+}
+
 #[test]
 fn bound_conversation_does_not_publish_in_an_incidentally_touched_room() {
     let world = bound_world();

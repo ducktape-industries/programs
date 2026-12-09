@@ -1,6 +1,6 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
-//! field, its lead, its comments' count or card, who wrote, changed and commented on it, who is in
-//! it, a heading's section's editors, its mark when changed since a version, its menu and toolbar.
+//! field, its lead, its comments' count or card, who wrote, changed, commented on, is in or works
+//! for it, a heading's section's editors, its mark when changed since a version, menu and toolbar.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -18,11 +18,13 @@ use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
+use working_view::Shown;
 
 struct Marks {
     comments: BTreeMap<u64, usize>,
     sections: BTreeMap<u64, Section>,
     bylines: BTreeMap<u64, Byline>,
+    working: BTreeMap<u64, Vec<Shown>>,
 }
 
 pub(crate) const LANE_ROOM: f32 = 72.;
@@ -54,6 +56,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             &view.history.changed,
             &view.talk.commenters,
         ),
+        working: view.working_marks(),
     };
     let mut column = div()
         .id("pages-paper")
@@ -176,10 +179,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     }
     line = line.child(kept_words(view, row, cx, k));
     match lane_shown(view) {
-        true => {
-            let byline = marks.bylines.get(&id);
-            line = line.children(lane(view, id, count, section, byline, cx, k));
-        }
+        true => line = line.children(lane(view, id, marks, cx, k)),
         false => {
             let drawn = section.and_then(|section| section_marks(view, id, section, k));
             line = line.children(drawn).children(comments(id, count, cx, k));
@@ -248,13 +248,24 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let card = (view.talk.open == Some(id))
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
-    let stacked = (open & !row.children.is_empty()) | card.is_some();
+    let working = working_marks(id, marks, k);
+    let under = (!lane_shown(view) & !working.is_empty()).then(|| {
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-working").into()))
+            .pl(rem(24. * indent as f64))
+            .flex()
+            .flex_wrap()
+            .gap(space::XS)
+            .children(working)
+    });
+    let stacked = (open & !row.children.is_empty()) | card.is_some() | under.is_some();
     let drawn = match stacked {
         true => div()
             .flex()
             .flex_col()
             .gap(space::XS)
             .child(line)
+            .children(under)
             .children(card)
             .children(
                 (row.children.iter())
@@ -291,6 +302,7 @@ struct RowSeen {
     byline: Option<Byline>,
     live: Option<u64>,
     names: Vec<String>,
+    working: Vec<Shown>,
     picture: Option<crate::store::Picture>,
     widths: Vec<f32>,
     embed: Option<(bool, Option<String>)>,
@@ -340,6 +352,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowS
         byline,
         live,
         names: named.into_iter().map(|by| name_of(view, by)).collect(),
+        working: marks.working.get(&id).cloned().unwrap_or_default(),
         picture: match &row.block.kind {
             Kind::Image { url } => loaded(view, url),
             _ => None,
@@ -383,6 +396,9 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
             .collect(),
         bylines: (ids.iter())
             .filter_map(|id| Some((*id, marks.bylines.get(id)?.clone())))
+            .collect(),
+        working: (ids.iter())
+            .filter_map(|id| Some((*id, marks.working.get(id)?.clone())))
             .collect(),
     };
     let (id, k) = (row.id, *k);
@@ -508,19 +524,27 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Stateful<Div> {
         .child(div().flex().items_center().children(commenters))
 }
 
-fn lane(
-    view: &Pages,
-    id: u64,
-    count: usize,
-    section: Option<&Section>,
-    byline: Option<&Byline>,
-    cx: Cx,
-    k: &Kit,
-) -> Option<AnyElement> {
+fn working_marks(id: u64, marks: &Marks, k: &Kit) -> Vec<Stateful<Div>> {
+    let shown = marks.working.get(&id).map_or(&[][..], Vec::as_slice);
+    (shown.iter())
+        .map(|shown| {
+            let key = format!("pages-row-{id}-working-{}", shown.conversation);
+            working_view::mark(ElementId::Name(key.into()), shown, &k.theme, &k.ladder)
+                .role(Role::Status)
+        })
+        .collect()
+}
+
+fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let theme = k.theme;
+    let count = marks.comments.get(&id).copied().unwrap_or_default();
+    let section = marks.sections.get(&id);
+    let byline = marks.bylines.get(&id);
+    let working = working_marks(id, marks, k);
     let live = live_editor(view, id, section);
     let section = section.and_then(|section| section_marks(view, id, section, k));
-    if byline.is_none() & live.is_none() & (count == 0) & section.is_none() {
+    let empty = byline.is_none() & live.is_none() & (count == 0) & section.is_none();
+    if empty & working.is_empty() {
         return None;
     }
     let byline = byline.map(|byline| faces(view, id, byline, k));
@@ -548,6 +572,7 @@ fn lane(
             .children(live)
             .children(bubble)
             .children(section)
+            .children(working)
             .into_any_element(),
     )
 }
@@ -2338,6 +2363,7 @@ mod row_tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         let pages = cx.open::<Pages>();
         cx.simulate_touch(touch);
         cx.simulate_resize(width, 1000.);
@@ -2465,6 +2491,46 @@ mod row_tests {
             });
             assert!(cx.find("pages-discussion-on-blocks").is_none());
         }
+    }
+
+    fn at_work(block: u64, agent: u64) -> harness::Working {
+        harness::Working {
+            conversation: agent * 10,
+            agent,
+            place: harness::Place::Part {
+                at: pages::discussed::block_address(1, block),
+                root: None,
+            },
+            state: harness::ActivityState::Preparing,
+            text: String::new(),
+        }
+    }
+
+    fn working(view: &mut Pages) {
+        let work = harness::PageResponse {
+            height: 0,
+            items: vec![at_work(5, 17)],
+            next: None,
+        };
+        *view.working = view::Reread::from(Loadable::Ready(crate::working::Work(work)));
+    }
+
+    #[test]
+    fn an_agent_a_blocks_mention_woke_stands_beside_that_block_and_under_it_on_a_phone() {
+        let cx = discussed(2000., working);
+        assert!(cx.find("pages-row-5-lane").is_some());
+        assert!(
+            cx.find("pages-row-5-working-170").is_some(),
+            "in block 5's lane"
+        );
+        assert!(cx.find("pages-row-5-working").is_none(), "nothing under it");
+        assert!(cx.has_text("17 · thinking…"), "{:?}", cx.texts());
+        let cx = discussed_on(390., true, working);
+        assert!(cx.find("pages-row-5-lane").is_none());
+        assert!(cx.find("pages-row-5-working").is_some(), "under block 5");
+        assert!(cx.find("pages-row-5-working-170").is_some());
+        let cx = discussed(2000., |_| {});
+        assert!(cx.find("pages-row-5-working-170").is_none(), "no one works");
     }
 
     #[test]

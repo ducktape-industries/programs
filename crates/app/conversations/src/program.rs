@@ -284,6 +284,7 @@ impl Program for Conversations {
             Op::RegisterPartLabel { part_label } => {
                 crate::opened::register_part_label(ctx, part_label)
             }
+            Op::RegisterPlaceOf { place_of } => crate::opened::register_place_of(ctx, place_of),
             Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
@@ -646,6 +647,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             vec![],
         ),
         Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),
+        Query::PlaceOf { object } => (Reply::Place(crate::opened::place_of(ctx, &object)?), vec![]),
         Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),
         Query::Switches { program } => (
             Reply::Switches(crate::opened::switches(ctx, &program)?),

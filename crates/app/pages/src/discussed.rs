@@ -1,6 +1,6 @@
 //! What pages answers conversations about its pages (who reads and posts on each, its title and
-//! its blocks' names) and the ops it sends there: Register, RegisterHearingAt, RegisterPartLabel and
-//! its switches, a page's Retell, Follow for whom a page concerns, and a run's edit entry.
+//! its blocks' names, where its objects sit) and the ops it sends there: Register, RegisterHearingAt,
+//! RegisterPartLabel, RegisterPlaceOf, its switches, a page's Retell, Follow, and run edit entries.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags};
@@ -119,6 +119,12 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
             part_label: part_label_tags(),
         },
     );
+    send(
+        ctx,
+        &conversations::Op::RegisterPlaceOf {
+            place_of: place_of_tags(),
+        },
+    );
     let switches = [(Switch::NotifyParent, true), (Switch::Threads, false)];
     for (switch, on) in switches {
         send(ctx, &conversations::Op::Switch { switch, on });
@@ -134,6 +140,16 @@ pub(crate) fn part_label_tags() -> Tags {
             anchor: Vec::new(),
         },
         &Reply::Label(None),
+    )
+}
+
+pub(crate) fn place_of_tags() -> Tags {
+    tags(
+        &Query::PlaceOf {
+            kind: String::new(),
+            id: String::new(),
+        },
+        &Reply::Place(None),
     )
 }
 
@@ -261,20 +277,53 @@ pub(crate) fn label(
     kind: &str,
     id: &str,
 ) -> Result<Option<conversations::Label>, Error> {
-    let Some(page) = page_of(kind, id) else {
+    let Some(path) = link_path(kind, id) else {
+        return Ok(None);
+    };
+    let Some(title) = rules::link_label(ctx, &path)? else {
+        return Ok(None);
+    };
+    Ok(Some(conversations::Label { title, path }))
+}
+
+fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {
+    let parts = match kind {
+        PAGE => vec![id],
+        BLOCK => {
+            let (page, block) = id.split_once('.')?;
+            vec![page, block]
+        }
+        crate::notes::VERSION => {
+            let (page, n) = id.split_once(".v")?;
+            vec![page, "v", n]
+        }
+        _ => return None,
+    };
+    Some(parts.into_iter().map(str::to_owned).collect())
+}
+
+pub(crate) fn place_of(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+) -> Result<Option<conversations::Address>, Error> {
+    let Some(path) = link_path(kind, id) else {
+        return Ok(None);
+    };
+    let Ok(page) = path[0].parse::<PageId>() else {
         return Ok(None);
     };
     if rules::live(ctx, page)?.is_none() {
         return Ok(None);
     }
-    let title = BLOCKS
-        .get(ctx, &(page, TITLE))?
-        .map(|block| block.text)
-        .unwrap_or_default();
-    Ok(Some(conversations::Label {
-        title,
-        path: vec![page.to_string()],
-    }))
+    if kind != BLOCK {
+        return Ok(Some(conversations::Address::of(resource(page))));
+    }
+    let Ok(block) = path[1].parse::<crate::BlockId>() else {
+        return Ok(None);
+    };
+    let held = BLOCKS.has(ctx, &(page, block));
+    Ok(held.then(|| block_address(page, block)))
 }
 
 pub(crate) fn part_label(

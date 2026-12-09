@@ -805,6 +805,13 @@ bound to a place that is given input with no place of its own (a handoff, a run'
 keeps the place it last answered in its bound conversation, or works at its bound place when
 it has answered nothing there.
 
+A turn woken by an object that is not a chat message (a block's mention, say) works where the
+object's program places it: harness asks conversations `PlaceOf` for the object, and with no
+answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every
+part of one resource at once (a page's blocks), the same rows Working answers at each part, so
+a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
+working conversations under their resource as `activity-place/` keeps them under a part.
+
 ## Interval usage evidence
 
 `Usage { agent, from, to, page }` reads canonical lightweight evidence in the half-open

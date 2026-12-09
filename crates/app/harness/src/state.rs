@@ -23,6 +23,7 @@ pub(crate) const ACTIVITY_ORIGINS: Map<u64, Place> = Map::new("activity-origin/"
 pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
 pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
+pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
 
 pub const CONVERSATIONS: Map<AccountNumber, Owned<Conversations>> = Map::new("conversations/");
 // the context window a turn learned for a provider's model: any agent's turn writes it
@@ -473,6 +474,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACTIVITY_INPUTS.table(),
     ACTIVITY_ORIGINS.table(),
     ACTIVITY_PLACES.table(),
+    ACTIVITY_PARTS.table(),
     CONVERSATIONS.table(),
     crate::retired::PROVIDER_ROUTES.table(),
     crate::retired::PREFERRED_SERVICES.table(),

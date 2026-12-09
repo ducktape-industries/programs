@@ -797,6 +797,7 @@ mod tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -931,6 +932,7 @@ mod tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -1021,6 +1023,7 @@ mod tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Runs { list, .. } => Ok(Reply::Runs(match list.after {
                 None => PageResponse {
@@ -1062,6 +1065,7 @@ mod tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Runs { list, .. } => Ok(Reply::Runs(match list.after {
                 None => PageResponse {
@@ -1116,6 +1120,7 @@ mod tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         let moved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let edited = moved.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
@@ -1203,6 +1208,7 @@ mod tests {
         host.handle::<view::methods::Query<identity::Identity>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<chat::Chat>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<pages::Pages>>(move |_| Err(unasked()));
+        host.handle::<view::methods::Query<harness::Harness>>(move |_| Err(unasked()));
         let _stood = (
             host.stand::<identity::Identity>(),
             host.stand::<chat::Chat>(),

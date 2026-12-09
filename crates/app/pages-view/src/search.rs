@@ -196,6 +196,7 @@ mod tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
+        host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Search { .. } if down.load(Ordering::SeqCst) => {
                 Err(view::host::malformed("pages is down".to_owned()))

@@ -168,7 +168,7 @@ this one.
   between calls or a second walk leaves the index as the edits would have. It indexes the pages
   made before the index. Answers the cursor for `list.after`, null once the walk is done.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
-  there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`,
+  there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
   and the hand stream while pages holds notes from before; its switches: `NotifyParent` on, so a
   block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
   it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
@@ -213,12 +213,18 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   `Behind { account, place, list }` (a place's pages edited past it; a page of the place is read
   at a time, so a page of answers may hold fewer than its limit and still go on).
 - For conversations: `Discussable { kind, id }` (a page's access, null for no such page),
-  `MayPost { kind, id, sender }`, `Label { kind, id }` (the page's title and its link path,
-  `[page]`), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
+  `MayPost { kind, id, sender }`, `Label { kind, id }` (what a page, or an object pages tells
+  attribution about, is called and where it opens: a `page` `<page>` reads as its title and
+  `[page]`, a `block` `<page>.<block>` as its page's title and `[page, block]`, a `version`
+  `<page>.v<n>` as its page's title and `[page, v, n]`; null for a removed or missing page, so
+  the app's notifications file a mention in a block or a version note under its page), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
   names its conversation), `PartLabel { kind, id, anchor }` (a block `[block:<id>]` of a live
   page: its first line and its link path `[page, block, comments]`, which opens that block's
   comments; null for a removed page or block or any
-  other part), `Held { limit }` (the next rows of the hand stream) and
+  other part), `PlaceOf { kind, id }` (where an object pages tells attribution about is
+  discussed: a page and a version at the page's own conversation, a block `<page>.<block>` at the
+  page's `[block:<id>]` part, so an agent a block's mention woke shows as working beside that
+  block; null for a removed or missing page or block), `Held { limit }` (the next rows of the hand stream) and
   `Holds { message_id }` (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say).

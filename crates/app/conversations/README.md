@@ -32,6 +32,14 @@ Any program registers it for any kind of part, and conversations knows none of t
 hook, a part by its program's part label hook, and null where the program names none (pages
 answers a block with its first line and `[page, block]`).
 
+A program may also say which conversation place one of its objects sits at with
+`RegisterPlaceOf { place_of }`, sent as itself: the tags of its query asked with an object's kind
+and id, the names it tells attribution about it, answering an optional `Address` of one of its own
+resources. `Query::PlaceOf { object }` brokers it, and answers null where the program registered
+none, states none, or names another program's resource. harness asks it so an agent's working
+mark stands where the object that woke it is discussed (pages answers a block `<page>.<block>`
+with its page's `[block:<id>]` part).
+
 A program may also say who hears its resources by default with `RegisterHearing { hearing }`,
 sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
 conversations asks it on each post and on each unread count, and reads none: a program that

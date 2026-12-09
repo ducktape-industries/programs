@@ -22,6 +22,7 @@ mod sync;
 mod tree;
 mod ui;
 mod words;
+mod working;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -110,6 +111,8 @@ pub struct Pages {
     pub(crate) editing: Loadable<Vec<pages::Editor>>,
     #[serde(skip)]
     pub(crate) editors: view::LiveAll<pages::Editor>,
+    #[serde(skip)]
+    pub(crate) working: view::Live<crate::working::Work>,
     #[serde(skip)]
     pub(crate) trees: (view::LiveAll<pages::Listed>, view::LiveAll<pages::Listed>),
     #[serde(skip)]
@@ -209,6 +212,7 @@ impl Default for Pages {
             roster: conversations::view::Names::empty(),
             editing: Loadable::Idle,
             editors: Default::default(),
+            working: Default::default(),
             trees: Default::default(),
             page_row: None,
             cursor: None,

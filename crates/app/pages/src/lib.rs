@@ -612,7 +612,7 @@ pub enum Query {
     } = 20,
     #[ask(Reply::Label(Option<conversations::Label>))]
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
-    #[tool_query(description = "For conversations: a page's title and its link path, [page].", example = crate::examples::label)]
+    #[tool_query(description = "What a page, or a block or version pages tells attribution about, is called and where it opens: a page <page> reads as its title and [page], a block <page>.<block> as its page's title and [page, block], a version <page>.v<n> as its page's title and [page, v, n]; null for a removed or missing page.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[ask(Reply::Held(conversations::Held))]
     #[tool_query(description = "For conversations alone: the next limit rows of the comment notes pages kept before conversations, every note as a message under its block, then whom each page told, then the thread rows they leave.", example = crate::examples::held)]
@@ -649,6 +649,10 @@ pub enum Query {
         text: String,
         list: PageRequest,
     } = 27,
+    #[ask(Reply::Place(Option<conversations::Address>))]
+    #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
+    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block.", example = crate::examples::place_of)]
+    PlaceOf { kind: String, id: String } = 28,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -678,6 +682,7 @@ pub enum Reply {
     Hearing(Option<conversations::Hearing>) = 23,
     Link(Option<conversations::Linked>) = 24,
     Hits(PageResponse<Hit>) = 25,
+    Place(Option<conversations::Address>) = 26,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -783,7 +788,8 @@ fn query_variants_only_append() {
             "Hearing",
             "Link",
             "PartLabel",
-            "Search"
+            "Search",
+            "PlaceOf"
         ]
     );
 }
@@ -818,7 +824,8 @@ fn reply_variants_only_append() {
             "Holds",
             "Hearing",
             "Link",
-            "Hits"
+            "Hits",
+            "Place"
         ]
     );
 }

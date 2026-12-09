@@ -52,6 +52,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RegisterHearing { .. }
         | Op::RegisterHearingAt { .. }
         | Op::RegisterPartLabel { .. }
+        | Op::RegisterPlaceOf { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Relay { .. }

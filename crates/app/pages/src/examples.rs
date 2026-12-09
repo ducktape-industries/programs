@@ -260,6 +260,13 @@ pub(crate) fn part_label() -> Query {
     }
 }
 
+pub(crate) fn place_of() -> Query {
+    Query::PlaceOf {
+        kind: "block".into(),
+        id: "7.5".into(),
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 100 }
 }
