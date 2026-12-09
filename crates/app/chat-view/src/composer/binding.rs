@@ -411,8 +411,9 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             cx,
             &design::POINTER,
         )
+        .self_start()
         .min_w_0()
-        .px(design::space::SM)
+        .px(design::space::MD)
         .text_type(design::POINTER.small)
         .text_color(cx.global::<Theme>().muted)
     });
@@ -430,7 +431,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         let control = tool_control(key, "attach", "paperclip", words::ATTACH, attach, theme);
         controls = controls.child(control);
     }
-    controls = controls.children(tick);
     let selects = !draft.field.selection().is_empty();
     let formats = (selects & draft.note.is_empty()).then(|| {
         let theme = cx.global::<Theme>();
@@ -478,6 +478,9 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .child(editor)
         .child(controls);
     rows.insert(field_row, field.into_any_element());
+    if let Some(tick) = tick {
+        rows.insert(field_row + 1, tick.into_any_element());
+    }
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);

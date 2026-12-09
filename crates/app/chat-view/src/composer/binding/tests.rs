@@ -769,7 +769,7 @@ fn the_field_and_its_controls_are_one_row_with_send_last() {
 }
 
 #[test]
-fn a_reply_shares_to_the_channel_between_attach_and_send() {
+fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
     let (root, _, _) = testing::lower(|cx| {
         view(
             &caret("hello", 5),
@@ -787,10 +787,17 @@ fn a_reply_shares_to_the_channel_between_attach_and_send() {
     });
     let controls = node(&root, "c/controls").expect("the controls are drawn");
     let order: Vec<Option<&str>> = controls.children().iter().map(wire::Node::key).collect();
-    assert_eq!(
-        order,
-        [Some("c/attach"), Some("c/to-channel"), Some("c/send")]
-    );
+    assert_eq!(order, [Some("c/attach"), Some("c/send")]);
+    let field_row = parent_of(&root, "c/controls").expect("the field's row");
+    let keys: Vec<Option<&str>> = field_row.children().iter().map(wire::Node::key).collect();
+    assert_eq!(keys, [Some("c/editor"), Some("c/controls")]);
+    let column = parent_of(&root, "c/to-channel").expect("the share row is drawn");
+    let rows = column.children();
+    let field_at = rows
+        .iter()
+        .position(|row| std::ptr::eq(row, field_row))
+        .expect("the field's row and the share row are rows of one column");
+    assert_eq!(rows[field_at + 1].key(), Some("c/to-channel"));
     assert!(format!("{root:?}").contains("Share to channel"));
 }
 

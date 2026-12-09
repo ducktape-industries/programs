@@ -186,8 +186,9 @@ exported from the same module.
   and no onchain draft or cleanup debt is kept.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
-- The desktop composer is one row (`composer/binding.rs`): the field, then Attach, Share to
-  channel in a thread, Cancel when editing, and Send on its right, square like the rest. The
+- The desktop composer is one row (`composer/binding.rs`): the field, then Attach, Cancel
+  when editing, and Send on its right, square like the rest. In a thread, Share to channel
+  sits on a small row of its own under that row, so the field keeps the pane's width. The
   host marks the focused field 1px inside its edge in the reader's accent (app
   `a11y::FIELD_MARK`, the kit's `ring` token). Its attachments, quote and mention menu sit above.
 - Share to channel: a thread's reply box offers **Share to channel**
