@@ -2200,6 +2200,14 @@ methods! {
     SlotTitles, "slot.titles", TitleAsk, Titles;
     WatchTitleAsks, "notify.titles", (), TitleAsked;
     AnswerTitles, "notify.title", TitleAnswer, ();
+    /// `slot.endings`: a subscription to which of some items of one program have ended, an item
+    /// each time more do, as that program's notifier tells them. `unknown_request` before.
+    SlotEndings, "slot.endings", TitleAsk, Endings;
+    /// `notify.endings`: the slot's open asks of which items of this program have ended.
+    /// `unknown_request` before.
+    WatchEndingAsks, "notify.endings", (), TitleAsked;
+    /// `notify.ended`: a notifier's answer to an ask `notify.endings` opened.
+    AnswerEnded, "notify.ended", EndedAnswer, ();
     /// `host.framed`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it ([`Framed`]), an item at subscribe and one per change. A view in a pane is handed `Framed::default()`.
     FrameGiven, "host.framed", (), Framed;
     /// `host.frame_ask`: an ask of the view that embeds this one, answered with what the embedder answers. Each ask ends once: answered by the embedder (`host.frame_answer`), or refused [`refusal::UNHEARD`] when no embedder hears it as it is asked, when its embed drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends its asks with it. A notice that wants no answer is `host.frame_tell`.
@@ -2730,6 +2738,80 @@ impl TitleAsks {
     }
 }
 
+/// An item of a `slot.endings`: asked items their program's notifier told have ended.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Endings {
+    pub items: Vec<String>,
+}
+/// A notifier's answer to a `notify.endings` ask: the asked items it has not yet told that ask ended.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct EndedAnswer {
+    pub ask: u64,
+    pub items: Vec<String>,
+}
+
+/// A notifier's open ending asks, each with its items and those it told have ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EndingAsks {
+    open: std::collections::BTreeMap<u64, OpenEndings>,
+}
+
+/// One open ending ask: its items and those it told have ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct OpenEndings {
+    items: Vec<String>,
+    told: std::collections::BTreeSet<String>,
+}
+
+impl EndingAsks {
+    pub fn heard(&mut self, asked: TitleAsked) {
+        match asked {
+            TitleAsked::Open { ask, items } => {
+                let open = OpenEndings {
+                    items,
+                    told: std::collections::BTreeSet::new(),
+                };
+                self.open.insert(ask, open)
+            }
+            TitleAsked::Closed { ask } => self.open.remove(&ask),
+        };
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+
+    pub fn answers(&mut self, has_ended: &dyn Fn(&str) -> bool) -> Vec<EndedAnswer> {
+        let mut owed = Vec::new();
+        for (ask, open) in &mut self.open {
+            let mut items = Vec::new();
+            for item in &open.items {
+                match has_ended(item) {
+                    true => {
+                        let is_news = open.told.insert(item.clone());
+                        if is_news {
+                            items.push(item.clone());
+                        }
+                    }
+                    false => {
+                        open.told.remove(item);
+                    }
+                }
+            }
+            if !items.is_empty() {
+                owed.push(EndedAnswer { ask: *ask, items });
+            }
+        }
+        owed
+    }
+}
+
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
 // declares, and the only names it may. A method is reached only through the
 // capability its kind starts with. Two capabilities gate a node, not a
@@ -3181,6 +3263,47 @@ mod tests {
                 rows: vec![row("7", "Spec, shipped")],
             }],
             "an ask opened afresh, as one handed on to a new notifier is, is told every title"
+        );
+        asks.heard(TitleAsked::Closed { ask: 1 });
+        asks.heard(TitleAsked::Closed { ask: 2 });
+        assert!(asks.is_empty());
+    }
+
+    #[test]
+    fn an_ending_ask_is_told_each_item_once_as_it_ends_and_again_if_it_ends_after_standing_again() {
+        let mut asks = EndingAsks::default();
+        asks.heard(TitleAsked::Open {
+            ask: 1,
+            items: vec!["jobs".into(), "lobby".into()],
+        });
+        let standing = |_: &str| false;
+        assert!(asks.answers(&standing).is_empty(), "nothing has ended");
+        let archived = |item: &str| item == "jobs";
+        assert_eq!(
+            asks.answers(&archived),
+            vec![EndedAnswer {
+                ask: 1,
+                items: vec!["jobs".into()],
+            }]
+        );
+        assert!(asks.answers(&archived).is_empty(), "told once");
+        assert!(asks.answers(&standing).is_empty());
+        assert_eq!(
+            asks.answers(&archived).len(),
+            1,
+            "an item that stood again and ends again is told again"
+        );
+        asks.heard(TitleAsked::Open {
+            ask: 2,
+            items: vec!["jobs".into()],
+        });
+        assert_eq!(
+            asks.answers(&archived),
+            vec![EndedAnswer {
+                ask: 2,
+                items: vec!["jobs".into()],
+            }],
+            "an ask opened afresh is told every item that has ended"
         );
         asks.heard(TitleAsked::Closed { ask: 1 });
         asks.heard(TitleAsked::Closed { ask: 2 });

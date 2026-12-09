@@ -1374,6 +1374,30 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<SlotEndings>(
+            TitleAsk {
+                program: "chat".into(),
+                items: vec!["jobs".into(), "lobby".into()],
+            },
+            Endings {
+                items: vec!["jobs".into()],
+            },
+        ),
+        exchange::<WatchEndingAsks>(
+            (),
+            TitleAsked::Open {
+                ask: 1,
+                items: vec!["jobs".into()],
+            },
+        ),
+        exchange::<WatchEndingAsks>((), TitleAsked::Closed { ask: 1 }),
+        exchange::<AnswerEnded>(
+            EndedAnswer {
+                ask: 1,
+                items: vec!["jobs".into()],
+            },
+            (),
+        ),
         exchange::<ChainHeads>(
             (),
             Head {

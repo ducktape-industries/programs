@@ -506,7 +506,9 @@ message with no readable text (a sealed one) shows the sender and why it reached
 notifier keeps the names and rooms, read once and
 again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
-rooms under their folders in its order, then its direct rooms newest first.
+rooms under their folders in its order, then its direct rooms newest first. It answers `notify.endings`
+from the same rooms: an asked room whose channel row is archived, and each of its threads, is told
+ended once (`notify.ended`), so the sidebar lets its row go.
 
 The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
 listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the

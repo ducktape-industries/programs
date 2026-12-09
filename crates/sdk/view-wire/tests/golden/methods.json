@@ -3166,6 +3166,52 @@
     }
   },
   {
+    "kind": "slot.endings",
+    "reply": {
+      "items": [
+        "jobs"
+      ]
+    },
+    "request": {
+      "items": [
+        "jobs",
+        "lobby"
+      ],
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "notify.endings",
+    "reply": {
+      "Open": {
+        "ask": 1,
+        "items": [
+          "jobs"
+        ]
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.endings",
+    "reply": {
+      "Closed": {
+        "ask": 1
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.ended",
+    "reply": null,
+    "request": {
+      "ask": 1,
+      "items": [
+        "jobs"
+      ]
+    }
+  },
+  {
     "kind": "chain.heads",
     "reply": {
       "height": 9,

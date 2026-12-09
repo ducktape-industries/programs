@@ -369,3 +369,47 @@ fn a_title_ask_is_told_each_room_as_its_window_titles_it_and_again_once_it_is_re
         })
     );
 }
+
+fn endings_told(notifier: &TestNotifier<ChatNotices>) -> Vec<methods::EndedAnswer> {
+    notifier.host().requests::<methods::AnswerEnded>()
+}
+
+#[test]
+fn an_ending_ask_is_told_a_room_and_its_threads_once_the_room_is_archived() {
+    use methods::{EndedAnswer, TitleAsked};
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("jobs", "jobs/j-1", 0), room("random", "Random", 0)];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asks = notifier.host().stream::<methods::WatchEndingAsks>();
+    asks.send(TitleAsked::Open {
+        ask: 1,
+        items: vec!["jobs".into(), "jobs/5".into(), "random".into()],
+    });
+    notifier.run_until_parked();
+    assert!(
+        endings_told(&notifier).is_empty(),
+        "no room asked is archived yet"
+    );
+    for info in world.rooms.borrow_mut().iter_mut() {
+        if info.channel.id == "jobs" {
+            info.channel.archived = true;
+        }
+    }
+    notifier
+        .host()
+        .stream::<Changes<chat::Chat>>()
+        .send(Some(Change {
+            height: 4,
+            keys: vec![chat::tables::CHANNELS.key(&"jobs".to_owned())],
+        }));
+    notifier.run_until_parked();
+    assert_eq!(
+        endings_told(&notifier),
+        [EndedAnswer {
+            ask: 1,
+            items: vec!["jobs".into(), "jobs/5".into()],
+        }],
+        "the room and its thread end together, and the room still standing is not told"
+    );
+}

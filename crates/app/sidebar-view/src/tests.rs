@@ -914,6 +914,36 @@ fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
     );
 }
 
+#[test]
+fn an_item_its_program_tells_ended_drops_its_row_unless_starred() {
+    let mut rows = Rows::default();
+    for (program, item, title) in [
+        ("chat", "jobs", "#jobs"),
+        ("chat", "kept", "#kept"),
+        ("pages", "jobs", "Jobs"),
+    ] {
+        let writes = rows.opened(&opened(1, program, item, title));
+        applied(&mut rows, writes);
+    }
+    let starred = rows.starred(&open_key("chat", "kept"));
+    applied(&mut rows, starred);
+    let ended: Vec<String> = vec!["jobs".into(), "kept".into(), "never-opened".into()];
+    let writes = rows.ended("chat", &ended);
+    assert_eq!(
+        writes.dropped,
+        [open_key("chat", "jobs")],
+        "only the unstarred row of that program's ended item goes"
+    );
+    applied(&mut rows, writes);
+    assert!(!rows.open.contains_key(&open_key("chat", "jobs")));
+    assert!(rows.open.contains_key(&open_key("chat", "kept")));
+    assert!(rows.open.contains_key(&open_key("pages", "jobs")));
+    assert!(
+        rows.ended("chat", &ended).is_empty(),
+        "an ended item with no row left writes nothing"
+    );
+}
+
 fn titles_asked(cx: &TestAppContext) -> Vec<(String, Vec<String>)> {
     (cx.host()
         .requests::<view::methods::SlotTitles>()
@@ -1233,4 +1263,33 @@ fn a_folded_group_follows_none_of_its_programs_lists_and_offers_none_to_search()
         );
     });
     assert!(searched(&cx).is_empty(), "and takes them out of Search");
+}
+
+#[test]
+fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
+    use view::methods::{Endings, SlotEndings, SlotListed, WatchSlotTitled};
+    let mut cx = TestAppContext::new();
+    let openings = cx.host().stream::<WatchSlotShowing>();
+    let titled = cx.host().stream::<WatchSlotTitled>();
+    let endings = cx.host().stream::<SlotEndings>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "chat", "jobs", "#jobs-done"));
+    cx.run_until_parked();
+    titled.send(SlotListed {
+        programs: vec!["chat".into()],
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("#jobs-done"));
+    endings.send(Endings {
+        items: vec!["jobs".into()],
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_text("#jobs-done"), "the row is gone from Open");
+    assert_eq!(
+        cx.host().kept::<OpenItem>(&open_key("chat", "jobs")),
+        None,
+        "and from the store, so the next launch does not bring it back"
+    );
 }

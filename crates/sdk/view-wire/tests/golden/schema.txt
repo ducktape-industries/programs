@@ -71,6 +71,8 @@ microphone.devices None () -> AudioDevices
 notify.about None NoticeAbout -> Delivery
 notify.answered None () -> Answered
 notify.change None NoticeOfChange -> Delivery
+notify.ended None EndedAnswer -> ()
+notify.endings None () -> TitleAsked
 notify.folder_list None FolderAnswer -> ()
 notify.folder_lists None () -> FolderAsked
 notify.list None ListAnswer -> ()
@@ -100,6 +102,7 @@ recipient.list None () -> Vec<Session>
 session.send None SessionSend -> Queued
 session.watch None String -> SessionItem
 slot.close None SlotItem -> ()
+slot.endings None TitleAsk -> Endings
 slot.findable None SlotFindable -> ()
 slot.folder_list None FolderAsk -> FolderListing
 slot.folder_listed None () -> SlotListed
@@ -210,6 +213,8 @@ Disk = Struct { fields: NamedFields([("total_bytes", "u64"), ("free_bytes", "u64
 EgressCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("completed", "u64"), ("failed", "u64"), ("cancelled", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("bytes_sent", "u64"), ("bytes_received", "u64")]) }
 EgressPage = Struct { fields: NamedFields([("total", "EgressCounts"), ("rows", "Vec<EgressRow>"), ("next", "Option<String>")]) }
 EgressRow = Struct { fields: NamedFields([("service", "String"), ("counts", "EgressCounts")]) }
+EndedAnswer = Struct { fields: NamedFields([("ask", "u64"), ("items", "Vec<String>")]) }
+Endings = Struct { fields: NamedFields([("items", "Vec<String>")]) }
 Error = Struct { fields: NamedFields([("code", "String"), ("message", "String")]) }
 Facing = Enum { tag_width: 1, variants: [(0, "Front", "Facing__Front"), (1, "Back", "Facing__Back"), (2, "External", "Facing__External")] }
 Facing__Back = Struct { fields: Empty }

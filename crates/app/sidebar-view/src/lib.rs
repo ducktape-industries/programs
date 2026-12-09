@@ -17,11 +17,11 @@ use borsh::BorshDeserialize;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    BlobManifest, CloseSlotItem, Findable, FolderAsk, FolderListing, FolderPage, FolderRow,
-    HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable, SlotFolderList,
-    SlotItem, SlotList, SlotNotices, SlotRail, SlotRow, SlotShowing, SlotTitles, SlotWindows,
-    StoreChanges, TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices,
-    WatchSlotRail, WatchSlotShowing, WatchSlotTitled, WatchSlotWindows, refusal,
+    BlobManifest, CloseSlotItem, Endings, Findable, FolderAsk, FolderListing, FolderPage,
+    FolderRow, HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotEndings, SlotFindable,
+    SlotFolderList, SlotItem, SlotList, SlotNotices, SlotRail, SlotRow, SlotShowing, SlotTitles,
+    SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed,
+    WatchSlotNotices, WatchSlotRail, WatchSlotShowing, WatchSlotTitled, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -57,7 +57,7 @@ pub struct Sidebar {
     #[serde(skip)]
     titled: BTreeSet<String>,
     #[serde(skip)]
-    title_asks: BTreeMap<String, (Vec<String>, Task<()>)>,
+    item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(skip)]
     lists: BTreeMap<Level, Fold>,
     #[serde(skip)]
@@ -362,9 +362,9 @@ impl Sidebar {
                 (wanted.entry(item.program.clone()).or_default()).push(item.item.clone());
             }
         }
-        (self.title_asks).retain(|program, (items, _)| wanted.get(program) == Some(&*items));
+        (self.item_asks).retain(|program, (items, _)| wanted.get(program) == Some(&*items));
         for (program, items) in wanted {
-            if self.title_asks.contains_key(&program) {
+            if self.item_asks.contains_key(&program) {
                 continue;
             }
             let ask = TitleAsk {
@@ -372,10 +372,30 @@ impl Sidebar {
                 items: items.clone(),
             };
             let heard = program.clone();
-            let follow = cx.follow::<SlotTitles>(ask, move |view, titles, cx| {
+            let titles = cx.follow::<SlotTitles>(ask.clone(), move |view, titles, cx| {
                 view.titles_heard(&heard, titles, cx)
             });
-            self.title_asks.insert(program, (items, follow));
+            let heard = program.clone();
+            let endings = cx.follow::<SlotEndings>(ask, move |view, endings, cx| {
+                view.endings_heard(&heard, endings, cx)
+            });
+            self.item_asks.insert(program, (items, [titles, endings]));
+        }
+    }
+
+    fn endings_heard(
+        &mut self,
+        program: &str,
+        endings: Result<Endings, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match endings {
+            Ok(endings) => {
+                let writes = self.rows.ended(program, &endings.items);
+                self.write(writes, cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("a program's endings", &refused),
         }
     }
 

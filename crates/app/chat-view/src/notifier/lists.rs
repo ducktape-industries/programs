@@ -1,13 +1,14 @@
-//! Chat's answer to `notify.lists`, `notify.folder_lists` and `notify.titles`: the session account's
-//! rooms under their folders in its reader's order, then its direct rooms newest first, flat or a
-//! level at a time from one tree, and the titles of the rooms asked; each again as it moves.
+//! Chat's answer to `notify.lists`, `notify.folder_lists`, `notify.titles` and `notify.endings`: the
+//! account's rooms in folders in its reader's order, then its direct rooms newest first, flat or a
+//! level at a time, each asked room's title, and which asked rooms are archived; each as it moves.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat::Principal;
 use view::methods::{
-    AnswerFolderList, AnswerList, AnswerTitles, FolderAsks, FolderRow, ListAsks, ListRow,
-    TitleAsks, WatchFolderAsks, WatchListAsks, WatchTitleAsks, refusal,
+    AnswerEnded, AnswerFolderList, AnswerList, AnswerTitles, EndingAsks, FolderAsks, FolderRow,
+    ListAsks, ListRow, TitleAsks, WatchEndingAsks, WatchFolderAsks, WatchListAsks, WatchTitleAsks,
+    refusal,
 };
 use view::prelude::*;
 use view::store;
@@ -24,6 +25,7 @@ pub(super) struct Lists {
     asks: ListAsks,
     folder_asks: FolderAsks,
     title_asks: TitleAsks,
+    ending_asks: EndingAsks,
     era: u64,
     seated: Option<BTreeSet<String>>,
     seated_for: Option<Rc<Vec<ChannelInfo>>>,
@@ -42,6 +44,7 @@ impl Lists {
             asks: self.asks,
             folder_asks: self.folder_asks,
             title_asks: self.title_asks,
+            ending_asks: self.ending_asks,
             era: self.era + 1,
             ..Self::default()
         }
@@ -98,6 +101,15 @@ impl ChatNotices {
             Err(refused) => log_refused(cx, "the title asks", &refused),
         })
         .detach();
+        cx.follow::<WatchEndingAsks>((), |notices, asked, cx| match asked {
+            Ok(asked) => {
+                notices.lists.ending_asks.heard(asked);
+                notices.answer_endings(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the ending asks", &refused),
+        })
+        .detach();
     }
 
     pub(super) fn lists_landed(&mut self, what: &'static str, cx: &mut Context<Self>) {
@@ -124,6 +136,7 @@ impl ChatNotices {
 
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
         self.answer_titles(cx);
+        self.answer_endings(cx);
         if !self.lists.asked() {
             return;
         }
@@ -192,6 +205,21 @@ impl ChatNotices {
         let host = cx.host();
         for answer in answers {
             host.notify::<AnswerTitles>(answer);
+        }
+    }
+
+    fn answer_endings(&mut self, cx: &mut Context<Self>) {
+        let Some(rooms) = &self.rooms else {
+            return;
+        };
+        let has_ended = |item: &str| {
+            let room = item.split('/').next().unwrap_or(item);
+            (rooms.iter()).any(|info| (info.channel.id == room) & info.channel.archived)
+        };
+        let answers = self.lists.ending_asks.answers(&has_ended);
+        let host = cx.host();
+        for answer in answers {
+            host.notify::<AnswerEnded>(answer);
         }
     }
 

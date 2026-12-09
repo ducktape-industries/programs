@@ -42,14 +42,19 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   move. The host opens an ask with that program's notifier (`notify.titles`), which answers every
   title it holds with `notify.title` and again each one that moves. The ask stays open while that
   notifier is replaced: the host hands it to the next one, which answers it afresh.
+- `slot.endings` (level 56): a subscription to which of some items of one program have ended, such
+  as an archived room, an item each time more do. The host opens an ask with that program's
+  notifier (`notify.endings`), which tells each asked item that has ended with `notify.ended`, once.
+  A host before level 56 refuses it `unknown_request`, and rows then stay as before.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening `slot.showing` tells or a notice, taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 stays, and the new item gets a row of its own), renamed only by a
-retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed only
-by the user. The view asks each program `slot.titled` names for the titles of the rows it holds of
-that program, asks afresh when those rows change, and lets the ask go when the program leaves
+retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
+the user, or when its program's notifier tells its item ended (`slot.endings`), unless the row is
+starred. The view asks each program `slot.titled` names for the titles and the endings of the rows
+it holds of that program, asks afresh when those rows change, and lets the ask go when the program leaves
 `slot.titled`.
 
 

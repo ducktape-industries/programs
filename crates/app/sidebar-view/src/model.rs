@@ -1,6 +1,6 @@
 //! The sidebar's rows as one state machine: what the store holds, what each opening the host
-//! tells, each notice and each program's titles add to it, and the order the rows show in. The
-//! view hands it the host's events and writes what it answers.
+//! tells, each notice and each program's titles add to it or end, and the order the rows show in.
+//! The view hands it the host's events and writes what it answers.
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -125,6 +125,18 @@ impl Rows {
         let key = open_key(&opened.program, &opened.before);
         let frame = self.open.get(&key).filter(|frame| !frame.favourite)?;
         Some((key, frame))
+    }
+
+    pub(crate) fn ended(&self, program: &str, items: &[String]) -> Writes {
+        let mut writes = Writes::default();
+        for item in items {
+            let key = open_key(program, item);
+            let is_an_unstarred_row = (self.open.get(&key)).is_some_and(|item| !item.favourite);
+            if is_an_unstarred_row {
+                writes.dropped.push(key);
+            }
+        }
+        writes
     }
 
     pub(crate) fn titled(&self, program: &str, told: &[ListRow]) -> Writes {
