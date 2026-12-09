@@ -468,13 +468,14 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
          default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \
-         most: the first agent it tags. Untagged, a person's message wakes you where you listen \
-         (top level) and in a thread you started, replied in or were mentioned in when it answers \
-         you (it follows a message that tagged you or that you wrote, passing over a call, a \
-         message of only tags); an agent's untagged \
-         message wakes no one, so tag whoever should answer next. A message that tags you after \
-         another agent waits until that agent tags you, then comes with the handoff. Direct \
-         messages always reach you, and a message wait still ends with its message; a reaction \
+         most: the first agent it tags. Untagged, a person's message wakes you at the top level \
+         of a chat room where you listen, and in a thread you started, replied in or were \
+         mentioned in when it answers you (it follows a message that tagged you or that you \
+         wrote, passing over a call, a message of only tags). The top level of a place whose \
+         program carries it as a thread, such as a page, wakes the agent that answered last \
+         there. An agent's untagged message wakes no one, so tag whoever should answer next. A \
+         message that tags you after another agent waits until that agent tags you, then comes \
+         with the handoff. Direct messages always reach you, and a message wait still ends with its message; a reaction \
          only ends a message wait (from its reactor, or mentions_me).\n\
          - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \
          hear from it, and again when they change; follow them there.\n\
