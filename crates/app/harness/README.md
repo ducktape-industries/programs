@@ -225,7 +225,9 @@ node that answers opens; a screenshot kept unsealed before that reads as words, 
 `MovePictures { limit }`, at most limit rows a call, run again until it is refused as not_found.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
-provider's first ready account by name, so calls stay on one account
+provider's first ready account in model's order for it (each account added at its end,
+moved by model's `Order`, which the owners group model's `SetOwners` names alone sends), so
+calls stay on one account
 until its provider limits it and the pool never splits between two, and assigns it to that account's node. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
 node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
 same request and folds the same events, whoever serves it. A frame or summary stored under a

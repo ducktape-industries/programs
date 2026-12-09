@@ -4667,6 +4667,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "model-wire",
+ "ownership",
  "program",
  "programs",
  "programs-contract",

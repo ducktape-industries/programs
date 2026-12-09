@@ -86,6 +86,12 @@ pub enum Query {
     #[ask(Reply::Opener(Option<[u8; 32]>))]
     #[tool_query(description = "The opener key model's params name, set by the validators' vote: a picture meant for model is sealed to it, and only the nodes model is placed on hold its secret; null while the params name none.", example = crate::examples::opener)]
     Opener,
+    #[ask(Reply::Order(Vec<String>))]
+    #[tool_query(description = "A provider's account names in the order model asks them: the order Order sets, each added at its end, then any it does not list, by name; at most the one page a call's pick reads.", example = crate::examples::order)]
+    Order { provider: String },
+    #[ask(Reply::Owners(Option<u64>))]
+    #[tool_query(description = "The ownership group SetOwners named, whose members alone order model's accounts; null while none is named.", example = crate::examples::owners)]
+    Owners,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -103,6 +109,8 @@ pub enum Reply {
     Answerers(PageResponse<Vec<u8>>),
     Calls(PageResponse<Call>),
     Opener(Option<[u8; 32]>),
+    Order(Vec<String>),
+    Owners(Option<u64>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -155,6 +163,8 @@ const USAGE: Map<Key, LastRead> = Map::new("usage/");
 const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
 pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
+const ORDER: Map<String, Vec<String>> = Map::new("order/");
+const OWNERS: Item<u64> = Item::new("owners");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct LastRead {
@@ -190,6 +200,8 @@ impl Program for Model {
         COUNTS.table(),
         USAGE_ASKED.table(),
         OPENERS.table(),
+        ORDER.table(),
+        OWNERS.table(),
     ];
 
     fn tools() -> Tools {
@@ -222,6 +234,8 @@ impl Program for Model {
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
             Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
             Query::Opener => Ok(Reply::Opener(config(ctx)?.opener)),
+            Query::Order { provider } => Ok(Reply::Order(names(&ordered(ctx, &provider)?))),
+            Query::Owners => Ok(Reply::Owners(OWNERS.get(ctx)?)),
             Query::Calls { node, page } => {
                 Ok(Reply::Calls(halo_queue::pending_calls(ctx, &node, &page)?))
             }
@@ -306,6 +320,8 @@ impl Awaiting for Model {
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
+            Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
+            Op::SetOwners { group } => set_owners(&ctx, group),
         }
     }
 }
@@ -381,6 +397,21 @@ fn still_its(ctx: &ExecCtx, events: Vec<Event>) -> Result<Option<Vec<Event>>, Er
     Ok((sent == 0 || !kept.is_empty()).then_some(kept))
 }
 
+fn set_owners(ctx: &ExecCtx, group: u64) -> Result<(), Error> {
+    programs::by_the_vote_or_the_names_holder(ctx, "names model's owners group")?;
+    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Group { id: group };
+    match ctx.query::<ownership::Query, ownership::Reply>(&guardian, &asked)? {
+        ownership::Reply::Group(Some(_)) => {}
+        ownership::Reply::Group(None) => {
+            return Err(not_found(format!("ownership has no group {group}")));
+        }
+        other => return Err(::program::unexpected_reply(&guardian, "Group", &other)),
+    }
+    OWNERS.put(ctx, &group);
+    Ok(())
+}
+
 fn provider_of(base: &str) -> Result<&'static str, Error> {
     Provider::serving(base).map(Provider::word).ok_or_else(|| {
         invalid(format!(
@@ -411,6 +442,7 @@ fn add(
         )));
     }
     let sender = ctx.sender_account()?;
+    let mut order = names(&ordered(ctx, &key.0)?);
     match ACCOUNTS.get(ctx, &key)? {
         Some(kept) => {
             if kept.owner != sender {
@@ -422,13 +454,13 @@ fn add(
             ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
             WAITING.remove(ctx, &(kept.node, key.clone()));
         }
-        None if provider_accounts(ctx, &key.0)?.len() >= MAX_PAGE as usize => {
+        None if order.len() >= MAX_PAGE as usize => {
             return Err(wrong_state(format!(
                 "{} holds {MAX_PAGE} accounts, the one page a call's pick reads",
                 key.0
             )));
         }
-        None => {}
+        None => order.push(key.1.clone()),
     }
     let kept = Kept {
         node: node.clone(),
@@ -442,6 +474,7 @@ fn add(
     SEALED.put(ctx, &key, &sealed);
     WAITING.insert(ctx, &(node, key.clone()));
     LIMITS.remove(ctx, &key);
+    put_order(ctx, &key.0, &order);
     Ok(())
 }
 
@@ -463,6 +496,32 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     USED.remove(ctx, &key);
     USAGE.remove(ctx, &key);
     COUNTS.remove(ctx, &key);
+    let order = names(&ordered(ctx, &key.0)?);
+    put_order(ctx, &key.0, &order);
+    Ok(())
+}
+
+fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
+    if ACCOUNTS.get(ctx, &key)?.is_none() {
+        return Err(not_found(format!("no {} account {}", key.0, key.1)));
+    }
+    let Some(group) = OWNERS.get(ctx)? else {
+        return Err(wrong_state(
+            "no owners group is named: SetOwners names the group that orders model's accounts",
+        ));
+    };
+    let sender = ctx.sender_account()?;
+    if !ownership::acts_for(ctx, &ownership::Party::Group(group), sender)? {
+        return Err(unauthorized(format!(
+            "{} account {} is moved by a member of owners group {group} alone",
+            key.0, key.1
+        )));
+    }
+    let mut order = names(&ordered(ctx, &key.0)?);
+    order.retain(|name| *name != key.1);
+    let at = usize::try_from(at).map_or(order.len(), |at| at.min(order.len()));
+    order.insert(at, key.1);
+    put_order(ctx, &key.0, &order);
     Ok(())
 }
 
@@ -592,9 +651,27 @@ fn moved_into_the_pool(ctx: &ExecCtx, old: Key, before: Before) -> Result<(), Er
     Ok(())
 }
 
-fn provider_accounts(ctx: &QueryCtx, provider: &str) -> Result<Vec<(Key, Kept)>, Error> {
-    let range = ACCOUNTS.prefix_of(&provider.to_owned());
-    ACCOUNTS.scan(ctx, range.limit(u64::from(MAX_PAGE)))
+fn ordered(ctx: &QueryCtx, provider: &str) -> Result<Vec<(Key, Kept)>, Error> {
+    let provider = provider.to_owned();
+    let range = ACCOUNTS.prefix_of(&provider);
+    let mut held = ACCOUNTS.scan(ctx, range.limit(u64::from(MAX_PAGE)))?;
+    let order = ORDER.get(ctx, &provider)?.unwrap_or_default();
+    let place = |name: &String| order.iter().position(|listed| listed == name);
+    held.sort_by_key(|(key, _)| place(&key.1).unwrap_or(order.len()));
+    Ok(held)
+}
+
+fn names(held: &[(Key, Kept)]) -> Vec<String> {
+    held.iter().map(|(key, _)| key.1.clone()).collect()
+}
+
+fn put_order(ctx: &ExecCtx, provider: &str, order: &[String]) {
+    let provider = provider.to_owned();
+    if order.is_empty() {
+        ORDER.remove(ctx, &provider);
+    } else {
+        ORDER.put(ctx, &provider, &order.to_vec());
+    }
 }
 
 fn ready(ctx: &QueryCtx, key: &Key, kept: &Kept) -> Result<bool, Error> {
@@ -609,7 +686,7 @@ fn ready_ones(
     passing: Option<&str>,
 ) -> Result<Vec<(Key, Vec<u8>)>, Error> {
     let mut placed = Vec::new();
-    for (key, kept) in provider_accounts(ctx, provider)? {
+    for (key, kept) in ordered(ctx, provider)? {
         let passed = passing == Some(key.1.as_str());
         let unready = !ready(ctx, &key, &kept)?;
         if passed | unready {
@@ -627,7 +704,7 @@ fn soonest_limited_ready_one(
     provider: &str,
 ) -> Result<Option<(Key, Vec<u8>)>, Error> {
     let mut limited_ones = Vec::new();
-    for (key, kept) in provider_accounts(ctx, provider)? {
+    for (key, kept) in ordered(ctx, provider)? {
         let Some(until) = LIMITS.get(ctx, &key)? else {
             continue;
         };
@@ -980,6 +1057,11 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Give node {} the opener key", abi::hex(node)),
             Vec::new(),
         ),
+        Op::Order { provider, name, at } => (
+            format!("Move {provider} account {name} to place {at}"),
+            Vec::new(),
+        ),
+        Op::SetOwners { group } => (format!("Name group {group} the owners"), Vec::new()),
     };
     describe::Description { title, fields }
 }

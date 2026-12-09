@@ -348,7 +348,7 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     assert_eq!(pinned, None, "a first call names no account");
     assert_eq!(
         call.ask.account, "a",
-        "model gives its first ready account by name"
+        "model gives the first ready account in its order"
     );
     says_as(chain, thread, "a");
     assert_eq!(route_now(chain, thread), on("a"));

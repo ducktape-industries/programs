@@ -448,8 +448,8 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
 #[test]
 fn a_call_goes_to_the_first_ready_accounts_node_which_answers_the_program_that_asked() {
     let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "b");
     add_as(&chain, OWNER_KEY, OTHER, "a", BASE).unwrap();
+    say(&chain, OWNER_KEY, NODE, "b");
     ask(&chain, HARNESS, None);
     assert_eq!(
         pending(&chain, NODE),
@@ -479,16 +479,16 @@ fn a_call_goes_to_the_first_ready_accounts_node_which_answers_the_program_that_a
 }
 
 #[test]
-fn calls_stay_on_the_first_account_by_name_until_it_is_limited_then_come_back_after_its_reset() {
+fn calls_stay_on_the_first_in_the_order_until_it_is_limited_then_come_back_after_its_reset() {
     let chain = chain();
-    say(&chain, OWNER_KEY, OTHER, "b");
     say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, None);
     ask(&chain, HARNESS, None);
     assert_eq!(
         pending(&chain, NODE),
         [(1, "a".to_owned()), (2, "a".to_owned())],
-        "two ready accounts: every call stays on the first by name"
+        "two ready accounts: every call stays on the first in the order"
     );
     assert!(pending(&chain, OTHER).is_empty());
     chain.at(2, 0);
@@ -501,7 +501,7 @@ fn calls_stay_on_the_first_account_by_name_until_it_is_limited_then_come_back_af
     assert_eq!(
         pending(&chain, OTHER),
         [(2, "b".to_owned()), (3, "b".to_owned())],
-        "a is limited: its call and the next go to b, the next by name"
+        "a is limited: its call and the next go to b, the next in the order"
     );
     chain.at(3, 100_000);
     ask(&chain, HARNESS, None);
@@ -587,8 +587,125 @@ fn a_limited_account_is_handed_past_and_with_none_unlimited_the_soonest_limited_
             (3, "a".to_owned()),
             (4, "a".to_owned())
         ],
-        "calls stay on a, the first by name"
+        "calls stay on a, the first in the order: b added again keeps its place"
     );
+}
+
+fn order(chain: &MockChain) -> Vec<String> {
+    let asked = Query::Order {
+        provider: "anthropic".into(),
+    };
+    let Reply::Order(names) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Order answers Order");
+    };
+    names
+}
+
+fn move_as(chain: &MockChain, key: &[u8], name: &str, at: u64) -> Result<Vec<u8>, Error> {
+    let op = Op::Order {
+        provider: "anthropic".into(),
+        name: name.into(),
+        at,
+    };
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
+}
+
+fn owners_group(chain: &mut MockChain) -> u64 {
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let owner = account_of(chain, OWNER_KEY);
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(owner),
+        members: vec![owner],
+    };
+    let made = chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            ownership::PROGRAM,
+            &owners,
+        )
+        .unwrap();
+    abi::decode(&made).unwrap()
+}
+
+#[test]
+fn accounts_are_asked_in_the_order_added_and_the_owners_group_alone_moves_them() {
+    let mut chain = chain();
+    let group = owners_group(&mut chain);
+    say(&chain, OWNER_KEY, NODE, "b");
+    say(&chain, OTHER_KEY, RIVAL, "a");
+    say(&chain, OWNER_KEY, OTHER, "c");
+    assert_eq!(
+        order(&chain),
+        ["b", "a", "c"],
+        "each added goes last, whatever its name"
+    );
+    ask(&chain, HARNESS, None);
+    assert_eq!(pending(&chain, NODE), [(1, "b".to_owned())]);
+    let unnamed = move_as(&chain, OWNER_KEY, "a", 0).unwrap_err();
+    assert_eq!(unnamed.code, code::WRONG_STATE, "{}", unnamed.message);
+    let vote = Origin::Program("valset".into());
+    let set = Op::SetOwners { group };
+    let by_a_user = Origin::Signed(OWNER_KEY.to_vec());
+    assert!(chain.submit(by_a_user, PROGRAM, &set).is_err());
+    let missing = Op::SetOwners { group: group + 1 };
+    let refused = chain.submit(vote.clone(), PROGRAM, &missing).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND);
+    chain.submit(vote, PROGRAM, &set).unwrap();
+    let named: Reply = chain.query(PROGRAM, &Query::Owners).unwrap();
+    assert_eq!(named, Reply::Owners(Some(group)));
+    let its_adder = move_as(&chain, OTHER_KEY, "a", 0).unwrap_err();
+    assert_eq!(
+        its_adder.code,
+        code::UNAUTHORIZED,
+        "adding an account is no seat in the owners group"
+    );
+    move_as(&chain, OWNER_KEY, "a", 0).unwrap();
+    assert_eq!(
+        order(&chain),
+        ["a", "b", "c"],
+        "an owner moves another's account"
+    );
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, RIVAL),
+        [(2, "a".to_owned())],
+        "a call goes to the first ready account in the order"
+    );
+    let missing = move_as(&chain, OWNER_KEY, "d", 0).unwrap_err();
+    assert_eq!(missing.code, code::NOT_FOUND);
+    move_as(&chain, OWNER_KEY, "b", 9).unwrap();
+    assert_eq!(
+        order(&chain),
+        ["a", "c", "b"],
+        "a place past the end is the end"
+    );
+    say(&chain, OWNER_KEY, NODE, "c");
+    assert_eq!(
+        order(&chain),
+        ["a", "c", "b"],
+        "added again, an account keeps its place"
+    );
+    remove_as(&chain, OTHER_KEY, "anthropic", "a").unwrap();
+    assert_eq!(order(&chain), ["c", "b"]);
+}
+
+#[test]
+fn an_account_the_order_does_not_list_is_still_asked_after_those_it_does() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, OTHER, "b");
+    kept_before(&chain, "anthropic.39", "a", BASE, None);
+    migrate(&chain, 1).unwrap();
+    assert_eq!(
+        order(&chain),
+        ["b", "a"],
+        "a, moved into the pool unlisted, stands after b"
+    );
+    chain.at(2, 100_000);
+    let gone = State::Failed("the sealed account did not open".into());
+    took(&chain, OTHER, "anthropic", "b", gone).unwrap();
+    ask(&chain, HARNESS, None);
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
 }
 
 fn limits(chain: &MockChain) -> Vec<Option<u64>> {
@@ -632,7 +749,7 @@ fn both_limited_and_the_soonest_asked(chain: &MockChain) {
     assert_eq!(
         pending(chain, OTHER),
         [(2, "b".to_owned())],
-        "none is unlimited: b's limit ends first, though a is first by name"
+        "none is unlimited: b's limit ends first, though a comes first in the order"
     );
 }
 
@@ -1114,9 +1231,26 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Add", "Remove", "-", "Account", "Request", "Answer", "Events", "End", "Limited",
-            "Expire", "Refused", "Serving", "Migrate", "AskUsage", "Usage", "Withdraw", "Lost",
+            "Add",
+            "Remove",
+            "-",
+            "Account",
+            "Request",
+            "Answer",
+            "Events",
+            "End",
+            "Limited",
+            "Expire",
+            "Refused",
+            "Serving",
+            "Migrate",
+            "AskUsage",
+            "Usage",
+            "Withdraw",
+            "Lost",
             "Opener",
+            "Order",
+            "SetOwners",
         ]
     );
 }
@@ -1137,6 +1271,8 @@ fn query_and_reply_variants_only_append() {
         "Answerers",
         "Calls",
         "Opener",
+        "Order",
+        "Owners",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

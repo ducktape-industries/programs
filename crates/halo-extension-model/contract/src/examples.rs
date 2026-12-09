@@ -131,3 +131,15 @@ pub(crate) fn usage() -> Op {
         at: 1_796_290_000_000,
     }])
 }
+
+pub(crate) fn order() -> Op {
+    Op::Order {
+        provider: "anthropic".into(),
+        name: "team".into(),
+        at: 0,
+    }
+}
+
+pub(crate) fn set_owners() -> Op {
+    Op::SetOwners { group: 1 }
+}

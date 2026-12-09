@@ -735,6 +735,16 @@
               17,
               "Opener",
               "Op__Opener"
+            ],
+            [
+              18,
+              "Order",
+              "Op__Order"
+            ],
+            [
+              19,
+              "SetOwners",
+              "Op__SetOwners"
             ]
           ]
         }
@@ -948,6 +958,29 @@
       }
     ],
     [
+      "Op__Order",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Refused",
       {
         "struct": {
@@ -1025,6 +1058,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__SetOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1392,6 +1440,16 @@
               12,
               "Opener",
               "Query__Opener"
+            ],
+            [
+              13,
+              "Order",
+              "Query__Order"
+            ],
+            [
+              14,
+              "Owners",
+              "Query__Owners"
             ]
           ]
         }
@@ -1501,6 +1559,29 @@
     ],
     [
       "Query__Opener",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Order",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Owners",
       {
         "struct": {
           "fields": "empty"
@@ -1679,6 +1760,16 @@
               12,
               "Opener",
               "Reply__Opener"
+            ],
+            [
+              13,
+              "Order",
+              "Reply__Order"
+            ],
+            [
+              14,
+              "Owners",
+              "Reply__Owners"
             ]
           ]
         }
@@ -1763,6 +1854,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<[u8; 32]>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Order",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owners",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
@@ -2082,6 +2197,14 @@
               [
                 "opener/",
                 "SealedOpener"
+              ],
+              [
+                "order/",
+                "Vec<String>"
+              ],
+              [
+                "owners",
+                "u64"
               ]
             ]
           }
@@ -2234,6 +2357,19 @@
       {
         "sequence": {
           "elements": "Sealed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0

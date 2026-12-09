@@ -73,3 +73,13 @@ pub(crate) fn calls() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn order() -> Query {
+    Query::Order {
+        provider: "anthropic".into(),
+    }
+}
+
+pub(crate) fn owners() -> Query {
+    Query::Owners
+}

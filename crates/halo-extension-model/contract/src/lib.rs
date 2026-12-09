@@ -81,7 +81,7 @@ pub struct Ask {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account by name, whatever account the call names, so calls stay on one account until its provider limits it, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a call stays open until its node answers, fails or loses it, its requester withdraws it, or halo says its node holds model's placement no more, and no number of blocks ends it."
+    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account in its provider's order (each added at its end, moved by the owners group's Order), whatever account the call names, so calls stay on one account until its provider limits it, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a call stays open until its node answers, fails or loses it, its requester withdraws it, or halo says its node holds model's placement no more, and no number of blocks ends it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -141,4 +141,12 @@ pub enum Op {
         key: [u8; 32],
         sealed: Vec<u8>,
     },
+    #[tool_op(description = "Move an account to a place in its provider's order, 0 the first: a member of the owners group SetOwners names alone, refused while none is named. model asks a provider's accounts in that order, each added at its end and keeping its place when added again; a place past the end is the end.", example = crate::examples::order)]
+    Order {
+        provider: String,
+        name: String,
+        at: u64,
+    },
+    #[tool_op(description = "Name the ownership group whose members alone order model's accounts (Order): the validators' vote or the holder of model's name. Refused unless ownership holds the group.", example = crate::examples::set_owners)]
+    SetOwners { group: u64 },
 }
