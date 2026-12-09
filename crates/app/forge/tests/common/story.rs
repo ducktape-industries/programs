@@ -49,6 +49,7 @@ impl Rig {
 
     pub fn advance(&mut self) {
         self.height += 1;
+        self.sandbox.chain.at(self.height, TIME);
     }
 
     /// The actor's op in a new block, and what it emitted run in its frame;

@@ -223,6 +223,14 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![change(n), field("from", revision(from))],
         ),
+        Op::Retarget {
+            repo, from, into, ..
+        } => (
+            "Retarget open changes",
+            repo,
+            vec![field("from", text(from)), field("into", text(into))],
+        ),
+        Op::Prune { repo, prefix, .. } => ("Prune refs", repo, vec![field("prefix", text(prefix))]),
         Op::DeleteBranch {
             repo,
             branch,
@@ -293,6 +301,10 @@ pub fn describe(op: &Op) -> Description {
                 ),
                 crate::contract::CollectStep::Finish { limit } => (
                     "Finish the collection",
+                    vec![field("limit", Value::count(*limit))],
+                ),
+                crate::contract::CollectStep::Sweep { limit } => (
+                    "Release what the mark left out",
                     vec![field("limit", Value::count(*limit))],
                 ),
             };

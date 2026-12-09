@@ -15,8 +15,8 @@ use crate::contract::*;
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, refusal_of, require_named};
 use crate::state::{
-    AUTHORSHIP, Authorship, load_bounds, load_change, load_ref, load_repo, next, next_number,
-    parse_oid, protected, repo_hash, resolve, save_change, save_review, set_ref,
+    AUTHORSHIP, Authorship, CHANGES, MERGE_LINE, load_bounds, load_change, load_ref, load_repo,
+    next, next_number, parse_oid, protected, repo_hash, resolve, save_change, save_review, set_ref,
 };
 
 pub(crate) struct Draft {
@@ -149,7 +149,6 @@ pub(crate) fn close(
     require_open(&change)?;
     let heads = crate::change_heads::load(ctx, repo, &change)?;
     crate::state::CLOSED_HEADS.put(ctx, &(repo.to_owned(), n), &heads);
-    crate::collect::reached(ctx, &crate::collect::hex_roots([&heads.0, &heads.1]))?;
     change.state = ChangeState::Closed;
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);
@@ -665,6 +664,64 @@ pub(crate) fn repoint(ctx: &ExecCtx, repo: &str, n: u64, from: Revision) -> Resu
         height: env.height,
         n,
     })
+}
+
+pub(crate) fn retarget(
+    ctx: &ExecCtx,
+    repo: &str,
+    from: &[u8],
+    into: &[u8],
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let env = ctx.env();
+    let record = load_repo(ctx, repo)?;
+    check_branch(into)?;
+    let target = load_ref(ctx, repo, into, repo_hash(&record))?;
+    if target.is_none() {
+        let shown = String::from_utf8_lossy(into);
+        return Err(not_found(format!("no branch {shown}")));
+    }
+    let line = MERGE_LINE.prefix_of(&(repo.to_owned(), from.to_vec()));
+    let line_waiting = !MERGE_LINE.scan(ctx, line.limit(1))?.is_empty();
+    if line_waiting {
+        let shown = String::from_utf8_lossy(from);
+        return Err(wrong_state(format!(
+            "{shown}'s merge line holds a change: let it land or leave before retargeting"
+        )));
+    }
+    let limit = crate::collect::bounded(ctx, limit)?;
+    let mut range = CHANGES.prefix_of(&repo.to_owned());
+    if let Some(after) = &after {
+        range = range.after(after);
+    }
+    let rows = CHANGES.scan(ctx, range.limit(limit))?;
+    let full = rows.len() as u64 == limit;
+    let next = rows
+        .last()
+        .filter(|_| full)
+        .map(|(key, _)| CHANGES.key(key));
+    for (_, mut change) in rows {
+        let aimed_at_from = change.state == ChangeState::Open && change.into == from;
+        if !aimed_at_from {
+            continue;
+        }
+        change.into = into.to_vec();
+        check_endpoints(&change.into, &change.from)?;
+        touched(&mut change, &env);
+        save_change(ctx, repo, &change)?;
+    }
+    if let Some(after) = &next {
+        let again = Op::Retarget {
+            repo: repo.to_owned(),
+            from: from.to_vec(),
+            into: into.to_vec(),
+            after: Some(after.clone()),
+            limit,
+        };
+        ownership::again_next_block(ctx, &again)?;
+    }
+    Ok(next)
 }
 
 fn root_tree(objects: &impl Objects, id: &Oid) -> Result<Oid, Error> {

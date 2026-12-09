@@ -33,33 +33,33 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 ## Delivery
 
-- This repository lives on duckpond's forge as `programs`, and forge's `dev`
-  and `main` are its branches of record. Its CI (`.forge/workflows`) runs the
+- This repository lives on duckpond's forge as `programs`, and forge's `main`
+  is its one branch of record. Its CI (`.forge/workflows`) runs the
   interfaces check, rustfmt (`gates.toml`), and every crate's tests with the
   check that no test file names the live node, since tests found a local
   network (`tests.toml`). A push to a change runs none of them: forge's merge
   line runs the required `gates.toml#fmt` and `interfaces.toml#schema` once on
-  the change's squash before it lands, a push to `dev` runs tests, and a push
-  to `main` runs gates and tests. Its other checks run as compute runs, by whoever lands a change
+  the change's squash before it lands, and a push to `main` runs gates and
+  tests. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
   Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
   there.
-- Nobody pushes to forge's `dev` or `main`. Every piece of work, from anyone,
+- Nobody pushes to forge's `main`. Every piece of work, from anyone,
   lands through a forge change: push the work as a branch, open a change from
-  that branch into `dev`, and merge the change. The merge's result is ONE
-  squash commit on the current `dev`, with a single parent; its subject is the
+  that branch into `main`, and merge the change. The merge's result is ONE
+  squash commit on the current `main`, with a single parent; its subject is the
   change's title followed by `(change N)`, and its body says what changed,
   why, and the gates run. No merge commits. Forge cannot force-update a
-  branch and keeps every branch pushed to it, so when `dev` has moved and the
-  branch no longer merges cleanly, rebase it onto `forge/dev`, push it as a
+  branch and keeps every branch pushed to it, so when `main` has moved and the
+  branch no longer merges cleanly, rebase it onto `forge/main`, push it as a
   new branch and open a new change.
 - Duckpond's agents open changes with their harness tools. Operator
   workers use `forge-change.sh` in the operator workspace
   (`/mnt/data/code/qa/.local/duckpond/operator`), run from a worktree forked
-  from `forge/dev`: `forge-change.sh open programs SLUG TITLE BODY_FILE` pushes
-  HEAD as `operator/SLUG` and opens its change into `dev`, the title and body
+  from `forge/main`: `forge-change.sh open programs SLUG TITLE BODY_FILE` pushes
+  HEAD as `operator/SLUG` and opens its change into `main`, the title and body
   being the squash commit's subject and body; `forge-change.sh merge programs N`
-  builds the squash commit on the current `dev`, publishes it as
+  builds the squash commit on the current `main`, publishes it as
   `operator/SLUG-merge`, merges change N and waits until forge confirms the
   merge.
 - Who merges a change: a change from duckpond's agents is reviewed by
@@ -67,8 +67,6 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   reviewer approved. Operator workers merge their own changes. eddy (account 18) merges his own
   changes, and the changes brought over from his GitHub pull requests are his
   to land; chief merges one of them only if eddy agrees.
-- `main` moves only on an explicit, user-requested release of `dev`: a forge
-  change from `dev` into `main`.
 - A checkout reaches forge through a remote `forge`, with git-remote-duck
   (ducktape release `git-remote-duck-7acf453`) on `PATH`:
   `git remote add forge duck://duckpond-725bcad1/forge/programs` and

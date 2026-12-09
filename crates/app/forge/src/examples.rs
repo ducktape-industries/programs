@@ -140,6 +140,25 @@ pub(crate) fn repoint() -> Op {
     }
 }
 
+pub(crate) fn retarget() -> Op {
+    Op::Retarget {
+        repo: repo(),
+        from: b"refs/heads/dev".to_vec(),
+        into: main(),
+        after: None,
+        limit: 128,
+    }
+}
+
+pub(crate) fn prune() -> Op {
+    Op::Prune {
+        repo: repo(),
+        prefix: b"refs/heads/".to_vec(),
+        after: None,
+        limit: 128,
+    }
+}
+
 pub(crate) fn delete_branch() -> Op {
     Op::DeleteBranch {
         repo: repo(),

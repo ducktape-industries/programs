@@ -11,7 +11,11 @@ use crate::state::{
 
 pub(crate) fn load(ctx: &QueryCtx, repo: &str, change: &Change) -> Result<ChangeHeads, Error> {
     if let Some(heads) = &change.merged_heads {
-        return Ok((Some(heads.source.clone()), Some(heads.target.clone())));
+        let source = change
+            .merge_oid
+            .clone()
+            .unwrap_or_else(|| heads.source.clone());
+        return Ok((Some(source), Some(heads.target.clone())));
     }
     let saved = match change.state {
         ChangeState::Closed => CLOSED_HEADS.get(ctx, &(repo.to_owned(), change.n))?,

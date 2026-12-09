@@ -142,7 +142,7 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    NEW (tools `schema-check.py` holds a program's listed readers to it). Every change is held
    to it already: the tools repo's `interfaces` gate compares
    `crates/sdk/founding/interfaces/*.schema` at the change's merge base
-   with dev against the change's own (`crates/system/programs/README.md`, "Retire, never
+   with main against the change's own (`crates/system/programs/README.md`, "Retire, never
    delete").
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
    each prints what to do next, down to its place in `crates/sdk/founding`
@@ -165,7 +165,7 @@ units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop and for garage, the network that runs dev; a founding, and every
 program a hosted network (duckpond) runs, is always the release profile's
 bytes. A hosted network's trusted build machines, or eddy-claude (account 24), build
-a commit on the network's forge `dev`, and the builder puts it as a blob.
+a commit on the network's forge `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the
 environment of an `--example live` it picks the rig's profile.
@@ -193,7 +193,7 @@ core), and the app and CLI only draw the progress it reports and the inputs it a
 names the repository: programs-lab's programs, chief-main's board) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. A founding's
 `namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
-`dev`; core's `docs/found-a-network.md` walks a founding through every step.
+`main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network (qa's kit) builds its founding with `make wasm-founding`
 too, at the programs commit it pins.
 

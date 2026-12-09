@@ -1,11 +1,10 @@
 //! `forge_commit` items that land what forge already holds: a copy of a path (a file keeps its
 //! mode, a directory lands as its tree) and a git blob by id, across repositories of one hash,
-//! with no file in the pushed pack; what forge doesn't hold as named is refused in the tool's words.
+//! storing no file; what forge doesn't hold as named is refused in the tool's words.
 use std::collections::BTreeMap;
 
 use ::program::BlobId;
 use forge::EntryKind::{Executable, File};
-use gitcore::{Hash, Kind, pack};
 
 use super::forge_commit::{forged, log};
 use super::*;
@@ -56,17 +55,25 @@ fn listed(
         .collect()
 }
 
-fn packs(chain: &MockChain) -> BTreeMap<BlobId, Vec<u8>> {
-    let host = chain.host(PROGRAM).borrow();
+fn held(chain: &MockChain) -> BTreeMap<BlobId, String> {
+    let forges = ["commit", "tree", "blob", "tag", forge::PACK_KIND];
+    let program = ::program::MockHost::env(forge::PROGRAM).program;
+    let host = chain.host(forge::PROGRAM).borrow();
     host.blobs
         .iter()
-        .filter(|(_, blob)| blob.kind == forge::PACK_KIND)
-        .map(|(id, blob)| (*id, blob.body.clone()))
+        .filter(|(id, blob)| {
+            forges.contains(&blob.kind.as_str())
+                && host
+                    .holders
+                    .get(*id)
+                    .is_some_and(|holders| holders.contains(&program))
+        })
+        .map(|(id, blob)| (*id, blob.kind.clone()))
         .collect()
 }
 
 #[test]
-fn a_copy_lands_the_files_and_trees_forge_holds_and_its_pack_carries_no_file() {
+fn a_copy_lands_the_files_and_trees_forge_holds_and_stores_no_file() {
     let world = forged(10_000);
     let chain = &world.chain;
     let thread = world.opened("m1", "move things", Some(WINDOW));
@@ -84,7 +91,7 @@ fn a_copy_lands_the_files_and_trees_forge_holds_and_its_pack_carries_no_file() {
     let root = listed(chain, "notes", &first, "");
     let src = listed(chain, "notes", &first, "src");
     let bin = listed(chain, "notes", &first, "bin");
-    let before = packs(chain);
+    let before = held(chain);
 
     let moved = json!({
         "repo": "notes",
@@ -106,21 +113,16 @@ fn a_copy_lands_the_files_and_trees_forge_holds_and_its_pack_carries_no_file() {
     let left: Vec<String> = listed(chain, "notes", &second, "src").into_keys().collect();
     assert_eq!(left, ["b.rs"]);
 
-    let pushed: Vec<Vec<u8>> = packs(chain)
+    let mut stored: Vec<String> = held(chain)
         .into_iter()
         .filter(|(id, _)| !before.contains_key(id))
-        .map(|(_, body)| body)
+        .map(|(_, kind)| kind)
         .collect();
-    let [pushed] = pushed.try_into().unwrap();
-    let objects = pack::read(&pushed, Hash::Sha1, &pack::Limits::generous(), |_| Ok(None)).unwrap();
-    let files = objects
-        .iter()
-        .filter(|(_, object)| matches!(object.kind, Kind::Blob))
-        .count();
+    stored.sort();
     assert_eq!(
-        (files, objects.len()),
-        (0, 4),
-        "the pack holds the new root, lib and src trees and the commit, and no file"
+        stored,
+        ["commit", "tree", "tree", "tree"],
+        "the commit stores the new root, lib and src trees and the commit, no file, and lets go of its pack"
     );
 }
 

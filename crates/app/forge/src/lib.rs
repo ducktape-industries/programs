@@ -65,11 +65,11 @@ pub use program::Forge;
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACTIVITY, ARCHIVED, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS, COLLECTION,
-        CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, MERGE_ASKS, MERGE_BY_COMMIT,
-        MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING, NOTICES, NUMBERS, PLACES, PROTECTED,
-        Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STAGED, STATUSES,
-        WATCHERS, WRITES,
+        ACTIVITY, ARCHIVED, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS, COLLECT_AGAIN,
+        COLLECTION, CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, MERGE_ASKS,
+        MERGE_BY_COMMIT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING, NOTICES, NUMBERS,
+        OBJECTS, PLACES, PROTECTED, Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS,
+        SETTINGS_CUSTODY, STAGED, STATUSES, SWEPT, WATCHERS, WRITES,
     };
 }
 
@@ -126,6 +126,8 @@ fn op_variants_only_append() {
             "AdoptRequired",
             "Discuss",
             "Unwatch",
+            "Retarget",
+            "Prune",
         ]
     );
 }

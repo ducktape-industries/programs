@@ -285,10 +285,10 @@ impl Program for Forge {
                 height,
                 run: crate::ci::run(ctx, *id)?,
             },
-            Query::Collection { list, from, limit } => Reply::Collection {
+            Query::Collection { .. } => Reply::Collection {
                 height,
                 collection: crate::state::COLLECTION.get(ctx)?,
-                page: crate::collect::page(ctx, *list, *from, *limit)?,
+                page: None,
             },
         })
     }
@@ -480,6 +480,25 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
+        Op::Retarget {
+            repo,
+            from,
+            into,
+            after,
+            limit,
+        } => crate::changes::retarget(ctx, &repo, &from, &into, after, limit).map(|next| {
+            ctx.set_return_data(abi::encode(&next));
+            None
+        }),
+        Op::Prune {
+            repo,
+            prefix,
+            after,
+            limit,
+        } => crate::ops::prune(ctx, &repo, &prefix, after, limit).map(|next| {
+            ctx.set_return_data(abi::encode(&next));
+            None
+        }),
         Op::MergeAsk {
             repo,
             n,

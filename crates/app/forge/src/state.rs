@@ -59,6 +59,8 @@ pub const AUTHORED: Set<(String, u64, Principal, u64)> = Set::new("u/");
 pub const INVOLVED: Set<(Principal, String, u64)> = Set::new("i/");
 pub const OPEN_CHANGES_BY_SOURCE: Set<(String, Vec<u8>, u64)> = Set::new("j/");
 pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
+pub const OPEN_CHANGES_BY_TARGET: Set<(String, Vec<u8>, u64)> = Set::new("open-targets/");
+pub const REPOS_WITH_OPEN_TARGETS_INDEXED: Set<String> = Set::new("open-targets-indexed/");
 // Each repository's protected branches besides its head, which always is: no rebase moves
 // one, no `DeleteBranch` deletes one, and where statuses are required no push moves one.
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
@@ -76,6 +78,12 @@ pub const COLLECTION: Item<Collection> = Item::new("collection");
 pub const KEPT: Set<(u64, Vec<u8>)> = Set::new("collect-kept/");
 pub const FRONTIER: Set<(u64, Vec<u8>)> = Set::new("collect-frontier/");
 pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
+// Every object forge holds, by oid: what a flush stored and what a mark walked.
+pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
+// Where the sweep of a marked collection goes on from.
+pub const SWEPT: Item<Option<Vec<u8>>> = Item::new("collect-swept");
+// A ref went while a collection ran or before the one it asked for began.
+pub const COLLECT_AGAIN: Item<bool> = Item::new("collect-again");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
 pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");
@@ -227,6 +235,7 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     remember_initial_ref(ctx, &key, &old);
     REFS.remove(ctx, &key);
     crate::collect::reached_bytes(ctx, &[old.as_deref()])?;
+    crate::collect::root_gone(ctx)?;
     moved(ctx, name, reference, old, None)?;
     crate::line::target_moved(ctx, name, reference)
 }
@@ -260,15 +269,26 @@ pub fn protected(ctx: &QueryCtx, name: &str, repo: &Repo, branch: &[u8]) -> bool
     repo.settings.head == branch || PROTECTED.has(ctx, &ref_key(name, branch))
 }
 
-// The open changes of the repository `name` whose source is `branch`.
-pub fn sourced_by(ctx: &QueryCtx, name: &str, branch: &[u8]) -> Result<Vec<u64>, Error> {
-    let source = Revision::Ref(branch.to_vec());
-    let changes = CHANGES.scan(ctx, CHANGES.prefix_of(&name.to_owned()))?;
-    Ok(changes
-        .into_iter()
-        .filter(|(_, change)| change.state == ChangeState::Open && change.from == source)
-        .map(|((_, n), _)| n)
-        .collect())
+// At most `limit` open changes of the repository `name` that have `branch` as their source or
+// their target: a branch one of them uses is not deleted.
+pub fn open_changes_using(
+    ctx: &ExecCtx,
+    name: &str,
+    branch: &[u8],
+    limit: u64,
+) -> Result<Vec<u64>, Error> {
+    index_open_changes_by_source_once(ctx, name)?;
+    index_open_changes_by_target_once(ctx, name)?;
+    let key = (name.to_owned(), branch.to_vec());
+    let mut using = Vec::new();
+    for index in [OPEN_CHANGES_BY_SOURCE, OPEN_CHANGES_BY_TARGET] {
+        let found = index.scan(ctx, index.prefix_of(&key).limit(limit))?;
+        using.extend(found.into_iter().map(|(_, _, n)| n));
+    }
+    using.sort_unstable();
+    using.dedup();
+    using.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    Ok(using)
 }
 
 /// Resolving an op's endpoint reads consensus refs only, never objects.
@@ -328,6 +348,12 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
     if let Some(branch) = open_source_branch(change) {
         OPEN_CHANGES_BY_SOURCE.insert(ctx, &(repo.to_owned(), branch.to_vec(), change.n));
     }
+    if let Some(branch) = old.as_ref().and_then(open_target_branch) {
+        OPEN_CHANGES_BY_TARGET.remove(ctx, &(repo.to_owned(), branch.to_vec(), change.n));
+    }
+    if let Some(branch) = open_target_branch(change) {
+        OPEN_CHANGES_BY_TARGET.insert(ctx, &(repo.to_owned(), branch.to_vec(), change.n));
+    }
     match old {
         None => NUMBERS.put(ctx, &repo.to_owned(), &change.n),
         Some(old) => {
@@ -364,6 +390,24 @@ pub fn index_open_changes_by_source_once(ctx: &ExecCtx, repo: &str) -> Result<()
     }
     REPOS_WITH_OPEN_CHANGES_INDEXED.insert(ctx, &name);
     Ok(())
+}
+
+pub fn index_open_changes_by_target_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
+    let name = repo.to_owned();
+    if REPOS_WITH_OPEN_TARGETS_INDEXED.has(ctx, &name) {
+        return Ok(());
+    }
+    for ((_, n), change) in CHANGES.scan(ctx, CHANGES.prefix_of(&name))? {
+        if let Some(branch) = open_target_branch(&change) {
+            OPEN_CHANGES_BY_TARGET.insert(ctx, &(name.clone(), branch.to_vec(), n));
+        }
+    }
+    REPOS_WITH_OPEN_TARGETS_INDEXED.insert(ctx, &name);
+    Ok(())
+}
+
+fn open_target_branch(change: &Change) -> Option<&[u8]> {
+    (change.state == ChangeState::Open).then_some(change.into.as_slice())
 }
 
 fn open_source_branch(change: &Change) -> Option<&[u8]> {

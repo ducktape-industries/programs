@@ -1235,6 +1235,11 @@
               2,
               "Finish",
               "CollectStep__Finish"
+            ],
+            [
+              3,
+              "Sweep",
+              "CollectStep__Sweep"
             ]
           ]
         }
@@ -1284,6 +1289,21 @@
                 "from",
                 "u64"
               ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectStep__Sweep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "limit",
                 "u64"
@@ -2962,6 +2982,16 @@
               47,
               "Unwatch",
               "Op__Unwatch"
+            ],
+            [
+              48,
+              "Retarget",
+              "Op__Retarget"
+            ],
+            [
+              49,
+              "Prune",
+              "Op__Prune"
             ]
           ]
         }
@@ -3612,6 +3642,33 @@
       }
     ],
     [
+      "Op__Prune",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "prefix",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Push",
       {
         "struct": {
@@ -3742,6 +3799,37 @@
             "named_fields": [
               [
                 "check",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Retarget",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "from",
+                "Vec<u8>"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -7806,6 +7894,14 @@
               [
                 "MergeLeave",
                 "OpReply"
+              ],
+              [
+                "Retarget",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "Prune",
+                "Option<Vec<u8>>"
               ]
             ]
           }

@@ -182,6 +182,7 @@ impl<'a> ObjectWriter<'a> {
             if stored != named {
                 return Err(misnamed(&id, &stored));
             }
+            crate::state::OBJECTS.insert(self.sandbox, &id.as_bytes().to_vec());
         }
         crate::collect::reached(self.sandbox, &admitted)?;
         Ok(admitted)

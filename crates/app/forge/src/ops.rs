@@ -19,9 +19,9 @@ use crate::contract::{
 };
 use crate::objects::{ObjectWriter, object_not_held};
 use crate::state::{
-    ARCHIVED, PROTECTED, REPOS_DEFAULTING_TO_OWNER, delete_ref, load_bounds, load_change, load_ref,
-    load_repo, parse_oid, protected, ref_key, repo_exists, repo_hash, save_bounds, save_repo,
-    set_ref, sourced_by, storage,
+    ARCHIVED, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref, load_bounds, load_change,
+    load_ref, load_repo, open_changes_using, parse_oid, protected, ref_key, repo_exists, repo_hash,
+    save_bounds, save_repo, set_ref, storage,
 };
 
 pub const PROGRAM: &str = "forge";
@@ -147,6 +147,10 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Archive { repo, .. }
         | Op::MergeAsk { repo, .. }
         | Op::Dispatch { repo, .. } => Some(repo),
+        Op::Retarget { repo, .. } | Op::Prune { repo, .. } => {
+            let continuing = ownership::by_itself(ctx).is_ok_and(|itself| itself);
+            (!continuing).then_some(repo.as_str())
+        }
         Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
             let sender = ctx.env().sender.clone();
             let authored = load_change(ctx, repo, *n)
@@ -198,6 +202,10 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Dispatch { repo, .. } => {
             vec![Need::write(repo_key(repo))]
         }
+        Op::Retarget { repo, .. } | Op::Prune { repo, .. } => match ownership::by_itself(ctx)? {
+            true => Vec::new(),
+            false => vec![Need::write(repo_key(repo))],
+        },
         Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
             let sender = ctx.env().sender.clone();
             let authored = load_change(ctx, repo, *n)
@@ -364,17 +372,62 @@ pub(crate) fn delete_branch(
     if protected(ctx, name, &repo, branch) {
         return Err(wrong_state(format!("{shown} is protected")));
     }
-    let named = sourced_by(ctx, name, branch)?;
-    if !named.is_empty() {
-        let changes: Vec<String> = named.iter().map(|n| format!("#{n}")).collect();
+    if let Some(n) = open_changes_using(ctx, name, branch, 1)?.first() {
         return Err(wrong_state(format!(
-            "open change {} names {shown} as its source: close or merge the change before deleting the branch",
-            changes.join(", ")
+            "open change #{n} has {shown} as its source or target: close, merge or retarget it before deleting the branch"
         )));
     }
     repo.refs_count -= 1;
     delete_ref(ctx, name, branch)?;
     save_repo(ctx, name, &repo)
+}
+
+pub(crate) fn prune(
+    ctx: &ExecCtx,
+    name: &str,
+    prefix: &[u8],
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut repo = load_repo(ctx, name)?;
+    if !prefix.starts_with(b"refs/") {
+        return Err(invalid(
+            "a prune's prefix starts a ref name, like refs/heads/ or refs/tags/",
+        ));
+    }
+    let limit = crate::collect::bounded(ctx, limit)?;
+    let mut range = REFS.prefix_of(&name.to_owned());
+    if let Some(after) = &after {
+        range = range.after(after);
+    }
+    let rows = REFS.scan(ctx, range.limit(limit))?;
+    let full = rows.len() as u64 == limit;
+    let next = rows.last().filter(|_| full).map(|(key, _)| REFS.key(key));
+    for ((_, reference), _) in &rows {
+        let under_prefix = reference.starts_with(prefix);
+        if !under_prefix {
+            continue;
+        }
+        let is_protected = protected(ctx, name, &repo, reference);
+        let in_use = !open_changes_using(ctx, name, reference, 1)?.is_empty();
+        let kept = is_protected || in_use;
+        if kept {
+            continue;
+        }
+        delete_ref(ctx, name, reference)?;
+        repo.refs_count -= 1;
+    }
+    save_repo(ctx, name, &repo)?;
+    if let Some(after) = &next {
+        let again = Op::Prune {
+            repo: name.to_owned(),
+            prefix: prefix.to_vec(),
+            after: Some(after.clone()),
+            limit,
+        };
+        ownership::again_next_block(ctx, &again)?;
+    }
+    Ok(next)
 }
 
 pub(crate) fn protect(

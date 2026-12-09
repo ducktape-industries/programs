@@ -1031,6 +1031,7 @@ impl Commit {
             pack: Some(pack),
         };
         let output = crate::program::ran(ctx, push)?.unwrap_or_default();
+        ctx.blob_release(pack);
         let (commit, parent) = (commit.to_hex(), parent.map(|parent| parent.to_hex()));
         let second = second.map(|second| second.to_hex());
         reported(&output, &commit, parent.as_deref(), second.as_deref())

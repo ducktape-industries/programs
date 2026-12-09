@@ -201,7 +201,7 @@ pub enum Op {
     },
     #[tool_op(description = "Require exact source/target approval by a named independent reviewer for merges in this repository, or disable the requirement. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
-    #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, change endpoints, closed changes' heads, review pins and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Release reads a list blob (one sha1:<hex> or sha256:<hex> id a line) limit lines a block from byte from and lets go of forge's own hold on each listed object the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Anyone may. Returns the collection.", returns = Collection, example = crate::examples::collect)]
+    #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, an open change's source commit and review pins, a merged change's commit, and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Sweep walks every object forge holds, limit a block, and lets go of forge's own hold on each one the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Release is retired and refused. A deleted ref starts a collection and each step sends the next: Mark, then Sweep, then Finish, and a ref deleted while one ran starts the next. Only forge sends a step; anyone else's is refused. Returns the collection.", returns = Collection, example = crate::examples::collect)]
     Collect { step: CollectStep },
     #[tool_op(description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose), or stop requiring it with required false; while one is required, SquashMerge and Merge refuse. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
     RequireStatus {
@@ -254,6 +254,21 @@ pub enum Op {
     Discuss,
     #[tool_op(description = "Stop telling program forge's events once the programs role says it no longer runs: its watcher row goes. Refused while it runs. Anyone may.", example = crate::examples::unwatch)]
     Unwatch { program: ::program::ProgramId },
+    #[tool_op(description = "Point every open change of repo whose target is the branch from (a full ref name, like refs/heads/dev) at the branch into, which must exist, limit changes a block from after (the cursor this op answers), sending itself the next page; refused while from's merge line holds a change. Numbers, reviews and conversations stay. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::retarget)]
+    Retarget {
+        repo: String,
+        from: Vec<u8>,
+        into: Vec<u8>,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    },
+    #[tool_op(description = "Delete every ref of repo whose name starts with prefix (refs/heads/ for branches, refs/tags/ for tags) but the head, a protected branch and a branch an open change has as its source, limit refs a block from after (the cursor this op answers), sending itself the next page. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::prune)]
+    Prune {
+        repo: String,
+        prefix: Vec<u8>,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    },
 }
 
 impl Op {
@@ -282,7 +297,9 @@ impl Op {
             | Op::MergeAsk { repo, .. }
             | Op::MergeLeave { repo, .. }
             | Op::MergeStage { repo, .. }
-            | Op::Trigger { repo, .. } => Some(repo),
+            | Op::Trigger { repo, .. }
+            | Op::Retarget { repo, .. }
+            | Op::Prune { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
             Op::Rerun { .. }
             | Op::Claim { .. }
@@ -535,9 +552,9 @@ pub enum Query {
         oids: Vec<String>,
         first_entry_from: u64,
     },
-    #[reads(crate::state::COLLECTION, crate::state::KEPT)]
+    #[reads(crate::state::COLLECTION)]
     #[ask(Reply::Collection { height: u64, collection: Option<Collection>, page: Option<ListPage> })]
-    #[tool_query(description = "The stale-root collection: its generation, phase and counts, and, once marked and given a list blob (one sha1:<hex> or sha256:<hex> id a line), how many of the ids in its limit lines from byte from the mark left out and still name an object, their bytes, and the byte the next page starts at: what Release would let go of.", example = crate::examples::collection)]
+    #[tool_query(description = "The stale-root collection: its generation, phase and counts (kept, released and their bytes). page is always null now that Release is retired; list, from and limit are not read.", example = crate::examples::collection)]
     Collection {
         list: Option<BlobId>,
         from: u64,
@@ -993,9 +1010,21 @@ pub struct ListPage {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum CollectStep {
-    Mark { limit: u64 },
-    Release { list: BlobId, from: u64, limit: u64 },
-    Finish { limit: u64 },
+    Mark {
+        limit: u64,
+    },
+    Release {
+        list: BlobId,
+        from: u64,
+        limit: u64,
+    },
+    Finish {
+        limit: u64,
+    },
+    /// Let go of every object forge holds that the finished mark left out, limit a block.
+    Sweep {
+        limit: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

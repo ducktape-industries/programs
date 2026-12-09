@@ -1,4 +1,4 @@
-//! forge and a watcher on one [`MockChain`]: the watcher keeps every event
+//! forge, the scheduler and a watcher on one [`MockChain`]: the watcher keeps every event
 //! forge tells, in the frame that told it. The
 //! chain's roster is identity's: each key the account it holds, the
 //! harness keys ([`HOLDERS`](super::HOLDERS)) from the start, each program
@@ -88,6 +88,7 @@ impl Default for MemorySandbox {
         let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);
+        chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         for (key, account) in super::HOLDERS {
             chain.hold(key, account);
         }

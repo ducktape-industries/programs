@@ -1,16 +1,15 @@
-//! Stale-root collection: marks every object a forge root reaches, a bounded page a block, then
-//! lets go of forge's own hold on the objects of a listed page outside that mark.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid, not_found, wrong_state};
+//! Stale-root collection: a deleted ref starts it; it marks every object a forge root reaches,
+//! then lets go of forge's own hold on each object it holds outside that mark, a page a block.
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid, unauthorized, wrong_state};
 use gitcore::{Commit, Hash, Kind, Objects, Oid, Tag, Tree};
 
 use crate::contract::{
-    Change, ChangeState, CollectPhase, CollectStep, Collection, ListPage, Op, Review, Revision,
-    RootTable,
+    Change, ChangeState, CollectPhase, CollectStep, Collection, Op, Review, Revision, RootTable,
 };
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::state::{
-    CHANGES, COLLECTION, FRONTIER, KEPT, REFS, REVIEWS, STAGED, STATUSES, load_bounds, place_of,
-    storage,
+    CHANGES, COLLECT_AGAIN, COLLECTION, FRONTIER, KEPT, OBJECTS, REFS, REVIEWS, STAGED, STATUSES,
+    SWEPT, load_bounds, place_of, storage,
 };
 
 const TABLES: [RootTable; 4] = [
@@ -22,31 +21,63 @@ const TABLES: [RootTable; 4] = [
 
 pub const STAGE_ROOTED_BLOCKS: u64 = 86_400;
 
-const LONGEST_LINE: u64 = ("sha256:".len() + 64 + 1) as u64;
-
 pub(crate) fn collect(ctx: &ExecCtx, step: CollectStep) -> Result<(), Error> {
+    if !ownership::by_itself(ctx)? {
+        return Err(unauthorized(
+            "only forge steps its collection: a deleted ref starts one and each step sends the next",
+        ));
+    }
     let collection = match step {
         CollectStep::Mark { limit } => mark(ctx, limit)?,
-        CollectStep::Release { list, from, limit } => release(ctx, list, from, limit)?,
+        CollectStep::Release { .. } => {
+            return Err(invalid(
+                "Release is retired: Sweep lets go of every object the mark left",
+            ));
+        }
         CollectStep::Finish { limit } => finish(ctx, limit)?,
+        CollectStep::Sweep { limit } => sweep(ctx, limit)?,
     };
     ctx.set_return_data(abi::encode(&collection));
     Ok(())
 }
 
 pub(crate) fn change_roots(change: &Change) -> Vec<Oid> {
-    let source = match &change.from {
-        Revision::Oid(hex) => Some(hex.as_str()),
-        Revision::Ref(_) => None,
+    let roots: Vec<&str> = match change.state {
+        ChangeState::Open => match &change.from {
+            Revision::Oid(hex) => vec![hex.as_str()],
+            Revision::Ref(_) => Vec::new(),
+        },
+        ChangeState::Merged => match (&change.merge_oid, &change.merged_heads) {
+            (Some(merged), _) => vec![merged.as_str()],
+            (None, Some(heads)) => vec![heads.source.as_str(), heads.target.as_str()],
+            (None, None) => Vec::new(),
+        },
+        ChangeState::Closed => Vec::new(),
     };
-    let merged = change.merged_heads.iter();
-    let heads = merged.flat_map(|heads| [heads.source.as_str(), heads.target.as_str()]);
-    source
-        .into_iter()
-        .chain(change.merge_oid.as_deref())
-        .chain(heads)
-        .filter_map(oid_from_hex)
-        .collect()
+    roots.into_iter().filter_map(oid_from_hex).collect()
+}
+
+pub(crate) fn root_gone(ctx: &ExecCtx) -> Result<(), Error> {
+    let asked = COLLECT_AGAIN.get(ctx)?.unwrap_or(false);
+    if asked {
+        return Ok(());
+    }
+    COLLECT_AGAIN.put(ctx, &true);
+    let running = COLLECTION
+        .get(ctx)?
+        .is_some_and(|collection| collection.phase != CollectPhase::Finished);
+    if running {
+        return Ok(());
+    }
+    send(ctx, CollectStep::Mark { limit: whole(ctx)? })
+}
+
+fn whole(ctx: &QueryCtx) -> Result<u64, Error> {
+    Ok(load_bounds(ctx)?.push_walk)
+}
+
+fn send(ctx: &ExecCtx, step: CollectStep) -> Result<(), Error> {
+    ownership::again_next_block(ctx, &Op::Collect { step })
 }
 
 pub(crate) fn review_roots(review: &Review) -> Vec<Oid> {
@@ -86,6 +117,7 @@ pub(crate) fn reached(ctx: &ExecCtx, oids: &[Oid]) -> Result<(), Error> {
     if reopened {
         collection.phase = CollectPhase::WalkingStaged;
         COLLECTION.put(ctx, &collection);
+        send(ctx, CollectStep::Mark { limit: whole(ctx)? })?;
     }
     Ok(())
 }
@@ -102,91 +134,20 @@ pub(crate) fn staged(ctx: &ExecCtx, oids: &[Oid]) {
     }
 }
 
-fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
+pub(crate) fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
     if limit == 0 {
         return Err(invalid("limit is at least 1"));
     }
     Ok(limit.min(load_bounds(ctx)?.push_walk))
 }
 
-pub(crate) fn page(
-    ctx: &QueryCtx,
-    list: Option<BlobId>,
-    from: u64,
-    limit: u64,
-) -> Result<Option<ListPage>, Error> {
-    let Some(list) = list else {
-        return Ok(None);
-    };
-    let limit = bounded(ctx, limit)?;
-    let Some(collection) = COLLECTION.get(ctx)? else {
-        return Ok(None);
-    };
-    let marked = collection.phase == CollectPhase::Marked;
-    if !marked {
-        return Ok(None);
-    }
-    let (ids, next) = listed(ctx, list, from, limit)?;
-    let lens: Vec<u64> = ids
-        .iter()
-        .filter_map(|id| releasable(ctx, collection.generation, id))
-        .collect();
-    Ok(Some(ListPage {
-        listed: ids.len() as u64,
-        unkept: lens.len() as u64,
-        unkept_bytes: lens.iter().sum(),
-        next,
-    }))
-}
-
-fn listed(
-    ctx: &QueryCtx,
-    list: BlobId,
-    from: u64,
-    limit: u64,
-) -> Result<(Vec<BlobId>, Option<u64>), Error> {
-    let wanted = limit.max(1).saturating_mul(LONGEST_LINE);
-    let bytes = ctx
-        .blob_read(list, from, wanted)
-        .ok_or_else(|| not_found(format!("no list blob {list:?}")))?;
-    let more = bytes.len() as u64 == wanted;
-    let mut ids = Vec::new();
-    let mut used = 0u64;
-    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-        let cut_short_by_the_read = more && !line.ends_with(b"\n");
-        if cut_short_by_the_read {
-            break;
-        }
-        used += line.len() as u64;
-        let text = line.strip_suffix(b"\n").unwrap_or(line);
-        if !text.is_empty() {
-            ids.push(listed_id(text)?);
-        }
-    }
-    let stuck = more && used == 0;
-    if stuck {
-        return Err(invalid(format!(
-            "the list's line at byte {from} is not an id"
-        )));
-    }
-    Ok((ids, more.then_some(from + used)))
-}
-
-fn listed_id(line: &[u8]) -> Result<BlobId, Error> {
-    let text = String::from_utf8_lossy(line);
-    let not_an_id = || invalid(format!("{text:?} is not sha1:<hex> or sha256:<hex>"));
-    let (hash, hex) = match text.split_once(':') {
-        Some(("sha1", hex)) => (Hash::Sha1, hex),
-        Some(("sha256", hex)) => (Hash::Sha256, hex),
-        _ => return Err(not_an_id()),
-    };
-    let oid = Oid::from_hex(hash, hex.as_bytes()).map_err(|_| not_an_id())?;
-    Ok(blob_id_of(&oid))
-}
-
 fn mark(ctx: &ExecCtx, limit: u64) -> Result<Collection, Error> {
     let limit = bounded(ctx, limit)?;
     let mut collection = begun(ctx)?;
+    let sweeping_already = collection.phase == CollectPhase::Marked;
+    if sweeping_already {
+        return Ok(collection);
+    }
     let mut budget = limit;
     while budget > 0 {
         let spent = match collection.phase.clone() {
@@ -203,12 +164,11 @@ fn mark(ctx: &ExecCtx, limit: u64) -> Result<Collection, Error> {
     }
     COLLECTION.put(ctx, &collection);
     let marked = collection.phase == CollectPhase::Marked;
-    if !marked {
-        let again = Op::Collect {
-            step: CollectStep::Mark { limit },
-        };
-        ownership::again_next_block(ctx, &again)?;
-    }
+    let next = match marked {
+        true => CollectStep::Sweep { limit },
+        false => CollectStep::Mark { limit },
+    };
+    send(ctx, next)?;
     Ok(collection)
 }
 
@@ -226,6 +186,8 @@ fn begun(ctx: &ExecCtx) -> Result<Collection, Error> {
             _ => return Ok(last.clone()),
         },
     };
+    COLLECT_AGAIN.put(ctx, &false);
+    SWEPT.put(ctx, &None);
     Ok(Collection {
         generation,
         phase: CollectPhase::Roots {
@@ -254,23 +216,23 @@ fn roots(
         }
         RootTable::Changes => {
             let page = CHANGES.batch(ctx, at, limit)?;
-            let mut found = Vec::new();
-            for ((repo, _), change) in &page.rows {
-                found.extend(change_roots(change));
-                if matches!(change.state, ChangeState::Closed) {
-                    let (source, target) = crate::change_heads::load(ctx, repo, change)?;
-                    found.extend(hex_roots([&source, &target]));
-                }
-            }
-            (found, page.rows.len(), page.next)
-        }
-        RootTable::Reviews => {
-            let page = REVIEWS.batch(ctx, at, limit)?;
             let found = page
                 .rows
                 .iter()
-                .flat_map(|(_, review)| review_roots(review));
+                .flat_map(|(_, change)| change_roots(change));
             (found.collect(), page.rows.len(), page.next)
+        }
+        RootTable::Reviews => {
+            let page = REVIEWS.batch(ctx, at, limit)?;
+            let mut found = Vec::new();
+            for ((repo, n, _), review) in &page.rows {
+                let change = CHANGES.get(ctx, &(repo.clone(), *n))?;
+                let open = change.is_some_and(|change| change.state == ChangeState::Open);
+                if open {
+                    found.extend(review_roots(review));
+                }
+            }
+            (found, page.rows.len(), page.next)
         }
         RootTable::Staged => {
             let page = STAGED.batch(ctx, at, limit)?;
@@ -346,6 +308,7 @@ fn walk(
             continue;
         }
         KEPT.insert(ctx, key);
+        OBJECTS.insert(ctx, &key.1);
         collection.kept += 1;
         let Some(oid) = oid_from(&key.1) else {
             continue;
@@ -398,7 +361,7 @@ fn enqueue(ctx: &ExecCtx, generation: u64, oid: &Oid) -> bool {
     true
 }
 
-fn release(ctx: &ExecCtx, list: BlobId, from: u64, limit: u64) -> Result<Collection, Error> {
+fn sweep(ctx: &ExecCtx, limit: u64) -> Result<Collection, Error> {
     let limit = bounded(ctx, limit)?;
     let Some(mut collection) = COLLECTION.get(ctx)? else {
         return Err(wrong_state(
@@ -407,12 +370,19 @@ fn release(ctx: &ExecCtx, list: BlobId, from: u64, limit: u64) -> Result<Collect
     };
     let marked = collection.phase == CollectPhase::Marked;
     if !marked {
-        return Err(wrong_state(
-            "the collection has not marked every root yet: send Mark until it is marked",
-        ));
+        return Ok(collection);
     }
-    let (ids, next) = listed(ctx, list, from, limit)?;
-    for id in ids {
+    let swept = SWEPT.get(ctx)?.flatten();
+    let page = OBJECTS.batch(ctx, swept.as_deref(), limit)?;
+    for (oid, ()) in &page.rows {
+        let kept = KEPT.has(ctx, &(collection.generation, oid.clone()));
+        if kept {
+            continue;
+        }
+        OBJECTS.remove(ctx, oid);
+        let Some(id) = oid_from(oid).map(|oid| blob_id_of(&oid)) else {
+            continue;
+        };
         let Some(len) = releasable(ctx, collection.generation, &id) else {
             continue;
         };
@@ -421,12 +391,12 @@ fn release(ctx: &ExecCtx, list: BlobId, from: u64, limit: u64) -> Result<Collect
         collection.released_bytes += len;
     }
     COLLECTION.put(ctx, &collection);
-    if let Some(from) = next {
-        let again = Op::Collect {
-            step: CollectStep::Release { list, from, limit },
-        };
-        ownership::again_next_block(ctx, &again)?;
-    }
+    SWEPT.put(ctx, &page.next);
+    let next = match &page.next {
+        Some(_) => CollectStep::Sweep { limit },
+        None => CollectStep::Finish { limit },
+    };
+    send(ctx, next)?;
     Ok(collection)
 }
 
@@ -473,11 +443,11 @@ fn finish(ctx: &ExecCtx, limit: u64) -> Result<Collection, Error> {
         collection.phase = CollectPhase::Finished;
     }
     COLLECTION.put(ctx, &collection);
-    if !cleared {
-        let again = Op::Collect {
-            step: CollectStep::Finish { limit },
-        };
-        ownership::again_next_block(ctx, &again)?;
+    let asked_again = COLLECT_AGAIN.get(ctx)?.unwrap_or(false);
+    match (cleared, asked_again) {
+        (false, _) => send(ctx, CollectStep::Finish { limit })?,
+        (true, true) => send(ctx, CollectStep::Mark { limit })?,
+        (true, false) => {}
     }
     Ok(collection)
 }

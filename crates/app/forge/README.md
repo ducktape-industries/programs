@@ -261,7 +261,7 @@ change's key and the repository's; the author, or a repository writer, closes; r
 A repository's writers are whoever its list in the access program allows, at
 `forge::repo_key(repo)`: its owner alone unless the owner sets a list there
 (`access::Op::Set`). A repository created before forge kept that default (it has no row in
-`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch` and
+`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
 `Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
@@ -305,6 +305,8 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; empty output |
+| `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of unprotected branches no open change has as its source and sends the next page; the next page's cursor or null |
+| `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
 | `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); empty output |
@@ -435,10 +437,22 @@ branch and no `DeleteBranch` deletes one. In a repository that requires statuses
 `Push` moves a protected branch either: git's report refuses each command on it
 (`protected branch: only its merge line moves it`), so only its merge line lands commits
 there. `DeleteBranch` deletes a branch still at
-`expected` (`stale` otherwise) unless it is protected or an open change names it as
-its source, which the refusal lists. It ignores `allow_delete`, which governs only
-the deletions a git push asks for. The branch's objects stay, so it can be pushed
-again.
+`expected` (`stale` otherwise) unless it is protected or an open change has it as its
+source or target, which the refusal names (`state::open_changes_using`). It ignores `allow_delete`, which governs only
+the deletions a git push asks for. The branch's objects stay until a collection finds
+nothing else reaches them, so until then it can be pushed again.
+
+`Prune { prefix, after, limit }` deletes, `limit` refs a block, every ref under `prefix` (a
+ref name's start: `refs/heads/` for branches, `refs/tags/` for tags) but the head, a protected
+branch and a branch an open change has as its source or target (`state::open_changes_using`,
+over `OPEN_CHANGES_BY_SOURCE` and `OPEN_CHANGES_BY_TARGET`, which `save_change` keeps and each
+repository fills once from its changes the first time it is asked), sending itself
+the next page from the raw key it answers. `Retarget { from, into, after, limit }` points every
+open change whose target is the branch `from` at the branch `into`, which must exist, `limit`
+changes a block, the same way; it is refused `wrong_state` while `from`'s merge line holds a
+change, and each change keeps its number, reviews and conversation. Both answer to the
+repository's key, as `DeleteBranch` does; the pages they send themselves answer to none, since
+forge sends them (`ownership::by_itself`).
 
 `Status` records the sender's state of an exact commit (`Pending`, `Passed`,
 `Failed`, `Errored`, or `Superseded { by }` naming the commit whose run took its place) in a
@@ -462,42 +476,60 @@ the workflows whose `on.dispatch` names `event_type` at that commit.
 
 ### Collecting objects no root reaches
 
-Anyone may send `Collect { step }`; it lets go of forge's own hold on a git object no root
-reaches. The roots are every ref of every repository, archived ones included; each change's
-oid source, merge commit and merged heads; each closed change's two heads as
-`change_heads::load` answers them (`CLOSED_HEADS`, or a legacy close's `INITIAL_REF_TARGETS`),
-so a closed change keeps its commits and diff after its branch is deleted; each review's commit
-and base; each commit a status names; and each object a `Stage` stored (`STAGED`, with the height it was staged at) for
+A collection lets go of forge's own hold on every git object no root reaches. It runs by
+itself: deleting a ref (`DeleteBranch`, `Prune`, a push that deletes one) starts one when none
+runs, each step sends the next (`Mark` until marked, then `Sweep` until every held object is
+read, then `Finish`), and a ref deleted while one ran, or before the one it asked for began
+(`COLLECT_AGAIN`), has `Finish` start the next. A forge where no ref goes does no collecting.
+Only forge sends `Collect { step }` (`ownership::by_itself`); a step any other account sends is
+refused `unauthorized`, so no one can stop or fork the chain of steps.
+
+The roots are every ref of every repository, archived ones included; an open change's oid
+source and the commit and base of each of its reviews; a merged change's merge commit (its
+merged heads, for a merge that recorded none); each commit a status names; and each object a
+`Stage` stored (`STAGED`, with the height it was staged at) for
 `STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after. Only the height ends a
-row, never a mark, so no sequence of `Mark`, `Finish` and `Release` takes a stage out from under
+row, never a mark, so no sequence of `Mark`, `Sweep` and `Finish` takes a stage out from under
 its push or merge within that day; a mark reading an older row removes it. A multi-part push or
 a merge that lands after its stage's day may find objects released, and lands on them as on
 any missing object. From a root the mark keeps a commit's tree and
-parents, a tree's entries, a tag's object and a packed entry's delta base.
+parents, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
+no commit: its diff reads while its branch is there, and its record, reviews and conversation
+stay after its branch is deleted and its objects are collected. A merged change keeps its diff:
+`change_heads::load` answers its merge commit as its source head and the target as the merge
+found it as its target head, so the diff is the commit the merge landed.
 
-Every step's `limit`, and the query's, is at least 1 and at most `Bounds.push_walk`.
+`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores and a mark
+adds each object it walks, so an object stored before the set existed joins it once a mark
+reaches it. One that nothing reached since stays held.
+
+Every step's `limit` is at least 1 and at most `Bounds.push_walk`.
 
 - `Mark { limit }` opens a generation (one more than a finished one) and spends `limit` rows a
   block: first the root tables a batch at a time, then the walk into `KEPT`. It runs again the
   next block (`ownership::again_next_block`) until its phase is `Marked`. While a generation is
-  open, a ref set or deleted, a change saved or closed, a review, a status and an admitted pack
-  add what they name to the walk, and a `Marked` generation goes back to `Walking`.
-- `Release { list, from, limit }` is refused `wrong_state` until the phase is `Marked`. `list`
-  is a blob of ids, one `sha1:<hex>` or `sha256:<hex>` a line; a line that is not one is
-  refused `invalid`. It reads `limit` lines from byte `from`, and for each id the mark left out
-  whose blob is a git object it calls `blob_release`, counting them and their bytes; every
-  other id is skipped. It runs again the next block from the line after, until the list ends.
-  Pack blobs and their `PLACES` rows are not released.
+  open, a ref set or deleted, a change saved, a review, a status and an admitted pack add what
+  they name to the walk, and a `Marked` generation goes back to `WalkingStaged` and sends
+  `Mark` again. A `Mark` of a `Marked` collection changes nothing; its sweep is under way.
+- `Sweep { limit }` reads `limit` rows of `OBJECTS` a block from where the last stopped
+  (`SWEPT`); each the mark left out leaves `OBJECTS`, and one whose blob is a git object is
+  released with `blob_release`, counted with its bytes. It sends itself until the set ends,
+  then `Finish`. While the collection is not `Marked` it changes nothing: the mark sends it
+  again once it is.
+- `Release { list, from, limit }` is retired: `Sweep` reads `OBJECTS` itself, so no list is
+  needed, and forge never sends it. The variant stays for its live shape and is refused.
+  Pack blobs and their `PLACES` rows are not released by `Sweep`.
+- A tool commit (`Tool`) lets go of the pack it put once its `Push` stored the pack's objects.
 - `Finish { limit }` clears the generation's rows, again each block until the phase is
   `Finished`. A `Mark` while it clears, and a `Finish` of a finished
   collection, are refused `wrong_state`.
 
-`Collection { list, from, limit }` answers the collection and, once it is `Marked` and given a
-list, a `ListPage` of `limit` lines from byte `from`: how many ids it listed, how many of them
-`Release` would let go of and their bytes, and the byte the next page starts at. What a release can still take is what no ref, change, review,
-status or stage reaches: a `Merge` lands only a commit forge holds, and a ref moved back onto an
-object while a release runs reopens the mark, but the pages released before it are gone, and a
-push or merge onto such an object brings its objects again.
+`Collection { list, from, limit }` answers the collection (generation, phase and counts); its
+`page` is always null now that `Release` is retired, and `list`, `from` and `limit` are not read.
+What a sweep can still take is what no ref, change, review, status or stage reaches: a `Merge`
+lands only a commit forge holds, and a ref moved back onto an object while a sweep runs reopens
+the mark, but the pages swept before it are gone, and a push or merge onto such an object brings
+its objects again.
 
 ### Archiving a repository
 
