@@ -121,7 +121,7 @@ pub(crate) async fn run(
             return said.refused(ctx, why).await;
         }
     };
-    let mut workload = match inputs::placed(ctx, &run.body) {
+    let mut workload = match inputs::placed(ctx, &run.body).await {
         Ok(workload) => workload,
         Err(why) => return said.refused(ctx, why).await,
     };

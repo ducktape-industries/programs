@@ -1,6 +1,7 @@
 //! A run's inputs as the host places them: a files input becomes its file's chunks at the snapshot
-//! it names (else the head), and a forge input carries the chunks of the pack files holds for its
-//! commit, if any, so the host fills a commit its forge clone lacks.
+//! it names (else the head), as files' own Stat answers it over the halo's query, and a forge input
+//! carries the chunks of the pack files holds for its commit, if any, so the host fills a commit its forge clone lacks.
+use abi::role::halo::{QUERY, QueryAsk};
 use program::{BlobId, Ctx};
 use serde_json::{Value, json};
 
@@ -38,9 +39,28 @@ pub fn blob_of(value: &Value) -> Result<BlobId, String> {
     }
 }
 
-fn chunks_of(ctx: &Ctx, path: &str, at: Option<BlobId>) -> Result<Option<Vec<BlobId>>, String> {
-    let node = files::client::placed_node(ctx, path, at.as_ref()).map_err(|error| error.message)?;
-    let Some(node) = node else {
+async fn stat(ctx: &Ctx, path: &str, at: Option<BlobId>) -> Result<Option<files::Node>, String> {
+    let query = files::Query::Stat {
+        path: path.into(),
+        at,
+    };
+    let asked = QueryAsk {
+        program: files::PROGRAM.into(),
+        query: abi::encode(&query),
+    };
+    let answer = (ctx.call_raw(QUERY, abi::encode(&asked)).await).map_err(|error| error.message)?;
+    match abi::decode(&answer).map_err(|fault| fault.sentence)? {
+        files::Reply::Stat { entry, .. } => Ok(entry.map(|entry| entry.node)),
+        _ => Err("files answered a Stat with another reply".into()),
+    }
+}
+
+async fn chunks_of(
+    ctx: &Ctx,
+    path: &str,
+    at: Option<BlobId>,
+) -> Result<Option<Vec<BlobId>>, String> {
+    let Some(node) = stat(ctx, path, at).await? else {
         return Ok(None);
     };
     let files::Node::File { file, .. } = node else {
@@ -57,7 +77,7 @@ fn listed(chunks: Vec<BlobId>) -> Value {
     Value::Array(chunks.iter().map(blob_json).collect())
 }
 
-fn placed_input(ctx: &Ctx, input: &mut Value) -> Result<(), String> {
+async fn placed_input(ctx: &Ctx, input: &mut Value) -> Result<(), String> {
     let object = input.as_object_mut().ok_or("an input is no object")?;
     if let Some(files) = object.remove("files") {
         let path = files["path"]
@@ -67,8 +87,8 @@ fn placed_input(ctx: &Ctx, input: &mut Value) -> Result<(), String> {
             Value::Null => None,
             snapshot => Some(blob_of(snapshot)?),
         };
-        let chunks =
-            chunks_of(ctx, path, at)?.ok_or_else(|| format!("files holds no file at {path}"))?;
+        let chunks = (chunks_of(ctx, path, at).await?)
+            .ok_or_else(|| format!("files holds no file at {path}"))?;
         object.insert("chunks".into(), listed(chunks));
         return Ok(());
     }
@@ -79,18 +99,18 @@ fn placed_input(ctx: &Ctx, input: &mut Value) -> Result<(), String> {
         return Err("a forge input names its repo and commit".into());
     };
     let pack = format!("{}/{repo}/{commit}.pack", compute::PACKS);
-    if let Some(chunks) = chunks_of(ctx, &pack, None)? {
+    if let Some(chunks) = chunks_of(ctx, &pack, None).await? {
         forge["pack"] = listed(chunks);
     }
     Ok(())
 }
 
-pub fn placed(ctx: &Ctx, body: &[u8]) -> Result<Value, String> {
+pub async fn placed(ctx: &Ctx, body: &[u8]) -> Result<Value, String> {
     let mut body: Value = serde_json::from_slice(body)
         .map_err(|error| format!("the run's body is no JSON: {error}"))?;
     if let Some(inputs) = body.get_mut("inputs").and_then(Value::as_array_mut) {
         for input in inputs.iter_mut() {
-            placed_input(ctx, input)?;
+            placed_input(ctx, input).await?;
         }
     }
     Ok(body)
