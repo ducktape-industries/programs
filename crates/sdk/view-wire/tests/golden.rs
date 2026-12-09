@@ -1265,6 +1265,50 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 before: "random".into(),
             },
         ),
+        exchange::<WatchSlotCreatables>(
+            (),
+            Creatables {
+                rows: vec![
+                    Creatable {
+                        program: "chat".into(),
+                        label: "Chat".into(),
+                    },
+                    Creatable {
+                        program: "pages".into(),
+                        label: "Page".into(),
+                    },
+                ],
+            },
+        ),
+        exchange::<SlotCreate>(
+            Creatable {
+                program: "chat".into(),
+                label: "Chat".into(),
+            },
+            Created::Made("general".into()),
+        ),
+        exchange::<SlotCreate>(
+            Creatable {
+                program: "pages".into(),
+                label: "Page".into(),
+            },
+            Created::Cancelled,
+        ),
+        exchange::<WatchCreateAsks>(
+            (),
+            CreateAsk {
+                ask: 7,
+                label: "Chat".into(),
+            },
+        ),
+        exchange::<AnswerCreated>(
+            CreateAnswer {
+                ask: 7,
+                item: Some("general".into()),
+            },
+            (),
+        ),
+        exchange::<AnswerCreated>(CreateAnswer { ask: 8, item: None }, ()),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

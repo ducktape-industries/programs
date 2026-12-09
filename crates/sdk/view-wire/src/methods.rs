@@ -2243,6 +2243,14 @@ methods! {
     /// `slot.showing`: `slot.opened` whose item also names what the pane showed until then
     /// ([`SlotShowing`]). `unknown_request` before.
     WatchSlotShowing, "slot.showing", (), SlotShowing;
+    /// `slot.creatables`: every label the app's views name in their manifest's `creates` line, an item at subscribe and one per change.
+    WatchSlotCreatables, "slot.creatables", (), Creatables;
+    /// `slot.create`: asks the view of a program to make one thing of a label, answered once when it is made or let go.
+    SlotCreate, "slot.create", Creatable, Created;
+    /// `host.create_asks`: the asks `slot.create` hands this view, an item each.
+    WatchCreateAsks, "host.create_asks", (), CreateAsk;
+    /// `host.created`: this view's one answer to an ask, which ends it.
+    AnswerCreated, "host.created", CreateAnswer, ();
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
@@ -2270,6 +2278,55 @@ pub struct SlotShowing {
     pub title: String,
     pub retitled: bool,
     pub before: String,
+}
+
+/// What the app's views can make, a row per label a manifest's `creates` line names.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Creatables {
+    pub rows: Vec<Creatable>,
+}
+
+/// One thing a program's view makes, by the label its manifest names it with.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Creatable {
+    pub program: String,
+    pub label: String,
+}
+
+/// How a `slot.create` ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Created {
+    /// The view made it: the item, as its `host.showing` names it.
+    Made(String),
+    /// Nothing was made: the person let the ask go, or its pane or view went first.
+    Cancelled,
+}
+
+/// One ask to make a thing: its number, which `host.created` names, and the label asked for.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CreateAsk {
+    pub ask: u64,
+    pub label: String,
+}
+
+/// A view's answer to an ask: the item it made, or none when the person let it go.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CreateAnswer {
+    pub ask: u64,
+    pub item: Option<String>,
 }
 
 /// An item of a program, as `host.showing`'s grammar names it.

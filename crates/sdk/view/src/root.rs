@@ -57,6 +57,7 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const ORDER: Option<u32> = None;
     const OPENS: &'static [&'static str] = &[];
     const STILLS: bool = false;
+    const CREATES: &'static [&'static str] = &[];
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose
     /// capability is not here is refused `undeclared_capability`, by the

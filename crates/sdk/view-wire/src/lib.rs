@@ -82,8 +82,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `notify.sealed`, `notify.opening` and `notify.opened`. Level 53: the manifest's `stills`
 // line and `link.shows`. Level 54: `slot.showing`. Level 55: `Node::ResizeHandle`'s `hold`,
 // the pane the host sizes while the handle is dragged. Level 56: `slot.endings`, `notify.endings`
-// and `notify.ended`, the asked items a notifier tells have ended.
-pub const WIRE_LEVEL: u32 = 56;
+// and `notify.ended`, the asked items a notifier tells have ended. Level 57: the manifest's
+// `creates` line, `slot.creatables`, `slot.create`, `host.create_asks` and `host.created`.
+pub const WIRE_LEVEL: u32 = 57;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

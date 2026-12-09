@@ -722,6 +722,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const WINDOW_WIDTH: Option<Rems> = Some(design::rem(1180.));
         const WINDOW_HEIGHT: Option<Rems> = Some(design::rem(780.));
         const ORDER: Option<u32> = Some(3);
+        const CREATES: &'static [&'static str] = &["Chat", "Page"];
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -735,7 +736,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,",
             wire::WIRE_LEVEL
         )
     );
@@ -758,6 +759,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         wire::manifest::opens(std::str::from_utf8(&bytes).unwrap()),
         ["grida", "md"]
+    );
+    assert_eq!(
+        wire::manifest::creates(std::str::from_utf8(&bytes).unwrap()),
+        ["Chat", "Page"]
     );
     assert_eq!(
         wire::manifest::height(std::str::from_utf8(&bytes).unwrap()),
@@ -811,7 +816,16 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         height: None,
         order: None,
         stills: false,
+        creates: &[],
     }
+}
+
+#[test]
+#[should_panic(expected = "CREATES lists labels of one line with no comma")]
+fn a_label_with_a_comma_fails_the_build() {
+    let mut chat = manifested(design::rem(300.), None);
+    chat.creates = &["Chat,Page"];
+    chat.bytes::<200>();
 }
 
 #[test]

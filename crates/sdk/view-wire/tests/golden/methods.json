@@ -2980,6 +2980,64 @@
     "request": null
   },
   {
+    "kind": "slot.creatables",
+    "reply": {
+      "rows": [
+        {
+          "label": "Chat",
+          "program": "chat"
+        },
+        {
+          "label": "Page",
+          "program": "pages"
+        }
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.create",
+    "reply": {
+      "Made": "general"
+    },
+    "request": {
+      "label": "Chat",
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "slot.create",
+    "reply": "Cancelled",
+    "request": {
+      "label": "Page",
+      "program": "pages"
+    }
+  },
+  {
+    "kind": "host.create_asks",
+    "reply": {
+      "ask": 7,
+      "label": "Chat"
+    },
+    "request": null
+  },
+  {
+    "kind": "host.created",
+    "reply": null,
+    "request": {
+      "ask": 7,
+      "item": "general"
+    }
+  },
+  {
+    "kind": "host.created",
+    "reply": null,
+    "request": {
+      "ask": 8,
+      "item": null
+    }
+  },
+  {
     "kind": "slot.close",
     "reply": null,
     "request": {

@@ -216,6 +216,17 @@ drops `on_ask`, or when the embedder's view goes before answering; a framed view
 its asks with it. A notice that wants no answer is `host.frame_tell`: the host answers it as it
 hands it on, the listener hears a `FrameAsked` with no `ask`, and nothing stays open. A host before level 50 draws the frame
 without either: `Hosted::frames_hear` says which.
+
+A view that names labels in `CREATES` makes those things when the app asks it to. The
+sidebar's New lists every label the app's views name (`slot.creatables`: `Creatable` rows of
+a program and a label, an item at subscribe and one per change) and asks for one with
+`slot.create`. The host opens that program's view where a link to it opens and hands it the
+ask on `host.create_asks` (`CreateAsk`: a number and the label). The view shows its own way of
+making one and answers once with `host.created` (`CreateAnswer`): the item it made, as its
+`host.showing` names it, or none when the person let it go. The host answers `slot.create`
+`Created::Made(item)` or `Created::Cancelled`, and `Cancelled` too when that pane closes or
+the view goes before answering. `slot.create` is refused `unheard` when no view the app runs
+names that label. A host before level 57 refuses all four `unknown_request`.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an
@@ -779,7 +790,10 @@ since level 34: the views naming none follow in roster order; at least 1, or
 the build fails); then `STILLS`, `1` where the view draws a still of what it
 opens when its embedder gives it `Given { still: true }`, or empty for none
 (`manifest::stills`, since level 53: the app answers `link.shows` from it, so
-an embedder offers a picture only where the opening view draws one); the line list is
+an embedder offers a picture only where the opening view draws one); then `CREATES`, the
+labels of what the view makes, each followed by a comma, or empty for none
+(`manifest::creates`, since level 57: the app lists them in the sidebar's New; one line
+with no comma each, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or

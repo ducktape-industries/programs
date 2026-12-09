@@ -11,7 +11,7 @@ pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 17] = [
+pub const LINES: [&str; 18] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -29,6 +29,7 @@ pub const LINES: [&str; 17] = [
     "height",
     "order",
     "stills",
+    "creates",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -202,6 +203,30 @@ pub fn stills(text: &str) -> bool {
     text.split('\n').nth(16) == Some("1")
 }
 
+pub fn creates(text: &str) -> Vec<String> {
+    let listed = text
+        .split('\n')
+        .nth(17)
+        .and_then(comma_terminated_items)
+        .unwrap_or_default();
+    match listed.iter().all(|label| is_creates_label(label)) {
+        true => listed.into_iter().map(str::to_owned).collect(),
+        false => Vec::new(),
+    }
+}
+
+pub const fn is_creates_label(label: &str) -> bool {
+    let bytes = label.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b',' {
+            return false;
+        }
+        i += 1;
+    }
+    !bytes.is_empty() && !has_control(label)
+}
+
 pub const fn is_extension(extension: &str) -> bool {
     let bytes = extension.as_bytes();
     let mut i = 0;
@@ -291,6 +316,13 @@ pub fn read_notifier_hosts(bytes: &[u8]) -> Vec<String> {
 #[cfg(feature = "manifest")]
 pub fn read_stills(bytes: &[u8]) -> bool {
     manifest_section_text(bytes).is_some_and(stills)
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_creates(bytes: &[u8]) -> Vec<String> {
+    manifest_section_text(bytes)
+        .map(creates)
+        .unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -734,6 +766,23 @@ mod tests {
             assert!(!stills(&format!("{base}\n{unreadable}")), "{unreadable}");
         }
         assert_eq!(order(&format!("{base}\n1")), Some(2));
+    }
+
+    #[test]
+    fn a_manifest_lists_what_its_view_creates_and_one_built_before_it_lists_none() {
+        let base = "ducktape.view.manifest\nApp\n\n\n320\n56\n\n\nnone\n420\n\n13\n\n\n780\n2\n";
+        assert_eq!(creates(&format!("{base}\nChat,Page,")), ["Chat", "Page"]);
+        assert_eq!(creates(&format!("{base}\nChat,\nlater")), ["Chat"]);
+        assert!(creates(&format!("{base}\n")).is_empty());
+        assert!(creates(base).is_empty());
+        for unreadable in ["Chat", ",", "Chat,,", "Ch\u{7}at,"] {
+            assert!(
+                creates(&format!("{base}\n{unreadable}")).is_empty(),
+                "{unreadable}"
+            );
+        }
+        assert!(stills(&format!("{base}1\nChat,")));
+        assert!(Manifest::parse(&format!("{base}\nChat,")).is_some());
     }
 
     #[test]

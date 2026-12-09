@@ -156,6 +156,7 @@ pub struct Manifested {
     pub height: Option<Rems>,
     pub order: Option<u32>,
     pub stills: bool,
+    pub creates: &'static [&'static str],
 }
 
 impl Manifested {
@@ -174,6 +175,7 @@ impl Manifested {
             height: V::WINDOW_HEIGHT,
             order: V::ORDER,
             stills: V::STILLS,
+            creates: V::CREATES,
         }
     }
 
@@ -192,6 +194,7 @@ impl Manifested {
             height: None,
             order: None,
             stills: false,
+            creates: &[],
         }
     }
 
@@ -236,12 +239,18 @@ impl Manifested {
         if let Some(order) = self.order {
             len += digits(order);
         }
-        len + 1 + self.stills as usize
+        len += 1 + self.stills as usize + 1;
+        let mut i = 0;
+        while i < self.creates.len() {
+            len += self.creates[i].len() + 1;
+            i += 1;
+        }
+        len
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group, opens, height, order, stills), at compile time: a window
+    // tint, width, hosts, root, group, opens, height, order, stills, creates), at compile time: a window
     // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -331,6 +340,17 @@ impl Manifested {
         if self.stills {
             at = put(&mut out, at, b"1");
         }
+        at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.creates.len() {
+            assert!(
+                wire::manifest::is_creates_label(self.creates[i]),
+                "CREATES lists labels of one line with no comma (Chat)"
+            );
+            at = put(&mut out, at, self.creates[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
         assert!(at == N);
         out
     }
@@ -341,13 +361,14 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 17);
+const _: () = assert!(wire::manifest::LINES.len() == 18);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
 // [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
-// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`], [`View::STILLS`].
+// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`], [`View::STILLS`],
+// [`View::CREATES`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }
