@@ -50,6 +50,11 @@ fn founded() -> Vec<paths::Root> {
             depth: 2,
             owner: Some(Owner::Program("chat".into())),
         },
+        Root {
+            name: "files".into(),
+            depth: 1,
+            owner: Some(Owner::Program(PROGRAM.into())),
+        },
     ]
 }
 

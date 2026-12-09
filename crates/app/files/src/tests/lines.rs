@@ -1,6 +1,6 @@
 //! Each object on its path's line: a newer put lets the old version go, a remove or a move lets
 //! go of every line beneath, a base is checked by the rows commits wrote, a diff folds them, and
-//! `HoldHead` puts the head's objects back on their lines.
+//! `HoldHead` puts the head's objects back on their lines and commits the walk's end.
 use ::program::ProgramId;
 
 use super::*;
@@ -380,20 +380,30 @@ fn a_diff_folds_what_each_commit_recorded_both_ways() {
 #[test]
 fn hold_head_puts_the_heads_objects_back_on_their_lines_one_folder_a_call() {
     let host = held_tree();
-    let before = lines(&host);
+    let before = shared_lines(&host);
     unheld(&host);
     assert_eq!(
         chain(&host, None),
         ["/", "/shared", "/shared/d", "/shared/d/e", "/shared/z"]
     );
-    assert_eq!(lines(&host), before);
+    assert_eq!(shared_lines(&host), before);
     all_held(&host);
+    walk_ended(&host);
     assert_eq!(
-        chain(&host, None).len(),
-        5,
-        "a second chain changes nothing"
+        chain(&host, None),
+        [
+            "/",
+            "/files",
+            "/shared",
+            "/shared/d",
+            "/shared/d/e",
+            "/shared/z"
+        ],
+        "a second chain walks the first one's end too"
     );
-    assert_eq!(lines(&host), before);
+    assert_eq!(shared_lines(&host), before);
+    all_held(&host);
+    walk_ended(&host);
 }
 
 #[test]
@@ -423,7 +433,7 @@ fn hold_head_stops_at_a_cursor_and_resumes_past_a_commit_that_moved_the_head() {
 #[test]
 fn two_hold_head_chains_at_once_each_end_and_leave_every_object_held() {
     let host = held_tree();
-    let before = lines(&host);
+    let before = shared_lines(&host);
     unheld(&host);
     let (mut one, mut two) = (None, None);
     let (mut ones, mut twos) = (Vec::new(), Vec::new());
@@ -440,15 +450,35 @@ fn two_hold_head_chains_at_once_each_end_and_leave_every_object_held() {
     }
     assert_eq!(ones, twos);
     assert_eq!(ones.len(), 5);
-    assert_eq!(lines(&host), before);
+    assert_eq!(shared_lines(&host), before);
+    all_held(&host);
+    walk_ended(&host);
+}
+
+#[test]
+fn hold_head_on_an_empty_filesystem_books_nothing_and_commits_its_end() {
+    let host = host();
+    assert_eq!(step(&host, None), (None, None));
+    walk_ended(&host);
     all_held(&host);
 }
 
 #[test]
-fn hold_head_on_an_empty_filesystem_holds_nothing_and_books_nothing() {
+fn hold_head_past_the_root_is_files_own_next_call_alone() {
+    let host = held_tree();
+    let op = Op::HoldHead {
+        after: Some("/~".into()),
+    };
+    assert_eq!(refused(&host, ada(), op).code, code::UNAUTHORIZED);
+    assert!(text(&host, "/files/hold-head", None).is_err());
+}
+
+#[test]
+fn a_walk_whose_params_name_no_root_of_files_own_ends_refused() {
+    ROOTS.with(|roots| roots.borrow_mut().retain(|root| root.name != "files"));
     let host = host();
-    assert_eq!(step(&host, None), (None, None));
-    assert!(lines(&host).is_empty());
+    let op = Op::HoldHead { after: None };
+    assert_eq!(refused(&host, ada(), op).code, code::NOT_FOUND);
 }
 
 fn held_tree() -> MockHost {
@@ -503,8 +533,12 @@ fn booked(emitted: &[abi::Message]) -> Option<Option<String>> {
 
 fn step(host: &MockHost, after: Option<String>) -> (Option<String>, Option<Option<String>>) {
     host.take_emissions();
+    let env = match &after {
+        Some(_) => ada().from_program(PROGRAM, None),
+        None => ada(),
+    };
     let op = Op::HoldHead { after };
-    host.attempt(|| Files::execute(&host.exec(ada()), op))
+    host.attempt(|| Files::execute(&host.exec(env), op))
         .unwrap();
     let held: Option<String> = abi::decode(&host.take_output()).unwrap();
     let next = booked(&host.take_emissions());
@@ -552,6 +586,27 @@ fn all_held(host: &MockHost) {
         };
         assert_eq!(held.get(&on(&entry.path)), Some(&id), "{}", entry.path);
     }
+}
+
+fn shared_lines(host: &MockHost) -> BTreeMap<Vec<u8>, BlobId> {
+    let shared = beneath("/shared");
+    lines(host)
+        .into_iter()
+        .filter(|(line, _)| line.starts_with(&shared))
+        .collect()
+}
+
+fn walk_ended(host: &MockHost) {
+    let end = text(host, "/files/hold-head", None).unwrap();
+    let ended_here = format!("ended at height {}", ada().height);
+    assert!(end.contains(&ended_here), "{end}");
+    let Reply::Head(Some(row)) = ask(host, Query::Head).unwrap() else {
+        panic!("no head")
+    };
+    assert_eq!(
+        (row.author, row.message.as_str()),
+        (Principal::Root, "HoldHead walked the whole head")
+    );
 }
 
 #[test]
@@ -691,8 +746,8 @@ fn hold_head_holds_every_file_that_reads_and_records_one_whose_chunk_is_gone() {
     );
     assert_eq!(
         chain(&host, None).len(),
-        5,
-        "a second chain changes nothing"
+        6,
+        "a second chain walks the first one's end too"
     );
     assert_eq!(lost(&host).len(), 1);
 }

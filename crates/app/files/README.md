@@ -54,7 +54,12 @@ bytes. A commit with no base that finds the path already there, and a commit on 
 older than the records, are refused naming no commit. `HoldHead { after }` puts one folder of the head (the first after
 `after` in path order; the root and the snapshot when none) and each file object in it
 on their lines, then books the next call a block later, so the one-time step for objects
-put before files held them there runs as a chain of bounded calls. A file whose object or
+put before files held them there runs as a chain of bounded calls. Anyone starts a chain at the root; only files' own booked next call passes
+`after`, so an end always follows a walk of the whole head. The call that finds no folder
+left commits the walk's end, as the network, to `/<root>/hold-head`, where `<root>` is the
+root files' params give the program (`Owner::Program`, depth 1 or more, so the chain alone
+writes it), with the height it ended at: the end is a commit anyone can wait on. With no
+such root in its params, that last call is refused and nothing marks the end. A file whose object or
 a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
 (its path, its file object and the ids the network lacks), so the chain goes on past it;
 `Lost { page }` answers those rows in path order, leaving out paths in a sealed folder the

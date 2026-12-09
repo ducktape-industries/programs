@@ -1,31 +1,91 @@
 //! `HoldHead`: one folder of the head a call, the first after `after` in path order (the root and
-//! the snapshot when none), put again on its line with each file object and chunk in it; a file
-//! missing an object is held as far as it reads and kept in `lost/` (`lost.rs`).
-use ::program::{BlobId, Error, ExecCtx, Reply};
+//! the snapshot when none), held on its line with each file object and chunk in it (`lost.rs` keeps
+//! a file missing one); the call that finds no folder left commits the walk's end in its own root.
+use std::collections::BTreeMap;
+
+use ::program::{BlobId, Error, ExecCtx, Principal, Reply, not_found, unauthorized};
 
 use crate::objects::{
-    At, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, chunk_lines, decoded,
-    hold_chunks, line, put_file, put_on, tree,
+    At, CHUNK, COMMIT_CHUNKS, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body,
+    chunk_lines, decoded, hold_chunks, line, put_file, put_on, tree,
 };
-use crate::paths::{join, segments};
+use crate::paths::{Roots, join, segments};
 use crate::state::HEAD;
-use crate::{Node, Op, PROGRAM};
+use crate::{Change, Content, Node, Op, PROGRAM};
 
 pub(crate) fn hold_head(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
+    if let Some(after) = &after {
+        continues_its_own_chain(ctx, after)?;
+    }
     let held = hold_next(ctx, after)?;
-    if let Some(path) = &held {
-        let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-        let next = scheduler_contract::Op::Schedule {
-            height: ctx.env().height.saturating_add(1),
-            target: PROGRAM.into(),
-            payload: abi::encode(&Op::HoldHead {
-                after: Some(path.clone()),
-            }),
-        };
-        ctx.emit(scheduler, &next, Reply::None);
+    match &held {
+        Some(path) => book_the_next_call(ctx, path)?,
+        None => commit_the_walks_end(ctx)?,
     }
     ctx.set_return_data(abi::encode(&held));
     Ok(())
+}
+
+fn continues_its_own_chain(ctx: &ExecCtx, after: &str) -> Result<(), Error> {
+    if ctx.sent_by_program(ctx.env().program.as_str())? {
+        return Ok(());
+    }
+    Err(unauthorized(format!(
+        "HoldHead past {after} is the chain's own next call, which files books for itself: start a chain at the root with after: null, so its end follows a walk of the whole head"
+    )))
+}
+
+fn book_the_next_call(ctx: &ExecCtx, path: &str) -> Result<(), Error> {
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    let next = scheduler_contract::Op::Schedule {
+        height: ctx.env().height.saturating_add(1),
+        target: PROGRAM.into(),
+        payload: abi::encode(&Op::HoldHead {
+            after: Some(path.to_owned()),
+        }),
+    };
+    ctx.emit(scheduler, &next, Reply::None);
+    Ok(())
+}
+
+fn walks_end_path(ctx: &ExecCtx) -> Result<String, Error> {
+    let env = ctx.env();
+    let program = env.program.as_str();
+    let roots = Roots::read(ctx)?;
+    let Some(root) = roots.kept_by(program) else {
+        return Err(not_found(format!(
+            "files' params name no root {program} keeps (depth 1 or more, owner Program({program})), so the walk's end has no path the chain alone writes"
+        )));
+    };
+    Ok(format!("/{root}/hold-head"))
+}
+
+fn commit_the_walks_end(ctx: &ExecCtx) -> Result<(), Error> {
+    let path = walks_end_path(ctx)?;
+    let text = format!(
+        "HoldHead held every folder of the head, and its walk ended at height {}. The Lost query lists each file it could not hold whole.\n",
+        ctx.env().height
+    );
+    let size = text.len() as u64;
+    let chunk = put_on(ctx, CHUNK, text.into_bytes(), COMMIT_CHUNKS.to_vec())?;
+    let end = vec![Change::Put {
+        path,
+        exec: false,
+        meta: BTreeMap::new(),
+        content: Content::Chunks {
+            size,
+            chunks: vec![chunk],
+        },
+    }];
+    crate::sealed::plain(ctx, &end)?;
+    let base = HEAD.get(ctx)?.map(|row| row.id);
+    crate::commit::commit(
+        ctx,
+        Principal::Root,
+        base,
+        "HoldHead walked the whole head".to_owned(),
+        end,
+    )
 }
 
 fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Error> {
