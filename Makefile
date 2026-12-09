@@ -170,7 +170,8 @@ $(addprefix wasm-programs/,$(PROGRAMS)): wasm-programs/%:
 	@mkdir -p $(WASM_OUT)
 	+@$(call program_build,$*) && $(call place,$(call program_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).wasm)
 
-## the whole suite; the founding suite runs `make wasm-programs` itself.
+## every crate's tests. The founding suite (crates/system/programs/tests/system.rs)
+## is `test = false` and runs only as `cargo test -p programs --test system`.
 test:
 	$(CARGO) test --workspace
 

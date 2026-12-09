@@ -148,12 +148,14 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    each prints what to do next, down to its place in `crates/sdk/founding`
    ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).
    `make scaffold-check` proves both still build, gate and test. `make test`
-   runs everything; the founding suite builds the boot set itself.
+   runs every crate's tests. The founding suite is left out of it and runs as
+   `cargo test -p programs --test system`, building the boot set itself.
 
 ## Building
 
-`make test` (`cargo test --workspace`; the founding suite runs `make
-wasm-programs` itself), clippy, `make program-wasm-check`,
+`make test` (`cargo test --workspace`, which leaves out the founding suite;
+`cargo test -p programs --test system` runs it, and it runs `make wasm-programs`
+itself), clippy, `make program-wasm-check`,
 `make view-wasm-check`, `make wasm-views`, `make scaffold-check`,
 `make wasm-reproducible` and `make dl-publish-check` are the checks; no CI
 workflow runs them, so they run as compute runs before a change lands. The toolchain is pinned in `rust-toolchain.toml`.

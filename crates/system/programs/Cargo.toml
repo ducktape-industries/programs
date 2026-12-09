@@ -10,6 +10,11 @@ edition.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[[test]]
+name = "system"
+path = "tests/system.rs"
+test = false
+
 [features]
 program = []
 # `describe` makes this crate\'s wasm build the `ducktape.describe` module:
