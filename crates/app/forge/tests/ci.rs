@@ -56,7 +56,6 @@ steps = ["make"]
 const ON_PUSH_GOING_ON_ONCE_STARTED: &str = r#"
 [on]
 push = ["main"]
-supersede = "unstarted"
 
 [[jobs]]
 id = "build"
@@ -68,7 +67,6 @@ steps = ["make"]
 const ON_DISPATCH_GOING_ON_ONCE_STARTED: &str = r#"
 [on]
 dispatch = ["nightly"]
-supersede = "unstarted"
 
 [[jobs]]
 id = "build"
@@ -82,6 +80,17 @@ runs-on = ["mac"]
 runners = [4]
 needs = ["build"]
 steps = ["mirror"]
+"#;
+
+const ON_CHANGE: &str = r#"
+[on]
+change = ["opened", "updated"]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
 "#;
 
 const NAME_HOLDER: store::Item<u64> = store::Item::new("holder");
@@ -434,7 +443,7 @@ fn a_failed_need_skips_what_waits_on_it_and_a_rerun_that_passes_brings_it_back()
 }
 
 #[test]
-fn the_next_push_supersedes_what_its_branch_still_runs() {
+fn the_next_push_replaces_what_its_branch_has_not_started() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let mut store = MemoryObjects::new(Hash::Sha1);
     let first = with_workflow(&mut store, &[], Some(ON_PUSH));
@@ -460,6 +469,111 @@ fn the_next_push_supersedes_what_its_branch_still_runs() {
         queued_for(&rig, RUNNER_ACCOUNT),
         [check_of(&rig, &second.to_hex(), "build").id]
     );
+}
+
+#[test]
+fn a_push_replaces_a_queued_run_of_its_branch_and_leaves_a_started_one_to_finish() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let first = with_workflow(&mut store, &[], Some(ON_PUSH_GOING_ON_ONCE_STARTED));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let started = check_of(&rig, &first.to_hex(), "build");
+    as_runner(&mut rig, &Op::Claim { check: started.id }).unwrap();
+    let second = with_workflow(&mut store, &[first], Some(ON_PUSH_GOING_ON_ONCE_STARTED));
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+    let queued = check_of(&rig, &second.to_hex(), "build");
+    let third = with_workflow(&mut store, &[second], Some(ON_PUSH_GOING_ON_ONCE_STARTED));
+    push(&mut rig, &store, &[(second, third, "refs/heads/main")]);
+
+    assert_eq!(
+        check_of(&rig, &first.to_hex(), "build").state,
+        CiState::Running
+    );
+    assert_eq!(
+        check_of(&rig, &second.to_hex(), "build").state,
+        CiState::Superseded
+    );
+    let replaced_status = statuses(&rig, &second.to_hex())
+        .into_iter()
+        .find(|status| status.context == "ci.toml#build")
+        .expect("the replaced build keeps its status");
+    let superseded = CheckState::Superseded {
+        by: Some(third.to_hex()),
+    };
+    assert_eq!(replaced_status.state, superseded);
+    let newest = check_of(&rig, &third.to_hex(), "build");
+    assert_eq!(newest.state, CiState::Queued);
+    let runner_queue = queued_for(&rig, RUNNER_ACCOUNT);
+    assert!(runner_queue.contains(&newest.id));
+    assert!(!runner_queue.contains(&queued.id));
+
+    as_runner(&mut rig, &passed(started.id)).unwrap();
+    assert_eq!(
+        check_of(&rig, &first.to_hex(), "build").state,
+        CiState::Passed
+    );
+}
+
+#[test]
+fn a_file_that_still_names_on_supersede_is_superseded_as_its_line_says() {
+    let never = ON_PUSH.replace(
+        "push = [\"main\"]\n",
+        "push = [\"main\"]\nsupersede = \"never\"\n",
+    );
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let first = with_workflow(&mut store, &[], Some(&never));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let second = with_workflow(&mut store, &[first], Some(&never));
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+
+    assert_eq!(
+        check_of(&rig, &first.to_hex(), "build").state,
+        CiState::Superseded
+    );
+    assert_eq!(
+        check_of(&rig, &second.to_hex(), "build").state,
+        CiState::Queued
+    );
+}
+
+#[test]
+fn a_new_change_head_ends_its_older_heads_run_even_once_started() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], None, TIME as i64);
+    let first = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 1);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), base, "refs/heads/main"),
+            (zero(), first, "refs/heads/topic"),
+        ],
+    );
+    rig.execute(&Op::ChangeOpen {
+        repo: REPO.into(),
+        from: reference("topic"),
+        into: MAIN.to_vec(),
+        title: "Topic".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    })
+    .unwrap();
+    let started = check_of(&rig, &first.to_hex(), "build");
+    as_runner(&mut rig, &Op::Claim { check: started.id }).unwrap();
+    let second = with_workflow_at(&mut store, &[first], Some(ON_CHANGE), TIME as i64 + 2);
+    push(&mut rig, &store, &[(first, second, "refs/heads/topic")]);
+
+    assert_eq!(
+        check_of(&rig, &first.to_hex(), "build").state,
+        CiState::Superseded
+    );
+    assert_eq!(
+        check_of(&rig, &second.to_hex(), "build").state,
+        CiState::Queued
+    );
+    assert!(as_runner(&mut rig, &passed(started.id)).is_err());
 }
 
 #[test]

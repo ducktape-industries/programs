@@ -1,6 +1,6 @@
 //! A workflow file, `.forge/workflows/<name>.toml`: the events that run it (`on.push` branches, a
-//! trailing `*` taking every branch that starts so, `on.change`, `on.dispatch`, `on.trigger`,
-//! `on.supersede`), its jobs, each one check, and `notify.channel`.
+//! trailing `*` taking every branch that starts so, `on.change`, `on.dispatch`, `on.trigger`),
+//! its jobs, each one check, and `notify.channel`.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -33,7 +33,8 @@ struct On {
     change: Vec<String>,
     #[serde(default = "by_trigger")]
     trigger: bool,
-    supersede: Option<String>,
+    #[serde(default, rename = "supersede")]
+    _supersede: Option<String>,
     #[serde(default)]
     dispatch: Vec<String>,
 }
@@ -94,21 +95,8 @@ pub(crate) struct Workflow {
     updated: bool,
     trigger: bool,
     dispatch: Vec<String>,
-    pub(crate) supersede: Supersede,
     pub(crate) jobs: Vec<CiJob>,
     pub(crate) forge_inputs: Vec<(String, Vec<ForgeInput>)>,
-}
-
-/// Which of this workflow's earlier runs a newer run on the same line ends.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Supersede {
-    /// Every one still going.
-    #[default]
-    Every,
-    /// Only those with no check started.
-    Unstarted,
-    /// None.
-    Never,
 }
 
 const CHANGE_EVENTS: [&str; 2] = ["opened", "updated"];
@@ -125,16 +113,6 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
             "on.change takes \"opened\" and \"updated\", not {unknown:?}"
         ));
     }
-    let supersede = match file.on.supersede.as_deref() {
-        None => Supersede::Every,
-        Some("unstarted") => Supersede::Unstarted,
-        Some("never") => Supersede::Never,
-        Some(other) => {
-            return Err(format!(
-                "on.supersede takes \"unstarted\" or \"never\", not {other:?}"
-            ));
-        }
-    };
     let mut ids = BTreeSet::new();
     let mut jobs = Vec::new();
     let mut forge_inputs = Vec::new();
@@ -212,7 +190,6 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         updated: names("updated"),
         trigger: file.on.trigger,
         dispatch: file.on.dispatch,
-        supersede,
         push: file.on.push,
         jobs,
         forge_inputs,

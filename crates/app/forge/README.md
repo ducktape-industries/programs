@@ -591,18 +591,19 @@ watchers `first..=last`) has run over it; a watch set under the new id already i
 forge reads a commit's `.forge/workflows/*.toml` itself when one of its own events names that
 commit, and runs each job as one check. A file is `name`, `on` (`push`: branches, a trailing `*`
 taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`: event types;
-`trigger`, true unless set false; `supersede`: `unstarted`, a run a newer one on its line supersedes only before any of its checks
-starts and that otherwise goes on until a newer run of the same file on its line passes whole,
-which supersedes what it still runs; or `never`; every going run when left out), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
+`trigger`, true unless set false), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
 toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
 a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
-placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `cpu`, `memory`
-and `scratch` are read and ignored, and any other key makes the file a run with an error and no
+placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `on.supersede`, `cpu`,
+`memory` and `scratch` are read and ignored, and any other key makes the file a run with an error and no
 check. A ref moved by a push or merge starts the files whose `on.push` takes the branch; a change
 opened or given a new head starts `on.change`; a `Dispatch` starts `on.dispatch`; `Trigger {
 repo, commit }` (any account) starts every file with `on.trigger`. A newer run of the same file
 on the same line (the branch, `change/<n>`, `merge/<n>` or `dispatch/<type>`) ends the older
-runs' checks as `Superseded`, as `on.supersede` says.
+runs' checks as `Superseded`, as the line says: a newer head of a change, or a newer squash on a
+merge line, ends every going run; a newer push to a branch, or a newer dispatch, ends a run only
+while none of its checks has started, and a started run goes on to its end unless a newer run of
+the same file on its line passes whole first, which ends what it still runs.
 
 Each check is `Waiting` until every job it `needs` passed (`Skipped` once one ended otherwise),
 then `Queued`, `Running`, and ends `Passed`, `Failed`, `Errored` (its runner broke, not the

@@ -22,7 +22,7 @@ use crate::state::{
     CI_HOLDING, CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS,
     CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
 };
-use workflow::{Supersede, WORKFLOWS};
+use workflow::WORKFLOWS;
 
 const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
 const RUN_OUTPUT_LINE: &[u8] = b"ci-run/";
@@ -244,7 +244,6 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
         let named = Named {
             name: parsed.name.clone(),
             notify: parsed.notify.clone(),
-            supersede: parsed.supersede,
         };
         let handed = match &started.payload {
             None => Ok(None),
@@ -344,7 +343,6 @@ fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
         let named = Named {
             name: parsed.name.clone(),
             notify: parsed.notify.clone(),
-            supersede: Supersede::Every,
         };
         let pinned = match pinned_forge_inputs(ctx, &parsed) {
             Ok(pinned) => pinned,
@@ -427,7 +425,6 @@ fn workflow_files(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Files, Err
 struct Named {
     name: Option<String>,
     notify: Option<String>,
-    supersede: Supersede,
 }
 
 fn stored(
@@ -455,10 +452,9 @@ fn stored(
         CI_TARGETS.put(ctx, &id, target);
     }
     CI_BY_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), id));
-    let never_superseded = named.supersede == Supersede::Never;
-    if let Some(line) = superseding_line(&run.event).filter(|_| !never_superseded) {
+    if let Some(line) = superseding_line(&run.event) {
         CI_LINES.insert(ctx, &(run.repo.clone(), line, id));
-        if named.supersede == Supersede::Unstarted {
+        if goes_on_once_started(&run.event) {
             CI_KEEP_STARTED.insert(ctx, &id);
         }
     }
@@ -1463,6 +1459,16 @@ fn superseding_line(event: &CiEvent) -> Option<Vec<u8>> {
         CiEvent::Opened { n } | CiEvent::Updated { n } => Some(change_line(*n)),
         CiEvent::Merge { n } => Some(merge_line(*n)),
         CiEvent::Manual => None,
+    }
+}
+
+fn goes_on_once_started(event: &CiEvent) -> bool {
+    match event {
+        CiEvent::Push { .. } | CiEvent::Dispatch { .. } => true,
+        CiEvent::Opened { .. }
+        | CiEvent::Updated { .. }
+        | CiEvent::Merge { .. }
+        | CiEvent::Manual => false,
     }
 }
 
