@@ -27,12 +27,18 @@ pub(crate) struct Spot {
     pub(crate) line: usize,
 }
 
-/// A name under the pointer while the command key is held, and where the pointer is.
+/// A name under the pointer while the command key is held, and where the pointer came onto it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pointed {
     pub(crate) line: usize,
     pub(crate) word: Range<usize>,
     pub(crate) at: (f32, f32),
+}
+
+impl Pointed {
+    pub(crate) fn names(&self, other: &Pointed) -> bool {
+        self.line == other.line && self.word == other.word
+    }
 }
 
 /// Where a name is defined.
@@ -396,7 +402,11 @@ impl Forge {
     }
 
     pub(crate) fn point(&mut self, pointed: Option<Pointed>, cx: &mut Context<Self>) {
-        if self.editor.pointed != pointed {
+        let kept = match (&self.editor.pointed, &pointed) {
+            (Some(was), Some(now)) => was.names(now),
+            (was, now) => was.is_none() && now.is_none(),
+        };
+        if !kept {
             self.editor.pointed = pointed;
             cx.notify();
         }

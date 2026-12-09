@@ -1817,6 +1817,27 @@ fn enter_in_the_grant_field_grants_for_the_owner_only() {
 }
 
 #[test]
+fn the_definition_card_stays_where_the_pointer_came_onto_its_name() {
+    let (mut cx, view) = booted("default");
+    let pointed = |x: f32, word: std::ops::Range<usize>| crate::editor::Pointed {
+        line: 3,
+        word,
+        at: (x, 10.),
+    };
+    cx.update(&view, |forge, _, cx| {
+        forge.point(Some(pointed(4., 2..6)), cx)
+    });
+    cx.update(&view, |forge, _, cx| {
+        forge.point(Some(pointed(40., 2..6)), cx)
+    });
+    view.read(|forge| assert_eq!(forge.editor.pointed, Some(pointed(4., 2..6))));
+    cx.update(&view, |forge, _, cx| {
+        forge.point(Some(pointed(60., 8..9)), cx)
+    });
+    view.read(|forge| assert_eq!(forge.editor.pointed, Some(pointed(60., 8..9))));
+}
+
+#[test]
 fn the_narrow_window_folds_the_rail_and_the_dock_into_toggles() {
     let (mut cx, view) = opened("default");
     cx.simulate_resize(720., 600.);
