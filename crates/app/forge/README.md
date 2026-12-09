@@ -544,10 +544,10 @@ With each event below it also tells conversations, in the op that made the event
 
 | event | `Follow` | notice group | status | detail | concerns |
 |---|---|---|---|---|---|
-| `Opened` | the author and the reviewers | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when no reviewer is asked | the reviewers, or the repository's owner when none is asked |
+| `Opened` | the author and the reviewers | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when no reviewer is asked | the reviewers, or the repository's owner when none is asked, and each account its body mentions |
 | `Head` | | `head <repo> <n>` | Running | `new head <oid>` | the reviewers |
 | `Edited` asking reviewers | the reviewers it asks | `requested <repo> <n>` | Running | `review requested` | the reviewers it asks |
-| `Reviewed` | the review's author | `review <id> <repo> <n>` | Passed, Failed or Note by verdict | `review <id>: approved`, `changes requested` or `commented` | the author and the reviewers |
+| `Reviewed` | the review's author | `review <id> <repo> <n>` | Passed, Failed or Note by verdict | `review <id>: approved`, `changes requested` or `commented` | the author, the reviewers and each account its body or a line comment mentions |
 | `Merged` | | `merged <repo> <n>` | Passed | `merged into <branch>` | the author and the reviewers |
 | `Closed` | | `closed <repo> <n>` | Note | `closed` | the author and the reviewers |
 | `Left` of an open change | | `left <repo> <n>` | Note | `left its merge line into <branch> without landing: <reason>` | the author and the reviewers |
@@ -555,7 +555,11 @@ With each event below it also tells conversations, in the op that made the event
 Each notice is a `Notify` at the change's address with kind `change` (`NOTICE`), subject
 `<repo> #<n>: <title>`, link `<forge>/<repo>/change/<n>`, message id `<forge>:notice-<k>` (`k`
 counts forge's notices, `NOTICES`), and `by` the account that acted, which is never among the
-concerns. A review's notice carries its body and each line comment as `text`. A new head and a
+concerns. A review's notice carries its body and each line comment as `text`. A mention is a
+`<@N>` as conversations reads it (`parse_message`, `attributed::mentioned`): one inside code
+is none, and one of a number no account holds (identity contract `RequireAccount::holds_account`,
+the check conversations' `require_account` is built on) is dropped, so it never makes
+conversations refuse the notice. A new head and a
 request are posted only when they concern someone besides that account. A change that leaves
 its line because it closed or merged is told by that `Closed` or `Merged` notice alone. Every op forge sends
 conversations is `Reply::Wanted`: a refusal never fails forge's write.

@@ -4,8 +4,10 @@ use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply as Wanted};
 use borsh::BorshSerialize;
+use conversations::attributed::mentioned;
 use conversations::message::Status;
 use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags};
+use identity_contract::RequireAccount as _;
 
 use crate::contract::{Query, Reply, Watched, valid_repo_name};
 use crate::review_contract::{Change, ChangeState, ReviewDraft, Side, Verdict};
@@ -177,6 +179,18 @@ impl Event {
         }
     }
 
+    fn said<'a>(&'a self, change: &'a Change) -> Option<&'a str> {
+        match self {
+            Event::Opened => Some(&change.body),
+            Event::Reviewed { text, .. } => text.as_deref(),
+            Event::Closed
+            | Event::Merged
+            | Event::NewHead { .. }
+            | Event::Requested { .. }
+            | Event::Left { .. } => None,
+        }
+    }
+
     fn concerns(
         &self,
         ctx: &QueryCtx,
@@ -184,7 +198,7 @@ impl Event {
         change: &Change,
     ) -> Result<Vec<Principal>, Error> {
         let asks_review = !change.reviewers.is_empty();
-        Ok(match self {
+        let mut concerns = match self {
             Event::Opened if asks_review => change.reviewers.clone(),
             Event::Opened => vec![load_repo(ctx, repo)?.owner],
             Event::Closed | Event::Merged | Event::Reviewed { .. } | Event::Left { .. } => {
@@ -195,8 +209,24 @@ impl Event {
             }
             Event::NewHead { .. } => change.reviewers.clone(),
             Event::Requested { reviewers } => reviewers.clone(),
-        })
+        };
+        if let Some(said) = self.said(change) {
+            concerns.extend(named_in(ctx, said)?);
+        }
+        Ok(concerns)
     }
+}
+
+fn named_in(ctx: &QueryCtx, said: &str) -> Result<Vec<Principal>, Error> {
+    let blocks = conversations::parse_message(said);
+    let named: BTreeSet<AccountNumber> = mentioned(&blocks).collect();
+    let mut held = Vec::new();
+    for number in named {
+        if ctx.holds_account(number)? {
+            held.push(Principal::Account(number));
+        }
+    }
+    Ok(held)
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {

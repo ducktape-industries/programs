@@ -32,7 +32,7 @@ pub struct Reacted {
     pub emoji: String,
 }
 
-pub(crate) fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber> + '_ {
+pub fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber> + '_ {
     crate::every_block(blocks)
         .flat_map(Block::spans)
         .flat_map(|span| &span.marks)

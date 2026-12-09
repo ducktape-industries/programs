@@ -113,6 +113,10 @@ fn heard(sandbox: &MemorySandbox) -> Vec<conversations::Op> {
 }
 
 fn opened(sandbox: &MemorySandbox, reviewers: Vec<Principal>) -> Oid {
+    opened_saying(sandbox, reviewers, "")
+}
+
+fn opened_saying(sandbox: &MemorySandbox, reviewers: Vec<Principal>, body: &str) -> Oid {
     let mut source = MemoryObjects::new(Hash::Sha1);
     let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
     let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
@@ -128,7 +132,7 @@ fn opened(sandbox: &MemorySandbox, reviewers: Vec<Principal>) -> Oid {
         from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
         into: b"refs/heads/main".to_vec(),
         title: "Feature".into(),
-        body: String::new(),
+        body: body.into(),
         reviewers,
     };
     act(sandbox, OWNER, &open).unwrap();
@@ -302,6 +306,52 @@ fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
     );
     assert_eq!(review.by, Some(person(WRITER)));
     assert_eq!(review.text.as_deref(), Some("Reads right."));
+}
+
+#[test]
+fn whoever_a_change_s_body_mentions_is_told_it_opened() {
+    let sandbox = talked();
+    let body = "<@13> please look; `<@12>` is code, <@99> holds no account and <@11> opened it.";
+    opened_saying(&sandbox, Vec::new(), body);
+    let [opening] = told(&heard(&sandbox)).try_into().ok().expect("one notice");
+    assert_eq!(opening.notice.detail, "opened");
+    assert_eq!(
+        opening.notice.concerns,
+        [13],
+        "the account it mentions; never code, a number no account holds or who acted"
+    );
+}
+
+#[test]
+fn whoever_a_review_s_words_mention_is_told_it_though_no_reviewer_is_asked() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, Vec::new());
+    let review = Op::ReviewSubmit {
+        repo: REPO.into(),
+        n: 1,
+        review: forge::ReviewDraft {
+            commit_oid: feature.to_hex(),
+            base_oid: None,
+            verdict: forge::Verdict::Comment,
+            body: "Fixed; <@13> please look again.".into(),
+            comments: vec![forge::LineComment {
+                path: b"a".to_vec(),
+                side: forge::Side::New,
+                line: 1,
+                body: "<@12> this line".into(),
+            }],
+        },
+    };
+    act(&sandbox, OWNER, &review).unwrap();
+    let notices = told(&heard(&sandbox));
+    let review = notices.last().expect("the review's notice");
+    assert_eq!(review.notice.group, "review 1 project 1");
+    assert_eq!(
+        review.notice.concerns,
+        [12, 13],
+        "each account its body or a line comment mentions; its author acted"
+    );
+    assert_eq!(review.by, Some(person(OWNER)));
 }
 
 #[test]

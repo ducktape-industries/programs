@@ -567,11 +567,18 @@ pub struct Founder {
 
 /// What the identity role says about an account a program is asked to name.
 pub trait RequireAccount {
-    fn require_account(&self, number: AccountNumber) -> Result<(), program::Error>;
+    fn holds_account(&self, number: AccountNumber) -> Result<bool, program::Error>;
+
+    fn require_account(&self, number: AccountNumber) -> Result<(), program::Error> {
+        match self.holds_account(number)? {
+            true => Ok(()),
+            false => Err(program::invalid(format!("there is no account {number}"))),
+        }
+    }
 }
 
 impl RequireAccount for program::QueryCtx {
-    fn require_account(&self, number: AccountNumber) -> Result<(), program::Error> {
+    fn holds_account(&self, number: AccountNumber) -> Result<bool, program::Error> {
         let asked = Query::Profile { number };
         let identity = self.env().role(abi::role::IDENTITY)?.clone();
         let Reply::Profile(profile) = self.query::<Query, Reply>(&identity, &asked)? else {
@@ -581,10 +588,7 @@ impl RequireAccount for program::QueryCtx {
                 &"another reply",
             ));
         };
-        if profile.is_none() {
-            return Err(program::invalid(format!("there is no account {number}")));
-        }
-        Ok(())
+        Ok(profile.is_some())
     }
 }
 
