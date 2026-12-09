@@ -44,17 +44,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Ownership::Anyone => Value::text("anyone"),
     };
-    let scheme = |scheme: &abi::Scheme| {
-        field(
-            "scheme",
-            Value::text(match scheme {
-                abi::Scheme::Ed25519 => "Ed25519",
-                abi::Scheme::Secp256k1 => "secp256k1",
-                abi::Scheme::Secp256r1 => "secp256r1",
-                abi::Scheme::Bls12381 => "BLS12-381",
-            }),
-        )
-    };
+    let scheme = |scheme: &abi::Scheme| field("scheme", Value::text(format!("{scheme:?}")));
     let (title, fields) = match op {
         Op::SetStatus {
             account: number,
