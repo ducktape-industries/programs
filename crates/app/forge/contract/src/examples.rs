@@ -293,6 +293,19 @@ pub fn commits() -> Query {
     }
 }
 
+pub fn unstored() -> Op {
+    Op::Unstored {
+        oids: vec![vec![0; 20]],
+    }
+}
+
+pub fn unstored_rows() -> Query {
+    Query::Unstored {
+        after: None,
+        limit: 500,
+    }
+}
+
 pub fn archive() -> Op {
     Op::Archive {
         repo: repo(),

@@ -312,6 +312,10 @@ impl Program for Forge {
                     next,
                 }
             }
+            Query::Unstored { after, limit } => {
+                let (oids, next) = crate::unstored::unstored(ctx, after.as_deref(), *limit)?;
+                Reply::Unstored { height, oids, next }
+            }
         })
     }
 }
@@ -499,6 +503,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Unreached { step } => crate::collect::unreached(ctx, step).map(|()| None),
+        Op::Unstored { oids } => crate::unstored::forget(ctx, &oids).map(|_| None),
         Op::Retarget {
             repo,
             from,

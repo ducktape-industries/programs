@@ -2944,6 +2944,11 @@
               50,
               "Unreached",
               "Op__Unreached"
+            ],
+            [
+              51,
+              "Unstored",
+              "Op__Unstored"
             ]
           ]
         }
@@ -3949,6 +3954,21 @@
               [
                 "step",
                 "UnreachedStep"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unstored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "oids",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -5584,6 +5604,11 @@
               54,
               "Commits",
               "Query__Commits"
+            ],
+            [
+              55,
+              "Unstored",
+              "Query__Unstored"
             ]
           ]
         }
@@ -6514,6 +6539,25 @@
       }
     ],
     [
+      "Query__Unstored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Upload",
       {
         "struct": {
@@ -6923,6 +6967,11 @@
               51,
               "Commits",
               "Reply__Commits"
+            ],
+            [
+              52,
+              "Unstored",
+              "Reply__Unstored"
             ]
           ]
         }
@@ -7852,6 +7901,29 @@
       }
     ],
     [
+      "Reply__Unstored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "oids",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Repo",
       {
         "struct": {
@@ -8039,6 +8111,10 @@
               [
                 "Unreached",
                 "Unreached"
+              ],
+              [
+                "Unstored",
+                "u64"
               ]
             ]
           }

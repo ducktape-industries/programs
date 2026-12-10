@@ -519,7 +519,14 @@ found it as its target head, so the diff is the commit the merge landed.
 
 `OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, and the
 marks of the collection forge once ran in its own blocks added what they walked. An object
-stored before the set existed that no such mark reached stays held.
+stored before the set existed that no such mark reached stays held. Those marks also wrote a row
+for every object they walked that forge never stored (a status's commit, a review's base, a
+gitlink), which `Commits` and `Reaches` refuse as an object this node cannot read. `Unstored
+{ after, limit }` lists the rows this node holds neither a place nor a blob for, `limit` rows a
+page, at most `Bounds.push_walk`, resumed after the raw key `next` names; `Unstored { oids }`
+drops each that exec finds unstored, at most `Bounds.push_walk` of them, and is refused,
+dropping none, on one forge stores. Anyone may send it. Both are a one-time cleanup and go once
+the listing reads empty.
 
 The node reads at moving heights, so no step rests on one snapshot. While a collection is open,
 every object a block names (a ref set or deleted, a change saved, a review, a status, a staged
