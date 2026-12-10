@@ -605,6 +605,7 @@ version = "0.1.0"
 name = "canvas-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "base64 0.22.1",
  "canvas-files",
  "files",

@@ -93,6 +93,7 @@ impl View for Canvas {
         Capability::Web,
         Capability::Program,
         Capability::Op,
+        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
     const OPENS: &'static [&'static str] = &[EXTENSION];
@@ -786,23 +787,16 @@ async fn read_file(
         at: None,
     };
     let (base, entry) = host.query(stat).await?;
-    let (object, size) = match entry.map(|entry| entry.node) {
-        Some(files::Node::File { file, size, .. }) => (file, size),
+    let object = match entry.map(|entry| entry.node) {
+        Some(files::Node::File { file, .. }) => file,
         _ => return Ok(None),
     };
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
-    let mut eof = false;
-    while !eof {
-        let read = files::ask::Read {
-            path: path.to_owned(),
-            at: base.as_ref().cloned(),
-            offset: bytes.len() as u64,
-            len: size.saturating_sub(bytes.len() as u64),
-        };
-        let contents = host.query(read).await?;
-        eof = contents.eof || contents.bytes.is_empty();
-        bytes.extend(contents.bytes);
-    }
+    let file: files::FileObj = abi::decode(&view::pictures::read_blob(host, &object).await?)
+        .map_err(|refusal| view::host::malformed(refusal.sentence))?;
+    let pieces = (file.pieces(0, file.size))
+        .map_err(|index| view::host::malformed(format!("{path} lacks chunk {index}")))?;
+    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
+    let bytes = view::pictures::read_pieces(host, pieces).await?;
     Ok(Some((base, object, bytes)))
 }
 

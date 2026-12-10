@@ -3,15 +3,38 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use files::{BlobId, Contents, EntryInfo, Node, PageResponse, Reply};
+use files::{BlobId, EntryInfo, Node, PageResponse, Reply};
 use serde_json::{Value, json};
-use view::methods::{Change as Changed, Framed};
+use view::methods::{BlobGet, Change as Changed, Framed};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::{self, Event, WebCommand};
 
 use super::*;
 
 const SNAPSHOT: BlobId = BlobId::Sha256([5; 32]);
+
+const OBJECT: BlobId = BlobId::Sha256([6; 32]);
+
+const CHUNK: BlobId = BlobId::Sha256([7; 32]);
+
+fn holds(cx: &mut TestAppContext, text: &'static str) {
+    let object = abi::encode(&files::FileObj {
+        size: text.len() as u64,
+        chunks: vec![CHUNK],
+        meta: Default::default(),
+    });
+    let held = [
+        (view::pictures::blob_get_id(&OBJECT), object),
+        (
+            view::pictures::blob_get_id(&CHUNK),
+            text.as_bytes().to_vec(),
+        ),
+    ];
+    cx.host().handle::<BlobGet>(move |id| {
+        let found = held.iter().find(|(named, _)| *named == id);
+        Ok(found.map(|(_, bytes)| bytes.clone()))
+    });
+}
 
 const ROOM: &str = "main";
 
@@ -127,19 +150,11 @@ fn opened(file: Option<&'static str>) -> TestAppContext {
                     entry,
                 })
             }
-            files::Query::Read { path, at, .. } if path == path_of(ROOM) => {
-                assert_eq!(at, Some(SNAPSHOT));
-                let bytes = file.unwrap_or_default().as_bytes().to_vec();
-                Ok(Reply::Contents(Contents {
-                    snapshot: SNAPSHOT,
-                    size: bytes.len() as u64,
-                    offset: 0,
-                    bytes,
-                    eof: true,
-                }))
-            }
             other => panic!("unexpected query: {other:?}"),
         });
+    if let Some(text) = file {
+        holds(&mut cx, text);
+    }
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
@@ -307,17 +322,9 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FrameGiven>) {
                     entry: Some(entry),
                 })
             }
-            files::Query::Read { path, .. } if path == path_of("plan") => {
-                Ok(Reply::Contents(Contents {
-                    snapshot: SNAPSHOT,
-                    size: FRAMED.len() as u64,
-                    offset: 0,
-                    bytes: FRAMED.as_bytes().to_vec(),
-                    eof: true,
-                }))
-            }
             other => panic!("unexpected query: {other:?}"),
         });
+    holds(&mut cx, FRAMED);
     let routes = cx.host().stream::<HostRoute>();
     let framed = cx.host().stream::<FrameGiven>();
     cx.open::<Canvas>();
@@ -547,21 +554,13 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
                     entry: Some(entry),
                 })
             }
-            files::Query::Read { path, .. } if path == path_of(ROOM) => {
-                Ok(Reply::Contents(Contents {
-                    snapshot: SNAPSHOT,
-                    size: file.len() as u64,
-                    offset: 0,
-                    bytes: file.as_bytes().to_vec(),
-                    eof: true,
-                }))
-            }
             files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
                 snapshot: Some(SNAPSHOT),
                 entry: None,
             }),
             other => panic!("unexpected query: {other:?}"),
         });
+    holds(&mut cx, file);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();

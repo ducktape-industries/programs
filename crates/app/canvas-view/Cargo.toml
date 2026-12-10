@@ -8,6 +8,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+abi.workspace = true
 view = { path = "../../sdk/view" }
 files = { path = "../files" }
 canvas-files = { path = "../../lib/canvas-files" }
