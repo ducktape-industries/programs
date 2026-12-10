@@ -4,6 +4,7 @@ use super::*;
 use abi::BlobId;
 use std::cell::RefCell;
 use std::rc::Rc;
+use view::methods::BlobGet;
 
 const FILE: &str = "/shared/rules.md";
 
@@ -28,6 +29,7 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
 }
 
 fn serve_file(cx: &TestAppContext, held: Rc<RefCell<(u8, String)>>) {
+    let blobs = held.clone();
     cx.host().handle::<Ask<files::Files>>(move |query| {
         let snapshot = BlobId::Sha256([9; 32]);
         let (object, text) = held.borrow().clone();
@@ -44,14 +46,20 @@ fn serve_file(cx: &TestAppContext, held: Rc<RefCell<(u8, String)>>) {
                     meta: Default::default(),
                 }),
             },
-            files::Query::Read { offset, .. } => files::Reply::Contents(files::Contents {
-                snapshot,
-                size: text.len() as u64,
-                offset,
-                bytes: text.as_bytes()[offset as usize..].to_vec(),
-                eof: true,
-            }),
             query => panic!("unexpected files query: {query:?}"),
+        })
+    });
+    cx.host().handle::<BlobGet>(move |id| {
+        let (object, text) = blobs.borrow().clone();
+        let named = |at: u8| view::pictures::blob_get_id(&BlobId::Sha256([at; 32]));
+        Ok(match () {
+            () if id == named(object) => Some(abi::encode(&files::FileObj {
+                size: text.len() as u64,
+                chunks: vec![BlobId::Sha256([object.wrapping_add(128); 32])],
+                meta: Default::default(),
+            })),
+            () if id == named(object.wrapping_add(128)) => Some(text.into_bytes()),
+            () => None,
         })
     });
 }
@@ -143,64 +151,23 @@ fn a_path_shows_its_files_content_and_reads_it_again_once_it_moves() {
 }
 
 #[test]
-fn a_files_content_read_across_a_commit_that_prunes_its_snapshot_is_read_again_at_the_head() {
+fn a_files_content_is_read_as_its_object_and_chunks_by_blob_id() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer(&cx, general_with(Some(FILE)));
-    let before = "Write long, and loud.";
     let text = "Be brief, and kind.";
-    let snapshot = BlobId::Sha256([9; 32]);
-    let reads = Rc::new(RefCell::new(Vec::new()));
-    let seen = reads.clone();
-    cx.host()
-        .handle::<Ask<files::Files>>(move |query| match query {
-            files::Query::Stat { path, .. } => Ok(files::Reply::Stat {
-                snapshot: Some(snapshot),
-                entry: (path == FILE).then(|| files::EntryInfo {
-                    path: path.clone(),
-                    node: files::Node::File {
-                        file: BlobId::Sha256([1; 32]),
-                        size: text.len() as u64,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                }),
-            }),
-            files::Query::Read { at, offset, .. } => {
-                seen.borrow_mut().push((at, offset));
-                let (bytes, eof) = match (at, offset) {
-                    (Some(_), 0) => (before.as_bytes()[..6].to_vec(), false),
-                    (Some(_), _) => {
-                        return Err(view::host::Error::new(
-                            files::code::NOT_FOUND,
-                            "tree 09 is pruned on this node; an archival node keeps history",
-                        ));
-                    }
-                    (None, offset) => (text.as_bytes()[offset as usize..].to_vec(), true),
-                };
-                Ok(files::Reply::Contents(files::Contents {
-                    snapshot,
-                    size: text.len() as u64,
-                    offset,
-                    bytes,
-                    eof,
-                }))
-            }
-            query => panic!("unexpected files query: {query:?}"),
-        });
+    serve_file(&cx, Rc::new(RefCell::new((1, text.to_owned()))));
     let _view = desk(&mut cx);
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     assert!(cx.has_text(text), "{:?}", cx.texts());
-    assert!(
-        !cx.has_text("Write l"),
-        "no stale first read: {:?}",
-        cx.texts()
-    );
-    let asked = reads.borrow();
-    assert!(
-        asked.ends_with(&[(Some(snapshot), 0), (Some(snapshot), 6), (None, 0)]),
-        "{asked:?}"
+    let mut asked = cx.host().requests::<BlobGet>();
+    asked.sort();
+    let named = |at: u8| view::pictures::blob_get_id(&BlobId::Sha256([at; 32]));
+    assert_eq!(
+        asked,
+        [named(1), named(129)],
+        "its object, then its one chunk"
     );
 }
 

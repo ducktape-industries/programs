@@ -114,9 +114,9 @@ async fn read(host: &Host, path: &str, known: Option<BlobId>) -> Landed {
         path: path.to_owned(),
         at: None,
     };
-    let (snapshot, file) = match host.query(stat).await {
-        Ok((snapshot, Some(entry))) => match entry.node {
-            files::Node::File { file, .. } => (snapshot, file),
+    let file = match host.query(stat).await {
+        Ok((_, Some(entry))) => match entry.node {
+            files::Node::File { file, .. } => file,
             files::Node::Dir { .. } | files::Node::Symlink { .. } => {
                 return Some((None, Ok(Read::NotAFile)));
             }
@@ -127,7 +127,7 @@ async fn read(host: &Host, path: &str, known: Option<BlobId>) -> Landed {
     if known == Some(file) {
         return None;
     }
-    let bytes = crate::widget::file_bytes(host, path, snapshot).await;
+    let bytes = crate::widget::file_bytes(host, &file).await;
     let read = bytes.map(|bytes| Read::File(String::from_utf8_lossy(&bytes).into_owned()));
     Some((Some(file), read))
 }

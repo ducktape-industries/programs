@@ -329,9 +329,9 @@ async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &
         path: path.to_owned(),
         at: None,
     };
-    let (snapshot, object) = match host.query(stat).await {
-        Ok((snapshot, Some(entry))) => match entry.node {
-            files::Node::File { file, .. } => (snapshot, file),
+    let object = match host.query(stat).await {
+        Ok((_, Some(entry))) => match entry.node {
+            files::Node::File { file, .. } => file,
             _ => return failed(None, None, words::widget_not_a_file(path)),
         },
         Ok((_, None)) => return failed(None, None, words::widget_not_a_file(path)),
@@ -349,7 +349,7 @@ async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &
             (id, widget)
         }
         _ => {
-            let text = contents(host, path, snapshot).await;
+            let text = contents(host, &object).await;
             (object, text.and_then(|text| parse(&text)).map(Rc::new))
         }
     };
@@ -399,47 +399,20 @@ async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &
     }
 }
 
-// The file's text at `snapshot`, read a chunk at a time.
-async fn contents(host: &Host, path: &str, at: Option<BlobId>) -> Result<String, String> {
-    let bytes = file_bytes(host, path, at).await?;
+// The text of the file `object` is: the object, then its chunks, read by blob id.
+async fn contents(host: &Host, object: &BlobId) -> Result<String, String> {
+    let bytes = file_bytes(host, object).await?;
     String::from_utf8(bytes).map_err(|_| words::WIDGET_NOT_TEXT.into())
 }
 
-pub(crate) async fn file_bytes(
-    host: &Host,
-    path: &str,
-    at: Option<BlobId>,
-) -> Result<Vec<u8>, String> {
-    let mut at = at;
-    let mut bytes = Vec::new();
-    loop {
-        let read = files::ask::Read {
-            path: path.to_owned(),
-            at,
-            offset: bytes.len() as u64,
-            len: files::CHUNK_SIZE,
-        };
-        let answered = host.query(read).await;
-        let not_found = answered
-            .as_ref()
-            .is_err_and(|refusal| refusal.code == files::code::NOT_FOUND);
-        let read_at_a_pruned_snapshot = at.is_some() && not_found;
-        if read_at_a_pruned_snapshot {
-            at = None;
-            bytes.clear();
-            continue;
-        }
-        let contents = answered.map_err(|refusal| design::sentence(&refusal))?;
-        // a read short of the size it states would never end
-        if contents.bytes.is_empty() && !contents.eof {
-            return Err(words::NOT_THERE.into());
-        }
-        at = Some(contents.snapshot);
-        bytes.extend(contents.bytes);
-        if contents.eof {
-            return Ok(bytes);
-        }
-    }
+pub(crate) async fn file_bytes(host: &Host, object: &BlobId) -> Result<Vec<u8>, String> {
+    let read = view::pictures::read_blob(host, object).await;
+    let read = read.map_err(|refusal| design::sentence(&refusal))?;
+    let file: files::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
+    let pieces = (file.pieces(0, file.size)).map_err(|_| words::NOT_THERE.to_owned())?;
+    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
+    let bytes = view::pictures::read_pieces(host, pieces).await;
+    bytes.map_err(|refusal| design::sentence(&refusal))
 }
 
 // The file `source` names for the first row, read again only once its
@@ -473,9 +446,9 @@ async fn beside(host: &Host, source: &TextSource, rows: &[Value], reader: &Reade
         path: path.clone(),
         at: None,
     };
-    let (snapshot, object) = match host.query(stat).await {
-        Ok((snapshot, Some(entry))) => match entry.node {
-            files::Node::File { file, .. } => (snapshot, file),
+    let object = match host.query(stat).await {
+        Ok((_, Some(entry))) => match entry.node {
+            files::Node::File { file, .. } => file,
             _ => return Some(read(None, Err(words::widget_no_text(&path)))),
         },
         Ok((_, None)) => return Some(read(None, Err(words::widget_no_text(&path)))),
@@ -487,7 +460,7 @@ async fn beside(host: &Host, source: &TextSource, rows: &[Value], reader: &Reade
     {
         return Some(known.clone());
     }
-    Some(read(Some(object), contents(host, &path, snapshot).await))
+    Some(read(Some(object), contents(host, &object).await))
 }
 
 // The source's reply and the rows it lists: every page of them when the

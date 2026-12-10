@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::methods::Method;
-use view::methods::{BlobSection, Call, NamedChanges, NamedQuery, Sectioned};
+use view::methods::{BlobGet, BlobSection, Call, NamedChanges, NamedQuery, Sectioned};
 
 const ROOMS: &str = "/shared/widgets/rooms.toml";
 const COUNT: &str = "/shared/widgets/count.toml";
@@ -83,6 +83,15 @@ on_press = { open = "{channel.id}" }
 type Held = Rc<RefCell<BTreeMap<String, (u8, String)>>>;
 type Rooms = Rc<RefCell<Vec<ChannelInfo>>>;
 
+fn blob_of(path: &str, object: u8, chunk: bool) -> BlobId {
+    let mut id = [object; 32];
+    id[0] = u8::from(chunk);
+    for (at, byte) in path.bytes().enumerate() {
+        id[1 + at % 31] = id[1 + at % 31].rotate_left(3) ^ byte;
+    }
+    BlobId::Sha256(id)
+}
+
 fn held(files: &[(&str, &str)]) -> Held {
     let files = files
         .iter()
@@ -137,6 +146,7 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
     let code = format!("sha256:{}", abi::hex(&CODE));
     cx.host()
         .handle::<BlobSection>(move |ask| Ok((ask.id == code).then(chat_section)));
+    let blobs = held.clone();
     cx.host().handle::<Ask<files::Files>>(move |query| {
         let snapshot = BlobId::Sha256([9; 32]);
         Ok(match query {
@@ -145,7 +155,7 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
                 let entry = held.get(&path).map(|(object, text)| files::EntryInfo {
                     path: path.clone(),
                     node: files::Node::File {
-                        file: BlobId::Sha256([*object; 32]),
+                        file: blob_of(&path, *object, false),
                         size: text.len() as u64,
                         exec: false,
                     },
@@ -156,19 +166,22 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
                     entry,
                 }
             }
-            files::Query::Read { path, offset, .. } => {
-                let text = held.borrow().get(&path).map(|(_, text)| text.clone());
-                let text = text.unwrap_or_default();
-                files::Reply::Contents(files::Contents {
-                    snapshot,
-                    size: text.len() as u64,
-                    offset,
-                    bytes: text.as_bytes()[offset as usize..].to_vec(),
-                    eof: true,
-                })
-            }
             query => panic!("unexpected files query: {query:?}"),
         })
+    });
+    cx.host().handle::<BlobGet>(move |id| {
+        let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
+        let held = blobs.borrow();
+        let found = held.iter().find_map(|(path, (object, text))| match () {
+            () if named(blob_of(path, *object, false)) => Some(abi::encode(&files::FileObj {
+                size: text.len() as u64,
+                chunks: vec![blob_of(path, *object, true)],
+                meta: Default::default(),
+            })),
+            () if named(blob_of(path, *object, true)) => Some(text.as_bytes().to_vec()),
+            () => None,
+        });
+        Ok(found)
     });
 }
 
