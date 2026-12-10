@@ -1,6 +1,6 @@
 //! What a conversation's view and the view framing it say through the embed, in borsh: `Given`,
-//! `ThreadOpen` answered `ThreadOpened`, `Shown`, and `RowsAsk` answered `Rows`. A field or variant
-//! is only appended, read by prefix; each row and piece rides in its own bytes, skipped if unknown.
+//! `ThreadOpen` answered `ThreadOpened`, `Shown`, and `RowsAsk` answered `Rows`, a page of rows
+//! with the place it `reached` in the embedder's order; a field is only appended, read by prefix.
 use borsh::io::{Read, Result, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -74,12 +74,14 @@ pub struct RowsAsk {
 pub struct Rows {
     pub items: Vec<Row>,
     pub next: Option<Vec<u8>>,
+    pub reached: Option<u64>,
 }
 
 impl BorshSerialize for Rows {
     fn serialize<W: Write>(&self, writer: &mut W) -> Result<()> {
         each(&self.items).serialize(writer)?;
-        self.next.serialize(writer)
+        self.next.serialize(writer)?;
+        self.reached.serialize(writer)
     }
 }
 
@@ -87,7 +89,14 @@ impl BorshDeserialize for Rows {
     fn deserialize_reader<R: Read>(reader: &mut R) -> Result<Self> {
         let items = known(Vec::<Vec<u8>>::deserialize_reader(reader)?);
         let next = Option::<Vec<u8>>::deserialize_reader(reader)?;
-        Ok(Rows { items, next })
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest)?;
+        let reached = decode::<Option<u64>>(&rest).flatten();
+        Ok(Rows {
+            items,
+            next,
+            reached,
+        })
     }
 }
 
@@ -232,7 +241,28 @@ mod tests {
                 details: vec![vec![Piece::Text("crates: failed".into())]],
             }],
             next: Some(vec![1]),
+            reached: Some(4),
         };
         assert_eq!(decode::<Rows>(&encode(&rows)), Some(rows));
+    }
+
+    #[test]
+    fn rows_from_before_reached_read_with_none_and_a_reader_before_it_reads_them_whole() {
+        let rows = Rows {
+            items: Vec::new(),
+            next: Some(vec![2]),
+            reached: Some(5),
+        };
+        let before = encode(&(Vec::<Vec<u8>>::new(), Some(vec![2u8])));
+        assert_eq!(
+            decode::<Rows>(&before),
+            Some(Rows {
+                reached: None,
+                ..rows.clone()
+            })
+        );
+        type Before = (Vec<Vec<u8>>, Option<Vec<u8>>);
+        let old = decode::<Before>(&encode(&rows));
+        assert_eq!(old, Some((Vec::new(), Some(vec![2]))));
     }
 }

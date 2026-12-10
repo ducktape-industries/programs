@@ -32,6 +32,13 @@ What the two say to each other is `conversations::frame`, each in borsh:
   refusal or no answer opens it below its message here.
 - `SHOWN` (`Shown { at, read_to, threads }`): told as the newest message on screen moves, so the
   embedder can move its read position. It is never answered.
+- `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
+  `Rows { items, next, reached }`): an embedder that supplies rows of its own names their
+  revision, and the view asks them in plain pages, newest first, each row whole under a key that
+  stays its own. `reached` is the place in the embedder's order, larger newer, of the oldest entry
+  the page read. On a new revision the view reads again from the top until a page reaches the
+  newest place it had read, and replaces each row in place; the embedder answers each ask by its
+  `after` alone.
 
 An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the

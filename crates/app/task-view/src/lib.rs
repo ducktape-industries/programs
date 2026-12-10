@@ -490,8 +490,7 @@ impl Tasks {
         let (Some(task), Some(rows_ask)) = (self.opened, rows_ask) else {
             return answer(host, ask, Vec::new(), cx);
         };
-        let after = rows_ask.after;
-        let read = steps_page(host.clone(), task, after.clone());
+        let read = steps_page(host.clone(), task, rows_ask.after);
         let chain = self.chain.clone();
         cx.spawn(async move |this, cx| {
             let page = read.await;
@@ -507,7 +506,7 @@ impl Tasks {
             };
             let _ = this.update(cx, |view, cx| {
                 view.told.keep(task, found);
-                view.rows_read(ask, task, after, page, cx)
+                view.rows_read(ask, task, page, cx)
             });
         })
         .detach();
@@ -517,7 +516,6 @@ impl Tasks {
         &mut self,
         ask: u64,
         task: u32,
-        after: Option<Vec<u8>>,
         page: Result<(Vec<::task::Step>, Option<Vec<u8>>), Error>,
         cx: &mut Context<Self>,
     ) {
@@ -525,7 +523,7 @@ impl Tasks {
             Ok((steps, next)) => {
                 let labels = &self.labels;
                 let label = |link: &str| labels.shown(link).to_string();
-                self.talk.page(task, after, steps, next, &label, &self.told)
+                self.talk.page(task, steps, next, &label, &self.told)
             }
             Err(_) => Rows::default(),
         };

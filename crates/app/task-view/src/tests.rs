@@ -685,7 +685,11 @@ fn the_conversation_asks_for_rows_and_is_answered_the_steps_a_page_at_a_time() {
     let keys: Vec<&str> = first.items.iter().map(|row| row.key.as_str()).collect();
     assert_eq!(
         keys,
-        ["step-7", "checks-6", "step-3"],
+        [
+            "step-7",
+            "checks-dd75c25e1f04-duck://duckpond-725bcad1/forge/programs/change/1490",
+            "step-3"
+        ],
         "the task's messages are its own"
     );
     assert_eq!(first.next, Some(vec![3]));

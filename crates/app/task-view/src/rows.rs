@@ -1,6 +1,7 @@
 //! The task's steps as rows of its conversation (`conversations::frame::Row`), newest first: a row a
-//! step, checks on one commit of a linked change and a run of posts in one linked place each folded
-//! into one over every page read so far, and the task's own messages left to its conversation.
+//! step, checks on one commit of a linked change and a whole run of posts in one linked place each
+//! folded into one row under a key that stays, over every step held, and the task's own messages left out.
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 use ::task::{Happened, Status, Step, What};
@@ -186,9 +187,8 @@ fn checks_row(steps: &[&Step], link: &str, commit: &str, label: &dyn Fn(&str) ->
         })
         .collect();
     let oldest = steps.last().expect("a fold holds a step");
-    let newest = steps.first().expect("a fold holds a step");
     Row {
-        key: format!("checks-{}", newest.seq),
+        key: format!("checks-{commit}-{link}"),
         time: oldest.at.time,
         actors: Vec::new(),
         pieces,
@@ -205,12 +205,13 @@ fn posts_row(steps: &[&Step], link: &str, label: &dyn Fn(&str) -> String) -> Row
         }
     }
     let newest = steps.first().expect("a fold holds a step");
+    let oldest = steps.last().expect("a fold holds a step");
     let words = match steps.len() {
         1 => "1 post".to_owned(),
         posts => format!("{posts} posts"),
     };
     Row {
-        key: format!("said-{}", newest.seq),
+        key: format!("said-{}", oldest.seq),
         time: newest.at.time,
         actors,
         pieces: vec![place(link, label), Piece::Text(words)],
@@ -244,7 +245,6 @@ fn said_in(what: &What) -> Option<&str> {
 #[derive(Default)]
 pub struct Held {
     task: Option<u32>,
-    next: Option<Vec<u8>>,
     steps: Vec<Step>,
 }
 
@@ -252,28 +252,34 @@ impl Held {
     pub fn page(
         &mut self,
         task: u32,
-        after: Option<Vec<u8>>,
         steps: Vec<Step>,
         next: Option<Vec<u8>>,
         label: &dyn Fn(&str) -> String,
         told: &Told,
     ) -> Rows {
-        let seqs: BTreeSet<u32> = steps.iter().map(|step| step.seq).collect();
-        let fresh = |seq: u32| seqs.contains(&seq);
-        if after.is_none() {
+        if self.task != Some(task) {
             *self = Held {
                 task: Some(task),
                 ..Held::default()
             };
         }
-        if self.task != Some(task) || after != self.next {
-            let items = rows(&steps, &fresh, label, told);
-            return Rows { items, next };
+        let page: BTreeSet<u32> = steps.iter().map(|step| step.seq).collect();
+        let reached = page.first().copied().map(u64::from);
+        for step in steps {
+            let seq = Reverse(step.seq);
+            if let Err(at) = self
+                .steps
+                .binary_search_by_key(&seq, |held| Reverse(held.seq))
+            {
+                self.steps.insert(at, step);
+            }
         }
-        self.steps.extend(steps);
-        self.next.clone_from(&next);
-        let items = rows(&self.steps, &fresh, label, told);
-        Rows { items, next }
+        let items = rows(&self.steps, &|seq| page.contains(&seq), label, told);
+        Rows {
+            items,
+            next,
+            reached,
+        }
     }
 }
 
@@ -290,16 +296,27 @@ fn rows(
     let mut rows: Vec<(Row, bool)> = Vec::new();
     let mut checks: Vec<Checks> = Vec::new();
     let mut posts: Option<Posts> = None;
+    let mut above: Option<u32> = None;
     for step in newest_first {
+        if above.is_some_and(|above| above != step.seq + 1) {
+            posts = None;
+        }
         let here = said_in(&step.what);
+        let checked = matches!(
+            &step.what,
+            What::Happened {
+                link: Some(_),
+                happened: Happened::Checked { .. },
+            }
+        );
         let same_place = posts.as_ref().map(|run| Some(run.link.as_str()) == here);
         let ended = match same_place {
-            Some(false) => posts.take(),
+            Some(false) if !checked => posts.take(),
             _ => None,
         };
-        if let Some(run) = ended {
+        if let Some(run) = ended.filter(|_| above == Some(step.seq + 1)) {
             let row = posts_row(&run.steps, &run.link, label);
-            rows.push((row, touched(&run.steps, fresh)));
+            rows.push((row, touched(&run.steps, fresh) || fresh(step.seq)));
         }
         match &step.what {
             What::Happened {
@@ -356,8 +373,9 @@ fn rows(
                 rows.push((row, fresh(step.seq)));
             }
         }
+        above = Some(step.seq);
     }
-    if let Some(run) = posts {
+    if let Some(run) = posts.filter(|_| above == Some(0)) {
         let row = posts_row(&run.steps, &run.link, label);
         rows.push((row, touched(&run.steps, fresh)));
     }
@@ -410,6 +428,10 @@ mod tests {
         }
     }
 
+    fn note(seq: u32) -> Step {
+        step(seq, 21, What::Note(format!("note {seq}")))
+    }
+
     fn named(link: &str) -> String {
         match link {
             CHANGE => "programs #1490".into(),
@@ -421,6 +443,14 @@ mod tests {
         super::rows(newest_first, &|_| true, named, &Told::default())
     }
 
+    fn keys(rows: &Rows) -> Vec<&str> {
+        rows.items.iter().map(|row| row.key.as_str()).collect()
+    }
+
+    fn checks_of(commit: &str) -> String {
+        format!("checks-{commit}-{CHANGE}")
+    }
+
     #[test]
     fn a_fold_a_page_edge_cuts_comes_again_whole_under_its_key_as_the_older_page_lands() {
         let mut held = Held::default();
@@ -428,17 +458,21 @@ mod tests {
             step(5, 37, checked("aaaaaaa1", "crates", "passed")),
             step(4, 21, What::Note("between".into())),
         ];
-        let first = held.page(1111, None, newer, Some(vec![4]), &named, &Told::default());
-        let keys: Vec<&str> = first.items.iter().map(|row| row.key.as_str()).collect();
-        assert_eq!(keys, ["checks-5", "step-4"]);
+        let first = held.page(1111, newer, Some(vec![4]), &named, &Told::default());
+        assert_eq!(keys(&first), [checks_of("aaaaaaa1").as_str(), "step-4"]);
+        assert_eq!(first.reached, Some(4), "the oldest step the page read");
         let older = vec![
             step(3, 37, checked("aaaaaaa1", "schema", "failed")),
             step(2, 37, checked("aaaaaaa1", "crates", "failed")),
             step(1, 21, What::Note("before".into())),
+            step(0, 21, What::Note("opened".into())),
         ];
-        let second = held.page(1111, Some(vec![4]), older, None, &named, &Told::default());
-        let keys: Vec<&str> = second.items.iter().map(|row| row.key.as_str()).collect();
-        assert_eq!(keys, ["checks-5", "step-1"], "the fold again, whole");
+        let second = held.page(1111, older, None, &named, &Told::default());
+        assert_eq!(
+            keys(&second),
+            [checks_of("aaaaaaa1").as_str(), "step-1", "step-0"],
+            "the fold again, whole"
+        );
         let fold = &second.items[0];
         assert_eq!(fold.time, 2);
         assert_eq!(fold.details.len(), 2);
@@ -447,10 +481,101 @@ mod tests {
             label: "passed".into(),
             tone: Tone::Good
         }));
-        let stray = vec![step(8, 21, What::Note("stray".into()))];
-        let stray = held.page(1111, Some(vec![9]), stray, None, &named, &Told::default());
-        assert_eq!(stray.items.len(), 1);
-        assert_eq!(held.steps.len(), 5, "an ask off the held pages leaves them");
+        let again = vec![
+            step(5, 37, checked("aaaaaaa1", "crates", "passed")),
+            note(4),
+        ];
+        let again = held.page(1111, again, Some(vec![4]), &named, &Told::default());
+        assert_eq!(
+            keys(&again),
+            [checks_of("aaaaaaa1").as_str(), "step-4"],
+            "a reader that starts again from the top is answered its page whole"
+        );
+        assert_eq!(again.items[0], second.items[0], "the fold whole, as held");
+        assert_eq!(held.steps.len(), 6, "a step read again is held once");
+    }
+
+    #[test]
+    fn a_new_step_answers_the_rows_it_touches_whole_and_the_read_held_below() {
+        let mut held = Held::default();
+        let first = vec![
+            step(5, 37, checked("aaaaaaa1", "crates", "failed")),
+            note(4),
+            note(3),
+        ];
+        held.page(1111, first, Some(vec![3]), &named, &Told::default());
+        let top = vec![
+            step(7, 37, checked("aaaaaaa1", "crates", "passed")),
+            step(6, 15, said(Some(SPEC), 1)),
+            step(5, 37, checked("aaaaaaa1", "crates", "failed")),
+            note(4),
+        ];
+        let again = held.page(1111, top, Some(vec![4]), &named, &Told::default());
+        assert_eq!(
+            keys(&again),
+            [checks_of("aaaaaaa1").as_str(), "said-6", "step-4"]
+        );
+        assert_eq!(again.next, Some(vec![4]));
+        assert!(again.items[0].pieces.contains(&Piece::Count {
+            n: 1,
+            label: "passed".into(),
+            tone: Tone::Good
+        }));
+        let grown = vec![
+            step(8, 17, said(Some(SPEC), 2)),
+            step(7, 37, checked("aaaaaaa1", "crates", "passed")),
+        ];
+        let grown = held.page(1111, grown, Some(vec![7]), &named, &Told::default());
+        assert_eq!(
+            keys(&grown),
+            [checks_of("aaaaaaa1").as_str(), "said-6"],
+            "a run that grows keeps its key"
+        );
+        assert_eq!(grown.items[1].pieces[1], Piece::Text("2 posts".into()));
+    }
+
+    #[test]
+    fn posts_with_a_gap_between_them_are_two_runs_until_the_gap_is_read() {
+        let mut held = Held::default();
+        let top = vec![
+            step(9, 15, said(Some(SPEC), 4)),
+            step(8, 17, said(Some(SPEC), 3)),
+        ];
+        let top = held.page(1111, top, Some(vec![8]), &named, &Told::default());
+        assert!(top.items.is_empty(), "the run may go on below the page");
+        let below = vec![
+            step(4, 15, said(Some(SPEC), 2)),
+            step(3, 17, said(Some(SPEC), 1)),
+            note(2),
+        ];
+        let below = held.page(1111, below, Some(vec![2]), &named, &Told::default());
+        assert_eq!(
+            keys(&below),
+            ["said-3", "step-2"],
+            "a gap ends the run above it, unanswered"
+        );
+        let gap = vec![
+            note(7),
+            step(6, 15, said(Some(SPEC), 6)),
+            step(5, 15, said(Some(SPEC), 5)),
+        ];
+        let gap = held.page(1111, gap, Some(vec![5]), &named, &Told::default());
+        assert_eq!(keys(&gap), ["said-8", "step-7", "said-3"]);
+        assert_eq!(gap.items[2].pieces[1], Piece::Text("4 posts".into()));
+    }
+
+    #[test]
+    fn a_run_of_posts_is_answered_once_the_step_before_it_is_held() {
+        let mut held = Held::default();
+        let newer = vec![
+            step(3, 15, said(Some(SPEC), 2)),
+            step(2, 17, said(Some(SPEC), 1)),
+        ];
+        let cut = held.page(1111, newer, Some(vec![2]), &named, &Told::default());
+        assert!(cut.items.is_empty(), "the run may go on below the page");
+        let older = held.page(1111, vec![note(1)], Some(vec![1]), &named, &Told::default());
+        assert_eq!(keys(&older), ["said-2", "step-1"]);
+        assert_eq!(older.items[0].actors, [15, 17]);
     }
 
     #[test]
@@ -464,7 +589,14 @@ mod tests {
         ];
         let rows = rows(&newest_first, &named);
         let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
-        assert_eq!(keys, ["checks-4", "checks-3", "step-2"]);
+        assert_eq!(
+            keys,
+            [
+                checks_of("bbbbbbb1").as_str(),
+                checks_of("aaaaaaa1").as_str(),
+                "step-2"
+            ]
+        );
         let first = &rows[1];
         assert_eq!(first.time, 0, "placed where the first check ended");
         assert_eq!(first.link.as_deref(), Some(CHANGE));
@@ -493,7 +625,7 @@ mod tests {
         ];
         let rows = rows(&newest_first, &named);
         let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
-        assert_eq!(keys, ["said-5", "said-2", "step-1"]);
+        assert_eq!(keys, ["said-3", "said-2", "step-1"]);
         assert_eq!(rows[0].actors, [17, 15]);
         assert_eq!(
             rows[0].pieces,

@@ -104,8 +104,14 @@ fn piece(
     ladder: &Ladder,
 ) -> AnyElement {
     match piece {
-        Piece::Text(text) => div().child(text.clone()).into_any_element(),
+        Piece::Text(text) => div()
+            .id(id.to_owned())
+            .min_w_0()
+            .child(text.clone())
+            .into_any_element(),
         Piece::Strong(text) => div()
+            .id(id.to_owned())
+            .min_w_0()
             .text_color(theme.foreground)
             .font_weight(FontWeight::MEDIUM)
             .child(text.clone())

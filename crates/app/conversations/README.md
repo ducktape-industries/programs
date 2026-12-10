@@ -557,7 +557,10 @@ and a view that owns a place embeds it there. What the two hand each other is `f
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
 open a thread (`ThreadOpen { at, root }`), answered `ThreadOpened::Opened` when it did and
 `Below` when the view should open it under its message; `SHOWN` tells what is on screen
-(`Shown { at, read_to, threads }`) and is never answered. The two views ship on separate Sets, so
+(`Shown { at, read_to, threads }`) and is never answered; `Given { rows }` with `ROWS` lets the
+embedder supply rows of its own in plain pages (`RowsAsk`, answered `Rows`), newest first, each
+whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
+place in the embedder's order of the oldest entry it read, meets the newest place the view read. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.
 

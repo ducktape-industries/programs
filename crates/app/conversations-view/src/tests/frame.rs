@@ -209,6 +209,7 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
     let rows = Rows {
         items: vec![hosted_row("new", 4_000_000_000_000), hosted_row("old", 0)],
         next: None,
+        reached: None,
     };
     let mut asked_by = None;
     let (mut cx, view, _) = opened_with(|cx| asked_by = Some(rows_answered(cx, rows)));
@@ -227,6 +228,10 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
     assert_eq!(asked.borrow()[0].limit, 20);
     assert!(cx.find("hosted-new").is_some());
     assert!(cx.find("hosted-old").is_some());
+    assert!(
+        cx.style("hosted-new-0").min_size.width.is_some(),
+        "a long text piece shrinks to the line and wraps"
+    );
     assert!(!cx.has_text("crates: passed"));
     cx.simulate_click("hosted-new-fold");
     cx.run_until_parked();
