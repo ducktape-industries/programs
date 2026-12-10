@@ -3433,6 +3433,29 @@
       }
     ],
     [
+      "PageResponse<Spot>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Spot>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Unread>",
       {
         "struct": {
@@ -3761,6 +3784,21 @@
               28,
               "PlaceOf",
               "Query__PlaceOf"
+            ],
+            [
+              29,
+              "Spots",
+              "Query__Spots"
+            ],
+            [
+              30,
+              "SpotsOf",
+              "Query__SpotsOf"
+            ],
+            [
+              31,
+              "EditingOf",
+              "Query__EditingOf"
             ]
           ]
         }
@@ -3897,6 +3935,29 @@
               [
                 "page",
                 "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__EditingOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "blocks",
+                "Vec<u64>"
               ],
               [
                 "list",
@@ -4209,6 +4270,48 @@
       }
     ],
     [
+      "Query__Spots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SpotsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "pages",
+                "Vec<u64>"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Tree",
       {
         "struct": {
@@ -4476,6 +4579,11 @@
               26,
               "Place",
               "Reply__Place"
+            ],
+            [
+              27,
+              "Spots",
+              "Reply__Spots"
             ]
           ]
         }
@@ -4728,6 +4836,18 @@
           "fields": {
             "unnamed_fields": [
               "Since"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spots",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Spot>"
             ]
           }
         }
@@ -5169,6 +5289,25 @@
               [
                 "insert",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listed",
+                "Listed"
+              ],
+              [
+                "pos",
+                "Vec<u8>"
               ]
             ]
           }
@@ -5862,6 +6001,19 @@
       {
         "sequence": {
           "elements": "Splice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Spot>",
+      {
+        "sequence": {
+          "elements": "Spot",
           "length_range": {
             "end": 4294967295,
             "start": 0

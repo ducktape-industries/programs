@@ -17,13 +17,13 @@ use crate::{Members, Page, name_or_number, words};
 #[derive(Default)]
 pub(crate) struct Owned {
     shown: Option<Page>,
-    policies: Option<Entity<Paged<Policy>>>,
+    policies: Option<Paged<Policy, Members>>,
     group: Loadable<Option<ownership::Group>>,
-    members: Option<Entity<Paged<u64>>>,
-    policy: PolicyPage,
+    members: Option<Paged<u64, Members>>,
+    policy: PolicyPage<Members>,
 }
 
-fn policy_page(view: &mut Members) -> &mut PolicyPage {
+fn policy_page(view: &mut Members) -> &mut PolicyPage<Members> {
     &mut view.owned.policy
 }
 
@@ -64,16 +64,16 @@ impl Members {
         match self.owned.shown {
             Some(Page::Member(number)) => {
                 let moved = touched(policies_query(Party::Account(number)));
-                reread(self.owned.policies.clone(), moved, cx);
+                reread(self.owned.policies.as_mut(), moved, cx);
             }
             Some(Page::Group(group)) => {
                 let moved = touched(policies_query(Party::Group(group)));
-                reread(self.owned.policies.clone(), moved, cx);
+                reread(self.owned.policies.as_mut(), moved, cx);
                 let joined = touched(ownership::Query::Members {
                     group,
                     page: PageRequest::every(),
                 });
-                reread(self.owned.members.clone(), joined, cx);
+                reread(self.owned.members.as_mut(), joined, cx);
                 if touched(ownership::Query::Group { id: group }) {
                     self.read_group(group, cx);
                 }
@@ -100,45 +100,51 @@ fn policies_query(owner: Party) -> ownership::Query {
 }
 
 fn reread<T: PartialEq + 'static>(
-    paged: Option<Entity<Paged<T>>>,
+    paged: Option<&mut Paged<T, Members>>,
     touched: bool,
     cx: &mut Context<Members>,
 ) {
     if let Some(paged) = paged.filter(|_| touched) {
-        paged.update(cx, |paged, cx| paged.reread(cx));
+        paged.reread(cx);
     }
 }
 
-fn owned_policies(owner: Party, cx: &mut Context<Members>) -> Entity<Paged<Policy>> {
+fn owned_policies(owner: Party, cx: &mut Context<Members>) -> Paged<Policy, Members> {
     let host = cx.host();
-    cx.new(|cx| {
-        Paged::new(
-            move |after| {
-                let reply = host.query(ownership::ask::Policies {
-                    owner: owner.clone(),
-                    page: PageRequest { after, limit: None },
-                });
-                async move { reply.await.map(|page| (page.items, page.next)) }
-            },
-            cx,
-        )
-    })
+    Paged::new(
+        move |after| {
+            let reply = host.query(ownership::ask::Policies {
+                owner: owner.clone(),
+                page: PageRequest { after, limit: None },
+            });
+            async move { reply.await.map(|page| (page.items, page.next)) }
+        },
+        owned_policies_slot,
+        cx,
+    )
 }
 
-fn group_members(group: u64, cx: &mut Context<Members>) -> Entity<Paged<u64>> {
+fn owned_policies_slot(view: &mut Members) -> Option<&mut Paged<Policy, Members>> {
+    view.owned.policies.as_mut()
+}
+
+fn group_members(group: u64, cx: &mut Context<Members>) -> Paged<u64, Members> {
     let host = cx.host();
-    cx.new(|cx| {
-        Paged::new(
-            move |after| {
-                let reply = host.query(ownership::ask::Members {
-                    group,
-                    page: PageRequest { after, limit: None },
-                });
-                async move { reply.await.map(|page| (page.items, page.next)) }
-            },
-            cx,
-        )
-    })
+    Paged::new(
+        move |after| {
+            let reply = host.query(ownership::ask::Members {
+                group,
+                page: PageRequest { after, limit: None },
+            });
+            async move { reply.await.map(|page| (page.items, page.next)) }
+        },
+        group_members_slot,
+        cx,
+    )
+}
+
+fn group_members_slot(view: &mut Members) -> Option<&mut Paged<u64, Members>> {
+    view.owned.members.as_mut()
 }
 
 async fn read_group(host: Host, id: u64) -> Result<Option<ownership::Group>, Error> {
@@ -152,10 +158,7 @@ struct Listing<T> {
     instead: Option<String>,
 }
 
-fn listing<T: Clone + PartialEq + 'static>(
-    paged: &Option<Entity<Paged<T>>>,
-    reading: &'static str,
-) -> Listing<T> {
+fn listing<T: Clone>(paged: &Option<Paged<T, Members>>, reading: &'static str) -> Listing<T> {
     let Some(paged) = paged else {
         return Listing {
             rows: Vec::new(),
@@ -163,18 +166,16 @@ fn listing<T: Clone + PartialEq + 'static>(
             instead: Some(reading.to_owned()),
         };
     };
-    paged.read(|paged| {
-        let instead = match (paged.failed(), paged.is_loading()) {
-            (Some(refusal), _) => Some(design::sentence(refusal)),
-            (None, true) => Some(reading.to_owned()),
-            (None, false) => None,
-        };
-        Listing {
-            rows: paged.rows().to_vec(),
-            goes_on: paged.count() > paged.rows().len(),
-            instead,
-        }
-    })
+    let instead = match (paged.failed(), paged.is_loading()) {
+        (Some(refusal), _) => Some(design::sentence(refusal)),
+        (None, true) => Some(reading.to_owned()),
+        (None, false) => None,
+    };
+    Listing {
+        rows: paged.rows().to_vec(),
+        goes_on: paged.goes_on(),
+        instead,
+    }
 }
 
 impl<T> Listing<T> {
@@ -188,21 +189,21 @@ impl<T> Listing<T> {
 
 fn more<T: PartialEq + 'static>(
     id: &'static str,
-    paged: &Option<Entity<Paged<T>>>,
+    goes_on: bool,
+    slot: fn(&mut Members) -> Option<&mut Paged<T, Members>>,
+    cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let paged = paged.clone()?;
-    let goes_on = paged.read(|paged| paged.count() > paged.rows().len());
     if !goes_on {
         return None;
     }
-    let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-        paged.update(cx, |paged, cx| {
+    let press = cx.listener(move |view: &mut Members, _: &ClickEvent, _, cx| {
+        if let Some(paged) = slot(view) {
             let next = paged.rows().len() + 1;
             paged.show(0..next, cx);
-        });
-    };
+        }
+    });
     let button = design::button(id, page::MORE, ladder, theme, press)
         .kind(Kind::Outline)
         .small();
@@ -256,7 +257,9 @@ pub(crate) fn policy_rows(
         .collect();
     rows.extend(more(
         "members-policies-more",
-        &view.owned.policies,
+        listing.goes_on,
+        owned_policies_slot,
+        cx,
         ladder,
         theme,
     ));
@@ -492,7 +495,9 @@ fn member_rows(
         .collect();
     rows.extend(more(
         "members-group-members-more",
-        &view.owned.members,
+        listing.goes_on,
+        group_members_slot,
+        cx,
         ladder,
         theme,
     ));
@@ -516,6 +521,8 @@ pub(crate) fn policy_page_of(
         &view.owned.policy,
         "members-policy",
         &view.chain,
+        policy_page,
+        cx,
         ladder,
         theme,
     ));

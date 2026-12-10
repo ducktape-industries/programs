@@ -2481,6 +2481,26 @@
       }
     ],
     [
+      "Option<MemberRow>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "MemberRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Peer>",
       {
         "enum": {
@@ -3352,6 +3372,11 @@
               64,
               "Holds",
               "Query__Holds"
+            ],
+            [
+              65,
+              "Member",
+              "Query__Member"
             ]
           ]
         }
@@ -3570,6 +3595,25 @@
               ],
               [
                 "sender",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Member",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "principal",
                 "Principal"
               ]
             ]
@@ -3832,6 +3876,11 @@
               63,
               "Holds",
               "Reply__Holds"
+            ],
+            [
+              64,
+              "Member",
+              "Reply__Member"
             ]
           ]
         }
@@ -3976,6 +4025,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Member",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<MemberRow>"
             ]
           }
         }

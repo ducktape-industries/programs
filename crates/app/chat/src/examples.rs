@@ -150,6 +150,13 @@ pub(crate) fn members() -> Query {
     }
 }
 
+pub(crate) fn member() -> Query {
+    Query::Member {
+        channel_id: room(),
+        principal: Principal::Account(21),
+    }
+}
+
 pub(crate) fn accounts() -> Query {
     Query::Accounts { page: every() }
 }

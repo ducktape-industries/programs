@@ -199,6 +199,14 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   its parent and title; pages under a removed one are left out, so a page of answers may hold
   fewer than its limit and still go on). `Tree { place, list }` (the same pages in tree order: grouped by the page they are under, and
   under each in the order they stand). `Page` answers null for a removed page.
+- `Spots { place, list }` (the same pages in tree order, each with its spot among its siblings,
+  `Spot { listed, pos }`) and `SpotsOf { place, pages, list }` (the pages given that stand in the
+  place's tree, in the order asked; one removed, under a removed one, in another place, not yet
+  placed or missing is left out). A reader holds a place's spots once and then reads only the
+  pages a block wrote, which `written::pages(keys)` names: a page whose row, removal, spot or
+  title the block wrote. A page comes into a place's tree only by being made or by `IndexTree`,
+  and both write its spot, so those pages are all a reader reads. `tables` names the rows these
+  read.
 - `Search { place, text, list }` (the pages of a place holding every whitespace-separated term of
   `text`: first those whose title holds them, `in_title`, then those with a block that holds them
   all, with the first such block, each part newest page first). It joins one `title-word/` or
@@ -227,7 +235,9 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   block; null for a removed or missing page or block), `Held { limit }` (the next rows of the hand stream) and
   `Holds { message_id }` (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
-  author: who is editing which block now, as History's runs say).
+  author: who is editing which block now, as History's runs say). `EditingOf { page, blocks,
+  list }` answers the same for the blocks given, in the order asked, leaving out one no open run
+  holds: what a reader holding `Editing` asks for the blocks `written::editing(keys, page)` names.
 - `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,
   each with only that block's shape before and after and the seq of its last edit to it),
   `Authors { page, list }` (each block's authors in block order, each with the seq of its last
@@ -240,3 +250,14 @@ Cursors are on chain, so who has read which page through which seq is public.
 (`[page]`, `[page, block]`, a block's comments `[page, block, comments]` or a version's
 `[page, v, n]`) reads as the page's title, and a removed
 or missing page as null.
+
+## What its view reads again
+
+The pages view (`crates/app/pages-view`) and its sidebar notifier hold each place's pages once
+(`Spots`) and then read only the pages a block of pages wrote (`SpotsOf`), one read out at a time:
+a page asked and not answered is gone with the pages under it, and a refused read keeps its pages
+for the next block's read. The open page's editors are read once (`Editing`) and then by
+`EditingOf`; its comment counts once (conversations `Parts`) and then by `PartHeads`; who works
+beside each block once (harness `WorkingInParts`) and then, at each part a block of harness
+moved, by `WorkingOf`. A reopened node link reads them all again. A block's commenters are read again whole when that block's
+comments move.

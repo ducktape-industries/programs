@@ -1,10 +1,11 @@
-//! What a view reads of chat's own rows: the channels a block wrote, which the channel list
-//! reads again alone.
+//! What a view reads of chat's own rows: the channels and the seats a block wrote, which the
+//! channel list and a room's members read again alone.
 use std::collections::BTreeSet;
 
 use store::KeyCodec;
 
-use crate::tables::{CHANNEL_META, CHANNELS};
+use crate::Principal;
+use crate::tables::{CHANNEL_META, CHANNELS, MEMBERS};
 
 // The channels `keys` wrote the row or meta of: what the channel list shows of each, which
 // `ask::Channel` reads again alone.
@@ -18,4 +19,23 @@ pub fn channels_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTre
             })
         })
         .collect()
+}
+
+pub fn members_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    channel_id: &str,
+) -> Vec<Principal> {
+    let table = MEMBERS.key(&channel_id.to_owned());
+    let mut written: Vec<Principal> = Vec::new();
+    for key in keys {
+        let Some(mut rest) = key.strip_prefix(table.as_slice()) else {
+            continue;
+        };
+        let principal = Principal::decode_key(&mut rest).filter(|_| rest.is_empty());
+        let unnamed = principal.filter(|principal| !written.contains(principal));
+        if let Some(principal) = unnamed {
+            written.push(principal);
+        }
+    }
+    written
 }

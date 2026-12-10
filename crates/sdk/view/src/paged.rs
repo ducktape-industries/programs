@@ -1,4 +1,5 @@
-//! A cursored listing read as far as its list is scrolled.
+//! A cursored listing read as far as its list is scrolled, held in a slot of the view that
+//! shows it.
 use std::cmp::Ordering;
 use std::future::Future;
 use std::ops::Range;
@@ -12,113 +13,23 @@ use crate::{Context, Task};
 
 type Ask<T> = Rc<dyn Fn(Option<Vec<u8>>) -> LocalBoxFuture<'static, Result<Page<T>, Error>>>;
 type Order<T> = Rc<dyn Fn(&T, &T) -> Ordering>;
+type At<T, V> = Rc<dyn Fn(&mut V) -> Option<&mut Paged<T, V>>>;
+type Moved<V> = Rc<dyn Fn(&mut V, &mut Context<V>)>;
 type Topped<T> = (Vec<T>, Option<Vec<u8>>, usize);
 
-/// A cursored listing, held a page at a time: the rows read so far and the
-/// cursor of the page after them. The list that draws it says which rows it
-/// shows ([`show`](Self::show)), and a page is asked for when they reach
-/// past the rows held, so a long history costs the pages someone scrolled
-/// to. [`host::all_pages`](crate::host::all_pages) is the other shape:
-/// every page at once, for a list that is whole by nature.
-///
-/// It is an entity (`cx.new(|cx| Paged::new(ask, cx))`): it reads into
-/// itself, notifies when its rows change, and dropping its last handle
-/// cancels the read on its way. One read is out at a time; a newer one
-/// supersedes it.
-///
-/// A program that rewrites its listing refuses a cursor it handed out
-/// before the write as `stale` (`error::code::STALE`). The listing is then
-/// read from its first page again, through the page the list reached, and
-/// the rows on screen stay until it lands. Any other refusal lands in place
-/// of the rows ([`failed`](Self::failed)).
-///
-/// ```
-/// # use serde::{Deserialize, Serialize};
-/// # use std::ops::Range;
-/// use view::{Paged, View, prelude::*, testing::TestAppContext, uniform_list};
-/// # use view::methods::{Capability, Program, Query};
-/// # struct Numbers;
-/// # impl Program for Numbers {
-/// #     const NAME: &'static str = "numbers";
-/// #     type Op = ();
-/// #     type Query = Option<Vec<u8>>;
-/// #     type Reply = (Vec<u64>, Option<Vec<u8>>);
-/// #     fn execute(_: &program::ExecCtx, _: ()) -> Result<(), program::Error> {
-/// #         unreachable!()
-/// #     }
-/// #     fn query(_: &program::QueryCtx, _: Self::Query) -> Result<Self::Reply, program::Error> {
-/// #         unreachable!()
-/// #     }
-/// # }
-///
-/// #[derive(Default, Serialize, Deserialize)]
-/// struct History {
-///     #[serde(skip)]
-///     rows: Option<Entity<Paged<u64>>>,
-/// }
-/// impl View for History {
-///     const NAME: &'static str = "History";
-/// #   const CAPABILITIES: &'static [Capability] = &[Capability::Program];
-///     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-///         let host = cx.host();
-///         // one page of the listing, from a cursor: its rows and the next cursor
-///         let page = move |after| host.ask::<Query<Numbers>>(after);
-///         self.rows = Some(cx.new(|cx| Paged::new(page, cx)));
-///     }
-/// }
-/// impl Render for History {
-///     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-///         let rows = self.rows.clone().expect("attach built it");
-///         if let Some(refusal) = rows.read(|rows| rows.failed().cloned()) {
-///             return div().child(refusal.message).into_any_element();
-///         }
-///         if rows.read(Paged::is_loading) {
-///             return div().child("Reading…").into_any_element();
-///         }
-///         // the rows held, and a row more while the listing goes on
-///         let count = rows.read(Paged::count);
-///         uniform_list("history", count, move |range: Range<usize>, _, cx| {
-///             rows.update(cx, |rows, cx| rows.show(range.clone(), cx));
-///             rows.read(|rows| {
-///                 range
-///                     .map(|index| match rows.rows().get(index) {
-///                         Some(row) => div().child(format!("row {row}")),
-///                         None => div().child("Reading…"),
-///                     })
-///                     .collect::<Vec<_>>()
-///             })
-///         })
-///         .size_full()
-///         .into_any_element()
-///     }
-/// }
-///
-/// let mut cx = TestAppContext::new();
-/// // a listing of 0..200, fifty rows a page
-/// cx.host().handle::<Query<Numbers>>(|after| {
-///     let start = after.map_or(0, |cursor| u64::from(cursor[0]));
-///     let next = (start + 50 < 200).then(|| vec![start as u8 + 50]);
-///     Ok(((start..start + 50).collect(), next))
-/// });
-/// cx.open::<History>();
-/// assert_eq!(cx.host().requests::<Query<Numbers>>(), [None], "the first page alone");
-/// cx.simulate_range("history", 40..50);
-/// assert!(cx.has_text("row 50"), "the list reached the end of the page: the next is read");
-/// assert_eq!(cx.host().requests::<Query<Numbers>>().len(), 2);
-///
-/// // a listing the program refuses draws its refusal
-/// let mut cx = TestAppContext::new();
-/// cx.host().refuse::<Query<Numbers>>("not_found", "no such listing");
-/// cx.open::<History>();
-/// assert!(cx.has_text("no such listing"));
-/// ```
-pub struct Paged<T> {
+/// A cursored listing held a page at a time in a slot of the view `V` that shows it, which `at`
+/// finds: it reads into that slot, notifies the view when its rows move, and replacing or
+/// dropping the slot cancels the read on its way. A `stale` cursor reads the listing again from
+/// its first page; any other refusal lands in place of the rows.
+pub struct Paged<T, V> {
     ask: Ask<T>,
     order: Option<Order<T>>,
+    at: At<T, V>,
+    moved: Option<Moved<V>>,
     rows: Vec<T>,
     next: Option<Vec<u8>>,
     pages: usize,
-    reading: Option<(usize, Task<()>)>,
+    reading: Option<(usize, Option<Vec<u8>>, Task<()>)>,
     topping: Option<Task<()>>,
     top_again: Option<Bottom<T>>,
     failed: Option<Error>,
@@ -130,7 +41,7 @@ enum Bottom<T> {
     Row(T),
 }
 
-impl<T> Paged<T> {
+impl<T, V> Paged<T, V> {
     /// The rows read so far. A list of them has [`count`](Self::count)
     /// rows: the one past these is the page on its way.
     pub fn rows(&self) -> &[T] {
@@ -140,12 +51,20 @@ impl<T> Paged<T> {
     /// How many rows a list of this shows: the rows held, and one more
     /// while the listing goes on, which the list draws as loading.
     pub fn count(&self) -> usize {
-        self.rows.len() + usize::from(self.next.is_some())
+        self.rows.len() + usize::from(self.goes_on())
+    }
+
+    pub fn goes_on(&self) -> bool {
+        self.next.is_some()
     }
 
     /// Nothing is read yet: the first page is on its way.
     pub fn is_loading(&self) -> bool {
         self.pages == 0 && self.failed.is_none()
+    }
+
+    pub fn is_reading_more(&self) -> bool {
+        (self.reading.as_ref()).is_some_and(|(pages, _, _)| *pages > self.pages)
     }
 
     /// The refusal in place of the rows: the listing was refused, and is
@@ -155,21 +74,28 @@ impl<T> Paged<T> {
     }
 }
 
-impl<T: PartialEq + 'static> Paged<T> {
-    /// A listing `ask` reads a page of: the page after a cursor (`None`,
-    /// the first), as [`host::all_pages`](crate::host::all_pages) asks it.
-    /// The first page is asked for now.
-    pub fn new<F>(ask: impl Fn(Option<Vec<u8>>) -> F + 'static, cx: &mut Context<Self>) -> Self
+impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
+    pub fn new<F>(
+        ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
+        at: impl Fn(&mut V) -> Option<&mut Paged<T, V>> + 'static,
+        cx: &mut Context<V>,
+    ) -> Self
     where
         F: Future<Output = Result<Page<T>, Error>> + 'static,
     {
-        Self::listed(ask, None, cx)
+        Self::listed(ask, None, Rc::new(at), cx)
+    }
+
+    pub fn on_moved(mut self, moved: impl Fn(&mut V, &mut Context<V>) + 'static) -> Self {
+        self.moved = Some(Rc::new(moved));
+        self
     }
 
     fn listed<F>(
         ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
         order: Option<Order<T>>,
-        cx: &mut Context<Self>,
+        at: At<T, V>,
+        cx: &mut Context<V>,
     ) -> Self
     where
         F: Future<Output = Result<Page<T>, Error>> + 'static,
@@ -177,6 +103,8 @@ impl<T: PartialEq + 'static> Paged<T> {
         let mut paged = Paged {
             ask: Rc::new(move |after| ask(after).boxed_local()),
             order,
+            at,
+            moved: None,
             rows: Vec::new(),
             next: None,
             pages: 0,
@@ -195,7 +123,7 @@ impl<T: PartialEq + 'static> Paged<T> {
     /// row the list measures its width from, on screen or not: a list
     /// measured from its last row (`with_width_from_item`) reads every
     /// page as it opens.
-    pub fn show(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
+    pub fn show(&mut self, rows: Range<usize>, cx: &mut Context<V>) {
         if rows.end <= self.rows.len() {
             return;
         }
@@ -204,7 +132,7 @@ impl<T: PartialEq + 'static> Paged<T> {
         };
         let wanted = self.pages + 1;
         match &self.reading {
-            Some((pages, _)) if *pages >= wanted => {}
+            Some((pages, _, _)) if *pages >= wanted => {}
             Some(_) => self.read(wanted, None, cx),
             None => self.read(wanted, Some(after), cx),
         }
@@ -215,21 +143,80 @@ impl<T: PartialEq + 'static> Paged<T> {
     /// [`Change`](crate::methods::Change) touches it. The rows held stay
     /// until the answer lands, and rows that land the same draw nothing; a
     /// refusal lands in their place ([`failed`](Self::failed)).
-    pub fn reread(&mut self, cx: &mut Context<Self>) {
-        let reading = self.reading.as_ref().map_or(0, |(pages, _)| *pages);
+    pub fn reread(&mut self, cx: &mut Context<V>) {
+        let reading = self.reading.as_ref().map_or(0, |(pages, _, _)| *pages);
         self.read(self.pages.max(reading).max(1), None, cx);
     }
 
-    fn read(&mut self, pages: usize, after: Option<Vec<u8>>, cx: &mut Context<Self>) {
-        let ask = self.ask.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let landed = walk(|after| ask(after), pages, after).await;
-            let _ = this.update(cx, |paged, cx| paged.land(landed, cx));
-        });
-        self.reading = Some((pages, task));
+    pub fn put(&mut self, held: impl Fn(&T) -> bool, row: Option<T>, cx: &mut Context<V>) -> bool {
+        self.read_again(cx);
+        let at = self.rows.iter().position(held);
+        let moved = match (at, row) {
+            (Some(at), Some(row)) if self.rows[at] == row => false,
+            (Some(at), Some(row)) if self.order.is_none() => {
+                self.rows[at] = row;
+                true
+            }
+            (Some(at), row) => {
+                self.rows.remove(at);
+                if let Some(row) = row {
+                    self.place(row);
+                }
+                true
+            }
+            (None, Some(row)) => self.place(row),
+            (None, None) => false,
+        };
+        if moved {
+            cx.notify();
+        }
+        moved
     }
 
-    fn land(&mut self, landed: Result<Landed<T>, Error>, cx: &mut Context<Self>) {
+    fn place(&mut self, row: T) -> bool {
+        let Some(order) = self.order.clone() else {
+            return false;
+        };
+        let nothing_landed = self.pages == 0 || self.failed.is_some();
+        if nothing_landed {
+            return false;
+        }
+        let above = self.rows.iter().position(|held| order(&row, held).is_gt());
+        let at = above.unwrap_or(self.rows.len());
+        let below = at == self.rows.len() && self.next.is_some();
+        if !below {
+            self.rows.insert(at, row);
+        }
+        !below
+    }
+
+    fn read_again(&mut self, cx: &mut Context<V>) {
+        if let Some((pages, after, _)) = &self.reading {
+            let (pages, after) = (*pages, after.clone());
+            self.read(pages, after, cx);
+        }
+        let topping_unasked_again = self.topping.is_some() && self.top_again.is_none();
+        if topping_unasked_again {
+            self.top_again = Some(Bottom::FirstPage);
+        }
+    }
+
+    fn read(&mut self, pages: usize, after: Option<Vec<u8>>, cx: &mut Context<V>) {
+        let (ask, at, from) = (self.ask.clone(), self.at.clone(), after.clone());
+        let task = cx.spawn(async move |view, cx| {
+            let landed = walk(|after| ask(after), pages, after).await;
+            let _ = view.update(cx, |view, cx| {
+                let Some(paged) = at(view) else { return };
+                let moved = paged.moved.clone();
+                if paged.land(landed) {
+                    tell_moved(view, moved, cx);
+                }
+            });
+        });
+        self.reading = Some((pages, from, task));
+    }
+
+    fn land(&mut self, landed: Result<Landed<T>, Error>) -> bool {
         self.reading = None;
         match landed {
             Ok(Landed::Next((rows, next))) => {
@@ -237,17 +224,16 @@ impl<T: PartialEq + 'static> Paged<T> {
                 self.rows.extend(below);
                 self.next = next;
                 self.pages += 1;
-                cx.notify();
+                true
             }
             Ok(Landed::Again((rows, next), pages)) => {
                 let same =
                     self.pages > 0 && self.rows == rows && self.next.is_some() == next.is_some();
                 (self.rows, self.next, self.pages) = (rows, next, pages);
-                if self.failed.take().is_some() || !same {
-                    cx.notify();
-                }
+                let was_refused = self.failed.take().is_some();
+                was_refused || !same
             }
-            Err(refusal) => self.refused(refusal, cx),
+            Err(refusal) => self.refused(refusal),
         }
     }
 
@@ -260,29 +246,29 @@ impl<T: PartialEq + 'static> Paged<T> {
         }
     }
 
-    fn refused(&mut self, refusal: Error, cx: &mut Context<Self>) {
-        if self.failed.as_ref() != Some(&refusal) {
-            cx.notify();
-        }
+    fn refused(&mut self, refusal: Error) -> bool {
+        let moved = self.failed.as_ref() != Some(&refusal);
         (self.rows, self.next, self.pages) = (Vec::new(), None, 0);
         self.failed = Some(refusal);
+        moved
     }
 }
 
-impl<T: Clone + PartialEq + 'static> Paged<T> {
+impl<T: Clone + PartialEq + 'static, V: 'static> Paged<T, V> {
     pub fn newest_first<F, K: Ord>(
         ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
         key: impl Fn(&T) -> K + 'static,
-        cx: &mut Context<Self>,
+        at: impl Fn(&mut V) -> Option<&mut Paged<T, V>> + 'static,
+        cx: &mut Context<V>,
     ) -> Self
     where
         F: Future<Output = Result<Page<T>, Error>> + 'static,
     {
         let order: Order<T> = Rc::new(move |row, other| key(row).cmp(&key(other)));
-        Self::listed(ask, Some(order), cx)
+        Self::listed(ask, Some(order), Rc::new(at), cx)
     }
 
-    pub fn read_top(&mut self, rows: usize, cx: &mut Context<Self>) {
+    pub fn read_top(&mut self, rows: usize, cx: &mut Context<V>) {
         let Some(order) = self.order.clone() else {
             return self.reread(cx);
         };
@@ -300,11 +286,17 @@ impl<T: Clone + PartialEq + 'static> Paged<T> {
         });
     }
 
-    fn top(&mut self, bottom: Bottom<T>, order: Order<T>, cx: &mut Context<Self>) {
-        let ask = self.ask.clone();
-        let task = cx.spawn(async move |this, cx| {
+    fn top(&mut self, bottom: Bottom<T>, order: Order<T>, cx: &mut Context<V>) {
+        let (ask, at) = (self.ask.clone(), self.at.clone());
+        let task = cx.spawn(async move |view, cx| {
             let landed = read_down(ask, bottom, order.clone()).await;
-            let _ = this.update(cx, |paged, cx| paged.topped(landed, order, cx));
+            let _ = view.update(cx, |view, cx| {
+                let Some(paged) = at(view) else { return };
+                let moved = paged.moved.clone();
+                if paged.topped(landed, order, cx) {
+                    tell_moved(view, moved, cx);
+                }
+            });
         });
         self.topping = Some(task);
     }
@@ -313,24 +305,20 @@ impl<T: Clone + PartialEq + 'static> Paged<T> {
         &mut self,
         landed: Result<Topped<T>, Error>,
         order: Order<T>,
-        cx: &mut Context<Self>,
-    ) {
+        cx: &mut Context<V>,
+    ) -> bool {
         self.topping = None;
-        match landed {
-            Ok(top) => self.take_top(top, &order, cx),
-            Err(refusal) => self.refused(refusal, cx),
-        }
+        let moved = match landed {
+            Ok(top) => self.take_top(top, &order),
+            Err(refusal) => self.refused(refusal),
+        };
         if let Some(bottom) = self.top_again.take() {
             self.top(bottom, order, cx);
         }
+        moved
     }
 
-    fn take_top(
-        &mut self,
-        (fresh, next, pages): Topped<T>,
-        order: &Order<T>,
-        cx: &mut Context<Self>,
-    ) {
+    fn take_top(&mut self, (fresh, next, pages): Topped<T>, order: &Order<T>) -> bool {
         let older: Vec<T> = match (next.is_some(), fresh.last()) {
             (false, _) => Vec::new(),
             (true, None) => self.rows.clone(),
@@ -349,9 +337,14 @@ impl<T: Clone + PartialEq + 'static> Paged<T> {
         let moved = self.failed.take().is_some() || goes_on_moved || rows != self.rows;
         (self.rows, self.next) = (rows, next);
         self.pages = self.pages.max(pages);
-        if moved {
-            cx.notify();
-        }
+        moved
+    }
+}
+
+fn tell_moved<V: 'static>(view: &mut V, moved: Option<Moved<V>>, cx: &mut Context<V>) {
+    cx.notify();
+    if let Some(moved) = moved {
+        moved(view, cx);
     }
 }
 
@@ -422,13 +415,21 @@ mod tests {
     #[derive(Default, Serialize, Deserialize)]
     struct History {
         #[serde(skip)]
-        rows: Option<Entity<Paged<u64>>>,
+        rows: Option<Paged<u64, History>>,
+        #[serde(skip)]
+        moved: usize,
     }
     impl History {
         fn read(&mut self, cx: &mut Context<Self>) {
             let host = cx.host();
             let page = move |after| host.ask::<Query<Numbers>>(after);
-            self.rows = Some(cx.new(|cx| Paged::new(page, cx)));
+            let rows = Paged::new(page, |history: &mut History| history.rows.as_mut(), cx)
+                .on_moved(|history: &mut History, _| history.moved += 1);
+            self.rows = Some(rows);
+        }
+
+        fn listing(&mut self) -> &mut Paged<u64, History> {
+            self.rows.as_mut().expect("attach built it")
         }
     }
     impl View for History {
@@ -439,25 +440,27 @@ mod tests {
         }
     }
     impl Render for History {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let rows = self.rows.clone().expect("attach built it");
-            if let Some(refusal) = rows.read(|rows| rows.failed().cloned()) {
-                return crate::div().child(refusal.message).into_any_element();
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let rows = self.listing();
+            if let Some(refusal) = rows.failed() {
+                return crate::div()
+                    .child(refusal.message.clone())
+                    .into_any_element();
             }
-            let count = rows.read(Paged::count);
-            crate::uniform_list("history", count, move |range: Range<usize>, _, cx| {
-                rows.update(cx, |rows, cx| rows.show(range.clone(), cx));
-                rows.read(|rows| {
-                    range
-                        .map(|index| match rows.rows().get(index) {
-                            Some(row) => crate::div().child(format!("row {row}")),
-                            None => crate::div().child("Reading…"),
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .size_full()
-            .into_any_element()
+            let count = rows.count();
+            let list = cx.processor(|history: &mut History, range: Range<usize>, _, cx| {
+                let rows = history.listing();
+                rows.show(range.clone(), cx);
+                range
+                    .map(|index| match rows.rows().get(index) {
+                        Some(row) => crate::div().child(format!("row {row}")),
+                        None => crate::div().child("Reading…"),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            crate::uniform_list("history", count, list)
+                .size_full()
+                .into_any_element()
         }
     }
 
@@ -516,8 +519,16 @@ mod tests {
             .collect()
     }
 
-    fn rows(view: &Entity<History>) -> Entity<Paged<u64>> {
-        view.read(|history| history.rows.clone().expect("attach built it"))
+    fn rows<R>(view: &Entity<History>, read: impl FnOnce(&Paged<u64, History>) -> R) -> R {
+        view.read(|history| read(history.rows.as_ref().expect("attach built it")))
+    }
+
+    fn moved(view: &Entity<History>) -> usize {
+        view.read(|history| history.moved)
+    }
+
+    fn reread(cx: &mut TestAppContext, view: &Entity<History>) {
+        cx.update(view, |history, _, cx| history.listing().reread(cx));
     }
 
     #[test]
@@ -526,7 +537,9 @@ mod tests {
         serve(&cx, 500);
         let view = cx.open::<History>();
         assert_eq!(asked(&cx), [None], "the first page alone");
-        rows(&view).read(|rows| assert_eq!((rows.rows().len(), rows.count()), (64, 65)));
+        rows(&view, |rows| {
+            assert_eq!((rows.rows().len(), rows.count()), (64, 65));
+        });
         assert!(cx.has_text("row 0"), "{:?}", cx.texts());
         cx.simulate_range("history", 20..34);
         assert_eq!(asked(&cx), [None], "rows held ask nothing");
@@ -534,6 +547,7 @@ mod tests {
         cx.simulate_range("history", 50..64);
         assert_eq!(asked(&cx), [None, Some(64)], "the next page");
         assert!(cx.has_text("Reading…"), "{:?}", cx.texts());
+        assert!(rows(&view, Paged::is_reading_more), "the next page is out");
         cx.update(&view, |_, _, cx| cx.notify());
         cx.run_until_parked();
         assert_eq!(asked(&cx), [None, Some(64)], "one read out");
@@ -546,8 +560,8 @@ mod tests {
         let view = cx.open::<History>();
         cx.simulate_range("history", 50..64);
         assert_eq!(asked(&cx), [None, Some(64)]);
-        let renders = cx.renders();
-        cx.update(&rows(&view), |rows, _, cx| rows.reread(cx));
+        let (renders, told) = (cx.renders(), moved(&view));
+        reread(&mut cx, &view);
         cx.run_until_parked();
         assert_eq!(
             asked(&cx),
@@ -555,11 +569,16 @@ mod tests {
             "the two pages held"
         );
         assert_eq!(cx.renders(), renders, "the same rows drew nothing");
+        assert_eq!(moved(&view), told, "and told the view nothing");
         listing.len.set(100);
-        cx.update(&rows(&view), |rows, _, cx| rows.reread(cx));
+        reread(&mut cx, &view);
         cx.run_until_parked();
-        rows(&view).read(|rows| assert_eq!((rows.rows().len(), rows.count()), (100, 100)));
+        rows(&view, |rows| {
+            assert_eq!((rows.rows().len(), rows.count()), (100, 100));
+            assert!(!rows.goes_on());
+        });
         assert_eq!(cx.renders(), renders + 1, "the rows that moved, once");
+        assert_eq!(moved(&view), told + 1, "told the view once");
     }
 
     #[test]
@@ -570,7 +589,7 @@ mod tests {
         listing.version.set(1);
         cx.simulate_range("history", 50..64);
         assert_eq!(asked(&cx), [None, Some(64), None, Some(64)]);
-        rows(&view).read(|rows| {
+        rows(&view, |rows| {
             assert_eq!(rows.rows().len(), 128);
             assert!(rows.failed().is_none());
         });
@@ -586,9 +605,9 @@ mod tests {
         assert_eq!(asked(&cx), [None, Some(64)]);
         let renders = cx.renders();
         listing.write_after_first_page.set(true);
-        cx.update(&rows(&view), |rows, _, cx| rows.reread(cx));
+        reread(&mut cx, &view);
         cx.run_until_parked();
-        rows(&view).read(|rows| {
+        rows(&view, |rows| {
             assert_eq!(rows.failed(), None);
             assert_eq!((rows.rows().len(), rows.count()), (128, 129));
         });
@@ -600,7 +619,7 @@ mod tests {
         cx.simulate_range("history", 114..128);
         let start_over = [Some(128), None, Some(64), None, Some(64), Some(128)];
         assert_eq!(asked(&cx)[reread.len()..], start_over);
-        rows(&view).read(|rows| {
+        rows(&view, |rows| {
             assert_eq!((rows.rows().len(), rows.count()), (192, 193));
             assert_eq!(rows.failed(), None);
         });
@@ -616,10 +635,10 @@ mod tests {
             .refuse::<Query<Numbers>>("not_found", "no such listing");
         cx.simulate_range("history", 50..64);
         assert!(cx.has_text("no such listing"), "{:?}", cx.texts());
-        rows(&view).read(|rows| assert_eq!(rows.count(), 0));
+        rows(&view, |rows| assert_eq!(rows.count(), 0));
         cx.host()
             .handle::<Query<Numbers>>(move |after| listing.page(after));
-        cx.update(&rows(&view), |rows, _, cx| rows.reread(cx));
+        reread(&mut cx, &view);
         cx.run_until_parked();
         assert!(cx.has_text("row 0"), "{:?}", cx.texts());
     }
@@ -658,7 +677,9 @@ mod tests {
             result: Ok(methods::encode(&page.unwrap())),
             done: true,
         }]);
-        rows(&view).read(|rows| assert!(rows.is_loading() && rows.rows().is_empty()));
+        rows(&view, |rows| {
+            assert!(rows.is_loading() && rows.rows().is_empty());
+        });
     }
 
     type Post = (u64, u32);
@@ -682,7 +703,12 @@ mod tests {
     #[derive(Default, Serialize, Deserialize)]
     struct Newest {
         #[serde(skip)]
-        rows: Option<Entity<Paged<Post>>>,
+        rows: Option<Paged<Post, Newest>>,
+    }
+    impl Newest {
+        fn feed(&mut self) -> &mut Paged<Post, Newest> {
+            self.rows.as_mut().expect("attach built it")
+        }
     }
     impl View for Newest {
         const NAME: &'static str = "Newest";
@@ -691,28 +717,29 @@ mod tests {
             let host = cx.host();
             let page = move |after| host.ask::<Query<Feed>>(after);
             let by_seq = |post: &Post| post.0;
-            self.rows = Some(cx.new(|cx| Paged::newest_first(page, by_seq, cx)));
+            let rows =
+                Paged::newest_first(page, by_seq, |newest: &mut Newest| newest.rows.as_mut(), cx);
+            self.rows = Some(rows);
         }
     }
     impl Render for Newest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let rows = self.rows.clone().expect("attach built it");
-            let count = rows.read(Paged::count);
-            crate::uniform_list("feed", count, move |range: Range<usize>, _, cx| {
-                rows.update(cx, |rows, cx| rows.show(range.clone(), cx));
-                rows.read(|rows| {
-                    range
-                        .map(|index| match rows.rows().get(index) {
-                            Some((seq, revision)) => {
-                                crate::div().child(format!("post {seq}.{revision}"))
-                            }
-                            None => crate::div().child("Reading…"),
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .size_full()
-            .into_any_element()
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let count = self.feed().count();
+            let list = cx.processor(|newest: &mut Newest, range: Range<usize>, _, cx| {
+                let rows = newest.feed();
+                rows.show(range.clone(), cx);
+                range
+                    .map(|index| match rows.rows().get(index) {
+                        Some((seq, revision)) => {
+                            crate::div().child(format!("post {seq}.{revision}"))
+                        }
+                        None => crate::div().child("Reading…"),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            crate::uniform_list("feed", count, list)
+                .size_full()
+                .into_any_element()
         }
     }
 
@@ -758,12 +785,18 @@ mod tests {
             .collect()
     }
 
-    fn feed(view: &Entity<Newest>) -> Entity<Paged<Post>> {
-        view.read(|newest| newest.rows.clone().expect("attach built it"))
+    fn feed<R>(view: &Entity<Newest>, read: impl FnOnce(&Paged<Post, Newest>) -> R) -> R {
+        view.read(|newest| read(newest.rows.as_ref().expect("attach built it")))
+    }
+
+    fn read_top(cx: &mut TestAppContext, view: &Entity<Newest>, rows: usize) {
+        cx.update(view, |newest, _, cx| newest.feed().read_top(rows, cx));
     }
 
     fn seqs(view: &Entity<Newest>) -> Vec<u64> {
-        feed(view).read(|rows| rows.rows().iter().map(|(seq, _)| *seq).collect())
+        feed(view, |rows| {
+            rows.rows().iter().map(|(seq, _)| *seq).collect()
+        })
     }
 
     fn three_pages(cx: &mut TestAppContext) -> (Posts, Entity<Newest>) {
@@ -776,6 +809,41 @@ mod tests {
         (posts, view)
     }
 
+    fn put(cx: &mut TestAppContext, view: &Entity<Newest>, seq: u64, post: Option<Post>) -> bool {
+        let mut moved = false;
+        cx.update(view, |newest, _, cx| {
+            moved = newest.feed().put(|held| held.0 == seq, post, cx);
+        });
+        moved
+    }
+
+    #[test]
+    fn a_row_put_alone_lands_in_place_and_reads_nothing() {
+        let mut cx = TestAppContext::new();
+        let (_, view) = three_pages(&mut cx);
+        assert!(put(&mut cx, &view, 85, Some((85, 1))), "an edit in place");
+        assert!(put(&mut cx, &view, 88, None), "a row gone");
+        assert!(
+            put(&mut cx, &view, 101, Some((101, 0))),
+            "a row above the held"
+        );
+        let below = put(&mut cx, &view, 40, Some((40, 1)));
+        assert!(!below, "a row below the held is its page's to read");
+        assert!(
+            !put(&mut cx, &view, 85, Some((85, 1))),
+            "the same row moves nothing"
+        );
+        cx.run_until_parked();
+        let asked = feed_asked(&cx)[3..].to_vec();
+        let held = [None, Some(91), Some(81)];
+        let again = asked.iter().any(|after| held.contains(after));
+        assert!(!again, "no page held is read again: {asked:?}");
+        let seqs = seqs(&view);
+        assert_eq!(seqs[..2], [101, 100]);
+        assert!(!seqs.contains(&88) && !seqs.contains(&40), "{seqs:?}");
+        assert!(feed(&view, |rows| rows.rows().contains(&(85, 1))));
+    }
+
     #[test]
     fn a_top_read_reads_only_the_posts_above_the_newest_held() {
         let mut cx = TestAppContext::new();
@@ -784,7 +852,7 @@ mod tests {
             posts.insert(0, (101, 0));
             posts.insert(0, (102, 0));
         });
-        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        read_top(&mut cx, &view, 1);
         cx.run_until_parked();
         let asked = feed_asked(&cx)[3..].to_vec();
         assert_eq!(asked[0], None, "the first page reaches the top held");
@@ -809,12 +877,12 @@ mod tests {
             edited.1 = 1;
         });
         let edited = seqs(&view).iter().position(|seq| *seq == 85).unwrap() + 1;
-        cx.update(&feed(&view), |rows, _, cx| rows.read_top(edited, cx));
+        read_top(&mut cx, &view, edited);
         cx.run_until_parked();
         let asked = feed_asked(&cx)[3..].to_vec();
         assert_eq!(asked[..2], [None, Some(91)], "down to the page holding it");
         assert!(!asked[2..].contains(&None), "{asked:?}");
-        feed(&view).read(|rows| {
+        feed(&view, |rows| {
             assert!(rows.rows().contains(&(85, 1)), "the edit");
             assert!(
                 !rows.rows().iter().any(|(seq, _)| *seq == 88),
@@ -832,7 +900,8 @@ mod tests {
         let mut cx = TestAppContext::new();
         let (_posts, view) = three_pages(&mut cx);
         let renders = cx.renders();
-        cx.update(&feed(&view), |rows, _, cx| {
+        cx.update(&view, |newest, _, cx| {
+            let rows = newest.feed();
             rows.read_top(1, cx);
             rows.read_top(1, cx);
             rows.read_top(12, cx);
@@ -852,10 +921,12 @@ mod tests {
         let mut cx = TestAppContext::new();
         let (posts, view) = three_pages(&mut cx);
         posts.write(|posts| posts.truncate(5));
-        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        read_top(&mut cx, &view, 1);
         cx.run_until_parked();
         assert_eq!(seqs(&view), [100, 99, 98, 97, 96]);
-        feed(&view).read(|rows| assert_eq!(rows.count(), 5, "no page after the end"));
+        feed(&view, |rows| {
+            assert_eq!(rows.count(), 5, "no page after the end");
+        });
     }
 
     #[test]
@@ -863,7 +934,7 @@ mod tests {
         let mut cx = TestAppContext::new();
         let (posts, view) = three_pages(&mut cx);
         posts.write(|posts| posts.retain(|(seq, _)| *seq != 71));
-        cx.update(&feed(&view), |rows, _, cx| rows.read_top(30, cx));
+        read_top(&mut cx, &view, 30);
         cx.run_until_parked();
         cx.simulate_range("feed", 25..30);
         let seqs = seqs(&view);
@@ -879,15 +950,15 @@ mod tests {
         let posts = post(&cx, 100);
         cx.host().refuse::<Query<Feed>>("not_found", "no such feed");
         let view = cx.open::<Newest>();
-        feed(&view).read(|rows| assert!(rows.failed().is_some()));
+        feed(&view, |rows| assert!(rows.failed().is_some()));
         cx.host()
             .handle::<Query<Feed>>(move |after| Ok(posts.page(after)));
-        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        read_top(&mut cx, &view, 1);
         cx.run_until_parked();
-        feed(&view).read(|rows| {
+        feed(&view, |rows| {
             assert!(rows.failed().is_none());
             assert_eq!(rows.rows()[0], (100, 0));
-            assert!(rows.count() > rows.rows().len(), "more to read");
+            assert!(rows.goes_on(), "more to read");
         });
     }
 
@@ -896,7 +967,8 @@ mod tests {
         let mut cx = TestAppContext::new();
         let (_posts, view) = three_pages(&mut cx);
         cx.host().refuse::<Query<Feed>>("not_found", "no such feed");
-        cx.update(&feed(&view), |rows, _, cx| {
+        cx.update(&view, |newest, _, cx| {
+            let rows = newest.feed();
             rows.read_top(1, cx);
             rows.read_top(1, cx);
         });
@@ -906,7 +978,7 @@ mod tests {
             [None, None],
             "the read asked meanwhile ran after the refusal"
         );
-        feed(&view).read(|rows| assert!(rows.failed().is_some()));
+        feed(&view, |rows| assert!(rows.failed().is_some()));
     }
 
     #[test]
@@ -916,7 +988,7 @@ mod tests {
         let view = cx.open::<Newest>();
         assert!(seqs(&view).is_empty());
         posts.write(|posts| posts.push((1, 0)));
-        cx.update(&feed(&view), |rows, _, cx| rows.read_top(1, cx));
+        read_top(&mut cx, &view, 1);
         cx.run_until_parked();
         assert_eq!(feed_asked(&cx), [None, None]);
         assert_eq!(seqs(&view), [1]);

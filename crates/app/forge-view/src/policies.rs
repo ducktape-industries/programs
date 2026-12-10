@@ -15,15 +15,15 @@ const CHANGE: &str = "forge-change-policy";
 const SETTINGS: &str = "forge-settings-policy";
 const SETTINGS_WHO: &str = "Who can change settings";
 
-pub(crate) fn repo_policy(forge: &mut Forge) -> &mut Editing {
+pub(crate) fn repo_policy(forge: &mut Forge) -> &mut Editing<Forge> {
     &mut forge.repo_policy
 }
 
-pub(crate) fn change_policy(forge: &mut Forge) -> &mut Editing {
+pub(crate) fn change_policy(forge: &mut Forge) -> &mut Editing<Forge> {
     &mut forge.change_policy
 }
 
-pub(crate) fn settings_policy(forge: &mut Forge) -> &mut Editing {
+pub(crate) fn settings_policy(forge: &mut Forge) -> &mut Editing<Forge> {
     &mut forge.settings_policy
 }
 

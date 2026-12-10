@@ -206,7 +206,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]
-    pub(crate) message_policy: policy_view::Editing,
+    pub(crate) message_policy: policy_view::Editing<Self>,
     #[serde(skip)]
     pub(crate) typing: crate::typing::Typing,
     #[serde(skip)]

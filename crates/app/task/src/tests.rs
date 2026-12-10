@@ -1944,3 +1944,30 @@ fn kinded_links_answers_every_link_with_its_kind_or_none() {
     ];
     assert_eq!(links.items, kinded);
 }
+
+#[test]
+fn kinded_links_of_answers_the_links_asked_that_the_task_holds_in_their_order() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let spec = "duck://duckpond-725bcad1/@ducktape-industries/pages/1799050801";
+    let gone = "duck://duckpond-725bcad1/@ducktape-industries/pages/1799050802";
+    let mark = Op::SetLinkKind {
+        task: 1104,
+        link: spec.into(),
+        kind: "Specification".into(),
+    };
+    send(&host, TECH, mark).unwrap();
+    let asked = Query::KindedLinksOf {
+        task: 1104,
+        links: vec![gone.into(), spec.into(), PAGE.into()],
+        page: page(),
+    };
+    let Reply::KindedLinks(links) = ask(&host, asked) else {
+        panic!("KindedLinksOf answers KindedLinks");
+    };
+    let kinded = [
+        (spec.to_owned(), Some("Specification".to_owned())),
+        (PAGE.to_owned(), None),
+    ];
+    assert_eq!(links.items, kinded);
+}

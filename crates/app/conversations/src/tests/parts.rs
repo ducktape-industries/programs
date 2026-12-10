@@ -285,3 +285,37 @@ fn a_part_id_holding_a_separator_is_refused() {
         talk.refused(&BO, post(at_block(id, None), "bad", "refused"));
     }
 }
+
+#[test]
+fn part_heads_read_the_parts_a_block_wrote_alone() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.ok(&BO, post(at_block("5", None), "five", "on block five"));
+    talk.ok(&CY, post(at_block("6", None), "six", "on block six"));
+    let head_key = |resource: Resource, part: &str| {
+        let anchor = crate::address::anchor_key(&[block(part)]);
+        crate::state::PART_HEADS.key(&(resource.key(), anchor))
+    };
+    let written = vec![head_key(room(GENERAL), "6"), head_key(room("random"), "5")];
+    assert_eq!(
+        crate::view::parts_written(&written, &room(GENERAL), &crate::view::Stored::default()),
+        vec![vec![block("6")]],
+        "a part of another resource is not this one's"
+    );
+    let asked = vec![vec![block("6")], vec![block("7")], vec![block("5")]];
+    let reply = talk.ask(Query::PartHeads {
+        resource: room(GENERAL),
+        parts: asked,
+        page: PageRequest::every(),
+    });
+    let Reply::Parts(page) = reply else {
+        panic!("PartHeads answers a page, not {reply:?}");
+    };
+    let heads: Vec<_> = (page.items.into_iter())
+        .map(|part| (part.anchor, part.count, part.head))
+        .collect();
+    assert_eq!(
+        heads,
+        vec![(vec![block("6")], 1, 2), (vec![block("5")], 1, 1)],
+        "in the order asked; a part with no message is left out"
+    );
+}

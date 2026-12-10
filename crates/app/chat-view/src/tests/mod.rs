@@ -301,6 +301,13 @@ fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Accou
     let roster: Vec<identity::Account> = roster.into_iter().collect();
     cx.host().handle::<Ask<Identity>>(move |query| match query {
         identity::Query::List { .. } => Ok(accounts(roster.clone())),
+        identity::Query::Get { number } => Ok(identity::Reply::Account(
+            roster
+                .iter()
+                .find(|account| account.number == number)
+                .cloned(),
+        )),
+        identity::Query::Answers { .. } => Ok(identity::Reply::Answers(None)),
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
         identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
@@ -667,6 +674,13 @@ fn chat_reply(query: Asked) -> Answer {
             ..row(seq, 8, "**hi** there")
         }])),
         Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
+        Asked::Chat(Query::Member { .. }) => Answer::Chat(Reply::Member(None)),
+        Asked::Talk(conversations::Query::Chosen { .. }) => {
+            Answer::Talk(conversations::Reply::Chosen {
+                listening: false,
+                notices: None,
+            })
+        }
         Asked::Talk(conversations::Query::Thread { .. }) => {
             Answer::Talk(conversations::Reply::Thread {
                 root: None,
@@ -1051,7 +1065,6 @@ fn a_block_whose_rereads_land_the_same_rows_draws_nothing() {
     let changes_talk = cx
         .host()
         .stream::<Changes<::conversations::Conversations>>();
-    let identity = cx.host().stand::<Identity>();
     assert!(cx.has_text("hello"), "{:?}", cx.texts());
     let asked_both = |cx: &TestAppContext| {
         cx.host().requests::<Ask<::chat::Chat>>().len()
@@ -1068,13 +1081,24 @@ fn a_block_whose_rereads_land_the_same_rows_draws_nothing() {
         "the list, the rows and the roster: {reread}"
     );
     assert_eq!(cx.renders(), renders, "the same rows drew nothing");
-    let named = cx.host().requests::<Ask<Identity>>().len();
-    identity.moved();
+    let lists = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Ask<Identity>>();
+        let list = |query: &&identity::Query| matches!(query, identity::Query::List { .. });
+        asked.iter().filter(list).count()
+    };
+    let listed = lists(&cx);
+    let identity = cx.host().stream::<Changes<Identity>>();
+    identity.send(block(5, vec![identity::tables::ACCOUNTS.key(&9u64)]));
     cx.run_until_parked();
     assert_eq!(
-        cx.host().requests::<Ask<Identity>>().len(),
-        named,
-        "names stand: a block that moved no answer reads nothing"
+        lists(&cx),
+        listed,
+        "a block that wrote one account reads it alone"
+    );
+    let asked = cx.host().requests::<Ask<Identity>>();
+    assert!(
+        asked.contains(&identity::Query::Get { number: 9 }),
+        "{asked:?}"
     );
     assert_eq!(cx.renders(), renders, "the same names drew nothing");
 }
@@ -1098,22 +1122,23 @@ fn a_block_re_reads_only_the_tables_it_wrote_to() {
             count(|query| matches!(query, Query::Channel { .. })),
             read(|query| matches!(query, conversations::Query::Roots { .. })),
             count(|query| matches!(query, Query::Members { .. })),
+            count(|query| matches!(query, Query::Member { .. })),
         )
     };
-    let (list, room, rows, roster) = counts(&cx);
+    let (list, room, rows, roster, seat) = counts(&cx);
     let seated = chat::tables::MEMBERS.key(&("general".to_owned(), Principal::Account(9)));
     changes.send(block(4, vec![seated]));
     cx.run_until_parked();
     assert_eq!(
         counts(&cx),
-        (list, room, rows, roster + 1),
-        "a member seated"
+        (list, room, rows, roster, seat + 1),
+        "a member seated reads that seat alone"
     );
     changes_talk.send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(
         counts(&cx),
-        (list, room, rows + 1, roster + 1),
+        (list, room, rows + 1, roster, seat + 1),
         "a message posted"
     );
     let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
@@ -1125,7 +1150,7 @@ fn a_block_re_reads_only_the_tables_it_wrote_to() {
     cx.run_until_parked();
     assert_eq!(
         counts(&cx),
-        (list + 1, room, rows + 2, roster + 2),
+        (list + 1, room, rows + 2, roster + 1, seat + 1),
         "a reopened link"
     );
 }

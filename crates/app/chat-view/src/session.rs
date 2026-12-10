@@ -38,7 +38,7 @@ impl Chat {
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
-            self.origins.facts = Default::default();
+            self.origins = Default::default();
             self.quotes.clear();
             self.previews = Default::default();
             for draft in self.drafts.values_mut() {
@@ -69,8 +69,7 @@ impl Chat {
         if reader_changed {
             self.order.clear();
             self.order_kept = None;
-            self.accounts = Default::default();
-            self.narrowed = Default::default();
+            self.accounts = Vec::new();
             self.load_names(cx);
             self.load_emojis(cx);
             self.load_stored(cx);
@@ -126,30 +125,55 @@ impl Chat {
         if self.faces.pictures.is_none() {
             self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
-        cx.live_all(
-            self,
-            |chat| &mut chat.accounts,
-            |after| identity::ask::List {
-                page: identity::PageRequest {
-                    after,
-                    ..identity::PageRequest::every()
-                },
-            },
-            Self::accounts_landed,
-            Self::read_accounts,
-        );
-        cx.live_all(
-            self,
-            |chat| &mut chat.narrowed,
-            |after| identity::ask::Narrowed {
-                page: identity::PageRequest {
-                    after,
-                    ..identity::PageRequest::every()
-                },
-            },
-            Self::narrowed_landed,
-            Self::read_narrowed,
-        );
+        self.read_accounts(cx);
+        self.read_narrowed(cx);
+    }
+
+    pub(crate) fn identity_moved(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        let Some(change) = change else {
+            return self.load_names(cx);
+        };
+        for number in identity::written::accounts(&change.keys) {
+            let read = cx.host().query(identity::ask::Get { number });
+            cx.land(read, move |chat, read, cx| match read {
+                Ok(account) => {
+                    if crate::queries::account_put(&mut chat.accounts, number, account) {
+                        chat.accounts_named(cx);
+                    }
+                }
+                Err(refusal) => cx.log_refused("an account", &refusal),
+            })
+            .detach();
+        }
+        for account in identity::written::answers(&change.keys) {
+            let read = cx.host().query(identity::ask::Answers { account });
+            cx.land(read, move |chat, read, cx| match read {
+                Ok(answers) => chat.answers_put(account, answers, cx),
+                Err(refusal) => cx.log_refused("whom an agent answers", &refusal),
+            })
+            .detach();
+        }
+    }
+
+    fn answers_put(
+        &mut self,
+        account: u64,
+        answers: Option<identity::Ownership>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ownerships) = self.ownerships.ready_mut() else {
+            return;
+        };
+        let moved = match answers {
+            None | Some(identity::Ownership::Anyone) => ownerships.remove(&account).is_some(),
+            Some(ownership) => {
+                let held = ownerships.insert(account, ownership.clone());
+                held.as_ref() != Some(&ownership)
+            }
+        };
+        if moved {
+            cx.notify();
+        }
     }
 
     fn read_accounts(&mut self, cx: &mut Context<Self>) {
@@ -165,13 +189,18 @@ impl Chat {
         rows: Result<Vec<identity::Account>, Error>,
         cx: &mut Context<Self>,
     ) {
-        let rows = match rows {
-            Ok(rows) => rows,
+        match rows {
+            Ok(rows) => self.accounts = rows,
             Err(refusal) => {
                 self.names = Loadable::Failed(refusal);
                 return cx.notify();
             }
         };
+        self.accounts_named(cx);
+    }
+
+    fn accounts_named(&mut self, cx: &mut Context<Self>) {
+        let rows = self.accounts.clone();
         let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (rows.iter())
             .filter_map(|account| Some((account.number, account.card.avatar?)))
             .collect();
@@ -311,6 +340,40 @@ impl Chat {
             Err(refusal) => cx.log_refused("the rooms written in", &refusal),
         })
         .detach();
+    }
+
+    pub(crate) fn lists_written(&mut self, me: u64, keys: &[Vec<u8>], cx: &mut Context<Self>) {
+        let posted = conversations::view::posted_in_written(keys, me, &self.stored);
+        let written_in = posted.iter().filter_map(|room| chat::room_of(&room.key()));
+        let before = self.posted.len();
+        self.posted.extend(written_in);
+        if self.posted.len() != before {
+            cx.notify();
+        }
+        for resource in conversations::view::listening_written(keys, me, &self.stored) {
+            let Some(room) = chat::room_of(&resource.key()) else {
+                continue;
+            };
+            let chosen = conversations::ask::Chosen {
+                account: me,
+                resource,
+            };
+            let read = cx.host().query(chosen);
+            cx.land(read, move |chat, read, cx| match read {
+                _ if chat.my_account() != Some(me) => {}
+                Ok((listening, _)) => {
+                    let moved = match listening {
+                        true => chat.listening.insert(room),
+                        false => chat.listening.remove(&room),
+                    };
+                    if moved {
+                        cx.notify();
+                    }
+                }
+                Err(refusal) => cx.log_refused("the rooms listened to", &refusal),
+            })
+            .detach();
+        }
     }
 
     pub(crate) fn load_seated(&mut self, again: bool, cx: &mut Context<Self>) {

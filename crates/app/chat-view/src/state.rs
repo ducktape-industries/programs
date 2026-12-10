@@ -89,9 +89,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
-    pub(crate) accounts: view::LiveAll<identity::Account>,
-    #[serde(skip)]
-    pub(crate) narrowed: view::LiveAll<(u64, identity::Ownership)>,
+    pub(crate) accounts: Vec<identity::Account>,
     #[serde(skip)]
     pub(crate) linked: BTreeMap<conversations::LinkId, String>,
     pub(crate) channels: Loadable<Vec<ChannelInfo>>,
@@ -308,20 +306,14 @@ pub struct Chat {
     pub(crate) widgets: crate::widget::Widgets,
     // who can edit the open room, and the message whose menu is open (`policies.rs`)
     #[serde(skip)]
-    pub(crate) room_policy: policy_view::Editing,
+    pub(crate) room_policy: policy_view::Editing<Self>,
     #[serde(skip)]
-    pub(crate) message_policy: policy_view::Editing,
+    pub(crate) message_policy: policy_view::Editing<Self>,
     // the open room's rules as its details read them (`rules.rs`)
     #[serde(skip)]
     pub(crate) rules: crate::rules::Rules,
     #[serde(skip)]
     pub(crate) typing: crate::typing::Typing,
-    #[serde(skip)]
-    pub(crate) questions_answered: bool,
-    #[serde(skip)]
-    pub(crate) listening_question: Option<crate::questions::Question>,
-    #[serde(skip)]
-    pub(crate) posted_question: Option<crate::questions::Question>,
 }
 
 /// A page of the view's [`Pages`]: the room list, search, the new-channel
@@ -526,7 +518,9 @@ pub struct Folded {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Room {
     #[serde(skip)]
-    pub(crate) working: Live<crate::working::Work>,
+    pub(crate) works: Reread<crate::working::Work>,
+    #[serde(skip)]
+    pub(crate) working: crate::working::Following,
     #[serde(skip)]
     pub(crate) working_limit: Option<u64>,
     pub(crate) id: String,
@@ -600,12 +594,6 @@ pub struct Room {
     pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
     pub(crate) filter: Option<crate::filters::Filter>,
-    #[serde(skip)]
-    pub(crate) rows_question: Option<(crate::questions::Question, crate::questions::RowsAsked)>,
-    #[serde(skip)]
-    pub(crate) members_question: Option<crate::questions::Question>,
-    #[serde(skip)]
-    pub(crate) reactors_question: Option<crate::questions::Question>,
 }
 
 #[derive(Default)]
@@ -624,6 +612,7 @@ pub struct Visited {
     pub(crate) has_older: bool,
     pub(crate) members: Vec<MemberRow>,
     pub(crate) members_moved: bool,
+    pub(crate) seats: Vec<chat::Principal>,
     pub(crate) reactors: Reactors,
     pub(crate) in_channel: BTreeSet<u64>,
     pub(crate) threads: Vec<KeptThread>,
@@ -676,8 +665,6 @@ pub struct Thread {
     pub(crate) rereading: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) busy: Live<Option<conversations::Holder>>,
-    #[serde(skip)]
-    pub(crate) question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) cursor: Cursor,
     #[serde(skip)]

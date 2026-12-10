@@ -180,6 +180,9 @@ impl Program for Harness {
             Query::WorkingInParts { resource, page } => Ok(Reply::Working(
                 crate::public_activity::working_in_parts(ctx, &resource, &page)?,
             )),
+            Query::WorkingOf { at, conversations } => Ok(Reply::WorkingOf(
+                crate::public_activity::working_of(ctx, &at, &conversations)?,
+            )),
             Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),
@@ -221,6 +224,7 @@ impl Program for Harness {
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, &page)?)),
+            Query::AgentCard { agent } => Ok(Reply::AgentCard(crate::cards::one(ctx, agent)?)),
             Query::Route { thread } => Ok(Reply::Route(crate::routes::route(ctx, thread)?)),
             Query::Routes { page } => Ok(Reply::Routes(crate::routes::routes(ctx, &page)?)),
             Query::Answerers { thread, page } => Ok(Reply::Answerers(crate::routes::answerers(

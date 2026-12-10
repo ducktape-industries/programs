@@ -5,7 +5,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::rules::{editor, listed_page, live};
 use crate::state::{PAGES, SPOT, TREE};
-use crate::{Listed, Page, PageId, Place, order};
+use crate::{Listed, Page, PageId, Place, Spot, order};
 
 fn put(ctx: &ExecCtx, place: &Place, parent: Option<PageId>, page: PageId, pos: Vec<u8>) {
     TREE.put(ctx, &(place.key(), parent, pos.clone()), &page);
@@ -144,5 +144,47 @@ pub(crate) fn tree(
         height: listed.height,
         items: listed.items.into_iter().flatten().collect(),
         next: listed.next,
+    })
+}
+
+pub(crate) fn spots(
+    ctx: &QueryCtx,
+    place: &Place,
+    list: &PageRequest,
+) -> Result<PageResponse<Spot>, Error> {
+    let spots = TREE
+        .range_of(ctx, &place.key(), list)?
+        .try_map(|((_, _, pos), page)| {
+            listed_page(ctx, page).map(|listed| listed.map(|listed| Spot { listed, pos }))
+        })?;
+    Ok(PageResponse {
+        height: spots.height,
+        items: spots.items.into_iter().flatten().collect(),
+        next: spots.next,
+    })
+}
+
+pub(crate) fn spots_of(
+    ctx: &QueryCtx,
+    place: &Place,
+    pages: &[PageId],
+    list: &PageRequest,
+) -> Result<PageResponse<Spot>, Error> {
+    let scope = PageRequest::scope_of(&(place.clone(), pages.to_vec()));
+    let asked = list.listing(ctx, scope)?.slice(pages)?;
+    let mut items = Vec::new();
+    for page in asked.items {
+        let standing = live(ctx, page)?.filter(|row| row.place == *place);
+        let pos = match standing {
+            Some(_) => SPOT.get(ctx, &page)?,
+            None => None,
+        };
+        let Some(pos) = pos else { continue };
+        items.extend(listed_page(ctx, page)?.map(|listed| Spot { listed, pos }));
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items,
+        next: asked.next,
     })
 }

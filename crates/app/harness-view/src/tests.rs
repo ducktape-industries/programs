@@ -835,6 +835,11 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
             harness::Query::Answerers { .. } => harness::Reply::Answerers(page(Vec::new())),
             harness::Query::AgentTools { .. } => harness::Reply::AgentTools(Default::default()),
             harness::Query::Cards { .. } => harness::Reply::Cards(page(cards_of(&net))),
+            harness::Query::AgentCard { agent } => harness::Reply::AgentCard(
+                (cards_of(&net).into_iter())
+                    .find(|card| card.setup.agent == agent)
+                    .map(Box::new),
+            ),
             harness::Query::Conversations { agent, .. } => {
                 let mut threads: Vec<ThreadRow> = net
                     .threads
@@ -927,6 +932,11 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         let net = shared.borrow();
         Ok(match query {
             identity::Query::List { .. } => identity::Reply::Accounts(page(net.accounts.clone())),
+            identity::Query::Get { number } => identity::Reply::Account(
+                (net.accounts.iter())
+                    .find(|account| account.number == number)
+                    .cloned(),
+            ),
             identity::Query::Profile { number } => identity::Reply::Profile(
                 net.accounts
                     .iter()
@@ -1166,6 +1176,20 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     eof: true,
                 })
             }
+            files::Query::Stat { path, .. } => files::Reply::Stat {
+                snapshot: Some(SNAPSHOT),
+                entry: net.setups.iter().any(|setup| setup.path == path).then(|| {
+                    files::EntryInfo {
+                        path: path.clone(),
+                        node: files::Node::File {
+                            file: SNAPSHOT,
+                            size: 0,
+                            exec: false,
+                        },
+                        meta: Default::default(),
+                    }
+                }),
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });

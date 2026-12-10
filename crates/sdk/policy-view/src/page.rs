@@ -54,14 +54,23 @@ pub struct Under {
 }
 
 // The slot a view keeps for the one policy it shows a page of.
-#[derive(Default)]
-pub struct PolicyPage {
+pub struct PolicyPage<V> {
     pub shows: Option<Shows>,
     pub read: Loadable<Read>,
-    pub items: Option<Entity<Paged<Under>>>,
+    pub items: Option<Paged<Under, V>>,
 }
 
-impl PolicyPage {
+impl<V> Default for PolicyPage<V> {
+    fn default() -> Self {
+        PolicyPage {
+            shows: None,
+            read: Loadable::Idle,
+            items: None,
+        }
+    }
+}
+
+impl<V> PolicyPage<V> {
     pub fn title(&self) -> Option<String> {
         let read = self.read.ready()?;
         read.policy.as_ref().map(|policy| policy.name.clone())
@@ -76,7 +85,7 @@ impl PolicyPage {
 pub fn open<V, L>(view: &mut V, lens: L, shows: Shows, cx: &mut Context<V>)
 where
     V: 'static,
-    L: Fn(&mut V) -> &mut PolicyPage + Copy + 'static,
+    L: Fn(&mut V) -> &mut PolicyPage<V> + Copy + 'static,
 {
     if lens(view).shows.as_ref() == Some(&shows) {
         return;
@@ -88,7 +97,7 @@ where
     reread(view, lens, cx);
 }
 
-pub fn close<V>(view: &mut V, lens: impl Fn(&mut V) -> &mut PolicyPage) {
+pub fn close<V>(view: &mut V, lens: impl Fn(&mut V) -> &mut PolicyPage<V>) {
     let page = lens(view);
     if page.shows.is_some() {
         *page = PolicyPage::default();
@@ -98,7 +107,7 @@ pub fn close<V>(view: &mut V, lens: impl Fn(&mut V) -> &mut PolicyPage) {
 fn reread<V, L>(view: &mut V, lens: L, cx: &mut Context<V>)
 where
     V: 'static,
-    L: Fn(&mut V) -> &mut PolicyPage + Copy + 'static,
+    L: Fn(&mut V) -> &mut PolicyPage<V> + Copy + 'static,
 {
     let Some(shows) = lens(view).shows.clone() else {
         return;
@@ -116,7 +125,8 @@ where
                 if !same_sources {
                     let sources: Rc<[PolicyId]> = read.sources.clone().into();
                     let ask = move |after| under(host.clone(), sources.clone(), after);
-                    page.items = Some(cx.new(|cx| Paged::new(ask, cx)));
+                    let paged = Paged::new(ask, move |view: &mut V| lens(view).items.as_mut(), cx);
+                    page.items = Some(paged);
                 }
                 page.read = Loadable::Ready(read);
             }
@@ -135,7 +145,7 @@ where
 pub fn moved<V, L>(view: &mut V, lens: L, change: Option<&Change>, cx: &mut Context<V>)
 where
     V: 'static,
-    L: Fn(&mut V) -> &mut PolicyPage + Copy + 'static,
+    L: Fn(&mut V) -> &mut PolicyPage<V> + Copy + 'static,
 {
     let page = lens(view);
     let Some(shows) = page.shows.clone() else {
@@ -176,8 +186,8 @@ where
     if read_again {
         reread(view, lens, cx);
     }
-    if let Some(paged) = lens(view).items.clone().filter(|_| linked) {
-        paged.update(cx, |paged, cx| paged.reread(cx));
+    if let Some(paged) = lens(view).items.as_mut().filter(|_| linked) {
+        paged.reread(cx);
     }
 }
 
@@ -368,10 +378,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub fn render(
-    page: &PolicyPage,
+pub fn render<V: 'static>(
+    page: &PolicyPage<V>,
     id: &str,
     chain: &str,
+    lens: impl Fn(&mut V) -> &mut PolicyPage<V> + 'static,
+    cx: &mut Context<V>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -394,7 +406,7 @@ pub fn render(
         ));
     match policy.switched_to {
         Some(to) => column.child(quiet(format!("Its items follow #{to} now."), theme)),
-        None => column.children(items(page, policy.id, id, ladder, theme)),
+        None => column.children(items(page, policy.id, id, lens, cx, ladder, theme)),
     }
 }
 
@@ -567,28 +579,23 @@ pub fn hint(under: &Under, shown: PolicyId) -> String {
     }
 }
 
-fn items(
-    page: &PolicyPage,
+fn items<V: 'static>(
+    page: &PolicyPage<V>,
     shown: PolicyId,
     id: &str,
+    lens: impl Fn(&mut V) -> &mut PolicyPage<V> + 'static,
+    cx: &mut Context<V>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let Some(paged) = page.items.clone() else {
+    let Some(paged) = &page.items else {
         return vec![quiet(READING, theme).into_any_element()];
     };
-    let (rows, goes_on, failed, loading) = paged.read(|paged| {
-        (
-            paged.rows().to_vec(),
-            paged.count() > paged.rows().len(),
-            paged.failed().cloned(),
-            paged.is_loading(),
-        )
-    });
-    if let Some(refusal) = failed {
-        return vec![quiet(design::sentence(&refusal), theme).into_any_element()];
+    let (rows, goes_on) = (paged.rows(), paged.goes_on());
+    if let Some(refusal) = paged.failed() {
+        return vec![quiet(design::sentence(refusal), theme).into_any_element()];
     }
-    if loading {
+    if paged.is_loading() {
         return vec![quiet(READING, theme).into_any_element()];
     }
     if rows.is_empty() {
@@ -618,12 +625,12 @@ fn items(
         })
         .collect();
     if goes_on {
-        let more = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-            paged.update(cx, |paged, cx| {
+        let more = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| {
+            if let Some(paged) = &mut lens(view).items {
                 let next = paged.rows().len() + 1;
                 paged.show(0..next, cx);
-            });
-        };
+            }
+        });
         let button = design::button(format!("{id}/more"), MORE, ladder, theme, more)
             .kind(ButtonKind::Outline)
             .small();

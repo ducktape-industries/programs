@@ -92,10 +92,7 @@ fn head(forge: &Forge, oid: &str, heads: &[usize], cx: &mut Context<Forge>) -> A
     let ladder = &design::TOUCH;
     let Some(commit) = forge.commit(oid) else {
         let query = forge.commit_query(oid);
-        let refusal = forge
-            .logs
-            .get(&query)
-            .and_then(|(log, _)| log.read(|log| log.failed().cloned()));
+        let refusal = forge.logs.get(&query).and_then(|log| log.failed().cloned());
         let Some(refusal) = refusal else {
             return parts::quiet(
                 id("forge-commit-loading"),

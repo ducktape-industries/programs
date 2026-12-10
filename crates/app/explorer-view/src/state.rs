@@ -122,7 +122,7 @@ pub(crate) fn hash_of(text: &str) -> Option<[u8; 32]> {
 /// rows were written above the ones it holds that it has not read
 /// (`Explorer::reread_first`).
 pub(crate) struct Listing {
-    pub(crate) rows: Entity<Paged<activity::Frame>>,
+    pub(crate) rows: Paged<activity::Frame, Explorer>,
     /// a write landed rows above those held, and the listing, read on past
     /// its first page, was not read again for it: its list offers the
     /// newest and shows no total
@@ -136,13 +136,14 @@ impl Listing {
     /// The listing `ask` reads a page of; its first page is asked now.
     pub(crate) fn new<F>(
         ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
+        at: impl Fn(&mut Explorer) -> Option<&mut Paged<activity::Frame, Explorer>> + 'static,
         cx: &mut Context<Explorer>,
     ) -> Listing
     where
         F: Future<Output = Result<Page<activity::Frame>, Error>> + 'static,
     {
         Listing {
-            rows: cx.new(|cx| Paged::new(ask, cx)),
+            rows: Paged::new(ask, at, cx),
             behind: false,
             checking: None,
         }
@@ -151,18 +152,22 @@ impl Listing {
     /// It holds more than its first page.
     pub(crate) fn past_first_page(&self) -> bool {
         let page = crate::queries::PAGE as usize;
-        self.rows.read(|rows| rows.rows().len() > page)
+        self.rows.rows().len() > page
     }
+}
+
+pub(crate) fn acted_listing(view: &mut Explorer) -> Option<&mut Paged<activity::Frame, Explorer>> {
+    view.acted.as_mut().map(|(_, listing)| &mut listing.rows)
 }
 
 /// A listing once its first page has landed; until then its refusal, or
 /// `None` while it is on its way.
 pub(crate) fn landed(listing: Option<&Listing>) -> Result<&Listing, Option<Error>> {
     let listing = listing.ok_or(None)?;
-    if let Some(refusal) = listing.rows.read(|rows| rows.failed().cloned()) {
+    if let Some(refusal) = listing.rows.failed().cloned() {
         return Err(Some(refusal));
     }
-    if listing.rows.read(Paged::is_loading) {
+    if listing.rows.is_loading() {
         return Err(None);
     }
     Ok(listing)
@@ -536,10 +541,9 @@ impl Explorer {
     /// read: its newest page, or as far as its page was read on. A key
     /// last used further back reads as not used lately.
     pub(crate) fn last_signed(&self, number: u64, key: &[u8]) -> Option<u64> {
-        self.acted(number)?.rows.read(|acted| {
-            let frame = acted.rows().iter().find(|frame| frame.signer == key);
-            frame.map(|frame| frame.time)
-        })
+        let acted = &self.acted(number)?.rows;
+        let frame = acted.rows().iter().find(|frame| frame.signer == key);
+        frame.map(|frame| frame.time)
     }
 
     /// Whether the programs role runs `program`.

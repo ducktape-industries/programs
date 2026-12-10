@@ -44,7 +44,7 @@ fn the_chosen_agent_revoked_beside_its_page_keeps_its_row_in_an_open_fold() {
     *shared.borrow_mut() = revoked;
     cx.host().stream::<Changes<Identity>>().send(Some(Change {
         height: 9011,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&SCOUT)],
     }));
     cx.run_until_parked();
     assert!(cx.find("agents-revoked").is_some(), "{:?}", cx.texts());

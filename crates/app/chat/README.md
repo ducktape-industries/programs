@@ -43,7 +43,9 @@ holds of everyone it shuts out, in the same op, as an unseat does.
 `Query::Seated { principal, channel_ids }` answers which of `channel_ids` the principal holds a
 seat in, in the order asked, so a reader that lists its rooms learns its seats in one read. A
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
-what `Seated` says.
+what `Seated` says. `Query::Member { channel_id, principal }` answers one principal's seat in a
+room, or null: what a reader holding `Members` reads for each seat a block took or left, which
+`view::members_written(keys, channel_id)` names.
 
 ## Joining
 

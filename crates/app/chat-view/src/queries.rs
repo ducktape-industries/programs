@@ -433,3 +433,26 @@ fn rooms_of(resources: Vec<conversations::Resource>) -> Vec<String> {
         .filter_map(|room| chat::room_of(&room.key()))
         .collect()
 }
+
+pub(crate) fn account_put(
+    rows: &mut Vec<identity::Account>,
+    number: u64,
+    read: Option<identity::Account>,
+) -> bool {
+    match (rows.binary_search_by_key(&number, |row| row.number), read) {
+        (Ok(at), Some(read)) if rows[at] == read => false,
+        (Ok(at), Some(read)) => {
+            rows[at] = read;
+            true
+        }
+        (Ok(at), None) => {
+            rows.remove(at);
+            true
+        }
+        (Err(at), Some(read)) => {
+            rows.insert(at, read);
+            true
+        }
+        (Err(_), None) => false,
+    }
+}

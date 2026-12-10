@@ -59,6 +59,10 @@ is bound to (none for an unbound one, such as its agent's inbox), whether that c
 its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
 they were at the post. Chat labels
 an agent's posts with this projection, and debug renderers show its turn facts.
+`post_facts_written(keys)` names what a block's keys may have moved of `PostFacts`: the posts
+whose origin it noted, the conversations whose row, topic, turn or external mark it wrote, the
+agents whose current conversation it may have moved, and whether it wrote a binding, which
+moves any post's place. A reader asks `PostFacts` again for the posts these name alone.
 
 `ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
 chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
@@ -244,7 +248,9 @@ provider, the call is asked again at the next block and goes to it, never waitin
 room; else it waits for the reported reset, and an answer for its provider pulls a waiting
 conversation in at the next block. Front matter names no service.
 An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
-means no node holds an account for it. Why a call found none it may use is its conversation's
+means no node holds an account for it. `AgentCard { agent }` answers one agent's card alone (null
+for an account that is no agent harness runs), so a reader holding `Cards` reads again only the
+cards a block moved. Why a call found none it may use is its conversation's
 `FinalErrors`.
 What each account has used is model's to read: `AskUsage` has each node that holds an account read
 its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node answers `Usage`,
@@ -831,12 +837,23 @@ bound to a place that is given input with no place of its own (a handoff, a run'
 keeps the place it last answered in its bound conversation, or works at its bound place when
 it has answered nothing there.
 
+`WorkingOf { at, conversations }` answers `Working` for the conversations asked alone, in
+conversation order, each placed at `at` as `Working` shows it: a reader holding `Working` puts
+these in place of the rows it holds of them and drops the ones asked that are not answered.
+`working_written(keys, at)` names what a block's keys may have moved of `Working` at one place:
+the conversations a turn placed there, those whose own rows it wrote, and whether it wrote a
+binding, which moves where any conversation answers, so `Working` is read again.
+
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, and with no
 answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every
 part of one resource at once (a page's blocks), the same rows Working answers at each part, so
 a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
 working conversations under their resource as `activity-place/` keeps them under a part.
+`working_in_parts_written(keys, resource)` names what a block's keys may have moved of
+`WorkingInParts`: each part a conversation was placed at or taken from, as the part's address
+with the conversation, the conversations whose own rows it wrote, and whether it wrote a binding.
+A reader holding `WorkingInParts` asks `WorkingOf` at each part for those conversations alone.
 
 ## Interval usage evidence
 

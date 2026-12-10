@@ -35,6 +35,7 @@ pub(crate) struct Roster {
     pub rooms: Rooms,
     // the newest head's time, in milliseconds: now, as the chain tells it
     pub now: u64,
+    pub files: HashMap<u64, Option<BlobId>>,
 }
 
 // One account whose script calls harness, as the list draws it: harness's card of it
@@ -147,26 +148,11 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
         .map(|(card, waits)| {
             let number = card.setup.agent;
             let account = accounts.iter().find(|account| account.number == number);
-            Card {
-                name: account.map_or_else(
-                    || format!("account {number}"),
-                    |account| account.card.name.clone(),
-                ),
-                note: account.and_then(|account| view::design::note(&account.kind())),
-                open: card.open,
-                closed: card.closed,
-                last_time: (card.open + card.closed > 0).then_some(card.last_time),
-                newest: card.newest,
-                asking: card.asking,
-                failing: failing
-                    .iter()
-                    .filter(|failing| failing.agent == number)
-                    .cloned()
-                    .collect(),
-                serving: card.serving.map(|serving| serving as usize),
-                waits,
-                setup: card.setup,
-            }
+            let failing = (failing.iter())
+                .filter(|failing| failing.agent == number)
+                .cloned()
+                .collect();
+            drawn(card, account, failing, waits)
         })
         .collect();
     Ok(Roster {
@@ -181,7 +167,266 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
             .collect(),
         rooms,
         now: now.get(),
+        files: HashMap::new(),
     })
+}
+
+fn drawn(
+    card: harness::AgentCard,
+    account: Option<&identity::Account>,
+    failing: Vec<Failing>,
+    waits: WaitsNotOver,
+) -> Card {
+    let number = card.setup.agent;
+    Card {
+        name: account.map_or_else(
+            || format!("account {number}"),
+            |account| account.card.name.clone(),
+        ),
+        note: account.and_then(|account| view::design::note(&account.kind())),
+        open: card.open,
+        closed: card.closed,
+        last_time: (card.open + card.closed > 0).then_some(card.last_time),
+        newest: card.newest,
+        asking: card.asking,
+        failing,
+        serving: card.serving.map(|serving| serving as usize),
+        waits,
+        setup: card.setup,
+    }
+}
+
+/// What blocks wrote that the roster draws, gathered until it is read: the agents named, the
+/// conversations whose agent is read with them, the accounts renamed, and whether files or
+/// model moved under the cards.
+#[derive(Clone, Default)]
+pub(crate) struct Moved {
+    pub agents: BTreeSet<u64>,
+    pub threads: BTreeSet<u64>,
+    pub accounts: BTreeSet<u64>,
+    pub files: bool,
+    pub providers: BTreeSet<String>,
+}
+
+impl Moved {
+    pub(crate) fn is_empty(&self) -> bool {
+        let named = self.agents.is_empty() && self.threads.is_empty() && self.accounts.is_empty();
+        named && !self.files && self.providers.is_empty()
+    }
+
+    pub(crate) fn merge(&mut self, other: Moved) {
+        self.agents.extend(other.agents);
+        self.threads.extend(other.threads);
+        self.accounts.extend(other.accounts);
+        self.files |= other.files;
+        self.providers.extend(other.providers);
+    }
+}
+
+/// The cards and accounts read again for what moved: each card read alone (`None` once it is no
+/// agent), and each account renamed.
+#[derive(Default)]
+pub(crate) struct Landed {
+    pub cards: Vec<(u64, Option<Card>)>,
+    pub accounts: Vec<identity::Account>,
+    pub files: Vec<(u64, Option<BlobId>)>,
+}
+
+pub(crate) struct ConfigAt {
+    pub agent: u64,
+    pub path: String,
+    pub snapshot: Option<BlobId>,
+    pub file: Option<Option<BlobId>>,
+}
+
+pub(crate) type Configs = Vec<ConfigAt>;
+pub(crate) type Serving = Vec<(u64, String, Option<usize>)>;
+
+pub(crate) async fn cards_of(
+    host: Host,
+    rooms: Rooms,
+    moved: Moved,
+    configs: Configs,
+    serving: Serving,
+) -> Result<Landed, Error> {
+    let Moved {
+        mut agents,
+        threads,
+        accounts,
+        files,
+        providers,
+    } = moved;
+    if !threads.is_empty() {
+        let places = host
+            .query_all(|after| harness::ask::ThreadPlaces {
+                conversations: threads.iter().copied().collect(),
+                page: page(after),
+            })
+            .await?;
+        agents.extend(places.iter().map(|place| place.agent));
+    }
+    let mut landed = Landed::default();
+    if files {
+        for held in configs {
+            let was = match (held.file, held.snapshot) {
+                (Some(file), _) => file,
+                (None, Some(snapshot)) => config_file(&host, &held.path, Some(snapshot)).await?,
+                (None, None) => None,
+            };
+            let now = config_file(&host, &held.path, None).await?;
+            if now != was {
+                agents.insert(held.agent);
+            }
+            landed.files.push((held.agent, now));
+        }
+    }
+    for provider in providers {
+        let now = Some(served(&host, &provider).await?);
+        let served_by = serving.iter().filter(|(_, by, _)| *by == provider);
+        let moved_agents = served_by.filter(|(_, _, held)| *held != now);
+        agents.extend(moved_agents.map(|(agent, _, _)| *agent));
+    }
+    for number in accounts.iter().chain(agents.iter()).copied() {
+        let account = host.query(identity::ask::Get { number }).await?;
+        landed.accounts.extend(account);
+    }
+    for agent in agents {
+        let account = landed
+            .accounts
+            .iter()
+            .find(|account| account.number == agent);
+        let card = card_of(&host, &rooms, agent, account).await?;
+        landed.cards.push((agent, card));
+    }
+    Ok(landed)
+}
+
+async fn card_of(
+    host: &Host,
+    rooms: &Rooms,
+    agent: u64,
+    account: Option<&identity::Account>,
+) -> Result<Option<Card>, Error> {
+    let Some(card) = host.query(harness::ask::AgentCard { agent }).await? else {
+        return Ok(None);
+    };
+    let failing = crate::stats::failing_of(host, rooms, agent).await?;
+    let waits = not_over(host, agent).await?;
+    let spoken = card.newest.iter().chain(&card.asking);
+    let channels = spoken.filter_map(|said| room_of(&said.thread.place));
+    name_rooms(host, rooms, channels.collect()).await?;
+    Ok(Some(drawn(*card, account, failing, waits)))
+}
+
+async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
+    let stat = files::ask::Stat {
+        path: path.to_owned(),
+        at,
+    };
+    let (_, entry) = match host.query(stat).await {
+        Ok(stat) => stat,
+        Err(refusal) => {
+            let gone_at_the_snapshot = at.is_some() && refusal.code == files::code::NOT_FOUND;
+            if gone_at_the_snapshot {
+                return Ok(None);
+            }
+            return Err(refusal);
+        }
+    };
+    Ok(entry.and_then(|entry| match entry.node {
+        files::Node::File { file, .. } => Some(file),
+        files::Node::Dir { .. } | files::Node::Symlink { .. } => None,
+    }))
+}
+
+impl Roster {
+    pub(crate) fn put(&mut self, landed: Landed) -> (bool, Vec<u64>) {
+        let mut moved = false;
+        self.files.extend(landed.files);
+        let cards: Vec<u64> = landed.cards.iter().map(|(agent, _)| *agent).collect();
+        let mut stale = Vec::new();
+        for account in landed.accounts {
+            let drawn = self
+                .agents
+                .iter()
+                .find(|card| card.setup.agent == account.number);
+            let redrawn = drawn.is_some_and(|card| {
+                card.name != account.card.name || card.note != view::design::note(&account.kind())
+            });
+            let card_drawn_stale = redrawn && !cards.contains(&account.number);
+            if card_drawn_stale {
+                stale.push(account.number);
+            }
+            moved |= self.named(account);
+        }
+        for (agent, card) in landed.cards {
+            let at = self
+                .agents
+                .iter()
+                .position(|held| held.setup.agent == agent);
+            match (at, card) {
+                (Some(at), Some(card)) if self.agents[at] == card => {}
+                (Some(at), Some(card)) => {
+                    self.agents[at] = card;
+                    moved = true;
+                }
+                (None, Some(card)) => {
+                    self.agents.push(card);
+                    self.agents.sort_by_key(|held| held.setup.agent);
+                    moved = true;
+                }
+                (Some(at), None) => {
+                    self.agents.remove(at);
+                    moved = true;
+                }
+                (None, None) => {}
+            }
+        }
+        (moved, stale)
+    }
+
+    fn named(&mut self, account: identity::Account) -> bool {
+        let number = account.number;
+        let name_moved = self.names.get(&number) != Some(&account.card.name);
+        let avatar_moved = self.avatars.get(&number) != account.card.avatar.as_ref();
+        if name_moved {
+            self.names.insert(number, account.card.name);
+        }
+        if avatar_moved {
+            match account.card.avatar {
+                Some(avatar) => self.avatars.insert(number, avatar),
+                None => self.avatars.remove(&number),
+            };
+        }
+        name_moved || avatar_moved
+    }
+
+    pub(crate) fn configs(&self) -> Configs {
+        let snapshot = |card: &Card| match &card.setup.configured {
+            harness::Configured::Provided { snapshot, .. }
+            | harness::Configured::Unprovided { snapshot, .. }
+            | harness::Configured::Malformed { snapshot, .. } => Some(*snapshot),
+            harness::Configured::External | harness::Configured::Unreadable { .. } => None,
+        };
+        (self.agents.iter())
+            .map(|card| ConfigAt {
+                agent: card.setup.agent,
+                path: card.setup.path.clone(),
+                snapshot: snapshot(card),
+                file: self.files.get(&card.setup.agent).copied(),
+            })
+            .collect()
+    }
+
+    pub(crate) fn serving(&self) -> Serving {
+        let provider = |card: &Card| match &card.setup.configured {
+            harness::Configured::Provided { provider, .. } => Some(provider.clone()),
+            _ => None,
+        };
+        (self.agents.iter())
+            .filter_map(|card| Some((card.setup.agent, provider(card)?, card.serving)))
+            .collect()
+    }
 }
 
 async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {

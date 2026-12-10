@@ -3985,6 +3985,11 @@
               62,
               "Newest",
               "Query__Newest"
+            ],
+            [
+              63,
+              "PartHeads",
+              "Query__PartHeads"
             ]
           ]
         }
@@ -4736,6 +4741,29 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PartHeads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "parts",
+                "Vec<Vec<Part>>"
               ],
               [
                 "page",
@@ -7604,6 +7632,19 @@
       {
         "sequence": {
           "elements": "UnreadPlace",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<Part>>",
+      {
+        "sequence": {
+          "elements": "Vec<Part>",
           "length_range": {
             "end": 4294967295,
             "start": 0

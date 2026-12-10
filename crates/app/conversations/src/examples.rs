@@ -697,6 +697,14 @@ pub(crate) fn parts() -> Query {
     }
 }
 
+pub(crate) fn part_heads() -> Query {
+    Query::PartHeads {
+        resource: room(),
+        parts: vec![vec![crate::Part::new("block", "3")]],
+        page: twenty(),
+    }
+}
+
 pub(crate) fn wraps() -> Query {
     Query::Wraps {
         resource: sealed_room(),

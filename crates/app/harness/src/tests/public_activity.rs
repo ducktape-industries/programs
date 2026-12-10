@@ -1663,3 +1663,80 @@ fn a_held_lifecycle_wake_cannot_restore_public_scope_after_private_input() {
     assert!(posted_work(&world.chain).items.is_empty());
     assert!(work_in(&world.chain, &room, None).items.is_empty());
 }
+
+#[test]
+fn working_of_answers_the_conversations_asked_as_working_shows_them() {
+    let world = world();
+    let thread = world.opened("canonical-public", "hello", Some(WINDOW));
+    let at = ::conversations::Address::of(chat::room("general"));
+    let asked = |conversations: Vec<u64>| {
+        let query = Query::WorkingOf {
+            at: at.clone(),
+            conversations,
+        };
+        match world.chain.query(PROGRAM, &query).unwrap() {
+            Reply::WorkingOf(rows) => rows,
+            other => panic!("{other:?}"),
+        }
+    };
+    let paged = Query::Working {
+        at: at.clone(),
+        page: PageRequest::first(10),
+    };
+    let Reply::Working(page) = world.chain.query(PROGRAM, &paged).unwrap() else {
+        panic!()
+    };
+    assert_eq!(page.items.len(), 1, "{page:?}");
+    assert_eq!(asked(vec![thread + 1000, thread, thread]), page.items);
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([{ "type": "text", "text": "private model text" }]),
+        "end_turn",
+    );
+    assert!(
+        asked(vec![thread]).is_empty(),
+        "a turn that ended works no more"
+    );
+}
+
+#[test]
+fn working_written_names_what_a_block_placed_and_wrote() {
+    let at = ::conversations::Address::of(chat::room("general"));
+    let room = crate::rooms::of(&at);
+    let keys = vec![
+        crate::state::ACTIVITY_PLACES.key(&(room, 7u64)),
+        crate::state::ACTIVITY_PLACES.key(&("elsewhere".to_owned(), 8u64)),
+        crate::Written::Partial(9).key(),
+        crate::state::RETRIES.key(&11u64),
+    ];
+    let written = crate::working_written(&keys, &at);
+    assert_eq!(written.placed, [7].into());
+    assert_eq!(written.own, [9, 11].into());
+    assert!(!written.bound);
+    let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
+    assert!(crate::working_written(&bound, &at).bound);
+}
+
+#[test]
+fn working_in_parts_written_names_each_part_placed_and_what_a_block_wrote() {
+    let board = ::conversations::Resource::new(BOARDS, "board", "1");
+    let whole = crate::rooms::of(&::conversations::Address::of(board.clone()));
+    let part = crate::rooms::of(&card("5"));
+    let keys = vec![
+        crate::state::ACTIVITY_PARTS.key(&(whole, part, 7u64)),
+        crate::state::ACTIVITY_PARTS.key(&(
+            "/elsewhere".to_owned(),
+            "/elsewhere#card:1".to_owned(),
+            8u64,
+        )),
+        crate::Written::Partial(9).key(),
+        crate::state::RETRIES.key(&11u64),
+    ];
+    let written = crate::working_in_parts_written(&keys, &board);
+    assert_eq!(written.placed, [(card("5"), 7)]);
+    assert_eq!(written.own, [9, 11].into());
+    assert!(!written.bound);
+    let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
+    assert!(crate::working_in_parts_written(&bound, &board).bound);
+}

@@ -15,7 +15,7 @@ const STARTS: &str = "Who can start its conversations";
 pub(crate) const CLAIM: &str = "Claim who starts them";
 pub(crate) const CLAIM_HINT: &str = "Your policies decide it from then on.";
 
-pub(crate) fn conversations_policy(view: &mut Agents) -> &mut Editing {
+pub(crate) fn conversations_policy(view: &mut Agents) -> &mut Editing<Agents> {
     &mut view.conversations_policy
 }
 

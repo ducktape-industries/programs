@@ -195,6 +195,29 @@ pub(crate) fn tree() -> Query {
     }
 }
 
+pub(crate) fn spots() -> Query {
+    Query::Spots {
+        place: Place::Shared,
+        list: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn spots_of() -> Query {
+    Query::SpotsOf {
+        place: Place::Shared,
+        pages: vec![7, 3],
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn editing_of() -> Query {
+    Query::EditingOf {
+        page: 7,
+        blocks: vec![11, 12],
+        list: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn index_words() -> Op {
     Op::IndexWords {
         list: PageRequest::first(200),

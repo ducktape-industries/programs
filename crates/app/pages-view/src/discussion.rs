@@ -19,10 +19,10 @@ pub(crate) struct Commenters {
 
 #[derive(Default)]
 pub(crate) struct Talk {
-    pub(crate) listing: view::LiveAll<conversations::PartHead>,
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
+    pub(crate) stored: conversations::view::Stored,
 }
 
 fn name_ends(byte: u8) -> bool {
@@ -137,25 +137,67 @@ impl Pages {
         let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
-        cx.live_all(
-            self,
-            |view| &mut view.editors,
-            move |after| pages::ask::Editing {
+        let read = editing(cx.host(), page);
+        cx.land(read, move |view, editors, cx| {
+            view.editors_landed(page, editors, cx)
+        })
+        .detach();
+    }
+
+    pub(crate) fn editing_written(
+        &mut self,
+        change: &view::methods::Change,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
+        let blocks: Vec<BlockId> = pages::written::editing(&change.keys, page)
+            .into_iter()
+            .collect();
+        let nothing_to_put = blocks.is_empty() || self.editing.ready().is_none();
+        if nothing_to_put {
+            return;
+        }
+        let (host, asked) = (cx.host(), blocks.clone());
+        let read = async move {
+            host.query_all(|after| pages::ask::EditingOf {
                 page,
+                blocks: asked.clone(),
                 list: pages::PageRequest {
                     after,
                     ..pages::PageRequest::every()
                 },
-            },
-            move |view, editors, cx| view.editors_landed(page, editors, cx),
-            move |_, cx| {
-                let read = editing(cx.host(), page);
-                cx.land(read, move |view, editors, cx| {
-                    view.editors_landed(page, editors, cx)
-                })
-                .detach();
-            },
-        );
+            })
+            .await
+        };
+        cx.land(read, move |view, read, cx| {
+            view.editing_landed(page, &blocks, read, cx)
+        })
+        .detach();
+    }
+
+    fn editing_landed(
+        &mut self,
+        page: PageId,
+        blocks: &[BlockId],
+        read: Result<Vec<pages::Editor>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+            return;
+        }
+        let read = match read {
+            Ok(read) => read,
+            Err(refusal) => return cx.log_refused("the blocks being edited", &refusal),
+        };
+        let Some(editors) = self.editing.ready_mut() else {
+            return;
+        };
+        editors.retain(|editor| !blocks.contains(&editor.block));
+        editors.extend(read);
+        editors.sort_by_key(|editor| editor.block);
+        cx.notify();
     }
 
     fn editors_landed(
@@ -178,26 +220,97 @@ impl Pages {
         let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
+        self.read_stored(cx);
+        let read = parts(cx.host(), page);
+        cx.land(read, move |view, parts, cx| {
+            view.parts_landed(page, parts, cx)
+        })
+        .detach();
+    }
+
+    fn read_stored(&mut self, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let read = async move {
+            let names = host
+                .query_all(|after| conversations::ask::Renamed {
+                    page: conversations::PageRequest {
+                        after,
+                        ..conversations::PageRequest::every()
+                    },
+                })
+                .await?;
+            Ok::<_, Error>(conversations::view::Stored::of(names))
+        };
+        cx.land(read, |view, read, cx| match read {
+            Ok(stored) => view.talk.stored = stored,
+            Err(refusal) => cx.log_refused("the renamed programs", &refusal),
+        })
+        .detach();
+    }
+
+    pub(crate) fn renames_written(
+        &mut self,
+        change: &view::methods::Change,
+        cx: &mut Context<Self>,
+    ) {
+        let renamed = conversations::ask::Renamed {
+            page: conversations::PageRequest::every(),
+        };
+        if change.touches::<conversations::Conversations, _>(&renamed) {
+            self.read_stored(cx);
+        }
+    }
+
+    pub(crate) fn parts_written(&mut self, change: &view::methods::Change, cx: &mut Context<Self>) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
         let resource = pages::discussed::resource(page);
-        cx.live_all(
-            self,
-            |view| &mut view.talk.listing,
-            move |after| conversations::ask::Parts {
+        let stored = &self.talk.stored;
+        let anchors = conversations::view::parts_written(&change.keys, &resource, stored);
+        let nothing_to_put = anchors.is_empty() || self.talk.parts.ready().is_none();
+        if nothing_to_put {
+            return;
+        }
+        let (host, asked) = (cx.host(), anchors.clone());
+        let read = async move {
+            host.query_all(|after| conversations::ask::PartHeads {
                 resource: resource.clone(),
+                parts: asked.clone(),
                 page: conversations::PageRequest {
                     after,
                     ..conversations::PageRequest::every()
                 },
-            },
-            move |view, parts, cx| view.parts_landed(page, parts, cx),
-            move |_, cx| {
-                let read = parts(cx.host(), page);
-                cx.land(read, move |view, parts, cx| {
-                    view.parts_landed(page, parts, cx)
-                })
-                .detach();
-            },
-        );
+            })
+            .await
+        };
+        cx.land(read, move |view, read, cx| {
+            view.heads_landed(page, &anchors, read, cx)
+        })
+        .detach();
+    }
+
+    fn heads_landed(
+        &mut self,
+        page: PageId,
+        anchors: &[Vec<conversations::Part>],
+        read: Result<Vec<conversations::PartHead>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+            return;
+        }
+        let read = match read {
+            Ok(read) => read,
+            Err(refusal) => return cx.log_refused("the parts a block wrote", &refusal),
+        };
+        let Some(parts) = self.talk.parts.ready_mut() else {
+            return;
+        };
+        parts.retain(|part| !anchors.contains(&part.anchor));
+        parts.extend(read);
+        self.read_commenters(cx);
+        cx.notify();
     }
 
     fn parts_landed(

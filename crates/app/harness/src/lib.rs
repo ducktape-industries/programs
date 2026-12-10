@@ -50,7 +50,7 @@ mod providers;
 mod public_activity;
 mod recode;
 mod retired;
-pub use post_facts::{PostFacts, PostTurn};
+pub use post_facts::{FactsWritten, PostFacts, PostTurn, post_facts_written};
 mod queries;
 mod readers;
 mod reading;
@@ -98,7 +98,10 @@ pub use store::{PageRequest, PageResponse};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
-pub use public_activity::{Activity, ActivityState, ActivityTool, PostedWork, Working};
+pub use public_activity::{
+    Activity, ActivityState, ActivityTool, PartsWritten, PostedWork, Working, WorkingWritten,
+    working_in_parts_written, working_written,
+};
 pub use state::{Written, written};
 
 // The owned tables: the keys ownership records an agent's conversations under.
@@ -1863,6 +1866,31 @@ pub enum Query {
         description = "The ownership group SetOwners named as the network's owners group, or null while none is. Anyone may."
     )]
     Owners,
+    #[ask(Reply::AgentCard(Option<Box<AgentCard>>))]
+    #[tool_query(description = "One agent as a list of agents draws it, the card `Cards` pages through: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider; null for an account that is no agent harness runs.", example = examples::agent_card)]
+    AgentCard { agent: AccountNumber },
+    #[ask(Reply::WorkingOf(Vec<Working>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
+        state::BOUND,
+        state::ALSO,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::PARTIALS,
+        state::PIECES,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::CALL_POSITIONS,
+        state::FRAMES
+    )]
+    #[tool_query(description = "Working for the conversations asked alone, in conversation order: each one placed at the conversation at that is working there now, as Working shows it. A reader holding Working puts these in place of the rows it holds of them, and drops the ones asked that are not answered.", example = examples::working_of)]
+    WorkingOf {
+        at: ::conversations::Address,
+        conversations: Vec<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1922,6 +1950,8 @@ pub enum Reply {
     LinkPreviews(::store::labels::Labels),
     Working(PageResponse<Working>),
     Owners(Option<::ownership::GroupId>),
+    AgentCard(Option<Box<AgentCard>>),
+    WorkingOf(Vec<Working>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2452,6 +2482,8 @@ fn query_variants_only_append() {
             "Working",
             "WorkingInParts",
             "Owners",
+            "AgentCard",
+            "WorkingOf",
         ]
     );
 }

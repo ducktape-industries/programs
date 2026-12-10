@@ -8,6 +8,8 @@ use crate::{
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, QueryCtx, corrupt};
+use std::collections::BTreeSet;
+use store::KeyCodec;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Activity {
@@ -131,6 +133,11 @@ pub(crate) fn begin(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     match origin {
         Some(place) => crate::state::ACTIVITY_ORIGINS.put(ctx, &row.id, &place),
         None => crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id),
+    }
+    for (_, room) in ACTIVITY_CHANNELS.scan(ctx, ACTIVITY_CHANNELS.prefix_of(&row.id))? {
+        if let Some(place) = ACTIVITY_PLACES.get(ctx, &(room, row.id))? {
+            filed(ctx, row.id, &place);
+        }
     }
     Ok(())
 }
@@ -312,11 +319,10 @@ fn current(
             &PageRequest::resume(after, listing.limit().saturating_add(1)),
         )?;
         for ((_, conversation), at) in slice.items {
-            let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true)? else {
+            let Some((activity, posting)) = working_now(ctx, conversation, at)? else {
                 continue;
             };
-            let local = within(&activity.place) && at_work(&activity);
-            if local {
+            if within(&activity.place) {
                 rows.push((
                     ACTIVITY_PLACES.key(&(channel.clone(), conversation)),
                     (activity, posting),
@@ -375,15 +381,143 @@ pub(crate) fn posted_work(
     })
 }
 
+fn working_now(
+    ctx: &QueryCtx,
+    conversation: u64,
+    at: Place,
+) -> Result<Option<(Activity, Option<String>)>, Error> {
+    let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true)? else {
+        return Ok(None);
+    };
+    Ok(at_work(&activity).then_some((activity, posting)))
+}
+
+fn shown(activity: Activity) -> Working {
+    let Activity {
+        conversation,
+        agent,
+        place,
+        state,
+        text,
+        tools: _,
+    } = activity;
+    Working {
+        conversation,
+        agent,
+        place,
+        state,
+        text,
+    }
+}
+
+fn working_room(at: &::conversations::Address) -> String {
+    let timeline = ::conversations::Address::at(at.resource.clone(), at.timeline().to_vec());
+    crate::rooms::of(&timeline)
+}
+
 pub(crate) fn working(
     ctx: &QueryCtx,
     at: &::conversations::Address,
     asked: &PageRequest,
 ) -> Result<PageResponse<Working>, Error> {
-    let timeline = ::conversations::Address::at(at.resource.clone(), at.timeline().to_vec());
-    let room = crate::rooms::of(&timeline);
+    let room = working_room(at);
     let scope = PageRequest::scope_of(&("working", &room));
-    current(ctx, &room, scope, |_| true, asked)?.try_map(|(activity, _)| Ok(as_working(activity)))
+    current(ctx, &room, scope, |_| true, asked)?.try_map(|(activity, _)| Ok(shown(activity)))
+}
+
+pub(crate) fn working_of(
+    ctx: &QueryCtx,
+    at: &::conversations::Address,
+    conversations: &[u64],
+) -> Result<Vec<Working>, Error> {
+    let room = working_room(at);
+    let asked: BTreeSet<u64> = conversations.iter().copied().collect();
+    let mut rows = Vec::new();
+    for conversation in asked {
+        let Some(place) = ACTIVITY_PLACES.get(ctx, &(room.clone(), conversation))? else {
+            continue;
+        };
+        if let Some((activity, _)) = working_now(ctx, conversation, place)? {
+            rows.push(shown(activity));
+        }
+    }
+    Ok(rows)
+}
+
+/// What a block's keys may have moved of `Working` at one place: the conversations a turn placed
+/// there, those whose own rows it wrote (a reader asks `WorkingOf` for these where it holds them),
+/// and whether it wrote a binding, which moves where any conversation answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkingWritten {
+    pub placed: BTreeSet<u64>,
+    pub own: BTreeSet<u64>,
+    pub bound: bool,
+}
+
+pub fn working_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    at: &::conversations::Address,
+) -> WorkingWritten {
+    let placed = ACTIVITY_PLACES.key(&working_room(at));
+    let bound = crate::state::BOUND.key(&());
+    let mut written = WorkingWritten::default();
+    for key in keys {
+        if let Some(mut rest) = key.strip_prefix(placed.as_slice()) {
+            written.placed.extend(u64::decode_key(&mut rest));
+        } else if let Some(conversation) = own_row(key) {
+            written.own.insert(conversation);
+        } else if key.starts_with(&bound) {
+            written.bound = true;
+        }
+    }
+    written
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PartsWritten {
+    pub placed: Vec<(::conversations::Address, u64)>,
+    pub own: BTreeSet<u64>,
+    pub bound: bool,
+}
+
+pub fn working_in_parts_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    resource: &::conversations::Resource,
+) -> PartsWritten {
+    let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
+    let placed = crate::state::ACTIVITY_PARTS.key(&whole);
+    let bound = crate::state::BOUND.key(&());
+    let mut written = PartsWritten::default();
+    for key in keys {
+        if let Some(mut rest) = key.strip_prefix(placed.as_slice()) {
+            let row = <(String, u64)>::decode_key(&mut rest);
+            let at = row.and_then(|(part, conversation)| {
+                Some((crate::rooms::address_of(&part).ok()?, conversation))
+            });
+            written.placed.extend(at);
+        } else if let Some(conversation) = own_row(key) {
+            written.own.insert(conversation);
+        } else if key.starts_with(&bound) {
+            written.bound = true;
+        }
+    }
+    written
+}
+
+fn own_row(key: &[u8]) -> Option<u64> {
+    if let Some(thread) = crate::state::written(key).and_then(|w| w.thread()) {
+        return Some(thread);
+    }
+    let own = [
+        crate::state::ACTIVITY_ORIGINS.key(&()),
+        ACTIVITY_CALLS.key(&()),
+        CALL_POSITIONS.key(&()),
+        RETRIES.key(&()),
+        crate::state::PIECES.key(&()),
+        crate::state::ALSO.key(&()),
+    ];
+    let mut rest = (own.iter()).find_map(|table| key.strip_prefix(table.as_slice()))?;
+    u64::decode_key(&mut rest)
 }
 
 pub(crate) fn working_in_parts(
@@ -421,7 +555,7 @@ pub(crate) fn working_in_parts(
                 continue;
             }
             let key = parts.key(&(whole.clone(), part, conversation));
-            rows.push((key, as_working(activity)));
+            rows.push((key, shown(activity)));
             if rows.len() as u64 > listing.limit() {
                 return Ok(listing.reply(rows));
             }
@@ -432,24 +566,6 @@ pub(crate) fn working_in_parts(
         }
     }
     Ok(listing.reply(rows))
-}
-
-fn as_working(activity: Activity) -> Working {
-    let Activity {
-        conversation,
-        agent,
-        place,
-        state,
-        text,
-        tools: _,
-    } = activity;
-    Working {
-        conversation,
-        agent,
-        place,
-        state,
-        text,
-    }
 }
 
 fn projected(

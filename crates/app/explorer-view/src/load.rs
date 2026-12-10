@@ -4,7 +4,6 @@
 use std::future::Future;
 use std::ops::Range;
 
-use view::Paged;
 use view::host::Page;
 use view::prelude::*;
 
@@ -147,7 +146,8 @@ impl Explorer {
             );
         }
         let page = move |after| queries::acted(host.clone(), number, after);
-        self.acted = Some((number, Listing::new(page, cx)));
+        let listing = Listing::new(page, crate::state::acted_listing, cx);
+        self.acted = Some((number, listing));
     }
 
     fn reread_first<F>(
@@ -161,17 +161,17 @@ impl Explorer {
         let Some(held) = listing(self) else {
             return;
         };
-        if held.rows.read(Paged::is_loading) {
+        if held.rows.is_loading() {
             return;
         }
         if !held.past_first_page() {
             held.behind = false;
-            return held.rows.update(cx, |rows, cx| rows.reread(cx));
+            return held.rows.reread(cx);
         }
         if held.behind {
             return;
         }
-        let newest = held.rows.read(|rows| rows.rows().first().cloned());
+        let newest = held.rows.rows().first().cloned();
         let checked = cx.land(first(), move |view, page, cx| match page {
             Ok((rows, _)) => {
                 if rows.first() != newest.as_ref()
@@ -378,13 +378,12 @@ impl Explorer {
         let Some(acted) = self.acted(number) else {
             return;
         };
-        let places = acted.rows.read(|acted| {
-            let read = !acted.is_loading() && acted.failed().is_none();
-            let newest = acted.rows().iter().take(ACTED);
-            read.then(|| {
-                let places = newest.map(|frame| (frame.height, frame.position));
-                places.collect::<Vec<_>>()
-            })
+        let acted = &acted.rows;
+        let read = !acted.is_loading() && acted.failed().is_none();
+        let newest = acted.rows().iter().take(ACTED);
+        let places = read.then(|| {
+            let places = newest.map(|frame| (frame.height, frame.position));
+            places.collect::<Vec<_>>()
         });
         let Some(places) = places else {
             return;

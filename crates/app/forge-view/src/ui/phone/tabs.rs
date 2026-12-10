@@ -412,10 +412,10 @@ pub(super) fn log(
     theme: &Theme,
 ) -> AnyElement {
     let log = match landed(forge, query, element_id, cx, ladder, theme) {
-        Ok(log) => log.clone(),
+        Ok(log) => log,
         Err(state) => return state,
     };
-    let (held, count) = log.read(|log| (log.rows().len(), log.count()));
+    let (held, count) = (log.rows().len(), log.count());
     if held == 0 {
         return design::empty_state(
             id(format!("{element_id}-empty")),
@@ -427,7 +427,7 @@ pub(super) fn log(
         )
         .into_any_element();
     }
-    let pressed = log.clone();
+    let pressed = query.clone();
     let list = list::list(
         list_id,
         "Commits",
@@ -436,11 +436,13 @@ pub(super) fn log(
         forge,
         cx,
         move |forge, index, _, cx| {
-            let oid = pressed.read(|log| log.rows().get(index).map(|commit| commit.oid.clone()));
+            let log = forge.logs.get(&pressed);
+            let commit = log.and_then(|log| log.rows().get(index));
+            let oid = commit.map(|commit| commit.oid.clone());
             forge.open_commit(oid, cx)
         },
     );
-    let paint = log_rows(log, list_id, forge, cx, ladder, theme);
+    let paint = log_rows(query.clone(), list_id, forge, cx, ladder, theme);
     list.child(list::window(
         element_id,
         count,
@@ -458,9 +460,9 @@ fn landed<'a>(
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
-) -> Result<&'a Entity<Paged<CommitInfo>>, AnyElement> {
-    let log = forge.logs.get(query).map(|(log, _)| log);
-    let refusal = log.and_then(|log| log.read(|log| log.failed().cloned()));
+) -> Result<&'a Paged<CommitInfo, Forge>, AnyElement> {
+    let log = forge.logs.get(query);
+    let refusal = log.and_then(|log| log.failed().cloned());
     match (log, refusal) {
         (_, Some(refusal)) => {
             let query = query.clone();
@@ -471,7 +473,7 @@ fn landed<'a>(
                     .into_any_element(),
             )
         }
-        (Some(log), None) if !log.read(Paged::is_loading) => Ok(log),
+        (Some(log), None) if !log.is_loading() => Ok(log),
         _ => Err(parts::quiet(
             id(format!("{element_id}-loading")),
             words::READING_HISTORY,
@@ -483,7 +485,7 @@ fn landed<'a>(
 }
 
 fn log_rows(
-    log: Entity<Paged<CommitInfo>>,
+    query: Query,
     list_id: &'static str,
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -496,9 +498,12 @@ fn log_rows(
         Rc::new(cx.processor(|forge, oid: String, _, cx| forge.open_commit(Some(oid), cx)));
     let (ladder, theme) = (*ladder, *theme);
     let more = format!("{list_id}-more");
-    move |range, _, app| {
-        log.update(app, |log, cx| log.show(range.clone(), cx));
-        log.read(|log| {
+    cx.processor(
+        move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| -> Vec<AnyElement> {
+            let Some(log) = forge.logs.get_mut(&query) else {
+                return Vec::new();
+            };
+            log.show(range.clone(), cx);
             range
                 .map(|index| match log.rows().get(index) {
                     Some(commit) => {
@@ -516,8 +521,8 @@ fn log_rows(
                         .into_any_element(),
                 })
                 .collect()
-        })
-    }
+        },
+    )
 }
 
 const FILTERS: [Filter; 6] = [

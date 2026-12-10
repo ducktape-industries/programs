@@ -52,12 +52,12 @@ fn landed<'a>(
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Result<&'a Entity<Paged<CommitInfo>>, AnyElement> {
-    let log = forge.logs.get(query).map(|(log, _)| log);
-    let refusal = log.and_then(|log| log.read(|log| log.failed().cloned()));
+) -> Result<&'a Paged<CommitInfo, Forge>, AnyElement> {
+    let log = forge.logs.get(query);
+    let refusal = log.and_then(|log| log.failed().cloned());
     match (log, refusal) {
         (_, Some(refusal)) => Err(refused(query, element_id, &refusal, cx, theme, ladder)),
-        (Some(log), None) if !log.read(Paged::is_loading) => Ok(log),
+        (Some(log), None) if !log.is_loading() => Ok(log),
         _ => Err(crate::ui::reading(element_id, reading, theme)),
     }
 }
@@ -72,10 +72,10 @@ pub(crate) fn log(
 ) -> AnyElement {
     let ladder = *ladder;
     let log = match landed(forge, query, element_id, READING, cx, theme, &ladder) {
-        Ok(log) => log.clone(),
+        Ok(log) => log,
         Err(state) => return state,
     };
-    let (held, count) = log.read(|log| (log.rows().len(), log.count()));
+    let (held, count) = (log.rows().len(), log.count());
     if held == 0 {
         return empty_state(
             id(format!("{element_id}-empty")),
@@ -98,7 +98,7 @@ pub(crate) fn log(
     let (at, _) = crate::ui::components::cursor(forge, list_id);
     let at = at.min(held - 1);
     let walked = crate::ui::components::walked(forge, list_id);
-    let pressed = log.clone();
+    let (pressed, shown) = (query.clone(), query.clone());
     let list = crate::ui::components::list(
         list_id,
         "Commits",
@@ -107,7 +107,9 @@ pub(crate) fn log(
         forge,
         cx,
         move |forge, index, _, cx| {
-            let oid = pressed.read(|log| log.rows().get(index).map(|commit| commit.oid.clone()));
+            let log = forge.logs.get(&pressed);
+            let commit = log.and_then(|log| log.rows().get(index));
+            let oid = commit.map(|commit| commit.oid.clone());
             forge.open_commit(oid, cx)
         },
     );
@@ -117,17 +119,20 @@ pub(crate) fn log(
         count,
         None,
         Some(&handle),
-        move |range, _, app| {
-            log.update(app, |log, cx| log.show(range.clone(), cx));
-            log.read(|log| {
+        cx.processor(
+            move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| -> Vec<AnyElement> {
+                let Some(log) = forge.logs.get_mut(&shown) else {
+                    return Vec::new();
+                };
+                log.show(range.clone(), cx);
                 range
                     .map(|index| match log.rows().get(index) {
                         Some(commit) => row(commit, index == at, walked, &open, &theme, &ladder),
                         None => reading_on(&more, &theme),
                     })
                     .collect()
-            })
-        },
+            },
+        ),
     );
     list.child(rows).into_any_element()
 }

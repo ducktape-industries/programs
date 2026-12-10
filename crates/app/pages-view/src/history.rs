@@ -18,9 +18,8 @@ use crate::{Pages, Side};
 /// The open page's history and what the side does with it.
 #[derive(Default)]
 pub(crate) struct History {
-    pub(crate) runs: Option<Entity<Paged<Run>>>,
-    pub(crate) versions: Option<Entity<Paged<Version>>>,
-    _listened: Vec<Subscription>,
+    pub(crate) runs: Option<Paged<Run, Pages>>,
+    pub(crate) versions: Option<Paged<Version, Pages>>,
     pub(crate) shapes: BTreeMap<Hash, Shape>,
     pub(crate) expanded: Option<u64>,
     pub(crate) unseen: BTreeSet<u64>,
@@ -220,10 +219,10 @@ async fn unseen(host: Host, account: u64, page: PageId) -> Result<Vec<Run>, Erro
     Ok(answered.items)
 }
 
-fn listed<T: Clone + 'static>(paged: &Option<Entity<Paged<T>>>) -> Vec<T> {
+fn listed<T: Clone, V>(paged: &Option<Paged<T, V>>) -> Vec<T> {
     paged
         .as_ref()
-        .map(|paged| paged.read(|paged| paged.rows().to_vec()))
+        .map(|paged| paged.rows().to_vec())
         .unwrap_or_default()
 }
 
@@ -285,7 +284,8 @@ impl Pages {
             }
         };
         let by_seq = |run: &Run| (run.to_seq, std::cmp::Reverse(run.run));
-        let runs = cx.new(|cx| Paged::newest_first(read_runs, by_seq, cx));
+        let runs = Paged::newest_first(read_runs, by_seq, Pages::runs_slot, cx)
+            .on_moved(Pages::reach_the_open_run);
         let host = cx.host();
         let read_versions = move |after| {
             let host = host.clone();
@@ -299,20 +299,8 @@ impl Pages {
             }
         };
         let by_number = |version: &Version| version.n;
-        let versions = cx.new(|cx| Paged::newest_first(read_versions, by_number, cx));
-        self.history._listened = vec![
-            cx.observe(&runs, |view, _, cx| {
-                view.reach_the_open_run(cx);
-                cx.notify();
-            }),
-            cx.observe(&versions, |_, versions, cx| {
-                versions.update(cx, |paged, cx| {
-                    let held = paged.rows().len();
-                    paged.show(held..held + 1, cx);
-                });
-                cx.notify();
-            }),
-        ];
+        let versions = Paged::newest_first(read_versions, by_number, Pages::versions_slot, cx)
+            .on_moved(Pages::read_every_version);
         self.history.runs = Some(runs);
         self.history.versions = Some(versions);
         if let Some(n) = self.history.since {
@@ -322,29 +310,37 @@ impl Pages {
     }
 
     pub(crate) fn history_moved(&mut self, cx: &mut Context<Self>) {
-        let (Some(runs), Some(versions)) =
-            (self.history.runs.clone(), self.history.versions.clone())
+        let (Some(runs), Some(versions)) = (&mut self.history.runs, &mut self.history.versions)
         else {
             return self.open_history(cx);
         };
-        runs.update(cx, |paged, cx| {
-            let open = paged
-                .rows()
-                .iter()
-                .rposition(|run| run.state == RunState::Open);
-            paged.read_top(open.map_or(1, |deepest| deepest + 1), cx);
-        });
-        versions.update(cx, |paged, cx| paged.read_top(1, cx));
+        let open = (runs.rows().iter()).rposition(|run| run.state == RunState::Open);
+        runs.read_top(open.map_or(1, |deepest| deepest + 1), cx);
+        versions.read_top(1, cx);
     }
 
     pub(crate) fn more_runs(&mut self, cx: &mut Context<Self>) {
-        let Some(runs) = self.history.runs.clone() else {
+        let Some(runs) = &mut self.history.runs else {
             return;
         };
-        runs.update(cx, |paged, cx| {
-            let held = paged.rows().len();
-            paged.show(held..held + 1, cx);
-        });
+        let held = runs.rows().len();
+        runs.show(held..held + 1, cx);
+    }
+
+    fn runs_slot(&mut self) -> Option<&mut Paged<Run, Pages>> {
+        self.history.runs.as_mut()
+    }
+
+    fn versions_slot(&mut self) -> Option<&mut Paged<Version, Pages>> {
+        self.history.versions.as_mut()
+    }
+
+    fn read_every_version(&mut self, cx: &mut Context<Self>) {
+        let Some(versions) = &mut self.history.versions else {
+            return;
+        };
+        let held = versions.rows().len();
+        versions.show(held..held + 1, cx);
     }
 
     pub(crate) fn history_runs(&self) -> Vec<Run> {
@@ -356,11 +352,8 @@ impl Pages {
     }
 
     pub(crate) fn more_history(&self) -> bool {
-        let goes_on = |paged: &Paged<Run>| paged.count() > paged.rows().len();
-        self.history
-            .runs
-            .as_ref()
-            .is_some_and(|runs| runs.read(goes_on))
+        let runs = self.history.runs.as_ref();
+        runs.is_some_and(Paged::goes_on)
     }
 
     pub(crate) fn show_history(&mut self, cx: &mut Context<Self>) {

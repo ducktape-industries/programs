@@ -664,6 +664,16 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
+        Query::PartHeads {
+            resource,
+            parts,
+            page,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let heads = crate::queries::part_heads(ctx, &root_key, &parts, &page)?;
+            (Reply::Parts(heads), vec![])
+        }
         Query::Heads { resources } => {
             let mut heads = Vec::new();
             for resource in resources {

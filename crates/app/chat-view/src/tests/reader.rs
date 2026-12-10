@@ -238,7 +238,7 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
     cx.host()
         .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
 
-    let live = cx.host().stand::<Identity>();
+    let live = cx.host().stream::<Changes<Identity>>();
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -259,12 +259,12 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
     assert!(!offered(&view), "not known to the roster yet");
 
     known.set(true);
-    live.moved();
+    live.send(None);
     cx.run_until_parked();
 
     assert!(
         cx.has_text("gary"),
-        "the roster stands on identity: a moved answer lands"
+        "identity's re-read word reads the roster again"
     );
     assert!(!cx.has_text("account 9"));
     assert!(offered(&view), "the re-read roster offers the peer too");

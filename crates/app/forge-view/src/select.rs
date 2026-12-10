@@ -450,9 +450,7 @@ impl Forge {
             .into_iter()
             .chain([self.commit_query(oid)])
             .filter_map(|query| self.logs.get(&query))
-            .find_map(|(log, _)| {
-                log.read(|log| log.rows().iter().find(|commit| commit.oid == oid).cloned())
-            })
+            .find_map(|log| log.rows().iter().find(|commit| commit.oid == oid).cloned())
     }
 
     /// The open commit's diff against its first parent (the empty tree for

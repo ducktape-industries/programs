@@ -282,6 +282,13 @@ pub enum Query {
     #[ask(Reply::Holds(bool))]
     #[tool_query(description = "For conversations: whether chat still holds a message by this id from before conversations, so no new post takes it while the history moves.", example = examples::holds)]
     Holds { message_id: String } = 64,
+    #[ask(Reply::Member(Option<MemberRow>))]
+    #[reads(state::MEMBERS)]
+    #[tool_query(description = "One principal's member seat in a channel, or null where it holds none: what a reader of the members puts in place of the one it holds when a block wrote that seat.", example = examples::member)]
+    Member {
+        channel_id: String,
+        principal: Principal,
+    } = 65,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -305,6 +312,7 @@ pub enum Reply {
     Held(conversations::Held) = 61,
     Label(Option<conversations::Label>) = 62,
     Holds(bool) = 63,
+    Member(Option<MemberRow>) = 64,
 }
 
 #[derive(

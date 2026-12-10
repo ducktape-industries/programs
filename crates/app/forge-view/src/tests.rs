@@ -1587,11 +1587,9 @@ fn commits_follows_the_cursor_and_opens_one_commit_with_its_diff() {
         "the log follows its cursor"
     );
     view.read(|forge| {
-        let (log, _) = forge.logs.get(&forge.log_query()).expect("the log is read");
-        log.read(|log| {
-            assert_eq!(log.rows().len(), 2, "both pages are one list");
-            assert_eq!(log.count(), 2, "and the list ends with them");
-        });
+        let log = forge.logs.get(&forge.log_query()).expect("the log is read");
+        assert_eq!(log.rows().len(), 2, "both pages are one list");
+        assert_eq!(log.count(), 2, "and the list ends with them");
     });
     assert!(cx.has_text("Feature"), "{:?}", cx.texts());
     cx.simulate_click("forge-commit-26607f522099476177a45a8058a93108fba5a84d");

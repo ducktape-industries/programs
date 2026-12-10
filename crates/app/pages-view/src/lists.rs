@@ -1,36 +1,28 @@
 //! Pages' notifier: it posts no notices, and answers `notify.lists` and `notify.titles` with the
-//! pages the trees hold, everyone's then the reader's own, in reading order, each tree a standing
-//! question while an ask is open.
+//! pages each place holds, everyone's then the reader's own, in reading order: each place read whole
+//! while an ask is open, then the pages each block of pages wrote read alone.
 use std::collections::BTreeMap;
 
-use pages::Listed;
+use pages::{PageId, Place};
+use view::Notifier;
 use view::methods::{
-    AnswerList, AnswerTitles, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
+    AnswerList, AnswerTitles, Change, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
     WatchTitleAsks, refusal,
 };
 use view::prelude::*;
-use view::{LiveAll, Notifier};
 
-use pages::Place;
+use crate::{places, words};
 
-use crate::{store, words};
-
-/// Pages' notifier: the session's account, the open list and title asks, and the list as last read.
+/// Pages' notifier: the session's account, the open list and title asks, each place held while an
+/// ask is open, and the list as last read.
 #[derive(Default)]
 pub struct PagesLists {
     account: Option<Option<u64>>,
     asks: ListAsks,
     title_asks: TitleAsks,
-    shared: LiveAll<Listed>,
-    home: LiveAll<Listed>,
-    trees: Trees,
+    shared: Option<places::Held>,
+    home: Option<places::Held>,
     rows: Option<Result<Vec<ListRow>, String>>,
-}
-
-#[derive(Default)]
-struct Trees {
-    shared: Option<Result<Vec<Listed>, String>>,
-    home: Option<Result<Vec<Listed>, String>>,
 }
 
 impl Notifier for PagesLists {
@@ -71,6 +63,14 @@ impl Notifier for PagesLists {
                 .log(format!("Pages: the title asks refused: {refused}")),
         })
         .detach();
+        cx.follow::<Changes<pages::Pages>>((), |lists, change, cx| match change {
+            Ok(Some(change)) => lists.written(&change, cx),
+            Ok(None) => lists.moved(cx),
+            Err(refused) => cx
+                .host()
+                .log(format!("Pages: pages' changes refused: {refused}")),
+        })
+        .detach();
         Self::default()
     }
 }
@@ -91,9 +91,8 @@ impl PagesLists {
     }
 
     fn let_go(&mut self) {
-        self.shared = LiveAll::default();
-        self.home = LiveAll::default();
-        self.trees = Trees::default();
+        self.shared = None;
+        self.home = None;
         self.rows = None;
     }
 
@@ -101,60 +100,97 @@ impl PagesLists {
         let Some(account) = self.account else {
             return;
         };
-        cx.live_all(
-            self,
-            |lists| &mut lists.shared,
-            |after| tree(Place::Shared, after),
-            |lists, listed, cx| lists.tree_landed(false, listed, cx),
-            |lists, cx| lists.read_tree(Place::Shared, false, cx),
-        );
-        if let Some(me) = account {
-            cx.live_all(
-                self,
-                |lists| &mut lists.home,
-                move |after| tree(Place::Home(me), after),
-                |lists, listed, cx| lists.tree_landed(true, listed, cx),
-                move |lists, cx| lists.read_tree(Place::Home(me), true, cx),
-            );
+        if self.shared.is_none() {
+            self.read_place(Place::Shared, cx);
+        }
+        let home_unread = account.filter(|_| self.home.is_none());
+        if let Some(me) = home_unread {
+            self.read_place(Place::Home(me), cx);
         }
     }
 
-    fn read_tree(&mut self, place: Place, home: bool, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let read = async move { host.query_all(|after| tree(place.clone(), after)).await };
-        cx.land(read, move |lists, listed, cx| {
-            lists.tree_landed(home, listed, cx)
+    fn held_mut(&mut self, place: &Place) -> Option<&mut places::Held> {
+        let held = match place {
+            Place::Shared => self.shared.as_mut(),
+            Place::Home(_) => self.home.as_mut(),
+        };
+        held.filter(|held| held.place == *place)
+    }
+
+    fn read_place(&mut self, place: Place, cx: &mut Context<Self>) {
+        let held = Some(places::Held::new(place.clone()));
+        match place {
+            Place::Shared => self.shared = held,
+            Place::Home(_) => self.home = held,
+        }
+        let read = places::whole(cx.host(), place.clone());
+        cx.land(read, move |lists, read, cx| {
+            let Some(held) = lists.held_mut(&place) else {
+                return;
+            };
+            let next = held.whole(read);
+            lists.place_moved(cx);
+            if let Some(next) = next {
+                lists.read_spots(place, next, cx);
+            }
         })
         .detach();
     }
 
-    fn tree_landed(
-        &mut self,
-        home: bool,
-        listed: Result<Vec<Listed>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let listed = Some(listed.map_err(|refusal| refusal.to_string()));
-        match home {
-            true => self.trees.home = listed,
-            false => self.trees.shared = listed,
+    fn written(&mut self, change: &Change, cx: &mut Context<Self>) {
+        let pages = pages::written::pages(&change.keys);
+        if pages.is_empty() {
+            return;
         }
+        let held = [self.shared.as_ref(), self.home.as_ref()]
+            .into_iter()
+            .flatten();
+        let places: Vec<Place> = held.map(|held| held.place.clone()).collect();
+        for place in places {
+            let next = self.held_mut(&place).and_then(|held| held.heard(&pages));
+            if let Some(next) = next {
+                self.read_spots(place, next, cx);
+            }
+        }
+    }
+
+    fn read_spots(&mut self, place: Place, asked: Vec<PageId>, cx: &mut Context<Self>) {
+        let read = places::spots_of(cx.host(), place.clone(), asked.clone());
+        cx.land(read, move |lists, read, cx| {
+            if let Err(refused) = &read {
+                let refused = format!("Pages: the pages a block wrote refused: {refused}");
+                cx.host().log(refused);
+            }
+            let Some(held) = lists.held_mut(&place) else {
+                return;
+            };
+            let (moved, next) = held.landed(asked, read);
+            if moved {
+                lists.place_moved(cx);
+            }
+            if let Some(next) = next {
+                lists.read_spots(place, next, cx);
+            }
+        })
+        .detach();
+    }
+
+    fn place_moved(&mut self, cx: &mut Context<Self>) {
         self.rows = self.rows_of();
         self.answer(cx);
     }
 
     fn rows_of(&self) -> Option<Result<Vec<ListRow>, String>> {
-        let shared = self.trees.shared.clone()?;
+        let shared = self.shared.as_ref()?.found()?;
         let home = match self.account {
-            Some(Some(_)) => self.trees.home.clone()?,
+            Some(Some(_)) => self.home.as_ref()?.found()?,
             _ => Ok(Vec::new()),
         };
-        let (shared, home) = match (shared, home) {
+        let (mut found, home) = match (shared, home) {
             (Ok(shared), Ok(home)) => (shared, home),
-            (Err(why), _) | (_, Err(why)) => return Some(Err(why)),
+            (Err(why), _) | (_, Err(why)) => return Some(Err(why.to_string())),
         };
-        let mut found = store::in_reading_order(shared);
-        found.extend(store::in_reading_order(home));
+        found.extend(home);
         let rows = found.into_iter().map(|found| ListRow {
             item: found.page.to_string(),
             title: words::shown_title(&found.title),
@@ -185,33 +221,23 @@ impl PagesLists {
     }
 }
 
-fn tree(place: Place, after: Option<Vec<u8>>) -> pages::ask::Tree {
-    pages::ask::Tree {
-        place,
-        list: pages::PageRequest {
-            after,
-            ..pages::PageRequest::every()
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use pages::{Listed, PageResponse, Place, Query, Reply};
+    use pages::{Listed, PageResponse, Place, Query, Reply, Spot};
     use view::methods::{
-        AnswerList, AnswerTitles, HostSession, ListAsked, ListRow, Listing, Session, TitleAnswer,
-        TitleAsked, WatchListAsks, WatchTitleAsks,
+        AnswerList, AnswerTitles, Change, Changes, HostSession, ListAsked, ListRow, Listing,
+        Session, TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks,
     };
     use view::testing::TestNotifier;
 
     use super::PagesLists;
     use crate::words;
 
-    fn listed(page: u64, title: &str) -> Listed {
-        Listed {
+    fn spot(page: u64, title: &str) -> Spot {
+        let listed = Listed {
             page: pages::Page {
                 id: page,
                 place: Place::Shared,
@@ -221,6 +247,10 @@ mod tests {
                 seq: 0,
             },
             title: title.to_owned(),
+        };
+        Spot {
+            listed,
+            pos: vec![page as u8],
         }
     }
 
@@ -232,27 +262,35 @@ mod tests {
     }
 
     #[test]
-    fn a_title_ask_is_told_each_page_as_its_window_titles_it_then_only_the_titles_a_change_moved() {
-        let shared = Rc::new(RefCell::new(vec![listed(7, "Spec"), listed(8, "")]));
+    fn a_title_ask_is_told_each_page_as_its_window_titles_it_then_only_the_titles_a_block_wrote() {
+        let shared = Rc::new(RefCell::new(vec![spot(7, "Spec"), spot(8, "")]));
         let mut notifier = TestNotifier::<PagesLists>::new();
         let host = notifier.host();
         let read = shared.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| {
+            let held = read.borrow().clone();
             let items = match query {
-                Query::Tree {
+                Query::Spots {
                     place: Place::Shared,
                     ..
-                } => read.borrow().clone(),
-                Query::Tree { .. } => Vec::new(),
+                } => held,
+                Query::SpotsOf {
+                    place: Place::Shared,
+                    pages,
+                    ..
+                } => (held.into_iter())
+                    .filter(|spot| pages.contains(&spot.listed.page.id))
+                    .collect(),
+                Query::Spots { .. } | Query::SpotsOf { .. } => Vec::new(),
                 _ => return Err(view::host::malformed("not asked in this test".to_owned())),
             };
-            Ok(Reply::Pages(PageResponse {
+            Ok(Reply::Spots(PageResponse {
                 height: 3,
                 items,
                 next: None,
             }))
         });
-        let node = host.stand::<pages::Pages>();
+        let node = host.stream::<Changes<pages::Pages>>();
         let list_asks = host.stream::<WatchListAsks>();
         let title_asks = host.stream::<WatchTitleAsks>();
         notifier.start();
@@ -285,8 +323,11 @@ mod tests {
         };
         assert_eq!(page.rows, both, "the list rows carry the same titles");
 
-        shared.borrow_mut()[0] = listed(7, "Spec, shipped");
-        node.moved();
+        shared.borrow_mut()[0] = spot(7, "Spec, shipped");
+        node.send(Some(Change {
+            height: 4,
+            keys: vec![pages::tables::PAGES.key(&7u64)],
+        }));
         notifier.run_until_parked();
         assert_eq!(
             host.requests::<AnswerTitles>().last(),
@@ -294,6 +335,21 @@ mod tests {
                 ask: 1,
                 rows: vec![row("7", "Spec, shipped")],
             })
+        );
+        let asked = host.requests::<view::methods::Query<pages::Pages>>();
+        let whole = |query: &&Query| {
+            matches!(
+                query,
+                Query::Spots {
+                    place: Place::Shared,
+                    ..
+                }
+            )
+        };
+        assert_eq!(
+            asked.iter().filter(whole).count(),
+            1,
+            "the place is read whole once, and a block's pages alone"
         );
     }
 }

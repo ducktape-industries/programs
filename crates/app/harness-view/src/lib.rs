@@ -57,6 +57,10 @@ pub struct Agents {
     #[serde(skip)]
     roster: Reread<Roster>,
     #[serde(skip)]
+    cards_moved: read::Moved,
+    #[serde(skip)]
+    reading_cards: Option<Task<()>>,
+    #[serde(skip)]
     detail: Reread<Detail>,
     #[serde(default)]
     usage: usage::State,
@@ -110,7 +114,7 @@ pub struct Agents {
     #[serde(skip)]
     rem: f32,
     #[serde(skip)]
-    conversations_policy: policy_view::Editing,
+    conversations_policy: policy_view::Editing<Self>,
     #[serde(skip)]
     pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
@@ -373,17 +377,33 @@ impl View for Agents {
         })
         .detach();
         cx.follow::<Changes<Identity>>((), |view, change, cx| match change {
-            Ok(_) => view.elsewhere(cx),
+            Ok(Some(change)) => {
+                view.accounts_moved(&change);
+                view.reread_cards(cx);
+                view.elsewhere(cx);
+            }
+            Ok(None) => {
+                view.read_roster(cx);
+                view.elsewhere(cx);
+            }
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
-            Ok(_) => view.elsewhere(cx),
+            Ok(change) => {
+                view.providers_moved(change.as_ref());
+                view.reread_cards(cx);
+                view.elsewhere(cx);
+            }
             Err(refusal) => cx.log_refused("model's live heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
-            Ok(_) => view.elsewhere(cx),
+            Ok(_) => {
+                view.cards_moved.files = true;
+                view.reread_cards(cx);
+                view.elsewhere(cx);
+            }
             Err(refusal) => cx.log_refused("files's live heads", &refusal),
         })
         .detach();
@@ -422,20 +442,8 @@ impl Agents {
             .iter()
             .filter_map(|key| harness::written(key.as_slice()))
             .collect();
-        let roster = written.iter().any(|wrote| {
-            matches!(
-                wrote,
-                Written::Thread(_)
-                    | Written::Agent(_)
-                    | Written::Topic(_)
-                    | Written::Route
-                    | Written::FinalError { .. }
-                    | Written::Armed(_)
-            )
-        });
-        if roster {
-            self.read_roster(cx);
-        }
+        self.cards_written(&written);
+        self.reread_cards(cx);
         let spent = written
             .iter()
             .any(|wrote| matches!(wrote, Written::Tally(_)));
@@ -477,7 +485,6 @@ impl Agents {
     }
 
     fn elsewhere(&mut self, cx: &mut Context<Self>) {
-        self.read_roster(cx);
         match self.screen {
             Screen::Thread(_) | Screen::Usage(_) => {
                 let touched = Touched {
@@ -504,6 +511,94 @@ impl Agents {
             roster.now = time;
             cx.notify();
         }
+    }
+
+    fn cards_written(&mut self, written: &[Written]) {
+        let served = self.roster.ready().map(Roster::serving).unwrap_or_default();
+        let moved = &mut self.cards_moved;
+        for wrote in written {
+            match wrote {
+                Written::Agent(agent) | Written::FinalError { agent, .. } => {
+                    moved.agents.insert(*agent);
+                }
+                Written::Thread(thread) | Written::Topic(thread) | Written::Armed(thread) => {
+                    moved.threads.insert(*thread);
+                }
+                Written::Route => moved.agents.extend(served.iter().map(|(agent, ..)| *agent)),
+                _ => {}
+            }
+        }
+    }
+
+    fn accounts_moved(&mut self, change: &Change) {
+        if self.roster.ready().is_some() {
+            let written = identity::written::accounts(&change.keys);
+            self.cards_moved.accounts.extend(written);
+        }
+    }
+
+    fn providers_moved(&mut self, change: Option<&Change>) {
+        let Some(roster) = self.roster.ready() else {
+            return;
+        };
+        for (_, provider, _) in roster.serving() {
+            let ready = model::ask::Ready {
+                provider: provider.clone(),
+            };
+            let touched = change.is_none_or(|change| change.touches::<model::Model, _>(&ready));
+            if touched {
+                self.cards_moved.providers.insert(provider);
+            }
+        }
+    }
+
+    fn reread_cards(&mut self, cx: &mut Context<Self>) {
+        let nothing_to_read_now = self.reading_cards.is_some() || self.cards_moved.is_empty();
+        if nothing_to_read_now {
+            return;
+        }
+        let Some(roster) = self.roster.ready() else {
+            self.cards_moved = read::Moved::default();
+            return self.read_roster(cx);
+        };
+        let (configs, serving) = (roster.configs(), roster.serving());
+        let moved = std::mem::take(&mut self.cards_moved);
+        let read = read::cards_of(
+            cx.host(),
+            self.rooms.clone(),
+            moved.clone(),
+            configs,
+            serving,
+        );
+        let task = cx.spawn(async move |this, cx| {
+            let landed = read.await;
+            let _ = this.update(cx, |view, cx| view.cards_landed(landed, moved, cx));
+        });
+        self.reading_cards = Some(task);
+    }
+
+    fn cards_landed(
+        &mut self,
+        landed: Result<read::Landed, Error>,
+        taken: read::Moved,
+        cx: &mut Context<Self>,
+    ) {
+        self.reading_cards = None;
+        let landed = match landed {
+            Ok(landed) => landed,
+            Err(refusal) => {
+                self.cards_moved.merge(taken);
+                return cx.log_refused("an agent's card", &refusal);
+            }
+        };
+        if let Some(roster) = self.roster.ready_mut() {
+            let (moved, stale) = roster.put(landed);
+            self.cards_moved.agents.extend(stale);
+            if moved {
+                cx.notify();
+            }
+        }
+        self.reread_cards(cx);
     }
 
     // a change heard while the roster or the agent is read reads it once more when
@@ -1112,7 +1207,6 @@ impl Agents {
                 Ok(_) => view.read_screen(cx),
                 Err(problem) => view.notice = Some(problem),
             }
-            view.read_roster(cx);
             cx.notify();
         }));
         cx.notify();
@@ -1131,7 +1225,6 @@ impl Agents {
             ) => self.read_screen(cx),
             (Err(problem), _) => self.notice = Some(problem),
         }
-        self.read_roster(cx);
         cx.notify();
     }
 

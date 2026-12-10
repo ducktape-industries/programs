@@ -135,7 +135,9 @@ how many messages show in its timeline and its newest seq, replies counted.
 `Heads` answers each asked resource's newest seq, replies counted, and `Newest` the same with
 whether the asking reader wrote that message: a list marks a room unread by comparing its head
 with the reader's own cursor, passes over one whose newest message is the reader's, and walks no
-message to do it.
+message to do it. `PartHeads { resource, parts, page }` answers the rows `Parts` does for the parts
+given, by anchor, in the order asked, leaving out one that holds no message: what a reader holding
+`Parts` asks for the parts a block wrote, which `view::parts_written(keys, resource, stored)` names.
 
 ## Threads
 
@@ -343,6 +345,17 @@ saved first, each with when it was saved (`SavedMessage`); a deleted message sta
 and one in a direct room its reader is no peer of is left out. `Query::SavedIn { account,
 resource, page }` answers the seqs of the resource's messages the account saved, in seq order, for the
 marks the room shows; a direct room answers only its peers. Chat's Inbox reads `Saved` for its Saved tab.
+
+A reader holding these lists reads again only what a block wrote, named by `view`'s helpers from
+the block's keys: `listening_written(keys, account, stored)`, the resources whose listening by the
+account was chosen or dropped, each read again by `Chosen`; `posted_in_written(keys, account,
+stored)`, the resources the account first wrote in, each one more of `PostedIn` (a note is never
+dropped); `saves_written(keys, account, stored)`, the account's saves taken or dropped, each as
+(saved at, resource, seq), whose standing the newest rows of `Saved` say; and `rows_written(keys,
+stored)`, the rows written or reacted to in any place, each as (root key, seq), read again by
+`Quotes`. Every helper that matches written keys takes the `Stored` names `Renamed` answers
+(`view::stored`): it matches a renamed program's keys under the name its rows are kept under, and
+names resources and root keys as the program is now, as replies do.
 
 ## What is meant for a reader
 

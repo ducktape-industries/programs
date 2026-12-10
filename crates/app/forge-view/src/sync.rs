@@ -38,9 +38,10 @@ impl Forge {
         if matches!(query, Query::Log { .. }) {
             let (host, asked) = (cx.host(), query.clone());
             let page = move |after| queries::log_page(host.clone(), asked.clone(), after);
-            let log = cx.new(|cx| Paged::new(page, cx));
-            let landed = cx.observe(&log, |forge, _, cx| forge.sync(cx));
-            self.logs.insert(query, (log, landed));
+            let held = query.clone();
+            let log = Paged::new(page, move |forge: &mut Forge| forge.logs.get_mut(&held), cx)
+                .on_moved(Forge::sync);
+            self.logs.insert(query, log);
             return;
         }
         let landing = query.clone();
@@ -122,10 +123,10 @@ impl Forge {
         if self.hidden {
             return;
         }
-        for (query, (log, _)) in &self.logs {
-            let out = log.read(|log| log.is_loading());
+        for (query, log) in &mut self.logs {
+            let out = log.is_loading();
             if !out && touched(query) {
-                log.update(cx, |log, cx| log.reread(cx));
+                log.reread(cx);
             }
         }
         let again: Vec<(Query, bool)> = self
@@ -367,8 +368,8 @@ impl Forge {
     fn commit_reads(&self, oid: &str) -> Vec<Query> {
         let mut wanted = Vec::new();
         let shown = self.shown_log().and_then(|log| self.logs.get(&log));
-        let held = shown.is_none_or(|(log, _)| {
-            log.read(|log| log.is_loading() || log.rows().iter().any(|commit| commit.oid == oid))
+        let held = shown.is_none_or(|log| {
+            log.is_loading() || log.rows().iter().any(|commit| commit.oid == oid)
         });
         if !held {
             wanted.push(self.commit_query(oid));

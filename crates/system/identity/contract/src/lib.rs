@@ -428,6 +428,7 @@ pub enum Query {
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
     OfProgram { program: ProgramId },
     #[ask(Reply::Profile(Option<Profile>))]
+    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "One account's number, name and kind (user, program account with its manager and standing, or system), or null.", example = examples::profile)]
     Profile { number: AccountNumber },
     #[ask(Reply::Profiles { profiles: Vec<Profile>, next: Option<AccountNumber> })]
@@ -443,6 +444,7 @@ pub enum Query {
         account: AccountNumber,
     },
     #[ask(Reply::Account(Option<Account>))]
+    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "One account's whole record: its card and who acts as it, keys included, or null.", example = examples::get)]
     Get { number: AccountNumber },
     #[ask(Reply::Generation(u64))]
@@ -452,6 +454,7 @@ pub enum Query {
     #[tool_query(description = "The account each reference (a number or a key) names, in order, null where none.", example = examples::resolve)]
     Resolve { references: Vec<Reference> },
     #[ask(Reply::Accounts(PageResponse<Account>))]
+    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "Every account's whole record, a page at a time.", example = examples::list)]
     List { page: PageRequest },
     #[ask(Reply::Accounts(PageResponse<Account>))]
@@ -461,6 +464,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Answers(Option<Ownership>))]
+    #[reads(tables::ACCOUNTS, tables::ANSWERS)]
     #[tool_query(description = "Whom a program account answers: Anyone until it or its manager narrows it with SetOwnership; null for an account that is no program account.", example = examples::answers)]
     Answers { account: AccountNumber },
     #[ask(Reply::Hears(bool))]
@@ -470,6 +474,7 @@ pub enum Query {
         from: AccountNumber,
     },
     #[ask(Reply::Narrowed(PageResponse<(AccountNumber, Ownership)>))]
+    #[reads(tables::ANSWERS)]
     #[tool_query(description = "Every program account that narrowed whom it answers, with what Answers says for it, in number order a page at a time; an account not listed answers Anyone.", example = examples::narrowed)]
     Narrowed { page: PageRequest },
     #[ask(Reply::Status(Option<Status>))]
@@ -620,5 +625,33 @@ mod tests {
         for ask in [register, rename] {
             assert!(abi::decode::<Op>(&abi::encode(&ask)).is_err(), "{ask:?}");
         }
+    }
+}
+
+pub mod tables {
+    use store::Map;
+
+    use crate::{Account, AccountNumber, Ownership};
+
+    pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
+    pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
+}
+
+pub mod written {
+    use std::collections::BTreeSet;
+
+    use crate::AccountNumber;
+    use crate::tables::{ACCOUNTS, ANSWERS};
+
+    pub fn accounts<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTreeSet<AccountNumber> {
+        keys.into_iter()
+            .filter_map(|key| ACCOUNTS.key_of(key).ok())
+            .collect()
+    }
+
+    pub fn answers<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTreeSet<AccountNumber> {
+        keys.into_iter()
+            .filter_map(|key| ANSWERS.key_of(key).ok())
+            .collect()
     }
 }

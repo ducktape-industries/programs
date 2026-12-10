@@ -19,13 +19,13 @@ use conversations::frame::{ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{
-    ChainHeads, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing, HostTitle,
-    LinkWindow,
+    ChainHeads, Change, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing,
+    HostTitle, LinkWindow,
 };
 use view::prelude::*;
 
 pub use crate::notifier::TaskTitles;
-use crate::read::{links_page, people_page, read_brief, read_head, steps_page};
+use crate::read::{Written, links_of, links_page, people_page, read_brief, read_head, steps_page};
 pub use crate::river::Period;
 view::export_notifier!(TaskTitles);
 use crate::sections::Folded;
@@ -127,8 +127,7 @@ pub struct Said {
 
 /// A listing of task read a page at a time, the view drawn again as its pages land.
 pub(crate) struct Listed<T> {
-    pages: Entity<Paged<T>>,
-    _landed: Subscription,
+    pages: Paged<T, Tasks>,
 }
 
 /// What a list shows of a listing: the rows read, whether more follow, and how its read went.
@@ -140,35 +139,45 @@ pub(crate) struct Held<T> {
 }
 
 impl<T: Clone + PartialEq + 'static> Listed<T> {
-    fn new<F>(ask: impl Fn(Option<Vec<u8>>) -> F + 'static, cx: &mut Context<Tasks>) -> Listed<T>
+    fn newest_first<F, K: Ord>(
+        ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
+        key: impl Fn(&T) -> K + 'static,
+        at: impl Fn(&mut Tasks) -> Option<&mut Paged<T, Tasks>> + 'static,
+        cx: &mut Context<Tasks>,
+    ) -> Listed<T>
     where
         F: Future<Output = Result<(Vec<T>, Option<Vec<u8>>), Error>> + 'static,
     {
-        let pages = cx.new(|cx| Paged::new(ask, cx));
-        let landed = cx.observe(&pages, |_, _, cx| cx.notify());
         Listed {
-            pages,
-            _landed: landed,
+            pages: Paged::newest_first(ask, key, at, cx),
         }
     }
 
+    fn put(&mut self, held: impl Fn(&T) -> bool, row: Option<T>, cx: &mut Context<Tasks>) -> bool {
+        self.pages.put(held, row, cx)
+    }
+
+    pub(crate) fn pages_mut(&mut self) -> &mut Paged<T, Tasks> {
+        &mut self.pages
+    }
+
     pub(crate) fn held(&self) -> Held<T> {
-        self.pages.read(|pages| Held {
+        let pages = &self.pages;
+        Held {
             rows: pages.rows().to_vec(),
-            more: pages.count() > pages.rows().len(),
+            more: pages.goes_on(),
             loading: pages.is_loading(),
             failed: pages.failed().cloned(),
-        })
+        }
     }
 
-    fn more(&self, cx: &mut Context<Tasks>) {
-        let held = self.pages.read(|pages| pages.rows().len());
-        self.pages
-            .update(cx, |pages, cx| pages.show(held..held + 1, cx));
+    fn more(&mut self, cx: &mut Context<Tasks>) {
+        let held = self.pages.rows().len();
+        self.pages.show(held..held + 1, cx);
     }
 
-    fn reread(&self, cx: &mut Context<Tasks>) {
-        self.pages.update(cx, |pages, cx| pages.reread(cx));
+    fn reread(&mut self, cx: &mut Context<Tasks>) {
+        self.pages.reread(cx);
     }
 }
 
@@ -240,7 +249,7 @@ impl View for Tasks {
         })
         .detach();
         cx.follow::<Changes<::task::Task>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
+            Ok(change) => view.task_moved(change, cx),
             Err(refused) => cx.log_refused("task's changes", &refused),
         })
         .detach();
@@ -262,10 +271,10 @@ export_view!(Tasks);
 impl Tasks {
     pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
         self.reread_sections(cx);
-        if let Some(links) = &self.links {
+        if let Some(links) = &mut self.links {
             links.reread(cx);
         }
-        if let Some(people) = &self.people {
+        if let Some(people) = &mut self.people {
             people.reread(cx);
         }
         self.rows_rev += 1;
@@ -273,18 +282,95 @@ impl Tasks {
         cx.notify();
     }
 
+    fn task_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
+        let Some(change) = change else {
+            return self.reread(cx);
+        };
+        let written = Written::of(&change.keys);
+        if !written.tasks.is_empty() {
+            self.tasks_written(written.tasks.iter().copied().collect(), cx);
+        }
+        if written.counts {
+            self.reread_counts(cx);
+        }
+        let Some(task) = self.opened else {
+            return;
+        };
+        if written.tasks.contains(&task) {
+            self.reread_head(cx);
+        }
+        if written.briefs.contains(&task) {
+            self.reread_brief(cx);
+        }
+        let links: Vec<String> = (written.links.iter())
+            .filter(|(at, _)| *at == task)
+            .map(|(_, link)| link.clone())
+            .collect();
+        if !links.is_empty() {
+            self.links_written(task, links, cx);
+        }
+        if let Some(people) = &mut self.people {
+            let joined = written.people.iter().filter(|(at, _)| *at == task);
+            for account in joined.map(|(_, account)| *account) {
+                people.put(|held| *held == account, Some(account), cx);
+            }
+        }
+        if written.steps.contains(&task) {
+            self.rows_rev += 1;
+            cx.notify();
+        }
+    }
+
+    fn links_written(&mut self, task: u32, links: Vec<String>, cx: &mut Context<Self>) {
+        let host = cx.host();
+        cx.spawn(async move |view, cx| {
+            let read = links_of(host, task, links.clone()).await;
+            let _ = view.update(cx, |view, cx| view.links_landed(task, &links, read, cx));
+        })
+        .detach();
+    }
+
+    fn links_landed(
+        &mut self,
+        task: u32,
+        links: &[String],
+        read: Result<Vec<(String, Option<String>)>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let found = match read {
+            Ok(found) => found,
+            Err(refused) => return cx.log_refused("the links a block wrote", &refused),
+        };
+        let still_open = self.opened == Some(task);
+        let Some(held) = self.links.as_mut().filter(|_| still_open) else {
+            return;
+        };
+        for link in links {
+            let row = found.iter().find(|(at, _)| at == link).cloned();
+            held.put(|(at, _)| at == link, row, cx);
+        }
+    }
+
     pub(crate) fn reread_task(&mut self, cx: &mut Context<Self>) {
+        self.reread_head(cx);
+        self.reread_brief(cx);
+    }
+
+    fn reread_head(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.task,
             |view, cx| read_head(cx.host(), view.opened),
-            Self::reread_task,
+            Self::reread_head,
         );
+    }
+
+    fn reread_brief(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.brief,
             |view, cx| read_brief(cx.host(), view.opened),
-            Self::reread_task,
+            Self::reread_brief,
         );
     }
 
@@ -299,13 +385,17 @@ impl Tasks {
             return;
         };
         let host = cx.host();
-        self.links = Some(Listed::new(
+        self.links = Some(Listed::newest_first(
             move |after| links_page(host.clone(), task, after),
+            |link: &(String, Option<String>)| std::cmp::Reverse(link.0.clone()),
+            |view: &mut Tasks| view.links.as_mut().map(Listed::pages_mut),
             cx,
         ));
         let host = cx.host();
-        self.people = Some(Listed::new(
+        self.people = Some(Listed::newest_first(
             move |after| people_page(host.clone(), task, after),
+            |account: &u64| std::cmp::Reverse(*account),
+            |view: &mut Tasks| view.people.as_mut().map(Listed::pages_mut),
             cx,
         ));
     }
@@ -458,13 +548,13 @@ impl Tasks {
     }
 
     pub(crate) fn more_links(&mut self, cx: &mut Context<Self>) {
-        if let Some(links) = &self.links {
+        if let Some(links) = &mut self.links {
             links.more(cx);
         }
     }
 
     pub(crate) fn more_people(&mut self, cx: &mut Context<Self>) {
-        if let Some(people) = &self.people {
+        if let Some(people) = &mut self.people {
             people.more(cx);
         }
     }

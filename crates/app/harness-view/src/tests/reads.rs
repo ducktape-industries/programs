@@ -164,8 +164,9 @@ fn a_block_of_another_program_reads_the_setup_and_no_frames() {
 }
 
 #[test]
-fn the_list_reads_cards_and_no_prompts() {
+fn a_files_block_stats_each_config_and_reads_no_card_whose_file_stayed() {
     let (mut cx, _) = seated(Net::default(), EDDY);
+    let opened = cards_read(&cx);
     let changes = cx.host().stream::<Changes<files::Files>>();
     changes.send(Some(Change {
         height: 10,
@@ -173,14 +174,16 @@ fn the_list_reads_cards_and_no_prompts() {
     }));
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
-    let card = |query: &harness::Query| matches!(query, harness::Query::Cards { .. });
     let prompt = |query: &harness::Query| matches!(query, harness::Query::Agent { .. });
-    assert!(asked.iter().any(card), "{asked:?}");
     assert!(!asked.iter().any(prompt), "{asked:?}");
+    let stats = cx.host().requests::<Query<files::Files>>();
+    let stat = |query: &files::Query| matches!(query, files::Query::Stat { .. });
+    assert!(stats.iter().any(stat), "{stats:?}");
+    assert_eq!(cards_read(&cx), opened);
 }
 
 #[test]
-fn the_list_reads_three_things_and_a_write_two() {
+fn the_list_reads_three_things_and_a_write_one_card() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.run_until_parked();
@@ -201,7 +204,8 @@ fn the_list_reads_three_things_and_a_write_two() {
         .zip(cold)
         .map(|(warm, cold)| warm - cold)
         .collect();
-    assert_eq!(moved, [1, 1, 0]);
+    assert_eq!(moved, [0, 0, 0]);
+    assert_eq!(cards_read(&cx).1, [SCOUT], "conversation 7's agent, alone");
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let each = asked.iter().filter(|query| {
         matches!(
@@ -299,4 +303,29 @@ fn the_list_and_a_conversation_take_serving_from_harness_and_ask_model_nothing()
         .filter(|query| matches!(query, model::Query::Ready { .. }));
     assert_eq!(ready.count(), 0, "{asked:?}");
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
+}
+
+fn cards_read(cx: &TestAppContext) -> (usize, Vec<u64>) {
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    let whole = (asked.iter())
+        .filter(|query| matches!(query, harness::Query::Cards { .. }))
+        .count();
+    let alone = asked.iter().filter_map(|query| match query {
+        harness::Query::AgentCard { agent } => Some(*agent),
+        _ => None,
+    });
+    (whole, alone.collect())
+}
+
+#[test]
+fn a_block_that_writes_nothing_the_roster_shows_reads_no_card() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    let opened = cards_read(&cx);
+    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    changes.send(Some(Change {
+        height: 12,
+        keys: vec![Written::Partial(7).key()],
+    }));
+    cx.run_until_parked();
+    assert_eq!(cards_read(&cx), opened);
 }

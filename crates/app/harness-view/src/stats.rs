@@ -64,6 +64,28 @@ pub(crate) async fn failing_now(host: &Host, rooms: &Rooms) -> Result<Vec<Failin
     let errors = host
         .query_all(|after| harness::ask::AllFinalErrors { page: page(after) })
         .await?;
+    placed(host, rooms, errors).await
+}
+
+pub(crate) async fn failing_of(
+    host: &Host,
+    rooms: &Rooms,
+    agent: u64,
+) -> Result<Vec<Failing>, Error> {
+    let errors = host
+        .query_all(|after| harness::ask::FinalErrors {
+            agent,
+            page: page(after),
+        })
+        .await?;
+    placed(host, rooms, errors).await
+}
+
+async fn placed(
+    host: &Host,
+    rooms: &Rooms,
+    errors: Vec<FinalError>,
+) -> Result<Vec<Failing>, Error> {
     let conversations: Vec<u64> = errors.iter().map(|error| error.thread).collect();
     let places = match conversations.is_empty() {
         true => Vec::new(),

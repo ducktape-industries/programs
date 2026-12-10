@@ -66,8 +66,7 @@ pub enum Sheet {
 }
 
 // The slot a view keeps per item it shows a row for.
-#[derive(Default)]
-pub struct Editing {
+pub struct Editing<V> {
     pub item: Option<Item>,
     // whom `standing` was read for
     pub reader: Option<Party>,
@@ -80,12 +79,29 @@ pub struct Editing {
     pub found: Option<(Party, String)>,
     pub busy: bool,
     pub problem: Option<String>,
-    pub page: PolicyPage,
+    pub page: PolicyPage<V>,
 }
 
-pub type Lens<V> = fn(&mut V) -> &mut Editing;
+impl<V> Default for Editing<V> {
+    fn default() -> Self {
+        Editing {
+            item: None,
+            reader: None,
+            standing: Loadable::Idle,
+            sheet: None,
+            holdings: Loadable::Idle,
+            person: TextField::default(),
+            found: None,
+            busy: false,
+            problem: None,
+            page: PolicyPage::default(),
+        }
+    }
+}
 
-impl Editing {
+pub type Lens<V> = fn(&mut V) -> &mut Editing<V>;
+
+impl<V> Editing<V> {
     // Whether its policy lets the reader change `item`, once read; `None` before then, and for an
     // item with no record.
     pub fn admits(&self, item: &Item) -> Option<bool> {
@@ -454,7 +470,7 @@ fn send<V: 'static>(view: &mut V, lens: Lens<V>, op: ownership::Op, cx: &mut Con
 }
 
 pub fn row<V: 'static>(
-    editing: &Editing,
+    editing: &Editing<V>,
     id: &str,
     lens: Lens<V>,
     cx: &mut Context<V>,
@@ -467,7 +483,7 @@ pub fn row<V: 'static>(
 // The row under its own title, for an item whose policy decides something else than an edit
 // ("Who can start its conversations").
 pub fn row_titled<V: 'static>(
-    editing: &Editing,
+    editing: &Editing<V>,
     id: &str,
     title: &'static str,
     lens: Lens<V>,
@@ -504,14 +520,14 @@ pub fn row_titled<V: 'static>(
     )
 }
 
-fn governed(editing: &Editing) -> bool {
+fn governed<V>(editing: &Editing<V>) -> bool {
     editing
         .standing
         .ready()
         .is_some_and(|standing| standing.policy.is_some())
 }
 
-pub(crate) fn said(editing: &Editing) -> String {
+pub(crate) fn said<V>(editing: &Editing<V>) -> String {
     match &editing.standing {
         Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
             about(standing, editing.reader.as_ref())
@@ -543,7 +559,7 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
     ]
 }
 
-fn told(editing: &Editing) -> Vec<String> {
+fn told<V>(editing: &Editing<V>) -> Vec<String> {
     match &editing.standing {
         Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
             facts(standing, editing.reader.as_ref())
@@ -552,15 +568,26 @@ fn told(editing: &Editing) -> Vec<String> {
     }
 }
 
-fn about_body(
-    editing: &Editing,
+fn about_body<V: 'static>(
+    editing: &Editing<V>,
     id: &str,
     chain: &str,
+    lens: Lens<V>,
+    cx: &mut Context<V>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     if editing.page.shows.is_some() {
-        return page::render(&editing.page, id, chain, ladder, theme).into_any_element();
+        let page = page::render(
+            &editing.page,
+            id,
+            chain,
+            move |view: &mut V| &mut lens(view).page,
+            cx,
+            ladder,
+            theme,
+        );
+        return page.into_any_element();
     }
     div()
         .id(format!("{id}/about"))
@@ -594,7 +621,7 @@ fn title(sheet: Sheet, item: &Item) -> String {
 
 // The sheet open over the view, if one is: `id` leads every id in it.
 pub fn sheet<V: 'static>(
-    editing: &Editing,
+    editing: &Editing<V>,
     id: &str,
     chain: &str,
     lens: Lens<V>,
@@ -623,7 +650,7 @@ pub fn sheet<V: 'static>(
 }
 
 fn about_sheet<V: 'static>(
-    editing: &Editing,
+    editing: &Editing<V>,
     id: &str,
     chain: &str,
     lens: Lens<V>,
@@ -663,7 +690,7 @@ fn about_sheet<V: 'static>(
             ladder,
             theme,
         ))
-        .child(about_body(editing, id, chain, ladder, theme))
+        .child(about_body(editing, id, chain, lens, cx, ladder, theme))
         .when(editing.owns(), |column| {
             column.child(relink).child(transfer)
         })
@@ -671,7 +698,7 @@ fn about_sheet<V: 'static>(
 }
 
 fn relinking<V: 'static>(
-    editing: &Editing,
+    editing: &Editing<V>,
     item: &Item,
     id: &str,
     lens: Lens<V>,
@@ -746,7 +773,7 @@ fn relink_rows<V: 'static>(
 }
 
 fn transferring<V: 'static>(
-    editing: &Editing,
+    editing: &Editing<V>,
     item: &Item,
     id: &str,
     lens: Lens<V>,
@@ -855,7 +882,7 @@ fn line(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
         .child(note(text, tone, ladder))
 }
 
-fn refused(editing: &Editing, ladder: &Ladder, theme: &Theme) -> Option<Div> {
+fn refused<V>(editing: &Editing<V>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
     let said = editing.problem.clone()?;
     Some(line(said, theme.danger, ladder))
 }

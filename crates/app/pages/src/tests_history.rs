@@ -671,6 +671,20 @@ fn the_blocks_being_edited_name_whose_open_run_holds_each() {
     assert_eq!(editing(&host), vec![(11, ADA), (12, ADA)]);
     edit(&host, BO, 3, vec![typing(&host, 12, "x")]).unwrap();
     assert_eq!(editing(&host), vec![(12, BO)]);
+    let asked = Query::EditingOf {
+        page: PAGE,
+        blocks: vec![12, 11],
+        list: PageRequest::first(20),
+    };
+    let Reply::Editing(of) = ask(&host, asked) else {
+        panic!()
+    };
+    let of: Vec<_> = of
+        .items
+        .iter()
+        .map(|editor| (editor.block, editor.by))
+        .collect();
+    assert_eq!(of, vec![(12, BO)], "of the blocks asked, the one held open");
     let freeze = Op::Freeze {
         page: PAGE,
         note: String::new(),

@@ -359,8 +359,9 @@ wears a muted label after its author's name (`origins.rs`): `inbox` for the agen
 conversation, the one that hears what no bound conversation does; else the room its
 conversation is bound to, by the part of the room's name before ` · ` (`j-763`), with `thread`
 for a conversation bound to a thread, or `DM <peer>`; else `conversation <n>`. Its tooltip
-is the conversation's topic and number. The labels come from harness `PostFacts`: every
-agent post the panes show, in one bounded question, refreshed by harness events. A post
+is the conversation's topic and number. The labels come from harness `PostFacts`: each agent
+post is read as the panes show it, and again only when a harness block names it
+(`harness::post_facts_written`). A post
 harness has no origin for (a script's, or one older than its records) has no label, and
 people's posts are unchanged. A run of one agent's posts breaks where the conversation
 changes, so every label shows.
@@ -479,21 +480,29 @@ path; its Save stays faint until then.
 See Agent marks below for who is writing or thinking where.
 
 ## Follows
-The session, routes, visibility, the chain's heads, and the live heads of
-chat, identity and ownership (`watch.rs`); a chat block re-reads only
-what its `#[reads]` say it wrote.
+The session, routes, visibility, the chain's heads, and the blocks of chat,
+conversations, identity, ownership and harness (`watch.rs`, each program's
+blocks routed in one place). No list the view holds is read again: each list is
+read once when it opens, then a block reads only what its `#[reads]` say it
+wrote, and a reopened link or the view back on screen (`None`) reads them all
+again.
 
-While a room is open it stands its questions on the node (`program.watch`,
-`questions.rs`): its rows (the newest roots, as many as it holds and at least a
-screenful, or the span a landing holds), the open thread, who is answering, its
-members, who holds it busy, who reacted, and the rooms the reader listens to
-and wrote in. Each answer lands where its read would, so the
-answers a block moves land in one frame: a draft that becomes its post hands its
-node to the post's row. A block then reads again only what no answered question
-covers (a held row older than the newest roots the room asks), and the channel
-list still reads each room the block wrote (`Channel`). When the node can't
-answer a question this block, the room reads it itself; a host or node that
-stands none ends them, and the room reads each block as before.
+- The open room's rows and threads: the spans of the held rows a block wrote
+  (`catch_up`), and the reactors of each row that lands. A draft that becomes
+  its post hands its node to the post's row.
+- Its members: each seat a block wrote (chat `Member`,
+  `chat::view::members_written`), kept for the room reopened later.
+- The rooms the reader listens to and wrote in: a posted-in key adds its room,
+  and a listening key reads that room's `Chosen`.
+- Who is answering: the room's working page once, then each conversation a
+  harness block wrote (harness `WorkingOf`, `harness::working_written`).
+- Names: identity's accounts and narrowings once, then each account a block
+  wrote (`Get`) and each narrowing (`Answers`), from `identity::written`.
+- The inbox's saved list: the reader's saves a block wrote (`Saved`) and the
+  saved rows it wrote (`Quotes`).
+- Who holds the room busy, its peer and deliveries: read again when a block
+  touched them.
+- The channel list reads each room a block wrote (`Channel`).
 
 Agents' marks are sourced from harness Working, not chat draft rows.
 Human presence is independent of posted-message identity and association.

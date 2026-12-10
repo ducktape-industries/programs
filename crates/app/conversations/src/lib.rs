@@ -91,7 +91,7 @@ pub mod tables {
         PARTICIPANTS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS,
         ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, WELCOMES, WORDS, WRAPS,
     };
-    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS};
+    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, PART_HEADS};
 }
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
@@ -849,6 +849,14 @@ pub enum Query {
     #[reads(state::HEADS, state::SEQ_PLACES, state::MESSAGES)]
     #[tool_query(description = "The newest seq of each of resources' conversations, replies counted, and whether the asking reader wrote that message; one with no message yet is left out.", example = examples::newest)]
     Newest { resources: Vec<Resource> } = 62,
+    #[ask(Reply::Parts(PageResponse<PartHead>))]
+    #[reads(state::PART_HEADS)]
+    #[tool_query(description = "Of the parts of a resource given, by anchor, the ones that hold a message, in the order asked, a page at a time: each one's anchor, how many messages show in its timeline and its newest seq, replies counted. What a reader asks for the parts a block wrote.", example = examples::part_heads)]
+    PartHeads {
+        resource: Resource,
+        parts: Vec<Vec<Part>>,
+        page: PageRequest,
+    } = 63,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]

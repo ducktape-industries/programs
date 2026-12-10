@@ -27,6 +27,11 @@ mod tests_search;
 #[cfg(test)]
 mod tests_tree;
 pub mod text;
+pub mod written;
+
+pub mod tables {
+    pub use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED, SPOT};
+}
 mod tree;
 
 pub use ::program::AccountNumber;
@@ -253,6 +258,14 @@ pub enum Since {
 pub struct Listed {
     pub page: Page,
     pub title: String,
+}
+
+/// A page standing in its place's tree, with its spot among its siblings: where a page read alone
+/// goes among the pages a reader holds.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Spot {
+    pub listed: Listed,
+    pub pos: Vec<u8>,
 }
 
 /// A page a search found: its title, whether the title holds every word, and else its first block
@@ -653,6 +666,26 @@ pub enum Query {
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
     #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
+    #[ask(Reply::Spots(PageResponse<crate::Spot>))]
+    #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
+    #[tool_query(description = "A page of the pages of a place in tree order, as Tree reads them, each with its spot among its siblings: what a reader holds to put a page read alone in its place.", example = crate::examples::spots)]
+    Spots { place: Place, list: PageRequest } = 29,
+    #[ask(Reply::Spots(PageResponse<crate::Spot>))]
+    #[reads(state::SPOT, state::PAGES, state::BLOCKS, state::REMOVED)]
+    #[tool_query(description = "The pages of the numbers given that stand in a place's tree, in the order asked, each with its spot among its siblings, a page at a time; one removed, under a removed one, in another place, not yet placed or missing is left out. What a reader asks for the pages a block wrote.", example = crate::examples::spots_of)]
+    SpotsOf {
+        place: Place,
+        pages: Vec<PageId>,
+        list: PageRequest,
+    } = 30,
+    #[ask(Reply::Editing(PageResponse<crate::Editor>))]
+    #[reads(state::OPEN_BLOCK)]
+    #[tool_query(description = "Of the blocks of a page given, the ones someone is editing now, in the order asked, each with the author whose open run of edits holds it, a page at a time. What a reader asks for the blocks a block wrote.", example = crate::examples::editing_of)]
+    EditingOf {
+        page: PageId,
+        blocks: Vec<BlockId>,
+        list: PageRequest,
+    } = 31,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -683,6 +716,7 @@ pub enum Reply {
     Link(Option<conversations::Linked>) = 24,
     Hits(PageResponse<Hit>) = 25,
     Place(Option<conversations::Address>) = 26,
+    Spots(PageResponse<Spot>) = 27,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -789,7 +823,10 @@ fn query_variants_only_append() {
             "Link",
             "PartLabel",
             "Search",
-            "PlaceOf"
+            "PlaceOf",
+            "Spots",
+            "SpotsOf",
+            "EditingOf"
         ]
     );
 }
@@ -825,7 +862,8 @@ fn reply_variants_only_append() {
             "Hearing",
             "Link",
             "Hits",
-            "Place"
+            "Place",
+            "Spots"
         ]
     );
 }

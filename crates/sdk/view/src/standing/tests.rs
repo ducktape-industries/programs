@@ -1,7 +1,6 @@
 //! Standing questions against the test host: each answer the node pushes lands with no read,
 //! and a host that stands none reads as before.
-use super::{Live, LiveAll};
-use crate::Loadable;
+use super::Live;
 use crate::host::Error;
 use crate::methods::{Capability, Query, Watch};
 use crate::testing::TestAppContext;
@@ -32,65 +31,11 @@ impl program::Program for Tally {
 pub enum Asked {
     #[ask(Said::Count(u64))]
     Count { of: String },
-    #[ask(Said::Listed(::store::PageResponse<u64>))]
-    Listed { after: Option<Vec<u8>> },
 }
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 pub enum Said {
     Count(u64),
-    Listed(::store::PageResponse<u64>),
-}
-
-#[derive(Default, Serialize, Deserialize)]
-struct Listed {
-    #[serde(skip)]
-    listing: LiveAll<u64>,
-    rows: Loadable<Vec<u64>>,
-    landed: u64,
-}
-
-impl View for Listed {
-    const NAME: &'static str = "Listed";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
-    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.stand(cx);
-    }
-}
-
-impl Listed {
-    fn stand(&mut self, cx: &mut Context<Self>) {
-        cx.live_all(
-            self,
-            |view| &mut view.listing,
-            |after| ask::Listed { after },
-            Self::landed,
-            Self::read,
-        );
-    }
-
-    fn landed(&mut self, rows: Result<Vec<u64>, Error>, cx: &mut Context<Self>) {
-        self.landed += 1;
-        self.rows = match rows {
-            Ok(rows) => Loadable::Ready(rows),
-            Err(refusal) => Loadable::Failed(refusal),
-        };
-        cx.notify();
-    }
-
-    fn read(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let read = async move { host.query_all(|after| ask::Listed { after }).await };
-        cx.land(read, Self::landed).detach();
-    }
-}
-
-impl Render for Listed {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.rows.ready().cloned().unwrap_or_default();
-        let rows: Vec<String> = rows.iter().map(u64::to_string).collect();
-        crate::div().child(rows.join(","))
-    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -160,7 +105,6 @@ impl Render for Counted {
 struct Counts {
     by_kind: RefCell<std::collections::BTreeMap<String, u64>>,
     refusing: RefCell<Option<String>>,
-    listed: RefCell<Vec<u64>>,
 }
 
 impl Counts {
@@ -172,28 +116,8 @@ impl Counts {
         *self.refusing.borrow_mut() = of.map(str::to_owned);
     }
 
-    fn list(&self, rows: &[u64]) {
-        *self.listed.borrow_mut() = rows.to_vec();
-    }
-
-    fn page(&self, after: Option<Vec<u8>>) -> Said {
-        let listed = self.listed.borrow();
-        let from = after
-            .map_or(0, |after| usize::from(after[0]))
-            .min(listed.len());
-        let to = (from + 2).min(listed.len());
-        Said::Listed(::store::PageResponse {
-            height: 1,
-            items: listed[from..to].to_vec(),
-            next: (to < listed.len()).then(|| vec![to as u8]),
-        })
-    }
-
     fn answer(&self, asked: Asked) -> Result<Said, Error> {
-        let of = match asked {
-            Asked::Count { of } => of,
-            Asked::Listed { after } => return Ok(self.page(after)),
-        };
+        let Asked::Count { of } = asked;
         let refused = self.refusing.borrow().as_deref() == Some(of.as_str());
         if refused {
             return Err(Error::new("not_found", format!("no {of} counted")));
@@ -357,53 +281,4 @@ fn a_new_question_stands_in_place_of_the_old_and_dropping_the_slot_lets_go() {
         "dropping the slot let go of its question"
     );
     assert_eq!(reads(&cx), 0);
-}
-
-#[test]
-fn a_listing_stands_a_question_a_page_and_lands_whole() {
-    let counts = Rc::new(Counts::default());
-    counts.list(&[1, 2, 3, 4, 5]);
-    let mut cx = counted(&counts);
-    let node = cx.host().stand::<Tally>();
-    let view = cx.open::<Listed>();
-    cx.run_until_parked();
-    view.read(|view| assert_eq!(view.rows.ready(), Some(&vec![1, 2, 3, 4, 5])));
-    assert_eq!(
-        (watches(&cx), reads(&cx)),
-        (3, 0),
-        "a question a page, nothing read"
-    );
-    let renders = cx.renders();
-    node.moved();
-    cx.run_until_parked();
-    assert_eq!(
-        cx.renders(),
-        renders,
-        "pages a block left as they were send nothing"
-    );
-    view.read(|view| assert_eq!(view.landed, 1, "landed once"));
-    counts.list(&[1, 2, 3]);
-    node.moved();
-    cx.run_until_parked();
-    view.read(|view| assert_eq!(view.rows.ready(), Some(&vec![1, 2, 3])));
-    assert_eq!(node.standing(), 2, "the page past the end was let go");
-    counts.list(&[1, 2, 3, 4, 5, 6]);
-    node.moved();
-    cx.run_until_parked();
-    view.read(|view| assert_eq!(view.rows.ready(), Some(&vec![1, 2, 3, 4, 5, 6])));
-    assert_eq!(node.standing(), 3, "a page the listing grew into stands");
-    assert_eq!(reads(&cx), 0, "never read");
-    view.read(|view| assert!(view.listing.stands(), "{:?}", view.listing));
-}
-
-#[test]
-fn a_host_that_stands_no_question_reads_the_listing_whole() {
-    let counts = Rc::new(Counts::default());
-    counts.list(&[1, 2, 3]);
-    let mut cx = counted(&counts);
-    let view = cx.open::<Listed>();
-    cx.run_until_parked();
-    view.read(|view| assert_eq!(view.rows.ready(), Some(&vec![1, 2, 3])));
-    assert_eq!(reads(&cx), 2, "both pages read once");
-    view.read(|view| assert!(!view.listing.stands(), "{:?}", view.listing));
 }

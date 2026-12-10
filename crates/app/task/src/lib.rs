@@ -18,7 +18,7 @@ pub use program::Task;
 pub use store::{PageRequest, PageResponse};
 
 pub mod tables {
-    pub use crate::state::TASKS;
+    pub use crate::state::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
 }
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -328,6 +328,14 @@ pub enum Query {
     #[reads(state::LINKS, state::LINK_KINDS)]
     #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with its kind; null for a link marked with none.", example = crate::examples::kinded_links)]
     KindedLinks { task: TaskId, page: PageRequest },
+    #[ask(Reply::KindedLinks(PageResponse<(String, Option<String>)>))]
+    #[reads(state::LINKS, state::LINK_KINDS)]
+    #[tool_query(description = "Of the duck:// addresses given, the ones a task links, in the order asked, each with its kind (null for none), a page at a time. What a reader asks for the links a block wrote.", example = crate::examples::kinded_links_of)]
+    KindedLinksOf {
+        task: TaskId,
+        links: Vec<String>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -483,7 +491,8 @@ fn query_and_reply_variants_only_append() {
             "NewestInStatus",
             "Counts",
             "Numbered",
-            "KindedLinks"
+            "KindedLinks",
+            "KindedLinksOf"
         ]
     );
     assert_eq!(

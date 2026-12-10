@@ -267,6 +267,10 @@ pub(crate) fn cards() -> Query {
     Query::Cards { page: page() }
 }
 
+pub(crate) fn agent_card() -> Query {
+    Query::AgentCard { agent: 21 }
+}
+
 pub(crate) fn retire_routes() -> Op {
     Op::RetireRoutes { limit: 64 }
 }
@@ -429,6 +433,13 @@ pub(crate) fn working() -> Query {
     Query::Working {
         at: ::conversations::Address::of(chat::room("general")),
         page: page(),
+    }
+}
+
+pub(crate) fn working_of() -> Query {
+    Query::WorkingOf {
+        at: ::conversations::Address::of(chat::room("general")),
+        conversations: vec![11],
     }
 }
 

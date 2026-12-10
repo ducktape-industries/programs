@@ -109,6 +109,10 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::NewestInStatus { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
         Query::NewestInStatus { status, .. } => Ok(in_status(listed(), status)),
         Query::Counts => Ok(counted(empty)),
+        Query::Numbered { tasks, .. } => {
+            let rows = listed().into_iter().filter(|row| tasks.contains(&row.id));
+            Ok(Reply::Tasks(page(rows.collect())))
+        }
         Query::Task { task: 1111 } => Ok(Reply::Task(Some(row(
             1111,
             "Op cards",
@@ -360,6 +364,51 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
         ]
     );
     let _ = cx.style("bar-1113");
+}
+
+#[test]
+fn a_block_that_moves_one_task_reads_that_task_alone_and_moves_its_row() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    let started = Arc::new(AtomicBool::new(false));
+    let seen = started.clone();
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::Numbered { tasks, .. } if seen.load(Ordering::SeqCst) => {
+                let moved = row(1112, "halo light proof", Status::Active, "", 98 * DAY);
+                let rows = [moved].into_iter().filter(|row| tasks.contains(&row.id));
+                Ok(Reply::Tasks(page(rows.collect())))
+            }
+            query => answer(query, false),
+        });
+    answer_the_host(&cx);
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    let sections = |cx: &TestAppContext| {
+        let active = status_reads(cx, Status::Active);
+        (active, status_reads(cx, Status::Todo), count_reads(cx))
+    };
+    let before = sections(&cx);
+    started.store(true, Ordering::SeqCst);
+    let key = ::task::tables::TASKS.key(&1112u32);
+    let change = view::methods::Change {
+        height: 9,
+        keys: vec![key],
+    };
+    cx.host()
+        .stream::<Changes<::task::Task>>()
+        .send(Some(change));
+    cx.run_until_parked();
+    assert_eq!(sections(&cx), before, "no section nor count read again");
+    let numbered =
+        |query: &Query| matches!(query, Query::Numbered { tasks, .. } if tasks == &[1112]);
+    assert_eq!(reads_of(&cx, numbered), 1);
+    assert_eq!(
+        listed_rows(&cx),
+        ["T-1112 · halo light proof", "T-1111 · Op cards"]
+    );
 }
 
 #[test]

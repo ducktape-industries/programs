@@ -518,10 +518,10 @@ fn intro(text: &str, theme: &Theme) -> impl IntoElement {
 }
 
 fn filtered_nothing(filter: &Filter, pane: Pane, theme: &Theme) -> AnyElement {
-    if filter.loading {
+    if filter.pages.is_loading() {
         return super::placeholders::messages(pane, theme).into_any_element();
     }
-    let said = match &filter.failed {
+    let said = match filter.pages.failed() {
         Some(refusal) => design::sentence(refusal),
         None => words::no_tagged(&filter.tag),
     };

@@ -12,13 +12,8 @@ pub(crate) const FILTERS: &str = "filters";
 
 pub(crate) struct Filter {
     pub(crate) tag: String,
-    pub(crate) rows: crate::stamped::Stamped<Vec<MsgRow>>,
-    pub(crate) more: bool,
-    pub(crate) more_out: bool,
-    pub(crate) loading: bool,
-    pub(crate) failed: Option<Error>,
-    pages: Entity<Paged<MsgRow>>,
-    _landed: Subscription,
+    pub(crate) pages: Paged<MsgRow, Chat>,
+    pub(crate) stamp: u64,
 }
 
 impl Chat {
@@ -42,9 +37,13 @@ impl Chat {
         self.room.as_ref()?.filter.as_ref()
     }
 
+    fn filter_pages(&mut self) -> Option<&mut Paged<MsgRow, Chat>> {
+        Some(&mut self.room.as_mut()?.filter.as_mut()?.pages)
+    }
+
     pub(crate) fn older_loading(&self) -> bool {
         match (self.room.as_ref(), self.filtered()) {
-            (_, Some(filter)) => filter.more_out,
+            (_, Some(filter)) => filter.pages.is_reading_more(),
             (Some(room), None) => room.older.is_some(),
             (None, None) => false,
         }
@@ -72,17 +71,12 @@ impl Chat {
                 )
             };
             let by_seq = |row: &MsgRow| row.seq;
-            let pages = cx.new(|cx| Paged::newest_first(page, by_seq, cx));
-            let landed = cx.observe(&pages, |chat, _, cx| chat.filter_landed(cx));
+            let pages = Paged::newest_first(page, by_seq, Chat::filter_pages, cx)
+                .on_moved(Chat::filter_moved);
             Filter {
                 tag,
-                rows: Default::default(),
-                more: false,
-                more_out: false,
-                loading: true,
-                failed: None,
                 pages,
-                _landed: landed,
+                stamp: crate::stamped::fresh_stamp(),
             }
         });
         cx.notify();
@@ -102,24 +96,23 @@ impl Chat {
     }
 
     pub(crate) fn filter_more(&mut self, cx: &mut Context<Self>) {
-        let Some(filter) = self.room.as_mut().and_then(|room| room.filter.as_mut()) else {
+        let Some(pages) = self.filter_pages() else {
             return;
         };
-        let asks = filter.more && !filter.more_out;
+        let asks = pages.goes_on() && !pages.is_reading_more();
         if !asks {
             return;
         }
-        filter.more_out = true;
-        let held = filter.rows.len();
-        filter
-            .pages
-            .update(cx, |pages, cx| pages.show(held..held + 1, cx));
+        let held = pages.rows().len();
+        pages.show(held..held + 1, cx);
         cx.notify();
     }
 
     pub(crate) fn reread_filter(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let Some(filter) = &room.filter else { return };
+        let Some(room) = &mut self.room else { return };
+        let Some(filter) = &mut room.filter else {
+            return;
+        };
         let written = (!heard.whole()).then(|| {
             conversations::view::messages_written(
                 heard.talk_keys(),
@@ -127,40 +120,29 @@ impl Chat {
                 &self.stored,
             )
         });
-        let reach = filter.pages.read(|pages| match &written {
-            None => Some(pages.rows().len()),
+        let held = filter.pages.rows();
+        let reach = match &written {
+            None => Some(held.len()),
             Some(written) if *written == Written::default() => None,
             Some(written) => {
                 let replied = written.replies.iter().map(|(_, reply)| *reply);
                 let oldest = written.seqs.iter().copied().chain(replied).min();
                 let above = |row: &&MsgRow| oldest.is_some_and(|oldest| row.seq > oldest);
-                Some(pages.rows().iter().take_while(above).count() + 1)
+                Some(held.iter().take_while(above).count() + 1)
             }
-        });
+        };
         if let Some(rows) = reach {
-            filter
-                .pages
-                .update(cx, |pages, cx| pages.read_top(rows, cx));
+            filter.pages.read_top(rows, cx);
         }
     }
 
-    fn filter_landed(&mut self, cx: &mut Context<Self>) {
+    fn filter_moved(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &mut self.room else { return };
         let Some(filter) = &mut room.filter else {
             return;
         };
-        let (rows, more, loading, failed) = filter.pages.read(|pages| {
-            let rows: Vec<MsgRow> = pages.rows().iter().rev().cloned().collect();
-            let more = pages.count() > pages.rows().len();
-            (rows, more, pages.is_loading(), pages.failed().cloned())
-        });
-        let marks = crate::room::marked(&rows);
-        filter.rows = rows.into();
-        filter.more = more;
-        filter.loading = loading;
-        filter.failed = failed;
-        filter.more_out = false;
+        filter.stamp = crate::stamped::fresh_stamp();
+        let marks = crate::room::marked(filter.pages.rows());
         room.read_marks_of(marks, cx);
-        cx.notify();
     }
 }

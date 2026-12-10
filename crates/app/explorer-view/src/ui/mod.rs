@@ -659,32 +659,23 @@ fn tx_route(tx: &TxRow) -> Route {
     }
 }
 
-// The frames `select` picks of those `listing` holds, in order, as a `Rows` list. A list painted
-// past them reads the listing's next page, until the rows fill the list or the listing ends.
 fn frame_rows(
     list: Rows,
-    listing: &Entity<Paged<activity::Frame>>,
+    listing: &Paged<activity::Frame, Explorer>,
+    number: u64,
     select: impl Fn(&[activity::Frame]) -> Vec<&activity::Frame> + 'static,
 ) -> Rows {
-    let routes = listing.read(|listing| {
-        let picked = frames_once(select(listing.rows()));
-        picked.into_iter().map(frame_route).collect()
-    });
-    let listing = listing.clone();
+    let picked = frames_once(select(listing.rows()));
+    let routes = picked.into_iter().map(frame_route).collect();
     list.shown(routes, move |view, range, cx, theme| {
-        let (rows, picked) = listing.read(|listing| {
-            let picked = frames_once(select(listing.rows()));
-            let rows = picked.get(range.start..range.end.min(picked.len()));
-            let rows = rows.unwrap_or_default().iter();
-            let rows = rows
-                .map(|frame| frame_row(view, frame, cx, theme))
-                .collect();
-            (rows, picked.len())
-        });
-        if range.end > picked {
-            listing.update(cx, read_older);
-        }
-        rows
+        let Some(listing) = view.acted(number) else {
+            return Vec::new();
+        };
+        let picked = frames_once(select(listing.rows.rows()));
+        let rows = picked.get(range.start..range.end.min(picked.len()));
+        let rows = rows.unwrap_or_default().iter();
+        rows.map(|frame| frame_row(view, frame, cx, theme))
+            .collect()
     })
 }
 
@@ -711,7 +702,10 @@ fn newer(cx: Cx, theme: &Theme) -> impl IntoElement {
         ))
 }
 
-fn read_older(listing: &mut Paged<activity::Frame>, cx: &mut Context<Paged<activity::Frame>>) {
+fn read_older(view: &mut Explorer, cx: &mut Context<Explorer>) {
+    let Some(listing) = crate::state::acted_listing(view) else {
+        return;
+    };
     let held = listing.rows().len();
     listing.show(held..held + 1, cx);
 }

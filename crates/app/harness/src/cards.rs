@@ -7,7 +7,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::agents::{card, harnessed};
 use crate::queries::{threads, topic};
-use crate::{AgentCard, Asking, Configured, Spoken, ThreadRow};
+use crate::{AgentCard, AgentSetup, Asking, Configured, Spoken, ThreadRow};
 
 // A page of the agents, in account order: the cursor is the last agent's number.
 pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AgentCard>, Error> {
@@ -47,12 +47,23 @@ fn harnessed_or_keeping_conversations_in_account_order(
     }
 }
 
+pub(crate) fn one(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Box<AgentCard>>, Error> {
+    match card(ctx, number)? {
+        Some(setup) => Ok(Some(Box::new(drawn(ctx, number, setup)?))),
+        None => Ok(None),
+    }
+}
+
 fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error> {
     let setup = card(ctx, number)?.ok_or_else(|| {
         not_found(format!(
             "account {number} is no agent whose script calls harness"
         ))
     })?;
+    drawn(ctx, number, setup)
+}
+
+fn drawn(ctx: &QueryCtx, number: AccountNumber, setup: AgentSetup) -> Result<AgentCard, Error> {
     let rows = threads(ctx, number, &PageRequest::every())?.items;
     let spoken = |thread: &ThreadRow| -> Result<Spoken, Error> {
         Ok(Spoken {

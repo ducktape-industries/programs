@@ -63,7 +63,7 @@ impl Chat {
             self.settle_huddles(cx);
         }
         if at(M::ROWS | M::PLACE | M::NAMES | M::SESSION) {
-            self.stand_post_facts(cx);
+            self.settle_post_facts(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::NAMES | M::SESSION) {
             self.settle_title(cx);
@@ -100,7 +100,7 @@ impl Chat {
             self.settle_flat_replies(cx);
         }
         if at(M::PLACE | M::ROWS | M::SESSION | M::VIEWPORT) {
-            self.settle_questions(cx);
+            self.settle_working(cx);
         }
         if at(M::CHANNELS | M::NAMES) {
             self.settle_inbox(cx);

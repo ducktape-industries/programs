@@ -567,6 +567,31 @@ pub(crate) fn kinded_links(
     })
 }
 
+pub(crate) fn kinded_links_of(
+    ctx: &QueryCtx,
+    id: TaskId,
+    links: &[String],
+    page: &PageRequest,
+) -> Result<PageResponse<(String, Option<String>)>, Error> {
+    let asked = page
+        .listing(ctx, PageRequest::scope_of(&(id, links)))?
+        .slice(links)?;
+    let mut items = Vec::new();
+    for link in asked.items {
+        let key = (id, link);
+        if !LINKS.has(ctx, &key) {
+            continue;
+        }
+        let kind = LINK_KINDS.get(ctx, &key)?;
+        items.push((key.1, kind));
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items,
+        next: asked.next,
+    })
+}
+
 pub(crate) fn brief(ctx: &QueryCtx, id: TaskId) -> Result<Option<BriefRow>, Error> {
     BRIEFS.get(ctx, &id)
 }

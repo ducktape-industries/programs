@@ -40,22 +40,12 @@ impl Chat {
             Err(refusal) => cx.log_refused("the store's changes", &refusal),
         })
         .detach();
-        cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| {
-            if !chat.origins.facts.stands() {
-                chat.read_post_facts(cx);
+        cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| match change {
+            Ok(change) => {
+                chat.facts_heard(change.as_ref(), cx);
+                chat.working_heard(change.as_ref(), cx);
             }
-            match change {
-                Ok(_)
-                    if chat
-                        .room
-                        .as_ref()
-                        .is_some_and(|room| !room.working.stands()) =>
-                {
-                    chat.read_working(cx);
-                }
-                Ok(_) => {}
-                Err(refusal) => cx.log_refused("harness's live heads", &refusal),
-            }
+            Err(refusal) => cx.log_refused("harness's live heads", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
@@ -113,6 +103,11 @@ impl Chat {
         cx.follow::<HostVisible>((), |chat, visible, cx| match visible {
             Ok(visible) => chat.visibility_changed(visible, cx),
             Err(refusal) => cx.log_refused("visibility", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<identity::Identity>>((), |chat, change, cx| match change {
+            Ok(change) => chat.identity_moved(change.as_ref(), cx),
+            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<ownership::Ownership>>((), |chat, head, cx| match head {

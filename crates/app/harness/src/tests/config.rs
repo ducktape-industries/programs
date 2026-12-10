@@ -203,6 +203,32 @@ fn a_card_is_the_setup_without_its_system_prompt() {
     assert_eq!(card, expected);
 }
 
+#[test]
+fn an_agent_card_is_the_card_cards_lists_for_it() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    let asked = Query::Cards {
+        page: PageRequest::every(),
+    };
+    let Reply::Cards(cards) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    let listed = (cards.items.into_iter())
+        .find(|listed| listed.setup.agent == world.agent)
+        .expect("the agent is listed");
+    let asked = Query::AgentCard { agent: world.agent };
+    let Reply::AgentCard(one) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    assert_eq!(one.map(|card| *card), Some(listed));
+    let asked = Query::AgentCard { agent: 999_999 };
+    let Reply::AgentCard(none) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    assert_eq!(none, None, "no agent, no card");
+}
+
 // `Cards` is what a list of agents draws, in one read: each agent's card, its conversations
 // counted, its newest and each open one asking, and the nodes serving its model's service
 #[test]

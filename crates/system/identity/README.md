@@ -34,6 +34,14 @@ The removal log numbers, from 1, each record that went with its key (`RemoveKey`
 `Removals { after, limit }` reads it with its head. Programs whose MLS groups hold device leaves
 (chat, files) sweep it to mark the groups those devices sat in.
 
+## Reading what a block wrote
+
+The contract's `tables` names the rows `Get`, `List`, `Profile`, `Answers` and `Narrowed` read
+(`ACCOUNTS`, `ANSWERS`), and each declares them in `#[reads]`, so a view hears which identity
+blocks moved them. `written::accounts(keys)` names the accounts whose record a block wrote, each
+read again by `Get`; `written::answers(keys)` names the program accounts whose narrowing it set
+or dropped, each read again by `Answers` (no row answers anyone).
+
 ## Link previews
 
 `LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): an account's

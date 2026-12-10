@@ -1,7 +1,7 @@
 //! The open page against the pages program: follows the session, links, the program and the
 //! chain's heads; lists each place's pages, opens and makes them, sends what the page shows as one
 //! edit at a time, and hears what lands on it.
-use pages::{Change, Event, PageId, Place, Since, TITLE};
+use pages::{Event, PageId, Place, Since};
 use view::Pushed;
 use view::methods::{ChainHeads, Submitted};
 use view::prelude::*;
@@ -44,6 +44,30 @@ impl Pages {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
+        cx.follow::<Changes<pages::Pages>>((), |view, change, cx| match change {
+            Ok(Some(change)) => view.pages_written(&change, cx),
+            Ok(None) => {
+                view.read_tree(cx);
+                view.read_editing(cx);
+            }
+            Err(refusal) => cx.log_refused("pages' changes", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<conversations::Conversations>>((), |view, change, cx| match change {
+            Ok(Some(change)) => {
+                view.renames_written(&change, cx);
+                view.parts_written(&change, cx)
+            }
+            Ok(None) => view.read_parts(cx),
+            Err(refusal) => cx.log_refused("conversations' changes", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<harness::Harness>>((), |view, change, cx| match change {
+            Ok(Some(change)) => view.harness_written(&change, cx),
+            Ok(None) => view.read_working(cx),
+            Err(refusal) => cx.log_refused("harness' changes", &refusal),
+        })
+        .detach();
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -72,52 +96,86 @@ impl Pages {
     }
 
     pub(crate) fn read_tree(&mut self, cx: &mut Context<Self>) {
-        cx.live_all(
-            self,
-            |view| &mut view.trees.0,
-            |after| store::tree_ask(Place::Shared, after),
-            |view, listed, cx| view.tree_landed(false, listed, cx),
-            |view, cx| view.read_tree_whole(Place::Shared, false, cx),
-        );
-        let Some(home) = self.home() else {
-            self.trees.1 = Default::default();
-            return;
-        };
-        let asked = home.clone();
-        cx.live_all(
-            self,
-            |view| &mut view.trees.1,
-            move |after| store::tree_ask(asked.clone(), after),
-            |view, listed, cx| view.tree_landed(true, listed, cx),
-            move |view, cx| view.read_tree_whole(home.clone(), true, cx),
-        );
+        self.read_place(Place::Shared, cx);
+        self.places.1 = None;
+        if let Some(home) = self.home() {
+            self.read_place(home, cx);
+        }
     }
 
-    fn read_tree_whole(&mut self, place: Place, home: bool, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let read = async move {
-            host.query_all(|after| store::tree_ask(place.clone(), after))
-                .await
-        };
-        cx.land(read, move |view, listed, cx| {
-            view.tree_landed(home, listed, cx)
+    fn read_place(&mut self, place: Place, cx: &mut Context<Self>) {
+        let held = crate::places::Held::new(place.clone());
+        match place {
+            Place::Shared => self.places.0 = held,
+            Place::Home(_) => self.places.1 = Some(held),
+        }
+        let read = crate::places::whole(cx.host(), place.clone());
+        cx.land(read, move |view, read, cx| {
+            let Some(held) = view.place_mut(&place) else {
+                return;
+            };
+            let next = held.whole(read);
+            view.place_moved(&place, cx);
+            if let Some(next) = next {
+                view.read_spots(place, next, cx);
+            }
         })
         .detach();
     }
 
-    fn tree_landed(
-        &mut self,
-        home: bool,
-        listed: Result<Vec<pages::Listed>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let found = match listed {
-            Ok(listed) => Loadable::Ready(store::in_reading_order(listed)),
+    fn place_mut(&mut self, place: &Place) -> Option<&mut crate::places::Held> {
+        let held = match place {
+            Place::Shared => Some(&mut self.places.0),
+            Place::Home(_) => self.places.1.as_mut(),
+        };
+        held.filter(|held| held.place == *place)
+    }
+
+    pub(crate) fn pages_written(&mut self, change: &view::methods::Change, cx: &mut Context<Self>) {
+        let pages = pages::written::pages(&change.keys);
+        if !pages.is_empty() {
+            let home = self.places.1.as_ref().map(|held| held.place.clone());
+            for place in std::iter::once(self.places.0.place.clone()).chain(home) {
+                let next = self.place_mut(&place).and_then(|held| held.heard(&pages));
+                if let Some(next) = next {
+                    self.read_spots(place, next, cx);
+                }
+            }
+        }
+        self.editing_written(change, cx);
+    }
+
+    fn read_spots(&mut self, place: Place, asked: Vec<PageId>, cx: &mut Context<Self>) {
+        let read = crate::places::spots_of(cx.host(), place.clone(), asked.clone());
+        cx.land(read, move |view, read, cx| {
+            if let Err(refusal) = &read {
+                cx.log_refused("the pages a block wrote", refusal);
+            }
+            let Some(held) = view.place_mut(&place) else {
+                return;
+            };
+            let (moved, next) = held.landed(asked, read);
+            if moved {
+                view.place_moved(&place, cx);
+            }
+            if let Some(next) = next {
+                view.read_spots(place, next, cx);
+            }
+        })
+        .detach();
+    }
+
+    fn place_moved(&mut self, place: &Place, cx: &mut Context<Self>) {
+        let Some(found) = self.place_mut(place).and_then(|held| held.found()) else {
+            return;
+        };
+        let found = match found {
+            Ok(found) => Loadable::Ready(found),
             Err(refusal) => Loadable::Failed(refusal),
         };
-        match home {
-            true => self.mine = found,
-            false => self.shared = found,
+        match place {
+            Place::Home(_) => self.mine = found,
+            Place::Shared => self.shared = found,
         }
         self.unfold_pending();
         cx.notify();
@@ -314,7 +372,6 @@ impl Pages {
         self.side = crate::Side::None;
         self.talk = Default::default();
         self.history = Default::default();
-        self.editors = Default::default();
         self.page_row = None;
         self.cursor = None;
         cx.notify();
@@ -367,7 +424,6 @@ impl Pages {
                         view.close(cx);
                     }
                     view.note = Some(words::PAGE_DELETED.into());
-                    view.read_tree(cx);
                 }
                 Ok(Submitted::Refused { refusal, .. }) => {
                     view.note = Some(design::sentence(&refusal));
@@ -445,7 +501,6 @@ impl Pages {
                     if let Some((parent, after)) = making.link {
                         view.link_page(parent, after, making.page, cx);
                     }
-                    view.read_tree(cx);
                     match making.link.is_some() {
                         true => view.go(Target::Page(making.page), cx),
                         false => view.open(making.page, cx),
@@ -560,7 +615,6 @@ impl Pages {
 
     pub(crate) fn pages_moved(&mut self, cx: &mut Context<Self>) {
         if self.doc.is_some() {
-            self.read_editing(cx);
             self.read_cursor(cx);
             let follows_history =
                 (self.side == crate::Side::History) | self.history.since.is_some();
@@ -569,7 +623,7 @@ impl Pages {
             }
         }
         let Some(doc) = &self.doc else {
-            return self.read_tree(cx);
+            return;
         };
         if self.stale {
             return;
@@ -589,7 +643,6 @@ impl Pages {
         let Some(doc) = self.doc.as_mut().filter(|doc| doc.page.id == page) else {
             return;
         };
-        let mut titled = events.is_empty();
         for event in &events {
             if event.seq <= doc.sync.seq {
                 continue;
@@ -597,16 +650,12 @@ impl Pages {
             if event.seq != doc.sync.seq + 1 {
                 return self.read_again(page, cx);
             }
-            titled |= event.changes.iter().any(touches_title);
             match doc.hear(event, me) {
                 Ok(commands) => self.pending.extend(commands),
                 Err(_) => return self.read_again(page, cx),
             }
         }
         let flying = doc.sync.flight.is_some();
-        if titled {
-            self.read_tree(cx);
-        }
         if more {
             self.pages_moved(cx);
         }
@@ -695,13 +744,6 @@ impl Making {
             None if lapsed => Made::Lost,
             None => Made::Waiting,
         }
-    }
-}
-
-fn touches_title(change: &Change) -> bool {
-    match change {
-        Change::Text { block, .. } => *block == TITLE,
-        _ => false,
     }
 }
 
@@ -810,7 +852,7 @@ mod tests {
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
             Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
-            Query::Tree { .. } => Ok(Reply::Pages(answered(Vec::new()))),
+            Query::Spots { .. } => Ok(Reply::Spots(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));
@@ -1226,6 +1268,17 @@ mod tests {
                         next: None,
                     }))
                 }
+                conversations::Query::PartHeads { parts, .. } => {
+                    let heads = [part_at(5, head.get()), part_at(6, 1)];
+                    let items = (heads.into_iter())
+                        .filter(|part| parts.contains(&part.anchor))
+                        .collect();
+                    Ok(conversations::Reply::Parts(conversations::PageResponse {
+                        height: 1,
+                        items,
+                        next: None,
+                    }))
+                }
                 conversations::Query::Roots { .. } => {
                     Ok(conversations::Reply::Roots(conversations::PageResponse {
                         height: 1,
@@ -1236,7 +1289,7 @@ mod tests {
                 _ => Err(view::host::malformed("not asked in this test".to_owned())),
             },
         );
-        let talk = host.stand::<conversations::Conversations>();
+        let talk = host.stream::<view::methods::Changes<conversations::Conversations>>();
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
@@ -1245,14 +1298,19 @@ mod tests {
             view.read_parts(cx);
         });
         cx.run_until_parked();
-        assert_eq!(talk.standing(), 1, "the page's parts stand as one question");
-        cx.update(&pages, |view, _, _| {
-            assert!(view.talk.listing.stands(), "{:?}", view.talk.parts)
-        });
-        talk.moved();
+        let resource = pages::discussed::resource(3);
+        let wrote = |block: u64| {
+            let head = (
+                resource.key(),
+                format!("{}:{block}", pages::discussed::BLOCK),
+            );
+            let keys = vec![conversations::tables::PART_HEADS.key(&head)];
+            Some(view::methods::Change { height: 9, keys })
+        };
+        talk.send(wrote(6));
         cx.run_until_parked();
         block_five_head.set(2);
-        talk.moved();
+        talk.send(wrote(5));
         cx.run_until_parked();
         let asked = cx
             .host()
@@ -1266,6 +1324,13 @@ mod tests {
             asked.iter().filter(of_block).count()
         };
         assert_eq!((roots_read(5), roots_read(6)), (2, 1));
+        let whole =
+            |query: &&conversations::Query| matches!(query, conversations::Query::Parts { .. });
+        assert_eq!(
+            asked.iter().filter(whole).count(),
+            1,
+            "the parts are read whole once, and a block's parts alone"
+        );
     }
 
     fn link_to(page: PageId) -> String {

@@ -159,6 +159,13 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let members = MEMBERS.range_of(ctx, &channel_id, &page)?;
             Reply::Members(members.map(|(_, member)| member))
         }
+        Query::Member {
+            channel_id,
+            principal,
+        } => {
+            reader.room(ctx, &channel_id)?;
+            Reply::Member(MEMBERS.get(ctx, &(channel_id, principal))?)
+        }
         Query::Accounts { page } => Reply::Accounts(crate::origin::accounts(ctx, page)?),
         Query::Names { ids } => Reply::Names(names(ctx, &ids)?),
         Query::Seated {

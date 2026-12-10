@@ -33,13 +33,13 @@ pub struct Inbox {
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
     #[serde(skip)]
+    pub(crate) stored: conversations::view::Stored,
+    #[serde(skip)]
     pub(crate) rooms: BTreeMap<String, String>,
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
     pub(crate) saved: Loadable<Vec<SavedMessage>>,
-    #[serde(skip)]
-    pub(crate) saved_standing: view::LiveAll<SavedMessage>,
     #[serde(skip)]
     pub(crate) removed: Vec<SavedMessage>,
     #[serde(skip)]
@@ -72,6 +72,14 @@ impl View for Inbox {
             Ok(head) => desk.ticked(head.time, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
+        .detach();
+        cx.follow::<view::methods::Changes<::conversations::Conversations>>(
+            (),
+            |desk, change, cx| match change {
+                Ok(change) => desk.saved_heard(change.as_ref(), cx),
+                Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
+            },
+        )
         .detach();
     }
 }
@@ -126,8 +134,9 @@ impl crate::Chat {
         let channels = self.channels.ready().map(Vec::as_slice).unwrap_or_default();
         let names = self.names.ready();
         let faces = self.faces.clone();
+        let stored = &self.stored;
         inbox.update(cx, |inbox, cx| {
-            inbox.take_from_chat(channels, names, faces, cx)
+            inbox.take_from_chat(channels, names, faces, stored, cx)
         });
     }
 }
@@ -165,8 +174,12 @@ impl Inbox {
         channels: &[ChannelInfo],
         names: Option<&Names>,
         faces: Faces,
+        stored: &conversations::view::Stored,
         cx: &mut Context<Self>,
     ) {
+        if self.stored != *stored {
+            self.stored = stored.clone();
+        }
         let named =
             |info: &ChannelInfo| self.rooms.get(&info.channel.id) == Some(&info.channel.name);
         let rooms_moved = self.rooms.len() != channels.len() || !channels.iter().all(named);

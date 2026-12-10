@@ -241,7 +241,7 @@ impl Chat {
         match pane {
             Pane::Timeline => match (self.inline_post(), &room.filter) {
                 (Some(root), _) => Box::new(fetched.filter(move |row| row.seq == root)),
-                (None, Some(filter)) => Box::new(filter.rows.iter()),
+                (None, Some(filter)) => Box::new(filter.pages.rows().iter().rev()),
                 (None, None) => Box::new(
                     fetched
                         .chain(&room.pending)
@@ -253,7 +253,7 @@ impl Chat {
                 let Some(thread) = room.threads.get(&root) else {
                     return Box::new(std::iter::empty());
                 };
-                let tagged = room.filter.iter().flat_map(|filter| &filter.rows);
+                let tagged = room.filter.iter().flat_map(|filter| filter.pages.rows());
                 let root = fetched
                     .chain(tagged)
                     .filter(move |row| row.seq == thread.root)
@@ -350,7 +350,7 @@ impl Chat {
         RowStamps {
             messages: room.messages.ready().map(Stamped::stamp),
             pending: Some(room.pending.stamp()),
-            filter: room.filter.as_ref().map(|filter| filter.rows.stamp()),
+            filter: room.filter.as_ref().map(|filter| filter.stamp),
             thread: (pane.root().and_then(|root| room.threads.get(&root)))
                 .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
             opened: seal.map(|seal| seal.borrow().opened.stamp()),

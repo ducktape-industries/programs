@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 #[test]
 fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_place() {
-    for (phone, stands) in [(false, true), (true, true), (false, false), (true, false)] {
+    for phone in [false, true] {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
         answer_both(
@@ -36,11 +36,6 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
         let state = phase.clone();
         let reads = Rc::new(Cell::new(0));
         let count = reads.clone();
-        let standing = stands.then(|| {
-            let _ = cx.host().stand::<::chat::Chat>();
-            let _ = cx.host().stand::<::conversations::Conversations>();
-            cx.host().stand::<harness::Harness>()
-        });
         let changed = cx.host().stream::<Changes<harness::Harness>>();
         cx.host().handle::<Ask<harness::Harness>>(move |query| {
             Ok(match query {
@@ -128,16 +123,13 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
         assert!(cx.find("chat-message-m1-debug").is_none());
         assert!(cx.find("chat-message-m4-debug").is_none());
         phase.set(1);
-        match &standing {
-            Some(standing) => standing.moved(),
-            None => changed.send(block(4, vec![])),
-        }
+        changed.send(block(4, vec![harness::Written::Thread(41).key()]));
         cx.run_until_parked();
         assert!(
             cx.has_text("C41 · actual-model · In 20,103 / Out 9 · Cached 20,000 · Context 25%"),
-            "phone={phone}, stands={stands}, reads={}, facts={:?}, text={:?}",
+            "phone={phone}, reads={}, facts={:?}, text={:?}",
             reads.get(),
-            view.read(|chat| chat.origins.facts.ready().cloned()),
+            view.read(|chat| chat.post_facts().to_vec()),
             cx.texts()
         );
         cx.update(&view, |chat, _, cx| {
@@ -150,10 +142,7 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
         );
         assert_eq!(cx.style("chat-message-m5-debug").text.text_overflow, None);
         phase.set(2);
-        match &standing {
-            Some(standing) => standing.moved(),
-            None => changed.send(block(5, vec![])),
-        }
+        changed.send(block(5, vec![harness::Written::Thread(43).key()]));
         cx.run_until_parked();
         assert!(cx.has_text("C43 · actual-model · In 103 / Out 9 · Cached 0 · Context 25%"));
         debug.send(false);

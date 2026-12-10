@@ -8,14 +8,15 @@ use crate::discussed::{
 };
 use crate::held::{handed, held, holds};
 use crate::history::{
-    authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
+    authors, block_runs, editing, editing_of, freeze, frozen, index_history, runs, shapes, unseen,
+    versions,
 };
 use crate::rules::{
     blocks, create_page, edit, link_label, page, pages, remove_page, since, write_markdown,
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
-use crate::tree::{index_tree, move_page, tree};
+use crate::tree::{index_tree, move_page, spots, spots_of, tree};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
@@ -122,6 +123,13 @@ impl Program for Pages {
             Query::Search { place, text, list } => Reply::Hits(search(ctx, &place, &text, &list)?),
             Query::PlaceOf { kind, id } => {
                 Reply::Place(crate::discussed::place_of(ctx, &kind, &id)?)
+            }
+            Query::Spots { place, list } => Reply::Spots(spots(ctx, &place, &list)?),
+            Query::SpotsOf { place, pages, list } => {
+                Reply::Spots(spots_of(ctx, &place, &pages, &list)?)
+            }
+            Query::EditingOf { page, blocks, list } => {
+                Reply::Editing(editing_of(ctx, page, &blocks, &list)?)
             }
         })
     }

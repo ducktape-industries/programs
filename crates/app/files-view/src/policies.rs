@@ -14,7 +14,7 @@ use crate::{Files, words};
 const ROW: &str = "files-policy";
 const GUARD: &str = "files/guard";
 
-pub(crate) fn path_policy(view: &mut Files) -> &mut Editing {
+pub(crate) fn path_policy(view: &mut Files) -> &mut Editing<Files> {
     &mut view.path_policy
 }
 

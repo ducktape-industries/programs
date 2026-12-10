@@ -51,7 +51,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) data: BTreeMap<Query, Loadable<Rc<Reply>>>,
     #[serde(skip)]
-    pub(crate) logs: BTreeMap<Query, (Entity<Paged<CommitInfo>>, Subscription)>,
+    pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]
     pub(crate) names: Loadable<conversations::view::Names>,
     // each account's picture by its card's blob (identity's), re-read on
@@ -148,11 +148,11 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) diff_cache: crate::ui::diff::DiffCache,
     #[serde(skip)]
-    pub(crate) repo_policy: policy_view::Editing,
+    pub(crate) repo_policy: policy_view::Editing<Self>,
     #[serde(skip)]
-    pub(crate) change_policy: policy_view::Editing,
+    pub(crate) change_policy: policy_view::Editing<Self>,
     #[serde(skip)]
-    pub(crate) settings_policy: policy_view::Editing,
+    pub(crate) settings_policy: policy_view::Editing<Self>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]

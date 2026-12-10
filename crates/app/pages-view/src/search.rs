@@ -214,7 +214,7 @@ mod tests {
                     next,
                 }))
             }
-            Query::Tree { .. } => Ok(Reply::Pages(PageResponse {
+            Query::Spots { .. } => Ok(Reply::Spots(PageResponse {
                 height: 3,
                 items: Vec::new(),
                 next: None,

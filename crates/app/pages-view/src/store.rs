@@ -23,16 +23,6 @@ pub(crate) struct Found {
     pub(crate) has_children: bool,
 }
 
-pub(crate) fn tree_ask(place: Place, after: Option<Vec<u8>>) -> pages::ask::Tree {
-    pages::ask::Tree {
-        place,
-        list: pages::PageRequest {
-            after,
-            ..pages::PageRequest::every()
-        },
-    }
-}
-
 pub(crate) fn in_reading_order(listed: Vec<Listed>) -> Vec<Found> {
     let mut under: BTreeMap<Option<PageId>, Vec<Listed>> = BTreeMap::new();
     let known: BTreeSet<PageId> = listed.iter().map(|listed| listed.page.id).collect();

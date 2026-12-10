@@ -11,7 +11,7 @@ use crate::{Conversation, Pane};
 
 const MESSAGE: &str = "chat-message-policy";
 
-pub(crate) fn message_policy(chat: &mut Conversation) -> &mut Editing {
+pub(crate) fn message_policy(chat: &mut Conversation) -> &mut Editing<Conversation> {
     &mut chat.message_policy
 }
 

@@ -119,7 +119,7 @@ pub use root::{Loadable, Render, Reread, View};
 mod paged;
 pub use paged::Paged;
 mod standing;
-pub use standing::{Live, LiveAll, Pushed, Standing};
+pub use standing::{Live, Pushed, Standing};
 pub use wire::methods;
 mod context;
 pub use context::{App, AppContext, AsyncApp, Callback, Context, Entity, Released, WeakEntity};

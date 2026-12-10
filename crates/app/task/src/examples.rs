@@ -264,3 +264,11 @@ pub(crate) fn kinded_links() -> Query {
         page: first_page(),
     }
 }
+
+pub(crate) fn kinded_links_of() -> Query {
+    Query::KindedLinksOf {
+        task: 1104,
+        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/pages/1799050801".into()],
+        page: first_page(),
+    }
+}

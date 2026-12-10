@@ -106,12 +106,12 @@ fn filtered_state(
 ) -> Option<AnyElement> {
     let filter = chat
         .filtered()
-        .filter(|filter| pane == Pane::Timeline && filter.rows.is_empty())?;
-    if filter.loading {
+        .filter(|filter| pane == Pane::Timeline && filter.pages.rows().is_empty())?;
+    if filter.pages.is_loading() {
         let held = crate::ui::placeholders::phone_messages(pane, theme, ladder);
         return Some(held.into_any_element());
     }
-    if let Some(refusal) = &filter.failed {
+    if let Some(refusal) = filter.pages.failed() {
         let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.reread_filter(crate::heard::Heard::Whole, cx);

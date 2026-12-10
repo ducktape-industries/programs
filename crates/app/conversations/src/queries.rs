@@ -416,3 +416,29 @@ pub(crate) fn parts(
         next: heads.next,
     })
 }
+
+pub(crate) fn part_heads(
+    ctx: &QueryCtx,
+    root_key: &str,
+    parts: &[Vec<crate::Part>],
+    page: &PageRequest,
+) -> Result<PageResponse<crate::PartHead>, Error> {
+    let scope = PageRequest::scope_of(&(root_key, parts));
+    let asked = page.listing(ctx, scope)?.slice(parts)?;
+    let mut items = Vec::new();
+    for anchor in asked.items {
+        let key = (root_key.to_owned(), crate::address::anchor_key(&anchor));
+        if let Some((count, head)) = crate::state::PART_HEADS.get(ctx, &key)? {
+            items.push(crate::PartHead {
+                anchor,
+                count,
+                head,
+            });
+        }
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items,
+        next: asked.next,
+    })
+}

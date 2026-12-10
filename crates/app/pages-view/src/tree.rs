@@ -232,7 +232,7 @@ impl Pages {
         let moved = store::move_page(cx.host(), page, to.parent, to.after);
         cx.land(moved, |view, moved, cx| {
             match moved {
-                Ok(Submitted::Applied { .. }) => view.read_tree(cx),
+                Ok(Submitted::Applied { .. }) => {}
                 Ok(Submitted::Refused { refusal, .. }) => {
                     view.note = Some(design::sentence(&refusal));
                 }

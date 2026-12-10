@@ -8,7 +8,7 @@ use ::program::Error;
 
 use store::KeyCodec;
 
-use crate::tables::{HEADS, MESSAGES, REACTIONS, REPLIES, ROOTS};
+use crate::tables::{HEADS, LISTENING, MESSAGES, POSTED_IN, REACTIONS, REPLIES, ROOTS, SAVED};
 use crate::{
     Address, Kind, LinkId, MsgRow, Name, PageRequest, PageResponse, Principal, Profile, Resource,
     ask, is_foreign,
@@ -301,6 +301,16 @@ impl Stored {
             None => resource,
         }
     }
+
+    fn current_key(&self, key: String) -> String {
+        let Some((program, rest)) = key.split_once(' ') else {
+            return key;
+        };
+        match self.now.get(program) {
+            Some(now) => format!("{now} {rest}"),
+            None => key,
+        }
+    }
 }
 
 pub async fn stored<F: Future<Output = Result<PageResponse<(String, Name)>, Error>>>(
@@ -329,7 +339,63 @@ pub fn heads_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     stored: &Stored,
 ) -> BTreeSet<Resource> {
-    let table = HEADS.key(&());
+    resources_under(HEADS.key(&()), keys, stored)
+}
+
+pub fn listening_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    account: u64,
+    stored: &Stored,
+) -> BTreeSet<Resource> {
+    resources_under(LISTENING.key(&account), keys, stored)
+}
+
+pub fn posted_in_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    account: u64,
+    stored: &Stored,
+) -> BTreeSet<Resource> {
+    resources_under(POSTED_IN.key(&account), keys, stored)
+}
+
+pub fn saves_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    account: u64,
+    stored: &Stored,
+) -> Vec<(u64, Resource, u64)> {
+    let table = SAVED.key(&account);
+    keys.into_iter()
+        .filter_map(|key| {
+            let mut rest = key.strip_prefix(table.as_slice())?;
+            let (newest, root_key, seq) =
+                <(u64, String, u64)>::decode_key(&mut rest).filter(|_| rest.is_empty())?;
+            let resource = stored.current(Resource::of_key(&root_key)?);
+            Some((crate::state::newest_first(newest), resource, seq))
+        })
+        .collect()
+}
+
+pub fn rows_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    stored: &Stored,
+) -> BTreeSet<(String, u64)> {
+    let tables = [MESSAGES.key(&()), REACTIONS.key(&())];
+    keys.into_iter()
+        .filter_map(|key| {
+            let mut rest = tables
+                .iter()
+                .find_map(|table| key.strip_prefix(table.as_slice()))?;
+            let root_key = String::decode_key(&mut rest)?;
+            Some((stored.current_key(root_key), u64::decode_key(&mut rest)?))
+        })
+        .collect()
+}
+
+fn resources_under<'a>(
+    table: Vec<u8>,
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    stored: &Stored,
+) -> BTreeSet<Resource> {
     keys.into_iter()
         .filter_map(|key| {
             let mut rest = key.strip_prefix(table.as_slice())?;
@@ -377,4 +443,25 @@ pub fn messages_written<'a>(
         }
     }
     written
+}
+
+pub fn parts_written(
+    keys: &[Vec<u8>],
+    resource: &Resource,
+    stored: &Stored,
+) -> Vec<Vec<crate::Part>> {
+    let at = stored.resource(resource).key();
+    let mut parts: Vec<Vec<crate::Part>> = Vec::new();
+    for key in keys {
+        let Ok((root_key, anchor)) = crate::state::PART_HEADS.key_of(key) else {
+            continue;
+        };
+        let anchor = (root_key == at)
+            .then(|| crate::address::anchor_of(&anchor))
+            .flatten();
+        if let Some(anchor) = anchor.filter(|anchor| !parts.contains(anchor)) {
+            parts.push(anchor);
+        }
+    }
+    parts
 }

@@ -32,7 +32,6 @@ fn work(
 struct Room {
     cx: TestAppContext,
     works: Rc<RefCell<Vec<harness::Working>>>,
-    standing: view::testing::Standings<harness::Harness>,
 }
 
 fn general(phone: bool, works: Vec<harness::Working>) -> Room {
@@ -40,7 +39,7 @@ fn general(phone: bool, works: Vec<harness::Working>) -> Room {
     configure(&mut cx);
     let works = Rc::new(RefCell::new(works));
     let answered = works.clone();
-    let standing = cx.host().stand::<harness::Harness>();
+    let _ = cx.host().stand::<harness::Harness>();
     let _ = cx.host().stand::<::chat::Chat>();
     let _ = cx.host().stand::<::conversations::Conversations>();
     cx.host()
@@ -50,6 +49,12 @@ fn general(phone: bool, works: Vec<harness::Working>) -> Room {
                 items: answered.borrow().clone(),
                 next: None,
             })),
+            harness::Query::WorkingOf { conversations, .. } => Ok(harness::Reply::WorkingOf(
+                (answered.borrow().iter())
+                    .filter(|work| conversations.contains(&work.conversation))
+                    .cloned()
+                    .collect(),
+            )),
             harness::Query::PostFacts { .. } => {
                 Ok(harness::Reply::PostFacts(harness::PageResponse {
                     height: 1,
@@ -71,22 +76,22 @@ fn general(phone: bool, works: Vec<harness::Working>) -> Room {
         "chat-sidebar-channel-general"
     });
     cx.run_until_parked();
-    Room {
-        cx,
-        works,
-        standing,
-    }
+    Room { cx, works }
+}
+
+fn pages_read(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<Ask<harness::Harness>>();
+    let page = |query: &&harness::Query| matches!(query, harness::Query::Working { .. });
+    asked.iter().filter(page).count()
 }
 
 #[test]
 fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
     for phone in [false, true] {
         let works = vec![work(41, Some(2), ActivityState::Preparing, "")];
-        let Room {
-            mut cx,
-            works,
-            standing,
-        } = general(phone, works);
+        let Room { mut cx, works } = general(phone, works);
+        let pages = pages_read(&cx);
+        let changes = cx.host().stream::<Changes<harness::Harness>>();
         assert!(
             cx.find("chat-message-m2-mark-41").is_some(),
             "phone={phone} texts={:?}",
@@ -110,13 +115,18 @@ fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
         assert!(cx.find("chat-working-41").is_none());
 
         *works.borrow_mut() = vec![work(41, Some(2), ActivityState::Answering, "half")];
-        standing.moved();
+        changes.send(block(10, vec![harness::Written::Partial(41).key()]));
         cx.run_until_parked();
         assert!(cx.has_text("reviewer · writing…"), "phone={phone}");
 
         works.borrow_mut().clear();
-        standing.moved();
+        changes.send(block(11, vec![harness::Written::Thread(41).key()]));
         cx.run_until_parked();
+        assert_eq!(
+            pages_read(&cx),
+            pages,
+            "each block read conversation 41 alone"
+        );
         assert!(
             cx.find("chat-message-m2-mark-41").is_none(),
             "phone={phone}"

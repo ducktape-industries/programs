@@ -211,6 +211,27 @@ pub(crate) fn editing(
         .map(|((_, block), by)| Editor { block, by }))
 }
 
+pub(crate) fn editing_of(
+    ctx: &QueryCtx,
+    page: PageId,
+    blocks: &[BlockId],
+    list: &PageRequest,
+) -> Result<PageResponse<Editor>, Error> {
+    let scope = PageRequest::scope_of(&(page, blocks.to_vec()));
+    let asked = list.listing(ctx, scope)?.slice(blocks)?;
+    let mut items = Vec::new();
+    for block in asked.items {
+        if let Some(by) = OPEN_BLOCK.get(ctx, &(page, block))? {
+            items.push(Editor { block, by });
+        }
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items,
+        next: asked.next,
+    })
+}
+
 fn named(edit: &BlockEdit) -> BlockId {
     match edit {
         BlockEdit::Insert { block, .. }

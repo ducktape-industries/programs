@@ -206,7 +206,7 @@ pub(crate) fn first_row(chat: &Chat, pane: Pane) -> String {
     let room = chat.room.as_ref();
     let oldest = match pane {
         Pane::Timeline => room.and_then(|room| match &room.filter {
-            Some(filter) => filter.rows.first(),
+            Some(filter) => filter.pages.rows().last(),
             None => room.messages.ready()?.first(),
         }),
         Pane::Thread(root) => chat

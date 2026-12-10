@@ -5108,6 +5108,26 @@
       }
     ],
     [
+      "Option<AgentCard>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AgentCard"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<AgentSetup>",
       {
         "enum": {
@@ -7705,6 +7725,16 @@
               80,
               "Owners",
               "Query__Owners"
+            ],
+            [
+              81,
+              "AgentCard",
+              "Query__AgentCard"
+            ],
+            [
+              82,
+              "WorkingOf",
+              "Query__WorkingOf"
             ]
           ]
         }
@@ -7754,6 +7784,21 @@
     ],
     [
       "Query__Agent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AgentCard",
       {
         "struct": {
           "fields": {
@@ -8906,6 +8951,25 @@
       }
     ],
     [
+      "Query__WorkingOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "conversations",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ran",
       {
         "struct": {
@@ -9340,6 +9404,16 @@
               67,
               "Owners",
               "Reply__Owners"
+            ],
+            [
+              68,
+              "AgentCard",
+              "Reply__AgentCard"
+            ],
+            [
+              69,
+              "WorkingOf",
+              "Reply__WorkingOf"
             ]
           ]
         }
@@ -9376,6 +9450,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<AgentSetup>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AgentCard",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<AgentCard>"
             ]
           }
         }
@@ -9976,6 +10062,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Working>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WorkingOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Working>"
             ]
           }
         }

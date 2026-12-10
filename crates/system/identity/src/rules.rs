@@ -17,7 +17,7 @@ use crate::{
     Reference, RemovalAgreement, Reply, Script, Status,
 };
 
-pub(crate) const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
+pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS};
 pub(crate) const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
@@ -29,8 +29,6 @@ const FOUNDER_NAME: &str = "founder";
 pub(crate) const OF_FOREIGN: Map<(LinkId, AccountNumber), AccountNumber> = Map::new("f/");
 const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
 const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
-// whom a program account answers, where it narrowed it: no row answers anyone
-pub(crate) const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
 const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
 const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
 const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");

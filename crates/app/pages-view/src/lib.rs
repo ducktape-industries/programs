@@ -14,6 +14,7 @@ mod keys;
 mod lists;
 mod more;
 mod page;
+mod places;
 mod pointer;
 mod search;
 mod sections;
@@ -110,11 +111,9 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) editing: Loadable<Vec<pages::Editor>>,
     #[serde(skip)]
-    pub(crate) editors: view::LiveAll<pages::Editor>,
+    pub(crate) places: (places::Held, Option<places::Held>),
     #[serde(skip)]
-    pub(crate) working: view::Live<crate::working::Work>,
-    #[serde(skip)]
-    pub(crate) trees: (view::LiveAll<pages::Listed>, view::LiveAll<pages::Listed>),
+    pub(crate) working: view::Reread<Vec<harness::Working>>,
     #[serde(skip)]
     pub(crate) page_row: Option<view::Standing>,
     #[serde(skip)]
@@ -211,9 +210,8 @@ impl Default for Pages {
             names: Names::new(),
             roster: conversations::view::Names::empty(),
             editing: Loadable::Idle,
-            editors: Default::default(),
+            places: (places::Held::new(pages::Place::Shared), None),
             working: Default::default(),
-            trees: Default::default(),
             page_row: None,
             cursor: None,
             shared: Loadable::Idle,

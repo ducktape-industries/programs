@@ -1648,6 +1648,11 @@
               19,
               "KindedLinks",
               "Query__KindedLinks"
+            ],
+            [
+              20,
+              "KindedLinksOf",
+              "Query__KindedLinksOf"
             ]
           ]
         }
@@ -1742,6 +1747,29 @@
               [
                 "task",
                 "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KindedLinksOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "links",
+                "Vec<String>"
               ],
               [
                 "page",

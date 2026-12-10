@@ -2507,12 +2507,7 @@ mod row_tests {
     }
 
     fn working(view: &mut Pages) {
-        let work = harness::PageResponse {
-            height: 0,
-            items: vec![at_work(5, 17)],
-            next: None,
-        };
-        *view.working = view::Reread::from(Loadable::Ready(crate::working::Work(work)));
+        view.working = view::Reread::from(Loadable::Ready(vec![at_work(5, 17)]));
     }
 
     #[test]

@@ -13,11 +13,11 @@ use crate::{Chat, Pane};
 const ROOM: &str = "chat-room-policy";
 const MESSAGE: &str = "chat-message-policy";
 
-pub(crate) fn room_policy(chat: &mut Chat) -> &mut Editing {
+pub(crate) fn room_policy(chat: &mut Chat) -> &mut Editing<Chat> {
     &mut chat.room_policy
 }
 
-pub(crate) fn message_policy(chat: &mut Chat) -> &mut Editing {
+pub(crate) fn message_policy(chat: &mut Chat) -> &mut Editing<Chat> {
     &mut chat.message_policy
 }
 

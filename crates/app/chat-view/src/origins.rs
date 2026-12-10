@@ -1,8 +1,11 @@
 //! Which of an agent's conversations wrote each agent post shown: harness's post facts for the
 //! panes' agent posts in one bounded read, and the label each post wears after its author's name.
+use std::collections::{BTreeMap, BTreeSet};
+
 use chat::Principal;
 use conversations::view::Names;
 use view::design::Ladder;
+use view::methods::Change;
 use view::prelude::*;
 
 use crate::Chat;
@@ -13,81 +16,124 @@ const INBOX: &str = "inbox";
 
 #[derive(Default)]
 pub(crate) struct Origins {
-    pub facts: view::Live<Facts>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Facts(pub(crate) harness::PageResponse<harness::PostFacts>);
-
-impl std::ops::Deref for Facts {
-    type Target = harness::PageResponse<harness::PostFacts>;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl PartialEq for Facts {
-    fn eq(&self, other: &Self) -> bool {
-        crate::working::same_page(&self.0, &other.0, PartialEq::eq)
-    }
+    facts: Vec<harness::PostFacts>,
+    asked: BTreeSet<String>,
+    moved: BTreeSet<String>,
+    reading: Option<view::Task<()>>,
 }
 
 impl Chat {
-    fn post_facts_ask(&self) -> Option<harness::ask::PostFacts> {
+    fn agent_posts(&self) -> Option<BTreeMap<String, Principal>> {
         if !self.session.connected {
             return None;
         }
         let names = self.names.ready()?;
-        let mut messages: Vec<_> = self
-            .panes()
-            .into_iter()
-            .flat_map(|pane| self.shown(pane))
+        let shown = self.panes().into_iter().flat_map(|pane| self.shown(pane));
+        let posts = shown
             .filter(|row| crate::message::agent(names, &row.author) && !row.deleted)
-            .map(|row| row.message_id.clone())
+            .map(|row| (row.message_id.clone(), row.author.clone()));
+        Some(posts.collect())
+    }
+
+    pub(crate) fn settle_post_facts(&mut self, cx: &mut Context<Self>) {
+        let posts = self.agent_posts().filter(|posts| !posts.is_empty());
+        let Some(posts) = posts else {
+            self.origins = Origins::default();
+            return;
+        };
+        let origins = &mut self.origins;
+        origins.asked.retain(|message| posts.contains_key(message));
+        origins.moved.retain(|message| posts.contains_key(message));
+        (origins.facts).retain(|facts| posts.contains_key(&facts.message));
+        let new: Vec<String> = (posts.keys())
+            .filter(|message| !origins.asked.contains(*message))
+            .cloned()
             .collect();
-        messages.sort();
-        messages.dedup();
-        if messages.is_empty() {
-            return None;
-        }
-        let page = harness::PageRequest::first(messages.len() as u64);
-        Some(harness::ask::PostFacts { messages, page })
+        origins.asked.extend(new.iter().cloned());
+        origins.moved.extend(new);
+        self.read_post_facts(cx);
     }
 
-    pub(crate) fn stand_post_facts(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.post_facts_ask() else {
-            self.origins.facts = Default::default();
+    pub(crate) fn facts_heard(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        let Some(posts) = self.agent_posts() else {
             return;
         };
-        cx.live(
-            self,
-            |chat| &mut chat.origins.facts,
-            ask,
-            |page| Some(Facts(page)),
-            Self::read_post_facts,
-        );
-    }
-
-    pub(crate) fn read_post_facts(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.post_facts_ask() else {
-            return;
-        };
-        cx.reread(
-            self,
-            |chat| &mut *chat.origins.facts,
-            move |_, cx| {
-                let read = cx.host().query(ask);
-                async move { read.await.map(Facts) }
+        let written = match change {
+            Some(change) => harness::post_facts_written(&change.keys),
+            None => harness::FactsWritten {
+                bound: true,
+                ..Default::default()
             },
-            Self::read_post_facts,
-        );
+        };
+        let origins = &mut self.origins;
+        let moved: Vec<String> = match written.bound {
+            true => origins.asked.iter().cloned().collect(),
+            false => {
+                let of_agent = |message: &&String| match posts.get(*message) {
+                    Some(Principal::Account(agent)) => written.agents.contains(agent),
+                    _ => false,
+                };
+                let of_conversation = (origins.facts.iter())
+                    .filter(|facts| written.conversations.contains(&facts.conversation))
+                    .map(|facts| facts.message.clone());
+                let noted = (written.messages.iter())
+                    .filter(|message| origins.asked.contains(*message))
+                    .cloned();
+                let agents = origins.asked.iter().filter(of_agent).cloned();
+                of_conversation.chain(noted).chain(agents).collect()
+            }
+        };
+        origins.moved.extend(moved);
+        self.read_post_facts(cx);
+    }
+
+    fn read_post_facts(&mut self, cx: &mut Context<Self>) {
+        let origins = &mut self.origins;
+        let nothing_to_read_now = origins.reading.is_some() || origins.moved.is_empty();
+        if nothing_to_read_now {
+            return;
+        }
+        let messages: Vec<String> = std::mem::take(&mut origins.moved).into_iter().collect();
+        let page = harness::PageRequest::first(messages.len() as u64);
+        let read = cx.host().query(harness::ask::PostFacts {
+            messages: messages.clone(),
+            page,
+        });
+        let landing = cx.land(read, move |chat, read, cx| {
+            chat.post_facts_landed(messages, read, cx);
+        });
+        self.origins.reading = Some(landing);
+    }
+
+    fn post_facts_landed(
+        &mut self,
+        messages: Vec<String>,
+        read: Result<harness::PageResponse<harness::PostFacts>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let origins = &mut self.origins;
+        origins.reading = None;
+        let page = match read {
+            Ok(page) => page,
+            Err(refusal) => {
+                origins.moved.extend(messages);
+                return cx.log_refused("where agent posts came from", &refusal);
+            }
+        };
+        let held = origins.facts.clone();
+        let asked = &origins.asked;
+        (origins.facts).retain(|facts| !messages.contains(&facts.message));
+        let read = page.items.into_iter();
+        (origins.facts).extend(read.filter(|facts| asked.contains(&facts.message)));
+        (origins.facts).sort_by(|one, two| one.message.cmp(&two.message));
+        if origins.facts != held {
+            cx.notify();
+        }
+        self.read_post_facts(cx);
     }
 
     pub(crate) fn post_facts(&self) -> &[harness::PostFacts] {
-        match self.origins.facts.ready() {
-            Some(page) => &page.items,
-            None => &[],
-        }
+        &self.origins.facts
     }
 }
 

@@ -3,7 +3,9 @@
 //! made before the tree.
 use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
 
-use crate::state::{SPOT, TREE};
+use std::collections::BTreeSet;
+
+use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED, SPOT, TREE};
 use crate::*;
 
 const ADA: u64 = 1;
@@ -209,4 +211,69 @@ fn index_tree_places_the_pages_made_before_the_tree_in_id_order_a_call_at_a_time
     index_every_page(&host, 10);
     assert_eq!(tree(&host, Place::Shared), placed);
     assert_eq!(under(&host, None), [30, 10, 20]);
+}
+
+fn spots(host: &MockHost, asked: Query) -> Vec<(PageId, Option<PageId>)> {
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    let Reply::Spots(spots) = Pages::query(&ctx, asked).unwrap() else {
+        panic!()
+    };
+    (spots.items.into_iter())
+        .map(|spot| (spot.listed.page.id, spot.listed.page.parent))
+        .collect()
+}
+
+fn spots_of(place: Place, pages: Vec<PageId>) -> Query {
+    Query::SpotsOf {
+        place,
+        pages,
+        list: PageRequest::every(),
+    }
+}
+
+#[test]
+fn spots_read_the_tree_each_with_its_spot_and_spots_of_reads_the_pages_asked_alone() {
+    let host = MockHost::default();
+    four_pages(&host);
+    let whole = Query::Spots {
+        place: Place::Shared,
+        list: PageRequest::every(),
+    };
+    let tree: Vec<_> = (tree(&host, Place::Shared).into_iter())
+        .map(|(parent, page)| (page, parent))
+        .collect();
+    assert_eq!(spots(&host, whole), tree);
+    let asked = spots_of(Place::Shared, vec![40, 99, 20]);
+    assert_eq!(
+        spots(&host, asked),
+        [(40, Some(10)), (20, None)],
+        "in the order asked; a page that is not there is left out"
+    );
+    run(&host, ADA, Op::RemovePage { page: 10 }).unwrap();
+    let asked = spots_of(Place::Shared, vec![10, 40, 30]);
+    assert_eq!(
+        spots(&host, asked),
+        [(30, None)],
+        "a removed page and the pages under it are left out"
+    );
+    let elsewhere = spots_of(Place::Home(ADA), vec![30]);
+    assert!(
+        spots(&host, elsewhere).is_empty(),
+        "a page of another place is left out"
+    );
+}
+
+#[test]
+fn written_names_the_pages_whose_row_title_removal_or_spot_a_block_wrote() {
+    let keys = vec![
+        PAGES.key(&7u64),
+        BLOCKS.key(&(8u64, TITLE)),
+        BLOCKS.key(&(9u64, 3u64)),
+        REMOVED.key(&10u64),
+        SPOT.key(&11u64),
+        OPEN_BLOCK.key(&(7u64, 4u64)),
+        OPEN_BLOCK.key(&(8u64, 5u64)),
+    ];
+    assert_eq!(written::pages(&keys), BTreeSet::from([7, 8, 10, 11]));
+    assert_eq!(written::editing(&keys, 7), BTreeSet::from([4]));
 }

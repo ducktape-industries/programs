@@ -47,7 +47,6 @@ mod previews;
 mod program_schema;
 mod proposals;
 mod queries;
-mod questions;
 mod quoting;
 mod read;
 mod room;

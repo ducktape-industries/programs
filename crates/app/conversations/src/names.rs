@@ -189,6 +189,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::MlsSealed { resource, .. }
         | Query::Label { resource }
         | Query::Parts { resource, .. }
+        | Query::PartHeads { resource, .. }
         | Query::Archived { resource, .. }
         | Query::Hearing { resource }
         | Query::PlaceOf { object: resource } => names.resource(resource),

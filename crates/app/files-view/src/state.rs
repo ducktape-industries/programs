@@ -437,7 +437,7 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) picking: bool,
     #[serde(skip)]
-    pub(crate) path_policy: policy_view::Editing,
+    pub(crate) path_policy: policy_view::Editing<Self>,
     #[serde(skip)]
     pub(crate) source: Option<String>,
     #[serde(skip)]

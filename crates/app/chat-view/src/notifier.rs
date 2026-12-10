@@ -24,7 +24,7 @@ pub struct ChatNotices {
     session: Session,
     run: u64,
     names: Option<Rc<Names>>,
-    accounts: view::LiveAll<identity::Account>,
+    accounts: Vec<identity::Account>,
     linked: BTreeMap<conversations::LinkId, String>,
     rooms: Option<Rc<Vec<ChannelInfo>>>,
     moved: Moved,
@@ -52,6 +52,11 @@ impl Notifier for ChatNotices {
         cx.follow::<Changes<chat::Chat>>((), |notices, change, cx| match change {
             Ok(change) => notices.chat_changed(Heard::chat(change.as_ref()), cx),
             Err(refusal) => log_refused(cx, "chat's live heads", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<identity::Identity>>((), |notices, change, cx| match change {
+            Ok(change) => notices.identity_moved(change.as_ref(), cx),
+            Err(refusal) => log_refused(cx, "identity's live heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<::conversations::Conversations>>(
@@ -148,18 +153,28 @@ impl ChatNotices {
     }
 
     fn load_names(&mut self, cx: &mut Context<Self>) {
-        cx.live_all(
-            self,
-            |notices| &mut notices.accounts,
-            |after| identity::ask::List {
-                page: identity::PageRequest {
-                    after,
-                    ..identity::PageRequest::every()
+        self.read_accounts(cx);
+    }
+
+    fn identity_moved(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        let Some(change) = change else {
+            return self.load_names(cx);
+        };
+        for number in identity::written::accounts(&change.keys) {
+            let read = cx.host().query(identity::ask::Get { number });
+            self.load(
+                read,
+                move |notices, read, cx| match read {
+                    Ok(account) => {
+                        if crate::queries::account_put(&mut notices.accounts, number, account) {
+                            notices.accounts_named(cx);
+                        }
+                    }
+                    Err(refusal) => log_refused(cx, "an account", &refusal),
                 },
-            },
-            Self::accounts_landed,
-            Self::read_accounts,
-        );
+                cx,
+            );
+        }
     }
 
     fn read_accounts(&mut self, cx: &mut Context<Self>) {
@@ -172,11 +187,15 @@ impl ChatNotices {
         rows: Result<Vec<identity::Account>, Error>,
         cx: &mut Context<Self>,
     ) {
-        let rows = match rows {
-            Ok(rows) => rows,
+        match rows {
+            Ok(rows) => self.accounts = rows,
             Err(refusal) => return self.names_refused(&refusal, cx),
         };
-        let names = Names::from_accounts(rows);
+        self.accounts_named(cx);
+    }
+
+    fn accounts_named(&mut self, cx: &mut Context<Self>) {
+        let names = Names::from_accounts(self.accounts.clone());
         let links = names.links();
         if links.iter().all(|link| self.linked.contains_key(link)) {
             self.names_landed(names, cx);

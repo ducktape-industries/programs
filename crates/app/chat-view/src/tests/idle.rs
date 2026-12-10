@@ -1,5 +1,5 @@
-//! An open room hearing blocks that wrote elsewhere, with chat, conversations and identity standing
-//! as a node stands them: no block, re-read word or return to the screen reads a listing again.
+//! An open room hearing blocks that wrote elsewhere: no block, nor a return to the screen, reads a
+//! listing again; a re-read word (`None`) reads everything again, as `Changes` says.
 use super::*;
 
 fn variant(debugged: String) -> String {
@@ -73,7 +73,7 @@ fn an_idle_room_reads_no_listing_again() {
     let talk = cx
         .host()
         .stream::<Changes<::conversations::Conversations>>();
-    let identity = cx.host().stand::<Identity>();
+    let identity = cx.host().stream::<Changes<Identity>>();
     let owned = cx.host().stream::<Changes<ownership::Ownership>>();
     let agents = cx.host().stream::<Changes<harness::Harness>>();
     let visible = cx.host().stream::<HostVisible>();
@@ -112,14 +112,6 @@ fn an_idle_room_reads_no_listing_again() {
                 chat_changes.send(block(h, vec![seated.clone()]))
             }),
         ),
-        (
-            "conversations' re-read word",
-            play(&mut cx, &|_| talk.send(None)),
-        ),
-        (
-            "chat's re-read word",
-            play(&mut cx, &|_| chat_changes.send(None)),
-        ),
     ];
     for (what, read) in keyed {
         assert_eq!(
@@ -138,8 +130,8 @@ fn an_idle_room_reads_no_listing_again() {
             play(&mut cx, &|h| chat_changes.send(block(h, Vec::new()))),
         ),
         (
-            "identity moving no answer",
-            play(&mut cx, &|_| identity.moved()),
+            "identity naming no key",
+            play(&mut cx, &|h| identity.send(block(h, Vec::new()))),
         ),
         (
             "ownership",
