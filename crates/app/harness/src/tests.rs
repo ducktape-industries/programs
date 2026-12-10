@@ -1752,6 +1752,71 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
 }
 
 #[test]
+fn a_post_attaches_a_file_by_its_path_and_refuses_one_that_holds_no_file() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "post", Some(WINDOW));
+    chain.at(3, 0);
+    let proposal = r#"{"program":"chat","op":{},"why":"x"}"#;
+    let written = tool_use(
+        "toolu_w",
+        "files_write",
+        json!({ "path": "/home/Scout/archive.json", "content": proposal }),
+    );
+    model_says(chain, json!([written]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_w");
+    let (write, failed) = result_of(chain, thread, "toolu_w");
+    assert!(!failed, "{write}");
+    let room = json!({ "resource": { "program": "chat", "kind": "room", "id": "general" } });
+    let card = json!([{ "path": "/home/Scout/archive.json", "content_type": "application/vnd.ducktape.op+json" }]);
+    let none = json!([{ "path": "/home/Scout/none.json", "content_type": "text/plain" }]);
+    let calls = json!([
+        tool_use(
+            "toolu_p",
+            "post",
+            json!({ "ends": true, "at": room, "text": "archive?", "reply_to": 1, "attachments": card })
+        ),
+        tool_use(
+            "toolu_n",
+            "post",
+            json!({ "ends": true, "at": room, "text": "nothing", "attachments": none })
+        ),
+    ]);
+    model_says(chain, calls, "tool_use");
+    chain.at(5, 0);
+    for call in ["toolu_p", "toolu_n"] {
+        let_call_run(chain, call);
+    }
+    let (posted, failed) = result_of(chain, thread, "toolu_p");
+    assert!(!failed, "{posted}");
+    let (refused, failed) = result_of(chain, thread, "toolu_n");
+    let names_the_path = refused.contains("no file at /home/Scout/none.json");
+    assert!(failed, "{refused}");
+    assert!(names_the_path, "{refused}");
+    let asked = ::conversations::Query::MessageById {
+        message_id: format!("harness-{thread}-toolu_p"),
+    };
+    let ::conversations::Reply::Message(Some(posted)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    let attached: Vec<&::conversations::message::Attachment> = (posted.blocks.iter())
+        .filter_map(|block| match block {
+            ::conversations::Block::Attachment(file) => Some(file),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(attached.len(), 1, "{:?}", posted.blocks);
+    assert_eq!(attached[0].path, "/home/Scout/archive.json");
+    assert_eq!(attached[0].name, "archive.json");
+    assert_eq!(attached[0].size, proposal.len() as u64);
+    assert_eq!(attached[0].content_type, "application/vnd.ducktape.op+json");
+    assert_eq!(posted.thread, Some(1));
+}
+
+#[test]
 fn an_agent_writes_a_file_and_lists_who_else_writes_it() {
     let mut world = world();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);

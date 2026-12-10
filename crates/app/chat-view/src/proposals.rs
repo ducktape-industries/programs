@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use borsh_json::Interface;
 use chat::Principal;
 use conversations::message::{Attachment, Mark};
-use conversations::{Block, MsgRow};
+use conversations::{Block, MsgRow, Span};
 use serde::Deserialize;
 use view::Host;
 use view::methods::{
@@ -110,6 +110,15 @@ struct Answered {
     offer: Offer,
 }
 
+/// Where a proposal's answers go: its thread's root, the link an outcome quotes, and who asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Asked {
+    seq: u64,
+    root: u64,
+    link: String,
+    asker: Option<u64>,
+}
+
 #[derive(Default)]
 pub(crate) struct Proposals {
     read: BTreeMap<FileKey, Read>,
@@ -139,16 +148,43 @@ fn addressed(blocks: &[Block]) -> Vec<u64> {
     accounts
 }
 
-fn outcome(row: &MsgRow) -> Option<(u64, String)> {
+fn quoted_link(block: &Block) -> Option<&str> {
+    let Block::Quote(spans) = block else {
+        return None;
+    };
+    let [Span { marks, .. }] = spans.as_slice() else {
+        return None;
+    };
+    let [Mark::Link(link)] = marks.as_slice() else {
+        return None;
+    };
+    Some(link)
+}
+
+fn outcome(row: &MsgRow, asked: &Asked) -> Option<(u64, String)> {
     let Principal::Account(author) = &row.author else {
         return None;
     };
     if row.deleted {
         return None;
     }
-    let said = conversations::plain_text(&row.blocks);
-    let line = said.lines().next()?.trim();
-    words::is_outcome(line).then(|| (*author, line.to_owned()))
+    let answers = match row.blocks.iter().find_map(quoted_link) {
+        Some(link) => link == asked.link,
+        None => asked.root == asked.seq,
+    };
+    if !answers {
+        return None;
+    }
+    let line = first_said(&row.blocks)?;
+    words::is_outcome(&line).then_some((*author, line))
+}
+
+pub(crate) fn first_said(blocks: &[Block]) -> Option<String> {
+    let said = blocks
+        .iter()
+        .find(|block| !matches!(block, Block::Quote(_)))?;
+    let said = conversations::plain_text(std::slice::from_ref(said));
+    Some(said.lines().next()?.trim().to_owned())
 }
 
 fn answered(answering: &Answering, addressees: &[u64], asker: Option<u64>) -> Answered {
@@ -203,13 +239,26 @@ impl Chat {
     }
 
     pub(crate) fn proposal(&self, message: &ChatMessage) -> Option<Card> {
-        let stands = !message.deleted && !message.pending;
-        let root = message.thread.is_none() && message.seq > 0;
-        let live_root = stands && root && self.proposes_here();
-        if !live_root {
+        let stands = !message.deleted && !message.pending && message.seq > 0;
+        let drawn = stands && self.proposes_here();
+        if !drawn {
             return None;
         }
         self.card(message.seq, &message.blocks)
+    }
+
+    fn asked(&self, row: &MsgRow) -> Option<Asked> {
+        let link = self.message_link(row.seq)?;
+        let asker = match &row.author {
+            Principal::Account(author) if Some(*author) != self.my_account() => Some(*author),
+            _ => None,
+        };
+        Some(Asked {
+            seq: row.seq,
+            root: row.thread.unwrap_or(row.seq),
+            link,
+            asker,
+        })
     }
 
     pub(crate) fn drawn_by_card<'a>(&self, message: &'a ChatMessage) -> Option<&'a Attachment> {
@@ -246,11 +295,14 @@ impl Chat {
         })
     }
 
-    fn card_at(&self, pane: Pane, seq: u64) -> Option<Card> {
+    fn card_at(&self, pane: Pane, seq: u64) -> Option<(Card, Asked)> {
         let row = self.shown(pane).find(|row| row.seq == seq)?;
         let row = self.opened_row(row);
-        let live_root = row.thread.is_none() && !row.deleted && self.proposes_here();
-        live_root.then(|| self.card(seq, &row.blocks)).flatten()
+        let stands = !row.deleted && self.proposes_here();
+        if !stands {
+            return None;
+        }
+        Some((self.card(seq, &row.blocks)?, self.asked(&row)?))
     }
 
     pub(crate) fn settle_proposals(&mut self, cx: &mut Context<Self>) {
@@ -261,10 +313,17 @@ impl Chat {
             return;
         };
         let channel = room.id.clone();
-        let roots = room.messages.ready().into_iter().flatten();
+        let loaded = |root: u64| -> u64 {
+            let thread = room.threads.get(&root);
+            let replies = thread.and_then(|thread| thread.replies.ready());
+            replies.map_or(0, |replies| replies.len() as u64)
+        };
+        let timeline = room.messages.ready().into_iter().flatten();
+        let threads = room.threads.values();
+        let replies = threads.flat_map(|thread| thread.replies.ready().into_iter().flatten());
         let mut files: BTreeMap<FileKey, Option<String>> = BTreeMap::new();
-        let mut threads: Vec<(u64, u64)> = Vec::new();
-        for row in roots.filter(|row| row.thread.is_none() && !row.deleted) {
+        let mut reads: BTreeMap<u64, (Asked, u64)> = BTreeMap::new();
+        for row in timeline.chain(replies).filter(|row| !row.deleted) {
             let row = self.opened_row(row);
             let Some(file) = proposed(&row.blocks) else {
                 continue;
@@ -275,19 +334,26 @@ impl Chat {
             if let Some(shown) = shown.filter(|_| unread) {
                 files.insert(key, shown.text.clone());
             }
+            let Some(asked) = self.asked(&row) else {
+                continue;
+            };
+            let replies = match row.thread {
+                None => row.reply_count,
+                Some(root) => loaded(root),
+            };
             let answering = self.proposals.answering.get(&(channel.clone(), row.seq));
             let idle = answering.is_none_or(|answering| answering.reading.is_none());
             let read_at = answering.and_then(|answering| answering.read_at);
-            let moved = idle && read_at != Some(row.reply_count);
+            let moved = idle && read_at != Some(replies);
             if moved {
-                threads.push((row.seq, row.reply_count));
+                reads.insert(row.seq, (asked, replies));
             }
         }
         for (key, text) in files {
             self.read_proposal(key, text.as_deref(), cx);
         }
-        for (seq, replies) in threads {
-            self.read_answers(channel.clone(), seq, replies, cx);
+        for (asked, replies) in reads.into_values() {
+            self.read_answers(channel.clone(), asked, replies, cx);
         }
     }
 
@@ -317,20 +383,30 @@ impl Chat {
         .detach();
     }
 
-    fn read_answers(&mut self, channel: String, seq: u64, replies: u64, cx: &mut Context<Self>) {
-        let place = (channel.clone(), seq);
+    fn read_answers(
+        &mut self,
+        channel: String,
+        asked: Asked,
+        replies: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let place = (channel.clone(), asked.seq);
         let answering = self.proposals.answering.entry(place.clone()).or_default();
         answering.reading = Some(replies);
         let host = cx.host();
         let viewer = self.viewer();
+        let in_its_own_thread = asked.root == asked.seq;
+        let from_the_proposal = (!in_its_own_thread)
+            .then(|| queries::replies_after(&self.stored, &channel, asked.root, asked.seq));
         let read = async move {
             let mut answered: Vec<(u64, String)> = Vec::new();
-            let mut after = None;
+            let mut after = from_the_proposal;
             loop {
+                let root = asked.root;
                 let thread =
-                    queries::thread(host.clone(), channel.clone(), seq, viewer.clone(), after);
+                    queries::thread(host.clone(), channel.clone(), root, viewer.clone(), after);
                 let (rows, next) = thread.await?;
-                answered.extend(rows.iter().filter_map(outcome));
+                answered.extend(rows.iter().filter_map(|row| outcome(row, &asked)));
                 match next {
                     Some(next) => after = Some(next),
                     None => return Ok::<_, Error>(answered),
@@ -366,7 +442,7 @@ impl Chat {
     }
 
     pub(crate) fn approve_proposal(&mut self, pane: Pane, seq: u64, cx: &mut Context<Self>) {
-        let Some(card) = self.card_at(pane, seq) else {
+        let Some((card, asked)) = self.card_at(pane, seq) else {
             return;
         };
         let Read::Op { target, bytes, .. } = card.read else {
@@ -383,24 +459,28 @@ impl Chat {
         };
         let ask = cx.host().ask::<NamedSubmit>(call);
         cx.land(ask, move |chat, answer, cx| {
-            chat.proposal_sent(place, answer, cx)
+            chat.proposal_sent(place, asked, answer, cx)
         })
         .detach();
         cx.notify();
     }
 
     pub(crate) fn decline_proposal(&mut self, pane: Pane, seq: u64, cx: &mut Context<Self>) {
-        let open = self.card_at(pane, seq).map(|card| card.offer);
-        if open != Some(Offer::Open { sending: false }) {
+        let Some((card, asked)) = self.card_at(pane, seq) else {
+            return;
+        };
+        if card.offer != (Offer::Open { sending: false }) {
             return;
         }
         let place = (self.room_id(), seq);
-        self.post_outcome(place, words::DECLINED.to_owned(), cx);
+        self.post_outcome(place, asked, words::DECLINED.to_owned(), cx);
     }
 
     pub(crate) fn post_proposal_outcome(&mut self, pane: Pane, seq: u64, cx: &mut Context<Self>) {
-        let offered = self.card_at(pane, seq).map(|card| card.offer);
-        if offered != Some(Offer::Post) {
+        let Some((card, asked)) = self.card_at(pane, seq) else {
+            return;
+        };
+        if card.offer != Offer::Post {
             return;
         }
         let place = (self.room_id(), seq);
@@ -408,12 +488,13 @@ impl Chat {
         let Some(Mine::Unposted { said, .. }) = mine else {
             return;
         };
-        self.post_outcome(place, said, cx);
+        self.post_outcome(place, asked, said, cx);
     }
 
     fn proposal_sent(
         &mut self,
         place: (String, u64),
+        asked: Asked,
         answer: Result<Submitted, Error>,
         cx: &mut Context<Self>,
     ) {
@@ -429,25 +510,40 @@ impl Chat {
                 return;
             }
         };
-        self.post_outcome(place, said, cx);
+        self.post_outcome(place, asked, said, cx);
     }
 
-    fn post_outcome(&mut self, place: (String, u64), said: String, cx: &mut Context<Self>) {
+    fn post_outcome(
+        &mut self,
+        place: (String, u64),
+        asked: Asked,
+        said: String,
+        cx: &mut Context<Self>,
+    ) {
         self.set_mine(&place, Mine::Posting(said.clone()));
         let target = Target::Post {
             channel: place.0.clone(),
-            thread: Some(place.1),
+            thread: Some(asked.root),
         };
         let route = self.route(&target, cx);
+        let tag = asked.asker.map(|asker| {
+            Block::Paragraph(vec![Span {
+                text: format!("@{asker}"),
+                marks: vec![Mark::Mention(Principal::Account(asker))],
+            }])
+        });
         let send = Send {
             body: said.clone(),
-            quote: None,
+            quote: Some(asked.link),
             to_channel: false,
         };
         let host = cx.host();
         let post = async move {
             let id = host.ask::<HostId>("message".into()).await?;
-            let op = crate::composer::op(id, &send, &[], &target)?;
+            let mut op = crate::composer::op(id, &send, &[], &target)?;
+            if let conversations::Op::Post { blocks, .. } = &mut op {
+                blocks.extend(tag);
+            }
             Ok::<_, Error>(crate::compose::deliver(&host, &route, op).await)
         };
         cx.land(post, move |chat, sent, cx| {
@@ -645,6 +741,34 @@ mod tests {
         let shown = answered(&refused, &[7], Some(7));
         assert_eq!(shown.offer, Offer::Nothing);
         assert!(shown.problem.is_some());
+    }
+
+    #[test]
+    fn an_outcome_answers_the_proposal_it_quotes_and_one_quoting_none_answers_its_threads_root() {
+        let outcome_row = |seq: u64, quote: Option<&str>| {
+            let mut blocks: Vec<Block> = quote.map(crate::quoting::block).into_iter().collect();
+            blocks.push(Block::paragraph("Declined"));
+            MsgRow {
+                seq,
+                thread: Some(1),
+                blocks,
+                ..MsgRow::by(Principal::Account(7))
+            }
+        };
+        let asked = |seq: u64| Asked {
+            seq,
+            root: 1,
+            link: format!("duck://c/chat/general/{seq}"),
+            asker: Some(8),
+        };
+        let (root, reply) = (asked(1), asked(3));
+        let unnamed = outcome_row(4, None);
+        let naming_the_reply = outcome_row(5, Some("duck://c/chat/general/3"));
+        let declined = Some((7, "Declined".to_owned()));
+        assert_eq!(outcome(&unnamed, &root), declined);
+        assert_eq!(outcome(&unnamed, &reply), None);
+        assert_eq!(outcome(&naming_the_reply, &reply), declined);
+        assert_eq!(outcome(&naming_the_reply, &root), None);
     }
 
     #[test]

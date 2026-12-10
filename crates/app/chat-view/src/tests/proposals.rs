@@ -65,6 +65,17 @@ fn reply(seq: u64, author: u64, text: &str) -> MsgRow {
 }
 
 fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies, describes: bool) {
+    serve_in(cx, text, to, replies, describes, false);
+}
+
+fn serve_in(
+    cx: &mut TestAppContext,
+    text: &'static str,
+    to: u64,
+    replies: Replies,
+    describes: bool,
+    in_a_thread: bool,
+) {
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host().handle::<Ask<programs::Programs>>(|query| {
         let name = match query {
@@ -126,15 +137,28 @@ fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies,
         Ok(match query {
             Asked::Talk(conversations::Query::Roots { .. }) => {
                 let answered = replies.borrow().len() as u64;
-                Answer::Talk(conversations::Reply::Roots(page(vec![
-                    row(1, 7, "hello"),
-                    proposal_row(to, text, answered),
-                ])))
+                let roots = match in_a_thread {
+                    true => vec![MsgRow {
+                        reply_count: answered + 1,
+                        ..row(1, 7, "hello")
+                    }],
+                    false => vec![row(1, 7, "hello"), proposal_row(to, text, answered)],
+                };
+                Answer::Talk(conversations::Reply::Roots(page(roots)))
             }
             Asked::Talk(conversations::Query::Thread { .. }) => {
+                let proposal = MsgRow {
+                    thread: Some(1),
+                    ..proposal_row(to, text, 0)
+                };
+                let proposed = in_a_thread.then_some(proposal);
+                let replies: Vec<MsgRow> = proposed
+                    .into_iter()
+                    .chain(replies.borrow().clone())
+                    .collect();
                 Answer::Talk(conversations::Reply::Thread {
                     root: None,
-                    replies: page(replies.borrow().clone()),
+                    replies: page(replies),
                 })
             }
             Asked::Talk(conversations::Query::Attached { .. }) => Answer::Talk(
@@ -168,19 +192,46 @@ fn shows(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
 
-fn in_thread(cx: &TestAppContext) -> Vec<String> {
+fn outcomes_in(cx: &TestAppContext, root: u64) -> Vec<Vec<conversations::Block>> {
     let posted = cx
         .host()
         .requests::<Submit<::conversations::Conversations>>();
-    let thread = crate::place::in_thread("general", Some(3));
+    let thread = crate::place::in_thread("general", Some(root));
     posted
         .iter()
         .filter_map(|op| match op {
-            conversations::Op::Post { at, blocks, .. } if *at == thread => {
-                Some(conversations::plain_text(blocks))
-            }
+            conversations::Op::Post { at, blocks, .. } if *at == thread => Some(blocks.clone()),
             _ => None,
         })
+        .collect()
+}
+
+fn said(blocks: &[conversations::Block]) -> String {
+    crate::proposals::first_said(blocks).unwrap_or_default()
+}
+
+fn quotes_and_tags(blocks: &[conversations::Block]) -> (Vec<String>, Vec<u64>) {
+    let mut quoted = Vec::new();
+    let mut tagged = Vec::new();
+    for block in blocks {
+        let is_quote = matches!(block, conversations::Block::Quote(_));
+        for span in block.spans() {
+            for mark in &span.marks {
+                match mark {
+                    Mark::Link(link) if is_quote => quoted.push(link.clone()),
+                    Mark::Mention(Principal::Account(account)) => tagged.push(*account),
+                    _ => {}
+                }
+            }
+        }
+    }
+    (quoted, tagged)
+}
+
+fn in_thread(cx: &TestAppContext) -> Vec<String> {
+    outcomes_in(cx, 3)
+        .iter()
+        .map(|blocks| said(blocks))
         .collect()
 }
 
@@ -357,6 +408,57 @@ fn decline_posts_declined_in_the_thread_and_sends_no_op() {
         assert_eq!(in_thread(&cx), ["Declined"], "touch {touch}");
         assert_eq!(archived(&cx), 0);
         assert!(cx.find(APPROVE).is_none(), "the proposal is answered");
+    }
+}
+
+#[test]
+fn an_outcome_quotes_the_proposal_it_answers_and_tags_who_asked() {
+    let mut cx = proposed(ARCHIVE, 7, false);
+    cx.simulate_click(DECLINE);
+    cx.run_until_parked();
+    let posted = outcomes_in(&cx, 3);
+    assert_eq!(posted.len(), 1, "{posted:?}");
+    let (quoted, tagged) = quotes_and_tags(&posted[0]);
+    let names_it = matches!(quoted.as_slice(), [link] if link.ends_with("/general/3"));
+    assert!(names_it, "{quoted:?}");
+    assert_eq!(tagged, [8]);
+}
+
+#[test]
+fn a_proposal_in_a_thread_is_its_card_there_and_answers_in_that_thread() {
+    for touch in [false, true] {
+        let (mut cx, _view) = opened();
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        serve_in(&mut cx, ARCHIVE, 7, Rc::default(), true, true);
+        cx.simulate_click("chat-message-m1-replies");
+        cx.run_until_parked();
+        assert!(
+            shows(&cx, "Archive #design on chat"),
+            "touch {touch}: {:?}",
+            cx.texts()
+        );
+        assert!(
+            !shows(&cx, "archive.json"),
+            "touch {touch}: {:?}",
+            cx.texts()
+        );
+        cx.simulate_click(APPROVE);
+        cx.run_until_parked();
+        assert_eq!(archived(&cx), 1, "touch {touch}");
+        let posted = outcomes_in(&cx, 1);
+        assert_eq!(posted.len(), 1, "touch {touch}: {posted:?}");
+        assert!(
+            said(&posted[0]).starts_with("Approved: applied"),
+            "{posted:?}"
+        );
+        let (quoted, tagged) = quotes_and_tags(&posted[0]);
+        let names_it = matches!(quoted.as_slice(), [link] if link.ends_with("/general/3"));
+        assert!(names_it, "{quoted:?}");
+        assert_eq!(tagged, [8]);
+        assert!(outcomes_in(&cx, 3).is_empty(), "touch {touch}");
     }
 }
 

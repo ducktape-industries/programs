@@ -47,6 +47,13 @@ source data into chat citation blocks on the first post and subsequent streamed 
 A native provider citation marker without recorded source metadata stays unavailable;
 the reader does not infer a URL from its provider reference ID.
 
+`post` accepts optional `attachments`: entries with a files `path`, an optional `snapshot`
+(the newest if omitted) and a `content_type`. Harness reads each file's size at that snapshot as
+the agent and places it under the text as a conversations attachment named by its last path
+segment; a path that holds no file refuses the post. An attachment of content type
+`application/vnd.ducktape.op+json` is a one-tap proposal, which chat draws as a card wherever
+the post lands.
+
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is
