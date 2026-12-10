@@ -4902,6 +4902,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mermaid-view"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "rusty-mermaid-core",
+ "rusty-mermaid-diagrams",
+ "serde",
+ "view",
+ "view-gpui",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5682,6 +5694,7 @@ dependencies = [
  "harness",
  "identity",
  "mention-view",
+ "mermaid-view",
  "pages",
  "serde",
  "serde_json",
@@ -6703,6 +6716,36 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty-mermaid-core"
+version = "0.2.0"
+
+[[package]]
+name = "rusty-mermaid-dagre"
+version = "0.2.0"
+dependencies = [
+ "rusty-mermaid-core",
+ "rusty-mermaid-graph",
+]
+
+[[package]]
+name = "rusty-mermaid-diagrams"
+version = "0.2.0"
+dependencies = [
+ "rusty-mermaid-core",
+ "rusty-mermaid-dagre",
+ "rusty-mermaid-graph",
+ "thiserror 2.0.20",
+ "winnow 0.7.15",
+]
+
+[[package]]
+name = "rusty-mermaid-graph"
+version = "0.2.0"
+dependencies = [
+ "rusty-mermaid-core",
+]
 
 [[package]]
 name = "ryu"
@@ -9043,6 +9086,9 @@ name = "winnow"
 version = "0.7.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "winnow"

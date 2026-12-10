@@ -10,6 +10,7 @@ use crate::{Cx, Kit, Pages, Saving, Side, more, words};
 
 pub(crate) mod blocks;
 pub(crate) mod contents;
+mod diagram;
 pub(crate) mod discussion;
 pub(crate) mod find;
 pub(crate) mod history;

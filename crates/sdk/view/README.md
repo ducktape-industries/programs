@@ -183,7 +183,8 @@ Ours, defined in this crate:
   styled, with nothing to press or hover (a `div` around it carries those),
   and `list(id, state, ..)` takes an id where gpui's `list(state, ..)` takes
   none, since the host files a list's state and its rows by path (below);
-  `canvas` is drawn by calls (`rect`, `circle`, `line`), since gpui's paint
+  `canvas` is drawn by calls (`rect`, `circle`, `line`, or any wire
+  commands with `draw`), since gpui's paint
   closures cannot cross.
 
 `artifact(id, link)` delegates presentation and activation to the host. The

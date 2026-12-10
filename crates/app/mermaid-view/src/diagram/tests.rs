@@ -1,0 +1,165 @@
+use super::*;
+
+const EXAMPLES: &[(&str, &str)] = &[
+    (
+        "flowchart",
+        "flowchart LR\n  A[Start] --> B{Is it?}\n  B -->|Yes| C[OK]\n  B -->|No| D[End]",
+    ),
+    (
+        "state",
+        "stateDiagram-v2\n  [*] --> Still\n  Still --> Moving\n  Moving --> [*]",
+    ),
+    (
+        "sequence",
+        "sequenceDiagram\n  Alice->>Bob: Hello Bob\n  loop Every minute\n    Bob-->>Alice: Hi\n  end",
+    ),
+    (
+        "class",
+        "classDiagram\n  Animal <|-- Duck\n  Animal : +int age\n  Duck : +swim()",
+    ),
+    (
+        "er",
+        "erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ LINE-ITEM : contains",
+    ),
+    (
+        "requirement",
+        "requirementDiagram\n  requirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n  }\n  element test_entity {\n    type: simulation\n  }\n  test_entity - satisfies -> test_req",
+    ),
+    ("pie", "pie title Pets\n  \"Dogs\" : 386\n  \"Cats\" : 85"),
+    (
+        "timeline",
+        "timeline\n  title History\n  2002 : LinkedIn\n  2004 : Facebook",
+    ),
+    (
+        "kanban",
+        "kanban\n  Todo\n    [Write the spec]\n  Done\n    [Ship it]",
+    ),
+    (
+        "gantt",
+        "gantt\n  title A plan\n  dateFormat YYYY-MM-DD\n  section One\n  Task a :a1, 2026-01-01, 3d\n  Task b :after a1, 2d",
+    ),
+    (
+        "gitgraph",
+        "gitGraph\n  commit\n  branch develop\n  checkout develop\n  commit\n  checkout main\n  merge develop",
+    ),
+    (
+        "xychart",
+        "xychart-beta\n  title \"Sales\"\n  x-axis [jan, feb, mar]\n  y-axis \"Revenue\" 0 --> 100\n  bar [10, 50, 80]",
+    ),
+    ("mindmap", "mindmap\n  root((Root))\n    One\n    Two"),
+    ("sankey", "sankey-beta\nA,B,10\nA,C,5"),
+    (
+        "packet",
+        "packet-beta\n  0-15: \"Source Port\"\n  16-31: \"Destination Port\"",
+    ),
+    (
+        "quadrant",
+        "quadrantChart\n  title Reach\n  x-axis Low --> High\n  y-axis Low --> High\n  Campaign A: [0.3, 0.6]",
+    ),
+    (
+        "journey",
+        "journey\n  title My day\n  section Work\n    Make tea: 5: Me",
+    ),
+    ("block", "block-beta\n  columns 2\n  a b"),
+    (
+        "c4",
+        "C4Context\n  title A system\n  Person(user, \"User\")\n  System(app, \"App\")\n  Rel(user, app, \"Uses\")",
+    ),
+    (
+        "architecture",
+        "architecture-beta\n  service db(database)[Database]\n  service api(server)[API]\n  db:L -- R:api",
+    ),
+    (
+        "venn",
+        "venn-beta\n  title Overlap\n  set A:30\n  set B:20\n  union A,B:8",
+    ),
+    (
+        "radar",
+        "radar-beta\naxis A[\"Speed\"], B[\"Power\"], C[\"Range\"]\ncurve x{1,2,3}",
+    ),
+    (
+        "treeView",
+        "treeView-beta\n    root\n        child1\n        child2",
+    ),
+    (
+        "ishikawa",
+        "ishikawa-beta\n    Problem\n    Cat A\n        Cause 1\n    Cat B\n        Cause 2",
+    ),
+    (
+        "treemap",
+        "treemap\n    \"Root\"\n        \"A\": 60\n        \"B\": 40",
+    ),
+];
+
+fn told_sizes(runs: &[Run], sizes: &mut Sizes) {
+    for run in runs {
+        let lines = run.text.split('\n').count() as f32;
+        let widest = run.text.split('\n').map(str::len).max().unwrap_or(0) as f32;
+        sizes.insert(
+            run.clone(),
+            TextSize {
+                width: widest * f32::from_bits(run.size_bits) * 0.6,
+                height: lines * f32::from_bits(run.size_bits) * 1.6,
+            },
+        );
+    }
+}
+
+#[test]
+fn every_kind_draws_once_the_labels_it_measures_are_told() {
+    let theme = mermaid::Theme::light();
+    assert_eq!(EXAMPLES.len(), 25, "rusty-mermaid 0.2.0 reads 25 kinds");
+    for (kind, source) in EXAMPLES {
+        let mut sizes = Sizes::new();
+        if let Laid::Missing(runs) = lay_out(source, &theme, &sizes) {
+            told_sizes(&runs, &mut sizes);
+        }
+        match lay_out(source, &theme, &sizes) {
+            Laid::Drawn(drawing) => {
+                assert!(!drawing.pieces.is_empty(), "{kind} draws nothing");
+                assert!(drawing.width > 0., "{kind}: {drawing:?}");
+                assert!(drawing.height > 0., "{kind}: {drawing:?}");
+            }
+            other => panic!("{kind}: measured, it draws: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn only_labels_never_measured_are_asked() {
+    let theme = mermaid::Theme::light();
+    let mut sizes = Sizes::new();
+    let Laid::Missing(first) = lay_out("flowchart LR\n  A[Start] --> B[End]", &theme, &sizes)
+    else {
+        panic!("a first layout measures")
+    };
+    told_sizes(&first, &mut sizes);
+    let Laid::Missing(second) = lay_out("flowchart LR\n  A[Start] --> C[Later]", &theme, &sizes)
+    else {
+        panic!("a new label is measured")
+    };
+    let words: Vec<&str> = second.iter().map(|run| run.text.as_str()).collect();
+    assert_eq!(words, ["Later"]);
+}
+
+#[test]
+fn a_label_is_measured_as_the_words_it_draws() {
+    let theme = mermaid::Theme::light();
+    let Laid::Missing(runs) = lay_out(
+        "flowchart LR\n  A[\"**Bold** words\"]",
+        &theme,
+        &Sizes::new(),
+    ) else {
+        panic!("a first layout measures")
+    };
+    assert!(runs.iter().all(|run| !run.text.contains("**")), "{runs:?}");
+}
+
+#[test]
+fn a_source_no_kind_reads_fails_in_the_parsers_words() {
+    let failed = lay_out("not a diagram", &mermaid::Theme::light(), &Sizes::new());
+    assert!(
+        matches!(&failed, Laid::Failed(words) if !words.is_empty()),
+        "{failed:?}"
+    );
+}

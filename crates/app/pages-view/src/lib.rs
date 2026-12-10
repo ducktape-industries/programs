@@ -5,6 +5,7 @@ mod block;
 mod blocks;
 mod byline;
 mod columns;
+mod diagrams;
 mod discussion;
 mod doc;
 mod edit;
@@ -200,6 +201,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages::PageId, u64), bool>,
     #[serde(skip)]
+    pub(crate) diagrams: BTreeMap<(pages::PageId, u64), crate::diagrams::Diagram>,
+    #[serde(skip)]
     pub(crate) find: Option<find::PageFind>,
     #[serde(skip)]
     pub(crate) host_draws_found: bool,
@@ -260,6 +263,7 @@ impl Default for Pages {
             showing: None,
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
+            diagrams: BTreeMap::new(),
             find: None,
             host_draws_found: false,
         }

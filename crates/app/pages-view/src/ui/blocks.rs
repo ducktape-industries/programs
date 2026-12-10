@@ -308,6 +308,7 @@ struct RowSeen {
     found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
     embed: Option<(bool, Option<String>)>,
+    diagram: Option<crate::diagrams::Diagram>,
 }
 
 fn subtree<'a>(row: &'a Row, into: &mut Vec<&'a Row>) {
@@ -362,6 +363,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowS
         },
         widths: drawn_widths(view, row, ladder),
         embed: embed_seen(view, row),
+        diagram: diagram_seen(view, row),
     }
 }
 
@@ -683,6 +685,7 @@ struct WordsLook {
     found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
     embed: Option<(bool, Option<String>)>,
+    diagram: Option<crate::diagrams::Diagram>,
 }
 
 fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
@@ -691,6 +694,13 @@ fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
     };
     let label = view.labels.label(link).map(str::to_owned);
     Some((view.embed_open(row.id, link), label))
+}
+
+fn diagram_seen(view: &Pages, row: &Row) -> Option<crate::diagrams::Diagram> {
+    let Kind::Code { lang } = &row.block.kind else {
+        return None;
+    };
+    crate::diagrams::draws(lang).then(|| view.diagram(row.id))
 }
 
 fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
@@ -711,6 +721,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         found: view.found_on(row),
         widths: drawn_widths(view, row, &k.ladder),
         embed: embed_seen(view, row),
+        diagram: diagram_seen(view, row),
     };
     let k = *k;
     let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
@@ -799,6 +810,9 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     .border_color(theme.border_strong)
                     .pl(space::MD),
                 Kind::Callout(_) => boxed.bg(theme.surface).p(space::MD).rounded_md(),
+                Kind::Code { lang } if crate::diagrams::draws(lang) => {
+                    super::diagram::block(view, row, lang, boxed, cx, k)
+                }
                 Kind::Code { lang } => boxed.bg(theme.surface).p(space::MD).rounded_md().when(
                     !lang.is_empty(),
                     |code| {

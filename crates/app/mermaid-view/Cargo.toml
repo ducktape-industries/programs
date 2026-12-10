@@ -1,0 +1,25 @@
+[package]
+name = "mermaid-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# The wasm module the host loads, and the frame contract a page links.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["drawing"]
+drawing = ["dep:view", "dep:gpui", "dep:serde", "dep:rusty-mermaid-core", "dep:rusty-mermaid-diagrams"]
+
+[dependencies]
+borsh.workspace = true
+view = { path = "../../sdk/view", optional = true }
+gpui = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+# rusty-mermaid 0.2.0, vendored (crates/vendor/rusty-mermaid-*/README.ducktape.md): parse and lay out
+rusty-mermaid-core = { path = "../../vendor/rusty-mermaid-core", optional = true }
+rusty-mermaid-diagrams = { path = "../../vendor/rusty-mermaid-diagrams", optional = true }
+
+[package.metadata.ducktape]
+ships = true

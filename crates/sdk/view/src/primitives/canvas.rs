@@ -63,6 +63,12 @@ impl Canvas {
         self
     }
 
+    /// `commands`, painted after the calls before it, in order.
+    pub fn draw(mut self, commands: impl IntoIterator<Item = wire::CanvasCommand>) -> Self {
+        self.commands.extend(commands);
+        self
+    }
+
     fn fill(mut self, shape: wire::CanvasShape, color: Hsla) -> Self {
         self.commands.push(wire::CanvasCommand::Draw {
             shape,
@@ -114,7 +120,16 @@ mod tests {
                 red,
             )
             .circle(point(px(5.), px(6.)), px(7.), red)
-            .line(point(px(0.), px(0.)), point(px(8.), px(9.)), px(1.), red);
+            .line(point(px(0.), px(0.)), point(px(8.), px(9.)), px(1.), red)
+            .draw([wire::CanvasCommand::Draw {
+                shape: wire::CanvasShape::Circle {
+                    center: [1., 1.],
+                    radius: 2.,
+                },
+                fill: Some(red),
+                even_odd: false,
+                stroke: None,
+            }]);
         let mut app = App::for_driver();
         let mut window = app.window();
         let wire::Node::Canvas { commands, .. } = Lowering::new(&mut window, &mut app).lower(drawn)
@@ -143,6 +158,10 @@ mod tests {
                 wire::CanvasShape::Line {
                     from: [0., 0.],
                     to: [8., 9.],
+                },
+                wire::CanvasShape::Circle {
+                    center: [1., 1.],
+                    radius: 2.,
                 },
             ]
         );

@@ -247,3 +247,8 @@ strip = "debuginfo"
 # core's state crate builds on its vendored commonware-storage (an owned reader of the QMDB log),
 # so every build that links it takes the same copy
 commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "69c708a7e6e1e4314aeecc4ebc6452cd8c47baaa" }
+# the mermaid view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
+# rusty-mermaid-diagrams' registry dependencies resolve to the same copies
+rusty-mermaid-core = { path = "crates/vendor/rusty-mermaid-core" }
+rusty-mermaid-graph = { path = "crates/vendor/rusty-mermaid-graph" }
+rusty-mermaid-dagre = { path = "crates/vendor/rusty-mermaid-dagre" }
