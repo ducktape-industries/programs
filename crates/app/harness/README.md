@@ -216,7 +216,7 @@ ones never reads the closed history. harness-view draws an agent's conversations
 models, meters and window waits from it.
 `Query::LastTurn { thread }` answers the block of a conversation's newest turn, its
 model's own output (a heard post, a tool result, a notice or a summary never moves it),
-or null for one with no turn since harness began keeping it, so board tells an owner's
+or null for one with no turn since harness began keeping it, so a reader tells an owner's
 progress from what the owner was sent. A model call
 names a provider, never a service: the provider its configuration names (`provider` in its front
 matter), and any ready account of that provider in the network's one pool (program `model`) may
@@ -283,7 +283,7 @@ before the model's own wait ends) with no further notice, and at once when a cal
 provider answers, until the model answers. Each recorded `FinalErrors` entry also sends a
 manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
 its canonical conversation; a person who manages is sent nothing, reads `FinalErrors`, and no
-chat notice of a failure concerns them. Scheduler/board wakes, notifications and Resume don't ask spent work
+chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
 before its next ceiling retry. A valid answered turn resets the allowance. A step that gives up (a final
 answer, a failed or cut summary, a configuration harness can't read) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation until new input
@@ -804,7 +804,7 @@ are unchanged, so pre-existing serialized callbacks cannot execute or rebook. `R
 (anyone) removes at most `limit` legacy ids after `after`, cancelling only scheduler entries indexed
 by those ids and deleting their records and debtor/asker indexes. It returns the last removed id
 when more remain, otherwise null; continue from that cursor. Retirement makes no kept/dropped claim
-about the underlying work. Ordinary booked runs, event waits, note delivery, board state and
+about the underlying work. Ordinary booked runs, event waits, note delivery and
 per-agent summary directives are unchanged.
 
 `RetireWaits { ids }` (anyone) removes each named wait whose stored row this code can no longer

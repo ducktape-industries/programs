@@ -14,35 +14,35 @@ A channel's meta (chat `SetChannelMeta`) names one file per slot:
 | `widget.pinned` | a card over the messages the reader folds | the same card |
 | `widget.side` | a pane beside the room, opened by a header button named by the widget's title | a section of the room's details page |
 
-The value is the file's absolute path, e.g. `/shared/widgets/board.toml`.
+The value is the file's absolute path, e.g. `/shared/widgets/changes.toml`.
 
 ## The file
 
 ```toml
-title = "Board"                       # the card's or pane's heading, the side pane's button
+title = "Changes"                     # the card's or pane's heading, the side pane's button
 
 [source]                              # one read-only query, asked as the reader
-program = "board"                     # a program's name
-query = { jobs = { page = {} } }      # the query in the JSON shape network_schema gives
-rows = "jobs.items"                   # the path in the reply of the list drawn ("" = the reply)
-cursor = "jobs.page.after"            # optional: read every page, putting each reply's `next`
+program = "forge"                     # a program's name
+query = { changes = { repo = "programs", filter = {}, page = {} } }   # the query in the JSON shape network_schema gives
+rows = "changes.page.items"           # the path in the reply of the list drawn ("" = the reply)
+cursor = "changes.page.after"         # optional: read every page, putting each reply's `next`
                                       # (the field beside `rows`' list) at this path of the query
 
 [view]
 kind = "columns"                      # list | columns | table | stat | checklist | text
-except = { status = ["done", "merged"] }   # optional: drop rows whose field is one of these
+except = { state = ["closed"] }       # optional: drop rows whose field is one of these
                                       # `where`, the same form, keeps only them
-group_by = "status"                   # columns: one column per value
-order = ["waiting", "doing"]          # columns: these first, in this order, then as they come
-item = "J-{id} {title} · {owner|name}"     # a row's text
-on_press = { open = "{channel}" }     # optional: where pressing a row goes
-empty = "Nothing waiting."            # optional: what it says with no rows ("Nothing to show.")
+group_by = "state"                    # columns: one column per value
+order = ["open", "merged"]            # columns: these first, in this order, then as they come
+item = "#{n} {title} · {author.account|name}"   # a row's text
+on_press = { open = "duck://my-network/forge/programs/change/{n}" }   # optional: where pressing a row goes
+empty = "No changes."                 # optional: what it says with no rows ("Nothing to show.")
 ```
 
 Per kind:
 - `list`: a row per item (`item`), or in parts and sections (below).
 - `columns`: a column per `group_by` value, headed by the value and its count, a card per row (`item`).
-- `table`: `columns = [{ title = "Job", value = "J-{id}" }, …]`, a header row and a row per item;
+- `table`: `columns = [{ title = "Change", value = "#{n}" }, …]`, a header row and a row per item;
   the first cell is the row's link.
 - `stat`: one figure, `value` (a template over the reply; `{count}` is the number of rows left
   after `where` and `except`) and an optional `label`.
@@ -69,7 +69,7 @@ channel id, opened in chat. No widget ever sends an op.
 ## The room, one row, and a file beside the source
 
 `{room}` is the open room's id, in templates and in the source query's strings, so one widget file
-named by many rooms asks about each room's own thing (`query = { job_in = { channel = "{room}" } }`).
+named by many rooms asks about each room's own thing (`query = { channel = { channel_id = "{room}" } }`).
 `rows` may name an object, which is one row, or null, which is none, as well as a list.
 
 ```toml
@@ -79,8 +79,7 @@ path = "{folder}/summary.md"          # a template over the first row (and `{roo
 ```
 
 A path with nothing at it says so in the widget's place ("Nothing at … yet."). The file is looked
-at again on every files block and read again only once its object moved. The job rooms' pane
-(`/shared/widgets/job.toml`) is board's `JobIn` and the job folder's `summary.md`.
+at again on every files block and read again only once its object moved.
 
 ## A list in parts
 
@@ -131,12 +130,12 @@ the rest. A row presses as `on_press` says, and assistive tech reads its parts a
 
 A file that does not parse, a file missing, a program the network does not run, a query the
 program refuses, a reply that does not read: the widget says why in its own place. A read that
-failed says which: "Reading board’s code: …" (its entry or its code, for the schema) or "Asking
-board: …" (the query). A `cursor` whose reply has no `next` beside its rows says so rather than
+failed says which: "Reading forge’s code: …" (its entry or its code, for the schema) or "Asking
+forge: …" (the query). A `cursor` whose reply has no `next` beside its rows says so rather than
 stop after one page.
 
 Before it asks anything, a widget is held to its program's schema, and one that doesn't fit says
-"The widget doesn’t fit board’s schema: …" with the path and what the schema has there:
+"The widget doesn’t fit forge’s schema: …" with the path and what the schema has there:
 - the query fits the program's `Query` (a string holding `{me}` or `{room}` stands for any value);
 - `rows` is a path of the program's `Reply`;
 - with a `cursor`, the query with the cursor put in is still one query of the program, and `next`

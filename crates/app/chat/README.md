@@ -65,7 +65,7 @@ how many sit in each, in the order asked. `JoinEveryone { limit }` is the one-ti
 rule: it seats every user account that holds a key (identity's users; agents join where they
 post or listen, so `@agents` still reaches the agents a room has) in each room open to every poster that
 is neither archived nor direct, each room's owner in its own, and counts every non-direct room's
-seats. In a room whose meta says `listed = involved` (forge's change rooms, board's job rooms)
+seats. In a room whose meta says `listed = involved` (forge's change rooms)
 it seats the owner alone, so it stays listed for whoever takes part in it. Chat keeps where the walk stopped,
 so a run goes on from there, a run a block until the last, then marks itself done.
 `UnjoinUninvolved { since, until, limit }` takes back what a JoinEveryone that ran before that
@@ -103,8 +103,8 @@ conventions its readers share.
 
 ### `listed = involved`
 
-The program that makes a room that many accounts could follow but few take part in (board's job
-rooms, forge's change rooms) sets `listed = involved`. Posting stays as the room's post policy says.
+The program that makes a room that many accounts could follow but few take part in (forge's
+change rooms) sets `listed = involved`. Posting stays as the room's post policy says.
 While the room is open to every poster, chat seats each poster and each account a message mentions
 there, once, in the op that posts or edits it, so a room someone was pulled into is one they sit
 in, and `Seated` answers it. A members-only room seats no one so, since a seat there lets its holder
