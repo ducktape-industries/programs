@@ -5,9 +5,10 @@ use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
 use abi::carrier;
 
 use crate::placements::{
-    allow, attach, claim, code, codes, describe, grants, hosting, leave, machine, migrate, node,
-    nodes, nodes_of, optional, place_on, placement, placements, placers, register, retired_placers,
-    running, set_code, set_grants, set_optional, set_placers_of, set_terms, slots, terms, unplace,
+    allow, attach, claim, code, codes, describe, grants, grants_of, hosting, leave, machine,
+    migrate, node, nodes, nodes_of, optional, place_on, placement, placements, placers, register,
+    retired_placers, running, set_code, set_grants, set_optional, set_placers_of, set_terms, slots,
+    terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -159,6 +160,14 @@ impl Program for Halo {
                 Reply::PlacersOf {
                     height: ctx.env().height,
                     placers,
+                    next,
+                }
+            }
+            Query::GrantsOf { after, limit } => {
+                let (grants, next) = grants_of(ctx, after, limit)?;
+                Reply::GrantsOf {
+                    height: ctx.env().height,
+                    grants,
                     next,
                 }
             }

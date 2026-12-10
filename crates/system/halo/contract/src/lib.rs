@@ -141,6 +141,13 @@ pub struct ProgramPlacers {
     pub policy: u64,
 }
 
+/// One program's grants row, as the validators' vote set it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProgramGrants {
+    pub program: String,
+    pub grants: Grants,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Migrated {
     pub id: PlacementId,
@@ -214,6 +221,12 @@ pub enum Query {
         after: Option<String>,
         limit: Option<u32>,
     },
+    /// Programs' grants rows in program order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::GrantsOf { height: u64, grants: Vec<ProgramGrants>, next: Option<String> })]
+    GrantsOf {
+        after: Option<String>,
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -246,6 +259,11 @@ pub enum Reply {
     PlacersOf {
         height: u64,
         placers: Vec<ProgramPlacers>,
+        next: Option<String>,
+    },
+    GrantsOf {
+        height: u64,
+        grants: Vec<ProgramGrants>,
         next: Option<String>,
     },
 }

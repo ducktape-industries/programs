@@ -286,6 +286,14 @@ impl Described for Queries {
                     limit: Some(20),
                 },
             ),
+            query(
+                "GrantsOf",
+                "Each program's grants row (the grants its node code is handed and the other programs its node signature may reach) in program order after a program, at most limit (100 if omitted), with next to read on: the programs a node can host.",
+                Query::GrantsOf {
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
         ]
     }
 }

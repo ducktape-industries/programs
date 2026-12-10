@@ -984,6 +984,31 @@ fn granting(program: &str, grants: Option<Grants>) -> Op {
 }
 
 #[test]
+fn grants_rows_page_in_program_order_after_next() {
+    let chain = placed();
+    let page = |after: Option<String>| {
+        let asked = Query::GrantsOf {
+            after,
+            limit: Some(2),
+        };
+        match chain.query(PROGRAM, &asked).unwrap() {
+            Reply::GrantsOf { grants, next, .. } => (grants, next),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (first, next) = page(None);
+    let programs: Vec<&str> = first.iter().map(|row| row.program.as_str()).collect();
+    assert_eq!(
+        (programs, next.as_deref()),
+        (vec!["compute", "egress"], Some("egress"))
+    );
+    assert_eq!(Some(first[0].grants.clone()), grants_of(&chain, "compute"));
+    let (rest, last) = page(next);
+    let programs: Vec<&str> = rest.iter().map(|row| row.program.as_str()).collect();
+    assert_eq!((programs, last), (vec!["model"], None));
+}
+
+#[test]
 fn the_vote_alone_sets_a_programs_grants_row_and_keeps_it_while_the_program_runs() {
     let chain = placed();
     let row = Grants {

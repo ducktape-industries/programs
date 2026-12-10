@@ -12,7 +12,7 @@ use store::{Item, Map};
 
 use crate::{
     Approved, Capability, Code, Grants, Hosting, MAX_PAGE, Migrated, Moved, Node, Placement,
-    PlacementId, ProgramPlacers, Slot, Terms,
+    PlacementId, ProgramGrants, ProgramPlacers, Slot, Terms,
 };
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
@@ -677,6 +677,23 @@ pub(crate) fn placers(
         .collect();
     let next = cut_page(&mut placers, page_size(limit)).map(|last| last.program.clone());
     Ok((placers, next))
+}
+
+pub(crate) fn grants_of(
+    ctx: &QueryCtx,
+    after: Option<String>,
+    limit: Option<u32>,
+) -> Result<(Vec<ProgramGrants>, Option<String>), Error> {
+    let mut range = Range::prefix(GRANTS.prefix());
+    if let Some(after) = &after {
+        range = range.after(GRANTS.key(after));
+    }
+    let rows = GRANTS.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
+    let mut rows: Vec<ProgramGrants> = (rows.into_iter())
+        .map(|(program, grants)| ProgramGrants { program, grants })
+        .collect();
+    let next = cut_page(&mut rows, page_size(limit)).map(|last| last.program.clone());
+    Ok((rows, next))
 }
 
 pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {

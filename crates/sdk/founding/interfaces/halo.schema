@@ -1189,6 +1189,25 @@
       }
     ],
     [
+      "ProgramGrants",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "grants",
+                "Grants"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ProgramPlacers",
       {
         "struct": {
@@ -1287,6 +1306,11 @@
               14,
               "PlacersOf",
               "Query__PlacersOf"
+            ],
+            [
+              15,
+              "GrantsOf",
+              "Query__GrantsOf"
             ]
           ]
         }
@@ -1335,6 +1359,25 @@
               [
                 "program",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GrantsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -1613,6 +1656,11 @@
               13,
               "PlacersOf",
               "Reply__PlacersOf"
+            ],
+            [
+              14,
+              "GrantsOf",
+              "Reply__GrantsOf"
             ]
           ]
         }
@@ -1660,6 +1708,29 @@
           "fields": {
             "unnamed_fields": [
               "Option<Grants>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__GrantsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "grants",
+                "Vec<ProgramGrants>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
             ]
           }
         }
@@ -1951,6 +2022,19 @@
       {
         "sequence": {
           "elements": "Placement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ProgramGrants>",
+      {
+        "sequence": {
+          "elements": "ProgramGrants",
           "length_range": {
             "end": 4294967295,
             "start": 0
