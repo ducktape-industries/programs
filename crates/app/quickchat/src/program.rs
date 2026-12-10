@@ -4,7 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{discussable, label, may_post, register};
-use crate::rules::{mine, open, quickchat, retitle, titles};
+use crate::rules::{ask, mine, open, quickchat, retitle, titles};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Quickchat;
@@ -33,6 +33,11 @@ impl Program for Quickchat {
         match op {
             Op::Open { agent } => open(ctx, agent).map(|_| ()),
             Op::Retitle { quickchat, title } => retitle(ctx, quickchat, title),
+            Op::Ask {
+                agent,
+                message_id,
+                blocks,
+            } => ask(ctx, agent, message_id, blocks).map(|_| ()),
         }
     }
 

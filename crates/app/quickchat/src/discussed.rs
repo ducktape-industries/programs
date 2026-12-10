@@ -1,9 +1,11 @@
 //! What quickchat answers conversations about a quickchat's conversation (its two peers read it
-//! and post in it, its title) and the ops it sends there and to harness: Register, Switch, Follow
-//! and OpenThread.
+//! and post in it, its title) and the ops it sends there and to harness: Register, Switch, Follow,
+//! Relay and OpenThread.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
-use conversations::{Access, Address, Hooks, Label, Posting, Readers, Switch, Tags};
+use conversations::{
+    Access, Address, Block, Carried, Hooks, Label, Posting, Readers, Switch, Tags,
+};
 
 use crate::state::QUICKCHATS;
 use crate::{Query, QuickchatId, QuickchatRow, Reply};
@@ -86,6 +88,25 @@ pub(crate) fn bind(ctx: &ExecCtx, quickchat: QuickchatId, agent: AccountNumber) 
         place: harness::Place::of(at, None),
     };
     send(ctx, HARNESS, &op);
+}
+
+pub(crate) fn post_as(
+    ctx: &ExecCtx,
+    quickchat: QuickchatId,
+    opener: AccountNumber,
+    message_id: String,
+    blocks: Vec<Block>,
+) {
+    let op = conversations::Op::Relay {
+        resource: resource(ctx.env().program.as_str(), quickchat),
+        author: Principal::Account(opener),
+        write: Carried::Post {
+            blocks,
+            message_id,
+            thread: None,
+        },
+    };
+    send(ctx, CONVERSATIONS, &op);
 }
 
 fn quickchat_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<QuickchatRow>, Error> {

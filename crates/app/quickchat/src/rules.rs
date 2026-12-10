@@ -1,8 +1,9 @@
 //! What each op checks and writes and each query answers: opening numbers a quickchat, lists it
-//! for both its peers and binds its agent; naming it is its two peers', the opener's name final.
+//! for both its peers and binds its agent, asking also posts its first message as the opener;
+//! naming it is its two peers', the opener's name final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
-use crate::discussed::{bind, follow};
+use crate::discussed::{bind, follow, post_as};
 use crate::state::{MINE, NEXT, QUICKCHATS};
 use crate::{
     AccountNumber, PageRequest, PageResponse, QuickchatId, QuickchatRow, Stamp, Title, Titler,
@@ -39,6 +40,17 @@ pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, E
     follow(ctx, id, opener);
     bind(ctx, id, agent);
     ctx.set_return_data(abi::encode(&id));
+    Ok(id)
+}
+
+pub(crate) fn ask(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    message_id: String,
+    blocks: Vec<conversations::Block>,
+) -> Result<QuickchatId, Error> {
+    let id = open(ctx, agent)?;
+    post_as(ctx, id, ctx.sender_account()?, message_id, blocks);
     Ok(id)
 }
 

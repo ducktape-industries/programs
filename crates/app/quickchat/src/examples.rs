@@ -13,6 +13,17 @@ pub(crate) fn retitle() -> Op {
     }
 }
 
+pub(crate) fn ask() -> Op {
+    Op::Ask {
+        agent: 21,
+        message_id: "ask-15-1".into(),
+        blocks: vec![conversations::Block::Paragraph(vec![conversations::Span {
+            marks: vec![],
+            text: "Why is the release build slow?".into(),
+        }])],
+    }
+}
+
 pub(crate) fn quickchat() -> Query {
     Query::Quickchat { quickchat: 7 }
 }

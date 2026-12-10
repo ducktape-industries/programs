@@ -183,6 +183,70 @@ fn opening_numbers_from_one_follows_the_opener_and_binds_the_agent_so_its_refusa
 }
 
 #[test]
+fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
+    let host = MockHost::default();
+    let blocks = vec![conversations::Block::Paragraph(vec![conversations::Span {
+        marks: vec![],
+        text: "Why is the release build slow?".into(),
+    }])];
+    let asked = |opener: u64, message_id: &str| {
+        let op = Op::Ask {
+            agent: TECH,
+            message_id: message_id.into(),
+            blocks: blocks.clone(),
+        };
+        send(&host, opener, op).unwrap();
+        abi::decode::<QuickchatId>(&host.borrow().output).unwrap()
+    };
+    assert_eq!(asked(ORTHORY, "ask-15-1"), 1);
+    let sent: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
+        .into_iter()
+        .map(|(payload, wanted)| {
+            assert!(!wanted, "a refused follow or post refuses the ask");
+            abi::decode(&payload).unwrap()
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            conversations::Op::Follow {
+                resource: the_quickchat(1),
+                account: ORTHORY,
+                following: true,
+            },
+            conversations::Op::Relay {
+                resource: the_quickchat(1),
+                author: Principal::Account(ORTHORY),
+                write: conversations::Carried::Post {
+                    blocks: blocks.clone(),
+                    message_id: "ask-15-1".into(),
+                    thread: None,
+                },
+            },
+        ]
+    );
+    assert_eq!(asked(EDDY, "ask-18-1"), 2);
+    let bound = sent_to(&host, harness::PROGRAM);
+    let [(payload, wanted)] = bound.as_slice() else {
+        panic!("{bound:?}");
+    };
+    assert!(!wanted, "harness's refusal refuses the ask");
+    assert_eq!(
+        abi::decode::<harness::Op>(payload).unwrap(),
+        harness::Op::OpenThread {
+            agent: TECH,
+            place: harness::Place::of(conversations::Address::of(the_quickchat(2)), None),
+        }
+    );
+    let second = row(&host, 2);
+    assert_eq!(
+        (second.opener, second.agent, second.title),
+        (EDDY, TECH, None)
+    );
+    assert_eq!(ids(&mine(&host, TECH, first(10))), [2, 1]);
+}
+
+#[test]
 fn each_peer_lists_its_quickchats_newest_first_a_page_at_a_time() {
     let host = MockHost::default();
     open(&host, ORTHORY, TECH);

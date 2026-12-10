@@ -76,6 +76,12 @@ pub enum Op {
         quickchat: QuickchatId,
         title: String,
     },
+    #[tool_op(description = "Open a quickchat with an agent and post its first message, in one op: it opens as open does, then conversations posts blocks as the sender under message_id, and a refusal of either (an account that is no agent, a message id already taken) refuses the whole. Returns its number. Any account.", returns = u64, example = crate::examples::ask)]
+    Ask {
+        agent: AccountNumber,
+        message_id: String,
+        blocks: Vec<conversations::Block>,
+    },
 }
 
 #[derive(
@@ -145,6 +151,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Name quickchat {quickchat}"),
             vec![field("title", Value::text(title.clone()))],
         ),
+        Op::Ask { agent, .. } => (
+            "Ask in a new quickchat".to_owned(),
+            vec![field("agent", Value::count(*agent))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -153,7 +163,7 @@ describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Open", "Retitle"]);
+    assert_eq!(describe::variants::<Op>(), ["Open", "Retitle", "Ask"]);
 }
 
 #[test]
