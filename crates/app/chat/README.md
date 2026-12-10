@@ -145,9 +145,7 @@ in the room: `notice::why` answers `Why::RoomMention` for an account that listen
 is in it (`Followed::room`, from when it came in), in a thread as well, unless it turned the room
 `Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
 as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only to the
-reader at the screen, never on a host that tells many accounts (app `crates/pushd`), and
-a count (`Unread`, `ReadCounts` and the queries built on them), which can't tell, counts it as
-`@channel`. `@agents` calls no person: a top-level post with it relates each agent (a program
+reader at the screen, never on a host that tells many accounts (app `crates/pushd`). `@agents` calls no person: a top-level post with it relates each agent (a program
 account) that listens to the room, holds a seat there or owns it, and relates to it in no other
 way, as `agents` (`attributed::AGENTS`), and such a post from a person passes its turn to each of
 them but one that turned the room `Off` (conversations README, Whose turn a message is). `Query::Concerned` names the room's members for a message

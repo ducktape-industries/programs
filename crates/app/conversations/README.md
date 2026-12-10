@@ -375,48 +375,18 @@ and the accounts its notices concern, each replied thread's root author, mention
 participants, the room's listeners, and for a message that calls the room's people its members. It holds every account `notice::why` could say yes for, so a
 notifier that tells many accounts at once reads each room once and asks `why` only for those.
 
-`Query::Unread { account, places }` counts by it: for each `(resource, since)`, the messages after
-`since` meant for `account`, answered as `UnreadCount { root_key, to, meant }` in the order asked,
-`to` being the room's head it counted to (a room no channel has counts nothing). The cursors are the
-reader's own (chat-view keeps them on the device), so it names them. It answers a count, not the
-messages, so a reader's badge costs one small read however much it left unread.
-
-`Query::ReadCounts { account, places }` accepts `(resource, ReadPosition)` pairs. A position
-keeps its legacy baseline, a separate timeline cursor and per-thread cursors; advancing the
-timeline does not read replies. It returns `ReadCount { root_key, to, unread, meant }` for each supplied room its caller may read, in order. `unread` excludes deleted and own messages;
-`meant` also applies the same involvement and notice choices as `Unread`. A room the caller
-may not read (another pair's direct room) is left out rather than refusing the rest; naming
-`account` grants no access.
-The old `Unread` query and reply remain unchanged.
-
-`Query::Unreads { account, places, rows, page }` takes the same pairs and answers which places hold
-what `ReadCounts` counts: one `UnreadPlace { root_key, thread, root, unread, meant, first, newest,
-rows }` for each room timeline (`thread` none) and each thread (`thread` its root's seq, `root` that
-message) with an unread message. A page holds at most `page.limit` unread messages: it walks the
-rooms from the one with the newest message, and each room from its head down, and stops once it
-holds that many. Neither query walks the stored rows between `since` and the head: each finds a
-room's unread seqs from keys alone (the timeline's roots above its cursor, each thread answered
-after `since` and its replies above that thread's cursor) and reads only those rows, so what
-both cost follows the unread messages and the threads active since `since`, never the read
-history below them. A place that a page boundary cuts comes again on the next page with
-its older part: `unread` and `meant` count the place's messages on this page, by the one rule
-`ReadCounts` counts by, so a room's places across the pages add up to its count. `first` is the
-oldest unread seq on the page, where opening the place lands; `rows` are its newest `rows` unread
-messages on the page, oldest first. A room its reader may not read is left out, as `ReadCounts` and a search
-leave it out.
-
-`Query::ForMe { account, rooms, rows, page }` is `Unreads` with only the messages `meant` counts:
-the same walk and places, but a page holds at most `page.limit` meant messages, and each place's
-`unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
-call the reader fills no page. No view reads it now.
+Conversations counts no reader's unread messages. The host's notice centre keeps each
+conversation's unread notices as they land and are read (view-wire `host.notice_counts`), and
+`Query::Newest` answers each room's newest message and whether the reader wrote it, which a view
+compares with the read position it keeps.
 
 ## Who hears a room
 
 Each account chooses what a room tells it, one level of three: All, every message (`Listen`);
 Mentions (`SetNotices` with `Mentions`, or `Listen` false); or Off (`SetNotices` with `Off`).
 `SetNotices` with none takes the choice off, and then the default stands: the level the
-resource's program states through its hearing hook for its owner, else Mentions. `hearing::level` is that one rule; the
-listeners a post is reported to, `Query::Concerned` and `Query::Unread` all read it.
+resource's program states through its hearing hook for its owner, else Mentions. `hearing::hears` is that one rule; the
+listeners a post is reported to and `Query::Concerned` both read it.
 The two ops write one choice, and each takes the other off; listening in a room open to every
 poster joins it, and leaving a room clears the choice. An account's manager in identity chooses for it, or for several accounts at once, with
 `ChooseForMany { accounts, resource, listening, notices }`: one choice for every account named, each the sender or one it manages, all written or none; a
@@ -519,7 +489,7 @@ agent only when it ends a message wait, as that wait's wake; otherwise the agent
 conversations tells attribution a notice only for the accounts in `concerns` (`attributed::NOTICE`) and for
 a wait watching the room (`WATCH`), never for the room's listeners, a mention or a thread's
 participants, and its turn goes to every agent it concerns (Whose turn a message is). `notice::why`
-(`Why::Notice`) and `Query::Unread` count it only for the accounts it concerns, unless they turned
+(`Why::Notice`) counts it only for the accounts it concerns, unless they turned
 the room `Off`; a cut to `Mentions` keeps it. The notice's own text (`notice_text`) is one line:
 the subject, the status word, the detail and the link, and a row's `text` follows it with its
 body's. chat-view draws the notice as one quiet line: a mark in the status's tone, the subject (a

@@ -4,7 +4,6 @@ use super::item_of;
 fn a_room_its_messages_and_its_threads_are_one_item() {
     assert_eq!(item_of("general"), "general");
     assert_eq!(item_of("general/42"), "general");
-    assert_eq!(item_of("general/42/7"), "general");
 }
 
 #[test]

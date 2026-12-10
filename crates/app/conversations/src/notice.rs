@@ -1,14 +1,7 @@
-//! Whether a message is meant for an account, and why: the one rule chat's notifier tells by, and
-//! `Query::Unread` counts by, from the tables chat keeps of who is where.
-use std::collections::BTreeSet;
-
-use ::program::{Error, QueryCtx};
-
+//! Whether a message is meant for an account, and why: the one rule chat's notifier tells by,
+//! from the tables chat keeps of who is where.
 use crate::attributed::{mentioned, room_mentions};
-use crate::hearing::Level;
-use crate::listen::followed;
-use crate::state::{HEADS, Stored, stored_between};
-use crate::{AccountNumber, Followed, MsgRow, Notices, Principal, RoomMention, UnreadCount};
+use crate::{AccountNumber, Followed, MsgRow, Notices, Principal, RoomMention};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -54,41 +47,4 @@ pub fn why(
     } else {
         None
     }
-}
-
-pub(crate) fn unread(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    rooms: &[(String, u64)],
-) -> Result<Vec<UnreadCount>, Error> {
-    let mut counted = Vec::new();
-    for (root_key, since) in rooms {
-        let head = HEADS
-            .get(ctx, &crate::state::seq_key(root_key))?
-            .unwrap_or(0)
-            .max(*since);
-        let rows: Vec<MsgRow> = match head > *since {
-            true => stored_between(ctx, root_key, since + 1, head + 1)?
-                .into_iter()
-                .map(Stored::row)
-                .collect(),
-            false => Vec::new(),
-        };
-        let roots: BTreeSet<u64> = rows.iter().filter_map(|row| row.thread).collect();
-        let roots: Vec<u64> = roots.into_iter().collect();
-        let followed = followed(ctx, root_key.clone(), account, &roots)?;
-        let level = crate::hearing::level(ctx, account, root_key)?;
-        let listening = level == Level::All;
-        let cut = (level == Level::Off).then_some(Notices::Off);
-        let meant = rows
-            .iter()
-            .filter(|row| why(row, account, &followed, listening, cut, true).is_some())
-            .count();
-        counted.push(UnreadCount {
-            root_key: root_key.clone(),
-            to: head,
-            meant: meant as u64,
-        });
-    }
-    Ok(counted)
 }

@@ -41,17 +41,6 @@
       }
     ],
     [
-      "(Resource, ReadPosition)",
-      {
-        "tuple": {
-          "elements": [
-            "Resource",
-            "ReadPosition"
-          ]
-        }
-      }
-    ],
-    [
       "(Resource, u64)",
       {
         "tuple": {
@@ -359,19 +348,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "BTreeMap<u64, u64>",
-      {
-        "sequence": {
-          "elements": "(u64, u64)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
         }
       }
     ],
@@ -3417,29 +3393,6 @@
       }
     ],
     [
-      "PageResponse<UnreadPlace>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<UnreadPlace>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<u64>",
       {
         "struct": {
@@ -3773,26 +3726,6 @@
               14,
               "PostedIn",
               "Query__PostedIn"
-            ],
-            [
-              15,
-              "Unread",
-              "Query__Unread"
-            ],
-            [
-              16,
-              "ReadCounts",
-              "Query__ReadCounts"
-            ],
-            [
-              17,
-              "Unreads",
-              "Query__Unreads"
-            ],
-            [
-              18,
-              "ForMe",
-              "Query__ForMe"
             ],
             [
               19,
@@ -4450,33 +4383,6 @@
       }
     ],
     [
-      "Query__ForMe",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "places",
-                "Vec<(Resource, ReadPosition)>"
-              ],
-              [
-                "rows",
-                "u32"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Group",
       {
         "struct": {
@@ -4956,25 +4862,6 @@
       }
     ],
     [
-      "Query__ReadCounts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "places",
-                "Vec<(Resource, ReadPosition)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Renamed",
       {
         "struct": {
@@ -5231,52 +5118,6 @@
       }
     ],
     [
-      "Query__Unread",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "places",
-                "Vec<(Resource, u64)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Unreads",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "places",
-                "Vec<(Resource, ReadPosition)>"
-              ],
-              [
-                "rows",
-                "u32"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Watching",
       {
         "struct": {
@@ -5373,56 +5214,6 @@
               [
                 "reacted_by_me",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ReadCount",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "root_key",
-                "String"
-              ],
-              [
-                "to",
-                "u64"
-              ],
-              [
-                "unread",
-                "u64"
-              ],
-              [
-                "meant",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ReadPosition",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "timeline",
-                "u64"
-              ],
-              [
-                "threads",
-                "BTreeMap<u64, u64>"
               ]
             ]
           }
@@ -5549,26 +5340,6 @@
               14,
               "PostedIn",
               "Reply__PostedIn"
-            ],
-            [
-              15,
-              "Unread",
-              "Reply__Unread"
-            ],
-            [
-              16,
-              "ReadCounts",
-              "Reply__ReadCounts"
-            ],
-            [
-              17,
-              "Unreads",
-              "Reply__Unreads"
-            ],
-            [
-              18,
-              "ForMe",
-              "Reply__ForMe"
             ],
             [
               19,
@@ -5981,18 +5752,6 @@
       }
     ],
     [
-      "Reply__ForMe",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<UnreadPlace>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Group",
       {
         "struct": {
@@ -6257,18 +6016,6 @@
       }
     ],
     [
-      "Reply__ReadCounts",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<ReadCount>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Renamed",
       {
         "struct": {
@@ -6421,30 +6168,6 @@
                 "replies",
                 "PageResponse<MsgRow>"
               ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Unread",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<UnreadCount>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Unreads",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<UnreadPlace>"
             ]
           }
         }
@@ -7158,72 +6881,6 @@
       }
     ],
     [
-      "UnreadCount",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "root_key",
-                "String"
-              ],
-              [
-                "to",
-                "u64"
-              ],
-              [
-                "meant",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "UnreadPlace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "root_key",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "root",
-                "Option<MsgRow>"
-              ],
-              [
-                "unread",
-                "u64"
-              ],
-              [
-                "meant",
-                "u64"
-              ],
-              [
-                "first",
-                "u64"
-              ],
-              [
-                "newest",
-                "u64"
-              ],
-              [
-                "rows",
-                "Vec<MsgRow>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Vec<((Resource, u64), Option<MsgRow>)>",
       {
         "sequence": {
@@ -7241,19 +6898,6 @@
       {
         "sequence": {
           "elements": "(Resource, Notices)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(Resource, ReadPosition)>",
-      {
-        "sequence": {
-          "elements": "(Resource, ReadPosition)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7614,19 +7258,6 @@
       }
     ],
     [
-      "Vec<ReadCount>",
-      {
-        "sequence": {
-          "elements": "ReadCount",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Resource>",
       {
         "sequence": {
@@ -7683,32 +7314,6 @@
       {
         "sequence": {
           "elements": "String",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<UnreadCount>",
-      {
-        "sequence": {
-          "elements": "UnreadCount",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<UnreadPlace>",
-      {
-        "sequence": {
-          "elements": "UnreadPlace",
           "length_range": {
             "end": 4294967295,
             "start": 0

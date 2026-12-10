@@ -451,23 +451,16 @@ fn a_room_the_reader_never_opened_is_listed_once_in_its_folder() {
 }
 
 #[test]
-fn an_unjoined_room_is_listed_once_a_count_says_it_holds_a_message_meant_for_the_reader() {
-    use std::collections::BTreeMap;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use view::methods::{self, StoreGet};
-    let meant = Arc::new(AtomicBool::new(false));
-    let counted = meant.clone();
+fn an_unjoined_room_is_listed_once_the_host_holds_an_unread_notice_for_the_reader_in_it() {
+    use view::methods::{
+        NoticeCount, NoticeCounts, ReadPlaces, WatchNoticeCounts, WatchReadPlaces,
+    };
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<StoreGet>(|key| {
-        Ok((key == "reads/0102").then(|| {
-            methods::encode(&BTreeMap::from([
-                ("mentioned".to_owned(), 1u64),
-                ("busy".to_owned(), 1),
-            ]))
-        }))
-    });
+    let places = cx.host().stream::<WatchReadPlaces>();
+    places.hold(ReadPlaces::default());
+    let counts = cx.host().stream::<WatchNoticeCounts>();
+    counts.hold(NoticeCounts::default());
     answer_both(
         &cx.host(),
         rooms_alone(move |query| {
@@ -477,20 +470,6 @@ fn an_unjoined_room_is_listed_once_a_count_says_it_holds_a_message_meant_for_the
                     channel("busy", "Busy", 3),
                     channel("team", "Team", 1),
                 ])),
-                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-                    Answer::Talk(conversations::Reply::ReadCounts(
-                        (rooms.into_iter())
-                            .map(|(resource, _)| conversations::ReadCount {
-                                meant: u64::from(
-                                    resource.id == "mentioned" && counted.load(Ordering::SeqCst),
-                                ),
-                                unread: 2,
-                                to: 3,
-                                root_key: resource.key(),
-                            })
-                            .collect(),
-                    ))
-                }
                 Asked::Chat(Query::Seated { channel_ids, .. }) => Answer::Chat(Reply::Seated(
                     channel_ids.into_iter().filter(|id| id == "team").collect(),
                 )),
@@ -498,7 +477,7 @@ fn an_unjoined_room_is_listed_once_a_count_says_it_holds_a_message_meant_for_the
             })
         }),
     );
-    let view = cx.open::<Chat>();
+    cx.open::<Chat>();
     seat(&mut cx);
     let listed = |cx: &TestAppContext| -> Vec<&'static str> {
         ["mentioned", "busy", "team"]
@@ -506,16 +485,17 @@ fn an_unjoined_room_is_listed_once_a_count_says_it_holds_a_message_meant_for_the
             .filter(|room| cx.find(&format!("chat-sidebar-channel-{room}")).is_some())
             .collect()
     };
-    assert_eq!(listed(&cx), ["team"], "nothing meant for the reader yet");
-    meant.store(true, Ordering::SeqCst);
-    cx.update(&view, |chat, _, cx| {
-        chat.reads.places.reset_counts();
-        chat.count_reads(cx);
+    assert_eq!(listed(&cx), ["team"], "nothing waits for the reader yet");
+    counts.hold(NoticeCounts {
+        counts: vec![NoticeCount {
+            conversation: "chat/room/mentioned".into(),
+            unread: 1,
+        }],
     });
     cx.run_until_parked();
     assert_eq!(
         listed(&cx),
         ["mentioned", "team"],
-        "the count landing last draws it; busy holds nothing meant for the reader"
+        "a notice the host holds unread lists it; busy holds none"
     );
 }

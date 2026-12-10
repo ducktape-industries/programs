@@ -20,8 +20,8 @@ exported from the same module.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel the reader joined (chat's `Seated`, one read for every room),
-  a channel they have not joined while it holds an unread message meant for
-  them (`ReadCounts`' meant: a mention, a reply in a thread they are in) or
+  a channel they have not joined while the host holds an unread notice for
+  them in it (`host.notice_counts`: a mention, a reply in a thread they are in) or
   while it is open, then their direct rooms. Whether the reader opened, listens to or wrote in a
   room decides nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
@@ -558,12 +558,19 @@ once (`notify.seen_all`).
 Opening a timeline advances only its loaded timeline; a thread advances only while its pane is
 displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread reply stops
-it. Pending or refused counts do not clear an uncertain unread mark. `Query::ReadCounts` batches the
-room positions and returns summaries, not message bodies. A room's dot in the room list counts only
-what is unread past the head it was last on screen at (`read-seen/<signer>`): opening a room puts
+it. A room's mark compares ids and counts no message: it is lit while the host holds unread
+notices linked into it (`host.notice_counts`), whose number it shows, or while the room's head
+(conversations' `Newest`) is past the furthest of its read position and the head it was last on
+screen at (`read-seen/<signer>`) and the reader did not write that head: a room whose newest
+message is the reader's own, from any device, reads as read. Opening a room puts
 its dot out at once, an older unread thread reply never brings it back, and only a message that
 arrives after it does. `host.showing` keeps the existing room[/seq] route grammar: a room names the
 timeline, a thread root names that thread.
+
+Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a conversations link to a chat
+room here rather than in conversations' view. It arrives as `manifest::Taken`'s route, which
+`links::route_target` reads: the room's id, then any anchor parts as `kind:id`, then the message's
+seq. A room opens at that message, and a reply's seq opens the thread it is in, on it.
 
 The asks waiting on the reader are answered in the Inbox (`inbox/`), the row heading the room list:
 Waiting on you (a stack per asking thread, answered a card at a time and posted as one reply in the

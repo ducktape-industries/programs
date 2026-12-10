@@ -45,17 +45,21 @@ pub fn block_link(height: u64) -> String {
     format!("duck://explorer/block/{height}")
 }
 
-/// The room and message a route handed to this view names:
-/// `<channel>[/<seq>]`, delivered decoded, the seq 0 when there is none.
 pub fn route_target(route: &str) -> Option<(String, u64)> {
     let path: Vec<&str> = route.split('/').collect();
     if let Some((at, seq)) = conversations::link::of_chat(conversations::link::CHAT_AT, &path) {
         return Some((crate::place::of_root_key(&at.root_key()), seq));
     }
-    let mut parts = route.splitn(2, '/');
-    let channel = parts.next()?.to_owned();
-    let seq = parts.next().and_then(|seq| seq.parse().ok()).unwrap_or(0);
-    (!channel.is_empty()).then_some((channel, seq))
+    let taken = view::wire::manifest::Taken::of_route(route)?;
+    let seq = taken.seq.unwrap_or(0);
+    if taken.anchor.is_empty() {
+        return Some((taken.id, seq));
+    }
+    let anchor = (taken.anchor.iter())
+        .map(|(kind, id)| conversations::Part::new(kind, id))
+        .collect();
+    let at = conversations::Address::at(::chat::room(&taken.id), anchor);
+    Some((::chat::place(&at), seq))
 }
 
 /// A route the host handed: the place it opens, the seq it lands on, and whether a frame embeds it.
@@ -449,6 +453,38 @@ mod tests {
         assert_eq!(
             route_target("forge:web:3/7"),
             Some(("forge:web:3".into(), 7))
+        );
+    }
+
+    #[test]
+    fn a_taken_route_opens_its_room_or_its_anchored_place_at_its_message() {
+        let route = |anchor: Vec<(String, String)>, seq: Option<u64>| {
+            let id = "forge:web:3".to_owned();
+            view::wire::manifest::Taken { id, anchor, seq }.route()
+        };
+        let room = "forge:web:3".to_owned();
+        assert_eq!(
+            route_target(&route(Vec::new(), Some(9))),
+            Some((room.clone(), 9))
+        );
+        assert_eq!(route_target(&route(Vec::new(), None)), Some((room, 0)));
+        let message = conversations::address::MESSAGE;
+        let at = conversations::Address::at(
+            ::chat::room("forge:web:3"),
+            vec![conversations::Part::new(message, "7")],
+        );
+        let thread = vec![(message.to_owned(), "7".to_owned())];
+        assert_eq!(
+            route_target(&route(thread, Some(9))),
+            Some((::chat::place(&at), 9))
+        );
+        assert_eq!(route_target("forge:web:3/x"), None);
+        assert_eq!(
+            <crate::Chat as view::View>::TAKES,
+            [view::wire::manifest::taken_type(
+                ::chat::PROGRAM,
+                ::chat::ROOM
+            )]
         );
     }
 

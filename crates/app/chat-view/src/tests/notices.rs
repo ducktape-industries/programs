@@ -15,9 +15,6 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
         &cx.host(),
         rooms_alone(|query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-                    timeline_counts(rooms, |id| if id == "dm-7-8" { 2 } else { 3 })
-                }
                 Asked::Talk(conversations::Query::Roots {
                     at:
                         conversations::Address {
@@ -102,9 +99,6 @@ fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
                     channel("general", "General", 3),
                     channel("dm-7-8", "dm", 1),
                 ])),
-                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-                    timeline_counts(rooms, |id| if id == "general" { 3 } else { 1 })
-                }
                 Asked::Talk(conversations::Query::Roots { .. }) => Answer::Talk(
                     conversations::Reply::Roots(page(vec![row(3, 8, "a message")])),
                 ),
@@ -283,9 +277,6 @@ fn carried_reads_read_away_the_old_notifiers_rows_once() {
                     Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
                 }
                 Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                Asked::Talk(conversations::Query::ReadCounts { .. }) => {
-                    Answer::Talk(conversations::Reply::ReadCounts(Vec::new()))
-                }
                 query => ambient(query),
             })
         }),
@@ -576,23 +567,6 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
                     root.last_reply_seq = Some(4);
                     Answer::Talk(conversations::Reply::Roots(page(vec![root])))
                 }
-                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-                    Answer::Talk(conversations::Reply::ReadCounts(
-                        rooms
-                            .into_iter()
-                            .map(|(resource, position)| {
-                                let channel_id = resource.id;
-                                let unread = u64::from(position.cursor(Some(3)) < 4);
-                                conversations::ReadCount {
-                                    root_key: ::chat::room(&channel_id).key(),
-                                    to: 4,
-                                    unread,
-                                    meant: unread,
-                                }
-                            })
-                            .collect(),
-                    ))
-                }
                 query => chat_reply(query),
             })
         }),
@@ -633,40 +607,59 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
 }
 
 #[test]
-fn a_refused_count_retries_on_a_changed_head_not_a_render() {
-    use view::host::malformed;
+fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
+    use view::methods::{
+        NoticeCount, NoticeCounts, ReadPlace, ReadPlaces, WatchNoticeCounts, WatchReadPlaces,
+    };
+    let count = |unread| NoticeCounts {
+        counts: vec![NoticeCount {
+            conversation: "chat/room/general".into(),
+            unread,
+        }],
+    };
+    let mine = |head| ChannelInfo {
+        head_mine: true,
+        ..channel("general", "General", head)
+    };
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| match query {
-            Asked::Talk(conversations::Query::ReadCounts { .. }) => {
-                Err(malformed("count unavailable".into()))
-            }
-            query => Ok(chat_reply(query)),
-        }),
-    );
+    let places = cx.host().stream::<WatchReadPlaces>();
+    places.hold(ReadPlaces {
+        places: vec![ReadPlace {
+            conversation: "chat/room/general".into(),
+            read_to: 3,
+            threads: Vec::new(),
+            since: 3,
+        }],
+    });
+    let counts = cx.host().stream::<WatchNoticeCounts>();
+    counts.hold(NoticeCounts::default());
     let view = cx.open::<Chat>();
     seat(&mut cx);
-    cx.update(&view, |chat, _, cx| {
-        chat.channels_landed(vec![channel("general", "General", 4)], cx)
+    view.read(|chat| {
+        assert!(!chat.unread(&channel("general", "General", 3)));
+        assert!(chat.unread(&channel("general", "General", 4)));
+        assert_eq!(chat.unread_count(&channel("general", "General", 4)), None);
+        assert!(!chat.unread(&mine(4)), "the reader wrote the newest");
     });
+    counts.hold(count(2));
     cx.run_until_parked();
-    let count = |cx: &TestAppContext| {
-        cx.host()
-            .requests::<Ask<::conversations::Conversations>>()
-            .iter()
-            .filter(|query| matches!(query, conversations::Query::ReadCounts { .. }))
-            .count()
-    };
-    let before = count(&cx);
-    assert!(before > 0);
-    cx.update(&view, |_, _, cx| cx.notify());
-    cx.run_until_parked();
-    assert_eq!(count(&cx), before);
-    cx.update(&view, |chat, _, cx| {
-        chat.channels_landed(vec![channel("general", "General", 5)], cx)
+    view.read(|chat| {
+        assert!(chat.unread(&channel("general", "General", 3)));
+        assert_eq!(
+            chat.unread_count(&channel("general", "General", 3))
+                .as_deref(),
+            Some("2")
+        );
+        assert!(
+            chat.unread(&mine(4)),
+            "a notice outranks the reader's own newest"
+        );
     });
+    counts.hold(count(0));
     cx.run_until_parked();
-    assert_eq!(count(&cx), before + 1);
+    view.read(|chat| {
+        assert!(!chat.unread(&channel("general", "General", 3)));
+        assert_eq!(chat.unread_count(&channel("general", "General", 3)), None);
+    });
 }

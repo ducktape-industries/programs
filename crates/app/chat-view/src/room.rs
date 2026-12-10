@@ -2017,15 +2017,6 @@ impl Chat {
         holds_head && landing.is_some() && landing == newest_root
     }
 
-    pub(crate) fn unread(&self, info: &ChannelInfo) -> bool {
-        self.counted_unread(info).unwrap_or_else(|| {
-            self.reads
-                .cursors
-                .get(&info.channel.id)
-                .is_some_and(|cursor| info.head_seq > *cursor)
-        })
-    }
-
     pub(crate) fn room_id(&self) -> String {
         self.room
             .as_ref()

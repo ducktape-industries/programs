@@ -504,38 +504,6 @@ pub(crate) fn posted_in() -> Query {
     }
 }
 
-pub(crate) fn unread() -> Query {
-    Query::Unread {
-        account: 21,
-        places: vec![(room(), 40)],
-    }
-}
-
-pub(crate) fn read_counts() -> Query {
-    Query::ReadCounts {
-        account: 21,
-        places: vec![(room(), crate::ReadPosition::at(0))],
-    }
-}
-
-pub(crate) fn unreads() -> Query {
-    Query::Unreads {
-        account: 21,
-        places: vec![(room(), crate::ReadPosition::at(0))],
-        rows: 3,
-        page: twenty(),
-    }
-}
-
-pub(crate) fn for_me() -> Query {
-    Query::ForMe {
-        account: 21,
-        places: vec![(room(), crate::ReadPosition::at(0))],
-        rows: 3,
-        page: twenty(),
-    }
-}
-
 pub(crate) fn concerned() -> Query {
     Query::Concerned {
         resource: room(),

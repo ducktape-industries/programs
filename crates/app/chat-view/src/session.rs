@@ -65,7 +65,6 @@ impl Chat {
             }
         }
         if reader_changed || account_changed {
-            self.reads.places.reset_counts();
             let account = self.session.account;
             if let Some(room) = &mut self.room {
                 room.reader = account;

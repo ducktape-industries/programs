@@ -112,6 +112,7 @@ impl View for Chat {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     // the room list, the room and a thread open beside it, none squeezed
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
+    const TAKES: &'static [&'static str] = &["chat/room"];
 
     /// Follows the host and reads what the screen shows: on a first mount,
     /// and again after a snapshot, whose in-flight work it parks.

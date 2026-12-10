@@ -198,10 +198,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         Query::TagSearch { resource, .. } | Query::TextSearch { resource, .. } => {
             names.resources(resource.iter_mut())
         }
-        Query::Unread { places, .. } => names.resources(places.iter_mut().map(|(at, _)| at)),
-        Query::ReadCounts { places, .. }
-        | Query::Unreads { places, .. }
-        | Query::ForMe { places, .. } => names.resources(places.iter_mut().map(|(at, _)| at)),
         Query::Quotes { sources, .. } => names.resources(sources.iter_mut().map(|(at, _)| at)),
         Query::Sealing { resources } | Query::Heads { resources } | Query::Newest { resources } => {
             names.resources(resources.iter_mut())
@@ -262,17 +258,6 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.rows(row.iter_mut())
         }),
         Reply::Saved(page) => names.rows(page.items.iter_mut().map(|saved| &mut saved.message)),
-        Reply::Unread(counts) => counts
-            .iter_mut()
-            .try_for_each(|count| names.key(&mut count.root_key)),
-        Reply::ReadCounts(counts) => counts
-            .iter_mut()
-            .try_for_each(|count| names.key(&mut count.root_key)),
-        Reply::Unreads(page) | Reply::ForMe(page) => page.items.iter_mut().try_for_each(|place| {
-            names.key(&mut place.root_key)?;
-            names.rows(place.root.iter_mut())?;
-            names.rows(place.rows.iter_mut())
-        }),
         Reply::Reactors(_)
         | Reply::Followed(_)
         | Reply::Chosen { .. }

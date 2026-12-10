@@ -242,49 +242,6 @@ fn a_search_leaves_out_the_rooms_its_reader_cannot_read() {
 }
 
 #[test]
-fn counts_and_unreads_leave_out_the_rooms_their_reader_cannot_read() {
-    let chat = rooms(&[]);
-    let asked = || {
-        [DM, "general"]
-            .map(|id| (room(id), crate::ReadPosition::at(0)))
-            .to_vec()
-    };
-    let unreads = |account: u64| Query::Unreads {
-        account,
-        places: asked(),
-        rows: 1,
-        page: PageRequest::every(),
-    };
-    let counts = |account: u64| Query::ReadCounts {
-        account,
-        places: asked(),
-    };
-    let rooms_of = |answer: Result<Reply, Error>| {
-        let mut rooms: Vec<String> = match answer.unwrap() {
-            Reply::Unreads(page) => (page.items.into_iter())
-                .map(|place| place.root_key)
-                .collect(),
-            Reply::ReadCounts(counts) => (counts.into_iter()).map(|count| count.root_key).collect(),
-            other => panic!("answered {other:?}"),
-        };
-        rooms.sort();
-        rooms
-    };
-    let lone = || Origin::Signed(LONE_KEY.to_vec());
-    assert_eq!(rooms_of(chat.read_as(lone(), unreads(3))), [key("general")]);
-    assert_eq!(rooms_of(chat.read_as(lone(), counts(3))), [key("general")]);
-    let bo = || Origin::Signed(key_of(2));
-    assert_eq!(
-        rooms_of(chat.read_as(bo(), unreads(2))),
-        [key(DM), key("general")]
-    );
-    assert_eq!(
-        rooms_of(chat.read_as(bo(), counts(2))),
-        [key(DM), key("general")]
-    );
-}
-
-#[test]
 fn a_program_reads_as_its_own_account() {
     let mut chat = rooms(&[]);
     let forge = || Origin::Program("forge".into());

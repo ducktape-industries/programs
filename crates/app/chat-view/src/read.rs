@@ -1,11 +1,13 @@
 //! Read only loaded visible places, keeping a thread independent from its timeline. The host keeps
 //! where each room was read (`host.read_places`); the pane tells it each place it moves (`host.shown`).
 use crate::{Chat, state::Page};
-use conversations::ReadCount;
 use conversations::ReadPosition;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use view::methods::{NotifySeenAll, ReadPlace, ReadPlaces, TellShown, WatchReadPlaces};
+use view::methods::{
+    NoticeCounts, NotifySeenAll, ReadPlace, ReadPlaces, TellShown, WatchNoticeCounts,
+    WatchReadPlaces,
+};
 use view::prelude::*;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -23,21 +25,11 @@ pub(crate) struct Places {
     #[serde(skip)]
     following: Option<view::Task<()>>,
     #[serde(skip)]
-    pending: Option<std::rc::Rc<()>>,
+    counting: Option<view::Task<()>>,
     #[serde(skip)]
-    attempted: BTreeMap<String, (ReadPosition, ReadPosition, u64)>,
-    #[serde(skip)]
-    dots: BTreeMap<String, (ReadPosition, ReadCount)>,
+    pub(crate) notices: BTreeMap<String, u32>,
     #[serde(skip)]
     pub(crate) screen: String,
-}
-
-impl Places {
-    pub(crate) fn reset_counts(&mut self) {
-        self.pending = None;
-        self.attempted.clear();
-        self.dots.clear();
-    }
 }
 
 fn dot_position(position: &ReadPosition, seen: Option<u64>) -> ReadPosition {
@@ -69,10 +61,14 @@ fn told(room: &str, position: &ReadPosition) -> ReadPlace {
     }
 }
 
-fn room_place(place: &ReadPlace) -> Option<(String, ReadPosition)> {
-    let path: Vec<&str> = place.conversation.split('/').collect();
+fn room_of(conversation: &str) -> Option<String> {
+    let path: Vec<&str> = conversation.split('/').collect();
     let (at, _) = conversations::link::of(&path)?;
-    let room = chat::room_of(&at.resource.key()).filter(|_| at.anchor.is_empty())?;
+    chat::room_of(&at.resource.key()).filter(|_| at.anchor.is_empty())
+}
+
+fn room_place(place: &ReadPlace) -> Option<(String, ReadPosition)> {
+    let room = room_of(&place.conversation)?;
     let position = ReadPosition {
         since: place.since,
         timeline: place.read_to,
@@ -92,6 +88,27 @@ impl Chat {
                 Err(refusal) => cx.log_refused("where each room was read", &refusal),
             });
         self.reads.places.following = Some(follow);
+        let counting =
+            cx.follow::<WatchNoticeCounts>(chat::PROGRAM.into(), |chat, counts, cx| match counts {
+                Ok(counts) => chat.counts_landed(counts, cx),
+                Err(refusal) => cx.log_refused("how many notices each room holds unread", &refusal),
+            });
+        self.reads.places.counting = Some(counting);
+    }
+
+    fn counts_landed(&mut self, counts: NoticeCounts, cx: &mut Context<Self>) {
+        let notices = &mut self.reads.places.notices;
+        for count in counts.counts {
+            let Some(room) = room_of(&count.conversation) else {
+                continue;
+            };
+            match count.unread {
+                0 => notices.remove(&room),
+                unread => notices.insert(room, unread),
+            };
+        }
+        self.settle(crate::settle::Moved::READS, cx);
+        cx.notify();
     }
 
     fn places_landed(&mut self, places: ReadPlaces, cx: &mut Context<Self>) {
@@ -114,7 +131,6 @@ impl Chat {
             }
         }
         self.save_reads(cx);
-        self.count_reads(cx);
         self.settle(crate::settle::Moved::READS, cx);
         cx.notify();
     }
@@ -156,7 +172,6 @@ impl Chat {
             );
             let legacy = crate::notifier::reads_key(signer);
             view::store::set(&host, &legacy, None::<&BTreeMap<String, u64>>);
-            chat.count_reads(cx);
             cx.notify();
         })
         .detach();
@@ -194,7 +209,6 @@ impl Chat {
             places.seen_written = Some(kept);
             chat.save_seen(cx);
             if rose {
-                chat.count_reads(cx);
                 cx.notify();
             }
         })
@@ -323,128 +337,38 @@ impl Chat {
         }
         self.save_reads(cx);
         self.save_seen(cx);
-        self.count_reads(cx);
     }
 
-    pub(crate) fn count_reads(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.my_account() else {
-            return;
-        };
-        if self.reads.places.pending.is_some() {
-            return;
-        }
-        let places = &self.reads.places;
-        let mut rooms = Vec::new();
-        let mut tried = Vec::new();
-        for info in self.channels.ready().into_iter().flatten() {
-            let id = &info.channel.id;
-            let Some(position) = places.positions.get(id) else {
-                continue;
-            };
-            if info.head_seq <= position.since {
-                continue;
-            }
-            let dot = dot_position(position, places.seen.get(id).copied());
-            let at = (position.clone(), dot.clone(), info.head_seq);
-            if places.attempted.get(id) == Some(&at) {
-                continue;
-            }
-            rooms.push((id.clone(), dot));
-            tried.push((id.clone(), at));
-        }
-        if tried.is_empty() {
-            return;
-        }
-        for (room, at) in &tried {
-            (self.reads.places.attempted).insert(room.clone(), at.clone());
-        }
-        let pending = std::rc::Rc::new(());
-        self.reads.places.pending = Some(pending.clone());
-        let asked = cx.host().query(conversations::ask::ReadCounts {
-            account,
-            places: resource_places(&rooms),
-        });
-        cx.land(asked, move |chat, counts, cx| {
-            let current = chat
-                .reads
-                .places
-                .pending
-                .as_ref()
-                .is_some_and(|current| std::rc::Rc::ptr_eq(current, &pending));
-            if !current {
-                return;
-            }
-            chat.reads.places.pending = None;
-            match counts {
-                Ok(counts) => {
-                    let drawn = |chat: &Chat, room: &str| {
-                        let info = chat.info(room)?;
-                        let unread = chat.unread(info);
-                        Some((unread, chat.meant_unread(info), chat.unread_count(info)))
-                    };
-                    let mut moved = false;
-                    for count in counts {
-                        let Some(room) = chat::room_of(&count.root_key) else {
-                            continue;
-                        };
-                        let before = drawn(chat, &room);
-                        let Some((_, (_, dot, _))) = tried.iter().find(|(id, _)| *id == room)
-                        else {
-                            continue;
-                        };
-                        (chat.reads.places.dots).insert(room.clone(), (dot.clone(), count));
-                        moved |= before != drawn(chat, &room);
-                    }
-                    if moved {
-                        cx.notify();
-                    }
-                }
-                Err(refusal) => cx.log_refused("the unread timeline and thread counts", &refusal),
-            }
-            chat.count_reads(cx);
-        })
-        .detach();
-    }
-
-    pub(crate) fn counted_unread(&self, room: &crate::ChannelInfo) -> Option<bool> {
+    pub(crate) fn unread(&self, room: &crate::ChannelInfo) -> bool {
         let places = &self.reads.places;
         let id = &room.channel.id;
-        let dot = dot_position(places.positions.get(id)?, places.seen.get(id).copied());
-        let counted =
-            (places.dots.get(id)).filter(|(was, count)| *was == dot && count.to == room.head_seq);
-        Some(
-            counted
-                .map(|(_, count)| count.unread > 0)
-                .unwrap_or(room.head_seq > dot.since),
-        )
+        if self.notices(id) > 0 {
+            return true;
+        }
+        if room.head_mine {
+            return false;
+        }
+        match places.positions.get(id) {
+            Some(position) => {
+                let dot = dot_position(position, places.seen.get(id).copied());
+                room.head_seq > dot.cursor(None)
+            }
+            None => (self.reads.cursors.get(id)).is_some_and(|cursor| room.head_seq > *cursor),
+        }
+    }
+
+    fn notices(&self, room: &str) -> u32 {
+        self.reads.places.notices.get(room).copied().unwrap_or(0)
     }
 
     pub(crate) fn meant_unread(&self, room: &crate::ChannelInfo) -> bool {
-        let places = &self.reads.places;
-        let id = &room.channel.id;
-        let Some(position) = places.positions.get(id) else {
-            return false;
-        };
-        let dot = dot_position(position, places.seen.get(id).copied());
-        (places.dots.get(id)).is_some_and(|(was, count)| *was == dot && count.meant > 0)
+        self.notices(&room.channel.id) > 0
     }
 
     pub(crate) fn unread_count(&self, room: &crate::ChannelInfo) -> Option<String> {
-        let places = &self.reads.places;
-        let id = &room.channel.id;
-        let dot = dot_position(places.positions.get(id)?, places.seen.get(id).copied());
-        let (_, count) = (places.dots.get(id))
-            .filter(|(was, count)| *was == dot && count.to == room.head_seq)?;
-        (count.unread > 0).then(|| count.unread.to_string())
+        let notices = self.notices(&room.channel.id);
+        (notices > 0).then(|| notices.to_string())
     }
-}
-
-pub(crate) fn resource_places(
-    rooms: &[(String, ReadPosition)],
-) -> Vec<(conversations::Resource, ReadPosition)> {
-    (rooms.iter())
-        .map(|(room, at)| (crate::place::resource(room), at.clone()))
-        .collect()
 }
 
 fn on_screen_below(

@@ -258,9 +258,6 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         Reply::Messages(rows) => rows.iter_mut().collect(),
         Reply::Thread { root, replies } => root.iter_mut().chain(&mut replies.items).collect(),
         Reply::Message(row) | Reply::Attention(row) => row.iter_mut().collect(),
-        Reply::Unreads(page) | Reply::ForMe(page) => (page.items.iter_mut())
-            .flat_map(|place| place.root.iter_mut().chain(&mut place.rows))
-            .collect(),
         Reply::Saved(page) => (page.items.iter_mut())
             .map(|saved| &mut saved.message)
             .collect(),
@@ -274,8 +271,6 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Chosen { .. }
         | Reply::PostedIn(_)
         | Reply::ChosenBy(_)
-        | Reply::ReadCounts(_)
-        | Reply::Unread(_)
         | Reply::Busy(_)
         | Reply::Holders(_)
         | Reply::Repliers(_)

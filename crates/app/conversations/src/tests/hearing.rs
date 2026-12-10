@@ -44,8 +44,6 @@ fn the_owner_hears_an_untagged_post_at_a_part_by_default() {
     let mut talk = hearing_by_default();
     let heard = post_at(&mut talk, &BO, block("5"), "five");
     assert!(heard.contains(&1));
-    let level = crate::hearing::level(&talk.reads(), 1, &key(GENERAL)).unwrap();
-    assert_eq!(level, Level::All);
 }
 
 #[test]
@@ -53,8 +51,6 @@ fn without_a_hearing_hook_the_owner_hears_no_untagged_post() {
     let mut talk = Talk::with_room(Posting::Anyone);
     let heard = post_at(&mut talk, &BO, block("5"), "five");
     assert!(!heard.contains(&1));
-    let level = crate::hearing::level(&talk.reads(), 1, &key(GENERAL)).unwrap();
-    assert_eq!(level, Level::Mentions);
 }
 
 #[test]
@@ -63,8 +59,6 @@ fn a_top_level_poster_hears_by_mentions_as_anyone_does() {
     post_at(&mut talk, &CY, block("5"), "five");
     let heard = post_at(&mut talk, &BO, block("6"), "six");
     assert!(!heard.contains(&3));
-    let level = crate::hearing::level(&talk.reads(), 3, &key(GENERAL)).unwrap();
-    assert_eq!(level, Level::Mentions);
 }
 
 #[test]
@@ -100,8 +94,6 @@ fn off_is_the_level_an_account_chose_over_the_default() {
             notices: Some(Notices::Off),
         },
     );
-    let level = crate::hearing::level(&talk.reads(), 1, &key(GENERAL)).unwrap();
-    assert_eq!(level, Level::Off);
     let heard = post_at(&mut talk, &BO, block("5"), "five");
     assert!(!heard.contains(&1));
 }

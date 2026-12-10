@@ -346,21 +346,6 @@ impl Program for Conversations {
     }
 }
 
-fn readable(
-    ctx: &QueryCtx,
-    reader: &Reader,
-    places: Vec<(Resource, crate::ReadPosition)>,
-) -> Result<Vec<(String, crate::ReadPosition)>, Error> {
-    let mut readable = Vec::new();
-    for (resource, position) in places {
-        let root_key = key(&resource)?;
-        if reader.may_read(ctx, &root_key)? {
-            readable.push((root_key, position));
-        }
-    }
-    Ok(readable)
-}
-
 fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
     let (reply, viewer) = match query {
         Query::MessageById { message_id } => {
@@ -471,46 +456,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::PostedIn(crate::order::posted_in(ctx, account, &page)?),
             vec![],
         ),
-        Query::Unread { account, places } => {
-            let mut readable = Vec::new();
-            for (resource, seq) in places {
-                let root_key = key(&resource)?;
-                if reader.may_read(ctx, &root_key)? {
-                    readable.push((root_key, seq));
-                }
-            }
-            (
-                Reply::Unread(crate::notice::unread(ctx, account, &readable)?),
-                vec![],
-            )
-        }
-        Query::ReadCounts { account, places } => {
-            let readable = readable(ctx, reader, places)?;
-            (
-                Reply::ReadCounts(crate::read::counts(ctx, account, &readable)?),
-                vec![],
-            )
-        }
-        Query::Unreads {
-            account,
-            places,
-            rows,
-            page,
-        } => {
-            let readable = readable(ctx, reader, places)?;
-            let places = crate::read::places(ctx, account, &readable, rows, &page, false)?;
-            (Reply::Unreads(places), vec![])
-        }
-        Query::ForMe {
-            account,
-            places,
-            rows,
-            page,
-        } => {
-            let readable = readable(ctx, reader, places)?;
-            let places = crate::read::places(ctx, account, &readable, rows, &page, true)?;
-            (Reply::ForMe(places), vec![])
-        }
         Query::Concerned {
             resource,
             after,

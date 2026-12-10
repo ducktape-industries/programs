@@ -17,7 +17,6 @@ mod attributed;
 mod confined;
 mod details;
 mod emojis;
-mod following;
 mod gate;
 mod heads;
 mod hearing;

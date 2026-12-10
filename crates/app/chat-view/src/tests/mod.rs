@@ -110,6 +110,7 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             archived: false,
         },
         head_seq,
+        head_mine: false,
         meta: Default::default(),
     }
 }
@@ -514,38 +515,22 @@ fn rooms_alone(
             let room = rooms.into_iter().find(|room| room.channel.id == channel_id);
             Ok(Answer::Room(room))
         }
-        Asked::Talk(conversations::Query::Heads { resources }) => {
+        Asked::Talk(conversations::Query::Newest { resources }) => {
             let rooms = rooms_of(answer(every_room())?);
             let head = |resource: &conversations::Resource| {
                 let room = (rooms.iter()).find(|room| chat::room(&room.channel.id) == *resource)?;
-                (room.head_seq > 0).then_some(room.head_seq)
+                (room.head_seq > 0).then_some((room.head_seq, room.head_mine))
             };
-            let heads = (resources.into_iter())
-                .filter_map(|resource| Some((resource.clone(), head(&resource)?)))
+            let newest = (resources.into_iter())
+                .filter_map(|resource| {
+                    let (head, mine) = head(&resource)?;
+                    Some((resource, head, mine))
+                })
                 .collect();
-            Ok(Answer::Talk(conversations::Reply::Heads(heads)))
+            Ok(Answer::Talk(conversations::Reply::Newest(newest)))
         }
         query => answer(query),
     }
-}
-
-fn timeline_counts(
-    places: Vec<(conversations::Resource, conversations::ReadPosition)>,
-    head: impl Fn(&str) -> u64,
-) -> Answer {
-    let count = |(resource, position): (conversations::Resource, conversations::ReadPosition)| {
-        let to = head(&resource.id);
-        let unread = u64::from(to > position.cursor(None));
-        conversations::ReadCount {
-            root_key: resource.key(),
-            to,
-            unread,
-            meant: 0,
-        }
-    };
-    Answer::Talk(conversations::Reply::ReadCounts(
-        places.into_iter().map(count).collect(),
-    ))
 }
 
 #[derive(Debug)]
@@ -634,14 +619,6 @@ fn as_chat(room: ChannelInfo) -> chat::ChannelInfo {
 
 fn chat_reply(query: Asked) -> Answer {
     match query {
-        Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-            let listed = rooms_of(chat_reply(every_room()));
-            timeline_counts(rooms, |id| {
-                (listed.iter())
-                    .find(|info| info.channel.id == id)
-                    .map_or(0, |info| info.head_seq)
-            })
-        }
         Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
             channel("general", "General", 3),
             channel("dm-7-8", "dm", 1),
@@ -1142,7 +1119,7 @@ fn a_block_re_reads_only_the_tables_it_wrote_to() {
         "a message posted"
     );
     let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
-    let general = conversations::Query::Heads {
+    let general = conversations::Query::Newest {
         resources: vec![::chat::room("general")],
     };
     assert!(asked.contains(&general), "{asked:?}");

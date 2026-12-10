@@ -52,9 +52,6 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
         &cx.host(),
         rooms_alone(move |query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-                    timeline_counts(rooms, |_| newest.get())
-                }
                 Asked::Chat(Query::Channels { .. }) => {
                     Answer::Rooms(page(vec![channel("general", "General", newest.get())]))
                 }
@@ -346,9 +343,6 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 }
                 Asked::Talk(conversations::Query::Listening { .. }) => {
                     Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
-                }
-                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
-                    timeline_counts(rooms, |_| head)
                 }
                 Asked::Chat(Query::Seated { channel_ids, .. }) => {
                     Answer::Chat(Reply::Seated(channel_ids))

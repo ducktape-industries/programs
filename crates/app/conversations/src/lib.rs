@@ -40,7 +40,7 @@ pub use names::Name;
 pub mod message;
 pub mod notice;
 pub mod read;
-pub use read::{ReadCount, ReadPosition, UnreadPlace};
+pub use read::ReadPosition;
 mod opened;
 mod ops;
 mod order;
@@ -471,84 +471,6 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     } = 14,
-    #[ask(Reply::Unread(Vec<UnreadCount>))]
-    #[reads(
-        state::HEADS,
-        state::MESSAGES,
-        state::ACCESS,
-        state::FOLLOWING,
-        state::PARTICIPANTS,
-        state::MENTIONED,
-        state::LISTENING,
-        state::NOTICES
-    )]
-    #[tool_query(description = "For each (resource, seq read up to) of places: the messages after it, and those meant for account.", example = examples::unread)]
-    #[reads(state::NAMES)]
-    Unread {
-        account: AccountNumber,
-        places: Vec<(Resource, u64)>,
-    } = 15,
-    #[ask(Reply::ReadCounts(Vec<ReadCount>))]
-    #[reads(
-        state::HEADS,
-        state::MESSAGES,
-        state::ROOTS,
-        state::REPLIES,
-        state::ANSWERED,
-        state::ACCESS,
-        state::FOLLOWING,
-        state::PARTICIPANTS,
-        state::MENTIONED,
-        state::LISTENING,
-        state::NOTICES
-    )]
-    #[tool_query(description = "Unread counts for each (resource, read position) of places, timeline and threads apart.", example = examples::read_counts)]
-    #[reads(state::NAMES)]
-    ReadCounts {
-        account: AccountNumber,
-        places: Vec<(Resource, ReadPosition)>,
-    } = 16,
-    #[ask(Reply::Unreads(PageResponse<UnreadPlace>))]
-    #[reads(
-        state::HEADS,
-        state::MESSAGES,
-        state::ROOTS,
-        state::REPLIES,
-        state::ANSWERED,
-        state::ACCESS,
-        state::FOLLOWING,
-        state::PARTICIPANTS,
-        state::MENTIONED,
-        state::LISTENING,
-        state::NOTICES
-    )]
-    #[tool_query(description = "A page of the places of places holding messages account has not read, rows of each.", example = examples::unreads)]
-    #[reads(state::NAMES)]
-    Unreads {
-        account: AccountNumber,
-        places: Vec<(Resource, ReadPosition)>,
-        rows: u32,
-        page: PageRequest,
-    } = 17,
-    #[ask(Reply::ForMe(PageResponse<UnreadPlace>))]
-    #[reads(
-        state::HEADS,
-        state::MESSAGES,
-        state::ACCESS,
-        state::FOLLOWING,
-        state::PARTICIPANTS,
-        state::MENTIONED,
-        state::LISTENING,
-        state::NOTICES
-    )]
-    #[tool_query(description = "A page of the places of places holding unread messages meant for account (mentions, its threads, direct), rows of each.", example = examples::for_me)]
-    #[reads(state::NAMES)]
-    ForMe {
-        account: AccountNumber,
-        places: Vec<(Resource, ReadPosition)>,
-        rows: u32,
-        page: PageRequest,
-    } = 18,
     #[ask(Reply::Concerned(PageResponse<AccountNumber>))]
     #[reads(
         state::HEADS,
@@ -900,10 +822,6 @@ pub enum Reply {
     } = 12,
     ChosenBy(Vec<AccountChoice>) = 13,
     PostedIn(PageResponse<Resource>) = 14,
-    Unread(Vec<UnreadCount>) = 15,
-    ReadCounts(Vec<ReadCount>) = 16,
-    Unreads(PageResponse<UnreadPlace>) = 17,
-    ForMe(PageResponse<UnreadPlace>) = 18,
     Concerned(PageResponse<AccountNumber>) = 19,
     Busy(Option<Holder>) = 20,
     Holders(PageResponse<Holder>) = 21,
@@ -946,23 +864,6 @@ pub enum Reply {
     Renamed(PageResponse<(String, Name)>) = 55,
     Newest(Vec<(Resource, u64, bool)>) = 56,
     Answering(PageResponse<AccountNumber>) = 57,
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct UnreadCount {
-    pub root_key: String,
-    pub to: u64,
-    pub meant: u64,
 }
 
 #[derive(

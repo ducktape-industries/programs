@@ -122,19 +122,6 @@ fn chosen(
     }))
 }
 
-pub(crate) fn level(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    root_key: &str,
-) -> Result<Level, Error> {
-    let resource_key = crate::address::resource_key(root_key);
-    if let Some(level) = chosen(ctx, account, resource_key)? {
-        return Ok(level);
-    }
-    let stated = stated(ctx, resource_key)?;
-    Ok(by_default(account, stated.as_ref()))
-}
-
 pub(crate) fn hears(
     ctx: &QueryCtx,
     account: AccountNumber,

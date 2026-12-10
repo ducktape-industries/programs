@@ -2,7 +2,7 @@
 //! message's mentions, a direct message's counterpart, and who took part in a thread before
 //! a reply.
 use super::rooms::{dm_on, open_on, seat_on};
-use super::{at, key, room};
+use super::{at, room};
 use crate::{Op, Query};
 use ::program::{MockChain, Origin, code};
 use attribution::{
@@ -730,63 +730,6 @@ fn a_manager_chooses_for_several_accounts_at_once() {
     assert_eq!(chosen_by(vec![4, 5]), [(4, false, None), (5, false, None)]);
 }
 
-fn unread(chain: &MockChain, account: u64, places: &[(&str, u64)]) -> Vec<(String, u64, u64)> {
-    let asked = crate::Query::Unread {
-        account,
-        places: places
-            .iter()
-            .map(|(id, since)| (room(id), *since))
-            .collect(),
-    };
-    let crate::Reply::Unread(counted) = chain.query(crate::PROGRAM, &asked).unwrap() else {
-        panic!()
-    };
-    counted
-        .into_iter()
-        .map(|count| (count.root_key, count.to, count.meant))
-        .collect()
-}
-
-#[test]
-fn unread_counts_what_is_meant_after_the_cursor_as_the_choice_allows() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, BO, "general", "m1", "a topic");
-    post(&chain, CY, "general", "m2", "hello");
-    post_in(&chain, BO, "general", "m3", "an aside", Some(1));
-    post_in(&chain, BO, "general", "m4", "on yours", Some(2));
-    post(&chain, BO, "general", "m5", "next topic");
-    post(&chain, CY, "general", "m6", "mine");
-    post(&chain, ADA, "general", "m7", "<@3> have a look");
-    let general = |to, meant| vec![(key("general"), to, meant)];
-    assert_eq!(
-        unread(&chain, 3, &[("general", 1)]),
-        general(7, 2),
-        "a reply in Cy's thread and a mention: a root tells only who listens"
-    );
-    assert_eq!(unread(&chain, 3, &[("general", 5)]), general(7, 1));
-    assert_eq!(unread(&chain, 3, &[("general", 7)]), general(7, 0));
-    assert_eq!(
-        unread(&chain, 3, &[("nowhere", 4), ("general", 6)]),
-        [(key("nowhere"), 4, 0), (key("general"), 7, 1)],
-        "in the order asked, a room no channel has counting nothing"
-    );
-    set_notices(&chain, CY, "general", Some(Notices::Mentions));
-    assert_eq!(
-        unread(&chain, 3, &[("general", 1)]),
-        general(7, 2),
-        "Mentions is the default"
-    );
-    set_notices(&chain, CY, "general", Some(Notices::Off));
-    assert_eq!(unread(&chain, 3, &[("general", 1)]), general(7, 0));
-    listen(&chain, CY, "general", true).unwrap();
-    assert_eq!(
-        unread(&chain, 3, &[("general", 1)]),
-        general(7, 4),
-        "listening, the aside in a thread Cy is not in counts too"
-    );
-}
-
 fn notify(chain: &MockChain, key: &[u8], id: &str, concerns: Vec<u64>) -> Result<(), String> {
     let op = Op::Notify {
         at: at("general", None),
@@ -828,18 +771,6 @@ fn a_notice_is_told_to_the_accounts_it_concerns_and_to_no_listener() {
         [(3, Reason::Defined(WATCH.into()))],
         "its author is told nothing of its own, Bo only listens, and Cy's wait still sees it"
     );
-    let general = |meant| vec![(key("general"), 2, meant)];
-    assert_eq!(unread(&chain, 2, &[("general", 0)]), general(1));
-    assert_eq!(unread(&chain, 1, &[("general", 0)]), general(0));
-    set_notices(&chain, CY, "general", Some(Notices::Mentions));
-    assert_eq!(
-        unread(&chain, 3, &[("general", 0)]),
-        general(1),
-        "a notice is addressed: a cut to mentions keeps it"
-    );
-    set_notices(&chain, CY, "general", Some(Notices::Off));
-    assert_eq!(unread(&chain, 3, &[("general", 0)]), general(0));
-
     let asked = crate::Query::MessageById {
         message_id: "n1".into(),
     };
@@ -898,14 +829,11 @@ fn notify_with_by_makes_its_account_follow_the_lines_thread_and_tells_it_nothing
     chain.submit(signed(ADA), crate::PROGRAM, &line).unwrap();
     let noticed = Reason::Defined(NOTICE.into());
     assert_eq!(held(&chain, chat_source("merged")), [(2, noticed)]);
-    let general = |head, meant| vec![(key("general"), head, meant)];
-    assert_eq!(unread(&chain, 3, &[("general", 0)]), general(1, 0));
     post_in(&chain, BO, "general", "why", "why this way?", Some(1));
     assert_eq!(
         held(&chain, chat_source("why")),
         [(1, in_thread()), (3, in_thread())]
     );
-    assert_eq!(unread(&chain, 3, &[("general", 0)]), general(2, 1));
     let by_whom = |message_id: &str, by| Op::Notify {
         at: at("general", None),
         message_id: message_id.into(),
@@ -1124,269 +1052,6 @@ fn a_reaction_stands_when_no_attribution_is_seated() {
         panic!()
     };
     assert_eq!(row.reactions.len(), 1);
-}
-
-#[test]
-fn read_counts_keep_timeline_and_involved_thread_positions_separate() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, BO, "general", "scope1", "a topic");
-    post_in(&chain, CY, "general", "scope2", "involved", Some(1));
-    post_in(&chain, BO, "general", "scope3", "a reply", Some(1));
-    post(&chain, BO, "general", "scope4", "another topic");
-    post_in(&chain, BO, "general", "scope5", "another reply", Some(1));
-    post_in(&chain, CY, "general", "scope6", "my reply", Some(1));
-    let mut position = crate::ReadPosition::at(2);
-    position.advance(None, 4);
-    let count = |position: crate::ReadPosition| {
-        let crate::Reply::ReadCounts(mut counts) = chain
-            .query(
-                crate::PROGRAM,
-                &crate::Query::ReadCounts {
-                    account: 3,
-                    places: vec![(room("general"), position)],
-                },
-            )
-            .unwrap()
-        else {
-            panic!("ReadCounts reply")
-        };
-        assert_eq!(counts.len(), 1);
-        counts.remove(0)
-    };
-    let counted = count(position.clone());
-    assert_eq!((counted.to, counted.unread, counted.meant,), (6, 2, 2));
-    assert_eq!(
-        unread(&chain, 3, &[("general", 2)]),
-        [(key("general"), 6, 2)]
-    );
-    set_notices(&chain, CY, "general", Some(Notices::Off));
-    let muted = count(position.clone());
-    assert_eq!((muted.unread, muted.meant), (2, 0));
-    position.advance(Some(1), 5);
-    let read = count(position);
-    assert_eq!((read.unread, read.meant), (0, 0));
-}
-
-#[test]
-fn unreads_lists_each_unread_timeline_and_thread_as_read_counts_counts_them() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, BO, "general", "places1", "a topic");
-    post_in(&chain, CY, "general", "places2", "involved", Some(1));
-    post_in(&chain, BO, "general", "places3", "a reply", Some(1));
-    post(&chain, BO, "general", "places4", "another topic");
-    post_in(&chain, BO, "general", "places5", "another reply", Some(1));
-    post(&chain, BO, "general", "places6", "a third topic");
-    let mut position = crate::ReadPosition::at(2);
-    position.advance(None, 4);
-    let rooms = vec![(room("general"), position.clone())];
-    let places = |page: store::PageRequest| {
-        let asked = crate::Query::Unreads {
-            account: 3,
-            places: rooms.clone(),
-            rows: 1,
-            page,
-        };
-        let crate::Reply::Unreads(places) = chain.query(crate::PROGRAM, &asked).unwrap() else {
-            panic!("Unreads reply")
-        };
-        places
-    };
-    let all = places(store::PageRequest::first(10));
-    assert_eq!(all.next, None);
-    let shown: Vec<_> = (all.items.iter())
-        .map(|place| {
-            let texts: Vec<_> = place.rows.iter().map(|row| row.text.clone()).collect();
-            let root = place.root.as_ref().map(|row| row.text.clone());
-            (place.thread, place.unread, place.first, texts, root)
-        })
-        .collect();
-    assert_eq!(
-        shown,
-        [
-            (None, 1, 6, vec!["a third topic".to_string()], None),
-            (
-                Some(1),
-                2,
-                3,
-                vec!["another reply".to_string()],
-                Some("a topic".to_string())
-            ),
-        ]
-    );
-    assert_eq!(all.items[1].meant, 2);
-    let crate::Reply::ReadCounts(counts) = chain
-        .query(
-            crate::PROGRAM,
-            &crate::Query::ReadCounts {
-                account: 3,
-                places: rooms.clone(),
-            },
-        )
-        .unwrap()
-    else {
-        panic!("ReadCounts reply")
-    };
-    let listed = (all.items.iter()).fold((0, 0), |(unread, meant), place| {
-        (unread + place.unread, meant + place.meant)
-    });
-    assert_eq!(listed, (counts[0].unread, counts[0].meant));
-    let parts = |page: &store::PageResponse<crate::UnreadPlace>| -> Vec<_> {
-        (page.items.iter())
-            .map(|place| (place.thread, place.unread, place.first))
-            .collect()
-    };
-    let first = places(store::PageRequest::first(2));
-    assert_eq!(parts(&first), [(None, 1, 6), (Some(1), 1, 5)]);
-    let rest = places(store::PageRequest::resume(first.next, 2));
-    assert_eq!((parts(&rest), rest.next), (vec![(Some(1), 1, 3)], None));
-}
-
-#[test]
-fn for_me_pages_only_the_unread_messages_meant_for_the_reader() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, BO, "general", "forme1", "a topic");
-    post_in(&chain, CY, "general", "forme2", "involved", Some(1));
-    post_in(&chain, BO, "general", "forme3", "a reply", Some(1));
-    post(&chain, BO, "general", "forme4", "another topic");
-    post_in(&chain, BO, "general", "forme5", "another reply", Some(1));
-    post(&chain, BO, "general", "forme6", "a third topic");
-    let rooms = vec![(room("general"), crate::ReadPosition::at(2))];
-    let places = |after: Option<Vec<u8>>| {
-        let asked = crate::Query::ForMe {
-            account: 3,
-            places: rooms.clone(),
-            rows: 1,
-            page: store::PageRequest {
-                after,
-                limit: Some(1),
-            },
-        };
-        let crate::Reply::ForMe(places) = chain.query(crate::PROGRAM, &asked).unwrap() else {
-            panic!("ForMe reply")
-        };
-        places
-    };
-    let shown = |places: &[crate::UnreadPlace]| -> Vec<_> {
-        (places.iter())
-            .map(|place| {
-                let texts: Vec<_> = place.rows.iter().map(|row| row.text.clone()).collect();
-                (place.thread, place.unread, place.meant, place.first, texts)
-            })
-            .collect()
-    };
-    let first = places(None);
-    assert_eq!(
-        shown(&first.items),
-        [(Some(1), 1, 1, 5, vec!["another reply".to_string()])],
-        "the newer topics mean nothing to the reader and fill no page"
-    );
-    let rest = places(first.next.clone());
-    assert_eq!(
-        shown(&rest.items),
-        [(Some(1), 1, 1, 3, vec!["a reply".to_string()])]
-    );
-    assert_eq!(rest.next, None);
-}
-
-#[test]
-fn unreads_find_the_few_unread_under_a_long_read_history() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, BO, "general", "long1", "an old topic");
-    post(&chain, BO, "general", "long2", "a read topic");
-    post_in(&chain, BO, "general", "long3", "a read reply", Some(2));
-    for n in 4..=300 {
-        post(&chain, BO, "general", &format!("long{n}"), "read long ago");
-    }
-    post_in(
-        &chain,
-        BO,
-        "general",
-        "long301",
-        "the old thread wakes",
-        Some(1),
-    );
-    post(&chain, BO, "general", "long302", "a new topic");
-    let mut position = crate::ReadPosition::at(0);
-    position.advance(None, 300);
-    position.advance(Some(2), 3);
-    let rooms = vec![(room("general"), position)];
-    let asked = crate::Query::Unreads {
-        account: 3,
-        places: rooms.clone(),
-        rows: 1,
-        page: store::PageRequest::first(200),
-    };
-    let crate::Reply::Unreads(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
-        panic!("Unreads reply")
-    };
-    let parts: Vec<_> = (page.items.iter())
-        .map(|place| (place.thread, place.unread, place.first))
-        .collect();
-    assert_eq!(
-        (parts, page.next),
-        (vec![(None, 1, 302), (Some(1), 1, 301)], None)
-    );
-    let crate::Reply::ReadCounts(counts) = chain
-        .query(
-            crate::PROGRAM,
-            &crate::Query::ReadCounts {
-                account: 3,
-                places: rooms,
-            },
-        )
-        .unwrap()
-    else {
-        panic!("ReadCounts reply")
-    };
-    assert_eq!((counts[0].to, counts[0].unread), (302, 2));
-}
-
-#[test]
-fn unread_replies_under_a_deleted_root_stay_unread_whoever_wrote_the_roots() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, BO, "general", "gone1", "a topic to delete");
-    post(&chain, ADA, "general", "gone2", "another author's topic");
-    post_in(&chain, BO, "general", "gone3", "a reply", Some(2));
-    post_in(&chain, ADA, "general", "gone4", "a reply", Some(1));
-    let delete = Op::Delete {
-        resource: room("general"),
-        seq: 1,
-    };
-    chain.submit(signed(BO), crate::PROGRAM, &delete).unwrap();
-    let mut position = crate::ReadPosition::at(0);
-    position.advance(None, 2);
-    let rooms = vec![(room("general"), position)];
-    let asked = crate::Query::Unreads {
-        account: 3,
-        places: rooms.clone(),
-        rows: 1,
-        page: store::PageRequest::first(200),
-    };
-    let crate::Reply::Unreads(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
-        panic!("Unreads reply")
-    };
-    let parts: Vec<_> = (page.items.iter())
-        .map(|place| (place.thread, place.unread, place.first))
-        .collect();
-    assert_eq!(parts, [(Some(1), 1, 4), (Some(2), 1, 3)]);
-    let crate::Reply::ReadCounts(counts) = chain
-        .query(
-            crate::PROGRAM,
-            &crate::Query::ReadCounts {
-                account: 3,
-                places: rooms,
-            },
-        )
-        .unwrap()
-    else {
-        panic!("ReadCounts reply")
-    };
-    assert_eq!(counts[0].unread, 2);
 }
 
 #[test]
