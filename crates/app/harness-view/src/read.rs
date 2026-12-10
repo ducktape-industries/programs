@@ -1094,36 +1094,24 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
 }
 
 pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Vec<u8>, String> {
-    let mut at = at;
-    let mut bytes = Vec::new();
-    loop {
-        let asked = files::ask::Read {
-            path: path.to_owned(),
-            at,
-            offset: bytes.len() as u64,
-            len: files::CHUNK_SIZE,
-        };
-        let answered = host.query(asked).await;
-        let not_found = answered
-            .as_ref()
-            .is_err_and(|refusal| refusal.code == files::code::NOT_FOUND);
-        let read_at_a_pruned_snapshot = at.is_some() && not_found;
-        if read_at_a_pruned_snapshot {
-            at = None;
-            bytes.clear();
-            continue;
-        }
-        let contents = answered.map_err(|refusal| design::sentence(&refusal))?;
-        // a read short of the size it states would never end
-        if contents.bytes.is_empty() && !contents.eof {
-            return Err(format!("{path} ended before the size files gives it."));
-        }
-        at = Some(contents.snapshot);
-        bytes.extend(contents.bytes);
-        if contents.eof {
-            return Ok(bytes);
-        }
-    }
+    let said = |refusal: Error| design::sentence(&refusal);
+    let object = match config_file(host, path, at).await.map_err(said)? {
+        None if at.is_some() => config_file(host, path, None).await.map_err(said)?,
+        object => object,
+    };
+    let Some(object) = object else {
+        return Err(format!("No file is at {path}."));
+    };
+    let bytes = view::pictures::read_blob(host, &object)
+        .await
+        .map_err(said)?;
+    let file: files::FileObj = abi::decode(&bytes).map_err(|refusal| refusal.sentence)?;
+    let pieces =
+        (file.pieces(0, file.size)).map_err(|index| format!("{path} lacks chunk {index}."))?;
+    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
+    view::pictures::read_pieces(host, pieces)
+        .await
+        .map_err(said)
 }
 
 /// The thread at `place`: the open one, else the last one there.

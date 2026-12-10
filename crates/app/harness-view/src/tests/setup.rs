@@ -192,9 +192,9 @@ fn an_agent_whose_file_names_no_provider_opens_its_setup_to_pick_one() {
 }
 
 #[test]
-fn a_save_whose_snapshot_was_pruned_between_two_reads_reads_the_file_again_at_the_head() {
-    const BEFORE: &str = "+++\nmodel = \"claude-older-model\"\n+++\n\nYou were Scout.\n";
-    const FIRST: usize = 24;
+fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
+    const HEAD: BlobId = BlobId::Sha256([0x0d; 32]);
+    const CHUNK: BlobId = BlobId::Sha256([0x0e; 32]);
     let (mut cx, _) = seated(pinned(), EDDY);
     files_take(&cx);
     let scout = path_of(EDDY, "Scout");
@@ -203,56 +203,57 @@ fn a_save_whose_snapshot_was_pruned_between_two_reads_reads_the_file_again_at_th
             files::Query::Guarded { path } => {
                 Ok(files::Reply::Guarded((path == scout).then_some(path)))
             }
-            files::Query::Read { at, offset, .. } => {
-                let (bytes, eof) = match (at, offset) {
-                    (Some(_), 0) => (BEFORE.as_bytes()[..FIRST].to_vec(), false),
-                    (Some(_), _) => {
-                        return Err(view::host::Error::new(
-                            files::code::NOT_FOUND,
-                            "tree 00 is pruned on this node; an archival node keeps history",
-                        ));
-                    }
-                    (None, offset) => (PINNED.as_bytes()[offset as usize..].to_vec(), true),
-                };
-                Ok(files::Reply::Contents(files::Contents {
-                    snapshot: SNAPSHOT,
-                    size: PINNED.len() as u64,
-                    offset,
-                    bytes,
-                    eof,
-                }))
-            }
+            files::Query::Stat { at: Some(_), .. } => Err(view::host::Error::new(
+                files::code::NOT_FOUND,
+                "tree 00 is pruned on this node; an archival node keeps history",
+            )),
+            files::Query::Stat { path, at: None } => Ok(files::Reply::Stat {
+                snapshot: Some(SNAPSHOT),
+                entry: Some(files::EntryInfo {
+                    path,
+                    node: files::Node::File {
+                        file: HEAD,
+                        size: PINNED.len() as u64,
+                        exec: false,
+                    },
+                    meta: Default::default(),
+                }),
+            }),
             other => panic!("unexpected query: {other:?}"),
         });
+    cx.host().handle::<view::methods::BlobGet>(|id| {
+        let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
+        Ok(match () {
+            () if named(HEAD) => Some(abi::encode(&files::FileObj {
+                size: PINNED.len() as u64,
+                chunks: vec![CHUNK],
+                meta: Default::default(),
+            })),
+            () if named(CHUNK) => Some(PINNED.as_bytes().to_vec()),
+            () => None,
+        })
+    });
     open_setup(&mut cx);
     cx.simulate_click("setup-save");
     cx.run_until_parked();
     assert_eq!(commits(&cx).len(), 1, "{:?}", cx.texts());
-    let reads: Vec<(Option<BlobId>, u64)> = cx
+    let stats: Vec<Option<BlobId>> = cx
         .host()
         .requests::<Query<files::Files>>()
         .into_iter()
         .filter_map(|query| match query {
-            files::Query::Read { at, offset, .. } => Some((at, offset)),
+            files::Query::Stat { at, .. } => Some(at),
             _ => None,
         })
         .collect();
-    let restarted_at_the_head_from_its_start = [
-        (Some(SNAPSHOT), 0),
-        (Some(SNAPSHOT), FIRST as u64),
-        (None, 0),
-    ];
-    assert!(
-        reads.ends_with(&restarted_at_the_head_from_its_start),
-        "{reads:?}"
-    );
+    assert!(stats.ends_with(&[Some(SNAPSHOT), None]), "{stats:?}");
     assert_eq!(
         commits(&cx),
         [commit_of(
             &path_of(EDDY, "Scout"),
             &PINNED.replace("service = \"ccs\"\n", "")
         )],
-        "the head's text whole but the service it no longer names, none of the pruned read's first chunk"
+        "the head's text whole but the service it no longer names"
     );
 }
 

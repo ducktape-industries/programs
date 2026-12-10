@@ -106,6 +106,31 @@ fn agent(number: u64, name: &str, manager: u64, scripted: bool) -> identity::Acc
 }
 
 const SNAPSHOT: BlobId = BlobId::Sha256([0xab; 32]);
+
+fn named_by(seed: u8, path: &str) -> BlobId {
+    let mut id = [seed; 32];
+    for (at, byte) in path.bytes().enumerate() {
+        id[at % 32] = id[at % 32].rotate_left(3) ^ byte;
+    }
+    BlobId::Sha256(id)
+}
+
+fn object_of(path: &str) -> BlobId {
+    named_by(0x0b, path)
+}
+
+fn chunk_of(path: &str) -> BlobId {
+    named_by(0xc0, path)
+}
+
+fn text_at(net: &Net, path: &str) -> Option<String> {
+    let named = net.files.iter().find(|(at, _)| *at == path);
+    let setup = net.setups.iter().find(|setup| setup.path == path);
+    let written = setup
+        .and_then(|setup| setup.configured.config())
+        .map(|(_, config)| config.write(&provided()));
+    named.map(|(_, text)| text.clone()).or(written)
+}
 const SONNET: &str = "claude-sonnet-5-5";
 const ANTHROPIC: &str = "anthropic";
 
@@ -1156,13 +1181,7 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .then_some(path),
             ),
             files::Query::Read { path, offset, .. } => {
-                let named = net.files.iter().find(|(at, _)| *at == path);
-                let setup = net.setups.iter().find(|setup| setup.path == path);
-                let written = setup
-                    .and_then(|setup| setup.configured.config())
-                    .map(|(_, config)| config.write(&provided()));
-                let text = named.map(|(_, text)| text.clone()).or(written);
-                let Some(text) = text else {
+                let Some(text) = text_at(&net, &path) else {
                     return Err(view::host::Error::new(
                         files::code::NOT_FOUND,
                         format!("no file at {path}"),
@@ -1182,7 +1201,7 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     files::EntryInfo {
                         path: path.clone(),
                         node: files::Node::File {
-                            file: SNAPSHOT,
+                            file: object_of(&path),
                             size: 0,
                             exec: false,
                         },
@@ -1192,6 +1211,24 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
             },
             other => panic!("unexpected query: {other:?}"),
         })
+    });
+    let shared = net.clone();
+    cx.host().handle::<view::methods::BlobGet>(move |id| {
+        let net = shared.borrow();
+        let held = net.setups.iter().find_map(|setup| {
+            let text = text_at(&net, &setup.path)?;
+            let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
+            match () {
+                () if named(object_of(&setup.path)) => Some(abi::encode(&files::FileObj {
+                    size: text.len() as u64,
+                    chunks: vec![chunk_of(&setup.path)],
+                    meta: Default::default(),
+                })),
+                () if named(chunk_of(&setup.path)) => Some(text.into_bytes()),
+                () => None,
+            }
+        });
+        Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
     cx.open::<Agents>();
     cx.host().stream::<HostSession>().send(Session {
