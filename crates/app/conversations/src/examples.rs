@@ -874,3 +874,19 @@ pub(crate) fn archived() -> Query {
         limit: 10,
     }
 }
+
+pub(crate) fn answer() -> Op {
+    Op::Answer {
+        resource: room(),
+        thread: Some(4),
+        answering: true,
+    }
+}
+
+pub(crate) fn answering() -> Query {
+    Query::Answering {
+        resource: room(),
+        thread: Some(4),
+        page: twenty(),
+    }
+}

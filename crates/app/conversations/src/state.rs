@@ -48,6 +48,7 @@ pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/")
 pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
 pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
 pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
+pub const ANSWERING: Map<(RootKey, Option<Seq>, AccountNumber), u64> = Map::new("answering/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const POST_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("post-watcher/");
 pub const NAMES: Map<ProgramId, crate::names::Name> = Map::new("program-name/");
@@ -94,6 +95,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),
+    ANSWERING.table(),
     PLACE_WATCHERS.table(),
     POST_WATCHERS.table(),
     NAMES.table(),

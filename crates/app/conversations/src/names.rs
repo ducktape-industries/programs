@@ -129,6 +129,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Follow { resource, .. }
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
+        | Op::Answer { resource, .. }
         | Op::Break { resource, .. }
         | Op::SealGroup { resource }
         | Op::Commit { resource, .. }
@@ -176,6 +177,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Concerned { resource, .. }
         | Query::Busy { resource, .. }
         | Query::Holders { resource, .. }
+        | Query::Answering { resource, .. }
         | Query::Clients { resource, .. }
         | Query::Repliers { resource, .. }
         | Query::InTimeline { resource, .. }
@@ -304,6 +306,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::AccountUploads(_)
         | Reply::Hearing(_)
         | Reply::Reached(_)
+        | Reply::Answering(_)
         | Reply::Renamed(_) => Ok(()),
     }
 }

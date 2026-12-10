@@ -20,6 +20,8 @@ struct Fake {
     last: Option<AccountNumber>,
     agents: Vec<AccountNumber>,
     as_thread: bool,
+    answering: Vec<AccountNumber>,
+    resource_answering: Vec<AccountNumber>,
 }
 
 impl Fake {
@@ -69,6 +71,16 @@ impl Fake {
         self.as_thread = true;
         self
     }
+
+    fn answers(mut self, agent: AccountNumber) -> Fake {
+        self.answering.push(agent);
+        self
+    }
+
+    fn answers_at_resource(mut self, agent: AccountNumber) -> Fake {
+        self.resource_answering.push(agent);
+        self
+    }
 }
 
 impl Place for Fake {
@@ -90,6 +102,13 @@ impl Place for Fake {
 
     fn top_level_as_thread(&self) -> Result<bool, Error> {
         Ok(self.as_thread)
+    }
+
+    fn answering(&self) -> Result<Vec<Vec<AccountNumber>>, Error> {
+        Ok(vec![
+            self.answering.clone(),
+            self.resource_answering.clone(),
+        ])
     }
 }
 
@@ -390,4 +409,64 @@ fn at_a_top_level_that_goes_on_as_a_thread_a_tag_and_an_agents_call_still_decide
         Turn::Nobody,
         "an agent's untagged word wakes no one"
     );
+}
+
+#[test]
+fn a_persons_untagged_message_passes_to_the_agent_answering_there_over_an_earlier_responder() {
+    let place = Fake::new().answers(TECH).answered_last(REVIEWER);
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
+    assert_eq!(
+        turn(top(PERSON), &place.top_level_as_thread()),
+        Turn::One(TECH)
+    );
+    let listened = Fake::new()
+        .answers(TECH)
+        .listens(CHIEF)
+        .answered_last(CHIEF);
+    assert_eq!(turn(top(PERSON), &listened), Turn::One(TECH));
+    let unanswered = Fake::new().answered_last(REVIEWER);
+    assert_eq!(turn(reply(PERSON), &unanswered), Turn::One(REVIEWER));
+}
+
+#[test]
+fn of_several_agents_answering_there_the_first_to_say_so_takes_it_whoever_wrote_last() {
+    let place = Fake::new()
+        .answers(TECH)
+        .answers(REVIEWER)
+        .answered_last(REVIEWER);
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
+    assert_eq!(
+        turn(top(PERSON), &place.top_level_as_thread()),
+        Turn::One(TECH)
+    );
+}
+
+#[test]
+fn a_thread_whose_answerers_all_turned_it_off_passes_to_its_resources_answerer() {
+    let place = Fake::new()
+        .answers(GRACE)
+        .hears(GRACE, Hears::Off)
+        .answers_at_resource(TECH)
+        .answered_last(REVIEWER);
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
+    let thread_first = Fake::new().answers(GRACE).answers_at_resource(TECH);
+    assert_eq!(turn(reply(PERSON), &thread_first), Turn::One(GRACE));
+}
+
+#[test]
+fn an_agent_answering_there_takes_no_tag_of_another_no_agents_word_and_nothing_once_off() {
+    let tagged = Said {
+        tags: &[CHIEF],
+        ..reply(PERSON)
+    };
+    let place = Fake::new().answers(TECH);
+    assert_eq!(turn(tagged, &place), Turn::One(CHIEF));
+    assert_eq!(turn(reply(GRACE), &place), Turn::Nobody);
+    let mentions = Fake::new().answers(TECH).hears(TECH, Hears::Mentions);
+    assert_eq!(turn(reply(PERSON), &mentions), Turn::One(TECH));
+    let off = Fake::new()
+        .answers(TECH)
+        .hears(TECH, Hears::Off)
+        .answered_last(REVIEWER);
+    assert_eq!(turn(reply(PERSON), &off), Turn::One(REVIEWER));
 }

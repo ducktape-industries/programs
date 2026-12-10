@@ -167,6 +167,11 @@ impl Program for Conversations {
             Op::Release { resource, thread } => {
                 crate::leases::release(ctx, &sender, &key(&resource)?, thread)
             }
+            Op::Answer {
+                resource,
+                thread,
+                answering,
+            } => crate::answering::answer(ctx, &key(&resource)?, thread, answering),
             Op::Break { resource, thread } => {
                 crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)
             }
@@ -647,6 +652,19 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
         Query::Hearing { resource } => (
             Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
+            vec![],
+        ),
+        Query::Answering {
+            resource,
+            thread,
+            page,
+        } => (
+            Reply::Answering(crate::answering::answering(
+                ctx,
+                &key(&resource)?,
+                thread,
+                &page,
+            )?),
             vec![],
         ),
         Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),

@@ -37,6 +37,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Follow { .. }
         | Op::Take { .. }
         | Op::Release { .. }
+        | Op::Answer { .. }
         | Op::Break { .. }
         | Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }

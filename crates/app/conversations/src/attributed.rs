@@ -361,6 +361,10 @@ impl crate::turn::Place for Gathered<'_> {
         let top_level = crate::hearing::top_level(self.ctx, &self.row.root_key)?;
         Ok(top_level == TopLevel::AsThread)
     }
+
+    fn answering(&self) -> Result<Vec<Vec<AccountNumber>>, Error> {
+        crate::answering::at(self.ctx, &self.row.root_key, self.row.thread)
+    }
 }
 
 impl Gathered<'_> {

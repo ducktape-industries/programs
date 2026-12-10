@@ -186,6 +186,9 @@ pub fn describe(op: &Op) -> Description {
         ),
         Op::Take { resource, thread } => ("Hold a place", place(resource, thread)),
         Op::Release { resource, thread } => ("Let go of a place", place(resource, thread)),
+        Op::Answer {
+            resource, thread, ..
+        } => ("Answer at a place", place(resource, thread)),
         Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
         Op::WatchPlaces { .. } => ("Be told when holds end", vec![]),
         Op::WatchPosts { .. } => ("Be told every post", vec![]),

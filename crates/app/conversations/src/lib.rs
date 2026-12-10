@@ -7,6 +7,7 @@ pub use access::{
     Told,
 };
 pub mod address;
+mod answering;
 pub use address::{Address, Part, Resource};
 mod attached;
 pub mod attributed;
@@ -305,6 +306,12 @@ pub enum Op {
     RegisterHearingAt { hearing: Tags, top_level: TopLevel } = 41,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
     RegisterPlaceOf { place_of: Tags } = 42,
+    #[tool_op(description = "Say whether you answer at a place: a resource's conversation, or one thread of it (thread its root seq). A person's untagged message there then passes its turn to the first to say so, before its listeners and its last responder, a thread's answerers before its place's; answering false takes it back.", example = examples::answer)]
+    Answer {
+        resource: Resource,
+        thread: Option<u64>,
+        answering: bool,
+    } = 43,
 }
 
 #[derive(
@@ -857,6 +864,15 @@ pub enum Query {
         parts: Vec<Vec<Part>>,
         page: PageRequest,
     } = 63,
+    #[ask(Reply::Answering(PageResponse<AccountNumber>))]
+    #[reads(state::ANSWERING)]
+    #[tool_query(description = "The accounts that answer at a place (Answer): a resource's conversation, or one thread of it (thread its root seq), a page at a time in account order.", example = examples::answering)]
+    #[reads(state::NAMES)]
+    Answering {
+        resource: Resource,
+        thread: Option<u64>,
+        page: PageRequest,
+    } = 64,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -929,6 +945,7 @@ pub enum Reply {
     Place(Option<Address>) = 54,
     Renamed(PageResponse<(String, Name)>) = 55,
     Newest(Vec<(Resource, u64, bool)>) = 56,
+    Answering(PageResponse<AccountNumber>) = 57,
 }
 
 #[derive(
@@ -1324,6 +1341,7 @@ fn op_variants_only_append() {
             "PostAccountMls",
             "RegisterHearingAt",
             "RegisterPlaceOf",
+            "Answer",
         ]
     );
 }

@@ -1729,6 +1729,11 @@
               42,
               "RegisterPlaceOf",
               "Op__RegisterPlaceOf"
+            ],
+            [
+              43,
+              "Answer",
+              "Op__Answer"
             ]
           ]
         }
@@ -1778,6 +1783,29 @@
               [
                 "image",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Answer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "answering",
+                "bool"
               ]
             ]
           }
@@ -3990,6 +4018,11 @@
               63,
               "PartHeads",
               "Query__PartHeads"
+            ],
+            [
+              64,
+              "Answering",
+              "Query__Answering"
             ]
           ]
         }
@@ -4050,6 +4083,29 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Answering",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -5703,6 +5759,11 @@
               56,
               "Newest",
               "Reply__Newest"
+            ],
+            [
+              57,
+              "Answering",
+              "Reply__Answering"
             ]
           ]
         }
@@ -5739,6 +5800,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(u64, u64, Vec<u8>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Answering",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
             ]
           }
         }
@@ -6919,6 +6992,10 @@
               [
                 "lease/",
                 "Lease"
+              ],
+              [
+                "answering/",
+                "u64"
               ],
               [
                 "place-watcher/",

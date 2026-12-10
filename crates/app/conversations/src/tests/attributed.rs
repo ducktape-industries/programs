@@ -1596,3 +1596,59 @@ fn an_untagged_reply_after_an_agents_reply_that_tagged_another_agent_passes_to_i
     assert!(follow.contains(&(4, turn())));
     assert!(!follow.contains(&(5, turn())));
 }
+
+#[test]
+fn a_persons_untagged_reply_passes_to_the_agent_answering_at_its_thread_over_its_last_responder() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    let quiet: &[u8] = b"quiet-key";
+    agent_on(&chain, scout, 4);
+    agent_on(&chain, quiet, 5);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, quiet, "general", "aside", "an aside", Some(1));
+    let answer = |answering: bool| Op::Answer {
+        resource: room("general"),
+        thread: Some(1),
+        answering,
+    };
+    chain
+        .submit(signed(scout), crate::PROGRAM, &answer(true))
+        .unwrap();
+    let answering = || {
+        let asked = Query::Answering {
+            resource: room("general"),
+            thread: Some(1),
+            page: PageRequest::every(),
+        };
+        let reply: crate::Reply = chain.query(crate::PROGRAM, &asked).unwrap();
+        match reply {
+            crate::Reply::Answering(page) => page.items,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(answering(), [4]);
+    let reached = |message_id: &str| {
+        let asked = Query::Reached {
+            message_id: message_id.into(),
+            page: PageRequest::every(),
+        };
+        let reply: crate::Reply = chain.query(crate::PROGRAM, &asked).unwrap();
+        match reply {
+            crate::Reply::Reached(page) => page.items,
+            other => panic!("{other:?}"),
+        }
+    };
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    assert_eq!(
+        reached("follow"),
+        [1, 4],
+        "the agent answering there, not the last responder"
+    );
+    chain
+        .submit(signed(scout), crate::PROGRAM, &answer(false))
+        .unwrap();
+    assert!(answering().is_empty());
+    post_in(&chain, BO, "general", "again", "still there?", Some(1));
+    assert_eq!(reached("again"), [1, 5]);
+}

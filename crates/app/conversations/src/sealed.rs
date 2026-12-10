@@ -36,6 +36,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Delete { resource, .. }
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
+        | Op::Answer { resource, .. }
         | Op::Break { resource, .. }
         | Op::PrepareLive { resource }
         | Op::Listen { resource, .. }
