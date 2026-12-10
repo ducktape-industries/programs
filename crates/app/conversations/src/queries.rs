@@ -281,6 +281,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Repliers(_)
         | Reply::Sealing(_)
         | Reply::Heads(_)
+        | Reply::Newest(_)
         | Reply::Label(_)
         | Reply::Parts(_)
         | Reply::Wraps(_)

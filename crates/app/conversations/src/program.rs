@@ -673,6 +673,20 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             }
             (Reply::Heads(heads), vec![])
         }
+        Query::Newest { resources } => {
+            let me = reader.account(ctx)?;
+            let mut newest = Vec::new();
+            for resource in resources {
+                let root_key = key(&resource)?;
+                let Some(head) = crate::state::HEADS.get(ctx, &root_key)? else {
+                    continue;
+                };
+                let written = crate::state::stored(ctx, &(root_key, head))?;
+                let mine = written.is_some_and(|row| me.as_ref() == Some(&row.author));
+                newest.push((resource, head, mine));
+            }
+            (Reply::Newest(newest), vec![])
+        }
         Query::Renamed { page } => (
             Reply::Renamed(crate::state::NAMES.range(ctx, &page)?),
             vec![],

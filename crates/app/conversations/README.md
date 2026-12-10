@@ -132,6 +132,10 @@ seq sits at, so a read by resource and seq finds it. `Roots`, `MessagesAroundAt`
 its own place. A message ahead of a part in
 an anchor is refused. `Parts` pages a resource's parts that hold a message, each with its anchor,
 how many messages show in its timeline and its newest seq, replies counted.
+`Heads` answers each asked resource's newest seq, replies counted, and `Newest` the same with
+whether the asking reader wrote that message: a list marks a room unread by comparing its head
+with the reader's own cursor, passes over one whose newest message is the reader's, and walks no
+message to do it.
 
 ## Threads
 

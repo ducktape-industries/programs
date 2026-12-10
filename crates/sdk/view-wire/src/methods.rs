@@ -976,6 +976,23 @@ pub struct NoticeOfChange {
 pub struct ReadPlaces {
     pub places: Vec<ReadPlace>,
 }
+/// How many of the person's notices linked into conversations of one program are unread: every conversation whose count is above 0 in the first item of `host.notice_counts`, then the conversations whose count moved, one that emptied as 0.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeCounts {
+    pub counts: Vec<NoticeCount>,
+}
+/// One conversation, named by its link path under conversations, and how many of the person's notices linked into it are unread.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeCount {
+    pub conversation: String,
+    pub unread: u32,
+}
 /// One conversation, named by its link path under conversations, read to `read_to`, each thread read to its newest reply seen, and everything at or below `since` read, threads included.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -2234,6 +2251,8 @@ methods! {
     NotifyChange, "notify.change", NoticeOfChange, Delivery;
     /// `host.read_places`: a subscription to where this person has read the conversations of the named program on this device, as the host keeps it from what conversations' views show: the first item every such place, then an item per move with the places that moved. `unknown_request` before.
     WatchReadPlaces, "host.read_places", String, ReadPlaces;
+    /// `host.notice_counts`: a subscription to how many of this person's notices linked into each conversation of the named program are unread, as the host's notification centre keeps them while it files and reads notices: the first item every conversation with a count above 0, then an item per move with the counts that moved. `unknown_request` before.
+    WatchNoticeCounts, "host.notice_counts", String, NoticeCounts;
     /// `host.shown`: where this person has read a conversation the view draws itself, which the host keeps forward only, as it keeps a framed conversation's `conversations.shown`. `unknown_request` before.
     TellShown, "host.shown", ReadPlace, ();
     /// `notify.seen_all`: the reader has seen everything this view posted itself (`notify.post`, `notify.about`, `notify.sealed`): the host marks those rows of its program read and takes down their banners. Rows filed from attribution changes and another view's rows are never touched. `unknown_request` before.

@@ -2683,6 +2683,18 @@
     "request": "chat"
   },
   {
+    "kind": "host.notice_counts",
+    "reply": {
+      "counts": [
+        {
+          "conversation": "chat/room/engineering",
+          "unread": 2
+        }
+      ]
+    },
+    "request": "chat"
+  },
+  {
     "kind": "host.shown",
     "reply": null,
     "request": {

@@ -1108,6 +1108,15 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 }],
             },
         ),
+        exchange::<methods::WatchNoticeCounts>(
+            "chat".into(),
+            methods::NoticeCounts {
+                counts: vec![methods::NoticeCount {
+                    conversation: "chat/room/engineering".into(),
+                    unread: 2,
+                }],
+            },
+        ),
         exchange::<methods::TellShown>(
             methods::ReadPlace {
                 conversation: "chat/room/engineering".into(),

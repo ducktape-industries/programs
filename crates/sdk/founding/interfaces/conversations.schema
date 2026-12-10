@@ -63,6 +63,18 @@
       }
     ],
     [
+      "(Resource, u64, bool)",
+      {
+        "tuple": {
+          "elements": [
+            "Resource",
+            "u64",
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Name)",
       {
         "tuple": {
@@ -3968,6 +3980,11 @@
               61,
               "Renamed",
               "Query__Renamed"
+            ],
+            [
+              62,
+              "Newest",
+              "Query__Newest"
             ]
           ]
         }
@@ -4689,6 +4706,21 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Newest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resources",
+                "Vec<Resource>"
               ]
             ]
           }
@@ -5638,6 +5670,11 @@
               55,
               "Renamed",
               "Reply__Renamed"
+            ],
+            [
+              56,
+              "Newest",
+              "Reply__Newest"
             ]
           ]
         }
@@ -6017,6 +6054,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<MlsRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Newest",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Resource, u64, bool)>"
             ]
           }
         }
@@ -7113,6 +7162,19 @@
       {
         "sequence": {
           "elements": "(Resource, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Resource, u64, bool)>",
+      {
+        "sequence": {
+          "elements": "(Resource, u64, bool)",
           "length_range": {
             "end": 4294967295,
             "start": 0

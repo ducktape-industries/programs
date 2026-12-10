@@ -845,6 +845,10 @@ pub enum Query {
     #[reads(state::NAMES)]
     #[tool_query(description = "A page of the renamed programs' names: a current name with the name its conversations are kept under (StoredAs, the first it had), and that kept name with the current one (Now). A client that builds conversations' keys or cursors itself (a view matching written keys, a sealed client naming its device group) builds them from the kept name.", example = examples::renamed)]
     Renamed { page: PageRequest } = 61,
+    #[ask(Reply::Newest(Vec<(Resource, u64, bool)>))]
+    #[reads(state::HEADS, state::SEQ_PLACES, state::MESSAGES)]
+    #[tool_query(description = "The newest seq of each of resources' conversations, replies counted, and whether the asking reader wrote that message; one with no message yet is left out.", example = examples::newest)]
+    Newest { resources: Vec<Resource> } = 62,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -916,6 +920,7 @@ pub enum Reply {
     Reached(PageResponse<AccountNumber>) = 53,
     Place(Option<Address>) = 54,
     Renamed(PageResponse<(String, Name)>) = 55,
+    Newest(Vec<(Resource, u64, bool)>) = 56,
 }
 
 #[derive(

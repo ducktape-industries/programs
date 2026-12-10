@@ -680,6 +680,12 @@ pub(crate) fn heads() -> Query {
     }
 }
 
+pub(crate) fn newest() -> Query {
+    Query::Newest {
+        resources: vec![room(), sealed_room()],
+    }
+}
+
 pub(crate) fn renamed() -> Query {
     Query::Renamed { page: twenty() }
 }

@@ -200,7 +200,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Unreads { places, .. }
         | Query::ForMe { places, .. } => names.resources(places.iter_mut().map(|(at, _)| at)),
         Query::Quotes { sources, .. } => names.resources(sources.iter_mut().map(|(at, _)| at)),
-        Query::Sealing { resources } | Query::Heads { resources } => {
+        Query::Sealing { resources } | Query::Heads { resources } | Query::Newest { resources } => {
             names.resources(resources.iter_mut())
         }
         Query::KeyPackages { program, .. }
@@ -252,6 +252,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.resources(heads.iter_mut().map(|(at, _)| at))
         }
         Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
+        Reply::Newest(newest) => names.resources(newest.iter_mut().map(|(at, _, _)| at)),
         Reply::Place(at) => at.iter_mut().try_for_each(|at| names.address(at)),
         Reply::Quoted(page) => page.items.iter_mut().try_for_each(|((at, _), row)| {
             names.resource(at)?;
