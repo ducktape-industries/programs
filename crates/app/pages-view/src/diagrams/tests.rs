@@ -1,4 +1,4 @@
-use mermaid_view::frame::{self, Told};
+use mermaid_view_contract::{self as frame, Told};
 use view::prelude::*;
 use view::testing::TestAppContext;
 use view::wire::Node;

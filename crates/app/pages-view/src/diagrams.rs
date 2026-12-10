@@ -1,6 +1,6 @@
 //! A code block whose language draws as a diagram: the reader's choice of its source or its
 //! drawing, the height its frame last told, and why a source drew nothing, kept while the page is open.
-use mermaid_view::frame::{self, Told};
+use mermaid_view_contract::{self as frame, Told};
 use view::prelude::*;
 use view::{FrameAsked, FrameStopped};
 

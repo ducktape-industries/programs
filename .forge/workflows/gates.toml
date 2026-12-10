@@ -1,7 +1,8 @@
-# fmt, workspace clippy and the harness tests hold every merge: forge's merge line runs each once on
-# each change's squash, a required status, and that squash is the commit main then holds. A push to
-# main or to a change runs nothing here. clippy and harness build through the rust toolchain's
-# target-used and end with its sweep, so each job's cache line keeps only the units its build used.
+# fmt, workspace clippy, the harness tests and the shipping wasm build (every program and view built
+# as the release pack builds them) hold every merge: forge's merge line runs each once on each
+# change's squash, a required status, and that squash is the commit main then holds. A push to main
+# or to a change runs nothing here. Each job that builds runs cargo through the rust toolchain's
+# target-used and ends with its sweep, so each job's cache line keeps only the units its build used.
 name = "gates"
 
 [on]
@@ -32,5 +33,15 @@ runs-on = ["pods"]
 image = "rust-1.96.1"
 steps = ["""
 target-used cargo test --locked --no-fail-fast -p harness
+target-used sweep
+"""]
+
+[[jobs]]
+id = "wasm"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+git config --global --add safe.directory '*'
+make -j"$(nproc)" CARGO="target-used cargo" wasm-founding
 target-used sweep
 """]

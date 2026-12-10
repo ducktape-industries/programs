@@ -36,7 +36,7 @@ harness = { path = "../harness" }
 working-view = { path = "../../sdk/working-view" }
 unicode-width.workspace = true
 # what a mermaid block's framed drawing tells the page: drawn and how tall, or why not
-mermaid-view = { path = "../mermaid-view", default-features = false }
+mermaid-view-contract = { path = "../mermaid-view/contract" }
 
 [dev-dependencies]
 view = { path = "../../sdk/view", features = ["rig"] }

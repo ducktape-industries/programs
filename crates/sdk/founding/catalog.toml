@@ -200,10 +200,16 @@ title = "Canvas"
 summary = "a board to draw and lay things out on"
 
 [[programs]]
+id = "ducktape-industries/mermaid"
+view = "mermaid_view"
+title = "Mermaid"
+summary = "the diagrams a page's mermaid code blocks draw"
+
+[[programs]]
 id = "ducktape-industries/pages"
 title = "Pages"
 summary = "pages of blocks, edited together"
-needs = ["ducktape-industries/conversations", "ownership"]
+needs = ["ducktape-industries/conversations", "ownership", "ducktape-industries/mermaid"]
 
 [[programs]]
 id = "ducktape-industries/releases"

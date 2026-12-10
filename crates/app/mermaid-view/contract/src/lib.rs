@@ -1,5 +1,6 @@
 //! What a framed mermaid view tells the page it is drawn in, over `host.frame_tell`: the source it
-//! judged, and drawn and how big or why it drew nothing. The page reads it here, one owner.
+//! judged, and drawn and how big or why it drew nothing. A crate of its own, so a page links the
+//! contract and never the view's wasm entry points.
 use borsh::{BorshDeserialize, BorshSerialize};
 
 pub const KIND: &str = "mermaid";

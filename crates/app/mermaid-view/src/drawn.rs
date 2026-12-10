@@ -1,8 +1,8 @@
 //! The mermaid view: given a page's mermaid source by the frame it is drawn in, it asks the host
 //! once for the size of every label it has not measured, then draws and tells the page its size.
 use crate::diagram::{self, Drawing, Label, Laid, Piece, Sizes};
-use crate::frame::{self, Told};
 use crate::palette;
+use mermaid_view_contract::{self as frame, Told};
 use rusty_mermaid_core::TextAnchor;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;

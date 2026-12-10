@@ -4905,12 +4905,19 @@ dependencies = [
 name = "mermaid-view"
 version = "0.1.0"
 dependencies = [
- "borsh",
+ "mermaid-view-contract",
  "rusty-mermaid-core",
  "rusty-mermaid-diagrams",
  "serde",
  "view",
  "view-gpui",
+]
+
+[[package]]
+name = "mermaid-view-contract"
+version = "0.1.0"
+dependencies = [
+ "borsh",
 ]
 
 [[package]]
@@ -5694,7 +5701,7 @@ dependencies = [
  "harness",
  "identity",
  "mention-view",
- "mermaid-view",
+ "mermaid-view-contract",
  "pages",
  "serde",
  "serde_json",

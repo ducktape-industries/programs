@@ -7,7 +7,8 @@ view-only roster entry, `ducktape-industries/mermaid`, and has no program of its
 
 pages-view frames this view with `view::embed` in a code block whose language is `mermaid`,
 passing the block's source as `given`. The view answers through `host.frame_tell` with kind
-`mermaid` (`frame::KIND`) and a borsh `frame::Told`, which names the source it judged:
+`mermaid` (`KIND`) and a borsh `Told` from `mermaid-view-contract` (`contract/`), which names the
+source it judged:
 
 - `Drawn { source, width, height }`: drawn at that size, in style units. The page holds the
   frame open to that height and the drawing scrolls sideways when it is wider than the block.
@@ -17,8 +18,9 @@ passing the block's source as `given`. The view answers through `host.frame_tell
 The page ignores a tell about a source its block no longer holds. A framed view that stops (out
 of fuel or memory, a trap, a failed load) is told to the page by the host as `FrameStopped`, and
 the page files it as `Failed` under the source it last gave that frame. While the reader edits
-the block, the page shows its source and frames nothing. Built without its default
-`drawing` feature, the crate is only this contract, which is what pages-view links.
+the block, the page shows its source and frames nothing. pages-view links only the contract
+crate: a view crate exports its wasm entry points, so a second view linking it would carry them
+twice.
 
 ## How it draws
 

@@ -35,7 +35,9 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 - This repository lives on duckpond's forge as `programs`, and forge's `main`
   is its one branch of record. Its CI (`.forge/workflows`) runs the
-  interfaces check, rustfmt, clippy and the harness tests (`gates.toml`), and
+  interfaces check, rustfmt, clippy, the harness tests and the shipping wasm
+  build, every program and view built in the invocations the release pack
+  builds them in (`make wasm-founding`) (`gates.toml`), and
   every crate's tests with the check that no test file names the live node,
   since tests found a local network (`tests.toml`). Every job that builds runs
   cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
