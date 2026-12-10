@@ -2949,6 +2949,11 @@
               51,
               "Unstored",
               "Op__Unstored"
+            ],
+            [
+              52,
+              "Misplaced",
+              "Op__Misplaced"
             ]
           ]
         }
@@ -3535,6 +3540,21 @@
               [
                 "last",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Misplaced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keys",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -5609,6 +5629,11 @@
               55,
               "Unstored",
               "Query__Unstored"
+            ],
+            [
+              56,
+              "Misplaced",
+              "Query__Misplaced"
             ]
           ]
         }
@@ -6174,6 +6199,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Misplaced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -6972,6 +7016,11 @@
               52,
               "Unstored",
               "Reply__Unstored"
+            ],
+            [
+              53,
+              "Misplaced",
+              "Reply__Misplaced"
             ]
           ]
         }
@@ -7490,6 +7539,29 @@
               [
                 "page",
                 "PageResponse<MergeWaiting>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Misplaced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "keys",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -8114,6 +8186,10 @@
               ],
               [
                 "Unstored",
+                "u64"
+              ],
+              [
+                "Misplaced",
                 "u64"
               ]
             ]

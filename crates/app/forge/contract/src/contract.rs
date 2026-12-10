@@ -271,6 +271,8 @@ pub enum Op {
     Unreached { step: UnreachedStep },
     #[tool_op(description = "Drop each of oids from OBJECTS, forge's set of the objects it stored, when forge holds neither a pack place nor a blob for it: a row the collection forge once ran in its own blocks wrote for an object it walked but forge never stored. Refused, dropping none, when one of oids names an object forge stores. At most push_walk oids. Anyone may send it. Returns how many rows it dropped.", returns = u64, example = crate::examples::unstored)]
     Unstored { oids: Vec<Vec<u8>> },
+    #[tool_op(description = "Delete each of keys, raw keys under the prefix of PLACES (forge's index of where each packed object lies), that does not decode as a PLACES row: a row a table forge no longer declares left under that prefix. Refused, deleting none, when one of keys is outside the prefix or is a PLACES row. At most push_walk keys. Anyone may send it. Returns how many keys it deleted.", returns = u64, example = crate::examples::misplaced)]
+    Misplaced { keys: Vec<Vec<u8>> },
 }
 
 impl Op {
@@ -316,7 +318,8 @@ impl Op {
             | Op::Unwatch { .. }
             | Op::Migrate { .. }
             | Op::Unreached { .. }
-            | Op::Unstored { .. } => None,
+            | Op::Unstored { .. }
+            | Op::Misplaced { .. } => None,
         }
     }
 }
@@ -686,6 +689,10 @@ pub enum Query {
     #[ask(Reply::Unstored { height: u64, oids: Vec<Vec<u8>>, next: Option<Vec<u8>> })]
     #[tool_query(description = "The rows of OBJECTS, forge's set of the objects it stored, that this node holds neither a pack place nor a blob for, a page at a time in oid order: a page reads limit rows, at most push_walk; next is the raw key to resume after, null after the last page. Such a row is one the collection forge once ran in its own blocks wrote for an object it never stored, or an object this node lost.", example = crate::examples::unstored_rows)]
     Unstored { after: Option<Vec<u8>>, limit: u64 },
+    #[reads(crate::tables::PLACES)]
+    #[ask(Reply::Misplaced { height: u64, keys: Vec<Vec<u8>>, next: Option<Vec<u8>> })]
+    #[tool_query(description = "The raw keys under the prefix of PLACES (forge's index of where each packed object lies) that do not decode as a PLACES row, a page at a time in key order: a page reads limit keys, at most push_walk; next is the raw key to resume after, null after the last page. Such a key is a row a table forge no longer declares left under that prefix.", example = crate::examples::misplaced_keys)]
+    Misplaced { after: Option<Vec<u8>>, limit: u64 },
 }
 
 impl Query {
@@ -751,7 +758,8 @@ impl Query {
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::Commits { .. }
-            | Query::Unstored { .. } => None,
+            | Query::Unstored { .. }
+            | Query::Misplaced { .. } => None,
         }
     }
 
@@ -805,7 +813,8 @@ impl Query {
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::Commits { .. }
-            | Query::Unstored { .. } => None,
+            | Query::Unstored { .. }
+            | Query::Misplaced { .. } => None,
         }
     }
 }
@@ -1045,6 +1054,11 @@ pub enum Reply {
     Unstored {
         height: u64,
         oids: Vec<Vec<u8>>,
+        next: Option<Vec<u8>>,
+    },
+    Misplaced {
+        height: u64,
+        keys: Vec<Vec<u8>>,
         next: Option<Vec<u8>>,
     },
 }

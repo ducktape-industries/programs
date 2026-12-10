@@ -83,6 +83,7 @@ fn op_variants_only_append() {
             "Prune",
             "Unreached",
             "Unstored",
+            "Misplaced",
         ]
     );
 }
@@ -107,4 +108,24 @@ fn watched_variants_only_append() {
             "Left",
         ]
     );
+}
+
+#[test]
+fn a_table_prefix_is_declared_once_and_no_retired_one_comes_back() {
+    let source = include_str!("tables.rs");
+    let declared = source.match_indices("::new(\"").map(|(at, opening)| {
+        let scanned = !source[..at].ends_with("Item");
+        let rest = &source[at + opening.len()..];
+        (scanned, rest.split('"').next().unwrap_or_default())
+    });
+    let retired = tables::RETIRED_PREFIXES
+        .iter()
+        .map(|prefix| (true, *prefix));
+    let every: Vec<(bool, &str)> = declared.chain(retired).collect();
+    for (at, (scanned, prefix)) in every.iter().enumerate() {
+        for (other_at, (_, other)) in every.iter().enumerate() {
+            let clash = other == prefix || (*scanned && other.starts_with(prefix));
+            assert!(at == other_at || !clash, "{other} lies under {prefix}");
+        }
+    }
 }

@@ -528,6 +528,20 @@ drops each that exec finds unstored, at most `Bounds.push_walk` of them, and is 
 dropping none, on one forge stores. Anyone may send it. Both are a one-time cleanup and go once
 the listing reads empty.
 
+`PLACES`' prefix `e/` also holds rows a table forge no longer declares left there, keyed
+(repository, branch, number), which `Commits { packed: true }` refuses as a key that does not
+decode. `Misplaced { after, limit }` lists the raw keys under `e/` that are no `PLACES` row,
+`limit` keys a page, at most `Bounds.push_walk`, resumed after the raw key `next` names;
+`Misplaced { keys }` deletes each that exec finds is no `PLACES` row, at most
+`Bounds.push_walk` of them, and is refused, deleting none, on a key outside `e/` or one that is
+a `PLACES` row. Anyone may send it. It is the same one-time cleanup and goes with `Unstored`.
+
+Those rows are the merge queue's: `QUEUE` was declared at `e/` (change 92), retired with its
+rows left in place (change 727), and `PLACES` took the same prefix two days later (change 784).
+A retired table's prefix therefore goes into `tables::RETIRED_PREFIXES` and is never declared
+again; the contract's test refuses a declared key that equals another declared or retired one, or
+lies under the prefix of a declared or retired map or set.
+
 The node reads at moving heights, so no step rests on one snapshot. While a collection is open,
 every object a block names (a ref set or deleted, a change saved, a review, a status, a staged
 merge, an admitted pack) goes into `NAMED` at that height, and `NEWEST_NAMED` keeps the newest.

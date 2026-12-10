@@ -146,3 +146,22 @@ pub struct SettingsCustody {
 impl Kind for SettingsCustody {
     const KIND: &'static str = "forge.settings";
 }
+
+pub const RETIRED_PREFIXES: [&str; 16] = [
+    "ci-asked/",
+    "collect-again",
+    "collect-frontier/",
+    "collect-kept/",
+    "collect-swept",
+    "collection",
+    "ended-rooms",
+    "g/",
+    "l/",
+    "m/",
+    "q/",
+    "queue-seq",
+    "system-message-seq",
+    "x/",
+    "y/",
+    "z/",
+];

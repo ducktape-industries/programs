@@ -102,6 +102,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Unreached { .. }
         | Reply::Commits { .. }
         | Reply::Unstored { .. }
+        | Reply::Misplaced { .. }
         | Reply::LinkPreview(_)
         | Reply::Review { .. }
         | Reply::Boundaries { .. }

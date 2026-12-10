@@ -34,6 +34,7 @@ mod diffs;
 mod halo;
 mod line;
 mod links;
+mod misplaced;
 mod objects;
 mod ops;
 mod queries;

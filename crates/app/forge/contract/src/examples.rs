@@ -306,6 +306,19 @@ pub fn unstored_rows() -> Query {
     }
 }
 
+pub fn misplaced() -> Op {
+    Op::Misplaced {
+        keys: vec![b"e/core".to_vec()],
+    }
+}
+
+pub fn misplaced_keys() -> Query {
+    Query::Misplaced {
+        after: None,
+        limit: 500,
+    }
+}
+
 pub fn archive() -> Op {
     Op::Archive {
         repo: repo(),
