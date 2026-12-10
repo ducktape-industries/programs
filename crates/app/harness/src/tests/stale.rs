@@ -1,6 +1,6 @@
 //! Posts land despite input received after their model request.
-use proptest::collection::{SizeRange, vec};
 use proptest::prelude::*;
+use proptest::sample::subsequence;
 use proptest::test_runner::{Config, TestRng, TestRunner};
 
 use super::*;
@@ -38,22 +38,24 @@ fn spot() -> impl Strategy<Value = Spot> {
     prop_oneof![Just(Spot::Foot), Just(Spot::Thread), Just(Spot::Dm)]
 }
 
-fn phase() -> impl Strategy<Value = Phase> {
-    prop_oneof![
-        Just(Phase::Learning),
-        Just(Phase::Asked),
-        Just(Phase::Running)
-    ]
+const PHASES: [Phase; 3] = [Phase::Learning, Phase::Asked, Phase::Running];
+
+fn kinds() -> Vec<Arrival> {
+    let mut kinds = Vec::new();
+    for spot in SPOTS {
+        for phase in PHASES {
+            for heard in [false, true] {
+                kinds.push(Arrival { spot, phase, heard });
+            }
+        }
+    }
+    kinds
 }
 
 fn cases() -> impl Strategy<Value = Case> {
-    let arrival = (spot(), phase(), any::<bool>()).prop_map(|(spot, phase, heard)| Arrival {
-        spot,
-        phase,
-        heard,
-    });
-    (vec(arrival, SizeRange::default()), spot())
-        .prop_map(|(arrivals, post)| Case { arrivals, post })
+    let kinds = kinds();
+    let every = kinds.len();
+    (subsequence(kinds, 0..=every), spot()).prop_map(|(arrivals, post)| Case { arrivals, post })
 }
 
 fn runner() -> TestRunner {
