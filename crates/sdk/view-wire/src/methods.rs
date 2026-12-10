@@ -2127,6 +2127,10 @@ methods! {
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
     OpAllow, "op.allow", String, ();
+    /// `op.approve`: approve request `n` of the program the `approvals` role binds, as the seated key.
+    /// The host reads the request and asks the person's yes exactly as it would for the op the
+    /// request sends, then signs `Approve { n }` itself; answered as `op.submit` answers.
+    OpApprove, "op.approve", u64, Submitted;
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;

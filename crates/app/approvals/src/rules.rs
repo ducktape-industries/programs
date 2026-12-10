@@ -241,17 +241,8 @@ fn signed_by_the_signer(ctx: &QueryCtx, n: u64) -> Result<(), Error> {
 }
 
 fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Error> {
-    match target {
-        Target::Op { program, payload } => Ok((program.clone(), payload.clone())),
-        Target::Vote { role, op } => {
-            let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
-            let vote = valset_contract::Op::Vote(valset_contract::Motion::Role {
-                role: role.clone(),
-                op: op.clone(),
-            });
-            Ok((valset, abi::encode(&vote)))
-        }
-    }
+    target
+        .sent(|| -> Result<ProgramId, Error> { Ok(ctx.env().role(abi::role::VALIDATORS)?.clone()) })
 }
 
 fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: Answered) {

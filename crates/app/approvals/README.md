@@ -11,7 +11,9 @@ page or a task points at it, and the link carries the actions its reader may tak
 `Target::Op { program, payload }`, one op of a program, or `Target::Vote { role, op }`, an op of
 the program bound to `role` through the validators' vote (valset `Vote(Motion::Role)`). The op's
 bytes are kept as asked and never change: a different op is a new request. A request for an op
-of `approvals` itself, or one naming no signer, is refused.
+of `approvals` itself, or one naming no signer, is refused. `Target::sent` is the one place that
+says which program an approval sends to and the op's bytes; the program sends exactly that, and
+the app's host reads it to ask the person's yes for that op before it signs an approval.
 
 A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by its asker. A
 request for an op closes on its first answer, approve or decline; a vote closes once every

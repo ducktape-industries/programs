@@ -31,6 +31,24 @@ pub enum Target {
     Vote { role: String, op: Vec<u8> },
 }
 
+impl Target {
+    pub fn sent<E>(
+        &self,
+        validators: impl FnOnce() -> Result<ProgramId, E>,
+    ) -> Result<(ProgramId, Vec<u8>), E> {
+        match self {
+            Target::Op { program, payload } => Ok((program.clone(), payload.clone())),
+            Target::Vote { role, op } => {
+                let vote = valset_contract::Op::Vote(valset_contract::Motion::Role {
+                    role: role.clone(),
+                    op: op.clone(),
+                });
+                Ok((validators()?, ::abi::encode(&vote)))
+            }
+        }
+    }
+}
+
 /// Whether a request still takes answers.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum State {

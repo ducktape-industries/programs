@@ -804,6 +804,32 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<methods::OpAllow>("chat".into(), ()),
+        exchange::<methods::OpApprove>(
+            7,
+            methods::Submitted::Applied {
+                frame: [3; 32],
+                until: 900,
+                output: vec![],
+            },
+        ),
+        exchange::<methods::OpApprove>(
+            7,
+            methods::Submitted::Refused {
+                frame: [3; 32],
+                until: 900,
+                refusal: Error {
+                    code: "unauthorized".into(),
+                    message: "request 7 is closed".into(),
+                },
+            },
+        ),
+        exchange::<methods::OpApprove>(
+            7,
+            methods::Submitted::InDoubt {
+                frame: [3; 32],
+                until: 900,
+            },
+        ),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),
