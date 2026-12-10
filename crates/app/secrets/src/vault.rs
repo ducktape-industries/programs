@@ -6,7 +6,7 @@ use halo_contract::{Placement, Query as Halo, Reply as Halos};
 
 use crate::asks::{admits, ask_row, put_ask};
 use crate::rules::stored;
-use crate::state::{ASKS_OF_SECRET, HELD, HELD_BY, INJECT, Key, Name, STORED, STORED_FOR};
+use crate::state::{ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, INJECT, Key, Name, STORED, STORED_FOR};
 use crate::{AskRow, AskState, For, PageRequest, PageResponse, SecretRef, Stored, StoredRow};
 
 pub(crate) fn slot_of(
@@ -77,10 +77,24 @@ pub(crate) fn store(ctx: &ExecCtx, name: Name, node: Key, sealed: Vec<u8>) -> Re
 
 fn hold(ctx: &ExecCtx, name: &Name, node: &Key) -> Result<(), Error> {
     if let Some(old) = HELD.get(ctx, name)? {
-        HELD_BY.remove(ctx, &(old, name.0, name.1.clone()));
+        unhold(ctx, name, &old)?;
     }
     HELD.put(ctx, name, node);
     HELD_BY.insert(ctx, &(node.clone(), name.0, name.1.clone()));
+    HOLDERS.insert(ctx, node);
+    Ok(())
+}
+
+fn unhold(ctx: &ExecCtx, name: &Name, node: &Key) -> Result<(), Error> {
+    HELD.remove(ctx, name);
+    HELD_BY.remove(ctx, &(node.clone(), name.0, name.1.clone()));
+    let first = PageRequest {
+        after: None,
+        limit: Some(1),
+    };
+    if HELD_BY.range_of(ctx, node, &first)?.items.is_empty() {
+        HOLDERS.remove(ctx, node);
+    }
     Ok(())
 }
 
@@ -166,21 +180,53 @@ pub(crate) fn dropped(ctx: &ExecCtx, secrets: Vec<SecretRef>) -> Result<(), Erro
                 name.0, name.1
             )));
         }
-        HELD.remove(ctx, &name);
-        HELD_BY.remove(ctx, &(signer.clone(), name.0, name.1.clone()));
+        unhold(ctx, &name, &signer)?;
         follow_value(ctx, &name, false)?;
     }
     Ok(())
 }
 
+pub(crate) fn unplaced(ctx: &ExecCtx, node: Key, secrets: Vec<SecretRef>) -> Result<(), Error> {
+    let program = ctx.env().program.to_string();
+    if slot_of(ctx, program, node.clone())?.is_some() {
+        return Err(invalid(
+            "halo still places a secrets slot on this node: only its own Dropped says a value is gone",
+        ));
+    }
+    for SecretRef { owner, name } in secrets {
+        let name = (owner, name);
+        if HELD.get(ctx, &name)?.as_ref() != Some(&node) {
+            continue;
+        }
+        unhold(ctx, &name, &node)?;
+        follow_value(ctx, &name, false)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn unplaced_holders(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<Key>, Error> {
+    let program = ctx.env().program.to_string();
+    let mut holders = HOLDERS.range(ctx, page)?;
+    let mut unplaced = Vec::new();
+    for node in std::mem::take(&mut holders.items) {
+        if slot_of(ctx, program.clone(), node.clone())?.is_none() {
+            unplaced.push(node);
+        }
+    }
+    holders.items = unplaced;
+    Ok(holders)
+}
+
 pub(crate) fn release(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
     if let Some(node) = HELD.get(ctx, name)? {
-        HELD_BY.remove(ctx, &(node, name.0, name.1.clone()));
+        unhold(ctx, name, &node)?;
     }
     if let Some(kept) = STORED.get(ctx, name)? {
         STORED_FOR.remove(ctx, &(kept.node, name.0, name.1.clone()));
     }
-    HELD.remove(ctx, name);
     STORED.remove(ctx, name);
     INJECT.remove(ctx, name);
     Ok(())

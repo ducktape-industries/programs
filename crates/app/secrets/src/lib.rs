@@ -22,7 +22,7 @@ use ::program::{Error, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{
-    ASK_FOR, ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, HELD_BY, INJECT, OFFERS_OF_SECRET,
+    ASK_FOR, ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, INJECT, OFFERS_OF_SECRET,
     OFFERS_TO_ACCOUNT, SECRETS, STORED, STORED_FOR,
 };
 
@@ -318,6 +318,11 @@ pub enum Op {
     Close { id: u64 },
     #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it. Anyone.", example = crate::examples::register)]
     Register,
+    #[tool_op(description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy lists for it, and each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    Unplaced {
+        node: Vec<u8>,
+        secrets: Vec<SecretRef>,
+    },
 }
 
 #[derive(
@@ -410,6 +415,10 @@ pub enum Query {
     #[reads(ASK_KEY, ASKS)]
     #[tool_query(description = "For conversations: an ask's title (who asks to use which secret, and where) and its link path, [ask, id]; null for none.", example = crate::examples::label)]
     Label { kind: String, id: String },
+    #[ask(Reply::Unplaced(PageResponse<Vec<u8>>))]
+    #[reads(HOLDERS)]
+    #[tool_query(description = "A page of the nodes that hold values by the chain but on which halo places no secrets slot any more: whose values Unplaced ends.", example = crate::examples::unplaced_holders)]
+    Unplaced { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -428,6 +437,7 @@ pub enum Reply {
     Judge(Verdict),
     Discussable(Option<()>),
     Label(Option<conversations::Label>),
+    Unplaced(PageResponse<Vec<u8>>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -473,6 +483,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Answer { id, .. } => (format!("Answer ask {id}"), Vec::new()),
         Op::Close { id } => (format!("Close ask {id}"), Vec::new()),
         Op::Register => ("Register secrets' notices".to_owned(), Vec::new()),
+        Op::Unplaced { secrets, .. } => (
+            "Lose the values of an unplaced node".to_owned(),
+            vec![field("secrets", Value::count(secrets.len() as u64))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -499,7 +513,8 @@ fn op_variants_only_append() {
             "Decline",
             "Answer",
             "Close",
-            "Register"
+            "Register",
+            "Unplaced"
         ]
     );
 }
@@ -523,7 +538,8 @@ fn query_and_reply_variants_only_append() {
             "AsksOf",
             "Judge",
             "Discussable",
-            "Label"
+            "Label",
+            "Unplaced"
         ]
     );
     assert_eq!(
@@ -542,7 +558,8 @@ fn query_and_reply_variants_only_append() {
             "Asks",
             "Judge",
             "Discussable",
-            "Label"
+            "Label",
+            "Unplaced"
         ]
     );
 }

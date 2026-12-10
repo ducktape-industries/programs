@@ -140,6 +140,18 @@ pub(crate) fn dropped() -> Op {
     }
 }
 
+pub(crate) fn unplaced() -> Op {
+    let (owner, name) = github();
+    Op::Unplaced {
+        node: node(),
+        secrets: vec![SecretRef { owner, name }],
+    }
+}
+
+pub(crate) fn unplaced_holders() -> Query {
+    Query::Unplaced { page: first_page() }
+}
+
 pub(crate) fn ask() -> Op {
     let (owner, name) = github();
     Op::Ask {

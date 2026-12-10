@@ -8,7 +8,9 @@ use crate::rules::{
     create, inject, offer, offered, offered_to, refs, relabel, remove, secret, set_access,
     set_inject, withdraw,
 };
-use crate::vault::{dropped, held, held_by, holder, store, stored_for, vault};
+use crate::vault::{
+    dropped, held, held_by, holder, store, stored_for, unplaced, unplaced_holders, vault,
+};
 use crate::{InjectRow, Op, PROGRAM, Query, Reply};
 
 pub struct Secrets;
@@ -77,6 +79,7 @@ impl Program for Secrets {
                 register(ctx);
                 Ok(())
             }
+            Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
         }
     }
 
@@ -105,6 +108,7 @@ impl Program for Secrets {
             } => Reply::Judge(judged(ctx, &(owner, name), &to, &why, &from, None)?),
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
+            Query::Unplaced { page } => Reply::Unplaced(unplaced_holders(ctx, &page)?),
         })
     }
 }

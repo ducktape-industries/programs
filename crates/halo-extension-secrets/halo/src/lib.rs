@@ -248,12 +248,57 @@ async fn hand(ctx: &Ctx, next: &[u8]) -> Result<Stream, Error> {
     Ok(stream)
 }
 
+async fn unheld(ctx: &Ctx, node: Vec<u8>) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let asked = Query::HeldBy {
+            node: node.clone(),
+            page: PageRequest { after, limit: None },
+        };
+        let Reply::HeldBy(page) = ours(ctx, &asked, None).await? else {
+            return Err(invalid("secrets answered HeldBy with another reply"));
+        };
+        if !page.items.is_empty() {
+            let lost = Op::Unplaced {
+                node: node.clone(),
+                secrets: page.items,
+            };
+            submit(ctx, &lost).await?;
+        }
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(()),
+        }
+    }
+}
+
+async fn unplaced(ctx: &Ctx) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let asked = Query::Unplaced {
+            page: PageRequest { after, limit: None },
+        };
+        let Reply::Unplaced(page) = ours(ctx, &asked, None).await? else {
+            return Err(invalid("secrets answered Unplaced with another reply"));
+        };
+        for node in page.items {
+            unheld(ctx, node).await?;
+        }
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(()),
+        }
+    }
+}
+
 async fn handed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     let Reply::Vault(vault) = ours(ctx, &Query::Vault, None).await? else {
         return Err(invalid("secrets answered Vault with another reply"));
     };
-    let Some(next) = vault.filter(|vault| vault.as_slice() != me) else {
-        return Ok(());
+    let next = match vault {
+        Some(vault) if vault.as_slice() != me => vault,
+        Some(_) => return unplaced(ctx).await,
+        None => return Ok(()),
     };
     let to = recipient(&next)?;
     let mut stream: Option<Stream> = None;

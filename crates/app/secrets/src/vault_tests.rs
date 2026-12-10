@@ -243,6 +243,13 @@ fn held_by(host: &MockHost, node: [u8; 32]) -> Vec<SecretRef> {
     }
 }
 
+fn unplaced(host: &MockHost) -> Vec<Vec<u8>> {
+    match asked(host, Query::Unplaced { page: page() }) {
+        Reply::Unplaced(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn inject(account: u64, pin: [u8; 32]) -> For {
     For::Inject {
         at: AT.into(),
@@ -546,6 +553,49 @@ fn a_moved_vault_takes_the_value_from_its_holder_and_a_lost_one_waits_again() {
         judge(&host, EGRESS, &EGRESS, inject(CHIEF, PIN)),
         Verdict::WaitingValue
     );
+}
+
+#[test]
+fn a_value_whose_holder_halo_unplaced_is_lost_and_its_open_asks_wait_for_it_again() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    ask_inject(&host, EGRESS, CHIEF).unwrap();
+    assert_eq!(state(&host, 0), AskState::Admitted);
+    assert!(unplaced(&host).is_empty());
+    let unplace = Op::Unplaced {
+        node: VAULT.to_vec(),
+        secrets: ours(),
+    };
+    let still_placed = by(&host, STRANGER, unplace.clone()).unwrap_err();
+    assert_eq!(still_placed.code, code::INVALID_INPUT);
+    assert_eq!(state(&host, 0), AskState::Admitted);
+    WORLD.with_borrow_mut(|world| world.slots.retain(|slot| slot.1 != VAULT.to_vec()));
+    slot(PROGRAM, NEW_VAULT, 8, &[]);
+    assert_eq!(unplaced(&host), vec![VAULT.to_vec()]);
+    by(&host, STRANGER, unplace.clone()).unwrap();
+    assert_eq!(state(&host, 0), AskState::WaitingValue);
+    assert!(held_by(&host, VAULT).is_empty());
+    assert!(unplaced(&host).is_empty());
+    by(&host, STRANGER, unplace).unwrap();
+    assert_eq!(state(&host, 0), AskState::WaitingValue);
+    stored(&host, NEW_VAULT).unwrap();
+    held(&host, NEW_VAULT, None).unwrap();
+    assert_eq!(state(&host, 0), AskState::Admitted);
+    assert!(unplaced(&host).is_empty());
+}
+
+#[test]
+fn a_handed_value_leaves_no_holder_behind() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    slot(PROGRAM, NEW_VAULT, 8, &[]);
+    held(&host, NEW_VAULT, Some(VAULT)).unwrap();
+    WORLD.with_borrow_mut(|world| world.slots.retain(|slot| slot.1 != VAULT.to_vec()));
+    assert!(unplaced(&host).is_empty());
 }
 
 #[test]

@@ -19,6 +19,7 @@ pub const OFFERS_TO_ACCOUNT: Set<(AccountNumber, AccountNumber, String)> = Set::
 pub const INJECT: Map<Name, InjectRow> = Map::new("i/");
 pub const HELD: Map<Name, Key> = Map::new("h/");
 pub const HELD_BY: Set<(Key, AccountNumber, String)> = Set::new("b/");
+pub const HOLDERS: Set<Key> = Set::new("v/");
 pub const STORED: Map<Name, Stored> = Map::new("p/");
 pub const STORED_FOR: Set<(Key, AccountNumber, String)> = Set::new("q/");
 pub const ASKS: Map<(Key, u64), AskRow> = Map::new("a/");
@@ -41,4 +42,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     NEXT_ASK.table(),
     ASKS_OF_SECRET.table(),
     ASK_FOR.table(),
+    HOLDERS.table(),
 ];
