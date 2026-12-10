@@ -114,7 +114,7 @@ title = "Attribution"
 summary = "who each thing relates to"
 
 [[programs]]
-id = "approvals"
+id = "ducktape-industries/approvals"
 title = "Approvals"
 summary = "asks people to sign one op, sent as them when they approve"
 needs = ["ducktape-industries/attribution"]

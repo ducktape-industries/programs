@@ -15,7 +15,7 @@ pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub const PROGRAM: &str = "approvals";
+pub const PROGRAM: &str = "ducktape-industries/approvals";
 
 pub const OBJECT: &str = "approval";
 
@@ -80,7 +80,7 @@ pub struct Approval {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Approval requests: an account asks named people to sign one exact op, kept as it was asked; a signer approves it, which sends that op as them in the same frame, or declines it, and each request keeps every answer and what the op did. Its links are duck://<network>/approvals/<n>."
+    "Approval requests: an account asks named people to sign one exact op, kept as it was asked; a signer approves it, which sends that op as them in the same frame, or declines it, and each request keeps every answer and what the op did. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
     #[tool_op(description = "Ask signers to sign one op: target is {op: {program, payload}} for an op of a program, sent as the signer who approves, or {vote: {role, op}} for an op of a role's program through the validators' vote, each approving signer casting their own. why says what it is for. Any account; refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]

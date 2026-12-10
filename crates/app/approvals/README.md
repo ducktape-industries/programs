@@ -1,8 +1,8 @@
 # approvals
 
-The program that fills the `approvals` role: an account asks named people to sign one exact
+The program `ducktape-industries/approvals`, which fills the `approvals` role: an account asks named people to sign one exact
 op, and a signer signs it by approving, which sends that op as them in the same frame. Each
-request is its own resource, linked as `duck://<network>/approvals/<n>`, so a chat message, a
+request is its own resource, linked as `duck://<network>/@ducktape-industries/approvals/<n>`, so a chat message, a
 page or a task points at it, and the link carries the actions its reader may take.
 
 ## Requests

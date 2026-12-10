@@ -108,7 +108,7 @@ id = "ducktape-industries/attribution"
 code = "attribution.wasm"
 
 [[programs]]
-id = "approvals"
+id = "ducktape-industries/approvals"
 code = "approvals.wasm"
 roles = ["approvals"]
 
