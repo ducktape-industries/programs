@@ -286,26 +286,25 @@ pub fn describe(op: &Op) -> Description {
             };
             (verb, repo, Vec::new())
         }
-        Op::Collect { step } => {
+        Op::Unreached { step } => {
             let (title, fields) = match step {
-                crate::contract::CollectStep::Mark { limit } => (
-                    "Mark forge's roots",
-                    vec![field("limit", Value::count(*limit))],
-                ),
-                crate::contract::CollectStep::Release { from, limit, .. } => (
-                    "Release unmarked objects",
+                crate::contract::UnreachedStep::Open => ("Open a collection", Vec::new()),
+                crate::contract::UnreachedStep::Let {
+                    base,
+                    oids,
+                    unstaged,
+                    ..
+                } => (
+                    "Let go of unreached objects",
                     vec![
-                        field("from", Value::count(*from)),
-                        field("limit", Value::count(*limit)),
+                        field("base", Value::count(*base)),
+                        field("objects", Value::count(oids.len() as u64)),
+                        field("stages", Value::count(unstaged.len() as u64)),
                     ],
                 ),
-                crate::contract::CollectStep::Finish { limit } => (
-                    "Finish the collection",
-                    vec![field("limit", Value::count(*limit))],
-                ),
-                crate::contract::CollectStep::Sweep { limit } => (
-                    "Release what the mark left out",
-                    vec![field("limit", Value::count(*limit))],
+                crate::contract::UnreachedStep::Close { base, .. } => (
+                    "Close the collection",
+                    vec![field("base", Value::count(*base))],
                 ),
             };
             return Description {

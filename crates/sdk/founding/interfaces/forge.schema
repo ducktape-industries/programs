@@ -1216,96 +1216,17 @@
       }
     ],
     [
-      "CollectStep",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Mark",
-              "CollectStep__Mark"
-            ],
-            [
-              1,
-              "Release",
-              "CollectStep__Release"
-            ],
-            [
-              2,
-              "Finish",
-              "CollectStep__Finish"
-            ],
-            [
-              3,
-              "Sweep",
-              "CollectStep__Sweep"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "CollectStep__Finish",
+      "Collecting",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CollectStep__Mark",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CollectStep__Release",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "BlobId"
-              ],
-              [
-                "from",
+                "at",
                 "u64"
               ],
               [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CollectStep__Sweep",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
+                "gone",
                 "u64"
               ]
             ]
@@ -2904,11 +2825,6 @@
               "Op__RequireReview"
             ],
             [
-              30,
-              "Collect",
-              "Op__Collect"
-            ],
-            [
               31,
               "RequireStatus",
               "Op__RequireStatus"
@@ -2992,6 +2908,11 @@
               49,
               "Prune",
               "Op__Prune"
+            ],
+            [
+              50,
+              "Unreached",
+              "Op__Unreached"
             ]
           ]
         }
@@ -3340,21 +3261,6 @@
               [
                 "check",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Collect",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "step",
-                "CollectStep"
               ]
             ]
           }
@@ -4004,6 +3910,21 @@
       }
     ],
     [
+      "Op__Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "step",
+                "UnreachedStep"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Unwatch",
       {
         "struct": {
@@ -4208,6 +4129,26 @@
               1,
               "Some",
               "CiRun"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Collecting>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Collecting"
             ]
           ]
         }
@@ -5573,6 +5514,16 @@
               51,
               "Run",
               "Query__Run"
+            ],
+            [
+              52,
+              "Reaches",
+              "Query__Reaches"
+            ],
+            [
+              53,
+              "Unreached",
+              "Query__Unreached"
             ]
           ]
         }
@@ -6175,6 +6126,21 @@
       }
     ],
     [
+      "Query__Reaches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "oids",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__RefNames",
       {
         "struct": {
@@ -6453,6 +6419,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Unreached",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -6851,6 +6825,16 @@
               48,
               "Run",
               "Reply__Run"
+            ],
+            [
+              49,
+              "Reaches",
+              "Reply__Reaches"
+            ],
+            [
+              50,
+              "Unreached",
+              "Reply__Unreached"
             ]
           ]
         }
@@ -7410,6 +7394,25 @@
       }
     ],
     [
+      "Reply__Reaches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "children",
+                "Vec<Vec<Vec<u8>>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__RefNames",
       {
         "struct": {
@@ -7715,6 +7718,29 @@
       }
     ],
     [
+      "Reply__Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "unreached",
+                "Unreached"
+              ],
+              [
+                "newest_named",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Repo",
       {
         "struct": {
@@ -7880,10 +7906,6 @@
                 "Option<Vec<u8>>"
               ],
               [
-                "Collect",
-                "Collection"
-              ],
-              [
                 "Tool",
                 "ToolSaid"
               ],
@@ -7902,6 +7924,10 @@
               [
                 "Prune",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "Unreached",
+                "Unreached"
               ]
             ]
           }
@@ -8708,6 +8734,116 @@
       }
     ],
     [
+      "Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "gone",
+                "u64"
+              ],
+              [
+                "done",
+                "u64"
+              ],
+              [
+                "open",
+                "Option<Collecting>"
+              ],
+              [
+                "released",
+                "u64"
+              ],
+              [
+                "released_bytes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnreachedStep",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "UnreachedStep__Open"
+            ],
+            [
+              1,
+              "Let",
+              "UnreachedStep__Let"
+            ],
+            [
+              2,
+              "Close",
+              "UnreachedStep__Close"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "UnreachedStep__Close",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "base",
+                "u64"
+              ],
+              [
+                "read",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnreachedStep__Let",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "base",
+                "u64"
+              ],
+              [
+                "read",
+                "u64"
+              ],
+              [
+                "oids",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "unstaged",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnreachedStep__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Vec<(LineRead, Option<FileLines>)>",
       {
         "sequence": {
@@ -9180,6 +9316,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<Vec<u8>>>",
+      {
+        "sequence": {
+          "elements": "Vec<Vec<u8>>",
           "length_range": {
             "end": 4294967295,
             "start": 0

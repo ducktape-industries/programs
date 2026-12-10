@@ -12,8 +12,8 @@ use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
 use crate::ci_contract::{CiCheck, CiForgeInput, CiNeed, CiOutputs, CiRun, CiTarget};
 use crate::contract::{
-    Bounds, Change, ChangeState, Collection, CommitStatus, MergeWaiting, ObjectKind, Principal,
-    Repo, Review, Revision, StagedMerge, Watched, valid_repo_name,
+    Bounds, Change, ChangeState, CommitStatus, MergeWaiting, ObjectKind, Principal, Repo, Review,
+    Revision, StagedMerge, Unreached, Watched, valid_repo_name,
 };
 use crate::objects::hash_of;
 
@@ -74,16 +74,14 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
 pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
-pub const COLLECTION: Item<Collection> = Item::new("collection");
-pub const KEPT: Set<(u64, Vec<u8>)> = Set::new("collect-kept/");
-pub const FRONTIER: Set<(u64, Vec<u8>)> = Set::new("collect-frontier/");
 pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
-// Every object forge holds, by oid: what a flush stored and what a mark walked.
+// Every object forge holds, by oid: what a flush stored and what an earlier collection walked.
 pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
-// Where the sweep of a marked collection goes on from.
-pub const SWEPT: Item<Option<Vec<u8>>> = Item::new("collect-swept");
-// A ref went while a collection ran or before the one it asked for began.
-pub const COLLECT_AGAIN: Item<bool> = Item::new("collect-again");
+// The collection forge's node works out off chain: refs gone, the open one, what it let go of.
+pub const UNREACHED: Item<Unreached> = Item::new("unreached");
+// Each object named while a collection was open, by the height it was named at.
+pub const NAMED: Set<(u64, Vec<u8>)> = Set::new("unreached-named/");
+pub const NEWEST_NAMED: Item<u64> = Item::new("unreached-newest");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
 pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");

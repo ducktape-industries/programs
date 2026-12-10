@@ -201,15 +201,13 @@ pub enum Op {
     },
     #[tool_op(description = "Require exact source/target approval by a named independent reviewer for merges in this repository, or disable the requirement. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
-    #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, an open change's source commit and review pins, a merged change's commit, and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Sweep walks every object forge holds, limit a block, and lets go of forge's own hold on each one the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Release is retired and refused. A deleted ref starts a collection and each step sends the next: Mark, then Sweep, then Finish, and a ref deleted while one ran starts the next. Only forge sends a step; anyone else's is refused. Returns the collection.", returns = Collection, example = crate::examples::collect)]
-    Collect { step: CollectStep },
     #[tool_op(description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose), or stop requiring it with required false; while one is required, SquashMerge and Merge refuse. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
     RequireStatus {
         repo: String,
         context: String,
         reporter: Principal,
         required: bool,
-    },
+    } = 31,
     #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
     #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged. A required status Failed, Errored or Superseded there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve of expected_from from a named reviewer other than its author. Returns Change.", returns = OpReply, example = crate::examples::merge_ask)]
@@ -262,13 +260,15 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(description = "Delete every ref of repo whose name starts with prefix (refs/heads/ for branches, refs/tags/ for tags) but the head, a protected branch and a branch an open change has as its source, limit refs a block from after (the cursor this op answers), sending itself the next page. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::prune)]
+    #[tool_op(description = "Delete every ref of repo whose name starts with prefix (refs/heads/ for branches, refs/tags/ for tags) but the head, a protected branch and a branch an open change has as its source or target, limit refs a block from after (the cursor this op answers), sending itself the next page. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::prune)]
     Prune {
         repo: String,
         prefix: Vec<u8>,
         after: Option<Vec<u8>>,
         limit: u64,
     },
+    #[tool_op(description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a validator forge is placed on sends one (a key valset seats as a validator). Open starts a collection once a ref was deleted since the last one closed. Let lets go of forge's hold on each object of oids forge holds and drops each stage of unstaged that lapsed, at most push_walk of them a page. Close clears the objects named while the collection was open, push_walk a step, and closes it once none is left. Let and Close name the collection by base, the height it opened at, and are refused when an object was named after read, the height the node read the names at. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
+    Unreached { step: UnreachedStep },
 }
 
 impl Op {
@@ -313,7 +313,7 @@ impl Op {
             | Op::Discuss
             | Op::Unwatch { .. }
             | Op::Migrate { .. }
-            | Op::Collect { .. } => None,
+            | Op::Unreached { .. } => None,
         }
     }
 }
@@ -552,9 +552,8 @@ pub enum Query {
         oids: Vec<String>,
         first_entry_from: u64,
     },
-    #[reads(crate::state::COLLECTION)]
     #[ask(Reply::Collection { height: u64, collection: Option<Collection>, page: Option<ListPage> })]
-    #[tool_query(description = "The stale-root collection: its generation, phase and counts (kept, released and their bytes). page is always null now that Release is retired; list, from and limit are not read.", example = crate::examples::collection)]
+    #[tool_query(description = "Retired with the collection forge ran in its own blocks: collection and page are always null, and list, from and limit are not read. Unreached answers the collection a node forge is placed on runs.", example = crate::examples::collection)]
     Collection {
         list: Option<BlobId>,
         from: u64,
@@ -664,6 +663,14 @@ pub enum Query {
     #[ask(Reply::Run { height: u64, run: Option<crate::ci_contract::CiRun> })]
     #[tool_query(description = "One run of forge's CI: the workflow file of a commit an event started, who started it, and why it queued no check if none; or null.", example = crate::examples::run)]
     Run { id: u64 },
+    #[reads(crate::state::PLACES)]
+    #[ask(Reply::Reaches { height: u64, children: Vec<Vec<Vec<u8>>> })]
+    #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids; an object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
+    Reaches { oids: Vec<Vec<u8>> },
+    #[reads(crate::state::UNREACHED, crate::state::NEWEST_NAMED)]
+    #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
+    #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
+    Unreached,
 }
 
 impl Query {
@@ -725,7 +732,9 @@ impl Query {
             | Query::Label { .. }
             | Query::Conversation { .. }
             | Query::Run { .. }
-            | Query::Collection { .. } => None,
+            | Query::Collection { .. }
+            | Query::Reaches { .. }
+            | Query::Unreached => None,
         }
     }
 
@@ -775,7 +784,9 @@ impl Query {
             | Query::Label { .. }
             | Query::Conversation { .. }
             | Query::Run { .. }
-            | Query::Collection { .. } => None,
+            | Query::Collection { .. }
+            | Query::Reaches { .. }
+            | Query::Unreached => None,
         }
     }
 }
@@ -998,6 +1009,15 @@ pub enum Reply {
         height: u64,
         run: Option<crate::ci_contract::CiRun>,
     },
+    Reaches {
+        height: u64,
+        children: Vec<Vec<Vec<u8>>>,
+    },
+    Unreached {
+        height: u64,
+        unreached: Unreached,
+        newest_named: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1009,22 +1029,33 @@ pub struct ListPage {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum CollectStep {
-    Mark {
-        limit: u64,
+pub enum UnreachedStep {
+    Open,
+    Let {
+        base: u64,
+        read: u64,
+        oids: Vec<Vec<u8>>,
+        unstaged: Vec<Vec<u8>>,
     },
-    Release {
-        list: BlobId,
-        from: u64,
-        limit: u64,
+    Close {
+        base: u64,
+        read: u64,
     },
-    Finish {
-        limit: u64,
-    },
-    /// Let go of every object forge holds that the finished mark left out, limit a block.
-    Sweep {
-        limit: u64,
-    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Unreached {
+    pub gone: u64,
+    pub done: u64,
+    pub open: Option<Collecting>,
+    pub released: u64,
+    pub released_bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Collecting {
+    pub at: u64,
+    pub gone: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

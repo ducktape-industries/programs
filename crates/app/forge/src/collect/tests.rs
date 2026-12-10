@@ -1,0 +1,194 @@
+//! The chain side of a collection over the mock host: names are kept only while one is open, Open
+//! needs a gone ref, Let lets go of what forge holds and counts it, a page read before a later name
+//! is stale, and Close clears the names and covers the gone count.
+use gitcore::{Hash, Kind, Object, Oid, WriteObjects};
+use program::{ExecCtx, MockHost, code};
+
+use super::{closed, current, let_go, opened, reached, reaches};
+use crate::contract::{Bounds, Collecting, Unreached};
+use crate::objects::{ObjectWriter, blob_id_of};
+use crate::state::{BOUNDS, NAMED, NEWEST_NAMED, OBJECTS, STAGED};
+
+const WALK: u64 = 4;
+
+fn bounds() -> Bounds {
+    Bounds {
+        max_objects: 64,
+        max_delta_depth: 8,
+        max_object_size: 1 << 20,
+        push_walk: WALK,
+        fetch_walk: 64,
+        merge_cost: 64,
+        page_size: 16,
+        log_walk: 64,
+        tree_walk: 64,
+        diff_bytes: 1 << 20,
+        blob_bytes: 1 << 20,
+        record_bytes: 1 << 16,
+    }
+}
+
+fn host() -> MockHost {
+    let host = MockHost::default();
+    BOUNDS.put(&at(&host, 1), &bounds());
+    host
+}
+
+fn at(host: &MockHost, height: u64) -> ExecCtx {
+    let mut env = MockHost::env("forge");
+    env.height = height;
+    host.exec(env)
+}
+
+fn stored(ctx: &ExecCtx, body: &[u8]) -> Oid {
+    let oid = gitcore::oid_of(Hash::Sha1, Kind::Blob, body).unwrap();
+    let mut writer = ObjectWriter::new(ctx, Hash::Sha1);
+    writer
+        .keep(oid, Object::new(Kind::Blob, body.to_vec()))
+        .unwrap();
+    writer.flush().unwrap();
+    oid
+}
+
+fn gone() -> Unreached {
+    Unreached {
+        gone: 1,
+        ..Unreached::default()
+    }
+}
+
+fn holds(host: &MockHost, oid: &Oid) -> bool {
+    let forge = MockHost::env("forge").program;
+    (host.borrow().holders.get(&blob_id_of(oid))).is_some_and(|holders| holders.contains(&forge))
+}
+
+#[test]
+fn an_object_is_named_only_while_a_collection_is_open() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let first = stored(&ctx, b"first\n");
+    reached(&ctx, &[first]).unwrap();
+    assert!(NAMED.all(&ctx).unwrap().is_empty());
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    crate::state::UNREACHED.put(&ctx, &state);
+    let later = at(&host, 7);
+    reached(&later, &[first]).unwrap();
+    assert_eq!(
+        NAMED.all(&later).unwrap(),
+        vec![(7, first.as_bytes().to_vec())]
+    );
+    assert_eq!(NEWEST_NAMED.get(&later).unwrap(), Some(7));
+}
+
+#[test]
+fn open_needs_a_ref_gone_since_the_last_and_none_open() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let mut covered = Unreached::default();
+    assert_eq!(
+        opened(&ctx, &mut covered).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    assert_eq!(state.open, Some(Collecting { at: 5, gone: 1 }));
+    assert_eq!(
+        opened(&ctx, &mut state).unwrap_err().code,
+        code::WRONG_STATE
+    );
+}
+
+#[test]
+fn let_lets_go_of_what_forge_holds_and_counts_it_once() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let unreached = stored(&ctx, b"unreached\n");
+    let kept = stored(&ctx, b"kept\n");
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    let page = vec![unreached.as_bytes().to_vec(), vec![9; 20]];
+    let_go(&ctx, &mut state, &page, &[]).unwrap();
+    let_go(&ctx, &mut state, &page, &[]).unwrap();
+    assert_eq!(state.released, 1);
+    assert_eq!(state.released_bytes, b"unreached\n".len() as u64);
+    assert!(!OBJECTS.has(&ctx, &unreached.as_bytes().to_vec()));
+    assert!(!holds(&host, &unreached));
+    assert!(OBJECTS.has(&ctx, &kept.as_bytes().to_vec()));
+    assert!(holds(&host, &kept));
+}
+
+#[test]
+fn a_page_holds_at_most_push_walk_objects_and_stages() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let mut state = gone();
+    let page = vec![vec![1; 20]; WALK as usize];
+    let stages = vec![vec![2; 20]];
+    let refused = let_go(&ctx, &mut state, &page, &stages).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn a_lapsed_stage_is_dropped_and_a_rooted_one_stays() {
+    let host = host();
+    let lapsed = vec![1; 20];
+    let rooted = vec![2; 20];
+    STAGED.put(&at(&host, 5), &lapsed, &5);
+    STAGED.put(&at(&host, 5), &rooted, &(super::STAGE_ROOTED_BLOCKS + 5));
+    let ctx = at(&host, super::STAGE_ROOTED_BLOCKS + 5);
+    let mut state = gone();
+    let_go(&ctx, &mut state, &[], &[lapsed.clone(), rooted.clone()]).unwrap();
+    assert!(!STAGED.has(&ctx, &lapsed));
+    assert!(STAGED.has(&ctx, &rooted));
+}
+
+#[test]
+fn a_page_read_before_an_object_was_named_is_stale() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    NEWEST_NAMED.put(&ctx, &9);
+    let later = at(&host, 12);
+    let stale = current(&later, &state, 5, 8).unwrap_err();
+    assert_eq!(stale.code, code::WRONG_STATE);
+    current(&later, &state, 5, 9).unwrap();
+    let other = current(&later, &state, 4, 9).unwrap_err();
+    assert_eq!(other.code, code::WRONG_STATE);
+    let ahead = current(&later, &state, 5, 13).unwrap_err();
+    assert_eq!(ahead.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn close_clears_the_names_a_page_a_step_and_covers_the_gone_count() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    for n in 0..WALK + 1 {
+        NAMED.insert(&ctx, &(6, vec![n as u8; 20]));
+    }
+    closed(&ctx, &mut state).unwrap();
+    assert!(state.open.is_some(), "one name is left");
+    closed(&ctx, &mut state).unwrap();
+    assert_eq!(state.open, None);
+    assert_eq!(state.done, 1);
+    assert!(NAMED.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn an_object_forge_holds_but_cannot_read_fails_reaches_and_one_it_lacks_names_nothing() {
+    let host = host();
+    let ctx = at(&host, 5);
+    let lost = stored(&ctx, b"lost\n");
+    host.borrow_mut().blobs.remove(&blob_id_of(&lost));
+    let unread = reaches(&ctx, &[lost.as_bytes().to_vec()]).unwrap_err();
+    assert!(
+        unread.message.contains(&lost.to_string()),
+        "{}",
+        unread.message
+    );
+    let named = reaches(&ctx, &[vec![9; 20]]).unwrap();
+    assert_eq!(named, vec![Vec::<Vec<u8>>::new()]);
+}

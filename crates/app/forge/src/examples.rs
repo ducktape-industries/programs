@@ -256,9 +256,14 @@ pub(crate) fn review_query() -> Query {
     }
 }
 
-pub(crate) fn collect() -> Op {
-    Op::Collect {
-        step: CollectStep::Mark { limit: 2000 },
+pub(crate) fn unreached() -> Op {
+    Op::Unreached {
+        step: UnreachedStep::Let {
+            base: 4_600_000,
+            read: 4_600_020,
+            oids: vec![vec![0; 20]],
+            unstaged: Vec::new(),
+        },
     }
 }
 
@@ -268,6 +273,16 @@ pub(crate) fn collection() -> Query {
         from: 0,
         limit: 2000,
     }
+}
+
+pub(crate) fn reaches() -> Query {
+    Query::Reaches {
+        oids: vec![vec![0; 20]],
+    }
+}
+
+pub(crate) fn unreached_state() -> Query {
+    Query::Unreached
 }
 
 pub(crate) fn archive() -> Op {

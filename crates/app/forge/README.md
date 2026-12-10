@@ -305,7 +305,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; empty output |
-| `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of unprotected branches no open change has as its source and sends the next page; the next page's cursor or null |
+| `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of unprotected branches no open change has as its source or target and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
@@ -476,60 +476,73 @@ the workflows whose `on.dispatch` names `event_type` at that commit.
 
 ### Collecting objects no root reaches
 
-A collection lets go of forge's own hold on every git object no root reaches. It runs by
-itself: deleting a ref (`DeleteBranch`, `Prune`, a push that deletes one) starts one when none
-runs, each step sends the next (`Mark` until marked, then `Sweep` until every held object is
-read, then `Finish`), and a ref deleted while one ran, or before the one it asked for began
-(`COLLECT_AGAIN`), has `Finish` start the next. A forge where no ref goes does no collecting.
-Only forge sends `Collect { step }` (`ownership::by_itself`); a step any other account sends is
-refused `unauthorized`, so no one can stop or fork the chain of steps.
+A collection lets go of forge's hold on every git object no root reaches, and no block of
+forge's walks for it. Deleting a ref (`DeleteBranch`, `Prune`, a push that deletes one) only
+counts it in `UNREACHED.gone`. The work is done outside consensus by forge's node code
+(`src/halo.rs`, in forge's own wasm through `export_halo!`) on a node forge is placed on: it
+follows `UNREACHED` and `NEWEST_NAMED`, sends `Unreached { step: Open }` once a ref went since
+the last collection closed, reads every root, walks from them by asking forge `Reaches` as a
+query on its own node, lists `OBJECTS`, and sends `Let` pages of the objects no root reaches,
+then `Close`. Only a validator forge is placed on sends a step: its signer must be a key valset
+seats as a validator (`Membership`), which only the validators' vote makes, and forge must be
+placed on it (`halo_queue::placed_on`). Any other signer is refused `unauthorized`, so no node
+an owner placed forge on for itself judges what forge lets go of. Such a node submits only while halo's
+`grants` row for forge names `submit`, which the validators' vote sets. A forge where no ref
+goes, or that is placed on no node, does no collecting.
 
 The roots are every ref of every repository, archived ones included; an open change's oid
 source and the commit and base of each of its reviews; a merged change's merge commit (its
 merged heads, for a merge that recorded none); each commit a status names; and each object a
 `Stage` stored (`STAGED`, with the height it was staged at) for
-`STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after. Only the height ends a
-row, never a mark, so no sequence of `Mark`, `Sweep` and `Finish` takes a stage out from under
-its push or merge within that day; a mark reading an older row removes it. A multi-part push or
-a merge that lands after its stage's day may find objects released, and lands on them as on
-any missing object. From a root the mark keeps a commit's tree and
-parents, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
+`STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after; and the squash a merge
+line staged (`MERGE_STAGED`). Only the height ends a stage: the node sends each stage that
+lapsed by the collection's start in a `Let` page's `unstaged`, and forge drops the row only if
+it lapsed. A multi-part push or a merge that lands after its stage's day may find objects
+released, and lands on them as on any missing object. From a root the walk keeps a commit's
+tree and parents, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
 no commit: its diff reads while its branch is there, and its record, reviews and conversation
 stay after its branch is deleted and its objects are collected. A merged change keeps its diff:
 `change_heads::load` answers its merge commit as its source head and the target as the merge
 found it as its target head, so the diff is the commit the merge landed.
 
-`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores and a mark
-adds each object it walks, so an object stored before the set existed joins it once a mark
-reaches it. One that nothing reached since stays held.
+`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, and the
+marks of the collection forge once ran in its own blocks added what they walked. An object
+stored before the set existed that no such mark reached stays held.
 
-Every step's `limit` is at least 1 and at most `Bounds.push_walk`.
+The node reads at moving heights, so no step rests on one snapshot. While a collection is open,
+every object a block names (a ref set or deleted, a change saved, a review, a status, a staged
+merge, an admitted pack) goes into `NAMED` at that height, and `NEWEST_NAMED` keeps the newest.
+The node reads the roots and `OBJECTS` at or after the collection's start, then `NAMED` at the
+height `read` it gives each page, and keeps what those names reach as well. Forge refuses a
+`Let` or `Close` whose `read` is older than `NEWEST_NAMED` (`wrong_state`). The node keeps what
+it walked: it reads only the names after its last read, walks what they reach, and sends what
+is still unreached and still held with the newer `read`, until the collection closes or nothing
+new was named. A step refused while the collection is still open at its start and a block named
+something after `read` starts the next round with what the node walked; any other refusal ends
+the pass. So what a block named after the node read is never let go of, and a busy forge
+costs a walk of its new names, not a new walk. An object `OBJECTS` or `PLACES` lists that the
+node cannot read fails `Reaches`, so the pass stops rather than read it as a leaf.
 
-- `Mark { limit }` opens a generation (one more than a finished one) and spends `limit` rows a
-  block: first the root tables a batch at a time, then the walk into `KEPT`. It runs again the
-  next block (`ownership::again_next_block`) until its phase is `Marked`. While a generation is
-  open, a ref set or deleted, a change saved, a review, a status and an admitted pack add what
-  they name to the walk, and a `Marked` generation goes back to `WalkingStaged` and sends
-  `Mark` again. A `Mark` of a `Marked` collection changes nothing; its sweep is under way.
-- `Sweep { limit }` reads `limit` rows of `OBJECTS` a block from where the last stopped
-  (`SWEPT`); each the mark left out leaves `OBJECTS`, and one whose blob is a git object is
-  released with `blob_release`, counted with its bytes. It sends itself until the set ends,
-  then `Finish`. While the collection is not `Marked` it changes nothing: the mark sends it
-  again once it is.
-- `Release { list, from, limit }` is retired: `Sweep` reads `OBJECTS` itself, so no list is
-  needed, and forge never sends it. The variant stays for its live shape and is refused.
-  Pack blobs and their `PLACES` rows are not released by `Sweep`.
+The steps of `Unreached { step }`, each from a validator forge is placed on:
+
+- `Open` starts a collection at this height (`open.at`) with the gone count it covers
+  (`open.gone`); refused `wrong_state` while one is open or when no ref went since the last one
+  closed. It removes what the collection forge once ran in its own blocks left: the items
+  `collection`, `collect-again` and `collect-swept`.
+- `Let { base, read, oids, unstaged }` takes each of `oids` forge holds out of `OBJECTS` and,
+  for a loose git object, releases forge's hold with `blob_release`, counted with its bytes;
+  each stage of `unstaged` that lapsed is dropped. At most `Bounds.push_walk` of the two a page.
+  Pack blobs and their `PLACES` rows are not released.
+- `Close { base, read }` removes `Bounds.push_walk` rows of `NAMED` a step and closes the
+  collection once none is left, so `done` covers the gone count it opened with.
+- `base` must be the open collection's start, and `read` at or after it and no later than the
+  step's block.
 - A tool commit (`Tool`) lets go of the pack it put once its `Push` stored the pack's objects.
-- `Finish { limit }` clears the generation's rows, again each block until the phase is
-  `Finished`. A `Mark` while it clears, and a `Finish` of a finished
-  collection, are refused `wrong_state`.
 
-`Collection { list, from, limit }` answers the collection (generation, phase and counts); its
-`page` is always null now that `Release` is retired, and `list`, `from` and `limit` are not read.
-What a sweep can still take is what no ref, change, review, status or stage reaches: a `Merge`
-lands only a commit forge holds, and a ref moved back onto an object while a sweep runs reopens
-the mark, but the pages swept before it are gone, and a push or merge onto such an object brings
-its objects again.
+`Reaches { oids }` answers what each object names, at most `Bounds.push_walk` of them, and
+`Unreached` the collection's state with `NEWEST_NAMED`. `Collection { list, from, limit }` is
+retired with the collection forge ran in its own blocks: it always answers null. A push or merge
+onto an object let go of brings its objects again.
 
 ### Archiving a repository
 

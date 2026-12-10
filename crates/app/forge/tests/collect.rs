@@ -1,11 +1,12 @@
-//! Stale-root collection: forge alone steps it, a deleted ref starts it, Sweep lets go only of
-//! what no root reaches, a root set after the mark reopens it, and a stage stays rooted.
+//! The collection a node forge is placed on works out off chain, as forge's own blocks see it: a
+//! deleted ref only counts as gone, Reaches answers what each object names, and an account that
+//! is no such node cannot step a collection.
 
 mod common;
 use common::story::*;
 use common::*;
-use forge::{CollectPhase, CollectStep, Collection, OpReply, blob_id_of};
-use program::BlobId;
+use forge::{Unreached, UnreachedStep, blob_id_of};
+use gitcore::{Commit, Objects};
 
 fn seeded() -> (Rig, Story) {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
@@ -13,201 +14,101 @@ fn seeded() -> (Rig, Story) {
     (rig, story)
 }
 
-fn id(hex: &str) -> BlobId {
-    blob_id_of(&Oid::from_hex(Hash::Sha1, hex.as_bytes()).unwrap())
+fn oid(hex: &str) -> Oid {
+    Oid::from_hex(Hash::Sha1, hex.as_bytes()).unwrap()
 }
 
 fn held(rig: &Rig, hex: &str) -> bool {
     let forge = MockHost::env("forge").program;
     let host = rig.sandbox.forge.borrow();
     host.holders
-        .get(&id(hex))
+        .get(&blob_id_of(&oid(hex)))
         .is_some_and(|holders| holders.contains(&forge))
 }
 
-fn delete(rig: &mut Rig, branch: &str, at: &str) {
+fn unreached(rig: &Rig) -> Unreached {
+    let answer = rig.query(&Query::Unreached).unwrap();
+    match abi::decode::<Reply>(&answer).unwrap() {
+        Reply::Unreached { unreached, .. } => unreached,
+        other => panic!("Unreached answered {other:?}"),
+    }
+}
+
+fn reaches(rig: &Rig, oids: Vec<Vec<u8>>) -> Result<Vec<Vec<Vec<u8>>>, program::Error> {
+    let answer = rig.query(&Query::Reaches { oids })?;
+    match abi::decode::<Reply>(&answer).unwrap() {
+        Reply::Reaches { children, .. } => Ok(children),
+        other => panic!("Reaches answered {other:?}"),
+    }
+}
+
+#[test]
+fn a_deleted_ref_counts_as_gone_and_no_block_walks_or_lets_go() {
+    let (mut rig, story) = seeded();
     rig.execute(&Op::DeleteBranch {
         repo: REPO.into(),
-        branch: format!("refs/heads/{branch}").into_bytes(),
-        expected: at.to_owned(),
+        branch: b"refs/heads/unrelated".to_vec(),
+        expected: story.unrelated.clone(),
     })
     .unwrap();
-}
-
-fn collection(rig: &Rig) -> Option<Collection> {
-    let ctx = rig.sandbox.reads(rig.height);
-    forge::tables::COLLECTION.get(&ctx).unwrap()
-}
-
-fn next_block(rig: &mut Rig) {
-    rig.advance();
-    rig.sandbox.chain.at(rig.height, TIME);
-}
-
-fn blocks_until(rig: &mut Rig, generation: u64, phase: CollectPhase) -> Collection {
-    for _ in 0..64 {
-        next_block(rig);
-        let Some(current) = collection(rig) else {
-            continue;
-        };
-        if current.generation >= generation && current.phase == phase {
-            return current;
-        }
+    for _ in 0..8 {
+        rig.advance();
     }
-    panic!("collection {generation} never reached {phase:?}");
-}
-
-fn blocks_until_finished(rig: &mut Rig, generation: u64) -> Collection {
-    blocks_until(rig, generation, CollectPhase::Finished)
+    let state = unreached(&rig);
+    assert_eq!(state.gone, 1);
+    assert_eq!(state.done, 0);
+    assert_eq!(state.open, None);
+    assert!(held(&rig, &story.unrelated), "only forge's node lets go");
 }
 
 #[test]
-fn a_deleted_ref_starts_a_collection_that_lets_go_of_what_no_root_reaches() {
+fn an_account_that_is_no_node_forge_is_placed_on_steps_no_collection() {
     let (mut rig, story) = seeded();
-    delete(&mut rig, "unrelated", &story.unrelated);
-    let finished = blocks_until_finished(&mut rig, 1);
-    assert!(finished.released > 0);
-    assert!(!held(&rig, &story.unrelated));
-    for rooted in [&story.root, &story.feature, &story.clean, &story.conflict] {
-        assert!(held(&rig, rooted), "{rooted} is rooted and stays");
-    }
-}
-
-#[test]
-fn a_step_another_account_sends_is_refused_and_the_collection_goes_on() {
-    let (mut rig, story) = seeded();
-    delete(&mut rig, "unrelated", &story.unrelated);
+    rig.execute(&Op::DeleteBranch {
+        repo: REPO.into(),
+        branch: b"refs/heads/unrelated".to_vec(),
+        expected: story.unrelated.clone(),
+    })
+    .unwrap();
+    let before = unreached(&rig);
     for step in [
-        CollectStep::Mark { limit: 100 },
-        CollectStep::Sweep { limit: 100 },
-        CollectStep::Finish { limit: 100 },
-        CollectStep::Release {
-            list: id(&story.unrelated),
-            from: 0,
-            limit: 100,
+        UnreachedStep::Open,
+        UnreachedStep::Let {
+            base: rig.height,
+            read: rig.height,
+            oids: vec![oid(&story.unrelated).as_bytes().to_vec()],
+            unstaged: Vec::new(),
+        },
+        UnreachedStep::Close {
+            base: rig.height,
+            read: rig.height,
         },
     ] {
-        let refused = rig.refused(&Op::Collect { step });
-        assert_eq!(refused.code, program::code::UNAUTHORIZED);
+        rig.refused(&Op::Unreached { step });
     }
-    blocks_until_finished(&mut rig, 1);
-    assert!(!held(&rig, &story.unrelated));
-}
-
-#[test]
-fn a_root_set_in_the_block_the_mark_ends_reopens_it_and_keeps_its_objects() {
-    let (mut rig, story) = seeded();
-    delete(&mut rig, "unrelated", &story.unrelated);
-    blocks_until(&mut rig, 1, CollectPhase::Marked);
-    let zero = Hash::Sha1.zero();
-    let unrelated = Oid::from_hex(Hash::Sha1, story.unrelated.as_bytes()).unwrap();
-    let back = Op::Push {
-        repo: REPO.into(),
-        request: push_request(&[(zero, unrelated, "refs/heads/back")]),
-        pack: None,
-    };
-    let (actor, height) = (rig.actor.clone(), rig.height);
-    rig.sandbox
-        .forge
-        .attempt(|| signed_op(&rig.sandbox, &actor, height, &back))
-        .unwrap();
-    let reopened = collection(&rig).map(|c| c.phase);
-    assert_eq!(reopened, Some(CollectPhase::WalkingStaged));
-    blocks_until_finished(&mut rig, 1);
+    assert_eq!(unreached(&rig), before);
     assert!(held(&rig, &story.unrelated));
 }
 
 #[test]
-fn finish_clears_the_mark_and_the_next_deletion_starts_a_new_generation() {
-    let (mut rig, story) = seeded();
-    delete(&mut rig, "unrelated", &story.unrelated);
-    let first = blocks_until_finished(&mut rig, 1);
-    assert!(first.kept > 0);
-    let ctx = rig.sandbox.forge.exec(MockHost::env("forge"));
-    assert!(forge::tables::KEPT.all(&ctx).unwrap().is_empty());
-    delete(&mut rig, "feature", &story.feature);
-    let second = blocks_until_finished(&mut rig, first.generation + 1);
-    assert_eq!(second.generation, first.generation + 1);
+fn reaches_answers_what_each_object_names_and_nothing_for_one_forge_lacks() {
+    let (rig, story) = seeded();
+    let feature = oid(&story.feature);
+    let body = story.objects.get(&feature).unwrap().unwrap().body;
+    let commit = Commit::parse(&body, Hash::Sha1).unwrap();
+    let named: Vec<Vec<u8>> = std::iter::once(commit.tree)
+        .chain(commit.parents)
+        .map(|oid| oid.as_bytes().to_vec())
+        .collect();
+    let children = reaches(&rig, vec![feature.as_bytes().to_vec(), vec![9; 20]]).unwrap();
+    assert_eq!(children, vec![named, Vec::new()]);
 }
 
 #[test]
-fn a_stage_stays_rooted_for_its_blocks_whatever_collections_run() {
-    let (mut rig, story) = seeded();
-    let unrelated = Oid::from_hex(Hash::Sha1, story.unrelated.as_bytes()).unwrap();
-    let pack = held_blob(
-        &rig.sandbox,
-        forge::PACK_KIND,
-        &pack_of(&story.objects, &[unrelated]),
-    );
-    rig.execute(&Op::Stage {
-        repo: REPO.into(),
-        pack,
-    })
-    .unwrap();
-    delete(&mut rig, "unrelated", &story.unrelated);
-    let first = blocks_until_finished(&mut rig, 1);
-    assert!(
-        held(&rig, &story.unrelated),
-        "a stage outlives a collection"
-    );
-    rig.height += forge::STAGE_ROOTED_BLOCKS;
-    delete(&mut rig, "feature", &story.feature);
-    blocks_until_finished(&mut rig, first.generation + 1);
-    assert!(!held(&rig, &story.unrelated));
-    let ctx = rig.sandbox.forge.exec(MockHost::env("forge"));
-    assert!(forge::tables::STAGED.all(&ctx).unwrap().is_empty());
-}
-
-#[test]
-fn a_closed_change_keeps_no_commit_once_its_branch_is_deleted() {
-    let (mut rig, story) = seeded();
-    let opened = rig.execute(&story.open("Feature")).unwrap();
-    let OpReply::Change { n, .. } = abi::decode(&opened).unwrap() else {
-        panic!("a change")
-    };
-    rig.execute(&Op::ChangeClose {
-        repo: REPO.into(),
-        n,
-    })
-    .unwrap();
-    delete(&mut rig, "feature", &story.feature);
-    blocks_until_finished(&mut rig, 1);
-    assert!(!held(&rig, &story.feature));
-    assert!(held(&rig, &story.root));
-}
-
-#[test]
-fn a_merged_change_keeps_its_merge_commit_and_lets_its_branch_go() {
-    let (mut rig, story) = seeded();
-    let opened = rig
-        .execute(&Op::ChangeOpen {
-            repo: REPO.into(),
-            from: reference("clean"),
-            into: b"refs/heads/main".to_vec(),
-            title: "Clean".into(),
-            body: String::new(),
-            reviewers: Vec::new(),
-        })
-        .unwrap();
-    let OpReply::Change { n, .. } = abi::decode(&opened).unwrap() else {
-        panic!("a change")
-    };
-    let merged = rig
-        .execute(&Op::SquashMerge {
-            repo: REPO.into(),
-            into: b"refs/heads/main".to_vec(),
-            from: reference("clean"),
-            expected_into: story.root.clone(),
-            expected_from: story.clean.clone(),
-            message: None,
-            change: Some(n),
-        })
-        .unwrap();
-    let OpReply::Merged { oid, .. } = abi::decode(&merged).unwrap() else {
-        panic!("a merge")
-    };
-    delete(&mut rig, "clean", &story.clean);
-    blocks_until_finished(&mut rig, 1);
-    assert!(held(&rig, &oid));
-    assert!(!held(&rig, &story.clean));
+fn reaches_reads_at_most_push_walk_objects() {
+    let (rig, story) = seeded();
+    let walk = usize::try_from(bounds().push_walk).unwrap();
+    let oids = vec![oid(&story.root).as_bytes().to_vec(); walk + 1];
+    let refused = reaches(&rig, oids).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
 }

@@ -287,8 +287,17 @@ impl Program for Forge {
             },
             Query::Collection { .. } => Reply::Collection {
                 height,
-                collection: crate::state::COLLECTION.get(ctx)?,
+                collection: None,
                 page: None,
+            },
+            Query::Reaches { oids } => Reply::Reaches {
+                height,
+                children: crate::collect::reaches(ctx, oids)?,
+            },
+            Query::Unreached => Reply::Unreached {
+                height,
+                unreached: crate::state::UNREACHED.get(ctx)?.unwrap_or_default(),
+                newest_named: crate::state::NEWEST_NAMED.get(ctx)?,
             },
         })
     }
@@ -476,7 +485,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             payload,
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
-        Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
+        Op::Unreached { step } => crate::collect::unreached(ctx, step).map(|()| None),
         Op::Retarget {
             repo,
             from,

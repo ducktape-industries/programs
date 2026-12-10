@@ -37,11 +37,13 @@ mod conflicts;
 mod description;
 mod diffs;
 mod examples;
+mod halo;
 mod line;
 mod links;
 mod objects;
 mod ops;
 mod queries;
+mod reach;
 mod reads;
 mod state;
 pub mod tool;
@@ -55,6 +57,7 @@ pub use conflicts::merge_conflict_message;
 pub use contract::*;
 pub use conversation::{CHANGE_KIND, NOTICE, change_conversation, change_named};
 pub use description::describe;
+pub use halo::ForgeHalo;
 pub use links::{CodeLink, change_link, code_link, line_range};
 pub use objects::{blob_id_of, hash_of};
 pub use ops::PROGRAM;
@@ -64,11 +67,11 @@ pub use program::Forge;
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACTIVITY, ARCHIVED, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS, COLLECT_AGAIN,
-        COLLECTION, CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, MERGE_ASKS,
-        MERGE_BY_COMMIT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING, NOTICES, NUMBERS,
-        OBJECTS, PLACES, PROTECTED, Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS,
-        SETTINGS_CUSTODY, STAGED, STATUSES, SWEPT, WATCHERS, WRITES,
+        ACTIVITY, ARCHIVED, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS, CUSTODY,
+        INITIAL_REF_TARGETS, INVOLVED, MERGE_ASKS, MERGE_BY_COMMIT, MERGE_LINE, MERGE_PLACE,
+        MERGE_STAGED, MERGE_STAGING, NAMED, NEWEST_NAMED, NOTICES, NUMBERS, OBJECTS, PLACES,
+        PROTECTED, Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY,
+        STAGED, STATUSES, UNREACHED, WATCHERS, WRITES,
     };
 }
 
@@ -107,7 +110,7 @@ fn op_variants_only_append() {
             "Migrate",
             "SetTrain",
             "RequireReview",
-            "Collect",
+            "-",
             "RequireStatus",
             "-",
             "Tool",
@@ -127,6 +130,7 @@ fn op_variants_only_append() {
             "Unwatch",
             "Retarget",
             "Prune",
+            "Unreached",
         ]
     );
 }
