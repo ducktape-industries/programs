@@ -7,26 +7,7 @@ use serde_json::json;
 
 use crate::RESTARTED;
 use crate::inputs::blob_of;
-use crate::ran::{Left, alive, asked, kept_of, left, line, put_here, starts};
-
-#[test]
-fn a_run_goes_as_the_confined_ask_until_its_owner_names_folders_it_writes() {
-    let confined = halo::Confined {
-        name: "7-1".into(),
-        requester: 21,
-        workload: b"{}".to_vec(),
-        read: vec!["/usr".into()],
-        toolchains: Vec::new(),
-        connect: Some(vec![443]),
-        packs: compute::PACKS.into(),
-    };
-    let alone = asked(confined.clone(), Vec::new());
-    assert_eq!(alone, halo::ProcessAsk::Confined(confined.clone()));
-    let write = vec!["/private/var/folders/ab/cdef/T".to_owned()];
-    let writing = asked(confined.clone(), write.clone());
-    let expected = halo::ConfinedWriting { confined, write };
-    assert_eq!(writing, halo::ProcessAsk::ConfinedWriting(expected));
-}
+use crate::ran::{Left, alive, kept_of, left, line, put_here, starts};
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it() {

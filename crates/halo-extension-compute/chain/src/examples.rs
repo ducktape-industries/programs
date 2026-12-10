@@ -17,12 +17,6 @@ pub(crate) fn offer() -> Query {
     }
 }
 
-pub(crate) fn writes() -> Query {
-    Query::Writes {
-        node: NODE.to_vec(),
-    }
-}
-
 pub(crate) fn terms() -> Query {
     Query::Terms {
         node: NODE.to_vec(),

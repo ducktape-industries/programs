@@ -154,8 +154,6 @@ pub enum Op {
     Requeue { id: u64, why: String } = 9,
     #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, and answer where to go on (null once none is left). An old run whose want named owners names compute's trusted labels.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,
-    #[tool_op(description = "The node's owner names the folders the runs on its node may write beside each run's own tree (as a macOS user's temp folder, which Xcode's tools write whatever TMPDIR says); an empty list writes none. Withdrawing the offer clears it.", example = crate::examples::writes)]
-    Writes { node: Vec<u8>, write: Vec<String> } = 12,
     #[tool_op(description = "Anyone: hand a page of the queued runs, oldest first, each to the next offering node in turn whose compute slot's terms take it, and answer where the next page starts (null once none is left); a run no node takes stays queued. A placed node sends it as its compute slot loads.", returns = Option<Vec<u8>>, example = crate::examples::hand_out)]
     HandOut { page: PageRequest } = 11,
     #[tool_op(description = "Anyone, once a node holds compute's placement no more (compute's placed nodes send it when they hear the placement go): up to limit of the runs handed to it go back, under their ids, to the next node in turn whose slot takes them (queued while none does), each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
@@ -166,10 +164,4 @@ pub enum Op {
         events: u64,
         kept: KeptFiles,
     } = 14,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct OwnersWrites {
-    pub owner: AccountNumber,
-    pub write: Vec<String>,
 }

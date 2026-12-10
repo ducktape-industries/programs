@@ -1,9 +1,7 @@
 //! One run compute handed this computer, started here or, left by an earlier load, found by its name:
 //! its confined run waited on with an `alive` beat every `every` ms (stopped once cancelled), each
 //! phase a `note`, and what it kept landed on the chain, then this node's upload custody ended.
-use abi::role::halo::{
-    self, Confined, ConfinedWriting, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
-};
+use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
 use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
@@ -96,13 +94,6 @@ fn stopping(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     compute::STOPPING.row_of(ctx, &ctx.env().program, &id)
 }
 
-pub fn asked(confined: Confined, write: Vec<String>) -> ProcessAsk {
-    match write.is_empty() {
-        true => ProcessAsk::Confined(confined),
-        false => ProcessAsk::ConfinedWriting(ConfinedWriting { confined, write }),
-    }
-}
-
 enum Ran {
     Ended,
     Waiting,
@@ -132,14 +123,13 @@ pub(crate) async fn adopt(
     ctx: &Ctx,
     row: Call,
     offer: Option<Offer>,
-    write: Vec<String>,
     node: &[u8],
 ) -> Result<(), Error> {
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match left(held, at.moved > row.assigned) {
         Left::Held(command) => resumed(ctx, row, command, at.next, node).await,
-        Left::Unstarted => run(ctx, row, offer, write, node).await,
+        Left::Unstarted => run(ctx, row, offer, node).await,
         Left::Lost(why) => requeue(ctx, row.id, why).await,
     }
 }
@@ -152,12 +142,11 @@ pub(crate) async fn admitted(
     ctx: &Ctx,
     row: Call,
     offer: Option<Offer>,
-    write: Vec<String>,
     node: &[u8],
 ) -> Result<(), Error> {
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match starts(&held) {
-        true => run(ctx, row, offer, write, node).await,
+        true => run(ctx, row, offer, node).await,
         false => Ok(()),
     }
 }
@@ -181,24 +170,17 @@ pub(crate) async fn run(
     ctx: &Ctx,
     row: Call,
     offer: Option<Offer>,
-    write: Vec<String>,
     node: &[u8],
 ) -> Result<(), Error> {
     let id = row.id;
     let secrets = inject::secrets_of(&row);
-    match started(ctx, row, offer, write, node).await? {
+    match started(ctx, row, offer, node).await? {
         Ran::Ended => inject::closed(ctx, node, id, &secrets).await,
         Ran::Waiting => Ok(()),
     }
 }
 
-async fn started(
-    ctx: &Ctx,
-    row: Call,
-    offer: Option<Offer>,
-    write: Vec<String>,
-    node: &[u8],
-) -> Result<Ran, Error> {
+async fn started(ctx: &Ctx, row: Call, offer: Option<Offer>, node: &[u8]) -> Result<Ran, Error> {
     let id = row.id;
     let said = Said { id, seq: 0 };
     let ended = |done: Result<(), Error>| done.map(|()| Ran::Ended);
@@ -232,7 +214,7 @@ async fn started(
         connect: offer.connect,
         packs: compute::PACKS.to_owned(),
     };
-    let ask = asked(confined, write);
+    let ask = ProcessAsk::Confined(confined);
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
         Err(error) => return ended(said.refused(ctx, error.message).await),

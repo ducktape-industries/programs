@@ -63,9 +63,6 @@ pub enum Query {
     #[ask(Reply::Terms(crate::Terms))]
     #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
     Terms { node: Vec<u8> } = 6,
-    #[ask(Reply::Writes(Vec<String>))]
-    #[tool_query(description = "The folders a node's owner lets the runs on its node write beside each run's own tree; none if its owner named none or changed since.", example = crate::examples::writes)]
-    Writes { node: Vec<u8> } = 7,
     #[ask(Reply::Handed(PageResponse<Call>))]
     #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::examples::handed)]
     Handed { node: Vec<u8>, page: PageRequest } = 8,
@@ -81,7 +78,6 @@ pub enum Reply {
     Run(Option<State>) = 4,
     Queued(PageResponse<Queued>) = 5,
     Terms(Terms) = 6,
-    Writes(Vec<String>) = 7,
     Handed(PageResponse<Call>) = 8,
 }
 
@@ -92,7 +88,6 @@ pub struct OwnersOffer {
 }
 
 pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
-pub const WRITES: Map<Vec<u8>, OwnersWrites> = Map::new("writes/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
 pub const TURN: Item<Vec<u8>> = Item::new("turn");
 
@@ -106,7 +101,6 @@ impl Program for Compute {
 
     const TABLES: &'static [::program::schema::Table] = &[
         OFFERS.table(),
-        WRITES.table(),
         STOPPING.table(),
         TURN.table(),
         migrate::OFFERED.table(),
@@ -140,7 +134,6 @@ impl Program for Compute {
             Query::Run { id } => Ok(Reply::Run(state(ctx, id)?)),
             Query::Queued { page } => Ok(Reply::Queued(halo_queue::queued(ctx, &page)?)),
             Query::Terms { node } => Ok(Reply::Terms(halo_queue::terms_on(ctx, &node)?)),
-            Query::Writes { node } => Ok(Reply::Writes(folders_written(ctx, &node)?)),
             Query::Handed { node, page } => {
                 Ok(Reply::Handed(halo_queue::pending_calls(ctx, &node, &page)?))
             }
@@ -156,7 +149,6 @@ impl Awaiting for Compute {
         let expiring = |id| Op::Expire { id };
         match op {
             Op::Offer { node, offer } => offered(&ctx, node, offer).await,
-            Op::Writes { node, write } => written(&ctx, node, write),
             Op::Run {
                 body,
                 want,
@@ -288,40 +280,11 @@ async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), E
     migrate::OFFERED.remove(ctx, &node);
     let Some(offer) = offer else {
         OFFERS.remove(ctx, &node);
-        WRITES.remove(ctx, &node);
         return Ok(());
     };
     OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
     let oldest = PageRequest::first(u64::from(MAX_PAGE));
     hand_out_queued(ctx, &oldest).await.map(drop)
-}
-
-fn written(ctx: &Ctx, node: Vec<u8>, write: Vec<String>) -> Result<(), Error> {
-    let owner = halo_queue::owner_of(ctx, &node)?;
-    if ctx.sender_account()? != owner {
-        return Err(unauthorized(format!(
-            "only node {}'s owner, account {owner}, names the folders its runs write",
-            abi::hex(&node)
-        )));
-    }
-    if let Some(relative) = write.iter().find(|path| !path.starts_with('/')) {
-        return Err(invalid(format!(
-            "a folder runs write is an absolute path, not {relative:?}"
-        )));
-    }
-    match write.is_empty() {
-        true => WRITES.remove(ctx, &node),
-        false => WRITES.put(ctx, &node, &OwnersWrites { owner, write }),
-    }
-    Ok(())
-}
-
-fn folders_written(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<String>, Error> {
-    let Some(named) = WRITES.get(ctx, &node.to_vec())? else {
-        return Ok(Vec::new());
-    };
-    let current = claimed_owner(ctx, node)? == Some(named.owner);
-    Ok(if current { named.write } else { Vec::new() })
 }
 
 fn honoured(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Offer>, Error> {
@@ -801,10 +764,6 @@ pub fn describe(op: &Op) -> describe::Description {
             )],
         ),
         Op::Offer { offer: None, .. } => ("Withdraw this node's offer".to_owned(), Vec::new()),
-        Op::Writes { write, .. } => (
-            format!("Let this node's runs write {} folders", write.len()),
-            vec![field("folders", Value::count(write.len() as u64))],
-        ),
         Op::Run { body, .. } => (
             "Ask for a confined run".to_owned(),
             vec![field("body", Value::count(body.len() as u64))],

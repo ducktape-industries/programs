@@ -20,13 +20,6 @@ pub(crate) fn offer() -> Op {
     }
 }
 
-pub(crate) fn writes() -> Op {
-    Op::Writes {
-        node: NODE.to_vec(),
-        write: vec!["/private/var/folders/ab/cdef/T".into()],
-    }
-}
-
 pub(crate) fn run() -> Op {
     Op::Run {
         body: br#"{"command":["true"],"keep":{"outputs":"files"}}"#.to_vec(),
