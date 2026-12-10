@@ -1,6 +1,8 @@
 //! The program on a `MockChain`, with a real valset bound to the validators role: what the
 //! validators' vote opens, sets and closes, and what the table refuses.
 
+use std::cell::RefCell;
+
 use ::program::{Error, MockChain, Origin, code};
 use programs_contract::CODE_KIND;
 use valset::{Member, Motion, Valset, Voted};
@@ -78,6 +80,10 @@ fn founded_code() -> Code {
 
 const UNROSTERED: &str = "unrostered";
 
+thread_local! {
+    static RENAMED: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
 struct Roster;
 
 impl ::program::Program for Roster {
@@ -106,7 +112,8 @@ impl ::program::Program for Roster {
                 Ok(programs_contract::Reply::Program { height, entry })
             }
             programs_contract::Query::Renames(_) => {
-                Ok(programs_contract::Reply::Renames(Vec::new()))
+                let renamed = RENAMED.with_borrow(Clone::clone);
+                Ok(programs_contract::Reply::Renames(renamed))
             }
             other => Err(Error::new(
                 code::UNSUPPORTED,
@@ -729,6 +736,33 @@ fn a_program_changes_the_lanes_named_under_it_and_no_other() {
         name: "huddle/live".into(),
     };
     chain.submit(huddle, PROGRAM, &close).unwrap();
+    assert_eq!(lanes(&chain), founded());
+}
+
+#[test]
+fn a_renamed_program_changes_the_lanes_named_under_the_name_it_had() {
+    let chain = chain();
+    let huddle = Origin::Program("huddle".into());
+    chain
+        .submit(huddle, PROGRAM, &open("huddle/live", Class::Client))
+        .unwrap();
+    let moved = ("huddle".to_owned(), "ducktape-industries/huddle".to_owned());
+    RENAMED.with_borrow_mut(|renamed| renamed.push(moved));
+    let renamed = Origin::Program("ducktape-industries/huddle".into());
+    let set = Op::Set {
+        name: "huddle/live".into(),
+        cap: Class::Member,
+        enabled: false,
+    };
+    chain.submit(renamed.clone(), PROGRAM, &set).unwrap();
+    let refused = chain
+        .submit(renamed.clone(), PROGRAM, &open("chat/live", Class::Client))
+        .unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let close = Op::Close {
+        name: "huddle/live".into(),
+    };
+    chain.submit(renamed, PROGRAM, &close).unwrap();
     assert_eq!(lanes(&chain), founded());
 }
 

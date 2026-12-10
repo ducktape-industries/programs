@@ -1141,3 +1141,67 @@ fn a_slot_whose_program_left_the_roster_is_still_ruled_and_unplaced() {
     assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
     enacted(&chain, &granting(UNROSTERED, None)).unwrap();
 }
+
+fn renaming(chain: &MockChain, from: &str, to: &str) -> Result<(), Error> {
+    let store = chain.host(PROGRAM);
+    let env = MockHost::env(PROGRAM);
+    store.attempt(|| Halo::renamed(&store.exec(env), from, to))
+}
+
+fn code_of(chain: &MockChain, program: &str) -> Option<Code> {
+    let asked = Query::Code {
+        program: program.into(),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Code(code) => code,
+        other => panic!("{other:?}"),
+    }
+}
+
+const RENAMED: &str = "ducktape-industries/compute";
+
+#[test]
+fn a_rename_moves_a_programs_rows_to_its_new_id_and_each_slot_keeps_its_folder() {
+    let chain = placed();
+    hosted(&chain, 20);
+    hosted(&chain, 21);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    let named = Op::PlaceOn {
+        node: key(21),
+        program: "compute".into(),
+        folder: Some("vps1".into()),
+    };
+    chain.submit(as_key(DEPLOYER), PROGRAM, &named).unwrap();
+    let held = (code_of(&chain, "compute"), grants_of(&chain, "compute"));
+    renaming(&chain, "compute", RENAMED).unwrap();
+    let left = (code_of(&chain, "compute"), grants_of(&chain, "compute"));
+    assert_eq!(left, (None, None));
+    assert_eq!((code_of(&chain, RENAMED), grants_of(&chain, RENAMED)), held);
+    let slots = [0, 1].map(|id| {
+        let moved = placement(&chain, id).unwrap();
+        (moved.program, moved.folder)
+    });
+    let ran_in = |folder: &str| (RENAMED.to_owned(), Some(folder.to_owned()));
+    assert_eq!(slots, [ran_in("compute"), ran_in("vps1")]);
+    let named_placers: Vec<String> = (placers(&chain, None, 10).into_iter())
+        .map(|placers| placers.program)
+        .collect();
+    assert!(named_placers.contains(&RENAMED.to_owned()));
+    assert!(!named_placers.contains(&"compute".to_owned()));
+    place(&chain, DEPLOYER, 20, RENAMED).unwrap();
+    assert_eq!(placement(&chain, 0).unwrap().program, RENAMED);
+    assert_eq!(placement(&chain, 2), None);
+}
+
+#[test]
+fn a_rename_onto_rows_halo_keeps_is_refused_and_one_of_nothing_kept_is_a_no_op() {
+    let chain = placed();
+    hosted(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    let refused = renaming(&chain, "compute", "egress").unwrap_err();
+    assert_eq!(refused.code, code::ALREADY_EXISTS);
+    assert_eq!(placement(&chain, 0).unwrap().program, "compute");
+    renaming(&chain, "chat", "ducktape-industries/chat").unwrap();
+    assert_eq!(code_of(&chain, "ducktape-industries/chat"), None);
+    assert!(code_of(&chain, "compute").is_some());
+}

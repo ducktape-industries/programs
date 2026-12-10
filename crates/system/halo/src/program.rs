@@ -7,8 +7,8 @@ use abi::carrier;
 use crate::placements::{
     allow, attach, claim, code, codes, describe, grants, grants_of, hosting, leave, machine,
     migrate, node, nodes, nodes_of, optional, place_on, placement, placements, placers, register,
-    retired_placers, running, set_code, set_grants, set_optional, set_placers_of, set_terms, slots,
-    terms, unplace,
+    renamed, retired_placers, running, set_code, set_grants, set_optional, set_placers_of,
+    set_terms, slots, terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -27,6 +27,10 @@ impl Program for Halo {
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        renamed(ctx, from, to)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

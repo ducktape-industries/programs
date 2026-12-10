@@ -5,6 +5,7 @@
 use ::program::{
     Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
 };
+use programs_contract::renames::ReadRenames as _;
 use store::{Item, Map};
 
 use crate::{Class, Founded, Genesis, Lane, LaneId, MAX_NAME};
@@ -25,15 +26,24 @@ pub(crate) fn admit_lane_writer(ctx: &ExecCtx, name: &str) -> Result<(), Error> 
         return Ok(());
     }
     let program = env.sending_program()?;
-    let in_its_namespace = name
-        .strip_prefix(program.as_str())
-        .is_some_and(|rest| rest.starts_with('/'));
-    if in_its_namespace {
+    if named_under(name, program.as_str()) {
+        return Ok(());
+    }
+    let renames = ctx.renames(env.height)?;
+    let named_before = (name.match_indices('/'))
+        .filter_map(|(at, _)| renames.moved(&name[..at].to_owned()))
+        .any(|now| now.as_str() == program.as_str());
+    if named_before {
         return Ok(());
     }
     Err(unauthorized(format!(
-        "{program} changes only the lanes named {program}/…, not {name}; any other is the validators' vote"
+        "{program} changes only the lanes named {program}/… or under a name it had before, not {name}; any other is the validators' vote"
     )))
+}
+
+fn named_under(name: &str, program: &str) -> bool {
+    name.strip_prefix(program)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 pub(crate) fn open(ctx: &ExecCtx, name: String, cap: Class) -> Result<(), Error> {

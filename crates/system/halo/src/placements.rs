@@ -3,7 +3,9 @@
 //! or the vote place within its grants row. A slot answers its program's live code in programs.
 
 use ::program::kernel::error_from;
-use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state};
+use ::program::{
+    Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized, wrong_state,
+};
 use abi::BlobId;
 use abi::carrier::halo::{Granted, Running};
 use identity_contract::AccountNumber;
@@ -878,6 +880,64 @@ pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
         admit(ctx, &listed, &program)?;
     }
     remove(ctx, &node, id, &program)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let (from, to) = (from.to_owned(), to.to_owned());
+    if !keeps(ctx, &from)? {
+        return Ok(());
+    }
+    if keeps(ctx, &to)? {
+        return Err(already_exists(format!(
+            "halo already keeps rows for {to}, so {from}'s are not moved over them"
+        )));
+    }
+    if unmoved(ctx)? {
+        return Err(wrong_state(format!(
+            "placements kept in the old shape have not all moved to slots: Migrate them before {from} is renamed"
+        )));
+    }
+    if let Some(code) = CODES.get(ctx, &from)? {
+        CODES.remove(ctx, &from);
+        CODES.put(ctx, &to, &code);
+    }
+    if let Some(row) = GRANTS.get(ctx, &from)? {
+        GRANTS.remove(ctx, &from);
+        GRANTS.put(ctx, &to, &row);
+    }
+    if let Some(grants) = OPTIONAL.get(ctx, &from)? {
+        OPTIONAL.remove(ctx, &from);
+        OPTIONAL.put(ctx, &to, &grants);
+    }
+    if let Some(policy) = PLACERS_OF.get(ctx, &from)? {
+        PLACERS_OF.remove(ctx, &from);
+        PLACERS_OF.put(ctx, &to, &policy);
+    }
+    for (node, id) in slots_for(ctx, &from)? {
+        PLACED_FOR.remove(ctx, &(from.clone(), node.clone()));
+        PLACED_FOR.put(ctx, &(to.clone(), node.clone()), &id);
+        PLACED_AS.remove(ctx, &(node.clone(), from.clone()));
+        PLACED_AS.put(ctx, &(node.clone(), to.clone()), &id);
+        let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? else {
+            continue;
+        };
+        let moved = Slot {
+            program: to.clone(),
+            folder: Some(slot.folder.clone().unwrap_or_else(|| from.clone())),
+            ..slot
+        };
+        SLOTS.put(ctx, &(node, id), &moved);
+    }
+    Ok(())
+}
+
+fn keeps(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
+    let program = program.to_owned();
+    let row = CODES.get(ctx, &program)?.is_some()
+        || GRANTS.get(ctx, &program)?.is_some()
+        || OPTIONAL.get(ctx, &program)?.is_some()
+        || PLACERS_OF.get(ctx, &program)?.is_some();
+    Ok(row || !slots_for(ctx, &program)?.is_empty())
 }
 
 pub(crate) fn node(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Node>, Error> {
