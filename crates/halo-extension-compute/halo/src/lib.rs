@@ -1,15 +1,28 @@
 //! Compute's placed code: as it reads its slot's terms it has compute hand its queue out; it runs each
 //! run compute hands this node confined, beating and sending what it kept; a load requeues what an
 //! earlier run left, and a node whose placement goes, heard or found as placements seed, is Lost.
+mod inject;
 mod inputs;
 mod ran;
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 
 use abi::role::halo::{Event, LAND, MAX_PAGE, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
 use compute::{Call, End, LostRuns, Offer, Op, PageRequest};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use secrets::{AskEntry, AskState, For};
 
 pub const RELOADED: &str = "this node loaded compute's guest again while this run ran: its halo restarted or compute's code changed";
+pub const DECLINED: &str = "the owner of a secret this run injects declined it";
+
+type Step<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;
+
+fn step<'a>(future: impl Future<Output = Result<(), Error>> + 'a) -> Step<'a> {
+    Box::pin(future)
+}
 
 pub struct ComputeHalo;
 
@@ -122,12 +135,53 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
+async fn declined(ctx: &Ctx, node: &[u8], call: Call) -> Result<(), Error> {
+    let id = call.id;
+    let secrets = inject::secrets_of(&call);
+    cut(ctx, call, DECLINED.to_owned()).await?;
+    inject::closed(ctx, node, id, &secrets).await
+}
+
+async fn asks_moved(ctx: &Ctx, node: &[u8], asks: Vec<AskEntry>) -> Result<(), Error> {
+    let mut admitted = BTreeMap::new();
+    let mut refused = BTreeMap::new();
+    let mut gone = Vec::new();
+    for AskEntry { id, ask } in asks {
+        let For::Inject { at, .. } = &ask.why else {
+            continue;
+        };
+        let call = (inject::call_of(at))
+            .map(|call| halo_queue::placed_call(ctx, compute::PROGRAM, call))
+            .transpose()?
+            .flatten()
+            .filter(|call| call.node == node);
+        match (call, ask.state) {
+            (Some(call), AskState::Admitted) => {
+                admitted.insert(call.id, call);
+            }
+            (Some(call), AskState::Declined) => {
+                refused.insert(call.id, call);
+            }
+            (Some(_), _) => {}
+            (None, _) => gone.push(id),
+        }
+    }
+    let offer = offer(ctx, node)?;
+    let write = writes(ctx, node)?;
+    let closes = (gone.into_iter()).map(|id| step(secrets::lane::close_ask(ctx, id)));
+    let cuts = (refused.into_values()).map(|call| step(declined(ctx, node, call)));
+    let runs = (admitted.into_values())
+        .map(|call| step(ran::run(ctx, call, offer.clone(), write.clone(), node)));
+    first_refusal(program::all(closes.chain(cuts).chain(runs)).await)
+}
+
 impl Awaiting for ComputeHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let Placement { id, node, .. } = placement(&ctx).await?;
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await?;
+                secrets::lane::follow(&ctx, inject::ASKS_FOLLOWED, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
                 halo_queue::placed_follow_placements(&ctx, compute::PROGRAM).await
             }
@@ -137,6 +191,10 @@ impl Awaiting for ComputeHalo {
                 let holding = || halo_queue::nodes_holding(&ctx, compute::PROGRAM);
                 if let Some(nodes) = halo_queue::placements_lost(&event, holding)? {
                     return lost(&ctx, nodes).await;
+                }
+                let moved = secrets::lane::followed(&ctx, inject::ASKS_FOLLOWED, &node, &event)?;
+                if let Some(asks) = moved {
+                    return asks_moved(&ctx, &node, asks).await;
                 }
                 let assigned = halo_queue::placed_calls_assigned(&ctx, compute::PROGRAM, event)?;
                 let Some(assigned) = assigned else {
@@ -149,7 +207,7 @@ impl Awaiting for ComputeHalo {
                 let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
                 ended.extend(program::all(cuts).await);
                 let runs = (assigned.due.into_iter())
-                    .map(|row| ran::run(&ctx, row, offer.clone(), write.clone()));
+                    .map(|row| ran::run(&ctx, row, offer.clone(), write.clone(), &node));
                 ended.extend(program::all(runs).await);
                 first_refusal(ended)
             }

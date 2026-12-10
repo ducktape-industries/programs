@@ -227,6 +227,16 @@ pub enum Query {
         after: Option<String>,
         limit: Option<u32>,
     },
+    /// The admitted slots of `program` in node key order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::SlotsOf { height: u64, placements: Vec<Placement>, next: Option<Vec<u8>> })]
+    SlotsOf {
+        program: String,
+        after: Option<Vec<u8>>,
+        limit: Option<u32>,
+    },
+    /// `program`'s admitted slot on `node`, or none.
+    #[ask(Reply::SlotOf(Option<Placement>))]
+    SlotOf { program: String, node: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -266,6 +276,12 @@ pub enum Reply {
         grants: Vec<ProgramGrants>,
         next: Option<String>,
     },
+    SlotsOf {
+        height: u64,
+        placements: Vec<Placement>,
+        next: Option<Vec<u8>>,
+    },
+    SlotOf(Option<Placement>),
 }
 
 /// One program's approved halo code.

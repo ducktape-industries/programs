@@ -383,6 +383,25 @@
       }
     ],
     [
+      "Inject",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "header",
+                "String"
+              ],
+              [
+                "secret",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -572,6 +591,11 @@
               11,
               "Servers",
               "Op__Servers"
+            ],
+            [
+              12,
+              "RequestInjecting",
+              "Op__RequestInjecting"
             ]
           ]
         }
@@ -739,6 +763,33 @@
               [
                 "wait",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RequestInjecting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "Request"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ],
+              [
+                "inject",
+                "Vec<Inject>"
               ]
             ]
           }
@@ -1222,6 +1273,11 @@
               10,
               "Servers",
               "Query__Servers"
+            ],
+            [
+              11,
+              "Injects",
+              "Query__Injects"
             ]
           ]
         }
@@ -1274,6 +1330,21 @@
               [
                 "service",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Injects",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
               ]
             ]
           }
@@ -1491,6 +1562,11 @@
               10,
               "Servers",
               "Reply__Servers"
+            ],
+            [
+              11,
+              "Injects",
+              "Reply__Injects"
             ]
           ]
         }
@@ -1527,6 +1603,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Endpoint>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Injects",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Inject>"
             ]
           }
         }
@@ -1919,6 +2007,19 @@
       {
         "sequence": {
           "elements": "Event",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Inject>",
+      {
+        "sequence": {
+          "elements": "Inject",
           "length_range": {
             "end": 4294967295,
             "start": 0

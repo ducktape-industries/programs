@@ -8,6 +8,7 @@ use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output,
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
+use crate::inject::{self, Injected};
 use crate::{inputs, land, process, submit, taken};
 
 struct Said {
@@ -102,30 +103,56 @@ pub fn asked(confined: Confined, write: Vec<String>) -> ProcessAsk {
     }
 }
 
+enum Ran {
+    Ended,
+    Waiting,
+}
+
 pub(crate) async fn run(
     ctx: &Ctx,
     row: Call,
     offer: Option<Offer>,
     write: Vec<String>,
+    node: &[u8],
 ) -> Result<(), Error> {
     let id = row.id;
+    let secrets = inject::secrets_of(&row);
+    match started(ctx, row, offer, write, node).await? {
+        Ran::Ended => inject::closed(ctx, node, id, &secrets).await,
+        Ran::Waiting => Ok(()),
+    }
+}
+
+async fn started(
+    ctx: &Ctx,
+    row: Call,
+    offer: Option<Offer>,
+    write: Vec<String>,
+    node: &[u8],
+) -> Result<Ran, Error> {
+    let id = row.id;
     let said = Said { id, seq: 0 };
+    let ended = |done: Result<(), Error>| done.map(|()| Ran::Ended);
     let Some(offer) = offer else {
-        return said
-            .refused(ctx, "this node no longer offers runs".into())
-            .await;
+        let why = "this node no longer offers runs".to_owned();
+        return ended(said.refused(ctx, why).await);
     };
     let run: Run = match abi::decode(&row.ask) {
         Ok(run) => run,
         Err(fault) => {
             let why = format!("the run did not decode: {}", fault.sentence);
-            return said.refused(ctx, why).await;
+            return ended(said.refused(ctx, why).await);
         }
     };
     let mut workload = match inputs::placed(ctx, &run.body).await {
         Ok(workload) => workload,
-        Err(why) => return said.refused(ctx, why).await,
+        Err(why) => return ended(said.refused(ctx, why).await),
     };
+    match inject::injected(ctx, node, id, run.account, &mut workload).await? {
+        Injected::Ready => {}
+        Injected::Waiting => return Ok(Ran::Waiting),
+        Injected::Failed(why) => return ended(said.refused(ctx, why).await),
+    }
     workload["keep"]["to"] = json!(run.keep);
     let confined = Confined {
         name: format!("{id}-{}", row.assigned),
@@ -139,9 +166,9 @@ pub(crate) async fn run(
     let ask = asked(confined, write);
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
-        Err(error) => return said.refused(ctx, error.message).await,
+        Err(error) => return ended(said.refused(ctx, error.message).await),
     };
-    waited(ctx, said, started.id, run.every).await
+    ended(waited(ctx, said, started.id, run.every).await)
 }
 
 async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(), Error> {

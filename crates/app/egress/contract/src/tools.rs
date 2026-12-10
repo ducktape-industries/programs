@@ -3,7 +3,7 @@
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
-    Answer, BlobId, Capability, Delivery, Endpoint, Event, Op, PageRequest, Query, Request,
+    Answer, BlobId, Capability, Delivery, Endpoint, Event, Inject, Op, PageRequest, Query, Request,
     Servers, StreamEnd, http,
 };
 
@@ -92,6 +92,27 @@ impl Described for Ops {
                     },
                     delivery: Delivery::Whole,
                     wait: None,
+                },
+            ),
+            op(
+                "RequestInjecting",
+                "Request, with secrets in its headers that the caller never sees: each inject names a header and a secret's chain path (@ducktape-industries/secrets/secret/<owner>/<name>). Only an HTTP request sent as an account takes them; the elected node asks the vault for each value, and the secret's owner allows or is asked.",
+                Op::RequestInjecting {
+                    request: Request::Http {
+                        service: "github-api".into(),
+                        head: http::Head {
+                            method: http::Method::Get,
+                            target: "/user".into(),
+                            headers: Vec::new(),
+                        },
+                        body: Vec::new(),
+                    },
+                    delivery: Delivery::Whole,
+                    wait: None,
+                    inject: vec![Inject {
+                        header: "authorization".into(),
+                        secret: "@ducktape-industries/secrets/secret/15/github".into(),
+                    }],
                 },
             ),
             op(
@@ -205,4 +226,8 @@ pub(crate) fn servers() -> Query {
     Query::Servers {
         service: "pods".into(),
     }
+}
+
+pub(crate) fn injects() -> Query {
+    Query::Injects { id: 1 }
 }

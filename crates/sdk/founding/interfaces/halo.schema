@@ -1311,6 +1311,16 @@
               15,
               "GrantsOf",
               "Query__GrantsOf"
+            ],
+            [
+              16,
+              "SlotsOf",
+              "Query__SlotsOf"
+            ],
+            [
+              17,
+              "SlotOf",
+              "Query__SlotOf"
             ]
           ]
         }
@@ -1567,6 +1577,48 @@
       }
     ],
     [
+      "Query__SlotOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SlotsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Terms",
       {
         "struct": {
@@ -1661,6 +1713,16 @@
               14,
               "GrantsOf",
               "Reply__GrantsOf"
+            ],
+            [
+              15,
+              "SlotsOf",
+              "Reply__SlotsOf"
+            ],
+            [
+              16,
+              "SlotOf",
+              "Reply__SlotOf"
             ]
           ]
         }
@@ -1883,6 +1945,41 @@
               [
                 "next",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SlotOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Placement>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SlotsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "placements",
+                "Vec<Placement>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }

@@ -8,7 +8,7 @@ use crate::placements::{
     allow, attach, claim, code, codes, describe, grants, grants_of, hosting, leave, machine,
     migrate, node, nodes, nodes_of, optional, place_on, placement, placements, placers, register,
     renamed, retired_placers, running, set_code, set_grants, set_optional, set_placers_of,
-    set_terms, slots, terms, unplace,
+    set_terms, slot_of, slots, slots_of, terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -175,6 +175,19 @@ impl Program for Halo {
                     next,
                 }
             }
+            Query::SlotsOf {
+                program,
+                after,
+                limit,
+            } => {
+                let (placements, next) = slots_of(ctx, program, after, limit)?;
+                Reply::SlotsOf {
+                    height: ctx.env().height,
+                    placements,
+                    next,
+                }
+            }
+            Query::SlotOf { program, node } => Reply::SlotOf(slot_of(ctx, program, node)?),
         })
     }
 }

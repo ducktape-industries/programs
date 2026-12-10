@@ -294,6 +294,23 @@ impl Described for Queries {
                     limit: Some(20),
                 },
             ),
+            query(
+                "SlotsOf",
+                "The slots of one program that a node runs (those its grants row admits), each with its node, id, code and grants, in node key order after a node key, at most limit (100 if omitted), with next to read on. A slot keeps its id when it is placed again on the same node, and a new slot gets a higher id than every slot before it.",
+                Query::SlotsOf {
+                    program: "compute".into(),
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
+            query(
+                "SlotOf",
+                "One program's slot on one node, by node key, if its grants row admits it: its id, code and grants; null for none.",
+                Query::SlotOf {
+                    program: "compute".into(),
+                    node: vec![0x7d; 32],
+                },
+            ),
         ]
     }
 }

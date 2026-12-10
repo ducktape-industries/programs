@@ -208,6 +208,12 @@ pub fn path(program: &str, tail: &[&str]) -> Option<String> {
     Some(spelled)
 }
 
+pub fn program_of(path: &str) -> Option<String> {
+    let (program, _) = read_program(path);
+    program_segment(&program).ok()?;
+    Some(program)
+}
+
 pub fn on_chain(chain: &str, path: &str) -> Option<String> {
     let (program, rest) = read_program(path);
     let segments = match rest {
@@ -719,6 +725,17 @@ mod tests {
             }
         }
         assert!(minter("", "chat").is_none(), "no chain yet");
+    }
+
+    #[test]
+    fn a_path_names_its_program_bare_or_owned() {
+        assert_eq!(program_of("egress/request/7").as_deref(), Some("egress"));
+        assert_eq!(
+            program_of("@ducktape-industries/task/1176").as_deref(),
+            Some("ducktape-industries/task")
+        );
+        assert_eq!(program_of("https://x.example/a"), None);
+        assert_eq!(program_of("Forge/1"), None);
     }
 
     #[test]

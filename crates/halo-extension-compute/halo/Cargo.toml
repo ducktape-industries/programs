@@ -18,7 +18,9 @@ borsh = { workspace = true }
 # what compute answers, beside the program that answers it; `program` stays off
 compute = { path = "../chain" }
 blob = { workspace = true }
+ducklink = { path = "../../sdk/ducklink" }
 files = { path = "../../app/files" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
+secrets = { path = "../../app/secrets" }
 serde_json = { workspace = true }

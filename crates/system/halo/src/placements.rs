@@ -1062,6 +1062,43 @@ pub(crate) fn placements(
     Ok((answered.collect(), next))
 }
 
+pub(crate) fn slots_of(
+    ctx: &QueryCtx,
+    program: String,
+    after: Option<Vec<u8>>,
+    limit: Option<u32>,
+) -> Result<(Vec<Placement>, Option<Vec<u8>>), Error> {
+    let size = page_size(limit);
+    let mut range = PLACED_FOR.prefix_of(&program);
+    if let Some(after) = after {
+        range = range.after(PLACED_FOR.key(&(program.clone(), after)));
+    }
+    let mut rows = PLACED_FOR.scan(ctx, range.limit(u64::from(size) + 1))?;
+    let next = cut_page(&mut rows, size).map(|((_, node), _)| node.clone());
+    let mut admitted = Vec::new();
+    for (_, id) in rows {
+        if let Some(placement) = held(ctx, id)? {
+            admitted.push(placement);
+        }
+    }
+    Ok((admitted, next))
+}
+
+pub(crate) fn slot_of(
+    ctx: &QueryCtx,
+    program: String,
+    node: Vec<u8>,
+) -> Result<Option<Placement>, Error> {
+    match PLACED_FOR.get(ctx, &(program, node))? {
+        Some(id) => held(ctx, id),
+        None => Ok(None),
+    }
+}
+
+pub fn slots_key(program: &str) -> Vec<u8> {
+    PLACED_FOR.key(&program.to_owned())
+}
+
 pub(crate) fn placement(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {
     held(ctx, id)
 }

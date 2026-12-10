@@ -1,0 +1,37 @@
+[package]
+name = "secrets-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+# The program with `program` off: its types and the program this view names it by
+secrets = { path = "../secrets" }
+# where an egress service sends, which a secret's use pins
+egress-contract = { path = "../egress/contract" }
+# "always allow" lists the asker in the secret's inject policy
+ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
+# compute's chain path, the destination a run's environment is
+ducklink = { path = "../../sdk/ducklink" }
+# who asks, by name
+identity = { path = "../../system/identity" }
+# a value sealed to the vault's node, and one delivered to this device opened
+delivery = { workspace = true }
+abi = { workspace = true }
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "secrets"
+
+[dev-dependencies]
+# the vault node's key, made from a seed the test opens the sealed value with
+ed25519-dalek = { workspace = true }

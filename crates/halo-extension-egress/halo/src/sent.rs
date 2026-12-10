@@ -7,6 +7,7 @@ use egress_contract::{
 };
 use program::{Ctx, Error};
 
+use crate::inject::{self, Injected};
 use crate::stream::Splitter;
 use crate::submit;
 
@@ -54,18 +55,20 @@ fn said(error: Error) -> String {
     error.message
 }
 
-fn based(ctx: &Ctx, service: &str) -> Result<String, String> {
-    match egress::placed_endpoint(ctx, service).map_err(said)? {
-        Some(Endpoint {
-            base: Some(base), ..
-        }) => Ok(base),
-        _ => Err(format!(
-            "{service} names no base to send its requests under"
-        )),
+fn endpoint_of(ctx: &Ctx, row: &RequestRow) -> Result<Option<Endpoint>, Error> {
+    match &row.request {
+        Request::Http { service, .. } if service.as_str() != HTTP => {
+            egress::placed_endpoint(ctx, service)
+        }
+        _ => Ok(None),
     }
 }
 
-fn prepared(ctx: &Ctx, row: &RequestRow) -> Result<(Head, Vec<u8>), String> {
+fn prepared(
+    ctx: &Ctx,
+    row: &RequestRow,
+    endpoint: Option<&Endpoint>,
+) -> Result<(Head, Vec<u8>), String> {
     let Request::Http {
         service,
         head,
@@ -84,8 +87,14 @@ fn prepared(ctx: &Ctx, row: &RequestRow) -> Result<(Head, Vec<u8>), String> {
         }
         named => {
             head.check_path().map_err(|refusal| refusal.sentence)?;
+            let Some(Endpoint {
+                base: Some(base), ..
+            }) = endpoint
+            else {
+                return Err(format!("{named} names no base to send its requests under"));
+            };
             Head {
-                target: joined(&based(ctx, named)?, &head.target),
+                target: joined(base, &head.target),
                 ..head.clone()
             }
         }
@@ -108,16 +117,39 @@ async fn failed(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
     submit(ctx, &Op::Answer { id, answer }).await
 }
 
+enum Sent {
+    Ended,
+    Waiting,
+}
+
 pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
-    let (head, body) = match prepared(ctx, &row) {
+    let secrets = inject::secrets_of(ctx, row.id)?;
+    match sent(ctx, &row).await? {
+        Sent::Ended => inject::closed(ctx, &row, &secrets).await,
+        Sent::Waiting => Ok(()),
+    }
+}
+
+async fn sent(ctx: &Ctx, row: &RequestRow) -> Result<Sent, Error> {
+    let endpoint = match endpoint_of(ctx, row) {
+        Ok(endpoint) => endpoint,
+        Err(error) => return failed(ctx, row.id, said(error)).await.map(|()| Sent::Ended),
+    };
+    let (head, body) = match prepared(ctx, row, endpoint.as_ref()) {
         Ok(prepared) => prepared,
-        Err(reason) => return failed(ctx, row.id, reason).await,
+        Err(reason) => return failed(ctx, row.id, reason).await.map(|()| Sent::Ended),
+    };
+    let head = match inject::injected(ctx, row, head, endpoint.as_ref()).await? {
+        Injected::Ready(head) => head,
+        Injected::Waiting => return Ok(Sent::Waiting),
+        Injected::Failed(reason) => return failed(ctx, row.id, reason).await.map(|()| Sent::Ended),
     };
     let asked = abi::encode(&(head, body));
     match row.delivery {
-        Delivery::Whole => whole(ctx, row.id, asked).await,
-        Delivery::Events { .. } | Delivery::Batches { .. } => streamed(ctx, row.id, asked).await,
+        Delivery::Whole => whole(ctx, row.id, asked).await?,
+        Delivery::Events { .. } | Delivery::Batches { .. } => streamed(ctx, row.id, asked).await?,
     }
+    Ok(Sent::Ended)
 }
 
 async fn whole(ctx: &Ctx, id: u64, asked: Vec<u8>) -> Result<(), Error> {

@@ -2,10 +2,14 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
+use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline, judged};
+use crate::noticed::{label, register};
 use crate::rules::{
-    create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
+    create, inject, offer, offered, offered_to, refs, relabel, remove, secret, set_access,
+    set_inject, withdraw,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::vault::{dropped, held, held_by, holder, store, stored_for, vault};
+use crate::{InjectRow, Op, PROGRAM, Query, Reply};
 
 pub struct Secrets;
 
@@ -29,19 +33,50 @@ impl Program for Secrets {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        let owner = ctx.sender_account()?;
         match op {
             Op::Create {
                 name,
                 kind,
                 label,
                 access,
-            } => create(ctx, (owner, name), kind, label, access),
-            Op::SetAccess { name, access } => set_access(ctx, (owner, name), access),
-            Op::Relabel { name, label } => relabel(ctx, (owner, name), label),
-            Op::Remove { name } => remove(ctx, (owner, name)),
-            Op::Offer { name, accounts } => offer(ctx, (owner, name), &accounts),
-            Op::Withdraw { name, accounts } => withdraw(ctx, (owner, name), &accounts),
+            } => create(ctx, (ctx.sender_account()?, name), kind, label, access),
+            Op::SetAccess { name, access } => {
+                set_access(ctx, (ctx.sender_account()?, name), access)
+            }
+            Op::Relabel { name, label } => relabel(ctx, (ctx.sender_account()?, name), label),
+            Op::Remove { name } => remove(ctx, (ctx.sender_account()?, name)),
+            Op::Offer { name, accounts } => offer(ctx, (ctx.sender_account()?, name), &accounts),
+            Op::Withdraw { name, accounts } => {
+                withdraw(ctx, (ctx.sender_account()?, name), &accounts)
+            }
+            Op::SetInject {
+                name,
+                uses,
+                trusted,
+            } => set_inject(
+                ctx,
+                (ctx.sender_account()?, name),
+                InjectRow { uses, trusted },
+            ),
+            Op::Store { name, node, sealed } => {
+                store(ctx, (ctx.sender_account()?, name), node, sealed)
+            }
+            Op::Held { secrets, from } => held(ctx, secrets, from),
+            Op::Dropped { secrets } => dropped(ctx, secrets),
+            Op::Ask {
+                owner,
+                name,
+                to,
+                why,
+            } => ask(ctx, (owner, name), to, why),
+            Op::Approve { id } => approve(ctx, id),
+            Op::Decline { id } => decline(ctx, id),
+            Op::Answer { id, sealed } => answer(ctx, id, sealed),
+            Op::Close { id } => close(ctx, id),
+            Op::Register => {
+                register(ctx);
+                Ok(())
+            }
         }
     }
 
@@ -53,9 +88,23 @@ impl Program for Secrets {
             Query::OfferedTo { owner, name, page } => {
                 Reply::OfferedTo(offered_to(ctx, &(owner, name), &page)?)
             }
+            Query::Inject { owner, name } => Reply::Inject(inject(ctx, &(owner, name))?),
+            Query::Vault => Reply::Vault(vault(ctx)?),
+            Query::Holder { owner, name } => Reply::Holder(holder(ctx, &(owner, name))?),
+            Query::HeldBy { node, page } => Reply::HeldBy(held_by(ctx, node, &page)?),
+            Query::Stored { node, page } => Reply::Stored(stored_for(ctx, node, &page)?),
+            Query::Ask { id } => Reply::Ask(ask_row(ctx, id)?),
+            Query::Asks { owner, page } => Reply::Asks(asks(ctx, owner, &page)?),
+            Query::AsksOf { key, page } => Reply::Asks(asks_of(ctx, key, &page)?),
+            Query::Judge {
+                owner,
+                name,
+                to,
+                why,
+                from,
+            } => Reply::Judge(judged(ctx, &(owner, name), &to, &why, &from, None)?),
+            Query::Discussable { .. } => Reply::Discussable(None),
+            Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Secrets);

@@ -1205,3 +1205,66 @@ fn a_rename_onto_rows_halo_keeps_is_refused_and_one_of_nothing_kept_is_a_no_op()
     assert_eq!(code_of(&chain, "ducktape-industries/chat"), None);
     assert!(code_of(&chain, "compute").is_some());
 }
+
+type SlotsPage = (Vec<(Vec<u8>, PlacementId)>, Option<Vec<u8>>);
+
+fn slots_of(chain: &MockChain, program: &str, after: Option<Vec<u8>>, limit: u32) -> SlotsPage {
+    let asked = Query::SlotsOf {
+        program: program.into(),
+        after,
+        limit: Some(limit),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::SlotsOf {
+            placements, next, ..
+        } => {
+            let slots = placements
+                .into_iter()
+                .map(|placed| (placed.node, placed.id));
+            (slots.collect(), next)
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_programs_admitted_slots_list_by_node_and_a_second_place_keeps_each_id() {
+    let chain = placed();
+    for node in [20, 21, 22] {
+        hosted(&chain, node);
+    }
+    place(&chain, DEPLOYER, 21, "compute").unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    place(&chain, DEPLOYER, 21, "compute").unwrap();
+    let first = slots_of(&chain, "compute", None, 1);
+    assert_eq!(first, (vec![(key(20), 1)], Some(key(20))));
+    let rest = slots_of(&chain, "compute", first.1, 10);
+    assert_eq!(rest, (vec![(key(21), 0)], None));
+    let on_21 = Query::SlotOf {
+        program: "compute".into(),
+        node: key(21),
+    };
+    match chain.query(PROGRAM, &on_21).unwrap() {
+        Reply::SlotOf(Some(slot)) => assert_eq!(slot.id, 0),
+        other => panic!("{other:?}"),
+    }
+    let on_22 = Query::SlotOf {
+        program: "compute".into(),
+        node: key(22),
+    };
+    let none: Reply = chain.query(PROGRAM, &on_22).unwrap();
+    assert_eq!(none, Reply::SlotOf(None));
+    let row = Grants {
+        grants: vec![Capability::Process],
+        targets: Vec::new(),
+    };
+    enacted(&chain, &granting(UNROSTERED, Some(row))).unwrap();
+    let unrostered = Op::PlaceOn {
+        node: key(22),
+        program: UNROSTERED.into(),
+        folder: None,
+    };
+    enacted(&chain, &unrostered).unwrap();
+    assert_eq!(slots_of(&chain, UNROSTERED, None, 10), (vec![], None));
+    assert_eq!(slots_of(&chain, "model", None, 10), (vec![], None));
+}

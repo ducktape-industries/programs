@@ -672,6 +672,17 @@ fn rows_assigned(
     rows_by_id(ctx, program, assigned_ids(keys)?)
 }
 
+pub fn placed_row(ctx: &QueryCtx, program: &str, id: u64) -> Result<Option<Row>, Error> {
+    Ok(rows_by_id(ctx, program, [id])?.pop())
+}
+
+pub fn placed_call(ctx: &QueryCtx, program: &str, id: u64) -> Result<Option<Call>, Error> {
+    if let Some(row) = placed_row(ctx, program, id)? {
+        return Ok(Some(Call::from(row)));
+    }
+    Ok(CALLS.row_of(ctx, program, &id)?.map(|held| held.call))
+}
+
 fn rows_by_id(
     ctx: &QueryCtx,
     program: &str,

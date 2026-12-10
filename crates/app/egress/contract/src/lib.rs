@@ -9,6 +9,7 @@ use abi::kernel::scheduler::EntryId;
 use abi::role::halo::Capability;
 use abi::{AccountNumber, BlobId, NetworkId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use sha2::Digest as _;
 
 pub const DEFAULT_WAIT: u64 = 64;
 
@@ -46,6 +47,42 @@ impl Request {
             Request::Relay { .. } | Request::Crosspond { .. } => &[],
             Request::Http { body, .. } => body,
         }
+    }
+}
+
+/// One secret an injecting request's headers take: the header's name and the secret's chain path.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Inject {
+    pub header: String,
+    pub secret: String,
+}
+
+pub fn destination(
+    service: &str,
+    target: &str,
+    endpoint: Option<&Endpoint>,
+) -> Option<(String, Option<[u8; 32]>)> {
+    if service == HTTP {
+        return Some((origin(target)?, None));
+    }
+    let dest = ducklink::path(PROGRAM, &["service", service])?;
+    let pinned = endpoint.map(|endpoint| (endpoint.code, endpoint.base.clone()));
+    Some((
+        dest,
+        Some(sha2::Sha256::digest(abi::encode(&pinned)).into()),
+    ))
+}
+
+fn origin(target: &str) -> Option<String> {
+    let (scheme, rest) = target.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    match host.is_empty() {
+        true => None,
+        false => Some(format!(
+            "{}://{}",
+            scheme.to_ascii_lowercase(),
+            host.to_ascii_lowercase()
+        )),
     }
 }
 
@@ -179,6 +216,12 @@ pub enum Op {
         service: String,
         servers: Servers,
     },
+    RequestInjecting {
+        request: Request,
+        delivery: Delivery,
+        wait: Option<u64>,
+        inject: Vec<Inject>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -252,6 +295,10 @@ pub enum Query {
     )]
     #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes). A service with neither answers anyone while it has an endpoint (any key placed with it) and nobody while it has none, as http, relay and crosspond do until the vote sets them. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
     Servers { service: String },
+    #[ask(Reply::Injects(Vec<Inject>))]
+    #[reads(state::INJECTS)]
+    #[tool_query(description = "The secrets an open injecting request puts in its headers, each a header and a secret's chain path; empty for a request that injects none or has closed.", example = crate::tools::injects)]
+    Injects { id: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -267,6 +314,7 @@ pub enum Reply {
     Coded(PageResponse<String>),
     ServingPage(PageResponse<Vec<u8>>),
     Servers(Option<Servers>),
+    Injects(Vec<Inject>),
 }
 
 /// The egress program as its callers speak to it.

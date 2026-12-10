@@ -16,5 +16,7 @@ egress-contract = { path = "../../app/egress/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 egress = { path = "../../app/egress" }
+ducklink = { path = "../../sdk/ducklink" }
 program = { path = "../../sdk/program" }
+secrets = { path = "../../app/secrets" }
 store = { path = "../../sdk/store" }

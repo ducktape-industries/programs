@@ -14,6 +14,7 @@ mod batches;
 mod crosspond;
 mod election;
 mod failover;
+mod injecting;
 mod keyed;
 mod order;
 mod owned;
@@ -38,6 +39,7 @@ enum Ask {
     CallAs(AccountNumber, Request),
     Batch(Request),
     HeardBatch(Vec<Event>),
+    CallInjectingAs(AccountNumber, Request, Vec<Inject>),
 }
 
 fn heard_tag() -> u8 {
@@ -125,6 +127,21 @@ impl Awaiting for Asker {
                     request,
                     delivery: whole,
                     wait: None,
+                };
+                let answer = ctx
+                    .call_raw_as(account, egress, abi::encode(&request))
+                    .await;
+                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+                answers.push(answer);
+                ANSWERS.put(&ctx, &answers);
+                return Ok(());
+            }
+            Ask::CallInjectingAs(account, request, inject) => {
+                let request = Op::RequestInjecting {
+                    request,
+                    delivery: whole,
+                    wait: None,
+                    inject,
                 };
                 let answer = ctx
                     .call_raw_as(account, egress, abi::encode(&request))

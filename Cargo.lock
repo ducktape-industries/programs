@@ -2263,8 +2263,10 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "ducklink",
  "ownership-contract",
  "program",
+ "sha2 0.10.9",
  "store",
 ]
 
@@ -3137,9 +3139,11 @@ dependencies = [
  "blob",
  "borsh",
  "compute",
+ "ducklink",
  "files",
  "halo-queue",
  "program",
+ "secrets",
  "serde_json",
 ]
 
@@ -3159,10 +3163,12 @@ name = "halo-extension-egress-halo"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "ducklink",
  "egress",
  "egress-contract",
  "program",
  "scheduler-contract",
+ "secrets",
  "store",
 ]
 
@@ -3237,6 +3243,20 @@ dependencies = [
  "scheduler-contract",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "halo-extension-secrets-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "delivery",
+ "ducklink",
+ "halo",
+ "program",
+ "secrets",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -6315,10 +6335,34 @@ dependencies = [
 name = "secrets"
 version = "0.1.0"
 dependencies = [
+ "abi",
+ "attribution",
  "borsh",
+ "conversations",
  "describe",
+ "ducklink",
+ "halo-contract",
+ "identity-contract",
+ "ownership-contract",
  "program",
  "store",
+]
+
+[[package]]
+name = "secrets-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "delivery",
+ "ducklink",
+ "ed25519-dalek",
+ "egress-contract",
+ "identity",
+ "ownership",
+ "ownership-contract",
+ "secrets",
+ "serde",
+ "view",
 ]
 
 [[package]]
