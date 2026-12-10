@@ -16,9 +16,9 @@ use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 use crate::changes::check_branch;
 use crate::objects::{ObjectWriter, object_not_held};
 use crate::state::{
-    ARCHIVED, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref, load_bounds, load_change,
-    load_ref, load_repo, open_changes_using, parse_oid, protected, ref_key, repo_exists, repo_hash,
-    save_bounds, save_repo, set_ref, storage,
+    ARCHIVED, MERGED_SOURCES, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref, load_bounds,
+    load_change, load_ref, load_repo, open_changes_using, parse_oid, protected, ref_key,
+    repo_exists, repo_hash, save_bounds, save_repo, set_ref, storage,
 };
 use crate::{
     Bounds, Op, PACK_KIND, Principal, Repo, Settings, change_key, repo_key, settings_key,
@@ -395,26 +395,38 @@ pub(crate) fn prune(
         ));
     }
     let limit = crate::collect::bounded(ctx, limit)?;
+    crate::state::index_merged_sources_once(ctx, name)?;
+    let bounds = load_bounds(ctx)?;
+    let head = load_ref(ctx, name, &repo.settings.head, repo_hash(&repo))?;
+    let reading = crate::reads::reading(ctx, name, &bounds, bounds.push_walk)?;
     let mut range = REFS.prefix_of(&name.to_owned());
     if let Some(after) = &after {
         range = range.after(after);
     }
     let rows = REFS.scan(ctx, range.limit(limit))?;
     let full = rows.len() as u64 == limit;
-    let next = rows.last().filter(|_| full).map(|(key, _)| REFS.key(key));
-    for ((_, reference), _) in &rows {
-        let under_prefix = reference.starts_with(prefix);
-        if !under_prefix {
-            continue;
+    let mut next = rows.last().filter(|_| full).map(|(key, _)| REFS.key(key));
+    let mut walked = false;
+    let mut previous = after.clone();
+    for (key, target) in &rows {
+        let reference = &key.1;
+        let candidate = reference.starts_with(prefix)
+            && !protected(ctx, name, &repo, reference)
+            && open_changes_using(ctx, name, reference, 1)?.is_empty();
+        let landed = match candidate {
+            true => landing(ctx, &reading, name, reference, target, head.as_ref()),
+            false => Landing::Kept,
+        };
+        if matches!(landed, Landing::Unread) && walked {
+            next = previous;
+            break;
         }
-        let is_protected = protected(ctx, name, &repo, reference);
-        let in_use = !open_changes_using(ctx, name, reference, 1)?.is_empty();
-        let kept = is_protected || in_use;
-        if kept {
-            continue;
+        walked |= matches!(landed, Landing::Reached | Landing::Apart | Landing::Unread);
+        if matches!(landed, Landing::Merged | Landing::Reached) {
+            delete_ref(ctx, name, reference)?;
+            repo.refs_count -= 1;
         }
-        delete_ref(ctx, name, reference)?;
-        repo.refs_count -= 1;
+        previous = Some(REFS.key(key));
     }
     save_repo(ctx, name, &repo)?;
     if let Some(after) = &next {
@@ -481,6 +493,45 @@ pub(crate) fn require_named(principal: &Principal) -> Result<AccountNumber, Erro
     principal
         .account()
         .ok_or_else(|| invalid("only an account is named here"))
+}
+
+enum Landing {
+    Kept,
+    Merged,
+    Reached,
+    Apart,
+    Unread,
+}
+
+fn landing(
+    ctx: &QueryCtx,
+    reading: &crate::reads::Reading<'_>,
+    name: &str,
+    reference: &[u8],
+    target: &[u8],
+    head: Option<&Oid>,
+) -> Landing {
+    let Ok(target) = Oid::from_bytes(reading.hash, target) else {
+        return Landing::Kept;
+    };
+    let merged = (name.to_owned(), reference.to_vec(), target.to_hex());
+    if MERGED_SOURCES.has(ctx, &merged) {
+        return Landing::Merged;
+    }
+    let Some(head) = head else {
+        return Landing::Kept;
+    };
+    let commit = match reading.commit_id(target) {
+        Ok(commit) => commit,
+        Err(error) if error.code == ::program::code::CAPACITY => return Landing::Unread,
+        Err(_) => return Landing::Apart,
+    };
+    let walk = cap(reading.bounds.log_walk);
+    match gitcore::walk::merge_base(&reading.store, &commit, head, walk) {
+        Ok(Some(base)) if base == commit => Landing::Reached,
+        Err(GitError::CapReached) => Landing::Unread,
+        _ => Landing::Apart,
+    }
 }
 
 pub fn limits_of(bounds: &Bounds) -> Limits {

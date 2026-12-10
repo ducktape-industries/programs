@@ -192,3 +192,24 @@ fn an_object_forge_holds_but_cannot_read_fails_reaches_and_one_it_lacks_names_no
     let named = reaches(&ctx, &[vec![9; 20]]).unwrap();
     assert_eq!(named, vec![Vec::<Vec<u8>>::new()]);
 }
+
+#[test]
+fn only_a_placement_the_vote_made_and_still_rules_chooses_the_node() {
+    assert!(super::chosen_by_vote(Some(2), Some(2), true));
+    assert!(
+        !super::chosen_by_vote(Some(2), Some(2), false),
+        "its owner detached it, so the vote can no longer unplace forge there"
+    );
+    assert!(
+        !super::chosen_by_vote(Some(142), Some(2), true),
+        "its owner placed it"
+    );
+    assert!(
+        !super::chosen_by_vote(None, Some(2), true),
+        "forge is not placed there"
+    );
+    assert!(
+        !super::chosen_by_vote(Some(2), None, true),
+        "no program fills the validators role"
+    );
+}

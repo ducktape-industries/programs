@@ -1,5 +1,6 @@
-//! Prune deletes a prefix's refs but the head, protected branches and the branches open changes
-//! have as source or target; Retarget points the open changes into one branch at another.
+//! Prune deletes a prefix's refs whose work landed, never the head, protected branches or the
+//! branches open changes have as source or target; Retarget points the open changes into one
+//! branch at another.
 
 mod common;
 use common::story::*;
@@ -66,9 +67,23 @@ fn branch_at(rig: &mut Rig, name: &str, at: &str) {
     .unwrap();
 }
 
+fn squash_merged(rig: &mut Rig, story: &Story, n: u64) {
+    rig.execute(&Op::SquashMerge {
+        repo: REPO.into(),
+        into: b"refs/heads/main".to_vec(),
+        from: reference("feature"),
+        expected_into: story.root.clone(),
+        expected_from: story.feature.clone(),
+        message: None,
+        change: Some(n),
+    })
+    .unwrap();
+}
+
 #[test]
-fn prune_keeps_the_head_protected_branches_and_open_sources() {
-    let (mut rig, _story) = seeded();
+fn prune_deletes_only_landed_refs_and_keeps_the_head_protected_and_open_ones() {
+    let (mut rig, story) = seeded();
+    branch_at(&mut rig, "refs/heads/landed", &story.root);
     opened(&mut rig, "feature", "main");
     rig.execute(&Op::Protect {
         repo: REPO.into(),
@@ -79,13 +94,79 @@ fn prune_keeps_the_head_protected_branches_and_open_sources() {
     let next = rig.execute(&prune(b"refs/heads/", 100)).unwrap();
     assert_eq!(abi::decode::<Option<Vec<u8>>>(&next).unwrap(), None);
     let left = refs(&rig);
-    for kept in ["refs/heads/main", "refs/heads/feature", "refs/heads/clean"] {
+    let stays = [
+        "refs/heads/main",
+        "refs/heads/feature",
+        "refs/heads/clean",
+        "refs/heads/conflict",
+        "refs/heads/unrelated",
+    ];
+    for kept in stays {
         assert!(left.iter().any(|name| name == kept), "{kept} stays");
     }
-    for gone in ["refs/heads/conflict", "refs/heads/unrelated"] {
-        assert!(!left.iter().any(|name| name == gone), "{gone} goes");
-    }
+    assert!(
+        !left.iter().any(|name| name == "refs/heads/landed"),
+        "a branch the head reaches goes"
+    );
     assert!(left.iter().any(|name| name.starts_with("refs/tags/")));
+}
+
+#[test]
+fn prune_deletes_a_branch_still_at_the_head_its_change_merged() {
+    let (mut rig, story) = seeded();
+    let n = opened(&mut rig, "feature", "main");
+    squash_merged(&mut rig, &story, n);
+    rig.execute(&prune(b"refs/heads/", 100)).unwrap();
+    assert!(!refs(&rig).iter().any(|name| name == "refs/heads/feature"));
+}
+
+#[test]
+fn prune_keeps_a_branch_that_moved_after_its_change_merged() {
+    let (mut rig, mut story) = seeded();
+    let n = opened(&mut rig, "feature", "main");
+    squash_merged(&mut rig, &story, n);
+    story.push_follow_up(&mut rig, "later.txt", b"later\n");
+    rig.execute(&prune(b"refs/heads/", 100)).unwrap();
+    assert!(refs(&rig).iter().any(|name| name == "refs/heads/feature"));
+}
+
+#[test]
+fn a_page_that_runs_out_of_reads_hands_the_rest_to_the_next() {
+    let (mut rig, story) = seeded();
+    branch_at(&mut rig, "refs/heads/landed", &story.root);
+    let tight = Bounds {
+        push_walk: 3,
+        ..bounds()
+    };
+    Forge::init(&rig.sandbox.exec(rig.height), &abi::encode(&tight)).unwrap();
+    let mut after = None;
+    let mut pages = 0;
+    loop {
+        let op = Op::Prune {
+            repo: REPO.into(),
+            prefix: b"refs/heads/".to_vec(),
+            after,
+            limit: 100,
+        };
+        after = abi::decode::<Option<Vec<u8>>>(&rig.execute(&op).unwrap()).unwrap();
+        pages += 1;
+        if after.is_none() || pages > 64 {
+            break;
+        }
+    }
+    assert_eq!(after, None, "the pages end");
+    let left = refs(&rig);
+    let stays = [
+        "refs/heads/main",
+        "refs/heads/feature",
+        "refs/heads/clean",
+        "refs/heads/conflict",
+        "refs/heads/unrelated",
+    ];
+    for kept in stays {
+        assert!(left.iter().any(|name| name == kept), "{kept} stays");
+    }
+    assert!(!left.iter().any(|name| name == "refs/heads/landed"));
 }
 
 #[test]

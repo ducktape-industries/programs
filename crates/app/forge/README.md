@@ -305,7 +305,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; empty output |
-| `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of unprotected branches no open change has as its source or target and sends the next page; the next page's cursor or null |
+| `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
@@ -443,10 +443,18 @@ the deletions a git push asks for. The branch's objects stay until a collection 
 nothing else reaches them, so until then it can be pushed again.
 
 `Prune { prefix, after, limit }` deletes, `limit` refs a block, every ref under `prefix` (a
-ref name's start: `refs/heads/` for branches, `refs/tags/` for tags) but the head, a protected
+ref name's start: `refs/heads/` for branches, `refs/tags/` for tags) whose work landed, and
+keeps every other. A ref landed when the repository's head reaches the commit it names (a tag
+peeled to its commit, its walk at most `Bounds.log_walk` commits), or when a merged change
+from that branch recorded that exact commit as its source head (`MERGED_SOURCES`, which
+`save_change` keeps and each repository fills once from its changes the first time it is
+pruned): every repository squash-merges, so a merged branch's head is seldom one the head
+reaches. A page reads at most `Bounds.push_walk` objects deciding landings, as a push walks at
+most that many: a ref the rest of a page's reads cannot decide starts the next page, and one a
+whole page's reads cannot decide stays. The head, a protected
 branch and a branch an open change has as its source or target (`state::open_changes_using`,
-over `OPEN_CHANGES_BY_SOURCE` and `OPEN_CHANGES_BY_TARGET`, which `save_change` keeps and each
-repository fills once from its changes the first time it is asked), sending itself
+over `OPEN_CHANGES_BY_SOURCE` and `OPEN_CHANGES_BY_TARGET`, kept and filled the same way)
+always stay. It sends itself
 the next page from the raw key it answers. `Retarget { from, into, after, limit }` points every
 open change whose target is the branch `from` at the branch `into`, which must exist, `limit`
 changes a block, the same way; it is refused `wrong_state` while `from`'s merge line holds a
@@ -483,11 +491,15 @@ counts it in `UNREACHED.gone`. The work is done outside consensus by forge's nod
 follows `UNREACHED` and `NEWEST_NAMED`, sends `Unreached { step: Open }` once a ref went since
 the last collection closed, reads every root, walks from them by asking forge `Reaches` as a
 query on its own node, lists `OBJECTS`, and sends `Let` pages of the objects no root reaches,
-then `Close`. Only a validator forge is placed on sends a step: its signer must be a key valset
-seats as a validator (`Membership`), which only the validators' vote makes, and forge must be
-placed on it (`halo_queue::placed_on`). Any other signer is refused `unauthorized`, so no node
-an owner placed forge on for itself judges what forge lets go of. Such a node submits only while halo's
-`grants` row for forge names `submit`, which the validators' vote sets. A forge where no ref
+then `Close`. Only a node the validators' vote placed forge on sends a step: halo's placement of
+forge on the signer's node (`halo_queue::placed_on`) must name as its `by` the account the vote
+acts as, the system account of the program in the validators role (identity `OfProgram`), and
+halo's `Hosting` for that node must still say the chain places on it (`chain_places`): an owner
+who detaches a node keeps the slot's `by` but takes away the vote's power to unplace it, so the
+vote's trust ends with the detach. A node's key is never a validator's consensus key (a validator's own process runs no placed code),
+so the vote's placement is the fact that chooses the node. Any other signer, a node its owner
+placed forge on for itself included, is refused `unauthorized`. Such a node submits only while
+halo's `grants` row for forge names `submit`, which the validators' vote sets. A forge where no ref
 goes, or that is placed on no node, does no collecting.
 
 The roots are every ref of every repository, archived ones included; an open change's oid
@@ -523,7 +535,7 @@ the pass. So what a block named after the node read is never let go of, and a bu
 costs a walk of its new names, not a new walk. An object `OBJECTS` or `PLACES` lists that the
 node cannot read fails `Reaches`, so the pass stops rather than read it as a leaf.
 
-The steps of `Unreached { step }`, each from a validator forge is placed on:
+The steps of `Unreached { step }`, each from a node the validators' vote placed forge on:
 
 - `Open` starts a collection at this height (`open.at`) with the gone count it covers
   (`open.gone`); refused `wrong_state` while one is open or when no ref went since the last one
@@ -540,7 +552,12 @@ The steps of `Unreached { step }`, each from a validator forge is placed on:
 - A tool commit (`Tool`) lets go of the pack it put once its `Push` stored the pack's objects.
 
 `Reaches { oids }` answers what each object names, at most `Bounds.push_walk` of them, and
-`Unreached` the collection's state with `NEWEST_NAMED`. `Collection { list, from, limit }` is
+`Unreached` the collection's state with `NEWEST_NAMED`. `Commits { packed, after, limit }`
+pages every commit forge holds in oid order, the loose ones from `OBJECTS` or, with `packed`,
+the packed ones from `PLACES`, each with its parents, author, author time and summary line:
+`limit` objects a page, at most `Bounds.push_walk`, skipping what is not a commit, resumed after
+the raw key `next` names. Its cursor is a key, not a listing, so forge's writes do not restart
+a long paging. `Collection { list, from, limit }` is
 retired with the collection forge ran in its own blocks: it always answers null. A push or merge
 onto an object let go of brings its objects again.
 

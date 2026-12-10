@@ -1814,7 +1814,7 @@ pub(crate) fn own(ctx: &QueryCtx) -> Result<Principal, Error> {
     }
 }
 
-fn account_of(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
+pub(crate) fn account_of(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
     use identity_contract::{Query, Reply};
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = Query::OfProgram {

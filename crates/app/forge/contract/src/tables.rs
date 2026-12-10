@@ -52,6 +52,8 @@ pub const OPEN_CHANGES_BY_SOURCE: Set<(String, Vec<u8>, u64)> = Set::new("j/");
 pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
 pub const OPEN_CHANGES_BY_TARGET: Set<(String, Vec<u8>, u64)> = Set::new("open-targets/");
 pub const REPOS_WITH_OPEN_TARGETS_INDEXED: Set<String> = Set::new("open-targets-indexed/");
+pub const MERGED_SOURCES: Set<(String, Vec<u8>, String)> = Set::new("merged-sources/");
+pub const REPOS_WITH_MERGED_SOURCES_INDEXED: Set<String> = Set::new("merged-sources-indexed/");
 // Each repository's protected branches besides its head, which always is: no rebase moves
 // one, no `DeleteBranch` deletes one, and where statuses are required no push moves one.
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");

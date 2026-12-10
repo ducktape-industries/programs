@@ -299,6 +299,19 @@ impl Program for Forge {
                 unreached: crate::state::UNREACHED.get(ctx)?.unwrap_or_default(),
                 newest_named: crate::state::NEWEST_NAMED.get(ctx)?,
             },
+            Query::Commits {
+                packed,
+                after,
+                limit,
+            } => {
+                let (commits, next) =
+                    crate::collect::commits(ctx, *packed, after.as_deref(), *limit)?;
+                Reply::Commits {
+                    height,
+                    commits,
+                    next,
+                }
+            }
         })
     }
 }

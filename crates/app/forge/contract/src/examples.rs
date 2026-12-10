@@ -285,6 +285,14 @@ pub(crate) fn unreached_state() -> Query {
     Query::Unreached
 }
 
+pub fn commits() -> Query {
+    Query::Commits {
+        packed: false,
+        after: None,
+        limit: 500,
+    }
+}
+
 pub fn archive() -> Op {
     Op::Archive {
         repo: repo(),

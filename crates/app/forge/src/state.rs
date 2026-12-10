@@ -248,6 +248,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
     if let Some(branch) = open_target_branch(change) {
         OPEN_CHANGES_BY_TARGET.insert(ctx, &(repo.to_owned(), branch.to_vec(), change.n));
     }
+    index_merged_source(ctx, repo, change);
     match old {
         None => NUMBERS.put(ctx, &repo.to_owned(), &change.n),
         Some(old) => {
@@ -298,6 +299,30 @@ pub fn index_open_changes_by_target_once(ctx: &ExecCtx, repo: &str) -> Result<()
     }
     REPOS_WITH_OPEN_TARGETS_INDEXED.insert(ctx, &name);
     Ok(())
+}
+
+pub fn index_merged_sources_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
+    let name = repo.to_owned();
+    if REPOS_WITH_MERGED_SOURCES_INDEXED.has(ctx, &name) {
+        return Ok(());
+    }
+    for (_, change) in CHANGES.scan(ctx, CHANGES.prefix_of(&name))? {
+        index_merged_source(ctx, repo, &change);
+    }
+    REPOS_WITH_MERGED_SOURCES_INDEXED.insert(ctx, &name);
+    Ok(())
+}
+
+fn index_merged_source(ctx: &ExecCtx, repo: &str, change: &Change) {
+    if change.state != ChangeState::Merged {
+        return;
+    }
+    let (Revision::Ref(branch), Some(heads)) = (&change.from, &change.merged_heads) else {
+        return;
+    };
+    if let Some(head) = crate::collect::oid_from_hex(&heads.source) {
+        MERGED_SOURCES.insert(ctx, &(repo.to_owned(), branch.clone(), head.to_hex()));
+    }
 }
 
 fn open_target_branch(change: &Change) -> Option<&[u8]> {

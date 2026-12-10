@@ -260,14 +260,14 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(description = "Delete every ref of repo whose name starts with prefix (refs/heads/ for branches, refs/tags/ for tags) but the head, a protected branch and a branch an open change has as its source or target, limit refs a block from after (the cursor this op answers), sending itself the next page. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::prune)]
+    #[tool_op(description = "Delete every ref of repo whose name starts with prefix (refs/heads/ for branches, refs/tags/ for tags) and whose work landed: the repository's head reaches the commit it names (a tag peeled to its commit), walking at most log_walk commits, or a merged change from that branch recorded that exact commit as its source head. The head, a protected branch and a branch an open change has as its source or target stay. A page reads at most push_walk objects deciding landings: a ref the rest of a page's reads cannot decide starts the next page, and one a whole page's reads cannot decide stays. limit refs a block from after (the cursor this op answers), sending itself the next page. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::prune)]
     Prune {
         repo: String,
         prefix: Vec<u8>,
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a validator forge is placed on sends one (a key valset seats as a validator). Open starts a collection once a ref was deleted since the last one closed. Let lets go of forge's hold on each object of oids forge holds and drops each stage of unstaged that lapsed, at most push_walk of them a page. Close clears the objects named while the collection was open, push_walk a step, and closes it once none is left. Let and Close name the collection by base, the height it opened at, and are refused when an object was named after read, the height the node read the names at. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
+    #[tool_op(description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a node the validators' vote placed forge on sends one (halo's placement of forge on the signer's node was made by the vote). Open starts a collection once a ref was deleted since the last one closed. Let lets go of forge's hold on each object of oids forge holds and drops each stage of unstaged that lapsed, at most push_walk of them a page. Close clears the objects named while the collection was open, push_walk a step, and closes it once none is left. Let and Close name the collection by base, the height it opened at, and are refused when an object was named after read, the height the node read the names at. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
     Unreached { step: UnreachedStep },
 }
 
@@ -671,6 +671,14 @@ pub enum Query {
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
     #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
     Unreached,
+    #[reads(crate::tables::OBJECTS, crate::tables::PLACES)]
+    #[ask(Reply::Commits { height: u64, commits: Vec<HeldCommit>, next: Option<Vec<u8>> })]
+    #[tool_query(description = "Every commit forge holds, a page at a time in oid order: the loose ones (packed false, the objects a flush stored) or the packed ones (packed true, the objects of the packs forge holds), each with its parents, author, author time and summary line. A page reads limit objects, at most push_walk, and skips what is not a commit; next is the raw key to resume after, null after the last page. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::commits)]
+    Commits {
+        packed: bool,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    },
 }
 
 impl Query {
@@ -734,7 +742,8 @@ impl Query {
             | Query::Run { .. }
             | Query::Collection { .. }
             | Query::Reaches { .. }
-            | Query::Unreached => None,
+            | Query::Unreached
+            | Query::Commits { .. } => None,
         }
     }
 
@@ -786,7 +795,8 @@ impl Query {
             | Query::Run { .. }
             | Query::Collection { .. }
             | Query::Reaches { .. }
-            | Query::Unreached => None,
+            | Query::Unreached
+            | Query::Commits { .. } => None,
         }
     }
 }
@@ -1018,6 +1028,11 @@ pub enum Reply {
         unreached: Unreached,
         newest_named: Option<u64>,
     },
+    Commits {
+        height: u64,
+        commits: Vec<HeldCommit>,
+        next: Option<Vec<u8>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1056,6 +1071,15 @@ pub struct Unreached {
 pub struct Collecting {
     pub at: u64,
     pub gone: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct HeldCommit {
+    pub oid: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub time: i64,
+    pub summary: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -2899,7 +2899,6 @@ dependencies = [
  "store",
  "text-reads",
  "toml 1.1.6+spec-1.1.0",
- "valset-contract",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 //! The collection a node forge is placed on works out off chain, as forge's own blocks see it: a
-//! deleted ref only counts as gone, Reaches answers what each object names, and an account that
+//! deleted ref only counts as gone, Reaches and Commits read what forge holds, and an account that
 //! is no such node cannot step a collection.
 
 mod common;
@@ -111,4 +111,56 @@ fn reaches_reads_at_most_push_walk_objects() {
     let oids = vec![oid(&story.root).as_bytes().to_vec(); walk + 1];
     let refused = reaches(&rig, oids).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+fn commits(rig: &Rig, packed: bool) -> Vec<forge::HeldCommit> {
+    let mut found = Vec::new();
+    let mut after = None;
+    loop {
+        let query = Query::Commits {
+            packed,
+            after: after.clone(),
+            limit: 2,
+        };
+        let answer = rig.query(&query).unwrap();
+        let (commits, next) = match abi::decode::<Reply>(&answer).unwrap() {
+            Reply::Commits { commits, next, .. } => (commits, next),
+            other => panic!("Commits answered {other:?}"),
+        };
+        found.extend(commits);
+        match next {
+            Some(next) => after = Some(next),
+            None => return found,
+        }
+    }
+}
+
+#[test]
+fn commits_pages_every_commit_forge_holds_with_its_parents_and_summary() {
+    let (rig, story) = seeded();
+    let mut held = commits(&rig, false);
+    held.extend(commits(&rig, true));
+    let feature = held
+        .iter()
+        .find(|commit| commit.oid == story.feature)
+        .expect("feature is held");
+    assert_eq!(feature.parents, vec![story.root.clone()]);
+    assert_eq!(feature.summary, "Feature");
+    for hex in [&story.root, &story.clean, &story.conflict, &story.unrelated] {
+        assert!(
+            held.iter().any(|commit| &commit.oid == hex),
+            "{hex} is held"
+        );
+    }
+}
+
+#[test]
+fn commits_takes_a_limit_of_at_least_one() {
+    let (rig, _story) = seeded();
+    let query = Query::Commits {
+        packed: false,
+        after: None,
+        limit: 0,
+    };
+    assert_eq!(rig.query(&query).unwrap_err().code, code::INVALID_INPUT);
 }

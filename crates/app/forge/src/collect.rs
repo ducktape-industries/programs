@@ -6,10 +6,11 @@ use gitcore::{Commit, Hash, Kind, Objects, Oid, Tag, Tree};
 
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::state::{
-    NAMED, NEWEST_NAMED, OBJECTS, STAGED, UNREACHED, load_bounds, place_of, storage,
+    NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, UNREACHED, load_bounds, place_of, storage,
 };
-use crate::{Change, ChangeState, Collecting, Review, Revision, Unreached, UnreachedStep};
-use valset_contract::{Query as ValsetQuery, Reply as ValsetReply, Role};
+use crate::{
+    Change, ChangeState, Collecting, HeldCommit, Review, Revision, Unreached, UnreachedStep,
+};
 
 pub const STAGE_ROOTED_BLOCKS: u64 = 86_400;
 
@@ -115,28 +116,25 @@ pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<(), Error>
 
 fn placed_node(ctx: &ExecCtx) -> Result<(), Error> {
     let node = ctx.env().signer()?;
-    let validator = role_of(ctx, &node)? == Some(Role::Validator);
-    let placed = halo_queue::placed_on(ctx, &node)?.is_some();
-    if validator && placed {
+    let placed_by = halo_queue::placed_on(ctx, &node)?.map(|placement| placement.by);
+    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let vote = crate::ci::account_of(ctx, &validators)?;
+    let chain_places = halo_queue::chain_places(ctx, &node)?;
+    if chosen_by_vote(placed_by, vote, chain_places) {
         return Ok(());
     }
     Err(unauthorized(format!(
-        "node {} is no validator forge is placed on: only a node the validators' vote seats judges what no root reaches",
+        "node {} holds no placement of forge the validators' vote made and still rules: only a node the vote placed forge on, and can still unplace it from, judges what no root reaches",
         abi::hex(&node)
     )))
 }
 
-fn role_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Role>, Error> {
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let asked = ValsetQuery::Membership { key: key.to_vec() };
-    match ctx.query::<ValsetQuery, ValsetReply>(&validators, &asked)? {
-        ValsetReply::Membership(membership) => Ok(membership.map(|membership| membership.role)),
-        other => Err(::program::unexpected_reply(
-            &validators,
-            "Membership",
-            &other,
-        )),
-    }
+pub(crate) fn chosen_by_vote(
+    placed_by: Option<u64>,
+    vote: Option<u64>,
+    chain_places: bool,
+) -> bool {
+    chain_places && matches!((placed_by, vote), (Some(by), Some(vote)) if by == vote)
 }
 
 fn opened(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
@@ -262,6 +260,60 @@ pub(crate) fn reaches(ctx: &QueryCtx, oids: &[Vec<u8>]) -> Result<Vec<Vec<Vec<u8
                 .collect())
         })
         .collect()
+}
+
+pub(crate) fn commits(
+    ctx: &QueryCtx,
+    packed: bool,
+    after: Option<&[u8]>,
+    limit: u64,
+) -> Result<(Vec<HeldCommit>, Option<Vec<u8>>), Error> {
+    let limit = bounded(ctx, limit)?;
+    let (oids, next) = if packed {
+        let page = PLACES.batch(ctx, after, limit)?;
+        let oids: Vec<Vec<u8>> = page.rows.into_iter().map(|(oid, _)| oid).collect();
+        (oids, page.next)
+    } else {
+        let page = OBJECTS.batch(ctx, after, limit)?;
+        let oids: Vec<Vec<u8>> = page.rows.into_iter().map(|(oid, ())| oid).collect();
+        (oids, page.next)
+    };
+    let store = ObjectStore::new(ctx);
+    let mut commits = Vec::new();
+    for oid in oids.iter().filter_map(|bytes| oid_from(bytes)) {
+        if let Some(commit) = held_commit(&store, &oid)? {
+            commits.push(commit);
+        }
+    }
+    Ok((commits, next))
+}
+
+fn held_commit(store: &ObjectStore, oid: &Oid) -> Result<Option<HeldCommit>, Error> {
+    let unread = |error: gitcore::Error| storage(format!("object {oid}: {error}"));
+    let header = store.header(oid).map_err(unread)?;
+    if !matches!(Kind::parse(header.kind.as_bytes()), Ok(Kind::Commit)) {
+        return Ok(None);
+    }
+    let Some(object) = store.get(oid).map_err(unread)? else {
+        return Err(storage(format!(
+            "object {oid} is forge's, but this node read none of it"
+        )));
+    };
+    let commit = Commit::parse(&object.body, oid.hash()).map_err(unread)?;
+    let summary = commit
+        .message
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or_default();
+    let name = String::from_utf8_lossy(&commit.author.name);
+    let email = String::from_utf8_lossy(&commit.author.email);
+    Ok(Some(HeldCommit {
+        oid: oid.to_hex(),
+        parents: commit.parents.iter().map(Oid::to_hex).collect(),
+        author: format!("{name} <{email}>"),
+        time: commit.author.time,
+        summary: String::from_utf8_lossy(summary).into_owned(),
+    }))
 }
 
 fn children(ctx: &QueryCtx, store: &ObjectStore, oid: &Oid) -> Result<Vec<Oid>, Error> {

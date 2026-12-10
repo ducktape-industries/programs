@@ -2167,6 +2167,37 @@
       }
     ],
     [
+      "HeldCommit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "oid",
+                "String"
+              ],
+              [
+                "parents",
+                "Vec<String>"
+              ],
+              [
+                "author",
+                "String"
+              ],
+              [
+                "time",
+                "i64"
+              ],
+              [
+                "summary",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -5548,6 +5579,11 @@
               53,
               "Unreached",
               "Query__Unreached"
+            ],
+            [
+              54,
+              "Commits",
+              "Query__Commits"
             ]
           ]
         }
@@ -5783,6 +5819,29 @@
               [
                 "from",
                 "u64"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Commits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "packed",
+                "bool"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
               ],
               [
                 "limit",
@@ -6859,6 +6918,11 @@
               50,
               "Unreached",
               "Reply__Unreached"
+            ],
+            [
+              51,
+              "Commits",
+              "Reply__Commits"
             ]
           ]
         }
@@ -7106,6 +7170,29 @@
               [
                 "page",
                 "Option<ListPage>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Commits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "commits",
+                "Vec<HeldCommit>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -9119,6 +9206,19 @@
       {
         "sequence": {
           "elements": "FileStat",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<HeldCommit>",
+      {
+        "sequence": {
+          "elements": "HeldCommit",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -31,8 +31,6 @@ ducklink = { path = "../../sdk/ducklink" }
 store = { path = "../../sdk/store" }
 # its node code (`halo`): which nodes forge is placed on, and what a node follows
 halo-queue = { path = "../../lib/halo-queue" }
-# only a validator forge is placed on steps a collection: valset says who validates
-valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
 # `conformance::labels`: link_previews read as a view reads it
