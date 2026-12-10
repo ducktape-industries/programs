@@ -142,6 +142,7 @@ impl Program for Harness {
                 Ok(Reply::FinalErrors(crate::failures::every(ctx, &page)?))
             }
             Query::Extensions => Ok(Reply::Extensions(crate::extensions::extensions(ctx)?)),
+            Query::Owners => Ok(Reply::Owners(crate::gate::owners(ctx)?)),
             Query::Inherited { thread } => Ok(Reply::Inherited(
                 crate::state::INHERITED_THROUGH
                     .get(ctx, &thread)?
@@ -368,6 +369,7 @@ impl Awaiting for Harness {
                 sealed,
             } => crate::gateways::ask(&ctx, thread, gateway, sealed).await,
             Op::SetExtensions { extensions } => crate::extensions::set(&ctx, extensions),
+            Op::SetOwners { group } => crate::gate::set_owners(&ctx, group),
             Op::Revise {
                 path,
                 source,

@@ -234,25 +234,27 @@ fn a_list_leaves_a_new_conversation_to_its_manager_and_the_old_one_stays_readabl
 }
 
 #[test]
-fn anyone_starts_an_agents_conversation_until_its_list_or_claimed_rows_policy_narrows_it() {
+fn only_its_manager_starts_an_agents_conversation_until_a_list_names_more_and_a_claimed_policy_narrows_it()
+ {
     let mut world = world();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     let agent = world.agent;
     let new = Op::NewThread { agent };
-    let started = renewed(chain, BO, &new).unwrap();
+    let fork = Op::ForkThread { agent };
+    for (op, named) in [(&new, "NewThread"), (&fork, "ForkThread")] {
+        let refused = renewed(chain, BO, op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "{named}: a stranger starts none of an agent's conversations"
+        );
+    }
+    assert_eq!(current(chain, agent), None);
+    let started = renewed(chain, ADA, &new).unwrap();
     assert_eq!(current(chain, agent), Some(started));
 
     let key = crate::conversation_key(agent);
-    let owner = ::program::Ownership::Owner;
-    set_list(chain, ADA, PROGRAM, key.clone(), owner);
-    let refused = renewed(chain, BO, &new).unwrap_err();
-    assert_eq!(
-        refused.code,
-        code::UNAUTHORIZED,
-        "a list narrows who starts it"
-    );
-
     let bo_too = ::program::Ownership::Listed(vec![::program::Party::Account(world.bo)]);
     set_list(chain, ADA, PROGRAM, key, bo_too);
     let started = renewed(chain, BO, &new).unwrap();
@@ -283,6 +285,110 @@ fn anyone_starts_an_agents_conversation_until_its_list_or_claimed_rows_policy_na
         "the claimed row's policy narrows it too"
     );
     renewed(chain, ADA, &new).unwrap();
+}
+
+#[test]
+fn only_its_manager_closes_renews_or_binds_an_agents_conversation_until_its_list_names_more() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, BO, in_room("j-a")).unwrap();
+    let close = Op::Close { thread: a };
+    let renew = Op::Renew { thread: a };
+    let to_b = Op::Bind {
+        thread: a,
+        place: in_room("j-b"),
+    };
+    for (op, named) in [(&close, "Close"), (&renew, "Renew"), (&to_b, "Bind")] {
+        let refused = chain.submit(signed(BO), PROGRAM, op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "{named}: {}",
+            refused.message
+        );
+    }
+    assert!(!thread_row(chain, a).closed);
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), None);
+
+    chain.submit(signed(ADA), PROGRAM, &to_b).unwrap();
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(a));
+
+    let anyone = ::program::Ownership::Anyone;
+    set_list(chain, ADA, PROGRAM, crate::thread_key(a), anyone);
+    chain.submit(signed(BO), PROGRAM, &close).unwrap();
+    assert!(thread_row(chain, a).closed);
+}
+
+fn vote() -> Origin {
+    Origin::Program(::program::MockHost::role(abi::role::VALIDATORS))
+}
+
+#[test]
+fn a_member_of_the_owners_group_the_vote_names_closes_binds_or_starts_an_agents_conversation() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, BO, in_room("j-a")).unwrap();
+    let close = Op::Close { thread: a };
+    room(&world, "j-c");
+
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(world.ada),
+        members: vec![world.bo],
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &owners)
+        .unwrap();
+    let group: ownership::GroupId = abi::decode(&made).unwrap();
+    let refused = chain.submit(signed(BO), PROGRAM, &close).unwrap_err();
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "a group no one named passes nothing: {}",
+        refused.message
+    );
+    let its_program = Origin::Program(chat::PROGRAM.into());
+    let to_c = Op::BindFor {
+        account: world.bo,
+        thread: a,
+        place: in_room("j-c"),
+    };
+    let refused = chain
+        .submit(its_program.clone(), PROGRAM, &to_c)
+        .unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+
+    let set = Op::SetOwners { group };
+    assert!(chain.submit(signed(BO), PROGRAM, &set).is_err());
+    let missing = Op::SetOwners { group: group + 1 };
+    let refused = chain.submit(vote(), PROGRAM, &missing).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND);
+    chain.submit(vote(), PROGRAM, &set).unwrap();
+    let Reply::Owners(named) = chain.query(PROGRAM, &Query::Owners).unwrap() else {
+        panic!("Owners answers as Owners")
+    };
+    assert_eq!(named, Some(group));
+
+    let to_b = Op::Bind {
+        thread: a,
+        place: in_room("j-b"),
+    };
+    chain.submit(signed(BO), PROGRAM, &to_b).unwrap();
+    assert_eq!(thread_at(chain, agent, "chat/j-b"), Some(a));
+    chain.submit(its_program, PROGRAM, &to_c).unwrap();
+    assert_eq!(thread_at(chain, agent, "chat/j-c"), Some(a));
+    let started = renewed(chain, BO, &Op::NewThread { agent }).unwrap();
+    assert_eq!(current(chain, agent), Some(started));
+    let forked = renewed(chain, BO, &Op::ForkThread { agent }).unwrap();
+    assert_eq!(current(chain, agent), Some(forked));
+    chain.submit(signed(BO), PROGRAM, &close).unwrap();
+    assert!(thread_row(chain, a).closed);
 }
 
 #[test]

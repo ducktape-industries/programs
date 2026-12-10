@@ -400,7 +400,8 @@ conversation of a single_conversation agent. It takes over the waits of the clos
 conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
 is `Bind` sent by the program the place belongs to, as itself (task, as a task update hands
 the task to a conversation), for the account that sent it that op: harness judges `account`
-as `Bind` judges its sender. The agent itself passes; anyone else needs the write of
+as `Bind` judges its sender. The agent itself passes, and so does a member of the owners group
+on a program agent's conversation, as for `Bind`; anyone else needs the write of
 `harness::thread_key(thread)`, which harness asks the access role's `Judge` with `account` as
 the actor, and once the agent's conversations are claimed, that row's policy must admit
 `account` (ownership's `Record`, then `Admits`). Sent by anyone but the place's program it is
@@ -419,15 +420,20 @@ and starts its model turn directly, without visiting the canonical conversation.
 The conversation that opens a change with `forge_change_open` is bound to it too:
 the tool file asks forge's `Conversation` for the change's conversation, then sends `Bind`
 with `$conversation`. Other input in a room where
-no conversation of the agent is bound goes to the current thread. Anyone starts a fresh one with `NewThread { agent }`,
+no conversation of the agent is bound goes to the current thread. The agent, its manager or a member of the network's owners group starts a fresh one with `NewThread { agent }`,
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool
-calls are not all back; either becomes current. Anyone closes, renews or binds a
-conversation, canonical or bound to a place, too: a program agent's keys default to anyone
-(a user's own keys, and the kept frames `Record` and `Ask` write at `harness::kept_key(thread)`,
-stay their owner's), and a
-list at `harness::conversation_key(agent)` or `harness::thread_key(thread)` in the access
-program narrows who does these; the agent's own always pass. Its manager may also claim its
+calls are not all back; either becomes current. The agent, its manager or a member of the owners
+group closes, renews or binds a conversation, canonical or bound to a place, too. The owner of an
+agent's and its conversations' keys is its manager (a thread's is the manager it opened under), and
+a user's is the user. Every key harness names defaults to its owner alone. A list at
+`harness::conversation_key(agent)` or `harness::thread_key(thread)` in the access program takes the
+default's place, naming whom besides the owner these admit. The agent's own ops always pass, and so
+do a member's of the owners group on a program agent's keys other than a kept one
+(`threads/<n>/kept`), whatever a list says. The validators' vote, or an account holding the name
+harness runs under (programs `Owner`), names that group with `SetOwners { group }`, an ownership
+group ownership holds; `Owners` reads it for anyone. harness keeps only the group's id and asks
+ownership's `InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op. Until a group is named, none passes. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`), and its policy too decides each later
 `ForkThread`, and each `NewThread`, `Close`, `Renew` and `Bind` but the agent's own and a

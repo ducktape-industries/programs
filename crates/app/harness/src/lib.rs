@@ -128,7 +128,7 @@ mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. Anyone, unless the thread's write list or, once its manager claims the agent's conversations (ClaimConversations), that row's policy narrows it; the agent itself always may. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
+        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise the thread's manager, or whom the thread's write list names, or for a program agent a member of the owners group SetOwners names, whatever the list says; and once its manager claims the agent's conversations (ClaimConversations), only as that row's policy admits too. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
         Close { thread: u64 },
         #[tool_op(
             description = "From attribution only (and harness itself for one it held back): a change about an agent, such as a mention, a direct message or a reply in its thread, which reaches its conversation when the agent's list allows the author."
@@ -138,9 +138,9 @@ mod op {
             description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
         )]
         Streamed { thread: u64, event: Event } = 4,
-        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. Anyone, unless the agent's conversation list or its claimed row's policy narrows it; the agent itself always may. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, or whom the agent's conversation list names, or for a program agent a member of the owners group SetOwners names, whatever the list says; and only as its claimed row's policy admits too. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
         NewThread { agent: AccountNumber },
-        #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Anyone, unless the agent's conversation list or its claimed row's policy narrows it. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
+        #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Who may is as for NewThread. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
         #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
@@ -353,6 +353,10 @@ mod op {
             thread: u64,
             place: Place,
         } = 77,
+        #[tool_op(
+            description = "Name the network's owners group: an ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. Until one is named, no group does. The validators' vote, or an account holding the name harness runs under in programs (programs Owner). Refused as not_found for a group ownership does not hold."
+        )]
+        SetOwners { group: ::ownership::GroupId } = 78,
     }
 }
 pub use op::Op;
@@ -1894,6 +1898,12 @@ pub enum Query {
         resource: ::conversations::Resource,
         page: PageRequest,
     },
+    #[ask(Reply::Owners(Option<::ownership::GroupId>))]
+    #[reads(state::OWNERS)]
+    #[tool_query(
+        description = "The ownership group SetOwners named as the network's owners group, or null while none is. Anyone may."
+    )]
+    Owners,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1954,6 +1964,7 @@ pub enum Reply {
     WaitsNotOver(WaitsNotOver) = 64,
     LinkPreviews(::store::labels::Labels),
     Working(PageResponse<Working>),
+    Owners(Option<::ownership::GroupId>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2243,6 +2254,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("account", Value::count(*account)),
             ],
         ),
+        Op::SetOwners { group } => (
+            format!("Name ownership group {group} the owners group"),
+            vec![field("group", Value::count(*group))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2384,6 +2399,7 @@ fn op_variants_only_append() {
             "Release",
             "RetirePromptRevisions",
             "BindFor",
+            "SetOwners",
         ]
     );
 }
@@ -2473,6 +2489,7 @@ fn query_variants_only_append() {
             "LinkPreviews",
             "Working",
             "WorkingInParts",
+            "Owners",
         ]
     );
 }

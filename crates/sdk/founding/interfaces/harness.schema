@@ -3788,6 +3788,11 @@
               77,
               "BindFor",
               "Op__BindFor"
+            ],
+            [
+              78,
+              "SetOwners",
+              "Op__SetOwners"
             ]
           ]
         }
@@ -4643,6 +4648,21 @@
               [
                 "model",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
               ]
             ]
           }
@@ -7415,6 +7435,11 @@
               79,
               "WorkingInParts",
               "Query__WorkingInParts"
+            ],
+            [
+              80,
+              "Owners",
+              "Query__Owners"
             ]
           ]
         }
@@ -7991,6 +8016,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Owners",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -9070,6 +9103,11 @@
               66,
               "Working",
               "Reply__Working"
+            ],
+            [
+              67,
+              "Owners",
+              "Reply__Owners"
             ]
           ]
         }
@@ -9382,6 +9420,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<ModelChange>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owners",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
@@ -10983,6 +11033,10 @@
               [
                 "extensions",
                 "Vec<Extension>"
+              ],
+              [
+                "owners",
+                "u64"
               ],
               [
                 "sealed-answer/",

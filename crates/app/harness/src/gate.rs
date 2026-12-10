@@ -1,15 +1,15 @@
 //! What each harness op needs of the access program, and who owns each key: an agent's, its
-//! conversation's and its threads' by its manager, anyone's where no list narrows them, and its
-//! threads' kept frames (Record, Ask) and a user's own keys its owner's alone, unless listed.
+//! conversation's and its threads' by its manager, a user's by itself, each its owner's alone unless
+//! a list names more. The agent's own ops pass, and on a program agent's unkept keys the owners group's.
 use ::program::{
-    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, unauthorized,
+    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, not_found, unauthorized,
     unexpected_reply,
 };
-use identity_contract::{AccountNumber, Category, Kind};
+use identity_contract::{AccountNumber, Kind};
 
 use crate::Op;
 use crate::agents::harnessed_agent;
-use crate::state::{CONVERSATIONS, THREADS};
+use crate::state::{CONVERSATIONS, OWNERS, THREADS};
 
 pub fn agent_key(agent: AccountNumber) -> String {
     format!("agents/{agent}")
@@ -49,6 +49,25 @@ pub(crate) fn stewarded(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error
     Ok(())
 }
 
+pub(crate) fn set_owners(ctx: &ExecCtx, group: ownership::GroupId) -> Result<(), Error> {
+    crate::network_context::by_the_vote_or_the_names_holder(ctx, "names the owners group")?;
+    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Group { id: group };
+    match ctx.query::<ownership::Query, ownership::Reply>(&guardian, &asked)? {
+        ownership::Reply::Group(Some(_)) => {}
+        ownership::Reply::Group(None) => {
+            return Err(not_found(format!("ownership has no group {group}")));
+        }
+        other => return Err(unexpected_reply(&guardian, "Group", &other)),
+    }
+    OWNERS.put(ctx, &group);
+    Ok(())
+}
+
+pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<ownership::GroupId>, Error> {
+    OWNERS.get(ctx)
+}
+
 pub(crate) fn admits(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -58,24 +77,15 @@ pub(crate) fn admits(
     if account == agent {
         return Ok(());
     }
-    let harness = ctx.env().program.clone();
-    let access = ctx.env().role(abi::role::ACCESS)?.clone();
-    let asked = access::Query::Judge {
-        program: harness.clone(),
-        actor: vec![Party::Account(account)],
-        needs: vec![Need::write(thread_key(thread))],
-    };
-    match ctx.query::<access::Query, access::Reply>(&access, &asked)? {
-        access::Reply::Judged(None) => {}
-        access::Reply::Judged(Some(refusal)) => return Err(unauthorized(refusal)),
-        other => return Err(unexpected_reply(&access, "Judged", &other)),
+    if !of_the_owners(ctx, account, agent)? {
+        judged(ctx, account, thread)?;
     }
     if !CONVERSATIONS.has(ctx, &agent) {
         return Ok(());
     }
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let asked = ::ownership::Query::Record {
-        program: harness,
+        program: ctx.env().program.clone(),
         key: CONVERSATIONS.key(&agent),
     };
     let policy = match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
@@ -93,29 +103,45 @@ pub(crate) fn admits(
     }
 }
 
+fn judged(ctx: &QueryCtx, account: AccountNumber, thread: u64) -> Result<(), Error> {
+    let access = ctx.env().role(abi::role::ACCESS)?.clone();
+    let asked = access::Query::Judge {
+        program: ctx.env().program.clone(),
+        actor: vec![Party::Account(account)],
+        needs: vec![Need::write(thread_key(thread))],
+    };
+    match ctx.query::<access::Query, access::Reply>(&access, &asked)? {
+        access::Reply::Judged(None) => Ok(()),
+        access::Reply::Judged(Some(refusal)) => Err(unauthorized(refusal)),
+        other => Err(unexpected_reply(&access, "Judged", &other)),
+    }
+}
+
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
         Op::Close { thread } => match THREADS.get(ctx, thread)? {
             Some(row) if row.closed => Vec::new(),
-            _ => thread_needs(ctx, *thread, thread_key(*thread))?,
+            _ => thread_needs(ctx, *thread, false)?,
         },
         Op::CloseBound { resource } if from_its_program(ctx, resource)? => Vec::new(),
         Op::CloseBound { resource } => {
             let mut needs = Vec::new();
             for thread in crate::conversations::bound_in_resource(ctx, resource)? {
-                needs.extend(thread_needs(ctx, thread, thread_key(thread))?);
+                needs.extend(thread_needs(ctx, thread, false)?);
             }
             needs
         }
-        Op::Renew { thread } => thread_needs(ctx, *thread, thread_key(*thread))?,
-        Op::Bind { thread, .. } => thread_needs(ctx, *thread, thread_key(*thread))?,
-        Op::Record { thread, .. } => thread_needs(ctx, *thread, kept_key(*thread))?,
-        Op::Ask { thread, .. } => thread_needs(ctx, *thread, kept_key(*thread))?,
+        Op::Renew { thread } => thread_needs(ctx, *thread, false)?,
+        Op::Bind { thread, .. } => thread_needs(ctx, *thread, false)?,
+        Op::Record { thread, .. } => thread_needs(ctx, *thread, true)?,
+        Op::Ask { thread, .. } => thread_needs(ctx, *thread, true)?,
         Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
-        Op::OpenExternal { agent, .. } => vec![Need::write(conversation_key(*agent))],
-        Op::NewThread { agent } if sent_by_agent(ctx, *agent) => Vec::new(),
+        Op::OpenExternal { agent, .. } => conversation_needs(ctx, *agent)?,
+        Op::NewThread { agent } | Op::ForkThread { agent } if sent_by_agent(ctx, *agent) => {
+            Vec::new()
+        }
         Op::NewThread { agent } | Op::ForkThread { agent } => match harnessed_agent(ctx, *agent)? {
-            Some(_) => vec![Need::write(conversation_key(*agent))],
+            Some(_) => conversation_needs(ctx, *agent)?,
             None => Vec::new(),
         },
         #[allow(deprecated)]
@@ -147,6 +173,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetContext { .. }
         | Op::SetGateway { .. }
         | Op::SetExtensions { .. }
+        | Op::SetOwners { .. }
         | Op::IndexUsage { .. }
         | Op::FillUsageHours { .. }
         | Op::FillUsageStats { .. }
@@ -168,54 +195,80 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     })
 }
 
-fn thread_needs(ctx: &QueryCtx, thread: u64, key: String) -> Result<Vec<Need>, Error> {
-    let by_agent = THREADS
-        .get(ctx, &thread)?
-        .is_some_and(|row| sent_by_agent(ctx, row.agent));
-    Ok(match by_agent {
+fn thread_needs(ctx: &QueryCtx, thread: u64, kept: bool) -> Result<Vec<Need>, Error> {
+    let key = match kept {
+        true => kept_key(thread),
+        false => thread_key(thread),
+    };
+    let passes = match THREADS.get(ctx, &thread)? {
+        Some(row) if sent_by_agent(ctx, row.agent) => true,
+        Some(row) if !kept => sent_by_the_owners(ctx, row.agent)?,
+        _ => false,
+    };
+    Ok(match passes {
         true => Vec::new(),
         false => vec![Need::write(key)],
     })
 }
 
+fn conversation_needs(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Need>, Error> {
+    Ok(match sent_by_the_owners(ctx, agent)? {
+        true => Vec::new(),
+        false => vec![Need::write(conversation_key(agent))],
+    })
+}
+
+fn sent_by_the_owners(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
+    match ctx.env().sender {
+        Some(Principal::Account(sender)) => of_the_owners(ctx, sender, agent),
+        _ => Ok(false),
+    }
+}
+
+fn of_the_owners(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    agent: AccountNumber,
+) -> Result<bool, Error> {
+    let Some(group) = OWNERS.get(ctx)? else {
+        return Ok(false);
+    };
+    match kind(ctx, agent)? {
+        Some(Kind::Program { .. }) => {
+            ownership::acts_for(ctx, &ownership::Party::Group(group), account)
+        }
+        _ => Ok(false),
+    }
+}
+
 pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
-    let (agent, thread_manager, kept) = match key.split_once('/') {
+    let (agent, thread_manager) = match key.split_once('/') {
         Some(("agents", agent)) => {
             let agent = agent.trim_end_matches("/conversation").parse().ok();
-            (agent, None, false)
+            (agent, None)
         }
         Some(("threads", thread)) => {
-            let kept = thread.ends_with("/kept");
             let row = match thread.trim_end_matches("/kept").parse() {
                 Ok(thread) => THREADS.get(ctx, &thread)?,
                 Err(_) => None,
             };
             let manager = row.as_ref().map(|row| row.manager);
-            (row.map(|row| row.agent), manager, kept)
+            (row.map(|row| row.agent), manager)
         }
-        _ => (None, None, false),
+        _ => (None, None),
     };
     let kind = match agent {
         Some(agent) => kind(ctx, agent)?,
         None => None,
     };
-    let (owner, a_program_agents) = match kind {
-        Some(Kind::Program {
-            manager, category, ..
-        }) => (
-            thread_manager.or(Some(manager)),
-            matches!(category, Category::Agent),
-        ),
-        Some(Kind::User | Kind::Foreign { .. }) => (thread_manager.or(agent), false),
-        Some(Kind::System(_)) | None => (thread_manager, false),
-    };
-    let default = match (a_program_agents, kept) {
-        (true, false) => Ownership::Anyone,
-        (true, true) | (false, _) => Ownership::Owner,
+    let owner = match kind {
+        Some(Kind::Program { manager, .. }) => thread_manager.or(Some(manager)),
+        Some(Kind::User | Kind::Foreign { .. }) => thread_manager.or(agent),
+        Some(Kind::System(_)) | None => thread_manager,
     };
     Ok(Resource {
         owner: owner.map(Party::Account),
-        default: Some(default),
+        default: Some(Ownership::Owner),
     })
 }
 
