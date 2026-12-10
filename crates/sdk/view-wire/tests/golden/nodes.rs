@@ -875,6 +875,10 @@ fn full_nodes() -> Vec<Node> {
                     range: TextRange { start: 3, end: 6 },
                     mark: view_wire::Mark::Comment { chosen: false },
                 },
+                view_wire::TextMark {
+                    range: TextRange { start: 0, end: 3 },
+                    mark: view_wire::Mark::Found { current: true },
+                },
             ]),
             language: Some("rust".into()),
             edge_claims: Box::new([

@@ -56,9 +56,11 @@ exported from the same module.
   new-channel form, the text before the first `/` typed becomes one chip at
   the field's start (a token whose id starts `wire::CHIP`); Backspace right
   after it makes it text again, and the whole text is the channel's name.
-- Find (`find.rs`, `ui/find.rs`): Cmd+F (Ctrl+F off macOS) in an open room
-  opens a bar over its timeline. The loaded rows of the room and its open
-  thread holding every word, folded as conversations' `text_search` folds them, are
+- Find (`find.rs`, `ui/find.rs`), on the view SDK's `view::find`: Cmd+F (Ctrl+F
+  off macOS, as the host tells) in an open room opens the SDK's bar over its
+  timeline. Each message is a place, newest first, laid again whenever the
+  panes' row stamps move. The loaded rows of the room and its open thread
+  holding every word, and every match found in this search, are
   marked where the words stand (paragraphs, quotes, list items and notices;
   the current match's card is raised and its marks underlined). It opens on
   the newest match; Enter steps to the next older, Shift+Enter to the next

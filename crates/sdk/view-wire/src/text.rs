@@ -235,11 +235,17 @@ pub enum Mark {
     Link(String),
     /// Words a comment hangs on, a light fill, stronger while chosen.
     Comment { chosen: bool },
+    /// Words a find matched: drawn by the host, never reported back, stronger on the current one.
+    Found { current: bool },
 }
 
 impl Mark {
     pub fn grows_at_end(&self) -> bool {
         matches!(self, Mark::Strong | Mark::Emphasis | Mark::Strikethrough)
+    }
+
+    pub fn reported(&self) -> bool {
+        !matches!(self, Mark::Found { .. })
     }
 }
 

@@ -263,7 +263,7 @@ fn find_reveals_the_hidden_original_match() {
     install(&mut cx, &view, program_rows());
     assert!(cx.find("chat-message-m2-row").is_none());
     cx.simulate_focus("chat-message-list");
-    cx.simulate_key_down("chat-message-list", "cmd-f");
+    cx.simulate_key_down("chat-message-list", "ctrl-f");
     cx.simulate_focus("chat-find");
     cx.simulate_input("chat-find", "all checks passed");
     cx.run_until_parked();

@@ -342,7 +342,7 @@ impl Chat {
         messages
     }
 
-    fn row_stamps(&self, pane: Pane) -> RowStamps {
+    pub(crate) fn row_stamps(&self, pane: Pane) -> RowStamps {
         let Some(room) = &self.room else {
             return RowStamps::default();
         };

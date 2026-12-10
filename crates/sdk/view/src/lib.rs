@@ -99,6 +99,7 @@ mod text;
 pub use text::TextField;
 pub mod borsh_bytes;
 pub mod design;
+pub mod find;
 pub mod host;
 pub mod labels;
 pub mod live;

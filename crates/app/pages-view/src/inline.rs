@@ -20,7 +20,7 @@ impl Inline {
     }
 
     pub(crate) fn is_markdown(mark: &Mark) -> bool {
-        !matches!(mark, Mark::Comment { .. })
+        !matches!(mark, Mark::Comment { .. } | Mark::Found { .. })
     }
 
     pub(crate) fn typing_in(&self, at: usize) -> bool {
@@ -214,6 +214,7 @@ fn rank(mark: &Mark) -> u8 {
         Mark::Strikethrough => 3,
         Mark::Code => 4,
         Mark::Comment { .. } => 5,
+        Mark::Found { .. } => 6,
     }
 }
 

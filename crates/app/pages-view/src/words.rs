@@ -141,3 +141,4 @@ pub(crate) fn on_blocks(n: usize) -> String {
 pub(crate) const DISCUSSION: &str = "Discussion";
 pub(crate) const RESIZE_SIDE: &str = "Resize the side panel";
 pub(crate) const RESIZE_COMMENTS: &str = "Resize the comments";
+pub(crate) const FIND_IN_PAGE: &str = "Find in page";

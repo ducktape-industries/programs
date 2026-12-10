@@ -929,7 +929,12 @@ impl TestAppContext {
             cursor,
             preedit: None,
             tokens,
-            marks: Some(marks),
+            marks: Some(
+                marks
+                    .into_iter()
+                    .filter(|mark| mark.mark.reported())
+                    .collect(),
+            ),
         }
     }
     fn replace(&mut self, frame: &Frame) -> Vec<Event> {

@@ -24,11 +24,15 @@ A second `voice.open` for a call the view has open, and an answer, send, mute
 or output for no open call, are `malformed_request`. A host without calls
 refuses them all as `unknown_request`.
 
-A `Node::Field` carries `marks` (styles and comments over byte ranges of its
-text) and `edge_claims` (keys the view takes only with the caret on the field's
+A `Node::Field` carries `marks` (styles, comments and a find's matches over
+byte ranges of its text) and `edge_claims` (keys the view takes only with the caret on the field's
 first or last row), and a `TextChange` carries the marks where the host's edits
 left them (wire level 21). A host below 21 sends no marks: `TextChange.marks` is
 `None`, and the view carries its own across the change's edit.
+A find's match is `Mark::Found { current }` (wire level 62): the host draws it
+over the words, the current one stronger, and never reports it back in a
+`TextChange`, since it is the view's find and not the text's own. A view sends
+it only to a host at level 62 or above (`Hosted::draws_found_marks`).
 
 A `Node::Field` also carries `conceal` (wire level 29): markup spans whose hidden
 ranges the host lays out as their `shown` text while no end of the selection lies

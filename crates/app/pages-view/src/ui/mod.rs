@@ -11,6 +11,7 @@ use crate::{Cx, Kit, Pages, Saving, Side, more, words};
 pub(crate) mod blocks;
 pub(crate) mod contents;
 pub(crate) mod discussion;
+pub(crate) mod find;
 pub(crate) mod history;
 pub(crate) mod phone;
 pub(crate) mod tree;
@@ -71,6 +72,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .child(header(view, cx, k))
         .children(removing(view, cx, k))
         .children(note(view, cx, k))
+        .children(find::bar(view, cx, k))
         .child(
             div()
                 .flex_1()
@@ -88,8 +90,14 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
     let close =
         cx.listener(|view: &mut Pages, _: &(), window, cx| view.close_page_menu(window, cx));
     let main = modal_overlay(more::OVERLAY, words::PAGE_ACTIONS, main, menu).on_dismiss(close);
+    let find_key = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
+        view.find_key(event, window, cx)
+    });
     div()
         .id("pages")
+        .role(Role::Group)
+        .aria_label(words::PAGES)
+        .capture_key_down(find_key)
         .size_full()
         .flex()
         .bg(k.theme.background)

@@ -50,6 +50,7 @@ serde.workspace = true
 gpui.workspace = true
 view-derive = { path = "../view-derive" }
 unicode-segmentation = "1"
+words = { path = "../../lib/words" }
 # the `rig` feature alone
 identity = { path = "../../system/identity", optional = true }
 valset = { path = "../../system/valset", optional = true }

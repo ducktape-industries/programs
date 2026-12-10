@@ -428,10 +428,14 @@ impl Pages {
     }
 
     pub(crate) fn reveal_block(&mut self, block: BlockId) {
-        self.reveals += 1;
-        self.reveal = Some((block, self.reveals));
+        self.scroll_to_block(block);
         self.focus = Some(block);
         self.pending_focus = Some(block);
+    }
+
+    pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
+        self.reveals += 1;
+        self.reveal = Some((block, self.reveals));
     }
 
     pub(crate) fn people(&self) -> Vec<MentionChoice> {

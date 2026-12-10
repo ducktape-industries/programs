@@ -234,7 +234,7 @@ pub struct Chat {
     pub(crate) confirmation: String,
     pub(crate) copy: Option<CopyRange>,
     #[serde(skip)]
-    pub(crate) find: Option<crate::find::Find>,
+    pub(crate) find: Option<crate::find::RoomFind>,
     #[serde(skip)]
     pub(crate) timeline_drawn: RefCell<Drawn>,
     #[serde(skip)]

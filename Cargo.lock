@@ -7670,6 +7670,7 @@ dependencies = [
  "view-derive",
  "view-gpui",
  "view-wire",
+ "words",
 ]
 
 [[package]]

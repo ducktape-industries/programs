@@ -1,0 +1,563 @@
+//! Find in a view (Cmd/Ctrl+F), one for every view: the words asked, the spans each of a view's
+//! places holds in the order the view lays them, the span landed on, and the bar that asks.
+use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
+use std::ops::Range;
+use std::rc::Rc;
+
+use crate::design::{self, Ladder, space};
+use crate::prelude::*;
+use crate::wire::keyboard::{Key, Named};
+use crate::wire::{self, TextRange};
+use crate::{App, Div, ElementId, Keystroke, Modifiers, Stateful, TextField, Window};
+
+const PREVIOUS: &str = "Previous match (Shift+Enter)";
+const NEXT: &str = "Next match (Enter)";
+const CLOSE: &str = "Close find (Esc)";
+
+pub fn asks_to_find(window: &Window, keystroke: &Keystroke) -> bool {
+    window.is_key(keystroke, "secondary-f")
+}
+
+pub fn spans(text: &str, terms: &[String]) -> Vec<Range<usize>> {
+    let folded = ::words::fold(text);
+    let holds_every = !terms.is_empty() & terms.iter().all(|term| folded.contains(term.as_str()));
+    match holds_every {
+        true => ::words::found_ranges(text, terms),
+        false => Vec::new(),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step<P> {
+    Landed(P),
+    Further,
+    Stayed,
+}
+
+/// A view's find: its field, the words asked, each laid place's spans in the view's order, the
+/// span landed on, and whether the view holds more past its last place.
+pub struct Find<P> {
+    pub draft: TextField,
+    terms: Vec<String>,
+    places: Vec<P>,
+    index: HashMap<P, usize>,
+    hits: BTreeMap<usize, Vec<Range<usize>>>,
+    total: usize,
+    current: Option<(usize, usize)>,
+    before: usize,
+    more: bool,
+}
+
+impl<P> Default for Find<P> {
+    fn default() -> Self {
+        Self {
+            draft: TextField::default(),
+            terms: Vec::new(),
+            places: Vec::new(),
+            index: HashMap::new(),
+            hits: BTreeMap::new(),
+            total: 0,
+            current: None,
+            before: 0,
+            more: false,
+        }
+    }
+}
+
+impl<P: Clone + Eq + Hash> Find<P> {
+    pub fn terms(&self) -> &[String] {
+        &self.terms
+    }
+
+    pub fn count(&self) -> usize {
+        self.total
+    }
+
+    pub fn retyped(&mut self) -> bool {
+        let terms = ::words::search_terms(&self.draft.text());
+        let moved = terms != self.terms;
+        if moved {
+            *self = Self {
+                draft: std::mem::take(&mut self.draft),
+                terms,
+                ..Self::default()
+            };
+        }
+        moved
+    }
+
+    pub fn spans(&self, text: &str) -> Vec<Range<usize>> {
+        spans(text, &self.terms)
+    }
+
+    pub fn lay(&mut self, places: impl IntoIterator<Item = (P, Vec<Range<usize>>)>) {
+        let landed =
+            (self.current).and_then(|(at, span)| Some((self.places.get(at)?.clone(), span)));
+        self.places.clear();
+        self.index.clear();
+        self.hits.clear();
+        self.total = 0;
+        for (place, spans) in places {
+            if self.index.contains_key(&place) {
+                continue;
+            }
+            let at = self.places.len();
+            self.index.insert(place.clone(), at);
+            self.places.push(place);
+            self.total += spans.len();
+            if !spans.is_empty() {
+                self.hits.insert(at, spans);
+            }
+        }
+        self.current = landed.and_then(|(place, span)| {
+            let at = *self.index.get(&place)?;
+            (span < self.held(at)).then_some((at, span))
+        });
+        self.before = match self.current {
+            Some((at, _)) => self.hits.range(..at).map(|(_, spans)| spans.len()).sum(),
+            None => 0,
+        };
+    }
+
+    pub fn knows(&self, place: &P) -> bool {
+        self.index.contains_key(place)
+    }
+
+    pub fn seen(&mut self, place: &P, spans: Vec<Range<usize>>) {
+        let Some(&at) = self.index.get(place) else {
+            return;
+        };
+        let (was, now) = (self.held(at), spans.len());
+        match spans.is_empty() {
+            true => self.hits.remove(&at),
+            false => self.hits.insert(at, spans),
+        };
+        self.total = self.total + now - was;
+        match self.current {
+            Some((current, _)) if at < current => self.before = self.before + now - was,
+            Some((current, span)) if (at == current) & (span >= now) => self.current = None,
+            _ => {}
+        }
+    }
+
+    pub fn set_more(&mut self, more: bool) {
+        self.more = more;
+    }
+
+    pub fn step(&mut self, forward: bool) -> Step<P> {
+        let next = match (self.current, forward) {
+            (Some((at, span)), true) => self.after(at, span),
+            (Some((at, span)), false) => self.prior(at, span),
+            (None, _) => None,
+        };
+        let next = match (next, forward, self.more) {
+            (Some(next), _, _) => next,
+            (None, true, true) if self.current.is_some() | self.hits.is_empty() => {
+                return Step::Further;
+            }
+            (None, false, true) => return Step::Stayed,
+            (None, true, _) => match self.first() {
+                Some(first) => first,
+                None => return Step::Stayed,
+            },
+            (None, false, false) => match self.last() {
+                Some(last) => last,
+                None => return Step::Stayed,
+            },
+        };
+        self.before = match self.current {
+            Some((at, _)) if next.0 == at => self.before,
+            Some((at, _)) if forward & (next.0 > at) => self.before + self.held(at),
+            Some((at, _)) if !forward & (next.0 < at) => self.before - self.held(next.0),
+            _ if forward => 0,
+            _ => self.total - self.held(next.0),
+        };
+        self.current = Some(next);
+        Step::Landed(self.places[next.0].clone())
+    }
+
+    pub fn landed(&self) -> Option<(&P, Range<usize>)> {
+        let (at, span) = self.current?;
+        Some((&self.places[at], self.hits.get(&at)?.get(span)?.clone()))
+    }
+
+    pub fn holds(&self, place: &P) -> bool {
+        (self.index.get(place)).is_some_and(|at| self.hits.contains_key(at))
+    }
+
+    pub fn said(&self) -> Option<String> {
+        if self.terms.is_empty() {
+            return None;
+        }
+        let more = match self.more {
+            true => "+",
+            false => "",
+        };
+        Some(match (self.current, self.total) {
+            (Some((_, span)), total) => format!("{} of {total}{more}", self.before + span + 1),
+            (None, 0) if self.more => "None loaded · Enter searches further".to_owned(),
+            (None, 0) => "No matches".to_owned(),
+            (None, 1) => format!("1 match{more}"),
+            (None, total) => format!("{total} matches{more}"),
+        })
+    }
+
+    pub fn found(&self, place: &P) -> Vec<(TextRange, bool)> {
+        let Some(&at) = self.index.get(place) else {
+            return Vec::new();
+        };
+        let current = (self.current).and_then(|(landed, span)| (landed == at).then_some(span));
+        (self.hits.get(&at).into_iter().flatten().enumerate())
+            .map(|(span, range)| {
+                let range = TextRange {
+                    start: range.start as u32,
+                    end: range.end as u32,
+                };
+                (range, current == Some(span))
+            })
+            .collect()
+    }
+
+    fn held(&self, at: usize) -> usize {
+        self.hits.get(&at).map_or(0, Vec::len)
+    }
+
+    fn after(&self, at: usize, span: usize) -> Option<(usize, usize)> {
+        match span + 1 < self.held(at) {
+            true => Some((at, span + 1)),
+            false => self.hits.range(at + 1..).next().map(|(&next, _)| (next, 0)),
+        }
+    }
+
+    fn prior(&self, at: usize, span: usize) -> Option<(usize, usize)> {
+        match span {
+            0 => {
+                (self.hits.range(..at).next_back()).map(|(&prior, spans)| (prior, spans.len() - 1))
+            }
+            _ => Some((at, span - 1)),
+        }
+    }
+
+    fn first(&self) -> Option<(usize, usize)> {
+        self.hits.keys().next().map(|&first| (first, 0))
+    }
+
+    fn last(&self) -> Option<(usize, usize)> {
+        (self.hits.iter().next_back()).map(|(&last, spans)| (last, spans.len() - 1))
+    }
+}
+
+type OnStep = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
+type OnClose = Rc<dyn Fn(&(), &mut Window, &mut App)>;
+type OnChange = Box<dyn Fn(&wire::TextChange, &mut Window, &mut App)>;
+
+/// The find bar: its field, where it stands among the matches, and the buttons Enter, Shift+Enter
+/// and Escape stand for, the one Enter stands for drawn up where a view's next match lies above.
+pub struct Bar {
+    id: String,
+    field: TextField,
+    label: String,
+    said: Option<String>,
+    forward_up: bool,
+    changed: Option<OnChange>,
+    step: Option<OnStep>,
+    close: Option<OnClose>,
+}
+
+impl Bar {
+    pub fn new<P>(id: impl Into<String>, find: &Find<P>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            field: find.draft.clone(),
+            label: label.into(),
+            said: None,
+            forward_up: false,
+            changed: None,
+            step: None,
+            close: None,
+        }
+    }
+
+    pub fn said(mut self, said: Option<String>) -> Self {
+        self.said = said;
+        self
+    }
+
+    pub fn forward_up(mut self) -> Self {
+        self.forward_up = true;
+        self
+    }
+
+    pub fn on_change(
+        mut self,
+        listener: impl Fn(&wire::TextChange, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.changed = Some(Box::new(listener));
+        self
+    }
+
+    pub fn on_step(mut self, listener: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.step = Some(Rc::new(listener));
+        self
+    }
+
+    pub fn on_close(mut self, listener: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.close = Some(Rc::new(listener));
+        self
+    }
+
+    pub fn draw(self, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+        let Bar {
+            id,
+            field,
+            label,
+            said,
+            forward_up,
+            changed,
+            step,
+            close,
+        } = self;
+        let (keyed_step, keyed_close) = (step.clone(), close.clone());
+        let keys = move |event: &KeyDownEvent, window: &mut Window, app: &mut App| {
+            let forward = !event.keystroke.modifiers.shift;
+            match (event.keystroke.key.as_str(), &keyed_step, &keyed_close) {
+                ("enter", Some(step), _) => step(&forward, window, app),
+                ("escape", _, Some(close)) => close(&(), window, app),
+                _ => {}
+            }
+        };
+        let claim = |key, shift| wire::KeyClaim {
+            key: Key::Named(key),
+            modifiers: Modifiers {
+                shift,
+                ..Modifiers::default()
+            },
+            command: false,
+        };
+        let input = Input::new(ElementId::Name(id.clone().into()), &field, label.clone())
+            .placeholder(label.clone())
+            .claims([
+                claim(Named::Enter, false),
+                claim(Named::Enter, true),
+                claim(Named::Escape, false),
+            ])
+            .on_key(keys)
+            .h(design::size::CONTROL)
+            .flex_1()
+            .min_w_0()
+            .px(space::SM)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface);
+        let input = match changed {
+            Some(changed) => input.on_change(changed),
+            None => input,
+        };
+        let said = said.map(|said| {
+            div()
+                .id(ElementId::Name(format!("{id}-said").into()))
+                .flex_none()
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.muted)
+                .role(Role::Status)
+                .aria_live(crate::accesskit::Live::Polite)
+                .child(said)
+        });
+        let stepping = |forward: bool| {
+            let step = step.clone();
+            move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+                if let Some(step) = &step {
+                    step(&forward, window, app);
+                }
+            }
+        };
+        let closing = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+            if let Some(close) = &close {
+                close(&(), window, app);
+            }
+        };
+        let named = |name: &str| ElementId::Name(format!("{id}-{name}").into());
+        let button = |forward: bool| {
+            let (name, label) = match forward {
+                true => ("next", NEXT),
+                false => ("previous", PREVIOUS),
+            };
+            let icon = match forward == forward_up {
+                true => "chevron-up",
+                false => "chevron-down",
+            };
+            design::icon_button(
+                named(name),
+                design::icon(icon, ladder.icon),
+                label,
+                ladder,
+                theme,
+                stepping(forward),
+            )
+        };
+        div()
+            .id(ElementId::Name(format!("{id}-bar").into()))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(space::SM)
+            .px(space::MD)
+            .py(space::SM)
+            .border_b_1()
+            .border_color(theme.border)
+            .role(Role::Group)
+            .aria_label(label)
+            .child(input)
+            .children(said)
+            .child(button(forward_up))
+            .child(button(!forward_up))
+            .child(design::icon_button(
+                named("close"),
+                design::icon("x", ladder.icon),
+                CLOSE,
+                ladder,
+                theme,
+                closing,
+            ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn typed(words: &str) -> Find<u8> {
+        let mut find = Find {
+            draft: TextField::new(words),
+            ..Find::default()
+        };
+        assert!(find.retyped());
+        find
+    }
+
+    fn laid(find: &mut Find<u8>, texts: &[(u8, &str)]) {
+        let places: Vec<_> = (texts.iter())
+            .map(|(place, text)| (*place, find.spans(text)))
+            .collect();
+        find.lay(places);
+    }
+
+    #[test]
+    fn a_text_is_found_only_where_it_holds_every_word_and_each_word_is_marked() {
+        let terms = |words: &str| ::words::search_terms(words);
+        assert_eq!(spans("the Cat sat", &terms("cat SAT")), [4..7, 8..11]);
+        assert!(spans("the cat", &terms("cat dog")).is_empty());
+        assert!(spans("the cat", &[]).is_empty());
+    }
+
+    #[test]
+    fn enter_steps_round_the_hits_in_the_order_laid_and_shift_enter_steps_back() {
+        let mut find = typed("cat");
+        laid(
+            &mut find,
+            &[(1, "a cat"), (3, "no dog"), (2, "cat and cat")],
+        );
+        assert_eq!(find.said().as_deref(), Some("3 matches"));
+        assert_eq!(find.step(true), Step::Landed(1));
+        assert_eq!(find.said().as_deref(), Some("1 of 3"));
+        assert_eq!(find.found(&1), [(TextRange { start: 2, end: 5 }, true)]);
+        assert_eq!(
+            find.found(&2),
+            [
+                (TextRange { start: 0, end: 3 }, false),
+                (TextRange { start: 8, end: 11 }, false),
+            ]
+        );
+        assert!(find.found(&3).is_empty());
+        assert_eq!(find.step(true), Step::Landed(2));
+        assert_eq!(find.step(true), Step::Landed(2));
+        assert_eq!(find.landed(), Some((&2, 8..11)));
+        assert_eq!(find.said().as_deref(), Some("3 of 3"));
+        assert_eq!(
+            find.step(true),
+            Step::Landed(1),
+            "past the last it goes round"
+        );
+        assert_eq!(find.said().as_deref(), Some("1 of 3"));
+        assert_eq!(find.step(false), Step::Landed(2), "and back the other way");
+        assert_eq!(find.said().as_deref(), Some("3 of 3"));
+        assert_eq!(find.step(false), Step::Landed(2));
+        assert_eq!(find.said().as_deref(), Some("2 of 3"));
+    }
+
+    #[test]
+    fn one_place_seen_again_moves_the_count_and_where_it_stands() {
+        let mut find = typed("cat");
+        laid(&mut find, &[(1, "a cat"), (2, "cat and cat")]);
+        find.step(true);
+        find.step(true);
+        assert_eq!(find.said().as_deref(), Some("2 of 3"));
+        find.seen(&1, find.spans("cat, cat"));
+        assert_eq!(find.said().as_deref(), Some("3 of 4"), "a place above it");
+        find.seen(&2, find.spans("cat"));
+        assert_eq!(find.said().as_deref(), Some("3 of 3"));
+        find.seen(&2, find.spans("dog"));
+        assert_eq!(find.landed(), None, "the span landed on is gone");
+        assert_eq!(find.said().as_deref(), Some("2 matches"));
+        find.seen(&9, find.spans("cat"));
+        assert_eq!(find.count(), 2, "a place never laid is the view's to lay");
+    }
+
+    #[test]
+    fn a_lay_keeps_the_span_landed_on_where_its_place_still_is() {
+        let mut find = typed("cat");
+        laid(&mut find, &[(1, "a cat"), (2, "cat")]);
+        find.step(true);
+        find.step(true);
+        laid(&mut find, &[(4, "cat cat"), (2, "cat"), (1, "a cat")]);
+        assert_eq!(find.landed(), Some((&2, 0..3)));
+        assert_eq!(find.said().as_deref(), Some("3 of 4"));
+        laid(&mut find, &[(1, "a cat")]);
+        assert_eq!(find.landed(), None);
+    }
+
+    #[test]
+    fn past_the_last_place_a_view_holding_more_is_asked_for_it() {
+        let mut find = typed("cat");
+        find.set_more(true);
+        laid(&mut find, &[(1, "dog")]);
+        assert_eq!(
+            find.said().as_deref(),
+            Some("None loaded · Enter searches further")
+        );
+        assert_eq!(find.step(false), Step::Stayed);
+        assert_eq!(find.step(true), Step::Further);
+        laid(&mut find, &[(1, "dog"), (2, "a cat")]);
+        assert_eq!(find.step(true), Step::Landed(2));
+        assert_eq!(find.said().as_deref(), Some("1 of 1+"));
+        assert_eq!(find.step(true), Step::Further);
+        assert_eq!(
+            find.step(false),
+            Step::Stayed,
+            "no going round while more lies past"
+        );
+        find.set_more(false);
+        assert_eq!(find.step(true), Step::Landed(2));
+        assert_eq!(find.said().as_deref(), Some("1 of 1"));
+    }
+
+    #[test]
+    fn new_words_drop_every_place_and_words_nothing_holds_say_so() {
+        let mut find = typed("cat");
+        laid(&mut find, &[(1, "a cat")]);
+        find.step(true);
+        assert!(!find.retyped(), "the same words move nothing");
+        assert!(find.landed().is_some());
+        find.draft = TextField::new("zebra");
+        assert!(find.retyped());
+        assert!(find.landed().is_none());
+        assert!(!find.knows(&1));
+        laid(&mut find, &[(1, "a cat")]);
+        assert_eq!(find.step(true), Step::Stayed);
+        assert_eq!(find.said().as_deref(), Some("No matches"));
+        find.draft = TextField::new("  ");
+        assert!(find.retyped());
+        assert_eq!(find.said(), None, "no words, nothing to say");
+    }
+}

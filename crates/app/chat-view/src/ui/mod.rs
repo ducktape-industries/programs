@@ -51,7 +51,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         }
     });
     let find = cx.listener(|chat, event: &KeyDownEvent, window, cx| {
-        let opens = crate::find::asks_to_find(&event.keystroke) && chat.room.is_some();
+        let opens = view::find::asks_to_find(window, &event.keystroke) && chat.room.is_some();
         if opens {
             chat.find_open(window);
             cx.notify();

@@ -8,6 +8,7 @@ mod columns;
 mod discussion;
 mod doc;
 mod edit;
+mod find;
 mod history;
 mod inline;
 mod keys;
@@ -197,6 +198,10 @@ pub struct Pages {
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages::PageId, u64), bool>,
+    #[serde(skip)]
+    pub(crate) find: Option<find::PageFind>,
+    #[serde(skip)]
+    pub(crate) host_draws_found: bool,
 }
 
 impl Default for Pages {
@@ -254,6 +259,8 @@ impl Default for Pages {
             showing: None,
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
+            find: None,
+            host_draws_found: false,
         }
     }
 }
@@ -280,6 +287,7 @@ impl View for Pages {
         self.watch(cx);
         self.read_tree(cx);
         self.read_names(cx);
+        self.learn_hosted(cx);
         if let Some(page) = self.kept {
             self.visit(page, cx);
         }
@@ -288,6 +296,7 @@ impl View for Pages {
 
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.find_fresh();
         self.width = window.viewport_size().width.into();
         self.touch = window.touch();
         self.settle_since();

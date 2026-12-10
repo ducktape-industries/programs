@@ -51,8 +51,14 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .doc
         .is_some()
         .then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.back(cx)));
+    let find_key = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
+        view.find_key(event, window, cx)
+    });
     div()
         .id("pages")
+        .role(Role::Group)
+        .aria_label(words::PAGES)
+        .capture_key_down(find_key)
         .size_full()
         .flex()
         .flex_col()
@@ -148,6 +154,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             &theme,
             discussion,
         ))
+        .children(super::find::bar(view, cx, k))
         .child(
             div()
                 .id("pages-scroll")

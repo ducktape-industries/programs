@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use view::design::{self, space};
 use view::prelude::*;
-use view::wire::{Edge, Mark};
+use view::wire::{Edge, Mark, TextRange};
 use view::{
     Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Stateful, Textarea,
 };
@@ -16,6 +16,7 @@ use crate::byline::Byline;
 use crate::columns::{self, Asks, Sizing};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
+use crate::find::Place;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
@@ -304,6 +305,7 @@ struct RowSeen {
     names: Vec<String>,
     working: Vec<Shown>,
     picture: Option<crate::store::Picture>,
+    found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
     embed: Option<(bool, Option<String>)>,
 }
@@ -352,6 +354,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowS
         byline,
         live,
         names: named.into_iter().map(|by| name_of(view, by)).collect(),
+        found: view.found_on(row),
         working: marks.working.get(&id).cloned().unwrap_or_default(),
         picture: match &row.block.kind {
             Kind::Image { url } => loaded(view, url),
@@ -677,6 +680,7 @@ struct WordsLook {
     focused: bool,
     menu_open: bool,
     picture: Option<crate::store::Picture>,
+    found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
     embed: Option<(bool, Option<String>)>,
 }
@@ -704,6 +708,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         focused: view.focus == Some(id),
         menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
         picture,
+        found: view.found_on(row),
         widths: drawn_widths(view, row, &k.ladder),
         embed: embed_seen(view, row),
     };
@@ -864,7 +869,8 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         .placeholder(placeholder)
         .claims(anywhere)
         .on_change(changed)
-        .on_key(keyed);
+        .on_key(keyed)
+        .found(view.found_at(Place::Block(id)));
     let _ = k;
     edges
         .into_iter()
@@ -1009,7 +1015,8 @@ fn table(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                         )
                         .quiet()
                         .caret_only()
-                        .on_change(changed),
+                        .on_change(changed)
+                        .found(view.found_at(Place::Cell(id, line, column))),
                     )
             }))
     });

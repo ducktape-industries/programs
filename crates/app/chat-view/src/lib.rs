@@ -156,6 +156,7 @@ impl View for Chat {
 
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.find_fresh();
         if self.take_viewport(window) {
             self.settle(settle::Moved::VIEWPORT, cx);
         }

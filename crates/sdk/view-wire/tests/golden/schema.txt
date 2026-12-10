@@ -1205,6 +1205,8 @@ Mark enum
   4 Link: NewType(Str)
   5 Comment struct
     chosen: Bool
+  6 Found struct
+    current: Bool
 MediaState struct
   status: TypeName("MediaStatus")
   device: Str

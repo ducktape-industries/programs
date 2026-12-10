@@ -87,12 +87,14 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 58: `host.notice_counts`. Level 59: the manifest's `takes` line.
 // Level 60: `Interactivity.focus_within`, a node's look while focus is inside it.
 // Level 61: `text.measure`, `Node::Embed`'s `on_stopped` and `Event::FrameStopped`.
-pub const WIRE_LEVEL: u32 = 61;
+// Level 62: `Mark::Found`, a find's matches drawn over a field.
+pub const WIRE_LEVEL: u32 = 62;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;
 pub const FRAME_ASK_LEVEL: u32 = 50;
 pub const FRAME_STOPPED_LEVEL: u32 = 61;
+pub const FOUND_MARK_LEVEL: u32 = 62;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

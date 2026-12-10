@@ -1,7 +1,7 @@
 //! The page being edited: its blocks as rows, each over a host field, and the edits made between
 //! blocks (split, join, turn into, paste). It answers the asks the view sends the host; it never
 //! sends one itself.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pages::markdown;
 use pages::text::{self as splices, transform};
@@ -43,6 +43,13 @@ pub(crate) struct Doc {
     pub(crate) rows: Vec<Row>,
     pub(crate) next: u64,
     pub(crate) sync: Sync,
+    moved: Moved,
+}
+
+#[derive(Default)]
+pub(crate) struct Moved {
+    pub(crate) rows: BTreeSet<u64>,
+    pub(crate) shape: bool,
 }
 
 /// Where the caret goes once an edit lands: the row and the offset in its text.
@@ -271,6 +278,10 @@ impl Doc {
             rows,
             next,
             sync,
+            moved: Moved {
+                rows: BTreeSet::new(),
+                shape: true,
+            },
         }
     }
 
@@ -388,6 +399,7 @@ impl Doc {
     }
 
     pub(crate) fn reread(&mut self, page: pages::Page, sync: Sync) -> Vec<WidgetCommand> {
+        self.moved.shape = true;
         let shown = self.shown_texts();
         let before = std::mem::replace(&mut self.sync, sync).shadow;
         self.page = page;
@@ -492,6 +504,7 @@ impl Doc {
     }
 
     fn put(&mut self, row: Row) {
+        self.moved.shape = true;
         let tree = &self.sync.shadow;
         let Some(parent) = tree.nodes.get(&row.id).map(|node| node.parent) else {
             return;
@@ -537,6 +550,7 @@ impl Doc {
     }
 
     fn rekind(&mut self, id: BlockId) {
+        self.moved.shape = true;
         let Some(node) = self.sync.shadow.nodes.get(&id) else {
             return;
         };
@@ -590,16 +604,25 @@ impl Doc {
     pub(crate) fn row_mut(&mut self, id: u64) -> Option<&mut Row> {
         let at = self.locate(id)?;
         let (last, above) = at.split_last()?;
-        let list = self.list_mut(above);
-        list.get_mut(*last)
+        self.moved.rows.insert(id);
+        self.rows_under(above).get_mut(*last)
     }
 
     fn list_mut(&mut self, above: &[usize]) -> &mut Vec<Row> {
+        self.moved.shape = true;
+        self.rows_under(above)
+    }
+
+    fn rows_under(&mut self, above: &[usize]) -> &mut Vec<Row> {
         let mut rows = &mut self.rows;
         for index in above {
             rows = &mut rows[*index].children;
         }
         rows
+    }
+
+    pub(crate) fn take_moved(&mut self) -> Moved {
+        std::mem::take(&mut self.moved)
     }
 
     pub(crate) fn order(&self) -> Vec<u64> {
@@ -721,6 +744,7 @@ impl Doc {
     }
 
     pub(crate) fn split(&mut self, id: u64, at: usize) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.moved.shape = true;
         let row = self.row(id)?;
         let kind = row.block.kind.clone();
         let (typing, pending) = (row.typing, row.asked.is_some());
@@ -778,6 +802,7 @@ impl Doc {
     }
 
     pub(crate) fn join_back(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.moved.shape = true;
         let row = self.row(id)?;
         let kind = row.block.kind.clone();
         if !matches!(kind, Kind::Paragraph | Kind::Title) {
@@ -826,6 +851,7 @@ impl Doc {
     }
 
     pub(crate) fn join_forward(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.moved.shape = true;
         let next = self.below(id)?;
         let next_row = self.row(next)?;
         if !next_row.block.kind.has_inline() {
@@ -855,6 +881,7 @@ impl Doc {
     }
 
     pub(crate) fn turn_into(&mut self, id: u64, kind: Kind) {
+        self.moved.shape = true;
         let Some(row) = self.row_mut(id) else {
             return;
         };
@@ -971,6 +998,7 @@ impl Doc {
     }
 
     pub(crate) fn toggle_open(&mut self, id: u64) {
+        self.moved.shape = true;
         let kind = self.row_mut(id).map(|row| &mut row.block.kind);
         if let Some(Kind::Toggle { open }) = kind {
             *open = !*open;
@@ -1031,6 +1059,7 @@ impl Doc {
         text: &str,
         names: &Names,
     ) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.moved.shape = true;
         let text = text.replace("\r\n", "\n");
         let row = self.row(id)?;
         if !row.block.kind.has_inline() {
@@ -1240,6 +1269,7 @@ mod tests {
             rows,
             next,
             sync: Sync::default(),
+            moved: Moved::default(),
         }
     }
 

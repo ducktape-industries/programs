@@ -1813,6 +1813,17 @@
                       "chosen": false
                     }
                   }
+                },
+                {
+                  "range": {
+                    "start": 0,
+                    "end": 3
+                  },
+                  "mark": {
+                    "Found": {
+                      "current": true
+                    }
+                  }
                 }
               ],
               "edge_claims": [

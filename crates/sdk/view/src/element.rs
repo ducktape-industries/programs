@@ -555,6 +555,7 @@ pub struct Input {
     on_submit: Option<EventListener<()>>,
     quiet: bool,
     language: Option<String>,
+    found: Vec<wire::TextMark>,
 }
 
 impl Input {
@@ -591,6 +592,7 @@ impl Input {
             on_submit: None,
             quiet: false,
             language: None,
+            found: Vec::new(),
         }
     }
 
@@ -712,6 +714,15 @@ impl Input {
         self
     }
 
+    pub fn found(mut self, spans: impl IntoIterator<Item = (wire::TextRange, bool)>) -> Self {
+        let marks = spans.into_iter().map(|(range, current)| wire::TextMark {
+            range,
+            mark: wire::Mark::Found { current },
+        });
+        self.found.extend(marks);
+        self
+    }
+
     /// Hears every claimed key as the host receives it, text untouched.
     pub fn on_key(
         mut self,
@@ -770,7 +781,7 @@ impl Element for Input {
         wire::Node::Field {
             id,
             multiline: this.multiline,
-            marks: field.marks.into(),
+            marks: (field.marks.into_iter()).chain(this.found).collect(),
             conceal: field.conceal.into(),
             edge_claims: edge_claims.into(),
             value: field.text,
@@ -886,6 +897,10 @@ impl Textarea {
 
     pub fn claims(self, claims: impl IntoIterator<Item = wire::KeyClaim>) -> Self {
         Self(self.0.claims(claims))
+    }
+
+    pub fn found(self, spans: impl IntoIterator<Item = (wire::TextRange, bool)>) -> Self {
+        Self(self.0.found(spans))
     }
 
     /// See [`Input::on_change`].

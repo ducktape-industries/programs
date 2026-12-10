@@ -1550,6 +1550,10 @@ impl Hosted {
     pub fn frames_hear(&self) -> bool {
         self.level >= crate::FRAME_ASK_LEVEL
     }
+
+    pub fn draws_found_marks(&self) -> bool {
+        self.level >= crate::FOUND_MARK_LEVEL
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]

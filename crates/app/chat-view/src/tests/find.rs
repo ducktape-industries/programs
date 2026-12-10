@@ -45,6 +45,7 @@ fn around(cx: &TestAppContext) -> Vec<u64> {
 }
 
 fn find_opened_in(cx: &mut TestAppContext, key: &str, keystroke: &str) {
+    cx.simulate_command_keys(keystroke.starts_with("cmd"));
     cx.simulate_focus(key);
     cx.simulate_key_down(key, keystroke);
     assert!(
@@ -180,13 +181,28 @@ fn enter_past_the_oldest_loaded_match_reads_the_rooms_search_a_page_at_a_time() 
     cx.simulate_field_key("chat-find", "enter");
     cx.run_until_parked();
     assert_eq!(searched(&cx).len(), 2, "no older page is left to ask");
+    assert_eq!(
+        around(&cx),
+        [20, 5, 51],
+        "past the oldest it goes round to the newest"
+    );
+    assert!(cx.has_text("1 of 3"), "{:?}", cx.texts());
     cx.simulate_field_key("chat-find", "shift-enter");
     cx.run_until_parked();
     assert_eq!(
         around(&cx),
-        [20, 5, 20],
-        "Shift+Enter lands on the newer hit"
+        [20, 5, 51, 5],
+        "and Shift+Enter back round to the oldest"
     );
+}
+
+#[test]
+fn on_a_mac_ctrl_f_is_not_find() {
+    let (mut cx, _) = opened();
+    cx.simulate_command_keys(true);
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "ctrl-f");
+    assert!(cx.find("chat-find").is_none());
 }
 
 #[test]
