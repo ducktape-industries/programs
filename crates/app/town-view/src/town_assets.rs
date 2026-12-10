@@ -216,30 +216,18 @@ pub async fn inspect_resolved(
             if info.path != path {
                 return Err("Resident path is a symlink".into());
             }
-            let Node::File { size, exec, .. } = info.node else {
+            let Node::File {
+                file: object,
+                size,
+                exec,
+            } = info.node
+            else {
                 return Err("Resident is not a file".into());
             };
             if exec || size > role.max_manifest_bytes() as u64 {
                 return Err("Resident file is executable or too large".into());
             }
-            let contents = host
-                .query(files::ask::Read {
-                    path,
-                    at: snapshot,
-                    offset: 0,
-                    len: role.max_manifest_bytes() as u64 + 1,
-                })
-                .await
-                .map_err(error)?;
-            if Some(contents.snapshot) != snapshot
-                || !contents.eof
-                || contents.offset != 0
-                || contents.size != size
-                || contents.bytes.len() as u64 != size
-            {
-                return Err("Incomplete or inconsistent resident read".into());
-            }
-            Some(contents.bytes)
+            Some(manifest_bytes(host, &object, size).await?)
         }
         None => None,
     };
@@ -248,6 +236,22 @@ pub async fn inspect_resolved(
         bytes: manifest,
         file,
     })
+}
+
+async fn manifest_bytes(host: &Host, object: &files::BlobId, size: u64) -> Result<Vec<u8>, String> {
+    let read = view::pictures::read_blob(host, object)
+        .await
+        .map_err(error)?;
+    let file: files::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
+    let pieces = match file.size == size {
+        true => file.pieces(0, size).ok(),
+        false => None,
+    };
+    let pieces = pieces.ok_or("Incomplete or inconsistent resident read")?;
+    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
+    view::pictures::read_pieces(host, pieces)
+        .await
+        .map_err(error)
 }
 
 #[cfg(test)]

@@ -34,6 +34,8 @@ fn live(accounts: &[u64]) -> Live {
     l.members(&accounts.iter().copied().map(agent).collect::<Vec<_>>());
     l
 }
+const MANIFEST_CHUNK: [u8; 32] = [0xC4; 32];
+
 fn stamp(account: u64, id: u8) -> Stamp {
     Stamp {
         path: format!("/home/real{account}/town/resident.json"),
@@ -179,7 +181,7 @@ fn install(host: &FakeHost, state: Rc<RefCell<Fixture>>) {
     });
     let f = state.clone();
     host.handle::<Query<files::Files>>(move |q| {
-        let mut f = f.borrow_mut();
+        let f = f.borrow();
         match q {
             files::Query::Stat { path, at } => {
                 let is_file = path.ends_with(".json");
@@ -224,25 +226,6 @@ fn install(host: &FakeHost, state: Rc<RefCell<Fixture>>) {
             files::Query::Guarded { .. } => {
                 Ok(files::Reply::Guarded(Some("/home/real9/town".into())))
             }
-            files::Query::Read {
-                path,
-                at,
-                offset,
-                len,
-            } => {
-                assert_eq!(path, "/home/real9/town/resident.json");
-                assert_eq!(at, Some(BlobId::Sha256([2; 32])));
-                assert_eq!(offset, 0);
-                assert_eq!(len, 4097);
-                f.reads += 1;
-                Ok(files::Reply::Contents(files::Contents {
-                    snapshot: BlobId::Sha256([2; 32]),
-                    size: f.manifest.len() as u64,
-                    offset: 0,
-                    bytes: f.manifest.clone(),
-                    eof: true,
-                }))
-            }
             _ => panic!("unexpected files query: {q:?}"),
         }
     });
@@ -262,8 +245,20 @@ fn install(host: &FakeHost, state: Rc<RefCell<Fixture>>) {
             switched_to: None,
         })))
     });
-    host.handle::<view::methods::BlobGet>(move |_| {
+    host.handle::<view::methods::BlobGet>(move |id| {
         let mut f = state.borrow_mut();
+        let named = |at: [u8; 32]| view::pictures::blob_get_id(&BlobId::Sha256(at));
+        if id == named([f.id; 32]) || id == named([f.id.wrapping_add(1); 32]) {
+            f.reads += 1;
+            return Ok(Some(abi::encode(&files::FileObj {
+                size: f.manifest.len() as u64,
+                chunks: vec![BlobId::Sha256(MANIFEST_CHUNK)],
+                meta: Default::default(),
+            })));
+        }
+        if id == named(MANIFEST_CHUNK) {
+            return Ok(Some(f.manifest.clone()));
+        }
         f.gets += 1;
         Ok(None)
     });
@@ -610,7 +605,6 @@ fn metadata_uses_no_image_io_for_generic_or_landmark_and_unchanged_reads_stay_ca
         l.finish(&r, take(&mut cx, &p));
         assert_eq!(state.borrow().reads, 1);
         assert_eq!(state.borrow().gets, 0);
-        assert!(cx.host().requests::<view::methods::BlobGet>().is_empty());
         assert!(
             cx.host()
                 .requests::<view::methods::Submit<files::Files>>()

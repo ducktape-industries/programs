@@ -21,8 +21,6 @@ compute = { path = "../../halo-extension-compute/chain" }
 files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 serde_json.workspace = true
-
-[dev-dependencies]
 abi.workspace = true
 
 [package.metadata.ducktape]

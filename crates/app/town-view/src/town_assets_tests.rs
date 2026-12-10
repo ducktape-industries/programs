@@ -13,7 +13,7 @@ struct Probe {
 }
 impl View for Probe {
     const NAME: &'static str = "Owner-shape probe";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Blob];
 }
 impl Render for Probe {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -84,19 +84,20 @@ fn fixture(
             files::Query::Guarded { .. } => {
                 Ok(files::Reply::Guarded(Some("/home/tech/town".into())))
             }
-            files::Query::Read { at, offset, .. } => {
-                assert_eq!(at, Some(snapshot));
-                assert_eq!(offset, 0);
-                Ok(files::Reply::Contents(files::Contents {
-                    snapshot,
-                    size: 2,
-                    offset: 0,
-                    bytes: b"{}".to_vec(),
-                    eof: true,
-                }))
-            }
             _ => panic!("unexpected files query {q:?}"),
         }
+    });
+    host.handle::<view::methods::BlobGet>(|id| {
+        let named = |at: u8| view::pictures::blob_get_id(&files::BlobId::Sha256([at; 32]));
+        Ok(match id {
+            id if id == named(3) => Some(abi::encode(&files::FileObj {
+                size: 2,
+                chunks: vec![files::BlobId::Sha256([5; 32])],
+                meta: Default::default(),
+            })),
+            id if id == named(5) => Some(b"{}".to_vec()),
+            _ => None,
+        })
     });
     host.handle::<Query<ownership::Ownership>>(|q| {
         assert!(matches!(q,ownership::Query::Effective {program,key} if program==files::PROGRAM && key==files::guard_key("/home/tech/town")));
