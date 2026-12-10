@@ -130,6 +130,7 @@ store.secret_get None String -> Option<Vec<u8>>
 store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
 store.turn None String -> ()
+text.measure None Vec<TextRun> -> Vec<TextSize>
 voice.accept None VoiceAccept -> ()
 voice.answer None VoiceAnswer -> ()
 voice.farewell None VoiceFarewell -> ()
@@ -170,7 +171,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -198,6 +199,7 @@ Capability__Slot = Struct { fields: Empty }
 Capability__Socket = Struct { fields: Empty }
 Capability__Sound = Struct { fields: Empty }
 Capability__Store = Struct { fields: Empty }
+Capability__Text = Struct { fields: Empty }
 Capability__Voice = Struct { fields: Empty }
 Capability__Web = Struct { fields: Empty }
 CarriedView = Struct { fields: NamedFields([("size", "u64"), ("manifest", "Option<Manifest>")]) }
@@ -455,6 +457,8 @@ Submitted = Enum { tag_width: 1, variants: [(0, "Applied", "Submitted__Applied")
 Submitted__Applied = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("output", "Vec<u8>")]) }
 Submitted__InDoubt = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64")]) }
 Submitted__Refused = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("refusal", "Error")]) }
+TextRun = Struct { fields: NamedFields([("text", "String"), ("family", "String"), ("size", "f32"), ("weight", "f32")]) }
+TextSize = Struct { fields: NamedFields([("width", "f32"), ("height", "f32")]) }
 Tint = Enum { tag_width: 1, variants: [(0, "None", "Tint__None"), (1, "Blue", "Tint__Blue"), (2, "Teal", "Tint__Teal"), (3, "Green", "Tint__Green"), (4, "Lime", "Tint__Lime"), (5, "Amber", "Tint__Amber"), (6, "Orange", "Tint__Orange"), (7, "Red", "Tint__Red"), (8, "Pink", "Tint__Pink"), (9, "Violet", "Tint__Violet")] }
 Tint__Amber = Struct { fields: Empty }
 Tint__Blue = Struct { fields: Empty }
@@ -533,6 +537,8 @@ Vec<SlotRow> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<SlotWindow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotWindow" }
 Vec<SlowBlock> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlowBlock" }
 Vec<String> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "String" }
+Vec<TextRun> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TextRun" }
+Vec<TextSize> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TextSize" }
 Vec<Tx> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Tx" }
 Vec<TxSummary> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TxSummary" }
 Vec<Value> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Value" }
@@ -989,6 +995,9 @@ Event enum
     ask: Option(U64)
     kind: Str
     body: Bytes
+  44 FrameStopped struct
+    handler: U32
+    fault: Str
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1510,6 +1519,7 @@ Node enum
     style: U32
     given: Bytes
     on_ask: Option(U32)
+    on_stopped: Option(U32)
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

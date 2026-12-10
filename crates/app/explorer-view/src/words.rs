@@ -371,6 +371,7 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Slot => {
             "fills the app's sidebar: sees which items your windows show and which notices you got"
         }
+        Capability::Text => "asks the app how big runs of text draw, to lay out what it draws",
     }
 }
 

@@ -13,6 +13,12 @@ pub struct FrameAsked {
     pub body: Vec<u8>,
 }
 
+/// The view drawn in an [`embed`] stopped (it faulted, its code did not load, or there is none to show), `fault` saying why in the host's words; only the host tells it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameStopped {
+    pub fault: String,
+}
+
 pub const ASK_TO_OPEN: &str = "open";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -38,6 +44,7 @@ pub struct Embed {
     link: String,
     given: Vec<u8>,
     on_ask: Option<EventListener<FrameAsked>>,
+    on_stopped: Option<EventListener<FrameStopped>>,
     style: Box<StyleRefinement>,
 }
 
@@ -47,6 +54,7 @@ pub fn embed(id: impl Into<ElementId>, link: impl Into<String>) -> Embed {
         link: link.into(),
         given: Vec::new(),
         on_ask: None,
+        on_stopped: None,
         style: Box::default(),
     }
 }
@@ -62,6 +70,14 @@ impl Embed {
         listener: impl Fn(&FrameAsked, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_ask = Some(Box::new(listener));
+        self
+    }
+
+    pub fn on_stopped(
+        mut self,
+        listener: impl Fn(&FrameStopped, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_stopped = Some(Box::new(listener));
         self
     }
 }
@@ -83,12 +99,16 @@ impl Element for Embed {
         let on_ask = self
             .on_ask
             .map(|listener| lowering.route(crate::slots::Kind::FrameAsk, listener));
+        let on_stopped = self
+            .on_stopped
+            .map(|listener| lowering.route(crate::slots::Kind::FrameStopped, listener));
         wire::Node::Embed {
             id: wire_id(self.id),
             link: self.link,
             style,
             given: self.given,
             on_ask,
+            on_stopped,
         }
     }
 }
@@ -116,6 +136,21 @@ impl crate::testing::TestAppContext {
             ask,
             kind: kind.to_owned(),
             body,
+        });
+    }
+
+    pub fn simulate_frame_stopped(&mut self, name: &str, fault: &str) {
+        let wire::Node::Embed {
+            on_stopped: Some(handler),
+            ..
+        } = self.node(name)
+        else {
+            panic!("{name:?} is no embed with a stopped route");
+        };
+        let handler = *handler;
+        self.simulate_event(wire::Event::FrameStopped {
+            handler,
+            fault: fault.to_owned(),
         });
     }
 }
@@ -172,6 +207,7 @@ mod tests {
 
     thread_local! {
         static ASKED: RefCell<Vec<Ask>> = const { RefCell::new(Vec::new()) };
+        static STOPPED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     }
 
     #[derive(Default, serde::Deserialize, serde::Serialize)]
@@ -209,6 +245,10 @@ mod tests {
                         let heard = (asked.ask, asked.kind.clone(), asked.body.clone());
                         ASKED.with(|asks| asks.borrow_mut().push(heard));
                     })
+                    .on_stopped(|stopped, _, _| {
+                        let fault = stopped.fault.clone();
+                        STOPPED.with(|faults| faults.borrow_mut().push(fault));
+                    })
                     .w_full(),
             )
         }
@@ -222,6 +262,7 @@ mod tests {
             link,
             given,
             on_ask,
+            on_stopped,
             ..
         } = cx.node("frame").clone()
         else {
@@ -230,6 +271,7 @@ mod tests {
         assert_eq!(link, LINK);
         assert!(given.is_empty(), "an embed hands nothing unless told");
         assert_eq!(on_ask, None, "and hears nothing unless told");
+        assert_eq!(on_stopped, None, "nor that its frame stopped");
     }
 
     #[test]
@@ -251,5 +293,24 @@ mod tests {
                 (None, "thread.shown".to_owned(), vec![9])
             ]
         );
+    }
+
+    #[test]
+    fn an_embed_hears_its_frame_stop_apart_from_what_the_frame_asks() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Hearing>();
+        let crate::wire::Node::Embed {
+            on_ask, on_stopped, ..
+        } = cx.node("frame").clone()
+        else {
+            panic!("the piece is an embed");
+        };
+        assert!(on_stopped.is_some(), "the embed carries its stopped route");
+        assert_ne!(on_stopped, on_ask, "a stop has a route of its own");
+        cx.simulate_frame_stopped("frame", "out of fuel");
+        let stopped = STOPPED.with(|faults| faults.borrow().clone());
+        assert_eq!(stopped, ["out of fuel".to_owned()]);
+        let asked = ASKED.with(|asks| asks.borrow().clone());
+        assert!(asked.is_empty(), "a stop is never heard as an ask");
     }
 }

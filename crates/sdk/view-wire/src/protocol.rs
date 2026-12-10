@@ -304,6 +304,11 @@ pub enum Event {
         #[serde(with = "crate::codec::bin")]
         body: Vec<u8>,
     },
+    /// The view drawn in the [`Node::Embed`] whose `on_stopped` is `handler` stopped (it faulted, its code did not load, or there is none to show), `fault` saying why in words; the host alone sends it, once per seat.
+    FrameStopped {
+        handler: u32,
+        fault: String,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -386,6 +391,7 @@ impl Event {
             Self::WebOpen { .. } => 17,
             Self::Keys { .. } => 27,
             Self::FrameAsked { .. } => crate::FRAME_ASK_LEVEL,
+            Self::FrameStopped { .. } => crate::FRAME_STOPPED_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

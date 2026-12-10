@@ -349,6 +349,9 @@ impl<V: View> Driver<V> {
                 kind,
                 body,
             } => self.route(handler, &crate::FrameAsked { ask, kind, body }),
+            wire::Event::FrameStopped { handler, fault } => {
+                self.route(handler, &crate::FrameStopped { fault })
+            }
             wire::Event::Keys { command } => {
                 self.app.inner.command_keys.set(Some(command));
                 None

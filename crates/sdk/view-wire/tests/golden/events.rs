@@ -454,6 +454,10 @@ pub fn every_event() -> Vec<Event> {
             kind: "thread.open".into(),
             body: vec![4, 5],
         },
+        Event::FrameStopped {
+            handler: 25,
+            fault: "out of fuel".into(),
+        },
     ]
 }
 
@@ -548,6 +552,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::WebOpen { .. } => "WebOpen",
         Event::Keys { .. } => "Keys",
         Event::FrameAsked { .. } => "FrameAsked",
+        Event::FrameStopped { .. } => "FrameStopped",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

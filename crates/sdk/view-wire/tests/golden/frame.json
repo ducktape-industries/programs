@@ -819,7 +819,8 @@
                 2,
                 3
               ],
-              "on_ask": 24
+              "on_ask": 24,
+              "on_stopped": 25
             }
           },
           {
@@ -3172,6 +3173,12 @@
           4,
           5
         ]
+      }
+    },
+    {
+      "FrameStopped": {
+        "handler": 25,
+        "fault": "out of fuel"
       }
     }
   ],

@@ -3050,6 +3050,23 @@
     }
   },
   {
+    "kind": "text.measure",
+    "reply": [
+      {
+        "height": 16.0,
+        "width": 39.0
+      }
+    ],
+    "request": [
+      {
+        "family": "Inter",
+        "size": 13.0,
+        "text": "흐름도",
+        "weight": 400.0
+      }
+    ]
+  },
+  {
     "kind": "slot.close",
     "reply": null,
     "request": {
@@ -5013,7 +5030,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5066,7 +5084,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5119,7 +5138,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5172,7 +5192,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5225,7 +5246,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5278,7 +5300,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5331,7 +5354,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5384,7 +5408,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5437,7 +5462,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5490,7 +5516,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -5543,7 +5570,8 @@
             "Session",
             "Lane",
             "Code",
-            "Slot"
+            "Slot",
+            "Text"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",

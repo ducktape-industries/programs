@@ -214,7 +214,18 @@ later. Each ask ends once: answered, or refused `unheard` when nothing hears it 
 drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends
 its asks with it. A notice that wants no answer is `host.frame_tell`: the host answers it as it
 hands it on, the listener hears a `FrameAsked` with no `ask`, and nothing stays open. A host before level 50 draws the frame
-without either: `Hosted::frames_hear` says which.
+without either: `Hosted::frames_hear` says which. The embedder may also hear that the framed
+view stopped (`.on_stopped(listener)`): when it faults (out of fuel or memory, or a trap), its
+code does not load, or there is no view to show, the host draws its stand-in in the box as
+before and tells the listener a `FrameStopped` with why in words, once per seat. Only the host sends it, apart from `FrameAsked`, so a framed view
+cannot fake it. A host before level 61 never tells it.
+
+`text.measure` (capability `text`) asks how big runs of text draw on this host. Each
+`TextRun` names its text, which may hold line breaks, a font family as a text node's
+`font_family` names it, and a size and a weight in the view's style units; the answer is a
+`TextSize` per run, all its lines unwrapped, in the order asked, in the same units before the
+host's text scale, so it stays right when the person changes the
+text size. A host before level 61 refuses it `unknown_request`.
 
 A view that names labels in `CREATES` makes those things when the app asks it to. The
 sidebar's New lists every label the app's views name (`slot.creatables`: `Creatable` rows of

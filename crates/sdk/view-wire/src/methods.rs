@@ -2277,6 +2277,8 @@ methods! {
     WatchCreateAsks, "host.create_asks", (), CreateAsk;
     /// `host.created`: this view's one answer to an ask, which ends it.
     AnswerCreated, "host.created", CreateAnswer, ();
+    /// `text.measure`: how big each run draws on this host, in the view's style units before the host's text scale, in the order asked. `unknown_request` before.
+    MeasureText, "text.measure", Vec<TextRun>, Vec<TextSize>;
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
@@ -2323,6 +2325,28 @@ pub struct Creatables {
 pub struct Creatable {
     pub program: String,
     pub label: String,
+}
+
+/// A run of text to measure: its text, which may hold line breaks, a font family as a text node's `font_family` names it, and its size and weight in the view's style units.
+#[derive(
+    Clone, Debug, Default, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct TextRun {
+    pub text: String,
+    pub family: String,
+    pub size: f32,
+    pub weight: f32,
+}
+
+/// How big a [`TextRun`] draws on this host, all its lines, unwrapped, in the view's style units before the host's text scale.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct TextSize {
+    pub width: f32,
+    pub height: f32,
 }
 
 /// How a `slot.create` ended.
@@ -2974,10 +2998,12 @@ pub enum Capability {
     Code,
     /// The view can fill the app's sidebar slot (`slot.*`): the host seats it there only when the network's sidebar role names its program.
     Slot,
+    /// The view asks how big runs of text draw on this host (`text.measure`).
+    Text,
 }
 
 impl Capability {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -3007,6 +3033,7 @@ impl Capability {
         Self::Lane,
         Self::Code,
         Self::Slot,
+        Self::Text,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -3041,6 +3068,7 @@ impl Capability {
             Self::Lane => "lane",
             Self::Code => "code",
             Self::Slot => "slot",
+            Self::Text => "text",
         }
     }
 
