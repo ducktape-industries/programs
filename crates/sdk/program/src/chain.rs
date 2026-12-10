@@ -182,6 +182,7 @@ impl Book {
                 }
                 Some(*account)
             }
+            other => return Err(crate::kernel_unasked(other)),
         };
         self.acting(number)
     }

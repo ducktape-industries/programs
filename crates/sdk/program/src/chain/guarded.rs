@@ -61,7 +61,10 @@ impl Program for Guardian {
     type Query = ();
     type Reply = ();
 
-    fn execute(ctx: &ExecCtx, Guarded::Guard(guard): Guarded) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, asked: Guarded) -> Result<(), Error> {
+        let Guarded::Guard(guard) = asked else {
+            return Err(crate::kernel_unasked(&asked));
+        };
         ctx.env().kernel()?;
         let mut kept: Vec<(Env, Guard)> = ctx.record("guards")?.unwrap_or_default();
         kept.push((ctx.env().as_ref().clone(), guard));

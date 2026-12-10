@@ -274,6 +274,7 @@ pub mod exports {
             ProgramCall::CarrierAccess(act) => carried_access::<A>(&QueryCtx::new(env), &act),
             ProgramCall::Kernel(ask) => A::kernel(&ExecCtx::new(env), ask),
             ProgramCall::KernelRead(read) => kernel_answered::<A>(&QueryCtx::new(env), read),
+            other => Err(crate::kernel_unasked(&other)),
         };
         reply.map_err(crate::kernel::refusal_from)
     }

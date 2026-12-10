@@ -152,6 +152,7 @@ impl Program for Ident {
                     format!("{program} does not run {account}"),
                 ));
             }
+            other => return Err(crate::kernel_unasked(&other)),
         };
         Ok(abi::encode(&abi::kernel::identity::Reply::Account(account)))
     }

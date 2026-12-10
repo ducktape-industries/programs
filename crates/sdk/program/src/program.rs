@@ -316,6 +316,7 @@ pub mod exports {
                 crate::code::UNSUPPORTED,
                 "this program awaits nothing",
             )),
+            other => Err(super::kernel_unasked(&other)),
         };
         reply.map_err(crate::kernel::refusal_from)
     }

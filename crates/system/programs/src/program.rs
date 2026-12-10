@@ -72,6 +72,7 @@ impl Program for Programs {
             kernel::programs::Read::Lands(height) => {
                 kernel::programs::Reply::Lands(lands(ctx, height)?)
             }
+            other => return Err(::program::kernel_unasked(&other)),
         };
         Ok(abi::encode(&reply))
     }
