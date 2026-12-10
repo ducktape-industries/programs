@@ -9,7 +9,6 @@ use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx, code, is_id, section, too
 pub(crate) use borsh_json::Interface;
 use borsh_json::tools::Described;
 use programs_contract as role;
-use programs_contract::renames::ReadRenames;
 
 use crate::state::{SECTIONS, SectionRow};
 
@@ -115,17 +114,12 @@ pub(crate) fn code_of(ctx: &QueryCtx, program: &str) -> Result<BlobId, Error> {
     if !is_id(program) {
         return Err(unknown());
     }
-    let running = running(ctx)?;
-    let code = |name: &str| {
-        let entry = running.iter().find(|entry| entry.program == name);
-        entry.map(|entry| entry.code)
-    };
-    if let Some(code) = code(program) {
-        return Ok(code);
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = role::Query::Program(program.to_owned());
+    match ctx.query(programs.clone(), &asked)? {
+        role::Reply::Program { entry, .. } => entry.map(|entry| entry.code).ok_or_else(unknown),
+        other => Err(::program::unexpected_reply(&programs, "Program", &other)),
     }
-    let renames = ctx.renames(ctx.env().height)?;
-    let renamed = renames.moved(&program.to_owned());
-    renamed.and_then(|to| code(to.as_str())).ok_or_else(unknown)
 }
 
 // Each program that runs at this height, with the code it runs.

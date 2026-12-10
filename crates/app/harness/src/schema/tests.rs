@@ -194,13 +194,14 @@ impl ::program::Program for Renamed {
 
     fn query(_: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
         match query {
-            programs::Query::At(_) => {
+            programs::Query::Program(asked) => {
+                let named = match asked.as_str() {
+                    "chat" => RENAMED.to_owned(),
+                    _ => asked,
+                };
                 let entries = ROSTER.with(|roster| roster.borrow().clone());
-                Ok(programs::Reply::Programs(entries))
-            }
-            programs::Query::Renames(_) => {
-                let renames = vec![("chat".to_owned(), RENAMED.to_owned())];
-                Ok(programs::Reply::Renames(renames))
+                let entry = entries.into_iter().find(|entry| entry.program == named);
+                Ok(programs::Reply::Program { height: 1, entry })
             }
             _ => Err(Error::new(code::UNKNOWN_PROGRAM, programs::PROGRAM)),
         }
