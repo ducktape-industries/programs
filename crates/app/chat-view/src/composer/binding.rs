@@ -39,7 +39,6 @@ pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub(crate) type Presses = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 const FIELD_FLOOR: f32 = 40.;
-const BOX_EDGES: f32 = 2.;
 
 impl Draft {
     /// Runs `event` on the draft under the composer `key`, asking the host
@@ -435,7 +434,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .flex()
         .items_center()
         .gap(px(2.))
-        .h(px(FIELD_FLOOR + BOX_EDGES));
+        .h(px(FIELD_FLOOR));
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
         let theme = cx.global::<Theme>();
@@ -482,10 +481,12 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    let theme = *cx.global::<Theme>();
-    let within = field_box(draft, key, label, theme.border_strong, &theme)
+    let within = div()
+        .id(ElementId::Name(format!("{key}/text").into()))
         .flex_1()
         .min_w_0()
+        .flex()
+        .flex_col()
         .child(editor)
         .children(chips);
     let field = div()
@@ -503,22 +504,16 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
         refusal(key, &draft.note, dismiss, cx.global::<Theme>())
     });
-    let column = div()
+    let theme = *cx.global::<Theme>();
+    let column = field_box(draft, key, label, theme.border_strong, &theme)
         .relative()
-        .flex()
-        .flex_col()
         .gap_1()
-        .border_1()
-        .border_color(cx.global::<Theme>().border)
-        .bg(cx.global::<Theme>().background)
         .p(design::space::SM)
         .children(rows)
         .children(formats)
         .children(notice);
-    let theme = *cx.global::<Theme>();
     match attaches {
         true => column
-            .id(ElementId::Name(format!("{key}/drop").into()))
             .on_file_drop(dropped(&handle, cx))
             .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft))
             .into_any_element(),

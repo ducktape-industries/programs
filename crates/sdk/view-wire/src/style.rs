@@ -125,6 +125,8 @@ pub struct Interactivity {
     pub pans: Option<Pans>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub consumes_own_keys: Vec<SharedString>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus_within: Option<StyleId>,
 }
 
 crate::codec::sparse!(Interactivity);
@@ -192,6 +194,7 @@ impl Interactivity {
             &mut self.hover,
             &mut self.active,
             &mut self.file_drag_over,
+            &mut self.focus_within,
         ]
         .into_iter()
         .flatten()

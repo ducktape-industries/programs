@@ -66,6 +66,13 @@ one, from 1. A host below 30 takes none of these commands and tells neither.
 `InputOptions.caret_only` (wire level 22) asks the host to show a focused
 field by its caret alone, with no ring around it, as a document's blocks are.
 
+`Interactivity.focus_within` (wire level 60) is a node's look while the focused
+node is the node itself or one inside it, as CSS's `:focus-within`: a box drawn
+around a field lights while the field holds the keyboard. It needs the node's
+`focus_handle`. `in_focus` is the other way round, gpui's: the look while the
+node sits inside the focused one. A host below 60 skips the key and draws the
+node without it.
+
 `Interactivity.pans` (wire level 36) says the one way a node that hears the
 wheel drags with a finger's sideways pan, `Left` or `Right`. A swipe of the
 host's own that begins over the node the other way is the host's: on a phone,

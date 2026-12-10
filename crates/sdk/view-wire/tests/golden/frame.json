@@ -1415,7 +1415,8 @@
                 "pans": "Left",
                 "consumes_own_keys": [
                   "backspace"
-                ]
+                ],
+                "focus_within": 0
               },
               "children": [
                 {

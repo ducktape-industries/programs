@@ -426,7 +426,7 @@ fn files_dropped_on_the_composer_attach_and_one_taken_out_is_removed_again() {
     let (mut cx, _view) = opened();
     files_host(&mut cx);
     holds_puts(&mut cx);
-    cx.simulate_file_drop("draft-general/drop", vec![picked("drop.txt", 3, 5)]);
+    cx.simulate_file_drop("draft-general/box", vec![picked("drop.txt", 3, 5)]);
     cx.run_until_parked();
     let path = String::from("/chat/general/message-1/drop.txt");
     assert_eq!(puts(&cx), [(path.clone(), "message-1".into())]);
@@ -1446,7 +1446,7 @@ fn a_dropped_picture_is_committed_and_posted_as_a_picked_one_is() {
     let (mut cx, _view) = opened();
     files_host(&mut cx);
     holds_puts(&mut cx);
-    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 1)]);
+    cx.simulate_file_drop("draft-general/box", vec![picked("image.png", 3, 1)]);
     sends_the_picture(&mut cx);
 }
 
@@ -1465,11 +1465,11 @@ fn a_name_filed_under_the_message_stays_taken_after_its_chip_is_gone() {
             false => view::testing::applied(Vec::new()),
         })
     });
-    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 1)]);
+    cx.simulate_file_drop("draft-general/box", vec![picked("image.png", 3, 1)]);
     cx.run_until_parked();
     cx.simulate_click("draft-general/file/1/remove");
     cx.run_until_parked();
-    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 2)]);
+    cx.simulate_file_drop("draft-general/box", vec![picked("image.png", 3, 2)]);
     cx.run_until_parked();
     let paths: Vec<String> = puts(&cx).into_iter().map(|(path, _)| path).collect();
     let folder = "/chat/general/message-1";
@@ -1486,7 +1486,7 @@ fn a_refused_message_id_fails_the_files_once_and_asks_for_none_again() {
     files_host(&mut cx);
     holds_puts(&mut cx);
     cx.host().never::<HostId>();
-    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 1)]);
+    cx.simulate_file_drop("draft-general/box", vec![picked("image.png", 3, 1)]);
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<HostId>().len(), 1, "one id asked");
     cx.host().refuse::<HostId>("invalid", "no ids here");
@@ -1515,7 +1515,7 @@ fn a_long_refusal_shows_whole_on_the_files_chip() {
             refusal: view::host::Error::new("stale", said.clone()),
         })
     });
-    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 1)]);
+    cx.simulate_file_drop("draft-general/box", vec![picked("image.png", 3, 1)]);
     cx.run_until_parked();
     let whole = "That didn’t go through: this file changed since the base snapshot: \
                  read it again and retry";
@@ -2630,12 +2630,19 @@ fn a_files_chip_sits_in_the_composers_box_under_its_field() {
     let (mut cx, _view) = opened();
     files_host(&mut cx);
     holds_puts(&mut cx);
-    cx.simulate_file_drop("draft-general/drop", vec![picked("image.png", 3, 1)]);
+    fn holding<'a>(node: &'a view::wire::Node, key: &str) -> Option<&'a view::wire::Node> {
+        if node.children().iter().any(|child| child.key() == Some(key)) {
+            return Some(node);
+        }
+        node.children().iter().find_map(|child| holding(child, key))
+    }
+    cx.simulate_file_drop("draft-general/box", vec![picked("image.png", 3, 1)]);
     cx.run_until_parked();
     let field_box = keyed(cx.root(), "draft-general/box").expect("the composer's box");
-    let first = field_box.children().first().and_then(view::wire::Node::key);
+    let text = holding(field_box, "draft-general/editor").expect("the text, in the box");
+    let first = text.children().first().and_then(view::wire::Node::key);
     assert_eq!(first, Some("draft-general/editor"), "the text comes first");
-    let under = field_box.children().last().expect("the files' row");
+    let under = text.children().last().expect("the files' row");
     assert!(
         keyed(under, "draft-general/file/1").is_some(),
         "the chip, under the text"

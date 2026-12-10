@@ -1337,7 +1337,7 @@ pub fn focus_shown_on_ink<E: InteractiveElement>(element: E, theme: &Theme) -> E
 
 pub fn focus_within<E: InteractiveElement>(element: E, theme: &Theme) -> E {
     let ring = focus_ring(theme.accent);
-    element.in_focus(move |_| ring)
+    element.focus_within(move |_| ring)
 }
 
 /// What a [`Button`] is among its neighbours.

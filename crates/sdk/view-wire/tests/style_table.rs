@@ -191,6 +191,7 @@ fn a_node_that_names_a_style_its_table_does_not_hold_is_refused() {
         conditional(|interactivity, style| interactivity.active = Some(style)),
         conditional(|interactivity, style| interactivity.focus = Some(style)),
         conditional(|interactivity, style| interactivity.in_focus = Some(style)),
+        conditional(|interactivity, style| interactivity.focus_within = Some(style)),
         conditional(|interactivity, style| interactivity.focus_visible = Some(style)),
         conditional(|interactivity, style| interactivity.group_hover = group(style)),
         conditional(|interactivity, style| interactivity.group_active = group(style)),

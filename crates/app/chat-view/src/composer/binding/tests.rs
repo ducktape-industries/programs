@@ -783,7 +783,7 @@ fn the_field_and_its_controls_are_one_row_with_send_last() {
     let (root, styles) = drawn_styled(&caret("hello", 5));
     let row = parent_of(&root, "c/controls").expect("the controls sit in a row");
     let keys: Vec<Option<&str>> = row.children().iter().map(wire::Node::key).collect();
-    assert_eq!(keys, [Some("c/box"), Some("c/controls")]);
+    assert_eq!(keys, [Some("c/text"), Some("c/controls")]);
     let style = &styles[row.style().expect("a styled row")];
     assert_eq!(style.flex_direction, None, "a row, not a column");
     let controls = node(&root, "c/controls").unwrap();
@@ -815,7 +815,7 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
     assert_eq!(order, [Some("c/attach"), Some("c/send")]);
     let field_row = parent_of(&root, "c/controls").expect("the field's row");
     let keys: Vec<Option<&str>> = field_row.children().iter().map(wire::Node::key).collect();
-    assert_eq!(keys, [Some("c/box"), Some("c/controls")]);
+    assert_eq!(keys, [Some("c/text"), Some("c/controls")]);
     let column = parent_of(&root, "c/to-channel").expect("the share row is drawn");
     let rows = column.children();
     let field_at = rows
@@ -835,9 +835,29 @@ fn parent_of<'a>(root: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
         .find_map(|child| parent_of(child, key))
 }
 
+fn keyed<'a>(node: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
+    if node.key() == Some(key) {
+        return Some(node);
+    }
+    node.children().iter().find_map(|child| keyed(child, key))
+}
+
+fn path_to<'a>(node: &'a wire::Node, key: &str) -> Option<Vec<&'a wire::Node>> {
+    if node.key() == Some(key) {
+        return Some(vec![node]);
+    }
+    node.children().iter().find_map(|child| {
+        let mut path = path_to(child, key)?;
+        path.insert(0, node);
+        Some(path)
+    })
+}
+
 #[test]
-fn the_box_holds_the_field_and_takes_the_focus_look_for_all_of_it() {
-    let (root, _, _) = testing::lower(|cx| {
+fn one_box_holds_field_and_controls_and_lights_while_focus_is_inside_it() {
+    let mut accent = None;
+    let (root, styles, _) = testing::lower(|cx| {
+        accent = Some(cx.global::<Theme>().accent);
         let mut draft = caret("hello", 5);
         draft.box_focus = Some(cx.focus_handle());
         view(
@@ -856,12 +876,29 @@ fn the_box_holds_the_field_and_takes_the_focus_look_for_all_of_it() {
         )
     });
     testing::assert_accessible(&root);
-    let field_box = parent_of(&root, "c/editor").expect("the field sits in a box");
-    assert_eq!(field_box.key(), Some("c/box"));
+    let the_box = keyed(&root, "c/box").expect("the composer's one box");
+    assert!(
+        keyed(the_box, "c/controls").is_some(),
+        "Attach and Send sit inside the box"
+    );
+    let path = path_to(the_box, "c/editor").expect("the field sits in the box");
+    for inner in &path[1..path.len() - 1] {
+        let wire::Node::Container(wire::ContainerNode { style, .. }) = inner else {
+            continue;
+        };
+        let drawn = styles.get(*style).expect("a node's style is in the table");
+        let edges = &drawn.border_widths;
+        assert!(
+            [&edges.top, &edges.right, &edges.bottom, &edges.left]
+                .iter()
+                .all(|edge| edge.is_none()),
+            "no box inside the box: nothing between it and the field draws an edge"
+        );
+    }
     let wire::Node::Container(wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
-    }) = field_box
+    }) = the_box
     else {
         panic!("the box is a container that hears focus")
     };
@@ -869,10 +906,16 @@ fn the_box_holds_the_field_and_takes_the_focus_look_for_all_of_it() {
         interactivity.focus_handle.is_some(),
         "it tracks the draft's handle"
     );
-    assert!(
-        interactivity.in_focus.is_some(),
-        "a look while focus is inside it"
+    assert_eq!(
+        interactivity.in_focus, None,
+        "in_focus lights a node inside the focused one, never the box around it"
     );
+    let lit = interactivity
+        .focus_within
+        .and_then(|style| styles.get(style))
+        .expect("a look while focus is inside the box");
+    assert_eq!(lit.border_color, accent, "its edge takes the accent");
+    assert!(lit.box_shadow.is_some(), "with the ring inside its edge");
     let wire::Node::Field { options, .. } = field_node(&root) else {
         panic!("the editor")
     };

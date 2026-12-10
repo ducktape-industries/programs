@@ -58,6 +58,7 @@ pub(crate) struct Interactions {
     pub(crate) tab_group: bool,
     pub(crate) focus: Option<Box<StyleRefinement>>,
     pub(crate) in_focus: Option<Box<StyleRefinement>>,
+    pub(crate) focus_within: Option<Box<StyleRefinement>>,
     pub(crate) focus_visible: Option<Box<StyleRefinement>>,
     pub(crate) focus_handle: Option<FocusHandle>,
     scroll_handle: Option<ScrollHandle>,
@@ -464,6 +465,12 @@ pub trait InteractiveElement: Sized {
 
     fn in_focus(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         self.interactivity().interactions().in_focus =
+            Some(Box::new(f(StyleRefinement::default())));
+        self
+    }
+
+    fn focus_within(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.interactivity().interactions().focus_within =
             Some(Box::new(f(StyleRefinement::default())));
         self
     }

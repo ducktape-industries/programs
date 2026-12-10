@@ -1110,6 +1110,7 @@ Interactivity struct
   file_drag_over: Option(U32)
   pans: Option(TypeName("Pans"))
   consumes_own_keys: Seq(Str)
+  focus_within: Option(U32)
 Invalid enum
   0 true: Unit
   1 grammar: Unit
