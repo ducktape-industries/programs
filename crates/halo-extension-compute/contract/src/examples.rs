@@ -104,7 +104,7 @@ pub(crate) fn expire() -> Op {
 pub(crate) fn requeue() -> Op {
     Op::Requeue {
         id: RUN,
-        why: "this node loaded compute's guest again while this run ran: its halo restarted or compute's code changed".into(),
+        why: "this node's halo holds this run no more: the halo restarted while it ran".into(),
     }
 }
 

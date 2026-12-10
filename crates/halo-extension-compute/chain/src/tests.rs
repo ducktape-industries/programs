@@ -1041,6 +1041,36 @@ fn a_run_its_node_lost_is_handed_out_again_each_time_reruns_from_its_start_and_e
 }
 
 #[test]
+fn a_run_kept_after_its_stream_heard_past_the_count_its_node_said_still_tells_how_it_ended() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    chain.at(2, 0);
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0), beat(1, 1)])).unwrap();
+    let kept = Op::KeptFiles {
+        id: 1,
+        events: 1,
+        kept: KeptFiles {
+            outcome: Outcome::Passed,
+            exit_code: Some(0),
+            line: "exit code 0".into(),
+            tail: "done".into(),
+            files: Vec::new(),
+            outputs: Vec::new(),
+        },
+    };
+    from_the_node(&chain, &kept).unwrap();
+    assert_eq!(heard_names(&chain), ["alive", "alive", "ended"]);
+    let (answers, heard) = caller(&chain);
+    assert_eq!(
+        heard[2].seq, 2,
+        "the end goes after every event the stream heard"
+    );
+    assert_eq!(answers.len(), 1);
+    assert!(state(&chain, 1).is_none());
+}
+
+#[test]
 fn a_run_its_node_cuts_or_loses_tells_its_caller_ended_errored_after_its_beats_then_answers() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();

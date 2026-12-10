@@ -683,6 +683,29 @@ pub fn placed_call(ctx: &QueryCtx, program: &str, id: u64) -> Result<Option<Call
     Ok(CALLS.row_of(ctx, program, &id)?.map(|held| held.call))
 }
 
+pub struct StreamAt {
+    pub next: u64,
+    pub moved: u64,
+}
+
+pub fn placed_stream_at(ctx: &QueryCtx, program: &str, id: u64) -> Result<StreamAt, Error> {
+    let stream = STREAMS.row_of(ctx, program, &id)?.unwrap_or_default();
+    Ok(StreamAt {
+        next: stream.next,
+        moved: stream.moved,
+    })
+}
+
+pub fn seeded_by_load(event: &Handed) -> bool {
+    matches!(
+        event,
+        Handed::Seeded {
+            after: Seeding::Load,
+            ..
+        }
+    )
+}
+
 fn rows_by_id(
     ctx: &QueryCtx,
     program: &str,
@@ -956,6 +979,10 @@ pub fn call_of(ctx: &QueryCtx, id: u64) -> Result<Option<Call>, Error> {
         return Ok(Some(Call::from(stored.row)));
     }
     Ok(CALLS.get(ctx, &id)?.map(|held| held.call))
+}
+
+pub fn stream_next(ctx: &QueryCtx, id: u64) -> Result<u64, Error> {
+    Ok(STREAMS.get(ctx, &id)?.unwrap_or_default().next)
 }
 
 pub fn delivered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

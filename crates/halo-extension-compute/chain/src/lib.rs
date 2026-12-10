@@ -755,14 +755,11 @@ async fn keep(
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &row.node, &kept).await;
     let data = event("ended", &ended(id, &run.keep, &kept, committed).to_string());
-    let said = Event {
-        id,
-        seq: events,
-        data,
-    };
+    let at = events.max(halo_queue::stream_next(ctx, id)?);
+    let said = Event { id, seq: at, data };
     halo_queue::events_saying(ctx, vec![said], expire, last_word).await?;
     let end = End::Complete(stream_end());
-    halo_queue::end_saying(ctx, id, events + 1, end, last_word).await
+    halo_queue::end_saying(ctx, id, at + 1, end, last_word).await
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {

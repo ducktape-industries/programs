@@ -1,12 +1,13 @@
 //! The decisions compute's placed code makes apart from the host: a phase's line, a kept run in the
-//! chain's words and a snapshot id read from a run's body.
+//! chain's words, a snapshot id read from a run's body and what becomes of a run a load left.
 use abi::role::halo::{self, Phase, RunOutcome};
 use compute::Outcome;
 use program::BlobId;
 use serde_json::json;
 
+use crate::RESTARTED;
 use crate::inputs::blob_of;
-use crate::ran::{alive, asked, kept_of, line, put_here};
+use crate::ran::{Left, alive, asked, kept_of, left, line, put_here, starts};
 
 #[test]
 fn a_run_goes_as_the_confined_ask_until_its_owner_names_folders_it_writes() {
@@ -111,4 +112,27 @@ fn a_beat_carries_the_logs_size_and_last_line_once_the_host_read_them() {
     assert_eq!(said["log"]["bytes"], 12);
     assert_eq!(said["log"]["line"], "Compiling x");
     assert!(alive(3, halo::Waited::Beat)["log"].is_null());
+}
+
+#[test]
+fn a_run_an_earlier_load_left_is_waited_on_if_held_started_if_it_never_ran_here_else_requeued() {
+    let started = halo::Started {
+        id: 7,
+        pid: 0,
+        log: None,
+    };
+    assert_eq!(left(Ok(Some(started)), true), Left::Held(7));
+    assert_eq!(left(Ok(None), false), Left::Unstarted);
+    assert_eq!(left(Ok(None), true), Left::Lost(RESTARTED.to_owned()));
+}
+
+#[test]
+fn an_admitted_call_starts_unless_the_halo_already_holds_its_run() {
+    let started = halo::Started {
+        id: 7,
+        pid: 0,
+        log: None,
+    };
+    assert!(!starts(&Ok(Some(started))));
+    assert!(starts(&Ok(None)));
 }

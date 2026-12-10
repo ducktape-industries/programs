@@ -150,7 +150,7 @@ pub enum Op {
     End { id: u64, events: u64, end: End } = 6,
     #[tool_op(description = "compute's own scheduled run alone: a run queued past the blocks its asker let it wait unclaimed expires, refusing its caller; a run handed to a node never expires, and an expiry booked for one before that only comes off.", example = crate::examples::expire)]
     Expire { id: u64 } = 7,
-    #[tool_op(description = "The node a run is assigned to lost it, as when it loaded compute's guest again (its halo restarted or compute's code changed) while the run ran: compute tells its caller a `note` whose `requeued` names the node and why, and hands the run, under its id, to the next node in turn whose slot takes it (queued while none does), which runs it from its start; a run being cancelled ends cut instead.", example = crate::examples::requeue)]
+    #[tool_op(description = "The node a run is assigned to lost it, as when its halo restarted while the run ran (compute's new code takes up the runs its halo still holds): compute tells its caller a `note` whose `requeued` names the node and why, and hands the run, under its id, to the next node in turn whose slot takes it (queued while none does), which runs it from its start; a run being cancelled ends cut instead.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String } = 9,
     #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, and answer where to go on (null once none is left). An old run whose want named owners names compute's trusted labels.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,

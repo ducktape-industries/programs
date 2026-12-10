@@ -1,6 +1,6 @@
 //! Compute's placed code: as it reads its slot's terms it has compute hand its queue out; it runs each
-//! run compute hands this node confined, beating and sending what it kept; a load requeues what an
-//! earlier run left, and a node whose placement goes, heard or found as placements seed, is Lost.
+//! run compute hands this node confined, beating and sending what it kept; a load waits on the runs
+//! an earlier load left that the halo holds, starts the never started, requeues the lost ones.
 mod inject;
 mod inputs;
 mod ran;
@@ -15,7 +15,8 @@ use compute::{Call, End, LostRuns, Offer, Op, PageRequest};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 use secrets::{AskEntry, AskState, For};
 
-pub const RELOADED: &str = "this node loaded compute's guest again while this run ran: its halo restarted or compute's code changed";
+pub const RESTARTED: &str =
+    "this node's halo holds this run no more: the halo restarted while it ran";
 pub const DECLINED: &str = "the owner of a secret this run injects declined it";
 
 type Step<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;
@@ -105,9 +106,8 @@ async fn cut(ctx: &Ctx, row: Call, reason: String) -> Result<(), Error> {
     submit(ctx, &end).await
 }
 
-async fn requeue(ctx: &Ctx, row: Call) -> Result<(), Error> {
-    let why = RELOADED.to_owned();
-    submit(ctx, &Op::Requeue { id: row.id, why }).await
+pub(crate) async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
+    submit(ctx, &Op::Requeue { id, why }).await
 }
 
 async fn lost(ctx: &Ctx, nodes: Vec<Vec<u8>>) -> Result<(), Error> {
@@ -142,7 +142,12 @@ async fn declined(ctx: &Ctx, node: &[u8], call: Call) -> Result<(), Error> {
     inject::closed(ctx, node, id, &secrets).await
 }
 
-async fn asks_moved(ctx: &Ctx, node: &[u8], asks: Vec<AskEntry>) -> Result<(), Error> {
+async fn asks_moved(
+    ctx: &Ctx,
+    node: &[u8],
+    asks: Vec<AskEntry>,
+    loaded: bool,
+) -> Result<(), Error> {
     let mut admitted = BTreeMap::new();
     let mut refused = BTreeMap::new();
     let mut gone = Vec::new();
@@ -156,6 +161,7 @@ async fn asks_moved(ctx: &Ctx, node: &[u8], asks: Vec<AskEntry>) -> Result<(), E
             .flatten()
             .filter(|call| call.node == node);
         match (call, ask.state) {
+            (Some(_), _) if loaded => {}
             (Some(call), AskState::Admitted) => {
                 admitted.insert(call.id, call);
             }
@@ -171,7 +177,7 @@ async fn asks_moved(ctx: &Ctx, node: &[u8], asks: Vec<AskEntry>) -> Result<(), E
     let closes = (gone.into_iter()).map(|id| step(secrets::lane::close_ask(ctx, id)));
     let cuts = (refused.into_values()).map(|call| step(declined(ctx, node, call)));
     let runs = (admitted.into_values())
-        .map(|call| step(ran::run(ctx, call, offer.clone(), write.clone(), node)));
+        .map(|call| step(ran::admitted(ctx, call, offer.clone(), write.clone(), node)));
     first_refusal(program::all(closes.chain(cuts).chain(runs)).await)
 }
 
@@ -194,7 +200,7 @@ impl Awaiting for ComputeHalo {
                 }
                 let moved = secrets::lane::followed(&ctx, inject::ASKS_FOLLOWED, &node, &event)?;
                 if let Some(asks) = moved {
-                    return asks_moved(&ctx, &node, asks).await;
+                    return asks_moved(&ctx, &node, asks, halo_queue::seeded_by_load(&event)).await;
                 }
                 let assigned = halo_queue::placed_calls_assigned(&ctx, compute::PROGRAM, event)?;
                 let Some(assigned) = assigned else {
@@ -202,8 +208,9 @@ impl Awaiting for ComputeHalo {
                 };
                 let offer = offer(&ctx, &node)?;
                 let write = writes(&ctx, &node)?;
-                let requeued = assigned.left.into_iter().map(|row| requeue(&ctx, row));
-                let mut ended = program::all(requeued).await;
+                let adopted = (assigned.left.into_iter())
+                    .map(|row| ran::adopt(&ctx, row, offer.clone(), write.clone(), &node));
+                let mut ended = program::all(adopted).await;
                 let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
                 ended.extend(program::all(cuts).await);
                 let runs = (assigned.due.into_iter())

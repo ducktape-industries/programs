@@ -1,6 +1,6 @@
-//! One run compute handed this computer: its inputs placed, its confined run waited on with an `alive`
-//! beat every `every` ms (stopped once cancelled), each phase a `note`, and what it kept landed on
-//! the chain, which commits it, then this node's upload custody of what the chain holds ended.
+//! One run compute handed this computer, started here or, left by an earlier load, found by its name:
+//! its confined run waited on with an `alive` beat every `every` ms (stopped once cancelled), each
+//! phase a `note`, and what it kept landed on the chain, then this node's upload custody ended.
 use abi::role::halo::{
     self, Confined, ConfinedWriting, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
 };
@@ -9,7 +9,7 @@ use program::{Ctx, Error};
 use serde_json::{Value, json};
 
 use crate::inject::{self, Injected};
-use crate::{inputs, land, process, submit, taken};
+use crate::{RESTARTED, inputs, land, process, requeue, submit, taken};
 
 struct Said {
     id: u64,
@@ -108,6 +108,75 @@ enum Ran {
     Waiting,
 }
 
+pub fn named(row: &Call) -> String {
+    format!("{}-{}", row.id, row.assigned)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Left {
+    Held(u64),
+    Unstarted,
+    Lost(String),
+}
+
+pub fn left(held: Result<Option<Started>, Error>, ran_here: bool) -> Left {
+    match held {
+        Ok(Some(started)) => Left::Held(started.id),
+        Ok(None) if ran_here => Left::Lost(RESTARTED.to_owned()),
+        Ok(None) => Left::Unstarted,
+        Err(error) => Left::Lost(error.message),
+    }
+}
+
+pub(crate) async fn adopt(
+    ctx: &Ctx,
+    row: Call,
+    offer: Option<Offer>,
+    write: Vec<String>,
+    node: &[u8],
+) -> Result<(), Error> {
+    let at = halo_queue::placed_stream_at(ctx, compute::PROGRAM, row.id)?;
+    let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
+    match left(held, at.moved > row.assigned) {
+        Left::Held(command) => resumed(ctx, row, command, at.next, node).await,
+        Left::Unstarted => run(ctx, row, offer, write, node).await,
+        Left::Lost(why) => requeue(ctx, row.id, why).await,
+    }
+}
+
+pub fn starts(held: &Result<Option<Started>, Error>) -> bool {
+    !matches!(held, Ok(Some(_)))
+}
+
+pub(crate) async fn admitted(
+    ctx: &Ctx,
+    row: Call,
+    offer: Option<Offer>,
+    write: Vec<String>,
+    node: &[u8],
+) -> Result<(), Error> {
+    let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
+    match starts(&held) {
+        true => run(ctx, row, offer, write, node).await,
+        false => Ok(()),
+    }
+}
+
+async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64, node: &[u8]) -> Result<(), Error> {
+    let id = row.id;
+    let secrets = inject::secrets_of(&row);
+    let said = Said { id, seq };
+    let done = match abi::decode::<Run>(&row.ask) {
+        Ok(run) => waited(ctx, said, command, run.every).await,
+        Err(fault) => {
+            let why = format!("the run did not decode: {}", fault.sentence);
+            said.refused(ctx, why).await
+        }
+    };
+    done?;
+    inject::closed(ctx, node, id, &secrets).await
+}
+
 pub(crate) async fn run(
     ctx: &Ctx,
     row: Call,
@@ -155,7 +224,7 @@ async fn started(
     }
     workload["keep"]["to"] = json!(run.keep);
     let confined = Confined {
-        name: format!("{id}-{}", row.assigned),
+        name: named(&row),
         requester: run.account,
         workload: workload.to_string().into_bytes(),
         read: offer.read,
