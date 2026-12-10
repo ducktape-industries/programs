@@ -1,11 +1,12 @@
-//! A place an agent's conversation is bound to is the agent's `Answer` there in conversations: said
-//! as the binding is made, taken back as it is let go, and said once for the bindings made before.
+//! A place an agent's conversation is bound to is its `Answer` there, said by harness for it
+//! (`AnswerFor`) as it binds an active agent, and taken back as it lets go, whatever its standing.
 //! A forge change that names the agent its reviewer is where it hears, never a place it answers.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, Range, unexpected_reply};
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, Standing};
 use store::PageRequest;
 
 use crate::Place;
+use crate::agents::{harnessed, profile};
 use crate::state::BOUND;
 
 pub(crate) fn say(
@@ -14,16 +15,28 @@ pub(crate) fn say(
     place: &Place,
     answering: bool,
 ) -> Result<(), Error> {
-    let in_a_part = matches!(place, Place::Part { .. });
-    if in_a_part || (answering && reviews(ctx, agent, place)?) {
+    if matches!(place, Place::Part { .. }) {
         return Ok(());
     }
-    let op = ::conversations::Op::Answer {
+    let me = ctx.env().program.clone();
+    let standing = profile(ctx, agent)?
+        .as_ref()
+        .and_then(|profile| harnessed(profile, &me))
+        .map(|(_, standing)| standing);
+    let Some(standing) = standing else {
+        return Ok(());
+    };
+    let takes = answering && (standing != Standing::Active || reviews(ctx, agent, place)?);
+    if takes {
+        return Ok(());
+    }
+    let op = ::conversations::Op::AnswerFor {
+        account: agent,
         resource: place.resource(),
         thread: place.root(),
         answering,
     };
-    ctx.emit_as(agent, ::conversations::PROGRAM, &op, ::program::Reply::None);
+    ctx.emit(::conversations::PROGRAM, &op, ::program::Reply::None);
     Ok(())
 }
 

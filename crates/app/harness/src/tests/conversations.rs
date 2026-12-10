@@ -1968,6 +1968,42 @@ fn answer_bound_says_answer_for_every_binding_made_before_harness_said_it() {
 }
 
 #[test]
+fn a_suspended_agents_answer_is_taken_back_as_its_binding_closes() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    assert_eq!(answering_at(chain, &in_room("j-a")), [world.agent]);
+    let suspend = identity::Op::Suspend {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, suspend).unwrap();
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    assert!(answering_at(chain, &in_room("j-a")).is_empty());
+}
+
+#[test]
+fn answer_bound_says_nothing_for_an_agent_that_no_longer_acts() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    bind(&world, ADA, in_room("j-a")).unwrap();
+    {
+        let host = chain.host(::conversations::PROGRAM);
+        let mut host = host.borrow_mut();
+        host.state.retain(|key, _| !key.starts_with(b"answering/"));
+    }
+    let suspend = identity::Op::Suspend {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, suspend).unwrap();
+    answered_bound(chain);
+    assert!(answering_at(chain, &in_room("j-a")).is_empty());
+}
+
+#[test]
 fn a_chat_place_written_as_its_rooms_resource_keys_as_the_place_itself() {
     let thread = chat_thread("j-b", 7);
     assert_eq!(thread.key(), "chat/j-b/7");

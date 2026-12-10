@@ -367,7 +367,7 @@ mod op {
         SetOwners { group: ::ownership::GroupId } = 78,
         #[tool_op(description = "Move at most limit rows of the notice queue kept as text to rows that keep the heard envelope, each built again from the message its attribution change names; a row whose message is gone is let go. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_queued)]
         MoveQueued { limit: u64 } = 79,
-        #[tool_op(description = "Say conversations' Answer, as each bound agent, for at most limit of the bindings harness keeps, from where the last call stopped (null to start): the places bound before harness said Answer as it binds. Anyone may. Returns where the next call starts, or null once every binding is read.", returns = Option<(AccountNumber, String)>, example = examples::answer_bound)]
+        #[tool_op(description = "Say conversations' Answer, for each bound agent that acts, for at most limit of the bindings harness keeps, from where the last call stopped (null to start): the places bound before harness said Answer as it binds. Anyone may. Returns where the next call starts, or null once every binding is read.", returns = Option<(AccountNumber, String)>, example = examples::answer_bound)]
         AnswerBound {
             from: Option<(AccountNumber, String)>,
             limit: u64,
