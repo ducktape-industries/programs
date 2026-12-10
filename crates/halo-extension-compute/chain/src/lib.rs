@@ -208,7 +208,9 @@ impl Awaiting for Compute {
             Op::Events(events) => {
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
             }
-            Op::Kept { id, events, kept } => keep(&ctx, id, events, kept.into(), expiring).await,
+            Op::Kept { .. } => Err(invalid(
+                "Kept says no file's mode: a node says how a run ended with KeptFiles",
+            )),
             Op::KeptFiles { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
             Op::End { id, events, end } => {
                 halo_queue::end_saying(&ctx, id, events, end, last_word).await
@@ -238,7 +240,6 @@ impl Awaiting for Compute {
 fn runs_named(op: &Op) -> Vec<u64> {
     match op {
         Op::Cancel { id }
-        | Op::Kept { id, .. }
         | Op::KeptFiles { id, .. }
         | Op::End { id, .. }
         | Op::Expire { id }
@@ -816,9 +817,11 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Send {} events of runs", events.len()),
             vec![field("events", Value::count(events.len() as u64))],
         ),
-        Op::Kept { id, .. } | Op::KeptFiles { id, .. } => {
-            run(format!("Keep how run {id} ended"), *id)
-        }
+        Op::Kept { id, .. } => run(
+            format!("Keep how run {id} ended, with no modes (refused)"),
+            *id,
+        ),
+        Op::KeptFiles { id, .. } => run(format!("Keep how run {id} ended"), *id),
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
         Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),

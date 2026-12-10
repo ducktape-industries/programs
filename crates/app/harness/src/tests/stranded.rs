@@ -757,15 +757,15 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
         "compute still holds the run"
     );
     chain.at(9, 5000);
-    let kept = compute::Kept {
+    let kept = compute::KeptFiles {
         outcome: compute::Outcome::Passed,
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: "ok".into(),
-        changes: Vec::new(),
+        files: Vec::new(),
         outputs: Vec::new(),
     };
-    let ended = compute::Op::Kept {
+    let ended = compute::Op::KeptFiles {
         id: 1,
         events: 0,
         kept,

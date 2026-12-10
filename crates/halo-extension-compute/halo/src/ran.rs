@@ -4,7 +4,7 @@
 use abi::role::halo::{
     self, Confined, ConfinedWriting, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
 };
-use compute::{Call, Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Run};
+use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
@@ -47,35 +47,36 @@ pub fn line(id: u64, phase: Phase) -> String {
     }
 }
 
-pub fn kept_of(kept: halo::Kept) -> Kept {
+pub fn kept_of(kept: halo::KeptFiles) -> KeptFiles {
     let outcome = match kept.outcome {
         RunOutcome::Passed => Outcome::Passed,
         RunOutcome::Failed => Outcome::Failed,
         RunOutcome::Errored => Outcome::Errored,
         RunOutcome::Cancelled => Outcome::Cancelled,
     };
-    let changes = kept.changes.into_iter().map(|chunks| Chunks {
-        path: chunks.path,
-        size: chunks.size,
-        chunks: chunks.chunks,
+    let files = kept.files.into_iter().map(|file| KeptFile {
+        path: file.path,
+        size: file.size,
+        chunks: file.chunks,
+        exec: file.exec,
     });
     let outputs = kept.outputs.into_iter().map(|output| Output {
         path: output.path,
         blob: output.blob,
         size: output.size,
     });
-    Kept {
+    KeptFiles {
         outcome,
         exit_code: kept.exit_code,
         line: kept.line,
         tail: kept.tail,
-        changes: changes.collect(),
+        files: files.collect(),
         outputs: outputs.collect(),
     }
 }
 
-pub fn put_here(kept: &Kept) -> Vec<program::BlobId> {
-    let chunks = (kept.changes.iter()).flat_map(|changed| changed.chunks.iter().copied());
+pub fn put_here(kept: &KeptFiles) -> Vec<program::BlobId> {
+    let chunks = (kept.files.iter()).flat_map(|file| file.chunks.iter().copied());
     let outputs = kept.outputs.iter().map(|output| output.blob);
     let put: std::collections::BTreeSet<program::BlobId> = chunks.chain(outputs).collect();
     put.into_iter().collect()
@@ -145,7 +146,7 @@ pub(crate) async fn run(
 
 async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(), Error> {
     let id = said.id;
-    let next = ProcessAsk::Next {
+    let next = ProcessAsk::NextFiles {
         id: command,
         every_ms: Some(every),
     };
@@ -164,19 +165,19 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
                 let note = json!({ "line": line(id, phase) });
                 said.sent(ctx, "note", &note).await?;
             }
-            Ok(Waited::Kept(kept)) => {
+            Ok(Waited::KeptFiles(kept)) => {
                 let kept = kept_of(kept);
                 let put = put_here(&kept);
                 let events = said.seq;
-                land(ctx, &Op::Kept { id, events, kept }).await?;
+                land(ctx, &Op::KeptFiles { id, events, kept }).await?;
                 return taken(ctx, put).await;
+            }
+            Ok(Waited::Kept(_)) => {
+                let why = "the host answered Kept, which carries no modes, to NextFiles".to_owned();
+                return said.refused(ctx, why).await;
             }
             Ok(Waited::Ended(_)) => {
                 let why = "the host answered a command's end for a confined run".to_owned();
-                return said.refused(ctx, why).await;
-            }
-            Ok(Waited::KeptFiles(_)) => {
-                let why = "the host answered kept files to a Next".to_owned();
                 return said.refused(ctx, why).await;
             }
             Err(error) => return said.refused(ctx, error.message).await,

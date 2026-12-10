@@ -1342,15 +1342,15 @@ fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_
         data: compute::event("note", r#"{"line":"run 1 is running"}"#),
     };
     as_compute(chain, &compute::Op::Events(vec![note]));
-    let kept = compute::Kept {
+    let kept = compute::KeptFiles {
         outcome: compute::Outcome::Passed,
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: "ok".into(),
-        changes: Vec::new(),
+        files: Vec::new(),
         outputs: Vec::new(),
     };
-    let sent = compute::Op::Kept {
+    let sent = compute::Op::KeptFiles {
         id: 1,
         events: 1,
         kept,
@@ -1374,15 +1374,15 @@ fn queued_run(world: &World) -> u64 {
 }
 
 fn passed(events: u64) -> compute::Op {
-    let kept = compute::Kept {
+    let kept = compute::KeptFiles {
         outcome: compute::Outcome::Passed,
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: "ok".into(),
-        changes: Vec::new(),
+        files: Vec::new(),
         outputs: Vec::new(),
     };
-    compute::Op::Kept {
+    compute::Op::KeptFiles {
         id: 1,
         events,
         kept,

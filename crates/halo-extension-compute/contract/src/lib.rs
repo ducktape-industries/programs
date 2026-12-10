@@ -119,25 +119,6 @@ pub struct KeptFiles {
     pub outputs: Vec<Output>,
 }
 
-impl From<Kept> for KeptFiles {
-    fn from(kept: Kept) -> Self {
-        let files = kept.changes.into_iter().map(|chunks| KeptFile {
-            path: chunks.path,
-            size: chunks.size,
-            chunks: chunks.chunks,
-            exec: false,
-        });
-        KeptFiles {
-            outcome: kept.outcome,
-            exit_code: kept.exit_code,
-            line: kept.line,
-            tail: kept.tail,
-            files: files.collect(),
-            outputs: kept.outputs,
-        }
-    }
-}
-
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -163,7 +144,7 @@ pub enum Op {
     Cancel { id: u64 } = 2,
     #[tool_op(description = "The node running a run sends its beats and notes, delivered to the caller in order.", example = crate::examples::events)]
     Events(Vec<Event>) = 4,
-    #[tool_op(description = "The node running a run says how it ended and what it kept: compute commits the log and out to files under the folder the run's asker named, where that account may write, or where the folder's list names compute and the run's want names a label compute's params trust, which the terms of the slot it was handed to carry, tells the caller its end and ends its stream. Every file it names is kept not executable: KeptFiles says each file's mode.", example = crate::examples::kept)]
+    #[tool_op(description = "Refused: it says no file's mode, and a node says how a run ended with KeptFiles.", example = crate::examples::kept)]
     Kept { id: u64, events: u64, kept: Kept } = 5,
     #[tool_op(description = "The node running a run ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End } = 6,
@@ -179,7 +160,7 @@ pub enum Op {
     HandOut { page: PageRequest } = 11,
     #[tool_op(description = "Anyone, once a node holds compute's placement no more (compute's placed nodes send it when they hear the placement go): up to limit of the runs handed to it go back, under their ids, to the next node in turn whose slot takes them (queued while none does), each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
-    #[tool_op(description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute keeps it as it keeps Kept, under the same folder and write lists, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
+    #[tool_op(description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute commits the log and out to files under the folder the run's asker named, where that account may write, or where the folder's list names compute and the run's want names a label compute's params trust, which the terms of the slot it was handed to carry, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
     KeptFiles {
         id: u64,
         events: u64,

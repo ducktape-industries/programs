@@ -28,23 +28,34 @@ fn a_run_goes_as_the_confined_ask_until_its_owner_names_folders_it_writes() {
 }
 
 #[test]
-fn a_kept_run_reads_in_the_chains_words() {
-    let kept = halo::Kept {
+fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it() {
+    let file = |path: &str, exec| halo::KeptFile {
+        path: path.into(),
+        size: 3,
+        chunks: vec![BlobId::Sha256([1; 32])],
+        exec,
+    };
+    let kept = halo::KeptFiles {
         outcome: RunOutcome::Failed,
         exit_code: Some(2),
         line: "exit code 2".into(),
         tail: "last".into(),
-        changes: vec![halo::Chunks {
-            path: "/shared/x/log".into(),
-            size: 3,
-            chunks: vec![BlobId::Sha256([1; 32])],
-        }],
+        files: vec![
+            file("/shared/x/log", false),
+            file("/shared/x/out/run.sh", true),
+        ],
         outputs: Vec::new(),
         unpacked: Vec::new(),
     };
     let read = kept_of(kept);
     assert_eq!(read.outcome, Outcome::Failed);
-    assert_eq!(read.changes[0].path, "/shared/x/log");
+    let modes: Vec<(&str, bool)> = (read.files.iter())
+        .map(|file| (file.path.as_str(), file.exec))
+        .collect();
+    assert_eq!(
+        modes,
+        [("/shared/x/log", false), ("/shared/x/out/run.sh", true)]
+    );
     assert_eq!(line(4, Phase::Placing), "run 4 places its inputs");
 }
 
@@ -53,19 +64,20 @@ fn what_a_node_put_for_a_run_is_every_kept_chunk_and_output_once() {
     let log = BlobId::Sha256([1; 32]);
     let shared = BlobId::Sha256([2; 32]);
     let output = BlobId::Sha256([3; 32]);
-    let chunks = |path: &str, chunks: Vec<BlobId>| halo::Chunks {
+    let file = |path: &str, chunks: Vec<BlobId>| halo::KeptFile {
         path: path.into(),
         size: 1,
         chunks,
+        exec: false,
     };
-    let kept = halo::Kept {
+    let kept = halo::KeptFiles {
         outcome: RunOutcome::Passed,
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: String::new(),
-        changes: vec![
-            chunks("/shared/x/log", vec![log, shared]),
-            chunks("/shared/x/out/a", vec![shared]),
+        files: vec![
+            file("/shared/x/log", vec![log, shared]),
+            file("/shared/x/out/a", vec![shared]),
         ],
         outputs: vec![halo::Output {
             path: "app.tar.gz".into(),
