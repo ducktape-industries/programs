@@ -14,5 +14,6 @@ if git fetch --quiet --no-tags --depth=1 origin main; then
   changed=$(git diff --name-only FETCH_HEAD HEAD | grep -v '[.]md$' | grep -E '^(crates/|Cargo[.](toml|lock)$)' || true)
   if [ -z "$changed" ]; then echo "program code is main's tip $(git rev-parse FETCH_HEAD)"; exit 0; fi
 fi
-cargo test --locked -p founding --test schema
+target-used cargo test --locked -p founding --test schema
+target-used sweep
 """]

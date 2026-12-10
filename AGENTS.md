@@ -37,7 +37,9 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   is its one branch of record. Its CI (`.forge/workflows`) runs the
   interfaces check, rustfmt, clippy and the harness tests (`gates.toml`), and
   every crate's tests with the check that no test file names the live node,
-  since tests found a local network (`tests.toml`). A push to a change runs
+  since tests found a local network (`tests.toml`). Every job that builds runs
+  cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
+  line keeps only the units its build used. A push to a change runs
   none of them: forge's merge line runs the required `gates.toml` jobs and
   `interfaces.toml#schema` once on the change's squash before it lands, and a
   push to `main` runs `tests.toml` alone. Its other checks run as compute runs, by whoever lands a change
