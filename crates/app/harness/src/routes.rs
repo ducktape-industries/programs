@@ -5,12 +5,13 @@ use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::role::halo::http;
 use store::{PageRequest, PageResponse};
 
-use crate::budget::ORGANIZATION;
 use crate::providers::Reach;
 use crate::resume::header;
-use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES, THREADS};
+use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES};
 use crate::turns::serves;
-use crate::{Answerer, Asking, PlacedTurn, Route, Routed, ThreadRow};
+use crate::{Answerer, Route, Routed, ThreadRow};
+
+const ORGANIZATION: &str = "anthropic-organization-id";
 
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
     ROUTES.get(ctx, &thread)
@@ -54,34 +55,6 @@ pub(crate) fn answerers(
 pub(crate) enum Picked {
     Chosen(Pick),
     Unserved(String),
-}
-
-pub(crate) fn placed(
-    ctx: &QueryCtx,
-    page: &PageRequest,
-) -> Result<PageResponse<PlacedTurn>, Error> {
-    let rows = PICKS.range(ctx, page)?;
-    let mut turns = Vec::with_capacity(rows.items.len());
-    for (thread, pick) in rows.items {
-        let Some(row) = THREADS.get(ctx, &thread)? else {
-            continue;
-        };
-        if matches!(row.asking, Asking::Idle) {
-            continue;
-        }
-        turns.push(PlacedTurn {
-            thread,
-            agent: row.agent,
-            place: row.place,
-            service: Some(pick.service),
-            account: pick.account,
-        });
-    }
-    Ok(PageResponse {
-        height: rows.height,
-        items: turns,
-        next: rows.next,
-    })
 }
 
 pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {

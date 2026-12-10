@@ -25,7 +25,7 @@ const LIVE_OPS: [(&str, i64); 19] = [
     ("HoldSealed", 33),
 ];
 
-const LIVE_QUERIES: [(&str, i64); 30] = [
+const LIVE_QUERIES: [(&str, i64); 29] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -55,10 +55,9 @@ const LIVE_QUERIES: [(&str, i64); 30] = [
     ("Cards", 32),
     ("FinalErrors", 35),
     ("Conversations", 37),
-    ("BudgetFacts", 38),
 ];
 
-const LIVE_REPLIES: [(&str, i64); 25] = [
+const LIVE_REPLIES: [(&str, i64); 24] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -83,7 +82,6 @@ const LIVE_REPLIES: [(&str, i64); 25] = [
     ("Cards", 27),
     ("FinalErrors", 30),
     ("Conversations", 32),
-    ("BudgetFacts", 33),
 ];
 
 const LIVE_CONFIGURED: [(&str, i64); 4] = [

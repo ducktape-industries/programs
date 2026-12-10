@@ -33,23 +33,6 @@ pub(super) fn page(
         .into_any_element()
 }
 
-pub(super) fn budget(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let caption = network(&view.chain).to_owned();
-    super::page("agents-budget-page", "Agents", view, cx, theme, ladder)
-        .caption(caption)
-        .child(
-            scroller("agents-budget-list")
-                .child(tabs(view, cx, theme, ladder))
-                .child(crate::ui::budget_or_waiting(view, cx, theme, ladder)),
-        )
-        .into_any_element()
-}
-
 pub(super) fn stats(
     view: &Agents,
     cx: &mut Context<Agents>,
@@ -72,9 +55,8 @@ pub(super) fn stats(
         .into_any_element()
 }
 
-const TABS: [(Screen, &str, &str); 3] = [
+const TABS: [(Screen, &str, &str); 2] = [
     (Screen::List, "Agents", "agents"),
-    (Screen::Budget, "Model budget", "budget"),
     (Screen::Stats, "Stats", "stats"),
 ];
 

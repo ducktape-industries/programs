@@ -1,5 +1,5 @@
-//! What harness shows of the accounts model answers a service from: each service's pace and the
-//! login facts each answer keeps, the account a conversation names first, and a wait for a reset.
+//! What harness keeps of the accounts model answers a service from: the account a conversation
+//! names first, the route and answerers each answer moves, and a wait for a reset.
 use super::*;
 use model_wire::{Block, Class, Event, Lane, Stop};
 
@@ -187,21 +187,6 @@ fn limited_on(chain: &MockChain, service: &str, thread: u64, account: &str) {
     answer(chain, &request, Answer::Output(abi::encode(&limited)));
 }
 
-fn budget_now(chain: &MockChain) -> BudgetReport {
-    let Reply::BudgetFacts(report) = chain.query(PROGRAM, &Query::BudgetFacts).unwrap() else {
-        panic!("the budget answers as one")
-    };
-    report.budget
-}
-
-fn facts_now(chain: &MockChain) -> Vec<(String, String)> {
-    let Reply::BudgetFacts(report) = chain.query(PROGRAM, &Query::BudgetFacts).unwrap() else {
-        panic!("the budget answers as one")
-    };
-    let each = report.facts.into_iter();
-    each.map(|fact| (fact.service, fact.account)).collect()
-}
-
 pub(super) fn route_now(chain: &MockChain, thread: u64) -> Option<(String, Option<String>)> {
     let Reply::Route(route) = chain.query(PROGRAM, &Query::Route { thread }).unwrap() else {
         panic!("a route answers as one")
@@ -286,56 +271,6 @@ fn held_for_the_reset(chain: &MockChain, thread: u64) -> bool {
 }
 
 #[test]
-fn each_answer_keeps_the_facts_of_the_account_its_service_names() {
-    let world = world();
-    let chain = &world.chain;
-    let first = world.mention("m1", "hello");
-    chain.at(2, 10_000);
-    model_read(chain);
-    chain.at(3, 60_000);
-    says_as(chain, first, "a");
-    let a = (SERVICE.to_owned(), "a".to_owned());
-    assert_eq!(facts_now(chain), std::slice::from_ref(&a));
-    world.mention("m2", "again");
-    chain.at(4, 120_000);
-    says_as(chain, first, "a");
-    new_thread_retiring_the_current_one(&world);
-    let second = world.mention("m3", "a new one");
-    assert_ne!(second, first);
-    chain.at(5, 150_000);
-    says_as(chain, second, "b");
-    let b = (SERVICE.to_owned(), "b".to_owned());
-    assert_eq!(facts_now(chain), [a, b]);
-}
-
-#[test]
-fn the_budget_reply_says_each_services_pace() {
-    let world = world();
-    let chain = &world.chain;
-    let thread = world.mention("m1", "hello");
-    chain.at(2, 10_000);
-    model_read(chain);
-    chain.at(3, 60_000);
-    says_as(chain, thread, "a");
-    world.mention("m2", "again");
-    chain.at(4, 90_000);
-    says_as(chain, thread, "a");
-    chain.at(5, 100_000);
-    let pace = ServicePace {
-        service: SERVICE.into(),
-        last_minute: 1,
-        this_minute: 2,
-    };
-    let expected = BudgetReport {
-        time: 100_000,
-        turns: 0,
-        services: vec![pace],
-        reads: Vec::new(),
-    };
-    assert_eq!(budget_now(chain), expected);
-}
-
-#[test]
 fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_another() {
     let mut world = world();
     offered(&mut world, &["a", "b"]);
@@ -394,50 +329,6 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
         Some("b"),
         "then the one that answered it last"
     );
-}
-
-fn placed_now(chain: &MockChain) -> Vec<(u64, AccountNumber, Option<String>, Option<String>)> {
-    let asked = Query::Placed {
-        page: PageRequest::first(20),
-    };
-    let Reply::Placed(page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Placed answers a page");
-    };
-    let turns = page.items.into_iter();
-    turns
-        .map(|turn| (turn.thread, turn.agent, turn.service, turn.account))
-        .collect()
-}
-
-#[test]
-fn placed_lists_each_open_call_with_the_account_it_names_first() {
-    let mut world = world();
-    offered(&mut world, &["a", "b"]);
-    let chain = &world.chain;
-    let thread = world.mention("m1", "hello");
-    chain.at(2, 0);
-    model_read(chain);
-    chain.at(3, 0);
-    let (call, _) = turn_open(chain, thread);
-    assert_eq!(call.ask.account, "a");
-    let unnamed = (thread, world.agent, Some(SERVICE.to_owned()), None);
-    assert_eq!(
-        placed_now(chain),
-        [unnamed],
-        "a first call names no account"
-    );
-    says_as(chain, thread, "a");
-    assert!(placed_now(chain).is_empty(), "an answered call is not open");
-    world.mention("m2", "and now?");
-    chain.at(4, 0);
-    turn_open(chain, thread);
-    let named = (
-        thread,
-        world.agent,
-        Some(SERVICE.to_owned()),
-        Some("a".to_owned()),
-    );
-    assert_eq!(placed_now(chain), [named]);
 }
 
 #[test]

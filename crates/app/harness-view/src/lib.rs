@@ -57,8 +57,6 @@ pub struct Agents {
     #[serde(skip)]
     roster: Reread<Roster>,
     #[serde(skip)]
-    budget: Reread<read::Budgeted>,
-    #[serde(skip)]
     detail: Reread<Detail>,
     #[serde(default)]
     usage: usage::State,
@@ -84,8 +82,6 @@ pub struct Agents {
     doing: Option<String>,
     #[serde(skip)]
     routing: Option<Task<()>>,
-    #[serde(skip)]
-    asking_usage: Option<Task<()>>,
     #[serde(skip)]
     title: Option<String>,
     // the rooms named so far this session, and the newest head's time
@@ -139,6 +135,7 @@ fn widened(span: Option<(u64, u64)>, seq: u64) -> Option<(u64, u64)> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
     #[default]
+    #[serde(alias = "Budget")]
     List,
     Create,
     Agent(u64),
@@ -153,7 +150,6 @@ pub(crate) enum Screen {
     Part(u64, Part),
     Usage(u64),
     Stats,
-    Budget,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -279,7 +275,6 @@ fn moves_detail(detail: &Loadable<Detail>, agent: u64, wrote: &Written) -> bool 
         | Written::Held(_)
         | Written::Withheld(_)
         | Written::Partial(_)
-        | Written::Budget
         | Written::Armed(_) => false,
         Written::FinalError { agent: number, .. } => *number == agent,
     }
@@ -303,7 +298,6 @@ fn touched_of(thread: u64, agent: Option<u64>, written: &[Written]) -> Touched {
             Written::Tally(id) => touched.tally |= *id == thread,
             Written::Agent(number) => touched.setup |= agent == Some(*number),
             Written::Route => touched.setup = true,
-            Written::Budget => {}
             Written::Armed(id) => touched.armed |= *id == thread,
             Written::FinalError { thread: id, .. } => touched.failing |= *id == thread,
         }
@@ -384,10 +378,7 @@ impl View for Agents {
         })
         .detach();
         cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
-            Ok(_) => {
-                view.read_budget(cx);
-                view.elsewhere(cx);
-            }
+            Ok(_) => view.elsewhere(cx),
             Err(refusal) => cx.log_refused("model's live heads", &refusal),
         })
         .detach();
@@ -402,7 +393,6 @@ impl View for Agents {
         })
         .detach();
         self.refresh(cx);
-        self.ask_usage(cx);
     }
 }
 
@@ -423,7 +413,6 @@ impl Render for Agents {
 impl Agents {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.read_roster(cx);
-        self.read_budget(cx);
         self.read_screen(cx);
     }
 
@@ -446,12 +435,6 @@ impl Agents {
         });
         if roster {
             self.read_roster(cx);
-        }
-        let budget = written
-            .iter()
-            .any(|wrote| matches!(wrote, Written::Budget | Written::Route));
-        if budget {
-            self.read_budget(cx);
         }
         let spent = written
             .iter()
@@ -489,7 +472,7 @@ impl Agents {
                     self.read_stats(cx);
                 }
             }
-            Screen::List | Screen::Budget => {}
+            Screen::List => {}
         }
     }
 
@@ -523,7 +506,7 @@ impl Agents {
         }
     }
 
-    // a change heard while the roster, the budget or the agent is read reads it once more when
+    // a change heard while the roster or the agent is read reads it once more when
     // that read lands
     fn read_roster(&mut self, cx: &mut Context<Self>) {
         cx.reread(
@@ -531,29 +514,6 @@ impl Agents {
             |view| &mut view.roster,
             |view, cx| read::roster(cx.host(), view.rooms.clone(), view.now.clone()),
             Self::read_roster,
-        );
-    }
-
-    fn ask_usage(&mut self, cx: &mut Context<Self>) {
-        let asked = cx.host().ask::<Submit<model::Model>>(model::Op::AskUsage);
-        let told = |view: &mut Self, answer, cx: &mut Context<Self>| {
-            if let Err(why) = applied(answer) {
-                view.notice = Some(format!("Couldn’t ask model to read usage: {why}"));
-                cx.notify();
-            }
-        };
-        self.asking_usage = Some(cx.land(asked, told));
-    }
-
-    fn read_budget(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.budget,
-            |_, cx| {
-                let host = cx.host();
-                async move { read::budget(&host).await }
-            },
-            Self::read_budget,
         );
     }
 
@@ -626,7 +586,7 @@ impl Agents {
     fn read_screen(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
         match self.screen {
-            Screen::List | Screen::Budget => {}
+            Screen::List => {}
             Screen::Stats => self.read_stats(cx),
             Screen::Create => {
                 if let Some(provider) = self.draft.provider.clone() {
@@ -864,7 +824,7 @@ impl Agents {
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
             Screen::List => Screen::List,
-            Screen::Agent(_) | Screen::Accounts | Screen::Stats | Screen::Budget => Screen::List,
+            Screen::Agent(_) | Screen::Accounts | Screen::Stats => Screen::List,
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
@@ -1232,7 +1192,6 @@ impl Agents {
             Screen::Create => "Create an agent".to_owned(),
             Screen::Accounts => "Model accounts".to_owned(),
             Screen::Stats => "Stats".to_owned(),
-            Screen::Budget => "Model budget".to_owned(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(id) | Screen::Usage(id) => match self.transcript.ready() {
                 Some(Some(shown)) => format!(

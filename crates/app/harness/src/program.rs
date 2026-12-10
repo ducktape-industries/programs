@@ -10,8 +10,7 @@ use crate::conversations::{fork_thread, new_thread, open_thread};
 use crate::streams::streamed;
 use crate::waits::{unwait, wait};
 use crate::{
-    Op, PROGRAM, Query, Reply, attributed_as, bookings, budget, queries, resume, tallies, tools,
-    waits,
+    Op, PROGRAM, Query, Reply, attributed_as, bookings, queries, resume, tallies, tools, waits,
 };
 
 pub struct Harness;
@@ -236,8 +235,6 @@ impl Program for Harness {
             Query::Conversations { agent, page } => Ok(Reply::Conversations(
                 queries::conversations(ctx, agent, &page)?,
             )),
-            Query::BudgetFacts => Ok(Reply::BudgetFacts(budget::facts(ctx)?)),
-            Query::Placed { page } => Ok(Reply::Placed(crate::routes::placed(ctx, &page)?)),
             Query::ThreadCard { thread } => {
                 Ok(Reply::Agent(crate::kept::thread_card(ctx, thread)?))
             }

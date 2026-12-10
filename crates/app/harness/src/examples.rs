@@ -341,10 +341,6 @@ pub(crate) fn conversations() -> Query {
     }
 }
 
-pub(crate) fn budget_facts() -> Query {
-    Query::BudgetFacts
-}
-
 pub(crate) fn adopt_tallies() -> Op {
     Op::AdoptTallies {
         after: None,
@@ -444,10 +440,6 @@ pub(crate) fn post_facts() -> Query {
         messages: vec!["harness-11-post".into()],
         page: page(),
     }
-}
-
-pub(crate) fn placed() -> Query {
-    Query::Placed { page: page() }
 }
 
 pub(crate) fn tool() -> Query {

@@ -2,17 +2,15 @@
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
 use access_contract::Writers;
+use harness::Awaited;
 use harness::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
     ThreadRow, Usage, Window,
 };
-use harness::{Awaited, BudgetFact, BudgetReport, PlacedTurn};
 use identity::{Ownership, Party};
-use model::{Reading, UsageWindow};
 use view::prelude::*;
 
-use crate::read::{Account, Card, Detail, Roster, Transcript, Wait};
-use crate::ui::budget::{ended, shown_used};
+use crate::read::{Card, Detail, Roster, Transcript, Wait};
 use crate::{Agents, State, agent_state, links, thread_state};
 
 pub(crate) fn asking(asking: Asking) -> String {
@@ -858,132 +856,6 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
     match threshold_source(threshold) {
         Some(source) => format!("{} · {source}", compacts_words(threshold)),
         None => compacts_words(threshold),
-    }
-}
-
-pub(crate) const BUDGET_ORDER: &str = "A conversation asks the account that answered it last; a new one asks the ready account used longest ago. A limited account comes back at its reset.";
-pub(crate) fn budget_window_label(name: &str) -> String {
-    match name {
-        "five_hour" => "5 hours".into(),
-        "seven_day" => "7 days".into(),
-        "seven_day_opus" => "7 days, Opus".into(),
-        "seven_day_sonnet" => "7 days, Sonnet".into(),
-        "primary_window" => "primary".into(),
-        "secondary_window" => "secondary".into(),
-        other => other.replace('_', " "),
-    }
-}
-
-pub(crate) fn budget_via(row: &Account, fact: Option<&BudgetFact>) -> String {
-    match fact.and_then(|fact| fact.identity.as_deref()) {
-        Some(identity) => format!("{identity} · via {}", row.service()),
-        None => format!("via {}", row.service()),
-    }
-}
-
-pub(crate) fn budget_read(row: &Account, now: u64) -> String {
-    let read = row
-        .usage
-        .as_ref()
-        .and_then(|usage| Some((usage.reading.as_ref()?, usage.at)));
-    match read {
-        None => "usage not read yet".to_owned(),
-        Some((Reading::Windows(_), at)) => format!("usage read {}", clock_from(now, at)),
-        Some((Reading::Unread(why), _)) => format!("usage unread: {why}"),
-    }
-}
-
-pub(crate) fn budget_counts(row: &Account) -> String {
-    let counted = row.usage.as_ref();
-    let (answered, limited) = counted.map_or((0, 0), |usage| (usage.answered, usage.limited));
-    format!(
-        "{} answered · limited {}",
-        design::plural(answered, "call", "calls"),
-        design::plural(limited, "time", "times")
-    )
-}
-
-fn clock_from(now: u64, then: u64) -> String {
-    match design::day(now) == design::day(then) {
-        true => design::clock(then),
-        false => format!("{}, {}", design::day(then), design::clock(then)),
-    }
-}
-
-pub(crate) fn budget_swapped(fact: &BudgetFact, now: u64) -> Option<String> {
-    let previous = fact.previous.as_deref()?;
-    let changed = fact.changed?;
-    Some(format!("was {previous} until {}", clock_from(now, changed)))
-}
-
-pub(crate) fn budget_provider(provider: &str) -> String {
-    match provider {
-        "anthropic" => "Anthropic".to_owned(),
-        "openai" => "OpenAI".to_owned(),
-        other => other.to_owned(),
-    }
-}
-
-pub(crate) fn budget_calls(report: &BudgetReport, accounts: usize) -> String {
-    let calls = report.services.iter().map(|pace| pace.last_minute).sum();
-    format!(
-        "Model budget · {} · {} in the last minute · {} in flight",
-        design::plural(accounts as u64, "account", "accounts"),
-        design::plural(calls, "call", "calls"),
-        design::plural(report.turns, "turn", "turns")
-    )
-}
-
-pub(crate) fn budget_turns(
-    turns: &[&PlacedTurn],
-    lead: &str,
-    name: &dyn Fn(u64) -> String,
-) -> Option<String> {
-    if turns.is_empty() {
-        return None;
-    }
-    let mut counted: Vec<(u64, u64)> = Vec::new();
-    for turn in turns {
-        match counted.iter_mut().find(|(agent, _)| *agent == turn.agent) {
-            Some((_, count)) => *count += 1,
-            None => counted.push((turn.agent, 1)),
-        }
-    }
-    let each: Vec<String> = counted
-        .into_iter()
-        .map(|(agent, count)| match count {
-            1 => name(agent),
-            count => format!("{} ×{count}", name(agent)),
-        })
-        .collect();
-    let calls = design::plural(turns.len() as u64, "turn", "turns");
-    Some(format!("{calls} {lead}: {}", each.join(", ")))
-}
-
-pub(crate) fn budget_percent(window: &UsageWindow, now: u64) -> String {
-    format!("{}%", shown_used(window, now) / 10_000)
-}
-
-fn resets_at(now: u64, then: u64) -> String {
-    let (today, day) = (design::day(now), design::day(then));
-    if today == day {
-        return design::clock(then);
-    }
-    let year = today.rsplit_once(' ').map_or("", |(_, year)| year);
-    let date = day.strip_suffix(year).map_or(day.as_str(), str::trim_end);
-    format!("{date}, {}", design::clock(then))
-}
-
-pub(crate) fn budget_resets(window: &UsageWindow, now: u64) -> String {
-    if window.reset == 0 {
-        return "reset not read".to_owned();
-    }
-    match ended(window, now) {
-        true => "reset".to_owned(),
-        false => {
-            let at = resets_at(now, window.reset);
-            format!("resets {}", at.replace(' ', "\u{a0}"))
-        }
     }
 }
 

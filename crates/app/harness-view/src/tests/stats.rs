@@ -1,4 +1,4 @@
-//! The Stats tab beside Model budget: every agent's usage summed into figures and a row each that
+//! The Stats tab beside the agents: every agent's usage summed into figures and a row each that
 //! opens the agent's dashboard on the tab's range, and the conversations failing now.
 use super::*;
 
@@ -64,20 +64,12 @@ fn the_stats_tab_sums_every_agent_and_lists_the_conversations_failing_now() {
 }
 
 #[test]
-fn the_phone_root_has_agents_model_budget_and_stats_tabs() {
-    let unread = Net {
-        models: Vec::new(),
-        ..Net::default()
-    };
-    let (mut cx, _) = seated(unread, EDDY);
+fn the_phone_root_has_agents_and_stats_tabs_and_no_model_budget() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    let none = "Model holds no account yet.";
-    assert!(!cx.has_text(none), "the budget has a tab of its own");
-    cx.simulate_click("agents-tab-budget");
-    cx.run_until_parked();
-    assert!(cx.has_text(none), "{:?}", cx.texts());
+    assert!(!cx.has_text("Model budget"), "{:?}", cx.texts());
     cx.simulate_click("agents-tab-stats");
     cx.run_until_parked();
     for text in ["117 tokens a turn", "Failing now · 0"] {

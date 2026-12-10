@@ -1,7 +1,6 @@
 mod account_order;
 mod add_form;
 mod armed;
-mod budget;
 mod busy;
 mod compact_at;
 mod context;
@@ -302,14 +301,9 @@ struct Net {
     bound: Vec<u64>,
     // model's calls not answered yet, each named to its node
     pending: Vec<model::Call>,
-    // each thread's open settle window
-    budget: harness::BudgetReport,
-    facts: Vec<harness::BudgetFact>,
-    model_usage: Vec<model::AccountUse>,
     runs_no_model: bool,
     halo: Vec<(Vec<u8>, Vec<&'static str>)>,
     here: Option<Vec<u8>>,
-    placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
@@ -469,10 +463,6 @@ impl Default for Net {
             topics: Vec::new(),
             bound: Vec::new(),
             pending: vec![turn_request(41, 7, 9001)],
-            budget: harness::BudgetReport::default(),
-            facts: Vec::new(),
-            model_usage: Vec::new(),
-            placed: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
             failing: Vec::new(),
@@ -807,12 +797,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 status.unwrap_or(harness::SessionStatus::Live),
                 &asked,
             )),
-            harness::Query::BudgetFacts => {
-                harness::Reply::BudgetFacts(harness::BudgetFactsReport {
-                    budget: net.budget.clone(),
-                    facts: net.facts.clone(),
-                })
-            }
             harness::Query::Waits { agent, .. } => harness::Reply::Waits(page(
                 net.armed
                     .iter()
@@ -928,7 +912,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     writes: true,
                 },
             ]),
-            harness::Query::Placed { .. } => harness::Reply::Placed(page(net.placed.clone())),
             harness::Query::ProviderModels { provider, .. } => {
                 harness::Reply::ProviderModels(page(vec![harness::ProviderModel {
                     provider,
@@ -1019,7 +1002,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         }
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
-            model::Query::Usage { .. } => model::Reply::Usage(page(net.model_usage.clone())),
             model::Query::Order { provider } => {
                 let mut names: Vec<String> = (net.models.iter())
                     .filter(|held| held.account.provider == provider)
@@ -2422,169 +2404,6 @@ fn answered() -> Net {
     net
 }
 
-fn budget_fact(service: &str, account: &str, identity: Option<&str>) -> harness::BudgetFact {
-    harness::BudgetFact {
-        service: service.into(),
-        account: account.into(),
-        provider: Some("anthropic".into()),
-        identity: identity.map(str::to_owned),
-        previous: None,
-        changed: None,
-    }
-}
-
-fn budgeted() -> Net {
-    fn window(name: &str, used: u64, hours: u64) -> model::UsageWindow {
-        model::UsageWindow {
-            name: name.into(),
-            used,
-            reset: NOW + hours * 3_600_000,
-        }
-    }
-    fn read(
-        provider: &str,
-        name: &str,
-        ago: u64,
-        windows: Vec<model::UsageWindow>,
-        (answered, limited): (u64, u64),
-    ) -> model::AccountUse {
-        model::AccountUse {
-            provider: provider.into(),
-            name: name.into(),
-            reading: Some(model::Reading::Windows(windows)),
-            at: NOW - ago * 60_000,
-            answered,
-            limited,
-        }
-    }
-    let hour = 3_600_000;
-    let unread = model::Reading::Unread("the provider answered 401".into());
-    let usage = vec![
-        read(
-            "models",
-            "anthropic1-eph",
-            900,
-            vec![
-                window("five_hour", 0, 1),
-                window("seven_day", 780_000, 130),
-                window("seven_day_opus", 0, 130),
-            ],
-            (412, 0),
-        ),
-        read(
-            "models",
-            "anthropic3-eph",
-            900,
-            vec![
-                window("five_hour", 0, 1),
-                window("seven_day", 1_000_000, 7),
-                window("seven_day_opus", 0, 7),
-            ],
-            (1288, 3),
-        ),
-        read(
-            "models",
-            "jesse.claude.ext.5",
-            120,
-            vec![
-                window("five_hour", 0, 3),
-                window("seven_day", 460_000, 110),
-                window("seven_day_opus", 0, 110),
-            ],
-            (96, 0),
-        ),
-        read(
-            "zk-claude",
-            "zk-dev-1",
-            0,
-            vec![
-                window("five_hour", 160_000, 4),
-                window("seven_day", 670_000, 89),
-            ],
-            (2051, 1),
-        ),
-        read(
-            "zk-claude",
-            "zk-dev-2",
-            0,
-            vec![
-                window("five_hour", 480_000, 2),
-                window("seven_day", 490_000, 110),
-            ],
-            (1730, 4),
-        ),
-        read(
-            "zk-claude",
-            "zk-dev-3",
-            240,
-            vec![window("five_hour", 0, 1), window("seven_day", 990_000, 26)],
-            (640, 0),
-        ),
-        model::AccountUse {
-            reading: Some(unread),
-            ..read("zk-claude", "zk-dev-codex", 480, Vec::new(), (12, 0))
-        },
-    ];
-    let placed =
-        |thread: u64, agent: u64, service: &str, account: Option<&str>| harness::PlacedTurn {
-            thread,
-            agent,
-            place: "chat/general".into(),
-            service: Some(service.into()),
-            account: account.map(str::to_owned),
-        };
-    Net {
-        budget: harness::BudgetReport {
-            time: NOW,
-            turns: 10,
-            services: vec![harness::ServicePace {
-                service: "zk-claude".into(),
-                last_minute: 21,
-                this_minute: 28,
-            }],
-            reads: Vec::new(),
-        },
-        facts: vec![
-            budget_fact("models", "anthropic1-eph", Some("org-01de")),
-            budget_fact("models", "anthropic3-eph", Some("org-29bc")),
-            budget_fact("models", "jesse.claude.ext.5", Some("org-41c3")),
-            harness::BudgetFact {
-                previous: Some("acct-12c9".into()),
-                changed: Some(NOW - 40 * 60_000),
-                ..budget_fact("zk-claude", "zk-dev-1", Some("acct-7f3a"))
-            },
-            budget_fact("zk-claude", "zk-dev-2", None),
-            budget_fact("zk-claude", "zk-dev-3", None),
-            harness::BudgetFact {
-                provider: Some("openai".into()),
-                ..budget_fact("zk-claude", "zk-dev-codex", None)
-            },
-        ],
-        models: vec![
-            model_account("models", "anthropic1-eph", None),
-            model_account("models", "anthropic3-eph", None),
-            model_account("models", "jesse.claude.ext.5", None),
-            model_account("zk-claude", "zk-dev-1", None),
-            model_account("zk-claude", "zk-dev-2", Some(NOW + 2 * hour)),
-            model_account("zk-claude", "zk-dev-3", None),
-            model_account("zk-claude", "zk-dev-codex", None),
-        ],
-        model_usage: usage,
-        placed: vec![
-            placed(1, SCOUT, "zk-claude", Some("zk-dev-1")),
-            placed(2, SCOUT, "zk-claude", Some("zk-dev-1")),
-            placed(3, ATLAS, "zk-claude", Some("zk-dev-1")),
-            placed(4, PAGER, "zk-claude", Some("zk-dev-1")),
-            placed(5, ATLAS, "zk-claude", Some("zk-dev-2")),
-            placed(6, ATLAS, "zk-claude", Some("zk-dev-2")),
-            placed(7, SCOUT, "zk-claude", Some("zk-dev-2")),
-            placed(8, PAGER, "zk-claude", Some("zk-dev-2")),
-            placed(9, SCOUT, "models", None),
-        ],
-        ..Net::default()
-    }
-}
-
 /// How wide and tall a screen is drawn: the desktop's view beside the app's sidebar, a phone.
 const DESK: (u32, u32) = (1044, 760);
 const PHONE: (u32, u32) = (390, 844);
@@ -2655,7 +2474,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         cx
     };
     let wide = |width: u32, clicks: &[&str]| {
-        let mut cx = open(budgeted(), false, &[]);
+        let mut cx = open(Net::default(), false, &[]);
         cx.simulate_resize(width as f32, DESK.1 as f32);
         cx.run_until_parked();
         for click in clicks {
@@ -2672,7 +2491,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         let mut cx = open(
             Net {
                 usage: busy::busy(),
-                ..budgeted()
+                ..Net::default()
             },
             false,
             &[],
@@ -2713,9 +2532,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ),
         ("D1-list", open(Net::default(), false, &[]), DESK),
         ("D1-visitor", visitor, DESK),
-        ("D1-budget", open(budgeted(), false, &[]), DESK),
-        ("D1-budget-1280", wide(1280, &[]), (1280, DESK.1)),
-        ("D1-budget-2400", wide(2400, &[]), (2400, DESK.1)),
+        ("D1-list-2400", wide(2400, &[]), (2400, DESK.1)),
         ("D1-agent-2400", wide(2400, &["agent-12"]), (2400, DESK.1)),
         ("D2-agent", open(Net::default(), false, &["agent-12"]), DESK),
         (
@@ -2780,7 +2597,6 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             DESK,
         ),
         ("P1-list", open(Net::default(), true, &[]), PHONE),
-        ("P1-budget", open(budgeted(), true, &[]), PHONE),
         ("P2-agent", open(Net::default(), true, &["agent-12"]), PHONE),
         (
             "P2-setup-edit",

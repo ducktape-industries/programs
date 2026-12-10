@@ -3,7 +3,6 @@
 //! with each other's; their words are `words`'. Colour says something: an agent's tint, a state.
 pub(crate) mod accounts;
 mod agent;
-pub(crate) mod budget;
 mod context;
 mod create;
 mod list;
@@ -28,13 +27,9 @@ use crate::{Agents, Picture, Screen, State};
 const LIST: f32 = 400.;
 
 pub(crate) fn docked(view: &Agents) -> bool {
-    let opens = matches!(
-        view.screen,
-        Screen::List | Screen::Budget | Screen::Stats | Screen::Agent(_)
-    );
+    let beside_the_list = matches!(view.screen, Screen::Stats | Screen::Agent(_));
     let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
-    let side = f32::from(budget::narrowest(budget::SESSION_WEEKLY_SCOPED, view.rem));
-    opens && design::docks(view.width, keeps, side)
+    beside_the_list && design::docks(view.width, keeps, LIST)
 }
 
 pub(crate) fn side_width(view: &Agents) -> f32 {
@@ -45,12 +40,13 @@ pub(crate) fn side_width(view: &Agents) -> f32 {
     }
 }
 
-fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let side = match view.screen {
-        Screen::Agent(agent) => agent::body(view, agent, cx, theme, ladder),
-        Screen::Stats => stats::body(view, cx, theme, ladder),
-        _ => budget_or_waiting(view, cx, theme, ladder),
-    };
+fn split(
+    view: &Agents,
+    side: AnyElement,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     div()
         .flex_1()
         .min_h_0()
@@ -79,38 +75,33 @@ fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
         .into_any_element()
 }
 
-pub(crate) fn budget_or_waiting(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    budget::strip(view, theme, ladder)
-        .map(|strip| strip.into_any_element())
-        .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
-        .unwrap_or_else(|| div().into_any_element())
-}
-
 pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
     let docked = docked(view);
-    let screen = match view.screen {
-        _ if docked => split(view, cx, &theme, ladder),
-        Screen::List | Screen::Budget => list::render(view, cx, &theme, ladder),
-        Screen::Stats => div()
+    let screen = match (docked, view.screen) {
+        (true, Screen::Agent(agent)) => {
+            let side = agent::body(view, agent, cx, &theme, ladder);
+            split(view, side, cx, &theme, ladder)
+        }
+        (true, Screen::Stats) => {
+            let side = stats::body(view, cx, &theme, ladder);
+            split(view, side, cx, &theme, ladder)
+        }
+        (_, Screen::List) => list::render(view, cx, &theme, ladder),
+        (_, Screen::Stats) => div()
             .flex()
             .flex_col()
             .gap(space::BLOCK)
             .child(back("stats-back", "Agents".to_owned(), cx, &theme, ladder))
             .child(stats::body(view, cx, &theme, ladder))
             .into_any_element(),
-        Screen::Create => create::render(view, cx, &theme, ladder),
-        Screen::Agent(agent) | Screen::Part(agent, _) => {
+        (_, Screen::Create) => create::render(view, cx, &theme, ladder),
+        (_, Screen::Agent(agent) | Screen::Part(agent, _)) => {
             agent::render(view, agent, cx, &theme, ladder)
         }
-        Screen::Thread(id) | Screen::Usage(id) => thread::render(view, id, cx, &theme, ladder),
-        Screen::Accounts => div()
+        (_, Screen::Thread(id) | Screen::Usage(id)) => thread::render(view, id, cx, &theme, ladder),
+        (_, Screen::Accounts) => div()
             .flex()
             .flex_col()
             .gap(space::BLOCK)

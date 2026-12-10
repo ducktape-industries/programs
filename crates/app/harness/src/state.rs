@@ -99,8 +99,6 @@ pub const REPORTS: Map<(AccountNumber, u64), String> = Map::new("report/");
 pub const REPORTING: Set<AccountNumber> = Set::new("reporting/");
 pub const DROPPED: Map<(AccountNumber, AccountNumber, u64), String> = Map::new("report-dropped/");
 // a thread whose general input waits out its agent's `settle`, and the wake-up that ends it
-pub const BUDGET_FACTS: Map<(String, String), BudgetFacts> = Map::new("budget-facts/");
-pub const PACES: Map<String, Pace> = Map::new("pace/");
 pub const COUNT: Item<u64> = Item::new("count");
 pub const WATCHES: crate::recode::Watches = crate::recode::Watches::new("watched/");
 pub const CUT_WATCHES: Map<u64, Shrunk<WatchHead>> = Map::new("watch/");
@@ -309,22 +307,6 @@ pub struct Tick {
     pub time: u64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct BudgetFacts {
-    pub provider: Option<String>,
-    pub identity: Option<String>,
-    pub previous: Option<String>,
-    pub changed: Option<u64>,
-}
-
-// a service's answers in clock minute `minute` (block time / 60 s), and in the minute before it
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Pace {
-    pub minute: u64,
-    pub calls: u64,
-    pub before: u64,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pick {
     pub service: String,
@@ -350,7 +332,6 @@ pub enum Written {
     Tally(u64),
     Agent(AccountNumber),
     Route,
-    Budget,
     Armed(u64),
     FinalError { agent: AccountNumber, thread: u64 },
 }
@@ -368,7 +349,7 @@ impl Written {
             | Written::Frame { thread, .. }
             | Written::Call { thread, .. }
             | Written::FinalError { thread, .. } => Some(*thread),
-            Written::Agent(_) | Written::Route | Written::Budget => None,
+            Written::Agent(_) | Written::Route => None,
         }
     }
 
@@ -385,7 +366,6 @@ impl Written {
             Written::Tally(thread) => TALLIES.key(thread),
             Written::Agent(agent) => CURRENT.key(agent),
             Written::Route => PROVIDER_WINDOWS.key(&()),
-            Written::Budget => BUDGET_FACTS.key(&()),
             Written::Armed(thread) => ARMED.key(thread),
             Written::FinalError { agent, thread } => FINAL_ERRORS.key(&(*agent, *thread)),
         }
@@ -447,15 +427,6 @@ pub fn written(key: &[u8]) -> Option<Written> {
         if let Some(agent) = under::<AccountNumber>(&prefix, key) {
             return Some(Written::Agent(agent));
         }
-    }
-    let budget = [
-        BUDGET_FACTS.key(&()),
-        PACES.key(&()),
-        FLIGHTS.key(&()),
-        MODEL_ASKS.key(&()),
-    ];
-    if budget.iter().any(|prefix| key.starts_with(prefix)) {
-        return Some(Written::Budget);
     }
     let routes = [
         PROVIDER_WINDOWS.key(&()),
@@ -542,8 +513,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SWEEP_AT.table(),
     REPORTS.table(),
     DROPPED.table(),
-    BUDGET_FACTS.table(),
-    PACES.table(),
+    crate::retired::BUDGET_FACTS.table(),
+    crate::retired::PACES.table(),
     COUNT.table(),
     WATCHES.table(),
     CUT_WATCHES.table(),

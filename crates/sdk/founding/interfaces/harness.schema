@@ -1089,41 +1089,6 @@
       }
     ],
     [
-      "BudgetFact",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "account",
-                "String"
-              ],
-              [
-                "provider",
-                "Option<String>"
-              ],
-              [
-                "identity",
-                "Option<String>"
-              ],
-              [
-                "previous",
-                "Option<String>"
-              ],
-              [
-                "changed",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "BudgetFacts",
       {
         "struct": {
@@ -1144,52 +1109,6 @@
               [
                 "changed",
                 "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "BudgetFactsReport",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "budget",
-                "BudgetReport"
-              ],
-              [
-                "facts",
-                "Vec<BudgetFact>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "BudgetReport",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "time",
-                "u64"
-              ],
-              [
-                "turns",
-                "u64"
-              ],
-              [
-                "services",
-                "Vec<ServicePace>"
-              ],
-              [
-                "reads",
-                "Vec<StatusRead>"
               ]
             ]
           }
@@ -6048,29 +5967,6 @@
       }
     ],
     [
-      "PageResponse<PlacedTurn>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<PlacedTurn>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<PostFacts>",
       {
         "struct": {
@@ -6825,37 +6721,6 @@
       }
     ],
     [
-      "PlacedTurn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "place",
-                "String"
-              ],
-              [
-                "service",
-                "Option<String>"
-              ],
-              [
-                "account",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PostFacts",
       {
         "struct": {
@@ -7252,11 +7117,6 @@
               "Query__Conversations"
             ],
             [
-              38,
-              "BudgetFacts",
-              "Query__BudgetFacts"
-            ],
-            [
               42,
               "ThreadCard",
               "Query__ThreadCard"
@@ -7325,11 +7185,6 @@
               55,
               "Meter",
               "Query__Meter"
-            ],
-            [
-              56,
-              "Placed",
-              "Query__Placed"
             ],
             [
               57,
@@ -7620,14 +7475,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Query__BudgetFacts",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -8036,21 +7883,6 @@
               [
                 "thread",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Placed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -8955,11 +8787,6 @@
               "Reply__Conversations"
             ],
             [
-              33,
-              "BudgetFacts",
-              "Reply__BudgetFacts"
-            ],
-            [
               36,
               "ConversationModels",
               "Reply__ConversationModels"
@@ -9013,11 +8840,6 @@
               46,
               "Meter",
               "Reply__Meter"
-            ],
-            [
-              47,
-              "Placed",
-              "Reply__Placed"
             ],
             [
               48,
@@ -9192,18 +9014,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Booking>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__BudgetFacts",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "BudgetFactsReport"
             ]
           }
         }
@@ -9444,18 +9254,6 @@
           "fields": {
             "unnamed_fields": [
               "Option<Partial>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Placed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<PlacedTurn>"
             ]
           }
         }
@@ -10407,29 +10205,6 @@
       }
     ],
     [
-      "ServicePace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "last_minute",
-                "u64"
-              ],
-              [
-                "this_minute",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Session",
       {
         "struct": {
@@ -10660,93 +10435,6 @@
               [
                 "tables",
                 "Tables<harness>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "StatusOutcome",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Read",
-              "StatusOutcome__Read"
-            ],
-            [
-              1,
-              "Unavailable",
-              "StatusOutcome__Unavailable"
-            ],
-            [
-              2,
-              "Failed",
-              "StatusOutcome__Failed"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "StatusOutcome__Failed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "StatusOutcome__Read",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "accounts",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "StatusOutcome__Unavailable",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "StatusRead",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
-                "u64"
-              ],
-              [
-                "outcome",
-                "StatusOutcome"
               ]
             ]
           }
@@ -13514,19 +13202,6 @@
       }
     ],
     [
-      "Vec<BudgetFact>",
-      {
-        "sequence": {
-          "elements": "BudgetFact",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<CallRow>",
       {
         "sequence": {
@@ -13787,19 +13462,6 @@
       }
     ],
     [
-      "Vec<PlacedTurn>",
-      {
-        "sequence": {
-          "elements": "PlacedTurn",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<PostFacts>",
       {
         "sequence": {
@@ -13891,19 +13553,6 @@
       }
     ],
     [
-      "Vec<ServicePace>",
-      {
-        "sequence": {
-          "elements": "ServicePace",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Session>",
       {
         "sequence": {
@@ -13921,19 +13570,6 @@
       {
         "sequence": {
           "elements": "Spoken",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<StatusRead>",
-      {
-        "sequence": {
-          "elements": "StatusRead",
           "length_range": {
             "end": 4294967295,
             "start": 0

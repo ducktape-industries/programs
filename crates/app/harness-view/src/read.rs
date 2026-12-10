@@ -184,51 +184,6 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     })
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Account {
-    pub held: model::Held,
-    pub usage: Option<model::AccountUse>,
-}
-
-impl Account {
-    pub(crate) fn service(&self) -> &str {
-        &self.held.account.provider
-    }
-
-    pub(crate) fn name(&self) -> &str {
-        &self.held.account.name
-    }
-
-    pub(crate) fn windows(&self) -> &[model::UsageWindow] {
-        let reading = self.usage.as_ref().and_then(|usage| usage.reading.as_ref());
-        match reading {
-            Some(model::Reading::Windows(windows)) => windows,
-            _ => &[],
-        }
-    }
-}
-
-#[derive(PartialEq)]
-pub(crate) struct Budgeted {
-    pub report: harness::BudgetFactsReport,
-    pub accounts: Vec<Account>,
-    pub placed: Vec<harness::PlacedTurn>,
-}
-
-pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
-    let report = host.query(harness::ask::BudgetFacts).await?;
-    let placed = host
-        .query_all(|after| harness::ask::Placed { page: page(after) })
-        .await?;
-    let held = held_accounts(host).await?;
-    let usage = usage_read(host).await?;
-    Ok(Budgeted {
-        report,
-        accounts: joined(held, usage),
-        placed,
-    })
-}
-
 async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {
     let read = host
         .query_all(|after| model::ask::Accounts { page: page(after) })
@@ -237,28 +192,6 @@ async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
         read => read,
     }
-}
-
-async fn usage_read(host: &Host) -> Result<Vec<model::AccountUse>, Error> {
-    let read = host
-        .query_all(|after| model::ask::Usage { page: page(after) })
-        .await;
-    match read {
-        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
-        read => read,
-    }
-}
-
-pub(crate) fn joined(held: Vec<model::Held>, usage: Vec<model::AccountUse>) -> Vec<Account> {
-    let row = |held: model::Held| {
-        let account = &held.account;
-        let of = |used: &&model::AccountUse| {
-            used.provider == account.provider && used.name == account.name
-        };
-        let usage = usage.iter().find(of).cloned();
-        Account { held, usage }
-    };
-    held.into_iter().map(row).collect()
 }
 
 /// How many of `service`'s accounts model holds ready on a node it is placed on.

@@ -31,7 +31,6 @@ use crate::{
 
 struct Asked {
     wire: Wire,
-    provider: String,
     service: String,
     account: Option<String>,
     thread: u64,
@@ -356,7 +355,6 @@ async fn call_model(
     let bytes = answer.map_err(|error| Failure::unreached(&error))?;
     let response: http::Response = abi::decode(&bytes)
         .map_err(|_| Failure::last("the model answer is not an HTTP response"))?;
-    crate::budget::seen(ctx, &asked.service, &asked.provider, &response);
     routes::heard(ctx, asked.thread, &response);
     let answered_a_prompt = prompted && response.status == 200;
     if answered_a_prompt {
@@ -1160,7 +1158,6 @@ fn plan(
     };
     let asked = Asked {
         wire: Wire::Harness,
-        provider: model.provider.clone(),
         service: pick.service,
         account: pick.account,
         thread: thread.id,

@@ -217,8 +217,9 @@ one `Query::ProviderModels { provider, page }` read before (`provider-model/`), 
 or a founding picks a model by its id. A configuration that names no provider
 (`Configured::Unprovided`, its configuration kept so its setup can name one) or a provider no
 ready account serves asks no model. The routes, pool switches, preferred services and
-passed-over services harness kept before the one pool are let go by `RetireRoutes { limit }`, at
-most limit rows a call, run again until it is refused as not_found.
+passed-over services harness kept before the one pool, and the retired budget's per-service paces
+and per-account login facts, are let go by `RetireRoutes { limit }`, at most limit rows a call,
+run again until it is refused as not_found.
 The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
@@ -244,10 +245,7 @@ What each account has used is model's to read: `AskUsage` has each node that hol
 its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node answers `Usage`,
 and `Query::Usage { page }` reads each held account's last reading (its windows with their share
 used and reset, or why they could not be read, and when), with the calls it answered and the
-times its provider limited it since model began counting. harness keeps only how often it called
-each service and the login each answer names (`BudgetFacts`).
-`Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
-provider (as `service`) and account (none until an answer names it).
+times its provider limited it since model began counting. harness keeps none of it.
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account and service moves and ordinary Resume calls. Each retry within it
 goes on the next block, or once the model's own named wait ends. A call the node answering it

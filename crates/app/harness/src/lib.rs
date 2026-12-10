@@ -4,7 +4,6 @@
 mod adopt;
 mod agents;
 mod bookings;
-mod budget;
 mod calls;
 mod cards;
 mod channels;
@@ -1206,55 +1205,6 @@ pub struct AgentTools {
     pub problems: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct BudgetReport {
-    pub time: u64,
-    pub turns: u64,
-    pub services: Vec<ServicePace>,
-    pub reads: Vec<StatusRead>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct StatusRead {
-    pub service: String,
-    pub height: u64,
-    pub time: u64,
-    pub outcome: StatusOutcome,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum StatusOutcome {
-    // it named this many accounts, each now on its row
-    Read { accounts: u64 },
-    // the service keeps no status to read (it answered 404)
-    Unavailable,
-    // why it could not be read
-    Failed(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ServicePace {
-    pub service: String,
-    pub last_minute: u64,
-    pub this_minute: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct BudgetFactsReport {
-    pub budget: BudgetReport,
-    pub facts: Vec<BudgetFact>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct BudgetFact {
-    pub service: String,
-    pub account: String,
-    pub provider: Option<String>,
-    pub identity: Option<String>,
-    pub previous: Option<String>,
-    pub changed: Option<u64>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Route {
     pub service: String,
@@ -1267,15 +1217,6 @@ pub struct Route {
 pub struct Routed {
     pub thread: u64,
     pub route: Route,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PlacedTurn {
-    pub thread: u64,
-    pub agent: AccountNumber,
-    pub place: String,
-    pub service: Option<String>,
-    pub account: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1545,10 +1486,6 @@ pub enum Query {
         agent: AccountNumber,
         page: PageRequest,
     } = 37,
-    #[ask(Reply::BudgetFacts(BudgetFactsReport))]
-    #[reads(state::PACES, state::FLIGHTS, state::MODEL_ASKS, state::BUDGET_FACTS)]
-    #[tool_query(description = "Each model service's calls in the last whole minute and this one, and the turns in flight, with what harness learned of each account its answers named: the provider its calls were for, the login its gate names behind it, and the login before that with when it changed. What an account has used is model's Usage query.", example = examples::budget_facts)]
-    BudgetFacts,
     #[ask(Reply::Agent(Option<AgentSetup>))]
     #[tool_query(description = "Card, as one conversation runs it: its agent's setup without the system prompt, with the model, max_tokens, thinking, compact_at, provider and service the conversation keeps from when it started laid over the agent's front matter, and that model's route and window; null for no such conversation.", example = examples::thread_card)]
     ThreadCard { thread: u64 } = 42,
@@ -1708,10 +1645,6 @@ pub enum Query {
         agent: Option<u64>,
         page: PageRequest,
     },
-    #[ask(Reply::Placed(PageResponse<PlacedTurn>))]
-    #[reads(state::PICKS, state::THREADS)]
-    #[tool_query(description = "The model calls open now, a page at a time: each one's conversation, agent and place, the provider it asked model and the account it named first; the account is null for a call that named none, which model gives the ready account used longest ago.", example = examples::placed)]
-    Placed { page: PageRequest },
     #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
     #[reads(usage::hours::BY_MODEL, usage::hours::PROVIDERS)]
     #[tool_query(
@@ -1721,7 +1654,7 @@ pub enum Query {
         from: u64,
         to: u64,
         page: PageRequest,
-    },
+    } = 57,
     #[ask(Reply::UsageThreadHours(PageResponse<ThreadHour>))]
     #[reads(usage::hours::BY_THREAD)]
     #[tool_query(
@@ -1934,7 +1867,6 @@ pub enum Reply {
     Cards(PageResponse<AgentCard>),
     FinalErrors(PageResponse<FinalError>) = 30,
     Conversations(PageResponse<Conversation>) = 32,
-    BudgetFacts(BudgetFactsReport),
     ConversationModels(PageResponse<ConversationModel>) = 36,
     LastTurn(Option<u64>),
     Sessions(PageResponse<Session>),
@@ -1946,8 +1878,7 @@ pub enum Reply {
     Usage(UsagePage),
     UsageEgress(PageResponse<UsageEgress>),
     Meter(PageResponse<MeterRow>),
-    Placed(PageResponse<PlacedTurn>),
-    UsageHours(PageResponse<UsageHour>),
+    UsageHours(PageResponse<UsageHour>) = 48,
     UsageThreadHours(PageResponse<ThreadHour>),
     UsageStats(UsageStats),
     UsageCalls(UsagePage),
@@ -2447,7 +2378,7 @@ fn query_variants_only_append() {
             "FinalErrors",
             "-",
             "Conversations",
-            "BudgetFacts",
+            "-",
             "-",
             "-",
             "-",
@@ -2465,7 +2396,7 @@ fn query_variants_only_append() {
             "Usage",
             "UsageEgress",
             "Meter",
-            "Placed",
+            "-",
             "UsageHours",
             "UsageThreadHours",
             "UsageStats",
