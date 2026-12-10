@@ -597,7 +597,7 @@ fn said(body: &PreviewBody) -> Option<String> {
     match body {
         PreviewBody::Words(said) => Some(said.clone()),
         PreviewBody::Lines { lines, .. } => Some(lines.join("\n")),
-        PreviewBody::Nothing | PreviewBody::Page => None,
+        PreviewBody::Nothing | PreviewBody::Page | PreviewBody::Op { .. } => None,
     }
 }
 

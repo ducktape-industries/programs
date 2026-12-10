@@ -1,0 +1,11 @@
+[package]
+name = "approvals-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+approvals = { path = ".." }
+program = { path = "../../../sdk/program" }

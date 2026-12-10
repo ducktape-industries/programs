@@ -867,11 +867,32 @@ impl MockChain {
         }
     }
 
-    fn sender(&self, program: &ProgramId, acting: Option<AccountNumber>, own: &Sender) -> Sender {
-        match acting {
-            None => own.clone(),
-            Some(account) => self.run_by(program, account),
+    fn sender(
+        &self,
+        env: &Env,
+        acting: Option<AccountNumber>,
+        own: &Sender,
+    ) -> Result<(Origin, Option<Principal>), Error> {
+        let as_the_program = |sender| (Origin::Program(env.program.clone()), sender);
+        let Some(account) = acting else {
+            return own.clone().map(as_the_program);
+        };
+        if let Some(origin) = self.forwarded_origin(env, account) {
+            return Ok((origin, Some(Principal::Account(account))));
         }
+        self.run_by(&env.program, account).map(as_the_program)
+    }
+
+    fn forwarded_origin(&self, env: &Env, account: AccountNumber) -> Option<Origin> {
+        let fills_approvals = self
+            .roles
+            .get(role::APPROVALS)
+            .is_some_and(|bound| *bound == env.program);
+        let sent_by_the_account = env.sender == Some(Principal::Account(account));
+        let signed_to_it_directly = env.cause == Cause::Direct;
+        let signed = matches!(&env.origin, Origin::Signed(key) if !key.is_empty());
+        let forwards = fills_approvals && sent_by_the_account && signed_to_it_directly && signed;
+        forwards.then(|| env.origin.clone())
     }
 
     fn run_by(&self, program: &ProgramId, account: AccountNumber) -> Sender {
@@ -1079,14 +1100,14 @@ impl MockChain {
                 program: env.program.clone(),
                 seq: first + seq as u64,
             };
-            let sender = self.sender(&env.program, message.acting, &emitter);
-            let ran = match sender {
+            let acted = self.sender(env, message.acting, &emitter);
+            let ran = match acted {
                 Err(refusal) => Run::finished(Err(refusal)),
-                Ok(sender) => {
+                Ok((origin, sender)) => {
                     let env = self.nested(
                         env,
                         &message.target,
-                        &env.program,
+                        origin,
                         sender,
                         Cause::Message(id.clone()),
                     );
@@ -1130,7 +1151,8 @@ impl MockChain {
     ) -> Result<Vec<u8>, Error> {
         let sender = self.account(Asked::OfProgram(by.clone()))?;
         let emitter = id.program.clone();
-        let env = self.nested(env, &emitter, by, sender, Cause::Reply { id, outcome });
+        let origin = Origin::Program(by.clone());
+        let env = self.nested(env, &emitter, origin, sender, Cause::Reply { id, outcome });
         self.run_frame(env, Call::Execute(&[]), Waiter::Nobody, depth)
             .outcome
     }
@@ -1139,13 +1161,13 @@ impl MockChain {
         &self,
         env: &Env,
         me: &ProgramId,
-        origin: &ProgramId,
+        origin: Origin,
         sender: Option<Principal>,
         cause: Cause,
     ) -> Env {
         Env {
             program: me.clone(),
-            origin: Origin::Program(origin.clone()),
+            origin,
             sender,
             cause,
             ..env.clone()
@@ -1209,11 +1231,10 @@ impl MockChain {
                 }
                 continue;
             }
-            let ran = match self.sender(&env.program, acting, &caller) {
+            let ran = match self.sender(env, acting, &caller) {
                 Err(refusal) => Run::finished(Err(refusal)),
-                Ok(sender) => {
-                    let mut env =
-                        self.nested(env, &target, &env.program, sender, Cause::Call { ticket });
+                Ok((origin, sender)) => {
+                    let mut env = self.nested(env, &target, origin, sender, Cause::Call { ticket });
                     if carried {
                         env.origin = crate::Origin::Signed(Vec::new());
                     }

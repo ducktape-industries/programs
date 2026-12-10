@@ -97,6 +97,10 @@ hands it to the program as `Env.sender`:
   (`Kind::Foreign`), through the same `acting` path: identity answers
   `Runs` for a foreign account only to the program bound to the crosspond
   role;
+- an op the program filling the approvals role sends as the account that
+  signed the frame sent straight to it (cause `Direct`, a signed origin,
+  that account its sender) acts as that account with the frame's own key as
+  its origin, and identity is not asked (core's README);
 - founding and the kernel's own calls act as the chain (`Root`).
 
 A program reads it as `ctx.sender()`, which is `Principal::Account(number)`,
@@ -315,7 +319,9 @@ once per change. No scheduled change may leave a role in
 `abi::role::REQUIRED` unfilled, or leave a role naming a program that no
 entry runs at that height. Only the validators' vote publishes with roles,
 and removes or renames a program that fills any role; its holder `Set`s
-its code like any program's.
+its code like any program's. A program that fills a role sending as other
+accounts (`crosspond`, `approvals`) is the vote's alone: no account changes
+it, its code included, and the vote hands it to no account.
 
 ## Renaming a program
 
@@ -424,7 +430,8 @@ Who may schedule or cancel (putting a blob is open to any account):
   account's change is refused `unauthorized`, naming the holder. The
   holder sets, publishes with an empty role list and removes its id; of a
   program that fills a role it only `Set`s the code, which leaves the
-  roles alone, and its change lands at
+  roles alone (nothing of one filling `crosspond` or `approvals`, which
+  stays the vote's), and its change lands at
   least `NOTICE` (60) blocks after the block it is made in, so the vote
   can cancel it first. It may not change an id the vote has a change
   waiting on, nor claim an id an account's waiting removal frees (a

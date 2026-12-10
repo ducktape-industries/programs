@@ -2,6 +2,8 @@
 //! by the link's address, so a reader previews any program's link without knowing its kinds.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
+pub const LINK_ACTIONS: &str = "link_actions";
+
 /// A link's preview: what it is, a line about it, and what of it to show.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -24,6 +26,16 @@ pub enum PreviewBody {
     Lines { first: u64, lines: Vec<String> },
     /// A page: the reader draws the link itself as the page it is.
     Page,
+    /// One op of a program, borsh, which the reader describes by that program's own schema.
+    Op { program: String, payload: Vec<u8> },
+}
+
+/// One thing a reader may do from a link: its label and an op of the link's own program, borsh.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LinkAction {
+    pub label: String,
+    pub op: Vec<u8>,
 }
 
 pub fn first_lines(text: &str, lines: u64) -> Vec<String> {
@@ -40,5 +52,16 @@ mod tests {
         assert_eq!(first_lines("a\nb\nc", 2), vec!["a", "b"]);
         assert_eq!(first_lines("a", 5), vec!["a"]);
         assert!(first_lines("a", 0).is_empty());
+    }
+
+    #[test]
+    fn a_preview_body_only_appends() {
+        let page = borsh::to_vec(&PreviewBody::Page).unwrap();
+        assert_eq!(page, [3]);
+        let op = PreviewBody::Op {
+            program: "p".into(),
+            payload: vec![1],
+        };
+        assert_eq!(borsh::to_vec(&op).unwrap()[0], 4);
     }
 }

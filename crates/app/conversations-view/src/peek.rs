@@ -309,7 +309,7 @@ fn shown_body(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     match body {
-        PreviewBody::Nothing => None,
+        PreviewBody::Nothing | PreviewBody::Op { .. } => None,
         PreviewBody::Words(said) => {
             Some(framed(div().child(said.clone()).into_any_element(), theme))
         }

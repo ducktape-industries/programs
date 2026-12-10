@@ -83,6 +83,24 @@ fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
+const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 2] = [abi::role::CROSSPOND, abi::role::APPROVALS];
+
+fn sends_as_other_accounts(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
+    let roles = roles_at(ctx, ctx.env().height)?;
+    let fills = |role: &&str| {
+        roles
+            .get(role)
+            .is_some_and(|filled| filled.as_str() == name)
+    };
+    Ok(ROLES_THAT_SEND_AS_OTHER_ACCOUNTS.iter().any(fills))
+}
+
+fn the_votes_alone(name: &str) -> String {
+    format!(
+        "{name} fills a role that sends as other accounts: only the validators' vote changes it, and it stays the vote's"
+    )
+}
+
 fn renamed_away(ctx: &QueryCtx, id: &str, height: u64) -> Result<bool, Error> {
     let landed = RENAMED
         .all(ctx)?
@@ -220,6 +238,12 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
 
 pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), Error> {
     handable(ctx, &program, &to)?;
+    let hands_it_to_an_account = to != Holder::Vote;
+    let sends_as_others = sends_as_other_accounts(ctx, &program)?;
+    let kept_by_the_vote_alone = hands_it_to_an_account && sends_as_others;
+    if kept_by_the_vote_alone {
+        return Err(unauthorized(the_votes_alone(&program)));
+    }
     if let Some(account) = actor(&ctx.env(), &program)? {
         let Some(holder) = holder_of(ctx, &program)? else {
             return Err(not_found(format!(
@@ -240,6 +264,9 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
         return Err(unauthorized(format!(
             "only the validators' vote sets or removes a hook, as on {name}"
         )));
+    }
+    if sends_as_other_accounts(ctx, name)? {
+        return Err(unauthorized(the_votes_alone(name)));
     }
     let declares = matches!(&scheduled.change, Change::Publish { roles, .. } if !roles.is_empty());
     if declares {

@@ -779,3 +779,39 @@ fn a_group_holds_a_name_for_each_account_ownership_lists_in_it() {
     run(&store, by(CAROL), at(EARLIEST, set("forge", code))).unwrap();
     assert_eq!(waiting(&store), [(EARLIEST, "forge".into(), Some(CAROL))]);
 }
+
+#[test]
+fn a_program_that_sends_as_other_accounts_changes_by_the_vote_alone() {
+    for role in [abi::role::APPROVALS, abi::role::CROSSPOND] {
+        let store = MockHost::default();
+        let mut founded = genesis(
+            vec![entry("chat", BlobId::Sha256([1; 32]))],
+            Vec::new(),
+            Vec::new(),
+        );
+        founded.roles = MockHost::roles_with(role, "chat");
+        crate::rules::init(&store.exec(env(0, Origin::Root)), founded);
+        let blobs = blobs_role(&store);
+        fold_to(&store, TIP + 1);
+        let code = held(&blobs, CODE_KIND, b"wasm");
+        assert_eq!(
+            refused(&store, vote(), own("chat", Holder::Account(CAROL))),
+            code::UNAUTHORIZED,
+            "{role}: the vote hands it to an account"
+        );
+        OWNERS.put(
+            &store.exec(env(TIP + 1, Origin::Root)),
+            &"chat".to_owned(),
+            &Holder::Account(CAROL),
+        );
+        let refused = refusal(&store, by(CAROL), at(EARLIEST, set("chat", code)));
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{role}");
+        assert!(
+            refused.message.contains("sends as other accounts"),
+            "{role}: {}",
+            refused.message
+        );
+        run(&store, vote(), own("chat", Holder::Vote)).unwrap();
+        run(&store, vote(), at(EARLIEST, set("chat", code))).unwrap();
+    }
+}

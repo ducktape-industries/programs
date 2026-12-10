@@ -26,6 +26,7 @@ access = { path = "../../system/access" }
 actions = { path = "../../app/actions" }
 actions-pods = { path = "../../app/actions-pods" }
 activity = { path = "../../app/activity" }
+approvals = { path = "../../app/approvals" }
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }

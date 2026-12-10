@@ -3586,6 +3586,11 @@
               3,
               "Page",
               "PreviewBody__Page"
+            ],
+            [
+              4,
+              "Op",
+              "PreviewBody__Op"
             ]
           ]
         }
@@ -3615,6 +3620,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PreviewBody__Op",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],

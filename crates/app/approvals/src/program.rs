@@ -1,0 +1,65 @@
+//! The program: every op and every query, each handed to its rule, and the answer of each op an
+//! approval sent, which settles that signer's answer.
+use ::program::tools::Tools;
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+
+use crate::rules::{
+    actions, approval, approve, ask, asked, decline, label, preview, replied, waiting, withdraw,
+};
+use crate::state::{APPROVALS, ASKED, NEXT, SENT, WAITING};
+use crate::{Op, PROGRAM, Query, Reply};
+
+pub struct Approvals;
+
+impl Program for Approvals {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+
+    const TABLES: &'static [::program::schema::Table] = &[
+        APPROVALS.table(),
+        NEXT.table(),
+        WAITING.table(),
+        ASKED.table(),
+        SENT.table(),
+    ];
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::Ask {
+                target,
+                why,
+                signers,
+            } => ask(ctx, target, why, signers),
+            Op::Approve { n } => approve(ctx, n),
+            Op::Decline { n } => decline(ctx, n),
+            Op::Withdraw { n } => withdraw(ctx, n),
+        }
+    }
+
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        replied(ctx, id, outcome)
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        match query {
+            Query::Approval { n } => Ok(Reply::Approval(approval(ctx, n)?)),
+            Query::Waiting { signer, page } => Ok(Reply::Approvals(waiting(ctx, signer, &page)?)),
+            Query::Asked { by, page } => Ok(Reply::Approvals(asked(ctx, by, &page)?)),
+            Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(
+                ctx,
+                ask,
+                |path| label(ctx, path),
+            )?)),
+            Query::LinkPreview { path, .. } => Ok(Reply::LinkPreview(preview(ctx, &path)?)),
+            Query::LinkActions { path, reader } => {
+                Ok(Reply::LinkActions(actions(ctx, &path, reader)?))
+            }
+        }
+    }
+}
