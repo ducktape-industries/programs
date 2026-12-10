@@ -810,6 +810,11 @@
               9,
               "Read",
               "Body__Read"
+            ],
+            [
+              10,
+              "Heard",
+              "Body__Heard"
             ]
           ]
         }
@@ -855,6 +860,21 @@
               [
                 "block",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Body__Heard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<HeardInput>"
               ]
             ]
           }
@@ -1532,6 +1552,29 @@
       }
     ],
     [
+      "Closed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "by",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Closing",
       {
         "struct": {
@@ -2089,6 +2132,57 @@
       }
     ],
     [
+      "Envelope",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "client",
+                "Option<String>"
+              ],
+              [
+                "why",
+                "HeardWhy"
+              ],
+              [
+                "place",
+                "Spot"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "threads",
+                "bool"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "names",
+                "Option<Named>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Error",
       {
         "struct": {
@@ -2568,6 +2662,172 @@
       }
     ],
     [
+      "HeardInput",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "envelope",
+                "Envelope"
+              ],
+              [
+                "via",
+                "Via"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeardWhy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mention",
+              "HeardWhy__Mention"
+            ],
+            [
+              1,
+              "Direct",
+              "HeardWhy__Direct"
+            ],
+            [
+              2,
+              "Thread",
+              "HeardWhy__Thread"
+            ],
+            [
+              3,
+              "Listen",
+              "HeardWhy__Listen"
+            ],
+            [
+              4,
+              "Watch",
+              "HeardWhy__Watch"
+            ],
+            [
+              5,
+              "Waited",
+              "HeardWhy__Waited"
+            ],
+            [
+              6,
+              "Notice",
+              "HeardWhy__Notice"
+            ],
+            [
+              7,
+              "Reaction",
+              "HeardWhy__Reaction"
+            ],
+            [
+              8,
+              "Agents",
+              "HeardWhy__Agents"
+            ],
+            [
+              9,
+              "Turn",
+              "HeardWhy__Turn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HeardWhy__Agents",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Direct",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Listen",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Mention",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Notice",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Reaction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "emoji",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeardWhy__Thread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Turn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Waited",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeardWhy__Watch",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Heartbeat",
       {
         "struct": {
@@ -2951,6 +3211,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3409,6 +3688,37 @@
       }
     ],
     [
+      "Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "place",
+                "Spot"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Object",
       {
         "struct": {
@@ -3712,6 +4022,11 @@
               78,
               "SetOwners",
               "Op__SetOwners"
+            ],
+            [
+              79,
+              "MoveQueued",
+              "Op__MoveQueued"
             ]
           ]
         }
@@ -4126,6 +4441,21 @@
     ],
     [
       "Op__MovePictures",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MoveQueued",
       {
         "struct": {
           "fields": {
@@ -4758,6 +5088,26 @@
       }
     ],
     [
+      "Option<Address>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Address"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<AgentSetup>",
       {
         "enum": {
@@ -4898,6 +5248,26 @@
       }
     ],
     [
+      "Option<Closed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ContextReport>",
       {
         "enum": {
@@ -4958,6 +5328,26 @@
       }
     ],
     [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ModelChange>",
       {
         "enum": {
@@ -4992,6 +5382,26 @@
               1,
               "Some",
               "ModelKept"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Named>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Named"
             ]
           ]
         }
@@ -10362,6 +10772,29 @@
       }
     ],
     [
+      "Spot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "post",
+                "Option<Address>"
+              ],
+              [
+                "label",
+                "Option<Label>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "enum": {
@@ -13371,6 +13804,19 @@
       }
     ],
     [
+      "Vec<HeardInput>",
+      {
+        "sequence": {
+          "elements": "HeardInput",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<HeldTag>",
       {
         "sequence": {
@@ -13809,6 +14255,69 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Via",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Heard",
+              "Via__Heard"
+            ],
+            [
+              1,
+              "Wait",
+              "Via__Wait"
+            ],
+            [
+              2,
+              "Queue",
+              "Via__Queue"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Via__Heard",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Via__Queue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "closed",
+                "Option<Closed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Via__Wait",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wait",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

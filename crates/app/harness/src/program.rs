@@ -300,6 +300,7 @@ impl Awaiting for Harness {
             Op::RetireRoutes { limit } => crate::retired::retire(&ctx, limit),
             Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
             Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),
+            Op::MoveQueued { limit } => crate::unanswered::move_queued(&ctx, limit),
             Op::Covers {
                 resource,
                 place,

@@ -15,6 +15,7 @@ pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, T
 mod conversations;
 mod covers;
 mod deploy;
+mod envelope;
 mod examples;
 mod extensions;
 mod external;
@@ -22,6 +23,7 @@ mod failures;
 mod gate;
 mod gateways;
 mod gather;
+pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 mod heard_text;
 mod hearing;
 mod idle_compaction;
@@ -356,6 +358,8 @@ mod op {
             description = "Name the network's owners group: an ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. Until one is named, no group does. The validators' vote, or an account holding the name harness runs under in programs (programs Owner). Refused as not_found for a group ownership does not hold."
         )]
         SetOwners { group: ::ownership::GroupId } = 78,
+        #[tool_op(description = "Move at most limit rows of the notice queue kept as text to rows that keep the heard envelope, each built again from the message its attribution change names; a row whose message is gone is let go. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_queued)]
+        MoveQueued { limit: u64 } = 79,
     }
 }
 pub use op::Op;
@@ -804,6 +808,9 @@ mod body {
             len: u64,
             at: u64,
         },
+        Heard {
+            items: Vec<HeardInput>,
+        },
     }
 }
 pub use body::Body;
@@ -824,7 +831,8 @@ impl Body {
             | Body::Result { .. }
             | Body::Read { .. }
             | Body::Receipt { .. }
-            | Body::Arrived { .. } => Some(Role::User),
+            | Body::Arrived { .. }
+            | Body::Heard { .. } => Some(Role::User),
             Body::Turn { .. } => Some(Role::Assistant),
             Body::Notice { .. } | Body::Compaction { .. } => None,
         }
@@ -838,6 +846,22 @@ impl Body {
         }
     }
 
+    pub fn heard_input(&self) -> bool {
+        match self {
+            Body::Post { .. } | Body::Heard { .. } => true,
+            #[allow(deprecated)]
+            Body::Light { .. }
+            | Body::Turn { .. }
+            | Body::Refused { .. }
+            | Body::Result { .. }
+            | Body::Notice { .. }
+            | Body::Compaction { .. }
+            | Body::Receipt { .. }
+            | Body::Arrived { .. }
+            | Body::Read { .. } => false,
+        }
+    }
+
     pub fn text(&self) -> String {
         match self {
             #[allow(deprecated)]
@@ -846,6 +870,7 @@ impl Body {
             | Body::Result { text, .. }
             | Body::Arrived { text, .. }
             | Body::Notice { text } => text.clone(),
+            Body::Heard { items } => wire::heard::words(items),
             Body::Refused { problem, .. } => problem.clone(),
             Body::Receipt { .. } => Body::RECEIPT.to_owned(),
             Body::Turn { said, .. } => said
@@ -968,6 +993,7 @@ impl Tally {
             | Body::Receipt { .. }
             | Body::Arrived { .. }
             | Body::Read { .. }
+            | Body::Heard { .. }
             | Body::Notice { .. } => {}
         }
     }
@@ -2189,6 +2215,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Name ownership group {group} the owners group"),
             vec![field("group", Value::count(*group))],
         ),
+        Op::MoveQueued { limit } => (
+            format!("Move at most {limit} notice queue rows kept as text"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2331,6 +2361,7 @@ fn op_variants_only_append() {
             "RetirePromptRevisions",
             "BindFor",
             "SetOwners",
+            "MoveQueued",
         ]
     );
 }

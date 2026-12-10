@@ -67,7 +67,7 @@ fn posting() -> Value {
 
 fn reacted(world: &World, seq: u64) -> String {
     format!(
-        "Ada (account {}) reacted 👍 to your message {seq} in chat channel general:\n{ASKED}",
+        "from=Ada/{} why=reaction:👍 at=\"general\" post=chat:room:general seq={seq}\n{ASKED}",
         world.ada
     )
 }
@@ -181,11 +181,11 @@ fn a_reaction_ends_a_wait_for_a_message_addressed_to_the_agent_and_wakes_it() {
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
     assert_eq!(called(chain).len(), 1, "the reaction ends the wait");
-    let over = format!("Wait {wait} is over: {}", reacted(&world, seq));
+    let over = format!("heard wait={wait} {}", reacted(&world, seq));
     let woke = frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
-        .any(|body| matches!(body, Body::Post { text, .. } if text.starts_with(&over)));
+        .any(|body| body.heard_input() && body.text().starts_with(&over));
     assert!(woke, "{:?}", frames(chain, thread));
     assert!(light(chain, thread).is_empty(), "heard once, as the wake");
 }

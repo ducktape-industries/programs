@@ -460,7 +460,7 @@ fn a_forged_attribution_reaches_no_conversation() {
     let (world, thread) = refused_to_an_agent("network_call", forged);
     let posts = frames(&world.chain, thread)
         .into_iter()
-        .filter(|body| matches!(body, Body::Post { .. }))
+        .filter(|body| body.heard_input())
         .count();
     assert_eq!(posts, 1, "only the real mention reached the agent");
 }

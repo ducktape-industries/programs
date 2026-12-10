@@ -1174,6 +1174,11 @@ impl Agents {
                 author: harness::Principal::Account(number),
                 ..
             } => self.picture(*number, cx),
+            harness::Body::Heard { items } => match items.first().map(|told| &told.envelope.author)
+            {
+                Some(harness::Principal::Account(number)) => self.picture(*number, cx),
+                Some(harness::Principal::Root) | None => None,
+            },
             _ => None,
         }
     }

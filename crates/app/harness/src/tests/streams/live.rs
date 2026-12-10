@@ -606,7 +606,7 @@ fn a_mention_in_a_post_still_forming_is_heard_once_the_post_is_whole() {
     let posts: Vec<String> = frames(chain, heard.id)
         .into_iter()
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect();
@@ -998,7 +998,7 @@ fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
     let heard = |chain: &MockChain| {
         frames(chain, thread)
             .into_iter()
-            .filter(|body| matches!(body, Body::Post { text, .. } if text.contains("and this")))
+            .filter(|body| body.heard_input() && body.text().contains("and this"))
             .count()
     };
     assert_eq!(heard(chain), 1, "{:?}", frames(chain, thread));

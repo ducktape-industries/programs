@@ -893,6 +893,7 @@ fn answered(frames: &[Frame]) -> usize {
             | Body::Turn { .. }
             | Body::Receipt { .. }
             | Body::Notice { .. }
+            | Body::Heard { .. }
             | Body::Compaction { .. } => None,
         })
         .collect();
@@ -916,6 +917,7 @@ fn answered(frames: &[Frame]) -> usize {
         | Body::Arrived { .. }
         | Body::Read { .. }
         | Body::Notice { .. }
+        | Body::Heard { .. }
         | Body::Compaction { .. } => false,
     };
     frames.iter().position(waits).unwrap_or(frames.len())
@@ -952,6 +954,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         | Body::Arrived { .. }
         | Body::Read { .. }
         | Body::Notice { .. }
+        | Body::Heard { .. }
         | Body::Compaction { .. } => None,
     });
     if let Some(topic) = TOPICS.get(ctx, &from.id)? {

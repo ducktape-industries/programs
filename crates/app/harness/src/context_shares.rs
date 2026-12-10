@@ -248,6 +248,12 @@ fn pieces(frame: &Frame) -> Vec<Piece> {
                 .collect()
         }
         Body::Post { text, .. } => vec![piece(seq, ContextKind::Post, None, text.len())],
+        Body::Heard { .. } => vec![piece(
+            seq,
+            ContextKind::Post,
+            None,
+            frame.body.size() as usize,
+        )],
         #[allow(deprecated)]
         Body::Light { text, .. } => vec![piece(seq, ContextKind::Light, None, text.len())],
         Body::Result { tool, .. }

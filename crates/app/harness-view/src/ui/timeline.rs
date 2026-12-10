@@ -221,6 +221,20 @@ fn entry_row(
                 .child(mentions(text, roster));
             entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
+        Body::Heard { items } => {
+            let who = items.first().map_or(program::Principal::Root, |told| {
+                told.envelope.author.clone()
+            });
+            let name = author(&who, roster);
+            let meta = meta(frame.seq, frame_meta(frame), cx);
+            let head = said_by(name, "User".into(), frame.time, theme, ladder);
+            let text = div()
+                .min_w_0()
+                .w_full()
+                .whitespace_normal()
+                .child(mentions(&frame.body.text(), roster));
+            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
+        }
         Body::Turn { .. } => {
             let Body::Turn {
                 said, stop, usage, ..

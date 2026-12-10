@@ -157,6 +157,12 @@ pub(crate) fn image_side(width: u32, height: u32) -> Result<(), String> {
 
 fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
     match body {
+        Body::Heard { items } => {
+            let text = super::heard::words(items);
+            let mut blocks: Vec<Value> = text_block(&text).into_iter().collect();
+            blocks.extend(looks.iter().flat_map(seen));
+            blocks
+        }
         #[allow(deprecated)]
         Body::Post { text, .. } | Body::Light { text, .. } => {
             let mut blocks: Vec<Value> = text_block(text).into_iter().collect();

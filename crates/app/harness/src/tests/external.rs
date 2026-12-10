@@ -312,6 +312,40 @@ fn harness_never_runs_or_adopts_an_agents_external_conversation() {
 }
 
 #[test]
+fn a_heard_input_is_not_recorded() {
+    let world = world();
+    let thread = opened_outside(&world, ADA, keeper(&world));
+    let envelope = crate::Envelope {
+        author: Principal::Account(world.ada),
+        name: "Ada".into(),
+        client: None,
+        why: crate::HeardWhy::Mention,
+        place: crate::Spot {
+            resource: ::conversations::Resource::new("chat", "room", "general"),
+            post: None,
+            label: None,
+        },
+        seq: Some(1),
+        thread: None,
+        threads: true,
+        text: "claimed".into(),
+        names: None,
+    };
+    let heard = Body::Heard {
+        items: vec![crate::HeardInput {
+            envelope,
+            via: crate::Via::Heard,
+        }],
+    };
+    let refused = record(&world, ADA, thread, 0, vec![heard], None).unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("heard input"),
+        "{refused:?}"
+    );
+    assert!(frames(&world, thread).is_empty());
+}
+
+#[test]
 fn closing_one_ends_what_it_was_forming() {
     let world = world();
     let thread = opened_outside(&world, ADA, keeper(&world));

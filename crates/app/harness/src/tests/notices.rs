@@ -48,7 +48,7 @@ fn posts(world: &World) -> Vec<String> {
     let posts = bodies(world).into_iter();
     posts
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -58,7 +58,8 @@ fn told(world: &World) -> Vec<String> {
     let told = bodies(world).into_iter();
     told.filter_map(|body| match body {
         #[allow(deprecated)]
-        Body::Post { text, .. } | Body::Light { text, .. } => Some(text),
+        Body::Light { text, .. } => Some(text),
+        body if body.heard_input() => Some(body.text()),
         _ => None,
     })
     .collect()
@@ -168,7 +169,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
         .unwrap();
     let as_a_post = bodies(&world)
         .into_iter()
-        .any(|body| matches!(body, Body::Post { text, .. } if text.ends_with(THREADED)));
+        .any(|body| body.heard_input() && body.text().ends_with(THREADED));
     assert!(as_a_post, "it arrives as a post");
     assert_eq!(called(chain).len(), 1, "and starts a turn");
 }
@@ -212,7 +213,7 @@ fn a_new_agent_answers_a_stranger_and_a_list_narrows_it() {
     let [from_bo] = &heard[..] else {
         panic!("{heard:?}")
     };
-    let bo = format!("Bo (account {}) mentioned you", world.bo);
+    let bo = format!("heard from=Bo/{} why=mention ", world.bo);
     assert!(from_bo.starts_with(&bo), "{from_bo}");
     assert_eq!(
         called(chain).len(),
@@ -269,7 +270,7 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
     let [notice] = &heard[..] else {
         panic!("{heard:?}")
     };
-    let from = format!("Bo (account {}) sent you a notice", world.bo);
+    let from = format!("heard from=Bo/{} why=notice ", world.bo);
     assert!(notice.starts_with(&from), "{notice}");
     assert!(
         notice.ends_with("pod mine failed — exit code 1"),

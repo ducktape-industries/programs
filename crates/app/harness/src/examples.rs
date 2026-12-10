@@ -275,6 +275,10 @@ pub(crate) fn move_pictures() -> Op {
     Op::MovePictures { limit: 64 }
 }
 
+pub(crate) fn move_queued() -> Op {
+    Op::MoveQueued { limit: 64 }
+}
+
 pub(crate) fn recode_compute_watches() -> Op {
     Op::RecodeComputeWatches {
         after: None,

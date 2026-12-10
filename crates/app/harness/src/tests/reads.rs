@@ -117,7 +117,7 @@ fn only_a_turn_moves_last_turn_never_a_heard_post_a_result_a_notice_or_a_summary
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "remember the plan", Some(2_000));
-    assert!(matches!(newest(chain, thread), Body::Post { .. }));
+    assert!(matches!(newest(chain, thread), Body::Heard { .. }));
     assert_eq!(last_turn(chain, thread), None, "a heard post is no turn");
     chain.at(3, 0);
     let call = tool_use("toolu_t", "thread_topic", json!({ "topic": "the plan" }));
@@ -154,7 +154,7 @@ fn only_a_turn_moves_last_turn_never_a_heard_post_a_result_a_notice_or_a_summary
     assert_eq!(last_turn(chain, thread), Some(3), "a notice is no turn");
     chain.at(6, 0);
     world.mention("m2", "and now?");
-    assert!(matches!(newest(chain, thread), Body::Post { .. }));
+    assert!(matches!(newest(chain, thread), Body::Heard { .. }));
     assert_eq!(last_turn(chain, thread), Some(3), "a heard post is no turn");
     chain.at(7, 0);
     let noted = json!([{ "type": "text", "text": "Noted." }]);

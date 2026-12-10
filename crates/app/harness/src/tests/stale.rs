@@ -256,9 +256,9 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
     chain.at(6, 0);
     world.mention("m2", "and one more thing");
     world.post(BO, "general", "b1", "Bo is here");
-    let woke = held(chain, thread).into_iter().any(|body| {
-        matches!(body, Body::Post { author: Principal::Root, text } if text.ends_with("Bo is here"))
-    });
+    let woke = held(chain, thread)
+        .into_iter()
+        .any(|body| body.heard_input() && body.text().ends_with("Bo is here"));
     assert!(woke, "the wake reached the conversation after its read");
     chain.at(7, 0);
     let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
@@ -343,9 +343,9 @@ fn a_notice_a_wait_heard_after_the_read_leaves_a_post_into_its_place_to_land() {
     chain.at(6, 0);
     world.mention("m2", "and one more thing");
     notified(&world, "n1");
-    let woke = held(chain, thread).into_iter().any(|body| {
-        matches!(body, Body::Post { author: Principal::Root, text } if text.contains("pod n1 failed"))
-    });
+    let woke = held(chain, thread)
+        .into_iter()
+        .any(|body| body.heard_input() && body.text().contains("pod n1 failed"));
     assert!(woke, "the notice ended the wait after the read");
     chain.at(7, 0);
     let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });

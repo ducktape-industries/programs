@@ -146,6 +146,7 @@ pub const UNANSWERED: Map<(AccountNumber, u64), Unanswered> = Map::new("unanswer
 pub const UNANSWERED_HELD: Set<(u64, AccountNumber, u64)> = Set::new("unanswered-held/");
 pub const UNANSWERED_UNHEARD: Set<(AccountNumber, u64)> = Set::new("unanswered-unheard/");
 pub const UNANSWERED_CLOSED: Map<(AccountNumber, u64), Closing> = Map::new("unanswered-closed/");
+pub const QUEUED: Map<(AccountNumber, u64), Queued> = Map::new("queued/");
 pub const MODEL_KEPT: Map<u64, crate::ModelKept> = Map::new("model-kept/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -161,6 +162,14 @@ pub struct Closing {
     pub thread: u64,
     pub by: String,
     pub height: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Queued {
+    pub channel: String,
+    pub thread: Option<u64>,
+    pub envelope: crate::Envelope,
+    pub held_by: Option<u64>,
 }
 pub const SECTIONS: Map<(String, String), SectionRow> = Map::new("code-section/");
 

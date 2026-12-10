@@ -5,6 +5,7 @@
 //! alone reads again.
 pub(crate) mod anthropic;
 pub(crate) mod harness;
+pub(crate) mod heard;
 
 use abi::role::halo::http::{Head, Response};
 

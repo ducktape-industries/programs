@@ -77,7 +77,12 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_per
     };
     assert!(page.items.iter().any(|frame| frame.seq == failure.frame
         && matches!(&frame.body, Body::Notice { text } if text == &failure.text)));
-    assert!(page.items.iter().any(|frame| matches!(&frame.body, Body::Post { text, .. } if text.contains("preserve this input"))));
+    assert!(
+        page.items
+            .iter()
+            .any(|frame| frame.body.heard_input()
+                && frame.body.text().contains("preserve this input"))
+    );
     let told = notices(chain, thread).len();
     chain.at(height + egress::DEFAULT_WAIT - 1, 0);
     assert!(called(chain).is_empty(), "nothing before the ceiling");
@@ -245,7 +250,7 @@ fn a_real_booked_resume_and_its_result_do_not_replenish_exhaustion() {
     assert!(
         frames(chain, thread)
             .iter()
-            .any(|body| matches!(body, Body::Post { text, .. } if text.contains("ran as you")))
+            .any(|body| body.heard_input() && body.text().contains("ran as you"))
     );
     assert!(called(chain).is_empty());
     assert_eq!(errors(&world), old);

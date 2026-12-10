@@ -14,6 +14,9 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
                 author: Principal::Root,
                 text,
             } => Some(text),
+            body @ Body::Heard { .. } if body.text().starts_with("heard wait=") => {
+                Some(body.text())
+            }
             _ => None,
         })
         .collect()
@@ -337,7 +340,7 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
     assert!(activity.items[0].text.is_empty());
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let opens = format!(
-        "Wait {wait} is over: Bo (account {}) wrote in chat channel random, message",
+        "heard wait={wait} from=Bo/{} why=waited at=\"random\" post=chat:room:random seq=",
         world.bo
     );
     assert!(wake.starts_with(&opens), "{wake}");
@@ -377,7 +380,7 @@ fn a_wait_for_a_message_to_the_agent_is_ended_by_a_mention_heard_once() {
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     assert!(
         wake.starts_with(&format!(
-            "Wait {wait} is over: Ada (account {}) mentioned you",
+            "heard wait={wait} from=Ada/{} why=mention ",
             world.ada
         )),
         "{wake}"
@@ -465,7 +468,7 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     assert_eq!(asking(chain), 0, "an off room asks nothing");
     world.post(BO, "random", "r2", "Bo is here");
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
-    assert!(wake.starts_with(&format!("Wait {wait} is over")), "{wake}");
+    assert!(wake.starts_with(&format!("heard wait={wait} ")), "{wake}");
     assert!(wake.ends_with("Bo is here"), "{wake}");
     assert!(!watches(chain, world.agent, "random"));
     assert_eq!(
@@ -562,9 +565,10 @@ pub(super) fn renewed(world: &World) -> u64 {
 
 fn over(chain: &MockChain, thread: u64, wait: u64) -> usize {
     let words = format!("Wait {wait} is over");
+    let heard = format!("heard wait={wait} ");
     wakes(chain, thread)
         .iter()
-        .filter(|text| text.starts_with(&words))
+        .filter(|text| text.starts_with(&words) || text.starts_with(&heard))
         .count()
 }
 

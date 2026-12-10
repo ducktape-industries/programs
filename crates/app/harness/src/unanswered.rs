@@ -3,34 +3,35 @@
 //! its live conversation for each place, in one input naming the conversation, its closer and block.
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, Principal, unexpected_reply};
+use ::program::{Error, ExecCtx, not_found, unexpected_reply};
 use identity_contract::AccountNumber;
+use store::PageRequest;
 
 use crate::agents::{places_of, running, sender_words, thread};
 use crate::conversations::route;
 use crate::resume;
 use crate::state::{
-    Closing, PLACES, THREADS, UNANSWERED, UNANSWERED_CLOSED, UNANSWERED_HELD, UNANSWERED_UNHEARD,
-    Unanswered,
+    Closing, PLACES, QUEUED, Queued, THREADS, UNANSWERED, UNANSWERED_CLOSED, UNANSWERED_HELD,
+    UNANSWERED_UNHEARD,
 };
 use crate::turns::say;
-use crate::{Body, Op, Place, ThreadRow};
+use crate::{Body, Closed, Envelope, HeardInput, Op, Place, ThreadRow, Via};
 
 pub(crate) fn kept(
     ctx: &ExecCtx,
     agent: AccountNumber,
     seq: u64,
     row: &conversations::MsgRow,
-    text: &str,
+    envelope: &Envelope,
     at: u64,
 ) {
-    let queued = Unanswered {
+    let queued = Queued {
         channel: crate::rooms::room(row).clone(),
         thread: row.thread,
-        text: text.to_owned(),
+        envelope: envelope.clone(),
         held_by: Some(at),
     };
-    UNANSWERED.put(ctx, &(agent, seq), &queued);
+    QUEUED.put(ctx, &(agent, seq), &queued);
     UNANSWERED_HELD.insert(ctx, &(at, agent, seq));
 }
 
@@ -54,14 +55,17 @@ pub(crate) fn answered(
     channel: &str,
     thread: Option<u64>,
 ) -> Result<(), Error> {
-    for ((_, seq), queued) in UNANSWERED.scan(ctx, UNANSWERED.prefix_of(&agent))? {
+    for ((_, seq), _) in UNANSWERED.scan(ctx, UNANSWERED.prefix_of(&agent))? {
+        moved_from_text(ctx, agent, seq)?;
+    }
+    for ((_, seq), queued) in QUEUED.scan(ctx, QUEUED.prefix_of(&agent))? {
         let in_room = queued.channel == channel;
         let in_place = queued.thread.is_none_or(|root| Some(root) == thread);
         let here = in_room && in_place;
         if !here {
             continue;
         }
-        UNANSWERED.remove(ctx, &(agent, seq));
+        QUEUED.remove(ctx, &(agent, seq));
         UNANSWERED_UNHEARD.remove(ctx, &(agent, seq));
         UNANSWERED_CLOSED.remove(ctx, &(agent, seq));
         if let Some(at) = queued.held_by {
@@ -105,11 +109,12 @@ pub(crate) fn reacted(
 pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
     for (_, agent, seq) in UNANSWERED_HELD.scan(ctx, UNANSWERED_HELD.prefix_of(&from))? {
         UNANSWERED_HELD.remove(ctx, &(from, agent, seq));
+        let Some(mut queued) = queued(ctx, agent, seq)? else {
+            continue;
+        };
         UNANSWERED_HELD.insert(ctx, &(to, agent, seq));
-        if let Some(mut queued) = UNANSWERED.get(ctx, &(agent, seq))? {
-            queued.held_by = Some(to);
-            UNANSWERED.put(ctx, &(agent, seq), &queued);
-        }
+        queued.held_by = Some(to);
+        QUEUED.put(ctx, &(agent, seq), &queued);
     }
     Ok(())
 }
@@ -117,11 +122,12 @@ pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
 pub(crate) fn returned(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), Error> {
     for (_, agent, seq) in UNANSWERED_HELD.scan(ctx, UNANSWERED_HELD.prefix_of(&closed.id))? {
         UNANSWERED_HELD.remove(ctx, &(closed.id, agent, seq));
-        if let Some(mut queued) = UNANSWERED.get(ctx, &(agent, seq))? {
-            queued.held_by = None;
-            UNANSWERED.put(ctx, &(agent, seq), &queued);
-            UNANSWERED_UNHEARD.insert(ctx, &(agent, seq));
-        }
+        let Some(mut queued) = queued(ctx, agent, seq)? else {
+            continue;
+        };
+        queued.held_by = None;
+        QUEUED.put(ctx, &(agent, seq), &queued);
+        UNANSWERED_UNHEARD.insert(ctx, &(agent, seq));
     }
     deliver(ctx, closed.agent)
 }
@@ -134,9 +140,9 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
     let Some(runs) = running(ctx, agent)? else {
         return Ok(());
     };
-    let mut reached: BTreeMap<u64, Vec<(u64, Unanswered)>> = BTreeMap::new();
+    let mut reached: BTreeMap<u64, Vec<(u64, Queued)>> = BTreeMap::new();
     for (_, seq) in unheard {
-        let Some(queued) = UNANSWERED.get(ctx, &(agent, seq))? else {
+        let Some(queued) = queued(ctx, agent, seq)? else {
             UNANSWERED_UNHEARD.remove(ctx, &(agent, seq));
             UNANSWERED_CLOSED.remove(ctx, &(agent, seq));
             continue;
@@ -150,29 +156,26 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
     }
     for (id, items) in reached {
         let mut row = thread(ctx, id)?;
-        let mut texts = Vec::new();
+        let mut told = Vec::new();
         for (seq, queued) in &items {
-            let text = match UNANSWERED_CLOSED.get(ctx, &(agent, *seq))? {
-                Some(closing) => format!(
-                    "Heard in conversation {}, which {} closed at block {} before it answered:\n{}",
-                    closing.thread, closing.by, closing.height, queued.text
-                ),
-                None => queued.text.clone(),
-            };
-            texts.push(text);
+            let closed = UNANSWERED_CLOSED
+                .get(ctx, &(agent, *seq))?
+                .map(|closing| Closed {
+                    thread: closing.thread,
+                    by: closing.by,
+                    height: closing.height,
+                });
+            told.push(HeardInput {
+                envelope: queued.envelope.clone(),
+                via: Via::Queue { closed },
+            });
         }
-        let text = format!(
-            "notice queue Note: {} unanswered\n\n{}",
-            items.len(),
-            texts.join("\n\n")
-        );
-        let author = Principal::Root;
-        say(ctx, &mut row, Body::Post { author, text })?;
+        say(ctx, &mut row, Body::Heard { items: told })?;
         THREADS.put(ctx, &id, &row);
         resume::heard(ctx, id)?;
         for (seq, mut queued) in items {
             queued.held_by = Some(id);
-            UNANSWERED.put(ctx, &(agent, seq), &queued);
+            QUEUED.put(ctx, &(agent, seq), &queued);
             UNANSWERED_HELD.insert(ctx, &(id, agent, seq));
             UNANSWERED_UNHEARD.remove(ctx, &(agent, seq));
             UNANSWERED_CLOSED.remove(ctx, &(agent, seq));
@@ -181,4 +184,50 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
         ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     }
     Ok(())
+}
+
+pub(crate) fn move_queued(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let first = PageRequest {
+        after: None,
+        limit: Some(limit.max(1)),
+    };
+    let kept_as_text = UNANSWERED.range(ctx, &first)?.items;
+    if kept_as_text.is_empty() {
+        return Err(not_found("no notice queue row kept as text is left"));
+    }
+    for ((agent, seq), _) in kept_as_text {
+        moved_from_text(ctx, agent, seq)?;
+    }
+    Ok(())
+}
+
+fn queued(ctx: &ExecCtx, agent: AccountNumber, seq: u64) -> Result<Option<Queued>, Error> {
+    match QUEUED.get(ctx, &(agent, seq))? {
+        Some(queued) => Ok(Some(queued)),
+        None => moved_from_text(ctx, agent, seq),
+    }
+}
+
+fn moved_from_text(ctx: &ExecCtx, agent: AccountNumber, seq: u64) -> Result<Option<Queued>, Error> {
+    let Some(kept_as_text) = UNANSWERED.get(ctx, &(agent, seq))? else {
+        return Ok(None);
+    };
+    let Some(envelope) = crate::agents::envelope_again(ctx, seq)? else {
+        UNANSWERED.remove(ctx, &(agent, seq));
+        UNANSWERED_UNHEARD.remove(ctx, &(agent, seq));
+        UNANSWERED_CLOSED.remove(ctx, &(agent, seq));
+        if let Some(at) = kept_as_text.held_by {
+            UNANSWERED_HELD.remove(ctx, &(at, agent, seq));
+        }
+        return Ok(None);
+    };
+    UNANSWERED.remove(ctx, &(agent, seq));
+    let queued = Queued {
+        channel: kept_as_text.channel,
+        thread: kept_as_text.thread,
+        envelope,
+        held_by: kept_as_text.held_by,
+    };
+    QUEUED.put(ctx, &(agent, seq), &queued);
+    Ok(Some(queued))
 }

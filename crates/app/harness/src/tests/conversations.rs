@@ -99,7 +99,7 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -164,13 +164,10 @@ fn every_person_and_every_place_continue_the_agents_canonical_conversation() {
             .unwrap(),
     );
     let ada = format!(
-        "Ada (account {}) wrote to you directly in chat channel {room}",
+        "heard from=Ada/{} why=direct at=\"scout\" post=chat:room:{room} ",
         world.ada
     );
-    let bo = format!(
-        "Bo (account {}) mentioned you in chat channel general",
-        world.bo
-    );
+    let bo = format!("heard from=Bo/{} why=mention at=\"general\"", world.bo);
     assert!(said.iter().any(|text| text.starts_with(&ada)), "{said:?}");
     let waiting: Vec<String> = held(chain, thread).iter().map(Body::text).collect();
     assert!(
@@ -222,14 +219,14 @@ fn a_list_leaves_a_new_conversation_to_its_manager_and_the_old_one_stays_readabl
         .into_iter()
         .chain(held(chain, second))
         .collect();
-    let [Body::Post { text: carried, .. }, Body::Post { text, .. }] = &heard[..] else {
+    let [carried, said] = &heard[..] else {
         panic!("{heard:?}");
     };
     assert!(
-        carried.starts_with("notice queue Note: 1 unanswered"),
-        "{carried}"
+        carried.text().starts_with("heard queued closed="),
+        "{carried:?}"
     );
-    assert!(text.ends_with("what plan?"), "{text}");
+    assert!(said.text().ends_with("what plan?"), "{said:?}");
     assert_eq!(thread_row(chain, second).place, "");
 }
 
@@ -467,7 +464,7 @@ fn a_fork_leaves_out_a_turn_whose_calls_have_not_all_come_back() {
     );
     let fork = renewed(chain, ADA, &Op::ForkThread { agent: world.agent }).unwrap();
     let copied = frames(chain, fork);
-    assert!(matches!(&copied[..], [Body::Post { .. }]), "{copied:?}");
+    assert!(matches!(&copied[..], [Body::Heard { .. }]), "{copied:?}");
     assert_eq!(thread_row(chain, fork).seen, 1);
     assert!(!thread_row(chain, first).closed, "its call is still out");
     chain.at(4, 0);
@@ -504,7 +501,7 @@ fn after_a_swap_the_agents_most_recently_active_open_idle_thread_becomes_current
     assert_eq!(current(chain, world.agent), Some(general));
     let bodies = frames(chain, general);
     assert_eq!(bodies.len(), before + 1);
-    let Some(Body::Post { text, .. }) = bodies.last() else {
+    let Some(text) = bodies.last().map(Body::text) else {
         panic!("{bodies:?}");
     };
     assert!(text.ends_with("after the swap"), "{text}");

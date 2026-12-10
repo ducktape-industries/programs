@@ -489,12 +489,12 @@ fn a_closed_conversation_whose_call_was_cut_off_hands_what_it_never_answered_ove
         .into_iter()
         .chain(held(chain, fresh))
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect();
     let carried = format!(
-        "Heard in conversation {stuck}, which account {} closed at block",
+        "heard queued closed={stuck} by=\"account {}\" block=",
         world.ada
     );
     let handed = |text: &String| text.contains(&carried) && text.ends_with("remember the deploy");

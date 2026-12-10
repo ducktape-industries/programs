@@ -108,8 +108,9 @@ fn recordable(body: &Body) -> Result<(), Error> {
         | Body::Light { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
-        | Body::Read { .. } => Err(invalid(
-            "a recorded frame is a post, a turn, a refusal, a result or a notice: summaries, receipts, arrivals and reads name harness's own calls and blobs, and light inputs are retired",
+        | Body::Read { .. }
+        | Body::Heard { .. } => Err(invalid(
+            "a recorded frame is a post, a turn, a refusal, a result or a notice: summaries, receipts, arrivals and reads name harness's own calls and blobs, a heard input is harness's own reading of the place it was said in, and light inputs are retired",
         )),
     }
 }

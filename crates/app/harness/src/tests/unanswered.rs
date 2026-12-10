@@ -3,8 +3,6 @@
 //! who closed it and the block, and the agent's post in that place lets it go.
 use super::*;
 
-const CARRIED: &str = "notice queue Note: 1 unanswered\n\n";
-
 fn current(chain: &MockChain, agent: AccountNumber) -> Option<u64> {
     let Reply::Agent(Some(setup)) = chain.query(PROGRAM, &Query::Agent { agent }).unwrap() else {
         panic!()
@@ -17,7 +15,7 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -53,10 +51,10 @@ fn refused_for_good() -> Vec<u8> {
 
 fn carried(world: &World, from: u64, height: u64, said: &str) -> String {
     let closed = format!(
-        "Heard in conversation {from}, which account {} closed at block {height} before it answered:",
+        "heard queued closed={from} by=\"account {}\" block={height}",
         world.ada
     );
-    format!("{CARRIED}{closed}\n{said}")
+    format!("{closed}{}", said.trim_start_matches("heard"))
 }
 
 #[test]
@@ -74,16 +72,7 @@ fn a_mention_its_conversation_never_answered_reaches_the_next_one_once_it_closes
     assert!(thread_row(chain, first).closed);
     assert_eq!(posts(chain, second), [carried(&world, first, 3, said)]);
     let carried = frames(chain, second);
-    assert!(
-        matches!(
-            &carried[..],
-            [Body::Post {
-                author: Principal::Root,
-                ..
-            }]
-        ),
-        "{carried:?}"
-    );
+    assert!(matches!(&carried[..], [Body::Heard { .. }]), "{carried:?}");
 }
 
 #[test]
@@ -317,5 +306,46 @@ fn a_reaction_harness_cannot_read_for_the_agent_leaves_a_notice() {
             .iter()
             .any(|text| text.contains(&room) && text.contains("as reading it failed")),
         "{noticed:?}"
+    );
+}
+
+#[test]
+fn move_queued_builds_a_text_row_again_as_its_envelope_and_lets_one_whose_message_is_gone_go() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "remember the deploy", Some(WINDOW));
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let queue = crate::state::QUEUED;
+    let kept = queue.scan(&ctx, queue.prefix_of(&world.agent)).unwrap();
+    let [((agent, seq), queued)] = &kept[..] else {
+        panic!("{kept:?}")
+    };
+    let (agent, seq, gone) = (*agent, *seq, *seq + 1_000);
+    queue.remove(&ctx, &(agent, seq));
+    let as_text = crate::state::Unanswered {
+        channel: queued.channel.clone(),
+        thread: queued.thread,
+        text: "words kept before the envelope".into(),
+        held_by: queued.held_by,
+    };
+    crate::state::UNANSWERED.put(&ctx, &(agent, seq), &as_text);
+    crate::state::UNANSWERED.put(&ctx, &(agent, gone), &as_text);
+    let move_queued = Op::MoveQueued { limit: 8 };
+    chain.submit(signed(ADA), PROGRAM, &move_queued).unwrap();
+    let ctx = host.exec(chain.env(PROGRAM));
+    assert_eq!(
+        queue.get(&ctx, &(agent, seq)).unwrap().as_ref(),
+        Some(queued)
+    );
+    assert!(queue.get(&ctx, &(agent, gone)).unwrap().is_none());
+    let left = crate::state::UNANSWERED.scan(&ctx, crate::state::UNANSWERED.prefix_of(&agent));
+    assert!(left.unwrap().is_empty());
+    let again = chain
+        .submit(signed(ADA), PROGRAM, &move_queued)
+        .unwrap_err();
+    assert!(
+        format!("{again:?}").contains("no notice queue row"),
+        "{again:?}"
     );
 }

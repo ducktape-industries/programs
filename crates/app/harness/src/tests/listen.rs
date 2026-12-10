@@ -15,7 +15,7 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -272,13 +272,13 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         .unwrap();
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = format!(
-        "chief@there (account {chief}) mentioned you in chat channel general, message 3 \
-         (reply_to 3 to answer in its thread):\n<@{}> anyone here?",
+        "heard from=chief@there/{chief} why=mention at=\"general\" post=chat:room:general seq=3\n<@{}> anyone here?",
         world.agent
     );
     assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));
     let authors: Vec<Principal> = (frames(chain, thread).into_iter())
         .filter_map(|body| match body {
+            Body::Heard { items } => items.first().map(|told| told.envelope.author.clone()),
             Body::Post { author, .. } => Some(author),
             _ => None,
         })

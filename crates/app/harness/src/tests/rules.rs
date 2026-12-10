@@ -30,7 +30,7 @@ fn posts(world: &World) -> Vec<String> {
     threads
         .flat_map(|row| frames(chain, row.id).into_iter().chain(held(chain, row.id)))
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect()

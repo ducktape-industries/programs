@@ -1023,7 +1023,7 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "Ada (account {}) from ducktape-app/1 (linux; cef) mentioned you in chat channel general",
+            "heard from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1071,7 +1071,7 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "Ada (account {}) mentioned you in chat channel general",
+            "heard from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1129,7 +1129,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "Ada (account {}) mentioned you in chat channel general, message 1",
+            "heard from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1144,9 +1144,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     world.mention("m2", "still there?");
     assert_eq!(world.threads().len(), 1, "one conversation");
     assert_eq!(called(chain).len(), 1, "one model call at a time");
-    assert!(
-        matches!(&held(chain, thread)[..], [Body::Post { text, .. }] if text.ends_with("still there?"))
-    );
+    assert!(matches!(&held(chain, thread)[..], [said] if said.text().ends_with("still there?")));
     chain.at(3, 0);
     model_says(
         chain,
@@ -1196,7 +1194,7 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
     let posts: Vec<String> = frames(chain, thread.id)
         .into_iter()
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect();
@@ -1205,7 +1203,7 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
         1,
         "a mention in a direct message is heard once"
     );
-    assert!(posts[0].contains("mentioned you"), "{}", posts[0]);
+    assert!(posts[0].contains(" why=mention "), "{}", posts[0]);
 
     answering(
         &world,
@@ -1217,15 +1215,12 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
         same.id, thread.id,
         "another person continues the one conversation"
     );
-    let bo = format!(
-        "Bo (account {}) mentioned you in chat channel general",
-        world.bo
-    );
+    let bo = format!("heard from=Bo/{} why=mention at=\"general\"", world.bo);
     assert!(
         frames(chain, thread.id)
             .into_iter()
             .chain(held(chain, thread.id))
-            .any(|body| matches!(body, Body::Post { text, .. } if text.starts_with(&bo))),
+            .any(|body| body.heard_input() && body.text().starts_with(&bo)),
         "{bo}"
     );
 }
@@ -1258,7 +1253,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
             .into_iter()
             .chain(held(chain, thread))
             .filter_map(|body| match body {
-                Body::Post { text, .. } => Some(text),
+                body if body.heard_input() => Some(body.text()),
                 _ => None,
             })
             .collect()
@@ -1278,8 +1273,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     };
     assert!(
         heard.starts_with(&format!(
-            "Ada (account {}) continued a thread with you in chat channel general, message 3, \
-             in the thread of message 1 (reply_to 1):",
+            "heard from=Ada/{} why=thread at=\"general\" post=chat:room:general seq=3 thread=1\n",
             world.ada
         )),
         "{heard}"
@@ -1338,7 +1332,7 @@ fn an_agent_that_answers_a_program_hears_what_that_program_posts_as_itself() {
     assert_eq!(world.threads().len(), 1);
     let heard = frames(chain, row.id)
         .into_iter()
-        .filter(|body| matches!(body, Body::Post { .. }))
+        .filter(|body| body.heard_input())
         .count();
     assert_eq!(heard, 1);
 }
@@ -1374,7 +1368,7 @@ fn identity_hears_whom_harness_delivers() {
     let heard = frames(chain, row.id)
         .into_iter()
         .chain(held(chain, row.id))
-        .filter(|body| matches!(body, Body::Post { .. }))
+        .filter(|body| body.heard_input())
         .count();
     assert_eq!(heard, 1, "Bo is heard once listed");
 }
@@ -2311,7 +2305,7 @@ fn a_request_the_model_finds_too_long_is_summarized_even_with_no_window_known() 
         last["content"][0]["text"]
             .as_str()
             .unwrap()
-            .starts_with("left out of your context: frame 3 is"),
+            .contains("\nleft out of your context: frame 3 is"),
         "with nothing new to summarize, the newest input is left out: {last}"
     );
     chain.at(7, 0);

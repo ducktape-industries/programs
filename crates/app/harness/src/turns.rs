@@ -75,7 +75,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if matches!(frame.body, Body::Turn { .. }) {
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
-    if matches!(frame.body, Body::Post { .. }) {
+    if frame.body.heard_input() {
         crate::stalled::heard(ctx, thread.id);
     }
     crate::usage::recorded(ctx, thread, &frame)?;
@@ -131,7 +131,7 @@ fn say_from_input(
         _ => activity,
     };
     let looping = thread.asking != Asking::Idle || thread.paused();
-    let scoped_input = activity.is_some() || matches!(&body, Body::Post { .. });
+    let scoped_input = activity.is_some() || body.heard_input();
     let consumed_input = scoped_input && !looping;
     if consumed_input {
         crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
@@ -179,7 +179,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
         if let Some(body) = HELD.get(ctx, &key)? {
             let activity = crate::state::HELD_ACTIVITY.get(ctx, &key)?;
             let continuation = crate::state::HELD_CONTINUATIONS.has(ctx, &key);
-            let scoped_input = activity.is_some() || matches!(&body, Body::Post { .. });
+            let scoped_input = activity.is_some() || body.heard_input();
             if scoped_input {
                 crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
             }
@@ -508,6 +508,9 @@ fn withheld(seq: u64, body: Body) -> Body {
             problem: note,
         },
         Body::Post { author, .. } => Body::Post { author, text: note },
+        Body::Heard { items } => Body::Heard {
+            items: told_withheld(items, note),
+        },
         #[allow(deprecated)]
         Body::Light { author, .. } => Body::Light { author, text: note },
         Body::Arrived {
@@ -529,6 +532,19 @@ fn withheld(seq: u64, body: Body) -> Body {
         | Body::Compaction { .. }
         | Body::Receipt { .. } => body,
     }
+}
+
+fn told_withheld(items: Vec<crate::HeardInput>, note: String) -> Vec<crate::HeardInput> {
+    let last = items.len().saturating_sub(1);
+    let kept = items.into_iter().enumerate().map(|(index, mut told)| {
+        told.envelope.names = None;
+        told.envelope.text = match index == last {
+            true => note.clone(),
+            false => String::new(),
+        };
+        told
+    });
+    kept.collect()
 }
 
 pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
@@ -1099,7 +1115,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     };
     let new_input = FRAMES
         .get(ctx, &(id, thread.last_input))?
-        .is_some_and(|frame| matches!(frame.body, Body::Post { .. } | Body::Notice { .. }));
+        .is_some_and(|frame| frame.body.heard_input() || matches!(frame.body, Body::Notice { .. }));
     let new_turn = idle && thread.open_calls == 0 && new_input;
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
@@ -1340,7 +1356,8 @@ fn named(frame: &Frame) -> String {
         | Body::Light { .. }
         | Body::Turn { .. }
         | Body::Notice { .. }
-        | Body::Compaction { .. } => {
+        | Body::Compaction { .. }
+        | Body::Heard { .. } => {
             format!("message {}", frame.seq)
         }
     }

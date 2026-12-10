@@ -36,8 +36,8 @@ The forge_* tools are forge's: its tool files (`crates/app/forge/tools`, in `/sh
 send forge's `Tool` query and op, and forge's README says what they answer.
 
 `post` writes at a conversations address, `at` (a resource and the parts inside it; a chat
-channel is `{"resource": {"program": "chat", "kind": "room", "id": "<channel id>"}}`), and a
-message heard anywhere but a chat channel names the `at` to answer it with. Harness keys every
+channel is `{"resource": {"program": "chat", "kind": "room", "id": "<channel id>"}}`), and every
+heard input names the `at` to answer it with, as its `post=` key. Harness keys every
 place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
 and its conversations root key; a `/` place that names no conversations place is refused.
 
@@ -224,6 +224,11 @@ The pictures harness kept before each named its source (a files path at a snapsh
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
 `MovePictures { limit }`, at most limit rows a call, run again until it is refused as not_found.
+The notice queue rows harness kept as text, before each kept its heard envelope, move by
+`MoveQueued { limit }`, at most limit rows a call, run again until it is refused as not_found:
+each envelope is built again from the message the row's attribution change names, and a row whose
+message is gone is let go; any other failed read refuses the call. Until none is left, every path
+that reads a queue row moves an old one first.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -337,9 +342,17 @@ A place is a chat channel, a thread there, or any other resource's conversation
 conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
 part's address); a chat room named as a resource is its channel. A room's key is chat's place
 for its address (`chat::place`): a channel's id, or `/` and the place's root key, so a part is
-heard, read and answered at that part. A message heard in a resource that is no chat room says where it
-was said by the label its program gives (conversations `Label`): its title and its link path,
-`<program>/<path>`. An agent opens a work conversation of its own with its `open_work` tool
+heard, read and answered at that part. What an agent hears (a message, a reaction to its own message, the message a notice
+names, or another program relating it to one of its objects) is kept as `Body::Heard`, a typed
+envelope read when it is heard: who (`from=<name>/<account>`), the client it was signed from,
+why (`why=mention`, `direct`, `thread`, `listen`, `watch`, `waited`, `notice`,
+`reaction:<emoji>`, `agents` or `turn`), where, by the label the place's program gives
+(conversations `Label`, `at="<title>"`), the address to post at
+(`post=<program>:<kind>:<id>`, each part `/<kind>:<id>`; an object with no conversation has
+`link=` or `of=` instead), its seq and thread, and `threads=off` where the place's program
+takes no thread replies (conversations `Switches`). `wire::heard` alone renders it: one line of
+the keys that have a value, then what was said. `Record` refuses it, since harness reads it
+itself. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
 bound to the place as `OpenThread` binds, its first input is the handoff, and when it closes the
 conversation that opened it (or that one's heir) is told, with the topic it set. A `Renew` heir
@@ -663,7 +676,8 @@ waits only for its close, merge or leaving a merge queue, never a push or a revi
 ref, or a files path. The wake's end, heard through attribution, ends the wait as `Wait N
 is over: …` in the conversation that armed it, even when it ends inside its own
 `WakeOn`; a wake the agent cancels itself drops the wait it backed. A chat message wait
-stays harness's, a filter on what harness already hears from chat. harness watches
+stays harness's, a filter on what harness already hears from chat; the message that ends it
+reaches the conversation as its heard input, marked `wait=N`. harness watches
 nothing else for a wait itself: its own watchers' ops (`WaitDue`, `PodWait`, `PodEvent`,
 `Forged`, `Filed`) and the one-time `MoveWaits` that put their waits on wakes are
 retired, each tag kept and refused, so a network takes this harness only after the one
@@ -688,10 +702,9 @@ reacts in its place (that thread, or anywhere in that room for a message outside
 thread; a reaction answers where the message it is on sits): when the conversation
 closes before that, harness hands what it still holds to the agent's live conversation
 for each place (a closed bound one's place goes to the canonical one, a fresh one if
-none is open), as one input that opens `notice queue Note: N unanswered` and then quotes
-each message as the agent first heard it, each led by a line naming the conversation that
-heard it, who closed that and the block (`Heard in conversation N, which account M closed
-at block H before it answered:`); an agent not running then gets them with its
+none is open), as one heard input holding each message's envelope as the agent first heard it, each
+marked `queued` with the conversation that heard it, who closed that and the block
+(`heard queued closed=N by="…" block=H …`); an agent not running then gets them with its
 next input, and a fork carries what its source held. A chat room's rules (its `rules`
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the

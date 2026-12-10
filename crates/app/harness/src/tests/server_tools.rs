@@ -224,13 +224,13 @@ fn input_heard_while_a_turn_pauses_mid_fetch_waits_until_the_continuation_is_ans
         ..,
         Body::Turn { stop: first, .. },
         Body::Turn { stop: last, .. },
-        Body::Post { text, .. },
+        said,
     ] = &bodies[..]
     else {
         panic!("the paused turn, its continuation, then the post: {bodies:?}");
     };
     assert_eq!((*first, *last), (Stop::Pause, Stop::EndTurn));
-    assert!(text.contains("and this too"), "{text}");
+    assert!(said.text().contains("and this too"), "{said:?}");
     let (request, _) = open_request(chain);
     assert!(
         provider_body(chain, &request)["messages"]

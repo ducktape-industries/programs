@@ -18,7 +18,10 @@ use crate::state::{
 };
 use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
-use crate::{Body, Ended, ThreadRow, Until, WaitFor, WaitRow, WaitsNotOver, listening};
+use crate::{
+    Body, Ended, Envelope, HeardInput, ThreadRow, Until, Via, WaitFor, WaitRow, WaitsNotOver,
+    listening,
+};
 
 pub(crate) fn what(event: &WaitFor) -> String {
     match event {
@@ -236,24 +239,36 @@ fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
 }
 
 pub(crate) fn end(ctx: &ExecCtx, wait: u64, what: String) -> Result<Option<u64>, Error> {
-    ended(ctx, wait, what, Vec::new(), None, None)
+    let stop = if what.contains('\n') { "" } else { "." };
+    let body = Body::Post {
+        author: Principal::Root,
+        text: format!("Wait {wait} is over: {what}{stop}"),
+    };
+    ended(ctx, wait, what, body, Vec::new(), None, None)
 }
 
 pub(crate) fn end_seen(
     ctx: &ExecCtx,
     wait: u64,
-    what: String,
+    envelope: Envelope,
     pictures: Vec<Picture>,
     room: &str,
     activity: Option<String>,
 ) -> Result<Option<u64>, Error> {
-    ended(ctx, wait, what, pictures, Some(room), activity)
+    let body = Body::Heard {
+        items: vec![HeardInput {
+            envelope,
+            via: Via::Wait { wait },
+        }],
+    };
+    ended(ctx, wait, body.text(), body, pictures, Some(room), activity)
 }
 
 fn ended(
     ctx: &ExecCtx,
     wait: u64,
     what: String,
+    body: Body,
     pictures: Vec<Picture>,
     room: Option<&str>,
     activity: Option<String>,
@@ -263,25 +278,20 @@ fn ended(
     };
     row.ended = Some(Ended {
         height: ctx.env().height,
-        text: what.clone(),
+        text: what,
     });
     WAITS.put(ctx, &wait, &row);
     disarm(ctx, &row)?;
     if let Some(mut closed) = THREADS.get(ctx, &row.thread)?.filter(|told| told.closed) {
-        let text = format!("Wait {wait} is over: {what}");
-        crate::bookings::undelivered(ctx, &mut closed, text)?;
+        crate::bookings::undelivered(ctx, &mut closed, body.text())?;
         return Ok(None);
     }
     let Some(mut told) = told(ctx, &row)? else {
         return Ok(None);
     };
-    let stop = if what.contains('\n') { "" } else { "." };
-    let text = format!("Wait {wait} is over: {what}{stop}");
     if let Some(room) = room {
         crate::room_rules::tell(ctx, &mut told, room)?;
     }
-    let author = Principal::Root;
-    let body = Body::Post { author, text };
     if room.is_some() {
         crate::turns::say_from_activity(ctx, &mut told, body, pictures, activity)?;
     } else {

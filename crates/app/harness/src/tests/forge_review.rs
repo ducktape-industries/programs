@@ -113,7 +113,7 @@ fn notices_in(world: &World, thread: u64) -> Vec<String> {
     let bodies = frames(chain, thread).into_iter().chain(held(chain, thread));
     bodies
         .filter_map(|body| match body {
-            Body::Post { text, .. } if text.contains("sent you a notice") => Some(text),
+            body if body.heard_input() && body.text().contains(" why=notice ") => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -139,7 +139,7 @@ fn posts(world: &World) -> Vec<String> {
     let bodies = bodies(world).into_iter();
     bodies
         .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
+            body if body.heard_input() => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -254,7 +254,7 @@ fn a_reviewer_hears_forges_request_and_each_new_head_once_it_answers_forge() {
     let told = |words: &str| {
         heard
             .iter()
-            .filter(|text| text.contains("sent you a notice"))
+            .filter(|text| text.contains(" why=notice "))
             .filter(|text| text.contains(words))
             .count()
     };
