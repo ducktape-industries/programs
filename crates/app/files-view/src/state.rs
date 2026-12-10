@@ -239,7 +239,7 @@ pub struct Opened {
     /// made at the path since is not this page's: see [`Opened::file`].
     #[serde(with = "borsh_bytes")]
     pub entry: Option<EntryInfo>,
-    /// its first [`PREVIEW`] bytes (`Read`); a link's are its target
+    /// its first [`PREVIEW`] bytes (its object's chunks); a link's are its target
     pub bytes: Vec<u8>,
     /// `bytes` is the whole file
     pub whole: bool,

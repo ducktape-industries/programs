@@ -94,8 +94,9 @@ written (so a trailing `/` follows a link it names), and a walk lists a link it 
 without following it, so a folder moved with a link left at its old
 path keeps its old links working; a diff folds the recorded `diff/` rows,
 where a removed or moved folder is one entry. `files-view` browses it: a folder at the
-head (a folder or file read again from the head when a later read of its snapshot
-answers pruned, as harness-view and chat-view read a file's chunks), a file's text (a
+head (read at its first page's snapshot, and again from the head when a later page of it
+answers pruned), a file read as its object's blobs (the object `Stat` names, then its
+chunks by blob id, which never change), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name; an `.html` or `.htm` file drawn as its page, an artifact the host opens
 at once, with Preview and Code to show what it is written as), the history and its pins, who writes a path (the access program's

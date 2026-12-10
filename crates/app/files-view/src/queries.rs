@@ -1,6 +1,6 @@
 //! Typed reads of `files`, its roots (its entry's params in the programs role), ownership and
-//! identity. A folder or file is read at the snapshot its first answer names, so a commit in
-//! between never mixes two trees on a page; a later read answering it pruned restarts at the head.
+//! identity. A folder is read at the snapshot its first answer names and restarts at the head when
+//! that is pruned; a file is read as its object's blobs, which never change.
 use std::sync::Arc;
 
 use files::{BlobId, PageRequest};
@@ -93,28 +93,6 @@ fn pruned(refusal: &Error) -> bool {
     refusal.code == files::code::NOT_FOUND
 }
 
-async fn read_at(
-    host: &Host,
-    path: &str,
-    at: Option<BlobId>,
-    offset: u64,
-    len: u64,
-) -> Result<Result<files::Contents, Pruned>, Error> {
-    let asked = host
-        .query(files::ask::Read {
-            path: path.to_owned(),
-            at,
-            offset,
-            len,
-        })
-        .await;
-    let read_at_a_pruned_snapshot = at.is_some() && asked.as_ref().is_err_and(pruned);
-    if read_at_a_pruned_snapshot {
-        return Ok(Err(Pruned));
-    }
-    asked.map(Ok)
-}
-
 async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Guard>, Error> {
     if path == ROOT {
         return Ok(None);
@@ -155,11 +133,7 @@ pub(crate) async fn file(
     if let Some(sealed) = sealed_at(&host, &path).await? {
         return sealed_file(&host, path, reader, device, &sealed).await;
     }
-    loop {
-        if let Ok(opened) = open_file(&host, &path, reader, kept.clone()).await? {
-            return Ok(opened);
-        }
-    }
+    open_file(&host, &path, reader, kept).await
 }
 
 async fn sealed_file(
@@ -201,7 +175,7 @@ async fn open_file(
     path: &str,
     reader: Option<u64>,
     kept: Option<(BlobId, Arc<Image>)>,
-) -> Result<Result<Opened, Pruned>, Error> {
+) -> Result<Opened, Error> {
     let (snapshot, entry) = host
         .query(files::ask::Stat {
             path: path.to_owned(),
@@ -209,30 +183,17 @@ async fn open_file(
         })
         .await?;
     let (bytes, whole, picture, chunks) = match entry.as_ref().map(|entry| &entry.node) {
-        None | Some(files::Node::Dir { .. } | files::Node::Symlink { .. }) => {
-            (Vec::new(), true, None, None)
+        Some(files::Node::File { file, .. }) => {
+            let object = file_object(host, file).await?;
+            let first = range(host, &object, 0, PREVIEW.min(object.size)).await?;
+            let whole = first.len() as u64 == object.size;
+            let picture = match kept {
+                Some((was, kept)) if was == *file => Some(kept),
+                _ => picture_of(host, &object, &first).await?,
+            };
+            (first, whole, picture, chunks_of(&object))
         }
-        Some(node) => {
-            let Ok(contents) = read_at(host, path, snapshot, 0, PREVIEW).await? else {
-                return Ok(Err(Pruned));
-            };
-            let picture = match (node, kept) {
-                (files::Node::File { file, .. }, Some((was, kept))) if *file == was => Some(kept),
-                (files::Node::File { .. }, _) => {
-                    let read = read_picture_at_snapshot(host, path, snapshot, &contents).await?;
-                    let Ok(picture) = read else {
-                        return Ok(Err(Pruned));
-                    };
-                    picture
-                }
-                (_, _) => None,
-            };
-            let chunks = match node {
-                files::Node::File { file, .. } => chunks_of(host, file).await?,
-                _ => None,
-            };
-            (contents.bytes, contents.eof, picture, chunks)
-        }
+        _ => (Vec::new(), true, None, None),
     };
     let guard = match entry {
         Some(_) => guard(host, path, reader).await?,
@@ -250,52 +211,50 @@ async fn open_file(
         chunks,
     };
     opened.doc = opened.parsed();
-    Ok(Ok(opened))
+    Ok(opened)
 }
 
-async fn chunks_of(host: &Host, file: &BlobId) -> Result<Option<Vec<[u8; 32]>>, Error> {
-    let name = view::pictures::blob_get_id(file);
-    let Some(bytes) = host.ask::<BlobGet>(name.clone()).await? else {
-        return Err(view::host::malformed(format!(
-            "the node holds no file object {name}"
-        )));
-    };
-    let object: files::FileObj =
-        abi::decode(&bytes).map_err(|refusal| view::host::malformed(refusal.sentence))?;
-    let chunks = (object.chunks.iter())
+async fn file_object(host: &Host, file: &BlobId) -> Result<files::FileObj, Error> {
+    let bytes = view::pictures::read_blob(host, file).await?;
+    abi::decode(&bytes).map_err(|refusal| view::host::malformed(refusal.sentence))
+}
+
+fn chunks_of(object: &files::FileObj) -> Option<Vec<[u8; 32]>> {
+    (object.chunks.iter())
         .map(|chunk| match chunk {
             BlobId::Sha256(digest) => Some(*digest),
             BlobId::Sha1(_) => None,
         })
-        .collect();
-    Ok(chunks)
+        .collect()
 }
 
-async fn read_picture_at_snapshot(
+async fn range(
     host: &Host,
-    path: &str,
-    at: Option<BlobId>,
-    first: &files::Contents,
-) -> Result<Result<Option<Arc<Image>>, Pruned>, Error> {
-    let Some(format) = picture_format(&first.bytes) else {
-        return Ok(Ok(None));
+    object: &files::FileObj,
+    offset: u64,
+    len: u64,
+) -> Result<Vec<u8>, Error> {
+    let pieces = (object.pieces(offset, len))
+        .map_err(|index| view::host::malformed(format!("the file lacks chunk {index}")))?;
+    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
+    view::pictures::read_pieces(host, pieces).await
+}
+
+async fn picture_of(
+    host: &Host,
+    object: &files::FileObj,
+    first: &[u8],
+) -> Result<Option<Arc<Image>>, Error> {
+    let Some(format) = picture_format(first) else {
+        return Ok(None);
     };
-    let mut bytes = first.bytes.clone();
-    while (bytes.len() as u64) < first.size {
-        let offset = bytes.len() as u64;
-        let Ok(next) = read_at(host, path, at, offset, files::CHUNK_SIZE).await? else {
-            return Ok(Err(Pruned));
-        };
-        if next.bytes.is_empty() {
-            return Err(view::host::malformed(format!(
-                "{path} ends at {} of its {} bytes",
-                bytes.len(),
-                first.size
-            )));
-        }
-        bytes.extend(next.bytes);
-    }
-    Ok(Ok(Some(Arc::new(Image::from_bytes(format, bytes)))))
+    let read = first.len() as u64;
+    let rest = match read < object.size {
+        true => range(host, object, read, object.size - read).await?,
+        false => Vec::new(),
+    };
+    let bytes = [first, rest.as_slice()].concat();
+    Ok(Some(Arc::new(Image::from_bytes(format, bytes))))
 }
 
 pub(crate) async fn history(host: Host) -> Result<History, Error> {

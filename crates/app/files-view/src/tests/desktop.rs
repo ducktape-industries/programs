@@ -1,11 +1,12 @@
 //! The desktop's pages over the seeded network: what each page shows, a
 //! refused read, and each write committed through the real program, as dev.
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use files::{BlobId, DiffKind, Node};
 use view::methods::{
-    self, BlobBody, ClipboardWrite, FilePick, HostRoute, Method, NewBlob, OpPut, PutBlobs,
+    self, BlobBody, BlobGet, ClipboardWrite, FilePick, HostRoute, Method, NewBlob, OpPut, PutBlobs,
     Query as Ask, Submit,
 };
 use view::prelude::{Error, MouseButton, MouseDownEvent, Role, px};
@@ -679,12 +680,20 @@ fn a_restored_view_reads_what_landed_while_it_was_away() {
     assert!(cx.find("files/pin/v2").is_some(), "{:?}", cx.texts());
 }
 
-type Reads = Rc<RefCell<Vec<Option<BlobId>>>>;
+type Reads = Rc<RefCell<Vec<String>>>;
+
+fn held_blob(net: &Network, id: &str) -> Result<Option<Vec<u8>>, Error> {
+    let answer = net.answer("blob.get", None, &methods::encode(&id.to_owned()))?;
+    Ok(methods::decode(&answer).expect("blob.get answers a blob or none"))
+}
+
+fn distinct(reads: &[String]) -> usize {
+    reads.iter().collect::<BTreeSet<_>>().len()
+}
 
 fn picture_page(size: usize) -> (TestAppContext, Network, Reads) {
     let net = seeded();
-    let mut bytes = PNG.to_vec();
-    bytes.resize(size, 0);
+    let bytes = [PNG.as_slice(), &film(size - PNG.len())].concat();
     commit(
         &net,
         net.me(),
@@ -696,13 +705,18 @@ fn picture_page(size: usize) -> (TestAppContext, Network, Reads) {
     let kept = reads.clone();
     let chain = net.clone();
     cx.host().handle::<Ask<files::Files>>(move |query| {
-        if let files::Query::Read { at, .. } = &query {
-            kept.borrow_mut().push(*at);
-        }
+        let read = matches!(query, files::Query::Read { .. });
+        assert!(!read, "a file is read by its blobs: {query:?}");
         chain.query(files::PROGRAM, &query)
+    });
+    let blobs = net.clone();
+    cx.host().handle::<BlobGet>(move |id| {
+        kept.borrow_mut().push(id.clone());
+        held_blob(&blobs, &id)
     });
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
+    reads.borrow_mut().clear();
     cx.simulate_click("files/entry/big.png");
     cx.run_until_parked();
     (cx, net, reads)
@@ -732,12 +746,14 @@ fn picture_zoom_uses_its_pane_width_and_resets_when_another_file_opens() {
 }
 
 #[test]
-fn a_picture_larger_than_one_read_is_read_whole_at_one_snapshot() {
+fn a_picture_larger_than_one_chunk_is_read_whole_from_its_blobs() {
     let size = 2 * files::CHUNK_SIZE as usize + 8;
     let (cx, _, reads) = picture_page(size);
-    let reads = reads.borrow();
-    assert_eq!(reads.len(), 3);
-    assert!(reads[0].is_some() && reads.iter().all(|at| *at == reads[0]));
+    assert_eq!(
+        distinct(&reads.borrow()),
+        4,
+        "its object and its three chunks"
+    );
     let Some(wire::Node::Image {
         data: Some(wire::ImageData::Encoded(bytes)),
         ..
@@ -751,7 +767,7 @@ fn a_picture_larger_than_one_read_is_read_whole_at_one_snapshot() {
 #[test]
 fn a_picture_on_screen_is_not_read_again_by_a_commit_that_leaves_it() {
     let (mut cx, net, reads) = picture_page(2 * files::CHUNK_SIZE as usize + 8);
-    assert_eq!(reads.borrow().len(), 3);
+    let first = reads.borrow().len();
     commit(
         &net,
         net.me(),
@@ -759,7 +775,8 @@ fn a_picture_on_screen_is_not_read_again_by_a_commit_that_leaves_it() {
         vec![put(&net, "/shared/other.txt", b"other")],
     );
     cx.run_until_parked();
-    assert_eq!(reads.borrow().len(), 4, "its first bytes again, no more");
+    let again = distinct(&reads.borrow()[first..]);
+    assert_eq!(again, 2, "its object and its first chunk again, no more");
     assert!(
         matches!(cx.find("files-picture"), Some(wire::Node::Image { .. })),
         "{:?}",
@@ -779,19 +796,16 @@ fn a_picture_read_short_of_its_size_says_so() {
         vec![put(&net, "/shared/big.png", &bytes)],
     );
     let mut cx = desktop(&net);
-    let chain = net.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
-        let past = matches!(query, files::Query::Read { offset, .. } if offset > 0);
-        match chain.query(files::PROGRAM, &query) {
-            Ok(files::Reply::Contents(contents)) if past => {
-                Ok(files::Reply::Contents(files::Contents {
-                    bytes: Vec::new(),
-                    eof: true,
-                    ..contents
-                }))
-            }
-            reply => reply,
+    let blobs = net.clone();
+    cx.host().handle::<BlobGet>(move |id| {
+        let mut held = held_blob(&blobs, &id)?;
+        if let Some(bytes) = held
+            .as_mut()
+            .filter(|bytes| bytes.len() as u64 == files::CHUNK_SIZE)
+        {
+            bytes.pop();
         }
+        Ok(held)
     });
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
@@ -806,9 +820,9 @@ fn a_picture_of_any_size_is_read_whole_and_drawn() {
     let size = 9 * files::CHUNK_SIZE as usize;
     let (cx, _, reads) = picture_page(size);
     assert_eq!(
-        reads.borrow().len(),
+        distinct(&reads.borrow()),
         10,
-        "its first bytes, then every chunk"
+        "its object, then every chunk"
     );
     let Some(wire::Node::Image {
         data: Some(wire::ImageData::Encoded(bytes)),
@@ -1561,30 +1575,18 @@ fn a_text_file_not_named_markdown_is_not_drawn_as_one() {
 }
 
 #[test]
-fn a_file_whose_snapshot_was_pruned_between_two_reads_is_read_again_at_the_head() {
+fn a_file_is_read_by_its_blobs_and_never_by_a_files_read() {
     let net = seeded();
     let mut cx = desktop(&net);
-    let pinned = Rc::new(Cell::new(0));
-    let counted = pinned.clone();
     let chain = net.clone();
-    cx.host()
-        .handle::<Ask<files::Files>>(move |query| match query {
-            files::Query::Read { at: Some(_), .. } => {
-                counted.set(counted.get() + 1);
-                match counted.get() {
-                    1 => Err(Error::new(
-                        files::code::NOT_FOUND,
-                        "tree 00 is pruned on this node; an archival node keeps history",
-                    )),
-                    _ => chain.query(files::PROGRAM, &query),
-                }
-            }
-            query => chain.query(files::PROGRAM, &query),
-        });
+    cx.host().handle::<Ask<files::Files>>(move |query| {
+        let read = matches!(query, files::Query::Read { .. });
+        assert!(!read, "a file is read by its blobs: {query:?}");
+        chain.query(files::PROGRAM, &query)
+    });
     open_notes(&mut cx);
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());
     assert!(cx.find("files-file-refused").is_none());
-    assert_eq!(pinned.get(), 2, "the pruned read, then one at the new head");
 }
 
 #[test]
