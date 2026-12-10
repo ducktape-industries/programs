@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `tools/release-pack.sh <out>`: packs this checkout's founding, with the programs programs-lab and chief-main pack at the commits tools/release-pack.pins names, as programs-<sha256>.tar.zst, programs.sha256 and release.json in <out>.
+# `tools/release-pack.sh <out>`: packs this checkout's founding, with chief-main's board packed at the commit tools/release-pack.pins names, as programs-<sha256>.tar.zst, programs.sha256 and release.json in <out>.
 # It compiles cold in a folder of its own, so the pack rests on no build another run left behind; cargo's sources come from CARGO_HOME, held by commit and checksum.
 set -euo pipefail
 out=${1:?the folder the pack is written to}
@@ -18,9 +18,8 @@ fetched() {
 fetched "$here" HEAD "$work/programs"
 programs_commit=$(git -C "$work/programs" rev-parse HEAD)
 programs_time=$(git -C "$work/programs" show -s --format=%ct HEAD)
-fetched "$LAB_REPO" "$LAB_COMMIT" "$work/lab"
-CARGO_TARGET_DIR="$work/lab-target" make -C "$work/lab" -j"$(nproc)" wasm-packed
-packed="$work/lab-target/wasm32-unknown-unknown/release/packed"
+packed="$work/packed"
+mkdir -p "$packed"
 fetched "$BOARD_REPO" "$BOARD_COMMIT" "$work/board"
 CARGO_TARGET_DIR="$work/board-target" make -C "$work/board" -j"$(nproc)" pack OUT="$packed/board.wasm"
 founding="$work/programs-target/wasm32-unknown-unknown/release/founding"
@@ -30,6 +29,6 @@ tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$prog
 sha=$(digest "$out/programs.tar.zst" | cut -d' ' -f1)
 mv "$out/programs.tar.zst" "$out/programs-$sha.tar.zst"
 printf '%s\n' "$sha" > "$out/programs.sha256"
-printf '{"programs": "%s", "programs_time": %s, "lab": "%s", "board": "%s", "pack": "programs-%s.tar.zst"}\n' \
-  "$programs_commit" "$programs_time" "$LAB_COMMIT" "$BOARD_COMMIT" "$sha" > "$out/release.json"
+printf '{"programs": "%s", "programs_time": %s, "board": "%s", "pack": "programs-%s.tar.zst"}\n' \
+  "$programs_commit" "$programs_time" "$BOARD_COMMIT" "$sha" > "$out/release.json"
 echo "programs-$sha.tar.zst from programs $programs_commit"

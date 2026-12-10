@@ -190,7 +190,7 @@ itself, built from this pack's own contract crates with the onboarding and catal
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in
 core), and the app and CLI only draw the progress it reports and the inputs it asks for.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
-names the repository: programs-lab's programs, chief-main's board) from their packed bodies in
+names the repository: chief-main's board) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. A founding's
 `namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.

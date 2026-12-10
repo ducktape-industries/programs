@@ -205,10 +205,9 @@ view = "releases_view"
 title = "Releases"
 summary = "the app's releases"
 
-# Packed outside this repository, by the repository `packed` names (programs-lab's
-# `make wasm-packed`, chief-main's `make pack`), into the dir `make wasm-founding PACKED=<dir>`
-# takes them from (core ops/release-ducktape.sh builds each at its pin): offered only from a
-# founding that packed them.
+# Packed outside this repository, by the repository `packed` names (chief-main's `make pack`),
+# into the dir `make wasm-founding PACKED=<dir>` takes them from (tools/release-pack.sh builds
+# each at its pin): offered only from a founding that packed them.
 
 [[programs]]
 id = "ducktape-industries/board"
