@@ -9,7 +9,7 @@ use borsh::BorshDeserialize;
 use compute::{Call, End, LostRuns, Offer, Op, PageRequest};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
-pub const RESTARTED: &str = "the halo restarted while this run ran";
+pub const RELOADED: &str = "this node loaded compute's guest again while this run ran: its halo restarted or compute's code changed";
 
 pub struct ComputeHalo;
 
@@ -93,7 +93,7 @@ async fn cut(ctx: &Ctx, row: Call, reason: String) -> Result<(), Error> {
 }
 
 async fn requeue(ctx: &Ctx, row: Call) -> Result<(), Error> {
-    let why = RESTARTED.to_owned();
+    let why = RELOADED.to_owned();
     submit(ctx, &Op::Requeue { id: row.id, why }).await
 }
 
