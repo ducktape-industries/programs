@@ -93,7 +93,7 @@ pub fn alive(id: u64, beat: Waited) -> Value {
 }
 
 fn stopping(ctx: &Ctx, id: u64) -> Result<bool, Error> {
-    compute::STOPPING.row_of(ctx, compute::PROGRAM, &id)
+    compute::STOPPING.row_of(ctx, &ctx.env().program, &id)
 }
 
 pub fn asked(confined: Confined, write: Vec<String>) -> ProcessAsk {
@@ -135,7 +135,7 @@ pub(crate) async fn adopt(
     write: Vec<String>,
     node: &[u8],
 ) -> Result<(), Error> {
-    let at = halo_queue::placed_stream_at(ctx, compute::PROGRAM, row.id)?;
+    let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match left(held, at.moved > row.assigned) {
         Left::Held(command) => resumed(ctx, row, command, at.next, node).await,

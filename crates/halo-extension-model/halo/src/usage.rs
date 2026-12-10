@@ -23,10 +23,10 @@ const CLAUDE_WINDOWS: [&str; 4] = [
 const CHATGPT_WINDOWS: [&str; 2] = ["primary_window", "secondary_window"];
 const MILLIONTHS_PER_PERCENT: f64 = 10_000.;
 
-pub(crate) fn following() -> FollowAsk {
+pub(crate) fn following(program: &str) -> FollowAsk {
     FollowAsk {
         id: FOLLOWED,
-        program: model::PROGRAM.to_owned(),
+        program: program.to_owned(),
         prefixes: vec![model::USAGE_ASKED.key()],
     }
 }

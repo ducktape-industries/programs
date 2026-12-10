@@ -39,7 +39,7 @@ impl Program for ComputeHalo {
 }
 
 fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
-    let Some(made) = compute::OFFERS.row_of(ctx, compute::PROGRAM, &node.to_vec())? else {
+    let Some(made) = compute::OFFERS.row_of(ctx, &ctx.env().program, &node.to_vec())? else {
         return Ok(None);
     };
     let current = halo_queue::placed_owner(ctx, node)? == Some(made.owner);
@@ -47,7 +47,7 @@ fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
 }
 
 fn writes(ctx: &Ctx, node: &[u8]) -> Result<Vec<String>, Error> {
-    let Some(named) = compute::WRITES.row_of(ctx, compute::PROGRAM, &node.to_vec())? else {
+    let Some(named) = compute::WRITES.row_of(ctx, &ctx.env().program, &node.to_vec())? else {
         return Ok(Vec::new());
     };
     let current = halo_queue::placed_owner(ctx, node)? == Some(named.owner);
@@ -60,12 +60,12 @@ async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 }
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
-    let asked = (compute::PROGRAM.to_owned(), abi::encode(op));
+    let asked = (ctx.env().program.clone(), abi::encode(op));
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }
 
 pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<Vec<u8>, Error> {
-    let asked = (compute::PROGRAM.to_owned(), abi::encode(op));
+    let asked = (ctx.env().program.clone(), abi::encode(op));
     ctx.call_raw(LAND, abi::encode(&asked)).await
 }
 
@@ -155,8 +155,8 @@ async fn asks_moved(
         let For::Inject { at, .. } = &ask.why else {
             continue;
         };
-        let call = (inject::call_of(at))
-            .map(|call| halo_queue::placed_call(ctx, compute::PROGRAM, call))
+        let call = (inject::call_of(&ctx.env().program, at))
+            .map(|call| halo_queue::placed_call(ctx, call))
             .transpose()?
             .flatten()
             .filter(|call| call.node == node);
@@ -186,15 +186,15 @@ impl Awaiting for ComputeHalo {
         let Placement { id, node, .. } = placement(&ctx).await?;
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
-                halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await?;
+                halo_queue::placed_follow_assigned(&ctx, &node).await?;
                 secrets::lane::follow(&ctx, inject::ASKS_FOLLOWED, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
-                halo_queue::placed_follow_placements(&ctx, compute::PROGRAM).await
+                halo_queue::placed_follow_placements(&ctx).await
             }
             event if halo_queue::terms_read(&event) => hand_out_the_queue(&ctx).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
-                let holding = || halo_queue::nodes_holding(&ctx, compute::PROGRAM);
+                let holding = || halo_queue::nodes_holding(&ctx);
                 if let Some(nodes) = halo_queue::placements_lost(&event, holding)? {
                     return lost(&ctx, nodes).await;
                 }
@@ -202,7 +202,7 @@ impl Awaiting for ComputeHalo {
                 if let Some(asks) = moved {
                     return asks_moved(&ctx, &node, asks, halo_queue::seeded_by_load(&event)).await;
                 }
-                let assigned = halo_queue::placed_calls_assigned(&ctx, compute::PROGRAM, event)?;
+                let assigned = halo_queue::placed_calls_assigned(&ctx, event)?;
                 let Some(assigned) = assigned else {
                     return Ok(());
                 };

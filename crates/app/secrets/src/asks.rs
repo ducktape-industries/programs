@@ -28,10 +28,46 @@ pub(crate) fn admits(
     }
 }
 
+fn runs_as(ctx: &QueryCtx, name: &str) -> Result<Option<String>, Error> {
+    let asked = programs_contract::Query::Program(name.to_owned());
+    match ctx.query(programs_contract::PROGRAM, &asked)? {
+        programs_contract::Reply::Program { entry, .. } => Ok(entry.map(|entry| entry.program)),
+        _ => Err(invalid("programs answered Program with another reply")),
+    }
+}
+
+fn resolved(ctx: &QueryCtx, path: &str) -> Result<String, Error> {
+    let Some(named) = ducklink::program_of(path) else {
+        return Ok(path.to_owned());
+    };
+    let Some(current) = runs_as(ctx, &named)?.filter(|current| *current != named) else {
+        return Ok(path.to_owned());
+    };
+    let spelled = (ducklink::path(&named, &[]), ducklink::path(&current, &[]));
+    let (Some(old), Some(new)) = spelled else {
+        return Ok(path.to_owned());
+    };
+    Ok(match path.strip_prefix(&old) {
+        Some(rest) => new + rest,
+        None => path.to_owned(),
+    })
+}
+
+fn allowed(ctx: &QueryCtx, uses: &[Use], dest: &str, pin: Option<[u8; 32]>) -> Result<bool, Error> {
+    let dest = resolved(ctx, dest)?;
+    for used in uses.iter().filter(|used| used.pin == pin) {
+        if resolved(ctx, &used.dest)? == dest {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn trusted_slot(ctx: &QueryCtx, node: &[u8], at: &str, trusted: &[String]) -> Result<bool, Error> {
-    let Some(program) = ducklink::program_of(at) else {
+    let Some(named) = ducklink::program_of(at) else {
         return Ok(false);
     };
+    let program = runs_as(ctx, &named)?.unwrap_or(named);
     let Some(slot) = slot_of(ctx, program, node.to_vec())? else {
         return Ok(false);
     };
@@ -83,11 +119,7 @@ fn injecting(
         return Ok(Verdict::WaitingValue);
     };
     let inject = INJECT.get(ctx, name)?.unwrap_or_default();
-    let allowed = Use {
-        dest: run.dest.to_owned(),
-        pin: run.pin,
-    };
-    if !inject.uses.contains(&allowed) {
+    if !allowed(ctx, &inject.uses, run.dest, run.pin)? {
         return refused(format!(
             "{} is not a place this secret may be injected, or its endpoint changed since it was allowed",
             run.dest

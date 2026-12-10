@@ -17,12 +17,12 @@ pub(crate) enum Injected {
     Failed(String),
 }
 
-fn run_of(id: u64) -> Option<String> {
-    ducklink::path(compute::PROGRAM, &["run", &id.to_string()])
+fn run_of(program: &str, id: u64) -> Option<String> {
+    ducklink::path(program, &["run", &id.to_string()])
 }
 
-pub(crate) fn call_of(at: &str) -> Option<u64> {
-    let runs = ducklink::path(compute::PROGRAM, &["run"])?;
+pub(crate) fn call_of(program: &str, at: &str) -> Option<u64> {
+    let runs = ducklink::path(program, &["run"])?;
     ducklink::number(at.strip_prefix(&runs)?.strip_prefix('/')?)
 }
 
@@ -70,7 +70,10 @@ pub(crate) async fn injected(
     if named.is_empty() {
         return Ok(Injected::Ready);
     }
-    let (Some(at), Some(dest)) = (run_of(id), ducklink::path(compute::PROGRAM, &[])) else {
+    let (Some(at), Some(dest)) = (
+        run_of(&ctx.env().program, id),
+        ducklink::path(&ctx.env().program, &[]),
+    ) else {
         return Ok(Injected::Failed(format!("run {id} has no chain path")));
     };
     if !workload["env"].is_object() {
@@ -112,7 +115,7 @@ pub(crate) async fn closed(
     id: u64,
     secrets: &[Secret],
 ) -> Result<(), Error> {
-    match (secrets.is_empty(), run_of(id)) {
+    match (secrets.is_empty(), run_of(&ctx.env().program, id)) {
         (false, Some(at)) => secrets::lane::close(ctx, node, &at, secrets).await,
         _ => Ok(()),
     }

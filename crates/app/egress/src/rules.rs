@@ -873,7 +873,7 @@ pub(crate) fn assigned(
 pub type Placed = (Vec<RequestRow>, Vec<(RequestRow, String)>);
 
 pub async fn placed_follow(ctx: &Ctx, key: &[u8]) -> Result<(), Error> {
-    halo_queue::placed_follow_assigned(ctx, crate::PROGRAM, key).await
+    halo_queue::placed_follow_assigned(ctx, key).await
 }
 
 pub fn placed_assigned(
@@ -881,7 +881,7 @@ pub fn placed_assigned(
     event: abi::role::halo::Event,
     restarted: &str,
 ) -> Result<Option<Placed>, Error> {
-    let Some(mut assigned) = halo_queue::placed_assigned(ctx, crate::PROGRAM, event)? else {
+    let Some(mut assigned) = halo_queue::placed_assigned(ctx, event)? else {
         return Ok(None);
     };
     let lost = assigned.lost(restarted);
@@ -895,21 +895,21 @@ pub fn placed_assigned(
 }
 
 pub fn placed_endpoints(ctx: &QueryCtx) -> Result<Vec<(String, Endpoint)>, Error> {
-    ENDPOINTS.rows_of(ctx, crate::PROGRAM, Range::prefix(ENDPOINTS.prefix()))
+    ENDPOINTS.rows_of(ctx, &ctx.env().program, Range::prefix(ENDPOINTS.prefix()))
 }
 
 pub fn placed_endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {
-    ENDPOINTS.row_of(ctx, crate::PROGRAM, &name.to_owned())
+    ENDPOINTS.row_of(ctx, &ctx.env().program, &name.to_owned())
 }
 
 pub fn placed_injects(ctx: &QueryCtx, id: u64) -> Result<Vec<Inject>, Error> {
     Ok(INJECTS
-        .row_of(ctx, crate::PROGRAM, &id)?
+        .row_of(ctx, &ctx.env().program, &id)?
         .unwrap_or_default())
 }
 
 pub fn placed_sender(ctx: &QueryCtx, id: u64) -> Result<Option<AccountNumber>, Error> {
-    let row = halo_queue::placed_row(ctx, crate::PROGRAM, id)?;
+    let row = halo_queue::placed_row(ctx, id)?;
     Ok(row
         .map(|row| asked(&row))
         .transpose()?
@@ -917,14 +917,14 @@ pub fn placed_sender(ctx: &QueryCtx, id: u64) -> Result<Option<AccountNumber>, E
 }
 
 pub fn placed_request(ctx: &QueryCtx, node: &[u8], id: u64) -> Result<Option<RequestRow>, Error> {
-    let row = halo_queue::placed_row(ctx, crate::PROGRAM, id)?;
+    let row = halo_queue::placed_row(ctx, id)?;
     (row.filter(|row| row.node == node))
         .map(request_row_of)
         .transpose()
 }
 
 pub fn placed_served(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<String>, Error> {
-    let row = NODES.row_of(ctx, crate::PROGRAM, &key.to_vec())?;
+    let row = NODES.row_of(ctx, &ctx.env().program, &key.to_vec())?;
     Ok(row.map(|row| row.services).unwrap_or_default())
 }
 

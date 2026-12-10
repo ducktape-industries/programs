@@ -6842,6 +6842,7 @@ dependencies = [
  "identity-contract",
  "ownership-contract",
  "program",
+ "programs-contract",
  "store",
 ]
 

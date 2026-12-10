@@ -161,7 +161,7 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 }
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
-    submit_to(ctx, contract::PROGRAM, abi::encode(op)).await
+    submit_to(ctx, &ctx.env().program, abi::encode(op)).await
 }
 
 pub(crate) async fn submit_to(ctx: &Ctx, program: &str, op: Vec<u8>) -> Result<(), Error> {

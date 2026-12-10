@@ -342,7 +342,7 @@ fn the_accounts_follow_covers_this_nodes_accounts_and_an_unanswered_run_names_th
     let key = |provider: &str| (provider.to_owned(), "team".to_owned());
     let waiting = |provider: &str| model::WAITING.key(&(node.clone(), key(provider)));
     let on = |provider: &str| model::ON_NODE.key(&(node.clone(), key(provider)));
-    let following = taking::following(&node);
+    let following = taking::following("model", &node);
     let covered = |raw: &[u8]| following.prefixes.iter().any(|p| raw.starts_with(p));
     assert!(covered(&waiting("anthropic")) && covered(&on("openai")));
     let elsewhere = model::WAITING.key(&(vec![8; 32], key("anthropic")));
@@ -638,20 +638,31 @@ fn sealed_for(program: &str, key: [u8; 32], value: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn a_shot_sealed_to_the_opener_key_opens_with_its_seed_for_model_alone() {
+fn a_shot_sealed_to_the_opener_key_opens_with_its_seed_naming_whom_it_was_sealed_for() {
     let seed = [11; 32];
     let key = opening::key_of(&seed);
     let shot = abi::encode(&(b"bound".to_vec(), b"png".to_vec()));
     let file = sealed_for("model", key, &shot);
     assert_eq!(
         opening::shot(&seed, &file),
-        Ok((b"bound".to_vec(), b"png".to_vec()))
+        Ok(("model".to_owned(), b"bound".to_vec(), b"png".to_vec()))
     );
     let rotated = opening::shot(&[12; 32], &file).unwrap_err();
     assert!(rotated.contains("take it again"), "{rotated}");
     let elsewhere = sealed_for("workspace", key, &shot);
-    let refused = opening::shot(&seed, &elsewhere).unwrap_err();
-    assert!(refused.contains("sealed for workspace"), "{refused}");
+    assert_eq!(opening::shot(&seed, &elsewhere).unwrap().0, "workspace");
+}
+
+#[test]
+fn a_shot_is_this_programs_under_the_id_it_runs_as_or_a_name_a_rename_moved_it_from() {
+    assert!(opening::for_me("owner/model", "owner/model", None));
+    assert!(opening::for_me("owner/model", "model", Some("owner/model")));
+    assert!(!opening::for_me(
+        "owner/model",
+        "workspace",
+        Some("workspace")
+    ));
+    assert!(!opening::for_me("owner/model", "gone", None));
 }
 
 #[test]

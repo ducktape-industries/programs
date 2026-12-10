@@ -45,12 +45,21 @@ async fn open(ctx: &Ctx, seed: Option<&[u8; 32]>, blob: &str) -> Result<Unsealed
             "as this model node holds no opener key yet".to_owned(),
         ));
     };
-    Ok(match opening::shot(seed, &held.body) {
-        Ok((bound, png)) => Unsealed::Shot {
+    let (sealed_for, bound, png) = match opening::shot(seed, &held.body) {
+        Ok(shot) => shot,
+        Err(why) => return Ok(unshown(why)),
+    };
+    let me = &ctx.env().program;
+    let runs_as = match sealed_for == *me {
+        true => None,
+        false => opening::runs_as(ctx, &sealed_for).await?,
+    };
+    Ok(match opening::for_me(me, &sealed_for, runs_as.as_deref()) {
+        true => Unsealed::Shot {
             bound,
             data: STANDARD.encode(png),
         },
-        Err(why) => unshown(why),
+        false => unshown(format!("as it was sealed for {sealed_for}, not {me}")),
     })
 }
 

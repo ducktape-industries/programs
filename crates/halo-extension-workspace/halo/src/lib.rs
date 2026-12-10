@@ -118,7 +118,7 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
                 .await;
         }
     };
-    let reached = workspace::REACHES.row_of(ctx, contract::PROGRAM, &(row.node.clone(), agent));
+    let reached = workspace::REACHES.row_of(ctx, &ctx.env().program, &(row.node.clone(), agent));
     let reach = match reached {
         Ok(reach) => reach,
         Err(error) => {
@@ -165,10 +165,10 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
 async fn claims(ctx: &Ctx) -> Result<(), Error> {
     let placement: Placement = hosted::placement(ctx).await?;
     let terms = halo_queue::placed_terms(ctx, placement.id)?;
-    let queued = halo_queue::placed_queued(ctx, contract::PROGRAM, None, u64::from(MAX_PAGE))?;
+    let queued = halo_queue::placed_queued(ctx, None, u64::from(MAX_PAGE))?;
     let mut taken = Vec::new();
     for queued in queued {
-        let Some(want) = workspace::ROUTED.row_of(ctx, contract::PROGRAM, &queued.id)? else {
+        let Some(want) = workspace::ROUTED.row_of(ctx, &ctx.env().program, &queued.id)? else {
             continue;
         };
         let Ok(calling) = abi::decode::<Calling>(&queued.ask) else {
@@ -188,13 +188,12 @@ impl Awaiting for WorkspaceHalo {
         }
         if let Event::Placed { .. } | Event::Unfinished { .. } = event {
             let placement: Placement = hosted::placement(&ctx).await?;
-            return halo_queue::placed_follow_assigned(&ctx, contract::PROGRAM, &placement.node)
-                .await;
+            return halo_queue::placed_follow_assigned(&ctx, &placement.node).await;
         }
         if let Event::Head { .. } = event {
             return claims(&ctx).await;
         }
-        let assigned = halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)?;
+        let assigned = halo_queue::placed_assigned(&ctx, event)?;
         let Some(mut assigned) = assigned else {
             return Ok(());
         };

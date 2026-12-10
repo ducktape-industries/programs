@@ -58,10 +58,10 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
 
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
-    halo_queue::placed_follow_assigned(ctx, contract::PROGRAM, &placement.node).await?;
-    halo_queue::placed_follow(ctx, &taking::following(&placement.node)).await?;
-    halo_queue::placed_follow(ctx, &usage::following()).await?;
-    halo_queue::placed_follow(ctx, &opening::following()).await
+    halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
+    halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
+    halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program)).await?;
+    halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await
 }
 
 async fn answered(ctx: &Ctx, mut assigned: Assigned<Call>) -> Result<(), Error> {
@@ -122,7 +122,7 @@ impl Awaiting for ModelHalo {
                 id: usage::FOLLOWED,
                 ..
             } => Ok(()),
-            event => match halo_queue::placed_calls_assigned(&ctx, contract::PROGRAM, event)? {
+            event => match halo_queue::placed_calls_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,
                 None => Ok(()),
             },

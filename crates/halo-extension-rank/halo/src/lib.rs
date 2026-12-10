@@ -75,8 +75,8 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
 
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement: Placement = hosted::placement(ctx).await?;
-    halo_queue::placed_follow_assigned(ctx, contract::PROGRAM, &placement.node).await?;
-    halo_queue::placed_follow(ctx, &taking::following(&placement.node)).await?;
+    halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
+    halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     hosted::submit(ctx, &Op::Serving).await
 }
 
@@ -105,7 +105,7 @@ impl Awaiting for RankHalo {
                 taking::unanswered(&ctx, &placement.node, &writes, why).await
             }
             event => {
-                let assigned = halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)?;
+                let assigned = halo_queue::placed_assigned(&ctx, event)?;
                 let Some(mut assigned) = assigned else {
                     return Ok(());
                 };

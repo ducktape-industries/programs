@@ -10,11 +10,11 @@ use crate::hosted;
 
 pub(crate) const FOLLOWED: u32 = 1;
 
-pub(crate) fn following(node: &[u8]) -> FollowAsk {
+pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
     let node = node.to_vec();
     FollowAsk {
         id: FOLLOWED,
-        program: model::PROGRAM.to_owned(),
+        program: program.to_owned(),
         prefixes: vec![model::WAITING.key(&node), model::ON_NODE.key(&node)],
     }
 }
@@ -67,13 +67,13 @@ async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
 pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     hosted::hold(ctx).await?;
     let node = node.to_vec();
-    let asked = model::WAITING.rows_of(ctx, model::PROGRAM, model::WAITING.prefix_of(&node))?;
+    let asked = model::WAITING.rows_of(ctx, &ctx.env().program, model::WAITING.prefix_of(&node))?;
     let mut waiting = Vec::with_capacity(asked.len());
     for (_, key) in asked {
-        let Some(kept) = model::ACCOUNTS.row_of(ctx, model::PROGRAM, &key)? else {
+        let Some(kept) = model::ACCOUNTS.row_of(ctx, &ctx.env().program, &key)? else {
             continue;
         };
-        let sealed = model::SEALED.row_of(ctx, model::PROGRAM, &key)?;
+        let sealed = model::SEALED.row_of(ctx, &ctx.env().program, &key)?;
         waiting.push(Sealed {
             provider: key.0,
             name: key.1,
@@ -82,7 +82,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         });
     }
     let on_node: Vec<(String, String)> = model::ON_NODE
-        .rows_of(ctx, model::PROGRAM, model::ON_NODE.prefix_of(&node))?
+        .rows_of(ctx, &ctx.env().program, model::ON_NODE.prefix_of(&node))?
         .into_iter()
         .map(|(_, key)| key)
         .collect();
@@ -134,7 +134,8 @@ pub(crate) async fn unanswered(
 ) -> Result<(), Error> {
     hosted::hold(ctx).await?;
     for key in added_waiting(writes)? {
-        let still = model::WAITING.row_of(ctx, model::PROGRAM, &(node.to_vec(), key.clone()))?;
+        let still =
+            model::WAITING.row_of(ctx, &ctx.env().program, &(node.to_vec(), key.clone()))?;
         if !still {
             continue;
         }

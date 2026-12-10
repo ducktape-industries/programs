@@ -69,7 +69,7 @@ async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 }
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
-    let asked = (egress::PROGRAM.to_owned(), abi::encode(op));
+    let asked = (ctx.env().program.clone(), abi::encode(op));
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }
 
@@ -96,7 +96,7 @@ async fn asks_moved(ctx: &Ctx, node: &[u8], asks: Vec<AskEntry>) -> Result<(), E
         let For::Inject { at, .. } = &ask.why else {
             continue;
         };
-        let request = inject::request_of(at);
+        let request = inject::request_of(&ctx.env().program, at);
         let row = (request.map(|request| egress::placed_request(ctx, node, request)))
             .transpose()?
             .flatten();

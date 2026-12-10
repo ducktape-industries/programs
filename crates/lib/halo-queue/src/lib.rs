@@ -471,7 +471,8 @@ pub async fn placed_follow(ctx: &Ctx, ask: &FollowAsk) -> Result<(), Error> {
     ctx.call_raw(FOLLOW, abi::encode(ask)).await.map(drop)
 }
 
-pub async fn placed_follow_assigned(ctx: &Ctx, program: &str, node: &[u8]) -> Result<(), Error> {
+pub async fn placed_follow_assigned(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
+    let program = &ctx.env().program;
     placed_follow(ctx, &following(program, vec![assigned_to(node)])).await
 }
 
@@ -516,9 +517,9 @@ pub fn placements_followed(halo: &str, program: &str) -> FollowAsk {
     }
 }
 
-pub async fn placed_follow_placements(ctx: &Ctx, program: &str) -> Result<(), Error> {
+pub async fn placed_follow_placements(ctx: &Ctx) -> Result<(), Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    placed_follow(ctx, &placements_followed(&halo, program)).await
+    placed_follow(ctx, &placements_followed(&halo, &ctx.env().program)).await
 }
 
 pub fn placements_lost(
@@ -560,7 +561,8 @@ fn placed_node(key: &[u8]) -> Result<Vec<u8>, Error> {
     halo::PLACED_FOR.key_of(key).map(|(_, node)| node)
 }
 
-pub fn nodes_holding(ctx: &QueryCtx, program: &str) -> Result<Vec<Vec<u8>>, Error> {
+pub fn nodes_holding(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+    let program = &ctx.env().program;
     let mut scan = ASSIGNED.prefix_of(&());
     let mut nodes = Vec::new();
     loop {
@@ -574,20 +576,15 @@ pub fn nodes_holding(ctx: &QueryCtx, program: &str) -> Result<Vec<Vec<u8>>, Erro
     }
 }
 
-pub fn placed_assigned(
-    ctx: &QueryCtx,
-    program: &str,
-    event: Handed,
-) -> Result<Option<Assigned>, Error> {
-    assigned_in(event, |keys| rows_assigned(ctx, program, keys))
+pub fn placed_assigned(ctx: &QueryCtx, event: Handed) -> Result<Option<Assigned>, Error> {
+    assigned_in(event, |keys| rows_assigned(ctx, &ctx.env().program, keys))
 }
 
 pub fn placed_calls_assigned(
     ctx: &QueryCtx,
-    program: &str,
     event: Handed,
 ) -> Result<Option<Assigned<Call>>, Error> {
-    assigned_in(event, |keys| calls_assigned(ctx, program, keys))
+    assigned_in(event, |keys| calls_assigned(ctx, &ctx.env().program, keys))
 }
 
 fn assigned_in<R: AssignedAt>(
@@ -664,7 +661,8 @@ fn assigned_ids(keys: impl IntoIterator<Item = Vec<u8>>) -> Result<Vec<u64>, Err
         .collect()
 }
 
-pub fn placed_assigned_to(ctx: &QueryCtx, program: &str, node: &[u8]) -> Result<Vec<Row>, Error> {
+pub fn placed_assigned_to(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Row>, Error> {
+    let program = &ctx.env().program;
     let newest = ASSIGNED.prefix_of(&node.to_vec()).reverse();
     let page = newest.limit(u64::from(MAX_PAGE));
     let ids = ASSIGNED
@@ -682,15 +680,17 @@ fn rows_assigned(
     rows_by_id(ctx, program, assigned_ids(keys)?)
 }
 
-pub fn placed_row(ctx: &QueryCtx, program: &str, id: u64) -> Result<Option<Row>, Error> {
-    Ok(rows_by_id(ctx, program, [id])?.pop())
+pub fn placed_row(ctx: &QueryCtx, id: u64) -> Result<Option<Row>, Error> {
+    Ok(rows_by_id(ctx, &ctx.env().program, [id])?.pop())
 }
 
-pub fn placed_call(ctx: &QueryCtx, program: &str, id: u64) -> Result<Option<Call>, Error> {
-    if let Some(row) = placed_row(ctx, program, id)? {
+pub fn placed_call(ctx: &QueryCtx, id: u64) -> Result<Option<Call>, Error> {
+    if let Some(row) = placed_row(ctx, id)? {
         return Ok(Some(Call::from(row)));
     }
-    Ok(CALLS.row_of(ctx, program, &id)?.map(|held| held.call))
+    Ok(CALLS
+        .row_of(ctx, &ctx.env().program, &id)?
+        .map(|held| held.call))
 }
 
 pub struct StreamAt {
@@ -698,8 +698,10 @@ pub struct StreamAt {
     pub moved: u64,
 }
 
-pub fn placed_stream_at(ctx: &QueryCtx, program: &str, id: u64) -> Result<StreamAt, Error> {
-    let stream = STREAMS.row_of(ctx, program, &id)?.unwrap_or_default();
+pub fn placed_stream_at(ctx: &QueryCtx, id: u64) -> Result<StreamAt, Error> {
+    let stream = STREAMS
+        .row_of(ctx, &ctx.env().program, &id)?
+        .unwrap_or_default();
     Ok(StreamAt {
         next: stream.next,
         moved: stream.moved,
@@ -749,12 +751,8 @@ fn calls_assigned(ctx: &QueryCtx, program: &str, keys: Vec<Vec<u8>>) -> Result<V
     Ok(calls)
 }
 
-pub fn placed_queued(
-    ctx: &QueryCtx,
-    program: &str,
-    after: Option<u64>,
-    limit: u64,
-) -> Result<Vec<Queued>, Error> {
+pub fn placed_queued(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<Vec<Queued>, Error> {
+    let program = &ctx.env().program;
     let mut range = QUEUED.prefix_of(&());
     if let Some(after) = after {
         range = range.after(QUEUED.key(&after));

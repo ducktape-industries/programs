@@ -12,10 +12,10 @@ use crate::hosted;
 pub(crate) const FOLLOWED: u32 = 3;
 const SECRET: &str = "opener";
 
-pub(crate) fn following() -> FollowAsk {
+pub(crate) fn following(program: &str) -> FollowAsk {
     FollowAsk {
         id: FOLLOWED,
-        program: model::PROGRAM.to_owned(),
+        program: program.to_owned(),
         prefixes: vec![
             model::OPENERS.prefix().as_bytes().to_vec(),
             model::ON_NODE.prefix().as_bytes().to_vec(),
@@ -48,20 +48,36 @@ pub(crate) fn unopened(
     nodes
 }
 
-pub(crate) fn shot(seed: &[u8; 32], file: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
+pub(crate) fn shot(
+    seed: &[u8; 32],
+    file: &[u8],
+) -> Result<(abi::ProgramId, Vec<u8>, Vec<u8>), String> {
     let opened = delivery::open_as_node(seed, file).map_err(|refused| {
         format!("as the opener key does not open it ({refused}); take it again")
     })?;
-    let (program, value): (abi::ProgramId, Vec<u8>) = abi::decode(&opened)
+    let (sealed_for, value): (abi::ProgramId, Vec<u8>) = abi::decode(&opened)
         .map_err(|fault| format!("as it holds no sealed value ({})", fault.sentence))?;
-    if program != contract::PROGRAM {
-        return Err(format!(
-            "as it was sealed for {program}, not {}",
-            contract::PROGRAM
-        ));
-    }
-    abi::decode::<(Vec<u8>, Vec<u8>)>(&value)
-        .map_err(|fault| format!("as it holds no bound shot ({})", fault.sentence))
+    let (bound, png) = abi::decode::<(Vec<u8>, Vec<u8>)>(&value)
+        .map_err(|fault| format!("as it holds no bound shot ({})", fault.sentence))?;
+    Ok((sealed_for, bound, png))
+}
+
+pub(crate) fn for_me(me: &str, sealed_for: &str, runs_as: Option<&str>) -> bool {
+    sealed_for == me || runs_as == Some(me)
+}
+
+pub(crate) async fn runs_as(ctx: &Ctx, name: &str) -> Result<Option<String>, Error> {
+    let asked = QueryAsk {
+        program: programs_contract::PROGRAM.to_owned(),
+        query: abi::encode(&programs_contract::Query::Program(name.to_owned())),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+    let programs_contract::Reply::Program { entry, .. } =
+        abi::decode(&answer).map_err(program::kernel::error_from)?
+    else {
+        return Err(wrong_state("programs answered Program with another reply"));
+    };
+    Ok(entry.map(|entry| entry.program))
 }
 
 async fn kept(ctx: &Ctx, row: &SealedOpener) -> Result<[u8; 32], Error> {
@@ -96,7 +112,7 @@ async fn passed(ctx: &Ctx, node: Vec<u8>, key: [u8; 32], plain: &[u8]) -> Result
 pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     hosted::hold(ctx).await?;
     let openers = Range::prefix(model::OPENERS.prefix());
-    let given = model::OPENERS.rows_of(ctx, model::PROGRAM, openers)?;
+    let given = model::OPENERS.rows_of(ctx, &ctx.env().program, openers)?;
     let mut held = seed(ctx).await?;
     let mut ran = Vec::new();
     let mine = given.iter().find(|(at, _)| at.as_slice() == me);
@@ -114,7 +130,11 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     };
     let key = key_of(&seed);
     let on_node: Vec<Vec<u8>> = model::ON_NODE
-        .rows_of(ctx, model::PROGRAM, Range::prefix(model::ON_NODE.prefix()))?
+        .rows_of(
+            ctx,
+            &ctx.env().program,
+            Range::prefix(model::ON_NODE.prefix()),
+        )?
         .into_iter()
         .map(|(node, _)| node)
         .collect();
@@ -123,7 +143,7 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
         return ran.into_iter().collect();
     }
     let halo = halo_program(ctx).await?;
-    let plain = abi::encode(&(contract::PROGRAM.to_owned(), seed.to_vec()));
+    let plain = abi::encode(&(ctx.env().program.clone(), seed.to_vec()));
     for node in lacking {
         match placed(ctx, &halo, &node).await {
             Ok(true) => ran.push(passed(ctx, node, key, &plain).await),
@@ -170,7 +190,7 @@ async fn placed(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
         else {
             return Err(wrong_state("halo answered Placements with another reply"));
         };
-        if (placements.iter()).any(|placement| placement.program == model::PROGRAM) {
+        if (placements.iter()).any(|placement| placement.program == ctx.env().program) {
             return Ok(true);
         }
         match next {

@@ -16,12 +16,12 @@ pub(crate) enum Injected {
     Failed(String),
 }
 
-fn run_of(id: u64) -> Option<String> {
-    ducklink::path(egress::PROGRAM, &["request", &id.to_string()])
+fn run_of(program: &str, id: u64) -> Option<String> {
+    ducklink::path(program, &["request", &id.to_string()])
 }
 
-pub(crate) fn request_of(at: &str) -> Option<u64> {
-    let requests = ducklink::path(egress::PROGRAM, &["request"])?;
+pub(crate) fn request_of(program: &str, at: &str) -> Option<u64> {
+    let requests = ducklink::path(program, &["request"])?;
     ducklink::number(at.strip_prefix(&requests)?.strip_prefix('/')?)
 }
 
@@ -64,7 +64,7 @@ pub(crate) async fn injected(
                 .into(),
         ));
     };
-    let Some(at) = run_of(row.id) else {
+    let Some(at) = run_of(&ctx.env().program, row.id) else {
         return Ok(Injected::Failed(format!(
             "request {} has no chain path",
             row.id
@@ -108,7 +108,7 @@ pub(crate) async fn injected(
 }
 
 pub(crate) async fn closed(ctx: &Ctx, row: &RequestRow, secrets: &[Secret]) -> Result<(), Error> {
-    match (secrets.is_empty(), run_of(row.id)) {
+    match (secrets.is_empty(), run_of(&ctx.env().program, row.id)) {
         (false, Some(at)) => secrets::lane::close(ctx, &row.node, &at, secrets).await,
         _ => Ok(()),
     }

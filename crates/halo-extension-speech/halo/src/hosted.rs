@@ -35,6 +35,6 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 }
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
-    let asked = (speech::PROGRAM.to_owned(), abi::encode(op));
+    let asked = (ctx.env().program.clone(), abi::encode(op));
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }

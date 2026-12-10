@@ -26,6 +26,7 @@ const PIN: [u8; 32] = [9; 32];
 struct World {
     slots: Vec<(String, Vec<u8>, u64, Vec<String>)>,
     admitted: Vec<(u64, u64)>,
+    renames: Vec<(String, String)>,
 }
 
 thread_local! {
@@ -92,6 +93,43 @@ impl Program for FakeHalo {
     }
 }
 
+struct FakePrograms;
+
+impl Program for FakePrograms {
+    const NAME: &'static str = programs_contract::PROGRAM;
+    type Op = ();
+    type Query = programs_contract::Query;
+    type Reply = programs_contract::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(
+        _: &QueryCtx,
+        query: programs_contract::Query,
+    ) -> Result<programs_contract::Reply, Error> {
+        match query {
+            programs_contract::Query::Program(name) => {
+                let program = WORLD.with_borrow(|world| {
+                    let moved = world.renames.iter().find(|(from, _)| *from == name);
+                    moved.map_or(name.clone(), |(_, to)| to.clone())
+                });
+                let entry = programs_contract::Entry {
+                    program,
+                    code: abi::BlobId::Sha256([0; 32]),
+                    params: Vec::new(),
+                };
+                Ok(programs_contract::Reply::Program {
+                    height: 0,
+                    entry: Some(entry),
+                })
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 struct FakeOwnership;
 
 impl Program for FakeOwnership {
@@ -140,6 +178,7 @@ fn world() -> MockHost {
     let host = MockHost::default();
     host.sibling::<FakeHalo>(halo_contract::PROGRAM, &MockHost::default());
     host.sibling::<FakeOwnership>(ownership_contract::PROGRAM, &MockHost::default());
+    host.sibling::<FakePrograms>(programs_contract::PROGRAM, &MockHost::default());
     host
 }
 
@@ -363,6 +402,43 @@ fn an_inject_in_policy_is_admitted_and_each_wrong_part_is_refused() {
         &EGRESS,
         inject(CHIEF, [8; 32])
     )));
+    assert!(refused(judge(&host, OTHER, &OTHER, inject(CHIEF, PIN))));
+}
+
+#[test]
+fn an_inject_is_judged_by_the_program_its_paths_name_as_it_runs_now() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    let renamed = "ducktape-industries/egress";
+    WORLD.with_borrow_mut(|world| {
+        world
+            .renames
+            .push(("egress".to_owned(), renamed.to_owned()));
+        for slot in world.slots.iter_mut().filter(|slot| slot.0 == "egress") {
+            slot.0 = renamed.to_owned();
+        }
+    });
+    assert_eq!(
+        judge(&host, EGRESS, &EGRESS, inject(CHIEF, PIN)),
+        Verdict::Admitted
+    );
+    let now = |tail: &[&str]| ducklink::path(renamed, tail).unwrap();
+    let as_now = For::Inject {
+        at: now(&["request", "7"]),
+        account: CHIEF,
+        dest: now(&["service", "github-api"]),
+        pin: Some(PIN),
+    };
+    assert_eq!(judge(&host, EGRESS, &EGRESS, as_now), Verdict::Admitted);
+    let elsewhere = For::Inject {
+        at: now(&["request", "7"]),
+        account: CHIEF,
+        dest: now(&["service", "gitlab-api"]),
+        pin: Some(PIN),
+    };
+    assert!(refused(judge(&host, EGRESS, &EGRESS, elsewhere)));
     assert!(refused(judge(&host, OTHER, &OTHER, inject(CHIEF, PIN))));
 }
 

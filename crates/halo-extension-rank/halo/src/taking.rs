@@ -9,10 +9,10 @@ use crate::hosted;
 
 pub(crate) const FOLLOWED: u32 = 1;
 
-pub(crate) fn following(node: &[u8]) -> FollowAsk {
+pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
     FollowAsk {
         id: FOLLOWED,
-        program: contract::PROGRAM.to_owned(),
+        program: program.to_owned(),
         prefixes: vec![rank::WAITING.key(&node.to_vec())],
     }
 }
@@ -31,9 +31,9 @@ pub(crate) fn state_of(name: &str, opened: Result<Vec<u8>, String>) -> State {
 pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     hosted::hold(ctx).await?;
     let node = node.to_vec();
-    let waiting = rank::WAITING.rows_of(ctx, contract::PROGRAM, rank::WAITING.prefix_of(&node))?;
+    let waiting = rank::WAITING.rows_of(ctx, &ctx.env().program, rank::WAITING.prefix_of(&node))?;
     for (_, name) in waiting {
-        let Some(kept) = rank::POOL.row_of(ctx, contract::PROGRAM, &name)? else {
+        let Some(kept) = rank::POOL.row_of(ctx, &ctx.env().program, &name)? else {
             continue;
         };
         let seal = ctx.sha256(kept.sealed.clone());
@@ -62,10 +62,10 @@ pub(crate) async fn unanswered(
     hosted::hold(ctx).await?;
     for name in added_waiting(writes)? {
         let waiting = (node.to_vec(), name.clone());
-        if !rank::WAITING.row_of(ctx, contract::PROGRAM, &waiting)? {
+        if !rank::WAITING.row_of(ctx, &ctx.env().program, &waiting)? {
             continue;
         }
-        let Some(kept) = rank::POOL.row_of(ctx, contract::PROGRAM, &name)? else {
+        let Some(kept) = rank::POOL.row_of(ctx, &ctx.env().program, &name)? else {
             continue;
         };
         let seal = ctx.sha256(kept.sealed);
