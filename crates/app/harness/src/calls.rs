@@ -6,6 +6,7 @@ use ::program::{
 };
 use abi::role::reads;
 use egress_contract as egress;
+use programs_contract::renames::{ReadRenames as _, Renames};
 use scheduler_contract::Schedule as _;
 use serde_json::Value;
 
@@ -194,22 +195,32 @@ pub(crate) async fn sent_for(
     target: String,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    match awaits_its_answer(ctx, &target, &payload) {
+    match awaits_its_answer(ctx, &target, &payload)? {
         true => ctx.call_raw_as(agent, target, payload).await,
         false => ctx.carry_raw_as(agent, target, payload).await,
     }
 }
 
-fn awaits_its_answer(ctx: &QueryCtx, target: &str, payload: &[u8]) -> bool {
-    let egress_bound = ctx
-        .env()
-        .roles
-        .get(abi::role::EGRESS)
-        .is_some_and(|program| program == target);
-    if target == rank::PROGRAM {
+fn awaits_its_answer(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<bool, Error> {
+    let env = ctx.env();
+    let renames = ctx.renames(env.height)?;
+    let egress = env.roles.get(abi::role::EGRESS);
+    Ok(answered_whole(&renames, egress, target, payload))
+}
+
+pub(crate) fn answered_whole(
+    renames: &Renames,
+    egress: Option<&String>,
+    target: &str,
+    payload: &[u8],
+) -> bool {
+    let named = |program: &str| renames.id(&program.to_owned());
+    let target = named(target);
+    let egress_bound = egress.is_some_and(|program| named(program) == target);
+    if target == named(rank::PROGRAM) {
         return matches!(abi::decode::<rank::Op>(payload), Ok(rank::Op::Rank { .. }));
     }
-    if target == workspace::PROGRAM {
+    if target == named(workspace::PROGRAM) {
         return matches!(
             abi::decode::<workspace::Op>(payload),
             Ok(workspace::Op::Route {
