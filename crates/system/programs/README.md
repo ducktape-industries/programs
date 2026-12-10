@@ -508,6 +508,11 @@ op that anyone may send ([roles.md](../../../docs/roles.md), "Renaming a program
 native test seats `program::Renamer` at the programs role: its op sets the
 renames it answers.
 
+`Program(id)` resolves an id through those renames once: an id a rename
+moved away from answers the entry of the program it names now, under the id
+it runs as, so a caller keys by the `entry.program` it gets back and never
+by the name it asked with.
+
 Who may write something an account owns is the access program's to decide
 ([roles.md](../../../docs/roles.md), "Who may write a key"); a program answers it two
 questions. `Program::access(ctx, op)` names what an op needs: a

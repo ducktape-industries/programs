@@ -107,7 +107,10 @@ impl Program for Programs {
                     next,
                 })
             }
-            Query::Program(program) => {
+            Query::Program(asked) => {
+                let renames = renames_at(ctx, height)?;
+                let moved = renames.into_iter().rev().find(|(from, _)| *from == asked);
+                let program = moved.map_or(asked, |(_, to)| to);
                 let shown = Shown::to(ctx)?;
                 Reply::Program {
                     height,

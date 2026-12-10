@@ -85,6 +85,33 @@ fn a_rename_moves_the_entry_its_hook_and_its_holder_to_the_new_id() {
     );
 }
 
+fn program(store: &MockHost, height: u64, name: &str) -> Option<(String, BlobId)> {
+    let asked = Query::Program(name.into());
+    match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
+        Reply::Program { entry, .. } => entry.map(|entry| (entry.program, entry.code)),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_old_id_asked_as_a_program_answers_the_program_under_the_id_it_runs_as() {
+    let (store, _) = founded();
+    let boot = BlobId::Sha256([1; 32]);
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    assert_eq!(program(&store, 4, "boot"), Some(("boot".into(), boot)));
+    assert_eq!(program(&store, 4, "o/boot"), None);
+    assert_eq!(program(&store, 5, "boot"), Some(("o/boot".into(), boot)));
+    assert_eq!(program(&store, 5, "o/boot"), Some(("o/boot".into(), boot)));
+    fold_to(&store, 5);
+    schedule(&store, 10, rename("o/boot", "o/boot2")).unwrap();
+    assert_eq!(program(&store, 10, "boot"), Some(("o/boot2".into(), boot)));
+    assert_eq!(
+        program(&store, 10, "o/boot"),
+        Some(("o/boot2".into(), boot))
+    );
+    assert_eq!(program(&store, 10, "never"), None);
+}
+
 #[test]
 fn an_id_a_rename_moved_away_from_stays_retired() {
     let (store, blob) = founded();

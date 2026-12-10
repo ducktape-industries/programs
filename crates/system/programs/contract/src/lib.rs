@@ -219,7 +219,7 @@ pub enum Query {
     #[tool_query(description = "The changes still to land, in height order, each with the account that scheduled it (null for the vote), a page at a time.", example = crate::examples::scheduled)]
     Scheduled { page: PageRequest },
     #[ask(Reply::Program { height: u64, entry: Option<Entry> })]
-    #[tool_query(description = "One program that runs now, with its code and params, or null; and the query's height.", example = crate::examples::program)]
+    #[tool_query(description = "One program that runs now, with its code and params, or null; an id a rename moved away from answers the program under the id it runs as now; and the query's height.", example = crate::examples::program)]
     Program(ProgramId),
     #[ask(Reply::Roles(abi::Roles))]
     #[tool_query(description = "Which program fills each role now.", example = crate::examples::roles)]
