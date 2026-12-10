@@ -1022,10 +1022,10 @@ async fn read_attachment(
         path: file.path.clone(),
         snapshot: file.snapshot,
     };
-    let (at, object) = match host.query(asked).await? {
-        Some(object) => (None, object),
+    let object = match host.query(asked).await? {
+        Some(object) => object,
         None => match named_at(&host, file).await? {
-            (at, Some(object)) => (at, object),
+            (_, Some(object)) => object,
             (at, None) => return Ok(Found::Absent(at)),
         },
     };
@@ -1054,7 +1054,7 @@ async fn read_attachment(
     };
     let zipped = file.name.to_ascii_lowercase().ends_with(".zip");
     let site = match zipped {
-        true => holds_a_site(&host, file, at).await.unwrap_or(false),
+        true => holds_a_site(&host, &object).await.unwrap_or(false),
         false => false,
     };
     Ok(Found::Shown(Shown {
@@ -1087,33 +1087,29 @@ async fn named_at(
 
 async fn range(
     host: &Host,
-    file: &Attachment,
-    at: Option<BlobId>,
+    object: &files::FileObj,
     offset: u64,
     len: u64,
 ) -> Result<Vec<u8>, Error> {
-    let read = files::ask::Read {
-        path: file.path.clone(),
-        at,
-        offset,
-        len,
-    };
-    Ok(host.query(read).await?.bytes)
+    let pieces = (object.pieces(offset, len))
+        .map_err(|index| view::host::malformed(format!("the file lacks chunk {index}")))?;
+    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
+    view::pictures::read_pieces(host, pieces).await
 }
 
-async fn holds_a_site(host: &Host, file: &Attachment, at: Option<BlobId>) -> Result<bool, Error> {
-    let Some(last) = file.size.checked_sub(END_RECORD_BYTES) else {
+async fn holds_a_site(host: &Host, object: &files::FileObj) -> Result<bool, Error> {
+    let Some(last) = object.size.checked_sub(END_RECORD_BYTES) else {
         return Ok(false);
     };
-    let mut tail = range(host, file, at, last, END_RECORD_BYTES).await?;
+    let mut tail = range(host, object, last, END_RECORD_BYTES).await?;
     if end_record(&tail).is_none() {
-        let from = file.size.saturating_sub(END_RECORD_BYTES + COMMENT_MOST);
-        tail = range(host, file, at, from, file.size - from).await?;
+        let from = object.size.saturating_sub(END_RECORD_BYTES + COMMENT_MOST);
+        tail = range(host, object, from, object.size - from).await?;
     }
     let Some((offset, size)) = end_record(&tail).and_then(directory) else {
         return Ok(false);
     };
-    let entries = range(host, file, at, offset, size).await?;
+    let entries = range(host, object, offset, size).await?;
     Ok(names_an_index_page(&entries))
 }
 

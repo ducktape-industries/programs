@@ -33,22 +33,24 @@ fn stored(id: &str) -> Option<Vec<u8>> {
 
 fn files_reply(query: files::Query) -> files::Reply {
     match query {
-        files::Query::Stat { path, .. } => {
-            let node = files::Node::File {
-                file: BlobId::Sha256(OBJECT),
-                size: 3,
-                exec: false,
-            };
-            files::Reply::Stat {
-                snapshot: Some(BlobId::Sha256(SNAPSHOT)),
-                entry: Some(files::EntryInfo {
-                    path,
-                    node,
-                    meta: Default::default(),
-                }),
-            }
-        }
+        files::Query::Stat { path, .. } => stat(path, OBJECT),
         query => panic!("unexpected files query: {query:?}"),
+    }
+}
+
+fn stat(path: String, object: [u8; 32]) -> files::Reply {
+    let node = files::Node::File {
+        file: BlobId::Sha256(object),
+        size: 3,
+        exec: false,
+    };
+    files::Reply::Stat {
+        snapshot: Some(BlobId::Sha256(SNAPSHOT)),
+        entry: Some(files::EntryInfo {
+            path,
+            node,
+            meta: Default::default(),
+        }),
     }
 }
 
@@ -158,4 +160,82 @@ fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_i
     *talk.rows.borrow_mut() = with_a_picture();
     go(&mut cx, &view, &at());
     assert!(drawn(&view), "read again and drawn");
+}
+
+fn zip_of(names: &[&str]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut entries = Vec::new();
+    for name in names {
+        let at = bytes.len() as u32;
+        let len = name.len() as u16;
+        bytes.extend([0x50, 0x4b, 0x03, 0x04]);
+        bytes.extend([0; 22]);
+        bytes.extend(len.to_le_bytes());
+        bytes.extend(0u16.to_le_bytes());
+        bytes.extend(name.as_bytes());
+        entries.extend([0x50, 0x4b, 0x01, 0x02]);
+        entries.extend([0; 24]);
+        entries.extend(len.to_le_bytes());
+        entries.extend([0; 12]);
+        entries.extend(at.to_le_bytes());
+        entries.extend(name.as_bytes());
+    }
+    let offset = bytes.len() as u32;
+    let size = entries.len() as u32;
+    let count = names.len() as u16;
+    bytes.extend(entries);
+    bytes.extend([0x50, 0x4b, 0x05, 0x06]);
+    bytes.extend([0; 4]);
+    bytes.extend(count.to_le_bytes());
+    bytes.extend(count.to_le_bytes());
+    bytes.extend(size.to_le_bytes());
+    bytes.extend(offset.to_le_bytes());
+    bytes.extend(0u16.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn a_zip_holding_an_index_page_is_read_by_its_chunks_and_draws_a_site() {
+    const SITE: &str = "/chat/general/m4/site.zip";
+    let site = zip_of(&["index.html", "assets/app.js"]);
+    let (object, chunk) = ([21; 32], [22; 32]);
+    let named = |id: [u8; 32]| format!("sha256:{}", abi::hex(&id[..]));
+    let file = files::FileObj {
+        size: site.len() as u64,
+        chunks: vec![BlobId::Sha256(chunk)],
+        meta: Default::default(),
+    };
+    let held = [
+        (named(object), abi::encode(&file)),
+        (named(chunk), site.clone()),
+    ];
+    let zip = conversations::Block::Attachment(conversations::message::Attachment {
+        path: SITE.into(),
+        snapshot: SNAPSHOT,
+        name: "site.zip".into(),
+        size: site.len() as u64,
+        content_type: "application/zip".into(),
+    });
+    let talk = Talk::new();
+    let mut with_a_zip = rows();
+    with_a_zip.push(MsgRow {
+        blocks: vec![zip],
+        ..row(4, 8, "")
+    });
+    *talk.rows.borrow_mut() = with_a_zip;
+    let (_cx, view, _) = open_on(talk, move |cx| {
+        cx.host()
+            .handle::<Ask<files::Files>>(move |query| match query {
+                files::Query::Stat { path, .. } => Ok(stat(path, object)),
+                query => panic!("a zip is read by its chunks, not asked of files: {query:?}"),
+            });
+        cx.host().handle::<BlobGet>(move |id| {
+            let found = held.iter().find(|(named, _)| *named == id);
+            Ok(found.map(|(_, bytes)| bytes.clone()))
+        });
+    });
+    let key = (SITE.to_owned(), SNAPSHOT);
+    let drawn_as_a_site =
+        view.read(|chat| chat.shown_files.get(&key).is_some_and(|shown| shown.site));
+    assert!(drawn_as_a_site);
 }
