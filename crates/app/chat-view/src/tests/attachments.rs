@@ -194,6 +194,76 @@ fn a_send_waits_for_a_file_still_going_up_and_its_chip_says_how_far() {
 }
 
 #[test]
+fn a_picture_shows_in_its_chip_once_files_holds_it() {
+    let (mut cx, _view) = opened();
+    files_host(&mut cx);
+    let putting = cx.host().stream::<OpPut>();
+    cx.host()
+        .handle::<FilePick>(|_| Ok(vec![picked("shot.png", 3, 1)]));
+    cx.simulate_click("draft-general/attach");
+    cx.run_until_parked();
+    let chip = cx.find("draft-general/file/1").is_some();
+    assert!(chip, "{:?}", cx.texts());
+    let unheld = cx.find("draft-general/file/1/picture").is_none();
+    assert!(unheld, "nothing to draw while it goes up");
+    let (width, _) = crate::ui::attachment::gallery::thumbnail();
+    let wide = cx.style("draft-general/file/1").size.width;
+    assert_eq!(wide, Some(px(width).into()), "a message thumbnail's width");
+    putting.send(Putting::Held(vec![CHUNK]));
+    cx.run_until_parked();
+    draws_the_chunk(&cx, "draft-general/file/1/picture");
+    drawn_at(&cx, "draft-general/file/1/picture", (96., 96.));
+    assert!(cx.has_text("shot.png"), "{:?}", cx.texts());
+}
+
+fn draws_the_chunk(cx: &TestAppContext, key: &str) {
+    let drawn = cx.find(key);
+    let Some(wire::Node::Image {
+        data: Some(wire::ImageData::Blobs(ids)),
+        ..
+    }) = drawn
+    else {
+        panic!("the picture is drawn from its file's chunks: {drawn:?}");
+    };
+    assert_eq!(ids, &[format!("sha256:{}", abi::hex(&CHUNK[..]))]);
+}
+
+#[test]
+fn a_picture_a_refused_send_puts_back_in_the_strip_draws_again() {
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    let landed = conversations::message::Attachment {
+        path: "/chat/general/message-1/shot.png".into(),
+        snapshot: SNAPSHOT,
+        name: "shot.png".into(),
+        size: 3,
+        content_type: "image/png".into(),
+    };
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        let draft = chat.drafts.get_mut("draft-general").expect("seated");
+        draft.unsent_files(std::slice::from_ref(&landed), Some("message-1".into()));
+        chat.settle(crate::settle::Moved::FILES, cx);
+    });
+    cx.run_until_parked();
+    draws_the_chunk(&cx, "draft-general/file/1/picture");
+}
+
+#[test]
+fn a_file_that_is_no_picture_keeps_its_named_chip() {
+    let (mut cx, _view) = opened();
+    files_host(&mut cx);
+    holds_puts(&mut cx);
+    cx.host()
+        .handle::<FilePick>(|_| Ok(vec![picked("notes.txt", 3, 1)]));
+    cx.simulate_click("draft-general/attach");
+    cx.run_until_parked();
+    assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
+    assert!(cx.find("draft-general/file/1/picture").is_none());
+    assert_eq!(cx.style("draft-general/file/1").size.width, None);
+}
+
+#[test]
 fn a_send_after_one_waiting_for_its_file_goes_out_at_once_and_the_waiting_one_shows_its_file() {
     let (mut cx, view) = opened();
     files_host(&mut cx);

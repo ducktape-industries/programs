@@ -445,6 +445,7 @@ impl Chat {
             self.unlink(target, path, cx);
         }
         self.advance(target, cx);
+        self.settle(crate::settle::Moved::FILES, cx);
         cx.notify();
     }
 
@@ -516,16 +517,23 @@ impl Chat {
             self.files_turns.clear();
             return;
         };
-        let rows = room.held_rows();
-        let mut unread: Vec<Attachment> = Vec::new();
-        let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
-        for block in rows
+        let posted = room
+            .held_rows()
             .filter(|row| !row.deleted)
             .flat_map(|row| conversations::every_block(&row.blocks))
-        {
-            let Block::Attachment(file) = block else {
-                continue;
-            };
+            .filter_map(|block| match block {
+                Block::Attachment(file) => Some(file),
+                _ => None,
+            });
+        let drafted = self
+            .drafts
+            .values()
+            .flat_map(|draft| draft.attachments.iter())
+            .filter(|file| file.is_picture())
+            .filter_map(Attaching::landed);
+        let mut unread: Vec<Attachment> = Vec::new();
+        let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
+        for file in posted.chain(drafted) {
             let key = (file.path.clone(), file.snapshot);
             let known = self.shown_files.contains_key(&key) || self.unread_files.contains_key(&key);
             let wanted = !known && !unread.contains(file);
@@ -541,6 +549,11 @@ impl Chat {
             self.read_file(file, cx);
         }
         self.follow_unread(cx);
+    }
+
+    pub(crate) fn shown_picture(&self, file: &Attachment) -> Option<Picture> {
+        let key = (file.path.clone(), file.snapshot);
+        self.shown_files.get(&key)?.picture.clone()
     }
 
     fn read_file(&mut self, file: Attachment, cx: &mut Context<Self>) {

@@ -19,6 +19,7 @@ impl Moved {
     pub(crate) const BUSY: Moved = Moved(1 << 7);
     pub(crate) const READS: Moved = Moved(1 << 8);
     pub(crate) const HOST: Moved = Moved(1 << 9);
+    pub(crate) const FILES: Moved = Moved(1 << 10);
     pub(crate) const ALL: Moved = Moved(u16::MAX);
 
     fn meets(self, inputs: Moved) -> bool {
@@ -78,8 +79,10 @@ impl Chat {
         if at(M::CHANNELS | M::SESSION) {
             self.settle_dm_heads(cx);
         }
-        if at(M::PLACE | M::ROWS) {
+        if at(M::PLACE | M::ROWS | M::FILES) {
             self.settle_files(cx);
+        }
+        if at(M::PLACE | M::ROWS) {
             self.settle_proposals(cx);
         }
         if at(M::PLACE) {

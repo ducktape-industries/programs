@@ -43,6 +43,7 @@ impl Render for ComposerView {
             true,
             false,
             &choices,
+            &|_| None,
             cx,
             |view, event, window, cx| {
                 view.events.push(match &event {
@@ -103,6 +104,7 @@ fn lowered_styled(
             true,
             false,
             choices,
+            &|_| None,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -426,6 +428,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             false,
             false,
             &roster(),
+            &|_| None,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -687,6 +690,7 @@ impl Render for LazyDraft {
             true,
             false,
             &[],
+            &|_| None,
             cx,
             |view: &mut LazyDraft, event, window, cx| {
                 let draft = view.draft.get_or_insert_default();
@@ -801,6 +805,7 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
             true,
             true,
             &[],
+            &|_| None,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -845,6 +850,7 @@ fn the_box_holds_the_field_and_takes_the_focus_look_for_all_of_it() {
             true,
             false,
             &[],
+            &|_| None,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )

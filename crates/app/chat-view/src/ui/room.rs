@@ -714,6 +714,7 @@ pub fn composer(
         editable,
         offers_channel,
         &choices,
+        &|file| chat.shown_picture(file),
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

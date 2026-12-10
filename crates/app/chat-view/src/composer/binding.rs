@@ -4,8 +4,10 @@
 
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::words;
+use conversations::message::Attachment;
 use std::rc::Rc;
 use view::design::Ladder;
+use view::pictures::Picture;
 use view::prelude::*;
 use view::{Deferred, Div, MouseButton, Stateful, wire};
 
@@ -343,6 +345,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     editable: bool,
     offers_channel: bool,
     choices: &[MentionChoice],
+    pictures: &dyn Fn(&Attachment) -> Option<Picture>,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -361,8 +364,16 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let menu = mention_menu(draft, key, &editor_id, editable, choices, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
     let attaches = !super::Target::edits(key);
-    let chips = chips(draft, key, editable, &handle, cx, &design::POINTER)
-        .map(|chips| chips.px(design::space::MD).pb(design::space::MD));
+    let chips = chips(
+        draft,
+        key,
+        editable,
+        &handle,
+        cx,
+        &design::POINTER,
+        pictures,
+    )
+    .map(|chips| chips.px(design::space::MD).pb(design::space::MD));
     let field_row = rows.len();
 
     if draft.failed_send.is_some() {
@@ -629,6 +640,7 @@ pub(crate) fn chips<V: 'static>(
     handle: &Handle<V>,
     cx: &Context<V>,
     ladder: &Ladder,
+    pictures: &dyn Fn(&Attachment) -> Option<Picture>,
 ) -> Option<Div> {
     let files: Vec<_> = draft.attachments.iter().filter(|file| !file.sent).collect();
     if files.is_empty() {
@@ -681,18 +693,32 @@ pub(crate) fn chips<V: 'static>(
             remove,
         )
         .enabled(removable);
-        div()
-            .id(ElementId::Name(id.into()))
+        let row = div()
             .flex()
             .items_center()
             .gap(design::space::SM)
-            .max_w(px(280.))
             .pl(design::space::SM)
+            .child(named)
+            .child(remove);
+        let chip = div()
+            .id(ElementId::Name(id.clone().into()))
+            .flex()
+            .flex_col()
             .border_1()
             .border_color(edge)
-            .bg(theme.surface)
-            .child(named)
-            .child(remove)
+            .bg(theme.surface);
+        match file.is_picture() {
+            true => chip
+                .w(px(crate::ui::attachment::gallery::thumbnail().0))
+                .child(picture_cell(
+                    file.landed().and_then(pictures),
+                    &file.name,
+                    &id,
+                    theme,
+                ))
+                .child(row),
+            false => chip.max_w(px(280.)).child(row),
+        }
     });
     Some(
         div()
@@ -701,6 +727,23 @@ pub(crate) fn chips<V: 'static>(
             .gap(design::space::SM)
             .children(chips),
     )
+}
+
+fn picture_cell(picture: Option<Picture>, name: &str, id: &str, theme: Theme) -> Div {
+    let room = crate::ui::attachment::gallery::thumbnail();
+    let drawn = picture.map(|picture| {
+        crate::ui::attachment::drawn(&picture, room, name.to_owned(), theme)
+            .max_w_full()
+            .id(format!("{id}/picture"))
+    });
+    div()
+        .w_full()
+        .h(px(room.1))
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .children(drawn)
 }
 
 #[cfg(test)]

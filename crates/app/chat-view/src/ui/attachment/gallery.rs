@@ -8,6 +8,10 @@ use view::prelude::*;
 
 const THUMBNAIL_HEIGHT: Pixels = px(180.);
 
+pub(crate) fn thumbnail() -> (f32, f32) {
+    (f32::from(super::FILE_W) / 2., f32::from(THUMBNAIL_HEIGHT))
+}
+
 pub(crate) fn view(
     chat: &Chat,
     id: String,
@@ -36,15 +40,12 @@ pub(crate) fn view(
                         .get(&(file.path.clone(), file.snapshot))
                         .and_then(|shown| shown.picture.as_ref());
                     let content = match picture {
-                        Some(picture) => super::drawn(
-                            picture,
-                            (f32::from(super::FILE_W) / 2., f32::from(THUMBNAIL_HEIGHT)),
-                            file.name.clone(),
-                            theme,
-                        )
-                        .max_w_full()
-                        .id(format!("{key}/picture"))
-                        .into_any_element(),
+                        Some(picture) => {
+                            super::drawn(picture, thumbnail(), file.name.clone(), theme)
+                                .max_w_full()
+                                .id(format!("{key}/picture"))
+                                .into_any_element()
+                        }
                         None => {
                             let unread = chat.unread_files.get(&(file.path.clone(), file.snapshot));
                             let status = match unread.map(|(_, state)| state) {

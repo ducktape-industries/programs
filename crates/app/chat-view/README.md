@@ -453,8 +453,13 @@ delete by `may_delete` alone, archived or not; edit only where `editable` (no
 notice), and none of the three on a deleted message.
 
 A file is drawn from files alone, never from the device: the composer reads a
-picked file only to put its chunks, its chip shows progress with no picture, and
-it lands once a block holds it in files, on the snapshot files minted there (the
+picked file only to put its chunks. Its chip shows progress, and a picture's chip
+(an `image/` type by its name) holds a cell the size of a message's gallery
+thumbnail (`ui/attachment/gallery.rs` `thumbnail`). Once the file has landed, the
+view reads it as it reads a message's file (`settle_files` takes the drafts' landed
+pictures beside the room's rows, and a landing or a refused send settles
+`Moved::FILES`) and draws it there, so the composer shows the very picture the
+message will carry. The file lands once a block holds it in files, on the snapshot files minted there (the
 commit's own answer is the node's prediction, and files mints its id in the
 block). Every message, the reader's own as anyone else's, draws its files by the
 file object chat holds for each (`Query::Attached`), and one chat holds nothing

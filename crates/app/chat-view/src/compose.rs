@@ -385,6 +385,7 @@ impl Chat {
                         if let Some(row) = held {
                             chat.unhold(&row.message_id);
                         }
+                        chat.settle(crate::settle::Moved::FILES, cx);
                     }
                 }
             });
