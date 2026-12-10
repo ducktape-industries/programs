@@ -1,16 +1,16 @@
 //! The program: every op and every query, each handed to its rule.
 use ::program::tools::Tools;
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
 
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 use crate::admit::Joining;
 use crate::queries::{
     door as door_of, genesis, halos as halos_of, holder, home, link_row, linked, low, offered,
     outbound, ports, receipts, relays, status, to,
 };
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 use crate::rules::{
     Opening, Sending, acked, close, confirm, deliver, door, halos, hold, init, join, open,
     open_offered, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
@@ -31,12 +31,12 @@ impl Program for Crosspond {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
     }
 
-    #[cfg(feature = "program")]
+    #[cfg(feature = "light")]
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         init(ctx, params)
     }
 
-    #[cfg(feature = "program")]
+    #[cfg(feature = "light")]
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         replied(ctx, id, outcome)
     }
@@ -98,7 +98,7 @@ impl Program for Crosspond {
     }
 }
 
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 impl Awaiting for Crosspond {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {

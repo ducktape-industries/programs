@@ -2,6 +2,8 @@
 # Packs a program crate kept outside this repository as a founding packs its own programs, and
 # prints its code id. Run it from a checkout of the program's repository.
 #   tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT
+# PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
+# as a program crate of this repository does; one cargo invocation builds both.
 set -eu
 usage() { echo "usage: tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }
 view_crate=
@@ -46,11 +48,10 @@ wasm() {
     (cd "$root" && RUSTFLAGS="$wasm_rustflags" "$CARGO" "$@")
 }
 
-wasm build --locked --target wasm32-unknown-unknown --release --target-dir "$target/program" -p "$program" --features program
-wasm build --locked --target wasm32-unknown-unknown --release --target-dir "$target/describe" -p "$program" --features describe
-python3 "$sdk/tools/check-describe-abi.py" "$target/describe/$release/$stem.wasm"
+wasm build --locked --target wasm32-unknown-unknown --release --target-dir "$target/wasm" -p "$program-program" -p "$program-describe"
+python3 "$sdk/tools/check-describe-abi.py" "$target/wasm/$release/${stem}_describe.wasm"
 (cd "$root" && "$CARGO" run --locked -q --target-dir "$target/native" -p "$program" --example interface -- "$target/interface")
-set -- --code "$target/program/$release/$stem.wasm" --describe "$target/describe/$release/$stem.wasm" \
+set -- --code "$target/wasm/$release/${stem}_program.wasm" --describe "$target/wasm/$release/${stem}_describe.wasm" \
     --schema "$target/interface/interface.schema" --tools "$target/interface/interface.tools" \
     --flushes "$target/interface/interface.flushes"
 

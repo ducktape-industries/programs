@@ -54,6 +54,3 @@ impl Program for Quickchat {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Quickchat);

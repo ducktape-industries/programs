@@ -39,10 +39,16 @@ members = [
     "crates/sdk/*",
     "crates/system/*",
     "crates/system/*/contract",
+    "crates/system/*/program",
+    "crates/system/*/describe",
     "crates/app/*",
     "crates/app/*/contract",
+    "crates/app/*/program",
+    "crates/app/*/describe",
     "crates/lib/*",
     "crates/halo-extension-*/*",
+    "crates/halo-extension-*/chain/program",
+    "crates/halo-extension-*/chain/describe",
 ]
 # Third-party crates taken whole (crates/vendor/<crate>/README.ducktape.md
 # says from where and what differs). Path dependencies, not members: the

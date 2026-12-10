@@ -92,8 +92,3 @@ impl Awaiting for SpeechHalo {
         ran.into_iter().collect()
     }
 }
-
-#[cfg(feature = "program")]
-program::export_awaiting!(speech::Speech);
-#[cfg(feature = "program")]
-program::export_halo!(SpeechHalo);

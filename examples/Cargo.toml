@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tally", "tally-view"]
+members = ["tally", "tally/program", "tally/describe", "tally-view"]
 
 [workspace.package]
 edition = "2024"

@@ -1065,5 +1065,3 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);

@@ -10,7 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program this view talks to: its types. Its `program` feature, the
-# program's own wasm exports, stays off.
+# The program this view talks to: its types. The program's own wasm
+# exports are its program/ crate's, which no view links.
 identity = { path = "../../system/identity" }
 serde.workspace = true

@@ -3,13 +3,6 @@ name = "files"
 version.workspace = true
 edition.workspace = true
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-describe = []
-
 [dependencies]
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }

@@ -49,6 +49,3 @@ impl Awaiting for Wake {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(Wake);

@@ -1,5 +1,5 @@
 //! [`describe`]: an op as a person reads it, a title and its fields. The source of the
-//! `ducktape.describe` module this program ships (`make wasm-describes`); the explorer shows it.
+//! `ducktape.describe` module this program ships (`make wasm-programs`); the explorer shows it.
 use describe::{Description, Field, Value, field};
 
 use crate::{Address, Notices, Op, Principal, Resource, notice_text, plain_text};
@@ -289,8 +289,6 @@ pub fn describe(op: &Op) -> Description {
         fields,
     }
 }
-
-describe::export!(Op, describe);
 
 fn place(resource: &Resource, thread: &Option<u64>) -> Vec<Field> {
     let mut fields = vec![resource_field(resource)];

@@ -49,8 +49,8 @@ programs = { path = "../../system/programs" }
 
 [dev-dependencies]
 view = { path = "../../sdk/view", features = ["rig"] }
-chat = { path = "../chat", features = ["program"] }
-conversations = { path = "../conversations", features = ["document", "program"] }
+chat = { path = "../chat" }
+conversations = { path = "../conversations", features = ["document"] }
 
 [package.metadata.ducktape]
 ships = true

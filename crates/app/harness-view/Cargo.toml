@@ -15,7 +15,7 @@ access-contract = { path = "../../system/access/contract" }
 chrono.workspace = true
 futures.workspace = true
 view = { path = "../../sdk/view" }
-# The programs with `program` off: their types and the programs this view
+# The program crates: their types and the programs this view
 # names them by, no host import.
 harness = { path = "../harness" }
 # the model accounts each node holds and the calls named to them

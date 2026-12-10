@@ -3,17 +3,7 @@ name = "conversations"
 version.workspace = true
 edition.workspace = true
 
-# The types and rules are always built; the view links them with `program`
-# off. `program` adds its wasm exports
-# (`program::export!`), which only its own wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
 # `document`: the blocks read into the SDK's markdown document, for a view's build; it links
 # the view runtime, so a program's build never turns it on.
 document = ["dep:markdown"]
@@ -55,7 +45,7 @@ conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
-crosspond = { path = "../../system/crosspond", features = ["program"] }
+crosspond = { path = "../../system/crosspond", features = ["light"] }
 scheduler = { path = "../../system/scheduler" }
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 store = { path = "../../sdk/store" }

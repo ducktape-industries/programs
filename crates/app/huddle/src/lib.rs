@@ -458,7 +458,7 @@ pub struct Door {
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
-/// `ducktape.describe` module this program ships (`make wasm-describes`).
+/// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let accounts =
@@ -540,8 +540,6 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);
 
 /// Old op bytes are described with the current code (`describe`): the op
 /// enum only grows at its end. Append a new variant here; never reorder.

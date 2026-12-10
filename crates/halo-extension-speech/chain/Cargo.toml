@@ -3,17 +3,7 @@ name = "speech"
 version.workspace = true
 edition.workspace = true
 
-# The speech extension's chain side, the program voice was. The types and rules are always built;
-# a view and the placed code link them with `program` off. `program` adds its wasm exports
-# (`program::export_awaiting!`), which only its own wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
+# The speech extension's chain side, the program voice was.
 
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }

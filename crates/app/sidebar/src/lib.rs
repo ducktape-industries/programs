@@ -16,5 +16,3 @@ pub fn describe((): &Op) -> describe::Description {
         fields: Vec::new(),
     }
 }
-
-describe::export!(Op, describe);

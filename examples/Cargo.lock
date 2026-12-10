@@ -5,10 +5,20 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=a5f54dfe2df3ea3fd7c78a933cfd996684474fca#a5f54dfe2df3ea3fd7c78a933cfd996684474fca"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bfc2babe3d471b566d752df4e2fb11e94079c713#bfc2babe3d471b566d752df4e2fb11e94079c713"
 dependencies = [
  "borsh",
  "sha2",
+]
+
+[[package]]
+name = "access-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -49,7 +59,7 @@ checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=a5f54dfe2df3ea3fd7c78a933cfd996684474fca#a5f54dfe2df3ea3fd7c78a933cfd996684474fca"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bfc2babe3d471b566d752df4e2fb11e94079c713#bfc2babe3d471b566d752df4e2fb11e94079c713"
 dependencies = [
  "abi",
  "borsh",
@@ -98,6 +108,7 @@ dependencies = [
  "abi",
  "borsh",
  "design",
+ "egress-contract",
  "program",
  "serde_json",
 ]
@@ -201,6 +212,7 @@ name = "design"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "identity-contract",
  "sha2",
 ]
 
@@ -226,10 +238,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ducklink"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "program",
+]
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "egress-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "ducklink",
+ "ownership-contract",
+ "program",
+ "sha2",
+ "store",
+]
 
 [[package]]
 name = "enumn"
@@ -525,6 +558,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "identity-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "idna"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -662,6 +705,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "ownership-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access-contract",
+ "borsh",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -719,6 +773,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "programs-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "ownership-contract",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -974,6 +1040,7 @@ dependencies = [
  "borsh",
  "program",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1063,6 +1130,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tally-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "tally",
+]
+
+[[package]]
+name = "tally-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "tally",
+]
+
+[[package]]
 name = "tally-view"
 version = "0.1.0"
 dependencies = [
@@ -1080,6 +1163,12 @@ dependencies = [
  "displaydoc",
  "zerovec",
 ]
+
+[[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "toml_datetime"
@@ -1124,6 +1213,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
 
 [[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1159,6 +1257,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "valset-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1168,17 +1276,25 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
+ "borsh-json",
  "design",
+ "ducklink",
  "error",
  "futures",
+ "identity-contract",
  "program",
+ "programs-contract",
  "serde",
+ "serde_json",
  "store",
  "unicode-segmentation",
+ "valset-contract",
  "view-derive",
  "view-gpui",
  "view-wire",
+ "words",
 ]
 
 [[package]]
@@ -1290,6 +1406,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "words"
+version = "0.1.0"
+dependencies = [
+ "unicode-normalization",
 ]
 
 [[package]]

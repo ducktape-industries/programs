@@ -209,6 +209,3 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         }
     })
 }
-
-#[cfg(feature = "program")]
-::program::export!(Chat);

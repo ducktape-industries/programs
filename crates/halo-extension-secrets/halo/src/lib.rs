@@ -406,8 +406,3 @@ impl Awaiting for Vault {
         }
     }
 }
-
-#[cfg(feature = "program")]
-program::export!(secrets::Secrets);
-#[cfg(feature = "program")]
-program::export_halo!(Vault);

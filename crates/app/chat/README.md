@@ -231,10 +231,9 @@ other side.
 
 ## Repository overview
 
-the reference app program: `chat` is one crate whose types, rules and `Chat` program are
-always built (native, tested over `MockHost`), and whose wasm exports sit behind its
-`program` feature. `chat-view` links `chat` with the feature off: the types, no host
-import, no program export. A mention is a span marked `Mark::Mention`: picking an
+the reference app program: `chat` is a library of its types, rules and `Chat` program
+(native, tested over `MockHost`), and its wasm exports are its `program/` crate's.
+`chat-view` links `chat` as it is: the types, no host import, no program export. A mention is a span marked `Mark::Mention`: picking an
 account in the composer writes `<@n>`, and chat itself, as a message is posted or
 edited, turns a typed `@name` into the same span when exactly one account holds that
 name (the identity role's profiles, compared after NFC and lowercasing). A typed name is

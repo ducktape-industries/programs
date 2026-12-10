@@ -1,5 +1,6 @@
 #!/bin/sh
-# `make new-program NAME=x` / `make new-view NAME=x-view`, from the repo root: a program in valset's shape or
+# `make new-program NAME=x` / `make new-view NAME=x-view`, from the repo root: a program in valset's shape (its
+# library, and its program/ and describe/ crates, the two wasm it ships) or
 # a view in members-view's shape under crates/app, which every list finds by its folder; a program adds its
 # line to founding's Cargo.toml. `make scaffold-check` builds and tests both. Usage: tools/scaffold.sh program <name> | view <name>-view
 set -eu
@@ -13,30 +14,52 @@ test ! -e "$dir" || { echo "$dir exists" >&2; exit 1; }
 snake=$(echo "$name" | tr - _)
 
 FOUNDING=crates/sdk/founding/Cargo.toml
-LINKS='^[a-z0-9-]+ = \{ path = "\.\./\.\./(system|app)/'
+LINKS='^[a-z0-9-]+ = \{ path = "\.\./\.\./(system|app|halo-extension-[a-z0-9-]+)/'
 
 program() {
     tail -n 1 "$FOUNDING" | grep -Eq "$LINKS" || { echo "$FOUNDING: its program links are not its last lines; nothing was written. Fix $0." >&2; exit 1; }
     # The program type: TitleCase of the program name.
     title=$(echo "$name" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }')
-    mkdir -p "$dir/src"
+    mkdir -p "$dir/src" "$dir/program/src" "$dir/describe/src"
+    cat > "$dir/program/Cargo.toml" <<EOF
+[package]
+name = "$name-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+$name = { path = ".." }
+program = { path = "../../../sdk/program" }
+EOF
+    cat > "$dir/program/src/lib.rs" <<EOF
+//! The \`$name\` program's wasm: its exports over the \`$name\` crate.
+program::export!($snake::$title);
+EOF
+    cat > "$dir/describe/Cargo.toml" <<EOF
+[package]
+name = "$name-describe"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+describe = { path = "../../../sdk/describe" }
+$name = { path = ".." }
+EOF
+    cat > "$dir/describe/src/lib.rs" <<EOF
+//! The \`$name\` program's \`ducktape.describe\` module: \`alloc\` and \`describe\` over \`$snake::describe\`.
+describe::export!($snake::Op, $snake::describe);
+EOF
     cat > "$dir/Cargo.toml" <<EOF
 [package]
 name = "$name"
 version.workspace = true
 edition.workspace = true
-
-# The types and rules are always built; a view links them with \`program\`
-# off. \`program\` adds its wasm exports (\`program::export!\`), which only its
-# own wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# \`describe\` makes this crate's wasm build the \`ducktape.describe\` module:
-# the \`describe\` export alone, no program, no imports.
-describe = []
 
 [dependencies]
 abi = { workspace = true }
@@ -46,9 +69,9 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 EOF
     cat > "$dir/src/lib.rs" <<EOF
-//! The \`$name\` program: one count, to be replaced by what it keeps. The
-//! types, rules and [\`$title\`] program are always built; a view links them
-//! with \`program\` off. The layout, in reading order:
+//! The \`$name\` program: one count, to be replaced by what it keeps. A view
+//! links the types, rules and [\`$title\`] program as they are; its wasm is its
+//! program/ and describe/ crates'. The layout, in reading order:
 //!
 //! - \`lib.rs\` (here): the types on the wire, all borsh, and [\`describe()\`]
 //! - \`program.rs\`: [\`$title\`], the program: its name and types, which
@@ -87,7 +110,7 @@ pub enum Reply {
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
-/// \`ducktape.describe\` module this program ships (\`make wasm-describes\`).
+/// \`ducktape.describe\` module this program ships (its describe/ crate).
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
@@ -98,8 +121,6 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);
 
 // Old op bytes are described with the current code (\`describe\`): the op
 // enum only grows at its end. Append a new variant here; never reorder, and
@@ -139,9 +160,6 @@ impl Program for $title {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!($title);
 EOF
     cat > "$dir/src/rules.rs" <<EOF
 // The rules: what each op checks, then what it writes. A rule checks before
@@ -196,7 +214,7 @@ EOF
     { grep -Ev "$LINKS" "$FOUNDING"; { grep -E "$LINKS" "$FOUNDING"; echo "$name = { path = \"../../app/$name\" }"; } | LC_ALL=C sort; } > "$FOUNDING.new"
     mv "$FOUNDING.new" "$FOUNDING"
     cat <<EOF
-$dir/{Cargo.toml,src/{lib,program,rules,tests}.rs} and its line in $FOUNDING; the workspace, the Makefile and founding find it by its folder.
+$dir/{Cargo.toml,src/{lib,program,rules,tests}.rs}, $dir/{program,describe}/{Cargo.toml,src/lib.rs} and its line in $FOUNDING; the workspace, the Makefile and founding find it by its folder.
 Next:
   1. write the contract (Op/Query/Reply and describe() in lib.rs, the program in program.rs, its rules in rules.rs); \`make dev P=$name\` builds and tests it
   2. \`make new-view NAME=$name-view\` for its screen
@@ -230,7 +248,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program with \`program\` off: its types and the program this view
+# The program crate: its types and the program this view
 # names it by, no host import.
 $program = { path = "../$program" }
 serde.workspace = true
@@ -405,4 +423,8 @@ case "$kind" in
     *) echo "usage: tools/scaffold.sh program <name> | view <name>-view" >&2; exit 1 ;;
 esac
 # Import order and line width follow the name, so rustfmt has the last word.
-${CARGO:-cargo} fmt -p "$name"
+if [ "$kind" = program ]; then
+    ${CARGO:-cargo} fmt -p "$name" -p "$name-program" -p "$name-describe"
+else
+    ${CARGO:-cargo} fmt -p "$name"
+fi

@@ -4,18 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 # The files device a company's node places (as files): its identity entry and KeyPackages, the
-# company folders it holds a leaf in followed and indexed, and the searches readers open on the
-# lane files/search answered sealed to them. `program` adds its wasm exports, which only its wasm
-# build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["files/program"]
-
-# mls-member supplies getrandom's custom backends from the halo's randomness it is seeded with
-[package.metadata.ducktape]
-host_random = true
+# company folders it holds a leaf in followed and indexed, and the searches readers open on the lane
+# files/search answered sealed to them.
 
 [dependencies]
 abi = { workspace = true }

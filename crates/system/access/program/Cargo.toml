@@ -1,0 +1,11 @@
+[package]
+name = "access-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+access = { path = ".." }
+program = { path = "../../../sdk/program" }

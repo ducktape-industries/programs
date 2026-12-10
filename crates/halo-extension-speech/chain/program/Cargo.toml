@@ -1,0 +1,12 @@
+[package]
+name = "speech-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+halo-extension-speech-halo = { path = "../../halo" }
+program = { path = "../../../sdk/program" }
+speech = { path = ".." }

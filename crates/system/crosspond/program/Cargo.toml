@@ -1,0 +1,12 @@
+[package]
+name = "crosspond-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+crosspond = { path = "..", features = ["light"] }
+halo-extension-crosspond-halo = { path = "../../../halo-extension-crosspond/halo" }
+program = { path = "../../../sdk/program" }

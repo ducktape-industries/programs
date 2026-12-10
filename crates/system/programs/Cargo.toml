@@ -3,19 +3,6 @@ name = "programs"
 version.workspace = true
 edition.workspace = true
 
-# The contract types, the rules over `store` and the origin helpers every
-# system program shares are always built; a view links them with `program`
-# off. `program` adds its wasm exports
-# (`program::export!`), which only its own wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate\'s wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
-
 [dependencies]
 scheduler-contract = { path = "../scheduler/contract" }
 programs-contract = { path = "contract" }

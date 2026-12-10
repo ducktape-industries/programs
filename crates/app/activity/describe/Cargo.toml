@@ -1,0 +1,11 @@
+[package]
+name = "activity-describe"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+describe = { path = "../../../sdk/describe" }
+activity = { path = ".." }

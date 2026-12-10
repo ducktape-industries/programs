@@ -23,8 +23,8 @@ is set by its namespace's holder alone, which then holds it, and `OwnNamespace {
 holder }`, sent by its holder or the vote (the vote alone for an unheld one), hands it on.
 Programs that let their
 name's holder set something ask `by_the_vote_or_the_names_holder`. The types, rules and
-`Programs` program are always built; a view links them with `program` off, and the
-`program` feature adds the wasm exports.
+`Programs` program are a library a view links as it is; the wasm is built from the
+crate's `program/` and `describe/` crates.
 
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
@@ -66,32 +66,34 @@ make new-program NAME=poll
 writes `crates/app/<NAME>/` (here `poll`) in valset's shape, adds its line to
 `crates/sdk/founding/Cargo.toml` (founding links every program to read its
 schema) and prints what to do next. Nothing else lists it: the workspace
-(`crates/app/*`), the Makefile's `PROGRAMS` and founding's lists and schema
-table each find a crate under `crates/system` or `crates/app` by its
-`program` feature. The files, in reading order:
+(`crates/app/*` and its two wasm crates), the Makefile's `PROGRAMS` and
+founding's lists and schema table each find a crate under `crates/system` or
+`crates/app` by the `program/` and `describe/` crates in its folder. The files,
+in reading order:
 
 | File | What |
 |---|---|
-| `src/lib.rs` | the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM`, `describe()` and `describe::export!` |
-| `src/program.rs` | `pub struct Poll; impl program::Program for Poll` (`NAME`, `Op`, `Query`, `Reply`: what the program is to a view, which names it `Query<poll::Poll>`) and `impl program::Program for Poll`: one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted; `program::export!` behind `program` |
+| `src/lib.rs` | the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM` and `describe()` |
+| `src/program.rs` | `pub struct Poll; impl program::Program for Poll` (`NAME`, `Op`, `Query`, `Reply`: what the program is to a view, which names it `Query<poll::Poll>`) and `impl program::Program for Poll`: one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted |
 | `src/rules.rs` | the tables (`store`), and what each op checks and writes |
 | `src/tests.rs` | the program natively over `MockHost` (add a `MockChain` test once it talks to another program) |
+| `program/src/lib.rs` | `poll-program`, the program's wasm: its one line, `program::export!(poll::Poll);` |
+| `describe/src/lib.rs` | `poll-describe`, its `ducktape.describe` module: `describe::export!(poll::Op, poll::describe);` (section 7) |
 
-`Cargo.toml` declares two features, both off by default:
+Each wasm the program ships is a crate of its own beside the `poll` crate:
 
-- `program` adds the two wasm exports (`program::export!`). Only the program's
-  own wasm build turns it on (`make wasm-programs` builds each program in a
-  target dir of its own with `--features program`, one make target each, so
-  `make -j` builds them at once). Everything else, the
-  types, the rules, the `Poll` type, is always built: a view links the crate
-  with the feature off and gets the types with no host import and no export,
-  and a native test runs the real `execute` and `query`.
-- `describe` makes the crate's wasm build the `ducktape.describe` module: the
+- `program/` (`poll-program`) is the program's code, a cdylib holding the two
+  wasm exports (`program::export!`). The `poll` crate is a plain library: the
+  types, the rules and the `Poll` type, which a view and another program link
+  as it is, with no host import and no export, and over which a native test
+  runs the real `execute` and `query`.
+- `describe/` (`poll-describe`) is the `ducktape.describe` module: the
   `describe` export alone, no program, no imports (section 7).
 
-A program another program links (forge links chat, poll links chat) is why
-the exports sit behind a feature: the exports are global symbols, and a
-wasm crate has one `export!`.
+The exports are global symbols and a wasm crate has one `export!`, so they sit
+in a crate no other crate links: forge links chat, poll links chat, and each
+gets chat's types only. `make wasm-programs` builds every program's two wasm
+crates in one cargo invocation, so the libraries they share build once.
 
 ## 2. Op, Query, Reply
 
@@ -667,8 +669,7 @@ fn room(ctx: &QueryCtx, id: &str) -> Result<Option<chat::ChannelInfo>, Error> {
 }
 ```
 
-Link the sibling's crate (`chat = { path = "../chat" }`, its `program`
-feature off) for its types. The sibling's refusal is your `Err`.
+Link the sibling's crate (`chat = { path = "../chat" }`) for its types. The sibling's refusal is your `Err`.
 
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,
@@ -901,9 +902,8 @@ with `chain.at` runs what was due in it.
 A program ships, beside its code, a pure wasm module that turns an op's
 bytes into what a person reads: a title and typed fields. Explorer shows
 it on a transaction's page; no list of transactions shows it.
-`lib.rs` has the function and the one export line; `make wasm-describes`
-builds the program (`--features describe`) and qa packs it into the
-program.
+`lib.rs` has the function and `describe/src/lib.rs` its one export line;
+`make wasm-programs` builds that crate and qa packs it into the program.
 
 ```rust
 pub fn describe(op: &Op) -> describe::Description {
@@ -924,8 +924,11 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+```
 
-describe::export!(Op, describe);
+```rust
+// describe/src/lib.rs, the poll-describe crate
+describe::export!(poll::Op, poll::describe);
 ```
 
 `Value` is a small vocabulary a reader renders each its own way: `Text`,

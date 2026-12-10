@@ -4,15 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 # The rank extension's chain side: one network pool of rankers, and a program's ask over its items
-# named to a ready ranker's node whose rank slot's terms take its params' labels. `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
+# named to a ready ranker's node whose rank slot's terms take its params' labels.
 
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }

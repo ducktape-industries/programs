@@ -1,6 +1,6 @@
 # members-view
 
-the system views, which link the system crates with `program` off
+the system views, which link the system program crates
 
 The selected profile shows custom status separately from bio and names the
 setter. Edit status, Save status, Clear status and Cancel use the same model on

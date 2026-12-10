@@ -35,6 +35,3 @@ impl Program for Blobs {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Blobs);

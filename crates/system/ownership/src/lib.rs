@@ -1,6 +1,6 @@
 //! The `ownership` program: who may write each owned key a program holds. The kernel asks it once
 //! per run that wrote owned keys (`ownership::Ask::Guard`); it records each new key's owner and policy and
-//! admits a change only where the key's policy admits the actor. `program` adds the wasm exports.
+//! admits a change only where the key's policy admits the actor.
 mod adopt;
 mod owners;
 mod program;
@@ -205,8 +205,6 @@ fn writers(write: &Writers) -> describe::Value {
         ),
     }
 }
-
-describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {

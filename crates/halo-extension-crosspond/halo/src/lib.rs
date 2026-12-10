@@ -54,8 +54,3 @@ impl Awaiting for CrosspondHalo {
         }
     }
 }
-
-#[cfg(feature = "program")]
-program::export_awaiting!(crosspond::Crosspond);
-#[cfg(feature = "program")]
-program::export_halo!(CrosspondHalo);

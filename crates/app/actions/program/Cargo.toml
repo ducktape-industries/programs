@@ -1,0 +1,11 @@
+[package]
+name = "actions-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+actions = { path = ".." }
+program = { path = "../../../sdk/program" }

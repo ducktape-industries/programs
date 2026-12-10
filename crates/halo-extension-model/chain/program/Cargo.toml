@@ -1,0 +1,12 @@
+[package]
+name = "model-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+halo-extension-model-halo = { path = "../../halo" }
+model = { path = ".." }
+program = { path = "../../../sdk/program" }

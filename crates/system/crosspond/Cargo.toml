@@ -3,13 +3,8 @@ name = "crosspond"
 version.workspace = true
 edition.workspace = true
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [features]
 light = ["dep:commonware-codec", "dep:state-proof"]
-program = ["light"]
-describe = []
 
 [dependencies]
 egress-contract = { path = "../../app/egress/contract" }
@@ -26,7 +21,7 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 awaits = { path = "../awaits" }
-crosspond = { path = ".", features = ["program"] }
+crosspond = { path = ".", features = ["light"] }
 commonware-codec = { workspace = true, features = ["std"] }
 commonware-consensus = { workspace = true }
 commonware-cryptography = { workspace = true, features = ["std"] }

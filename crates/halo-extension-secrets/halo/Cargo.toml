@@ -6,12 +6,6 @@ edition.workspace = true
 # The vault a node places as secrets: the values owners seal to it kept in its folder, each inject a
 # node asks for on the lane ducktape-industries/secrets/vault judged and answered sealed to that
 # node, admitted deliveries sealed to their device, and what it holds handed to a newer vault.
-# `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["secrets/program"]
 
 [dependencies]
 abi = { workspace = true }

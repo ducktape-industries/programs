@@ -1,0 +1,11 @@
+[package]
+name = "blobs-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+blobs = { path = ".." }
+program = { path = "../../../sdk/program" }

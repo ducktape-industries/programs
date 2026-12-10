@@ -651,8 +651,6 @@ fn party(party: &Party) -> describe::Value {
     }
 }
 
-describe::export!(Op, describe);
-
 #[test]
 fn op_variants_only_append() {
     assert_eq!(

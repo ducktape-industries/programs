@@ -130,10 +130,5 @@ impl Awaiting for ModelHalo {
     }
 }
 
-#[cfg(feature = "program")]
-program::export_awaiting!(model::Model);
-#[cfg(feature = "program")]
-program::export_halo!(ModelHalo);
-
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,7 @@
 # forge-view
 
 The forge program's view: repositories, their code, commits and refs, and the
-changes a reviewer lives in. It links `forge` and `chat` with `program` off (the
+changes a reviewer lives in. It links the `forge` and `chat` crates (the
 wire and the rules), and `ownership` and `policy-view` for who can edit.
 
 ## Panes

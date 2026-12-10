@@ -134,6 +134,3 @@ impl Program for Pages {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Pages);

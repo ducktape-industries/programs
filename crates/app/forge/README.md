@@ -799,7 +799,7 @@ the client built, fetch and the ref advertisement are queries; a git object is a
 of a pack forge holds or the blob whose id is its oid. It links `gitcore` for git operations. `Merge` lands a client-built commit;
 `SquashMerge` and `Rebase` build their merges in forge. The program runs
 natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which is where
-`fixtures/` comes from; `forge-view` links `forge` with `program` off. A program that
+`fixtures/` comes from; `forge-view` links `forge`. A program that
 sends `Watch { deliver }` hears every ref forge moves (push, merge, squash), every
 change it opens, every status a reporter sets and every `Dispatch { repo, event_type, payload,
 at }` a writer sends (held to the gate a push answers to, heard as `Watched::Dispatched`

@@ -1,0 +1,11 @@
+[package]
+name = "pages-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pages = { path = ".." }
+program = { path = "../../../sdk/program" }

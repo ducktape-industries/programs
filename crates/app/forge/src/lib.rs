@@ -1,7 +1,6 @@
 //! forge: a git server as a ducktape program, `gitcore` (objects, packs,
 //! walks, diffs, the wire) over `store`. The [`Forge`] program runs natively
-//! over `program::MockHost` (tests, fixtures); the `program` feature adds its
-//! wasm exports.
+//! over `program::MockHost` (tests, fixtures); its wasm exports are its program/ crate's.
 //!
 //! A write is an [`Op`] run as a [`Principal`] (the account the host
 //! resolved, [`ExecCtx::sender_account`](program::ExecCtx::sender_account):

@@ -82,6 +82,3 @@ impl Program for Scheduler {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Scheduler);

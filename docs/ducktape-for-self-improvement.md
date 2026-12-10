@@ -123,7 +123,7 @@ async fn total(host: Host) -> Result<u64, Error> {
 | Updated by | programs `Set` under the same id: state, account and id stay | packed into its program's code, or listed alone with `SetView` |
 | Wrong here | a clock, randomness, a network call (egress answers in a later block) | a fetch, a timer, a direct read of a node |
 
-**How they talk.** The view links the program's crate with its `program` feature off, so it gets the program's types and nothing else. `Query<Tally>` and `Submit<Tally>` are typed by them. A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `Changes<Tally>` tells the view each block that wrote tally's keys, and the view reads again (`Reread` makes sure a read in flight still lands).
+**How they talk.** The view links the program's crate, a plain library, so it gets the program's types and nothing else. `Query<Tally>` and `Submit<Tally>` are typed by them. A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `Changes<Tally>` tells the view each block that wrote tally's keys, and the view reads again (`Reread` makes sure a read in flight still lands).
 
 **When to write which.**
 
@@ -232,13 +232,6 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-describe = []
-
 [dependencies]
 borsh = { workspace = true }
 describe = { workspace = true }
@@ -249,7 +242,7 @@ store = { workspace = true }
 borsh-json = { workspace = true }
 ```
 
-The types and rules are always built. `program` adds the two wasm exports (`program::export!`), and only the program's own wasm build turns it on, so a view and other programs link the crate with no exports in it. `describe` makes the crate's wasm build the `ducktape.describe` module instead: an op's bytes in, what a person reads out. The whole program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
+The crate is a plain library, so a view and other programs link it with no exports in it. Beside it are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. `tools/pack.sh` builds both in one cargo invocation. The whole program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
 
 - **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([the programs guide](../crates/system/programs/README.md) §2)
 - **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([the programs guide](../crates/system/programs/README.md) §2)
@@ -389,7 +382,7 @@ code id: <64 hex digits> /…/tally.wasm
 
 Run it from your program's own checkout, with the programs checkout at the commit your SDK pin names. In order, `tools/pack.sh`:
 
-1. builds the program with `program` on and its describe module with `describe` on, and checks the describe module's ABI;
+1. builds the program's two wasm crates, `<name>-program` and `<name>-describe` (its folder's `program/` and `describe/`, as [`examples/tally`](../examples/tally) holds them), in one cargo invocation, and checks the describe module's ABI;
 2. writes the interface: `cargo run --example interface`, whose whole `main` is `borsh_json::tools::interface_main::<tally::Tally>()` ([`examples/tally/examples/interface.rs`](../examples/tally/examples/interface.rs));
 3. builds the view, with its notifier when the view crate exports one (`export_notifier!`), and puts it through the view gate (wasm-opt, then the ABI check);
 4. embeds every part as a founding embeds it (founding's `pack`);
@@ -480,7 +473,7 @@ impl Program for P {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error>;
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>;
 }
-program::export!(P);
+program::export!(p::P); // in the program's program/ crate
 
 ctx.sender() -> Result<Principal, Error>
 ctx.sender_account() -> Result<AccountNumber, Error>

@@ -3,19 +3,13 @@ name = "halo-extension-compute-halo"
 version.workspace = true
 edition.workspace = true
 
-# The compute extension's placed code: runs the runs compute hands its node confined on the
-# computer the halo node runs on. `program` adds its wasm exports, which only its
-# wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["compute/program"]
+# The compute extension's placed code: runs the runs compute hands its node confined on the computer
+# the halo node runs on.
 
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-# what compute answers, beside the program that answers it; `program` stays off
+# what compute answers, beside the program that answers it
 compute = { path = "../chain" }
 blob = { workspace = true }
 ducklink = { path = "../../sdk/ducklink" }

@@ -1,0 +1,11 @@
+[package]
+name = "huddle-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+huddle = { path = ".." }
+program = { path = "../../../sdk/program" }

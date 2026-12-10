@@ -347,9 +347,9 @@ pub mod exports {
 /// }
 /// ```
 ///
-/// The exports are global symbols, so a wasm crate has one `export!`. A
-/// program crate another crate links (forge links chat) puts its `export!`
-/// behind a feature only its own wasm build turns on.
+/// The exports are global symbols, so a wasm crate has one `export!`: it is
+/// the one line of a program's `<name>-program` crate, which nothing links,
+/// and the program crate other crates link (forge links chat) holds none.
 #[macro_export]
 macro_rules! export {
     ($program:ty) => {

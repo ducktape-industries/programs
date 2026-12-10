@@ -2,7 +2,6 @@
 //! resident, by invite or through an open door; the validators' vote changes the rest. A
 //! validator votes with its node key, or through the user who manages the program account its
 //! node key sits on: any of that user's devices votes for it.
-//! Types, rules and [`Valset`] always build; the `program` feature adds the wasm exports.
 mod program;
 mod rules;
 #[cfg(test)]
@@ -29,7 +28,7 @@ pub fn role(ctx: &::program::QueryCtx, key: &[u8]) -> Result<Option<Role>, ::pro
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
-/// `ducktape.describe` module this program ships (`make wasm-describes`).
+/// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
@@ -94,8 +93,6 @@ fn described_op(role: &str, op: &[u8]) -> (String, Vec<describe::Field>) {
         None => (role.to_owned(), vec![field("op", Value::bytes(op))]),
     }
 }
-
-describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {

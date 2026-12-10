@@ -69,6 +69,3 @@ impl Program for Awaits {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Awaits);

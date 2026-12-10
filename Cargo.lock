@@ -37,6 +37,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "access-describe"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "describe",
+]
+
+[[package]]
+name = "access-program"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "program",
+]
+
+[[package]]
 name = "accesskit"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -72,6 +88,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "actions-describe"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "describe",
+]
+
+[[package]]
 name = "actions-pods"
 version = "0.1.0"
 dependencies = [
@@ -96,6 +120,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "actions-pods-describe"
+version = "0.1.0"
+dependencies = [
+ "actions-pods",
+ "describe",
+]
+
+[[package]]
+name = "actions-pods-program"
+version = "0.1.0"
+dependencies = [
+ "actions-pods",
+ "program",
+]
+
+[[package]]
+name = "actions-program"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "program",
+]
+
+[[package]]
 name = "activity"
 version = "0.1.0"
 dependencies = [
@@ -104,6 +152,22 @@ dependencies = [
  "program",
  "programs-contract",
  "store",
+]
+
+[[package]]
+name = "activity-describe"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "describe",
+]
+
+[[package]]
+name = "activity-program"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "program",
 ]
 
 [[package]]
@@ -295,6 +359,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "attribution-describe"
+version = "0.1.0"
+dependencies = [
+ "attribution",
+ "describe",
+]
+
+[[package]]
+name = "attribution-program"
+version = "0.1.0"
+dependencies = [
+ "attribution",
+ "program",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -319,6 +399,22 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "program",
+]
+
+[[package]]
+name = "awaits-describe"
+version = "0.1.0"
+dependencies = [
+ "awaits",
+ "describe",
+]
+
+[[package]]
+name = "awaits-program"
+version = "0.1.0"
+dependencies = [
+ "awaits",
  "program",
 ]
 
@@ -502,6 +598,22 @@ dependencies = [
  "program",
  "valset",
  "valset-contract",
+]
+
+[[package]]
+name = "blobs-describe"
+version = "0.1.0"
+dependencies = [
+ "blobs",
+ "describe",
+]
+
+[[package]]
+name = "blobs-program"
+version = "0.1.0"
+dependencies = [
+ "blobs",
+ "program",
 ]
 
 [[package]]
@@ -756,6 +868,22 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "unicode-normalization",
+]
+
+[[package]]
+name = "chat-describe"
+version = "0.1.0"
+dependencies = [
+ "chat",
+ "describe",
+]
+
+[[package]]
+name = "chat-program"
+version = "0.1.0"
+dependencies = [
+ "chat",
+ "program",
 ]
 
 [[package]]
@@ -1338,6 +1466,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "compute-describe"
+version = "0.1.0"
+dependencies = [
+ "compute",
+ "describe",
+]
+
+[[package]]
+name = "compute-program"
+version = "0.1.0"
+dependencies = [
+ "compute",
+ "halo-extension-compute-halo",
+ "program",
+]
+
+[[package]]
 name = "compute-view"
 version = "0.1.0"
 dependencies = [
@@ -1468,6 +1613,22 @@ dependencies = [
  "store",
  "unicode-normalization",
  "words",
+]
+
+[[package]]
+name = "conversations-describe"
+version = "0.1.0"
+dependencies = [
+ "conversations",
+ "describe",
+]
+
+[[package]]
+name = "conversations-program"
+version = "0.1.0"
+dependencies = [
+ "conversations",
+ "program",
 ]
 
 [[package]]
@@ -1867,6 +2028,23 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "program",
+]
+
+[[package]]
+name = "crosspond-describe"
+version = "0.1.0"
+dependencies = [
+ "crosspond",
+ "describe",
+]
+
+[[package]]
+name = "crosspond-program"
+version = "0.1.0"
+dependencies = [
+ "crosspond",
+ "halo-extension-crosspond-halo",
  "program",
 ]
 
@@ -2272,6 +2450,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "egress-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "egress",
+]
+
+[[package]]
+name = "egress-program"
+version = "0.1.0"
+dependencies = [
+ "egress",
+ "halo-extension-egress-halo",
+ "program",
+]
+
+[[package]]
 name = "either"
 version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2500,6 +2695,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "files",
+]
+
+[[package]]
+name = "files-program"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "halo-extension-files-halo",
+ "program",
+]
+
+[[package]]
 name = "files-sealed"
 version = "0.1.0"
 dependencies = [
@@ -2627,6 +2839,22 @@ dependencies = [
  "store",
  "text-reads",
  "toml 1.1.6+spec-1.1.0",
+]
+
+[[package]]
+name = "forge-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "forge",
+]
+
+[[package]]
+name = "forge-program"
+version = "0.1.0"
+dependencies = [
+ "forge",
+ "program",
 ]
 
 [[package]]
@@ -3118,6 +3346,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "halo-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "halo",
+]
+
+[[package]]
 name = "halo-extension-compute-contract"
 version = "0.1.0"
 dependencies = [
@@ -3303,6 +3539,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "halo-program"
+version = "0.1.0"
+dependencies = [
+ "halo",
+ "program",
+]
+
+[[package]]
 name = "halo-queue"
 version = "0.1.0"
 dependencies = [
@@ -3374,6 +3618,22 @@ dependencies = [
  "valset-contract",
  "wake",
  "workspace",
+]
+
+[[package]]
+name = "harness-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "harness",
+]
+
+[[package]]
+name = "harness-program"
+version = "0.1.0"
+dependencies = [
+ "harness",
+ "program",
 ]
 
 [[package]]
@@ -3667,6 +3927,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "huddle-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "huddle",
+]
+
+[[package]]
+name = "huddle-program"
+version = "0.1.0"
+dependencies = [
+ "huddle",
+ "program",
+]
+
+[[package]]
 name = "huddle-view"
 version = "0.1.0"
 dependencies = [
@@ -3856,6 +4132,22 @@ dependencies = [
  "borsh",
  "program",
  "store",
+]
+
+[[package]]
+name = "identity-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "identity",
+]
+
+[[package]]
+name = "identity-program"
+version = "0.1.0"
+dependencies = [
+ "identity",
+ "program",
 ]
 
 [[package]]
@@ -4693,6 +4985,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "model-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model",
+]
+
+[[package]]
+name = "model-program"
+version = "0.1.0"
+dependencies = [
+ "halo-extension-model-halo",
+ "model",
+ "program",
+]
+
+[[package]]
 name = "model-wire"
 version = "0.1.0"
 dependencies = [
@@ -5179,6 +5488,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ownership-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "ownership",
+]
+
+[[package]]
+name = "ownership-program"
+version = "0.1.0"
+dependencies = [
+ "ownership",
+ "program",
+]
+
+[[package]]
 name = "p256"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5242,6 +5567,22 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "words",
+]
+
+[[package]]
+name = "pages-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "pages",
+]
+
+[[package]]
+name = "pages-program"
+version = "0.1.0"
+dependencies = [
+ "pages",
+ "program",
 ]
 
 [[package]]
@@ -5680,6 +6021,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "programs-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "programs",
+]
+
+[[package]]
+name = "programs-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "programs",
+]
+
+[[package]]
 name = "prometheus-client"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5812,6 +6169,22 @@ dependencies = [
  "harness",
  "program",
  "store",
+]
+
+[[package]]
+name = "quickchat-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "quickchat",
+]
+
+[[package]]
+name = "quickchat-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "quickchat",
 ]
 
 [[package]]
@@ -5970,6 +6343,23 @@ dependencies = [
  "programs",
  "scheduler",
  "store",
+]
+
+[[package]]
+name = "rank-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "rank",
+]
+
+[[package]]
+name = "rank-program"
+version = "0.1.0"
+dependencies = [
+ "halo-extension-rank-halo",
+ "program",
+ "rank",
 ]
 
 [[package]]
@@ -6268,6 +6658,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "scheduler-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "scheduler",
+]
+
+[[package]]
+name = "scheduler-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "scheduler",
+]
+
+[[package]]
 name = "schemars"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6353,6 +6759,23 @@ dependencies = [
  "ownership-contract",
  "program",
  "store",
+]
+
+[[package]]
+name = "secrets-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "secrets",
+]
+
+[[package]]
+name = "secrets-program"
+version = "0.1.0"
+dependencies = [
+ "halo-extension-secrets-halo",
+ "program",
+ "secrets",
 ]
 
 [[package]]
@@ -6542,6 +6965,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sessions-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "sessions",
+ "sessions-contract",
+]
+
+[[package]]
+name = "sessions-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "sessions",
+]
+
+[[package]]
 name = "settings-view"
 version = "0.1.0"
 dependencies = [
@@ -6660,6 +7100,22 @@ dependencies = [
  "abi",
  "describe",
  "program",
+]
+
+[[package]]
+name = "sidebar-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "sidebar",
+]
+
+[[package]]
+name = "sidebar-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "sidebar",
 ]
 
 [[package]]
@@ -6792,6 +7248,23 @@ dependencies = [
  "store",
  "valset",
  "valset-contract",
+]
+
+[[package]]
+name = "speech-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "speech",
+]
+
+[[package]]
+name = "speech-program"
+version = "0.1.0"
+dependencies = [
+ "halo-extension-speech-halo",
+ "program",
+ "speech",
 ]
 
 [[package]]
@@ -7037,6 +7510,22 @@ dependencies = [
  "program",
  "programs",
  "store",
+]
+
+[[package]]
+name = "task-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "task",
+]
+
+[[package]]
+name = "task-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "task",
 ]
 
 [[package]]
@@ -7370,6 +7859,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "town-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "town",
+]
+
+[[package]]
+name = "town-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "town",
+]
+
+[[package]]
 name = "town-session-client"
 version = "0.1.0"
 dependencies = [
@@ -7628,6 +8133,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "valset-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "valset",
+]
+
+[[package]]
+name = "valset-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "valset",
+]
+
+[[package]]
 name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7752,6 +8273,22 @@ dependencies = [
  "store",
  "valset",
  "valset-contract",
+]
+
+[[package]]
+name = "wake-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "wake",
+]
+
+[[package]]
+name = "wake-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "wake",
 ]
 
 [[package]]
@@ -8522,6 +9059,23 @@ dependencies = [
  "scheduler",
  "scheduler-contract",
  "store",
+]
+
+[[package]]
+name = "workspace-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "workspace",
+]
+
+[[package]]
+name = "workspace-program"
+version = "0.1.0"
+dependencies = [
+ "halo-extension-workspace-halo",
+ "program",
+ "workspace",
 ]
 
 [[package]]

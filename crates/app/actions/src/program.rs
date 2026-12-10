@@ -72,6 +72,3 @@ impl Program for Actions {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Actions);

@@ -1,0 +1,12 @@
+[package]
+name = "egress-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+egress = { path = ".." }
+halo-extension-egress-halo = { path = "../../../halo-extension-egress/halo" }
+program = { path = "../../../sdk/program" }

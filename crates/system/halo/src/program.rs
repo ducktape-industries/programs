@@ -177,6 +177,3 @@ impl Program for Halo {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Halo);

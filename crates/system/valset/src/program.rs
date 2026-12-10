@@ -111,6 +111,3 @@ impl Program for Valset {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Valset);

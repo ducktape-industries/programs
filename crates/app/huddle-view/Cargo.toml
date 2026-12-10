@@ -14,7 +14,7 @@ view = { path = "../../sdk/view" }
 # `relative` for the view's line height, which the SDK does not re-export
 gpui.workspace = true
 serde.workspace = true
-# the program's types, linked with `program` off
+# the program's types
 huddle = { path = "../huddle" }
 # a huddle's place: its start post, and the direct room a call to one person is held in
 chat = { path = "../chat" }

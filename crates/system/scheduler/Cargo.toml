@@ -3,13 +3,6 @@ name = "scheduler"
 version.workspace = true
 edition.workspace = true
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-describe = []
-
 [dependencies]
 programs-contract = { path = "../programs/contract" }
 scheduler-contract = { path = "contract" }

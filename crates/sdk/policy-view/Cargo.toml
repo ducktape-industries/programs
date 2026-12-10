@@ -6,7 +6,7 @@ publish = false
 
 # What every view shows of the ownership program's policies: the kinds of
 # item a default names, a policy in words, and one owner's side read whole.
-# It links the program crates with `program` off, as every view does.
+# It links the program crates, as every view does.
 [dependencies]
 access-contract = { path = "../../system/access/contract" }
 identity = { path = "../../system/identity" }

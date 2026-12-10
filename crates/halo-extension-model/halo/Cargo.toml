@@ -4,12 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 # The model extension's placed code: harness's calls answered as the accounts this node holds.
-# `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["model/program"]
 
 [dependencies]
 abi = { workspace = true }

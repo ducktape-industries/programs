@@ -23,7 +23,7 @@ ducklink = { path = "../../sdk/ducklink" }
 forge = { path = "../forge" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
-# the huddle live in a room and the rooms holding one: huddle's places, `program` off
+# the huddle live in a room and the rooms holding one: huddle's places
 huddle = { path = "../huddle" }
 files = { path = "../files" }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
@@ -74,8 +74,8 @@ criterion = "=0.8.2"
 # `examples/live.rs` and the chain-backed tests: the fake node
 view = { path = "../../sdk/view", features = ["rig"] }
 # the sealed-room tests seat the real chat program on the rig
-chat = { path = "../chat", features = ["program"] }
-conversations = { path = "../conversations", features = ["document", "program"] }
+chat = { path = "../chat" }
+conversations = { path = "../conversations", features = ["document"] }
 # a proposal naming a role: the vote it sends, read back by valset's own types
 valset = { path = "../../system/valset" }
 

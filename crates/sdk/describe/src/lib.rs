@@ -175,13 +175,12 @@ pub mod exports {
 }
 
 /// The module's `alloc` and `describe` exports over `describe(&Op) ->
-/// Description`. They exist only in a wasm build with the calling crate's
-/// `describe` feature on — the one build that is the module; a program or
-/// view build of the same crate has its own `alloc`.
+/// Description`, in a wasm build. A program's describe crate holds this one
+/// line, so no wasm that has an `alloc` of its own links them.
 #[macro_export]
 macro_rules! export {
     ($op:ty, $describe:path) => {
-        #[cfg(all(target_family = "wasm", feature = "describe"))]
+        #[cfg(target_family = "wasm")]
         const _: () = {
             #[unsafe(export_name = "alloc")]
             extern "C" fn __describe_alloc(len: u32) -> u32 {

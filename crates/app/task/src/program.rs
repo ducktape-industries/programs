@@ -135,6 +135,3 @@ impl Program for Task {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Task);

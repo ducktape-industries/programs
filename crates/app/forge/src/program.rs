@@ -303,9 +303,6 @@ impl Awaiting for Forge {
     }
 }
 
-#[cfg(feature = "program")]
-::program::export_awaiting!(Forge);
-
 pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
     let repo = op.repo().map(str::to_owned);
     let actor = &Principal::Account(ctx.sender_account()?);

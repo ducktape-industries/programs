@@ -71,6 +71,3 @@ impl Program for Huddle {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Huddle);

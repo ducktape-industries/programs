@@ -199,8 +199,6 @@ fn delivered(delivery: &Delivery) -> &'static str {
     }
 }
 
-describe::export!(Op, describe);
-
 #[test]
 fn op_variants_follow_the_roles_order() {
     assert_eq!(

@@ -1,0 +1,11 @@
+[package]
+name = "halo-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+halo = { path = ".." }
+program = { path = "../../../sdk/program" }

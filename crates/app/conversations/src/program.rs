@@ -810,6 +810,3 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
     };
     seen_by(ctx, reader, reply, viewer)
 }
-
-#[cfg(feature = "program")]
-::program::export!(Conversations);

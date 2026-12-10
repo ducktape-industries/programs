@@ -3,9 +3,8 @@
 //! keys it or its manager adds, and the script that runs its actions) and
 //! a system account (the one the kernel registers as it admits a program). Who edits an
 //! account is its key's list in the access program, owned by the user, the program account's
-//! manager or the system account itself. The types, rules and [`Identity`] program are
-//! always built; a view links them with `program` off (`view.rs` is what a
-//! view shows of an account). The `program` feature adds its wasm exports.
+//! manager or the system account itself. A view links the types, rules and [`Identity`]
+//! program as they are (`view.rs` is what a view shows of an account).
 //!
 //! It fills the kernel's identity role: [`Op`], [`Query`] and [`Reply`] are
 //! `identity_contract`'s, and the kernel's own `RegisterProgram` and
@@ -27,7 +26,7 @@ pub use rules::account_key;
 pub use store::{PageRequest, PageResponse};
 
 /// An op as a person reads it: a title and its fields. The source of the
-/// `ducktape.describe` module this program ships (`make wasm-describes`).
+/// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let account = |number: &AccountNumber| field("account", Value::Account(*number));
@@ -220,8 +219,6 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {

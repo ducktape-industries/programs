@@ -103,6 +103,3 @@ impl Program for Ownership {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Ownership);

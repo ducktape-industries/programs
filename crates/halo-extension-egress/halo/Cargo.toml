@@ -4,12 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 # Egress's placed code: what a node's egress placement runs for the services whose endpoint it is.
-# `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["egress/program"]
 
 [dependencies]
 egress-contract = { path = "../../app/egress/contract" }

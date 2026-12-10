@@ -3,7 +3,7 @@
 What a view shows of the `ownership` program's policies, written once for every
 view that links it (settings-view's Policies pane; chat-view's, files-view's, forge-view's
 and harness-view's "Who can edit" rows; members-view's policy pages). It links
-`ownership`, `identity` and `store` with `program` off, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
+`ownership`, `identity` and `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
 `Create`, `Relink` and access `Set`.
 
 - `KINDS`: every kind of owned item (`chat.channel`, `chat.message`,

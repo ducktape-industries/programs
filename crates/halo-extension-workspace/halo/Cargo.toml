@@ -4,12 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 # The workspace extension's placed code: an agent's tools on the computer a halo node runs on.
-# `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["workspace/program"]
 
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }
@@ -24,5 +18,5 @@ program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 regex = "1"
 serde_json = { workspace = true }
-# routed/ and the take predicate, beside the program that keeps them; `program` stays off
+# routed/ and the take predicate, beside the program that keeps them
 workspace = { path = "../chain" }

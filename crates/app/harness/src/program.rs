@@ -394,6 +394,3 @@ impl Awaiting for Harness {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(Harness);

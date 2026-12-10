@@ -64,6 +64,3 @@ impl Program for Attribution {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Attribution);

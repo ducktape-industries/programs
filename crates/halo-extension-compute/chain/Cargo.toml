@@ -3,17 +3,8 @@ name = "compute"
 version.workspace = true
 edition.workspace = true
 
-# The compute extension's chain side: offers, runs handed in turn to the nodes whose slot's terms take them, and
-# what each run kept committed to files. `program` adds its wasm exports, which only its wasm build
-# turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
+# The compute extension's chain side: offers, runs handed in turn to the nodes whose slot's terms
+# take them, and what each run kept committed to files.
 
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }

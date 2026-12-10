@@ -1,0 +1,12 @@
+[package]
+name = "workspace-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+halo-extension-workspace-halo = { path = "../../halo" }
+program = { path = "../../../sdk/program" }
+workspace = { path = ".." }

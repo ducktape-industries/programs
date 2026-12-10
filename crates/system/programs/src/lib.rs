@@ -72,7 +72,7 @@ pub fn by_the_vote_or_the_names_holder(ctx: &QueryCtx, what: &str) -> Result<(),
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
-/// `ducktape.describe` module this program ships (`make wasm-describes`).
+/// `ducktape.describe` module this program ships (`make wasm-programs`).
 fn scheduled_fields(scheduled: &Scheduled) -> (String, Vec<describe::Field>) {
     let height = describe::Value::Text(scheduled.height.to_string());
     change_fields(&scheduled.change, describe::field("height", height))
@@ -182,8 +182,6 @@ fn holder_value(holder: &Holder) -> describe::Value {
         }
     }
 }
-
-describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {

@@ -64,6 +64,3 @@ impl Awaiting for ActionsPods {
         }
     }
 }
-
-#[cfg(feature = "program")]
-::program::export_awaiting!(ActionsPods);

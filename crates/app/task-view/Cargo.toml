@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program with `program` off: its types and the program this view
+# The program crate: its types and the program this view
 # names it by, no host import.
 task = { path = "../task" }
 identity = { path = "../../system/identity" }

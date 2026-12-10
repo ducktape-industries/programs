@@ -223,8 +223,6 @@ pub fn describe(op: &Op) -> describe::Description {
     describe::Description { title, fields }
 }
 
-describe::export!(Op, describe);
-
 #[test]
 fn the_tags_are_the_ops_own() {
     let offer = Op::Offer(actions::Offer { check: 1 });

@@ -4,15 +4,6 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module: the `describe` export
-# alone, no program, no imports.
-describe = []
-
 [dependencies]
 sessions-contract = { path = "../sessions/contract" }
 identity-contract = { path = "../../system/identity/contract" }

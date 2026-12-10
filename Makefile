@@ -6,24 +6,20 @@ WASM_OPT ?= wasm-opt
 # What a program links: abi, program and store build for wasm32 with nothing else.
 PROGRAM_LINKABLE := abi program store
 
-# Every program, system, app and extension: each crate under crates/system or
-# crates/app, and each extension's chain crate (crates/halo-extension-<name>/chain,
-# named <name>), whose program ABI (the SDK glue, the `alloc`/`call` exports, the `ducktape.*`
-# imports) sits behind a `program` feature, which is how this list finds it;
-# founding's build script reads the same. Their views link the same crates with the feature off
-# and name each program by its type (`Query<chat::Chat>`).
-# One cargo invocation per program: forge links chat and identity links
-# programs, and `-p a -p b --features program` in one call would unify
-# `program` into the other's link (two `alloc`/`call`).
-EXTENSION_CHAINS := $(wildcard crates/halo-extension-*/chain/Cargo.toml)
-crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))) $(patsubst crates/halo-extension-%/chain/Cargo.toml,%,$(shell grep -l '$1' $(EXTENSION_CHAINS))))
-PROGRAMS := $(call crates_with,^program = \[)
-# An extension with node code (crates/halo-extension-<name>/halo) builds its program from that
-# crate: one wasm holding the chain program's `call` and the node's `halo_call` (`program_crate`).
-# Its chain crate exports no program entry; only its describe module builds from it.
-GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(wildcard crates/halo-extension-*/halo/Cargo.toml))
-# A guest whose wasm supplies getrandom's custom backends says `host_random = true` as a view does.
-HOST_RANDOM_GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(shell grep -l '^host_random = true' $(wildcard crates/halo-extension-*/halo/Cargo.toml)))
+crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))))
+# Every program, system, app and extension: each crate under crates/system or crates/app, and
+# each extension's chain crate (crates/halo-extension-<name>/chain, named <name>), whose folder
+# holds its two wasm crates: program/ (`<name>-program`: the `alloc`/`call` exports, and for an
+# extension with node code (crates/halo-extension-<name>/halo) its `halo_call` too) and describe/
+# (`<name>-describe`: its `ducktape.describe` module). The program crate itself builds one shape,
+# a library, which other programs, views and founding link as it is; founding's build script
+# reads the same list and refuses a program crate whose wasm crates are missing or misnamed.
+PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/halo-extension-*/chain/program/Cargo.toml)
+program_names = $(foreach m,$1,$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain/program/Cargo.toml,%,$m),$(notdir $(patsubst %/program/Cargo.toml,%,$m))))
+PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
+# A program whose wasm supplies getrandom's custom backends says `host_random = true` in its
+# program crate, as a view does in its own.
+HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
 
 # Views are wasm32 cdylibs. A view that ships says so in its Cargo.toml,
 # `ships = true` under `[package.metadata.ducktape]`, and names the program a
@@ -39,8 +35,8 @@ VIEWS := $(call crates_with,^ships = true)
 # signing/identity graph (blst does not build for wasm32, and a view has no
 # business holding keys). Every program crate is here, since a view may read
 # any program's contract: `programs`'s signing deps are dev-only, and `-e
-# normal` below is what says so. Every program crate is linked with `program`
-# off, which is what a plain `-p` build below checks.
+# normal` below is what says so. A program crate is a plain library, which a
+# plain `-p` build below checks.
 VIEW_LINKABLE := ducklink program view-wire view design store policy-view markdown settings-view $(PROGRAMS)
 VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 
@@ -89,26 +85,23 @@ view_cfg = $(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_CFG))
 # any profile but release (tools/view-gate.sh).
 VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 
-# A workspace member with a cdylib crate type gets no metadata hash in its
-# output name, so `chat` built with `program` (the program, a root) and `chat`
-# built without it (a dependency of chat-view, or of forge's program) are one
-# unit to cargo's fingerprint and rebuild each other on every invocation.
-# Each program therefore builds in its own target dir, where its crate only
-# ever appears with `program` on, and its artifact is copied into $(WASM_OUT)
-# beside the views'.
-PROGRAM_TARGET = $(BUILD_TARGET)/programs/$1
-program_crate = $(if $(filter $1,$(GUESTS)),halo-extension-$1-halo,$1)
-wasm_build_of = $(if $(filter $1,$(HOST_RANDOM_GUESTS)),$(HOST_RANDOM_BUILD),$(WASM_BUILD))
-program_artifact = $(call PROGRAM_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$(call program_crate,$1)).wasm
-program_build = $(call wasm_build_of,$1) --target-dir $(call PROGRAM_TARGET,$1) -p $(call program_crate,$1) --features program
-# The programs, their describe modules and the views build one target each
-# (wasm-programs/<name>, wasm-describes/<name>, wasm-views/<view>),
-# each in a target dir of its own, so `make -j` builds them at once. A `+` recipe hands cargo
-# make's jobserver: the cargo runs share make's -j instead of each taking every core.
+# Every program's two wasm crates and the founding procedure build in one cargo invocation, in one
+# target dir, so each library they link builds once for all of them. A program in
+# HOST_RANDOM_PROGRAMS builds its program crate in a second invocation with getrandom's custom
+# cfg, in a target dir of its own, since one invocation has one RUSTFLAGS; its describe crate
+# builds with the rest. A `+` recipe hands cargo make's jobserver, so the views' builds under
+# `make -j` share its -j with this one.
+PROGRAMS_TARGET = $(BUILD_TARGET)/programs
+HOST_RANDOM_TARGET = $(BUILD_TARGET)/programs-host-random
+built_in = $1/wasm32-unknown-unknown/$(WASM_PROFILE)
+program_built = $(call built_in,$(if $(filter $1,$(HOST_RANDOM_PROGRAMS)),$(HOST_RANDOM_TARGET),$(PROGRAMS_TARGET)))/$(subst -,_,$1)_program.wasm
+describe_built = $(call built_in,$(PROGRAMS_TARGET))/$(subst -,_,$1)_describe.wasm
+BUILT_HOST_RANDOM = $(filter $(HOST_RANDOM_PROGRAMS),$(PROGRAMS))
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
 # so a reader of $(WASM_OUT) never sees half of one.
 place = cp $1 $2.part && mv -f $2.part $2
 export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT
+export HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET
 
 .PHONY: dev wasm-why new-program new-view scaffold-check
 .PHONY: program-wasm-check wasm-programs wasm-views view-wasm-check test
@@ -136,8 +129,9 @@ wasm-why:
 	@$(if $(filter $V,$(HOST_RANDOM)),$(HOST_RANDOM_CARGO),$(WASM_CARGO)) --target-dir $(BUILD_TARGET) --profile why -p $V
 	twiggy top -n 25 $(BUILD_TARGET)/wasm32-unknown-unknown/why/$(subst -,_,$V).wasm
 
-## scaffolds crates/app/NAME in valset's shape and adds its line to founding's
-## Cargo.toml; every list finds it by its folder. `make dev P=NAME` must pass on it.
+## scaffolds crates/app/NAME in valset's shape, with its program/ and describe/
+## crates, and adds its line to founding's Cargo.toml; every list finds it by its
+## folder. `make dev P=NAME` must pass on it.
 new-program:
 	@test -n "$(NAME)" || { echo "usage: make new-program NAME=<program>"; exit 1; }
 	@tools/scaffold.sh program $(NAME)
@@ -150,7 +144,7 @@ new-view:
 	@tools/scaffold.sh view $(NAME)
 
 ## new-program and new-view in a throwaway worktree, then `make dev` and the
-## describe build over what they wrote (tools/scaffold-check.sh).
+## wasm build over what they wrote (tools/scaffold-check.sh).
 scaffold-check:
 	@tools/scaffold-check.sh
 
@@ -161,38 +155,25 @@ program-wasm-check:
 	done; \
 	echo "abi, program and store build for wasm32"
 
-## builds every program (with `program` on) into $(WASM_OUT)/<name>.wasm, all
-## at once under `make -j`.
-wasm-programs: $(addprefix wasm-programs/,$(PROGRAMS))
-
-.PHONY: $(addprefix wasm-programs/,$(PROGRAMS))
-$(addprefix wasm-programs/,$(PROGRAMS)): wasm-programs/%:
+## builds every program's code into $(WASM_OUT)/<name>.wasm and its describe
+## module (the `alloc`/`describe` exports over its `describe` fn, no imports) into
+## $(WASM_OUT)/<name>.describe.wasm, ABI-checked, and the founding procedure
+## (crates/sdk/founding-procedure) into $(WASM_OUT)/founding_procedure.wasm, which a
+## founding packs as founding.wasm: one cargo invocation, and one more for
+## HOST_RANDOM_PROGRAMS. qa's pack embeds each describe module as the
+## `ducktape.describe` section of its program.
+wasm-programs:
 	@mkdir -p $(WASM_OUT)
-	+@$(call program_build,$*) && $(call place,$(call program_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).wasm)
+	+@$(WASM_BUILD) --target-dir $(PROGRAMS_TARGET) $(addprefix -p ,$(addsuffix -program,$(filter-out $(HOST_RANDOM_PROGRAMS),$(PROGRAMS))) $(addsuffix -describe,$(PROGRAMS))) -p founding-procedure
+	+@$(if $(BUILT_HOST_RANDOM),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(addprefix -p ,$(addsuffix -program,$(BUILT_HOST_RANDOM))),true)
+	@$(foreach p,$(PROGRAMS),$(call place,$(call program_built,$p),$(WASM_OUT)/$(subst -,_,$p).wasm) && \
+	  $(call place,$(call describe_built,$p),$(WASM_OUT)/$(subst -,_,$p).describe.wasm) && \
+	  python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$p).describe.wasm && ) \
+	  $(call place,$(call built_in,$(PROGRAMS_TARGET))/founding_procedure.wasm,$(WASM_OUT)/founding_procedure.wasm)
 
 ## the whole suite.
 test:
 	$(CARGO) test --workspace
-
-.PHONY: wasm-describes
-
-# Each program's describe module builds in a target dir of its own, for the
-# reason `PROGRAM_TARGET` gives: the crate with `describe` on is another unit.
-DESCRIBE_TARGET = $(BUILD_TARGET)/describe/$1
-describe_build = $(WASM_BUILD) --target-dir $(call DESCRIBE_TARGET,$1) -p $1 --features describe
-describe_artifact = $(call DESCRIBE_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$1).wasm
-
-## builds every program's describe module (its crate with `describe` on: the
-## `alloc`/`describe` exports over its `describe` fn, no imports) into
-## $(WASM_OUT)/<name>.describe.wasm, ABI-checked. qa's pack embeds each as
-## the `ducktape.describe` section of its program.
-wasm-describes: $(addprefix wasm-describes/,$(PROGRAMS))
-
-.PHONY: $(addprefix wasm-describes/,$(PROGRAMS))
-$(addprefix wasm-describes/,$(PROGRAMS)): wasm-describes/%:
-	@mkdir -p $(WASM_OUT)
-	+@$(call describe_build,$*) && $(call place,$(call describe_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).describe.wasm) && \
-	  python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$*).describe.wasm
 
 .PHONY: wasm-schemas
 
@@ -213,16 +194,9 @@ wasm-schemas:
 SOURCE_COMMIT = $(shell test -z "$$(git status --porcelain 2>/dev/null)" && git rev-parse HEAD 2>/dev/null)
 STAMP = $(if $(SOURCE_COMMIT),--commit $(SOURCE_COMMIT))
 
-## builds the founding procedure (crates/sdk/founding-procedure) into
-## $(WASM_OUT)/founding_procedure.wasm, which a founding packs as founding.wasm.
-.PHONY: wasm-procedure
-wasm-procedure:
-	@mkdir -p $(WASM_OUT)
-	+@$(WASM_BUILD) --target-dir $(call PROGRAM_TARGET,founding-procedure) -p founding-procedure && $(call place,$(call program_artifact,founding-procedure),$(WASM_OUT)/founding_procedure.wasm)
-
 ## builds every program, its describe module and schema, every view (with
 ## its notifier, when it has one) and the founding procedure under $(WASM_OUT)/, unpacked.
-wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-procedure
+wasm-modules: wasm-programs wasm-schemas wasm-views
 	@cd $(WASM_OUT) && ls -l $(ARTIFACTS)
 
 ## packs what wasm-modules built as a founding (crates/sdk/founding):
@@ -245,20 +219,21 @@ wasm-founding: wasm-modules
 
 ## builds programs' code as wasm-founding packs it, into
 ## $(WASM_OUT)/program/<P>.wasm: `make wasm-program P=chat`, or several at once
-## with `make -j wasm-program P="chat forge"`. It builds only what those programs
-## carry (each program, its describe module and schema, and the view
-## `founding`'s `modules` names for it) with the recipes wasm-modules
-## runs, so its bytes are founding/<P>.wasm's. A deploy of programs builds this,
+## with `make wasm-program P="chat forge"`. It builds every program's wasm as
+## wasm-modules does, in the one invocation, so its bytes are founding/<P>.wasm's,
+## and only what those programs carry beside it (each one's schema, and the view
+## `founding`'s `modules` names for it). A deploy of programs builds this,
 ## not the whole founding. A standalone view ships as wasm-views builds it:
 ## `make wasm-views VIEWS=explorer-view`.
 wasm-program:
 	@test -n "$(P)" || { echo "usage: make wasm-program P='<program>...'"; exit 1; }
+	+@$(MAKE) --no-print-directory wasm-programs
 	+@views=""; \
 	  for p in $(P); do \
 	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p) || exit 1; \
 	    views="$$views $${modules#VIEWS=}"; \
 	  done; \
-	  $(MAKE) --no-print-directory wasm-programs wasm-describes wasm-schemas wasm-views \
+	  $(MAKE) --no-print-directory wasm-schemas wasm-views \
 	    PROGRAMS="$(P)" VIEWS="$$views"
 	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
 	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(WASM_OUT) $(WASM_OUT)/program $(P)
@@ -311,10 +286,9 @@ wasm-reproducible:
 ## is not optimized), ABI-checked and its size printed: `name  bytes`.
 wasm-views: $(addprefix wasm-views/,$(VIEWS))
 
-# Each view builds in a target dir of its own, for the reason `PROGRAM_TARGET`
-# gives and one more: views enable different features of the crates they share,
-# so in one dir each view's build rebuilt those crates for the next, and in one
-# invocation cargo would unify every view's features into each view's link.
+# Each view builds in a target dir of its own: views enable different features of the crates
+# they share, and in one invocation cargo would unify every view's features into each view's
+# link, and a view is a cdylib, which carries no metadata hash to tell its builds apart.
 # Cargo runs for every view; its artifact is gated under $(WASM_OUT)/gate and
 # renamed into $(WASM_OUT) last, only when cargo wrote it anew or a gate script
 # changed (make's own freshness), so a warm build keeps the gated bytes and runs

@@ -1,0 +1,11 @@
+[package]
+name = "awaits-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+awaits = { path = ".." }
+program = { path = "../../../sdk/program" }

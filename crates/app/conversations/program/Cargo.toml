@@ -1,0 +1,11 @@
+[package]
+name = "conversations-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+conversations = { path = ".." }
+program = { path = "../../../sdk/program" }

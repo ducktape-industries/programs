@@ -206,8 +206,3 @@ impl Awaiting for FilesHalo {
         }
     }
 }
-
-#[cfg(feature = "program")]
-program::export!(files::Files);
-#[cfg(feature = "program")]
-program::export_halo!(FilesHalo);

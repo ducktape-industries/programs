@@ -88,6 +88,3 @@ impl Program for Access {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Access);

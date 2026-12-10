@@ -1,6 +1,6 @@
 //! The `access` program: who may write each key another program names, and who reads each name.
 //! The kernel asks it before every op runs whether the op's actor may write; a node asks it which
-//! names a reader may read. Types, rules and [`Access`] always build; `program` adds the exports.
+//! names a reader may read.
 mod program;
 mod reads;
 mod rules;
@@ -88,8 +88,6 @@ fn listed(list: Option<&Ownership>) -> describe::Value {
         ),
     }
 }
-
-describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {

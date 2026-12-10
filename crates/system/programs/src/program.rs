@@ -158,6 +158,3 @@ impl Program for Programs {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Programs);

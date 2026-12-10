@@ -1,0 +1,16 @@
+[package]
+name = "files-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+files = { path = ".." }
+halo-extension-files-halo = { path = "../../../halo-extension-files/halo" }
+program = { path = "../../../sdk/program" }
+
+# mls-member supplies getrandom's custom backends from the halo's randomness it is seeded with
+[package.metadata.ducktape]
+host_random = true

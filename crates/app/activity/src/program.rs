@@ -48,6 +48,3 @@ impl Program for Activity {
         })
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Activity);

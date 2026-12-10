@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 ducklink = { path = "../../sdk/ducklink" }
-# The programs with `program` off: their types and the names this view
+# The program crates: their types and the names this view
 # asks them by, no host import.
 speech = { path = "../../halo-extension-speech/chain" }
 chat = { path = "../chat" }

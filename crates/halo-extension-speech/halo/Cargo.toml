@@ -4,13 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 # The speech extension's placed code: each session ask handed to this node opened, created at the
-# service and answered sealed to the app. `program` adds its wasm exports, which only its wasm build
-# turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["speech/program"]
+# service and answered sealed to the app.
 
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }

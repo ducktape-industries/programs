@@ -107,9 +107,6 @@ impl Program for Sessions {
     }
 }
 
-#[cfg(feature = "program")]
-::program::export!(Sessions);
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let room = |session: &abi::session::Session| {
@@ -153,8 +150,6 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {

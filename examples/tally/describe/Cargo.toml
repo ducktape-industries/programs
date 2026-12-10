@@ -1,0 +1,12 @@
+[package]
+name = "tally-describe"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+describe = { workspace = true }
+tally = { workspace = true }

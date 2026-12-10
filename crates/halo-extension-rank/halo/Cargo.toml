@@ -5,12 +5,6 @@ edition.workspace = true
 
 # The rank extension's placed code: the rankers added to this node said ready, and the asks named to
 # it scored by the jev ranker each names.
-# `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["rank/program"]
 
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }

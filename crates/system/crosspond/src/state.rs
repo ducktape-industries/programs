@@ -7,7 +7,7 @@ use abi::Refusal;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 use crate::Settled;
 use crate::{
     Anchor, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet, Relay,
@@ -44,14 +44,14 @@ pub(crate) struct LinkRow {
 
 pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
 
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) enum Step {
     Issuing { port: String, op: Vec<u8> },
     Running,
 }
 
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Parked {
     pub(crate) key: (LinkId, u64),
@@ -61,7 +61,7 @@ pub(crate) struct Parked {
 
 pub(crate) const HOME: Item<NetworkId> = Item::new("home");
 pub(crate) const HOLDER: Item<Holder> = Item::new("holder");
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 pub(crate) const NEXT_LINK: Item<LinkId> = Item::new("next-link");
 pub(crate) const LINKS: Map<LinkId, LinkRow> = Map::new("links/");
 pub(crate) const LINKED: Set<(String, LinkId)> = Set::new("by-name/");
@@ -70,19 +70,19 @@ pub(crate) const PAIRED: Map<(NetworkId, LinkId, [u8; 32]), LinkId> = Map::new("
 pub(crate) const OUTBOX: Map<(LinkId, u64), Packet> = Map::new("out/");
 pub(crate) const STATUSES: Map<(LinkId, u64), Status> = Map::new("statuses/");
 pub(crate) const RECEIPTS: Map<(LinkId, u64), Taken> = Map::new("receipts/");
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 pub(crate) const SETTLED: Map<(LinkId, u64), Settled> = Map::new("settled/");
 pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 pub(crate) const PRUNED: Map<LinkId, u64> = Map::new("pruned-below/");
 pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
 pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
 pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");

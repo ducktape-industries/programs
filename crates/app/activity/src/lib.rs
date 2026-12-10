@@ -113,8 +113,6 @@ pub fn describe(op: &Op) -> describe::Description {
     }
 }
 
-describe::export!(Op, describe);
-
 #[test]
 fn op_variants_only_append() {
     assert_eq!(describe::variants::<Op>(), ["Migrate", "Index"]);

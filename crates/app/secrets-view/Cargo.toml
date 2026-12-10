@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program with `program` off: its types and the program this view names it by
+# The program crate: its types and the program this view names it by
 secrets = { path = "../secrets" }
 # where an egress service sends, which a secret's use pins
 egress-contract = { path = "../egress/contract" }

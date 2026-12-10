@@ -153,10 +153,5 @@ impl Awaiting for EgressHalo {
     }
 }
 
-#[cfg(feature = "program")]
-program::export_awaiting!(egress::Egress);
-#[cfg(feature = "program")]
-program::export_halo!(EgressHalo);
-
 #[cfg(test)]
 mod tests;

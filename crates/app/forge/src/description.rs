@@ -1,12 +1,12 @@
 //! [`describe`]: an op as a person reads it, a title and its fields. The
 //! source of the `ducktape.describe` module this program ships
-//! (`make wasm-describes`); people show as their accounts.
+//! (`make wasm-programs`); people show as their accounts.
 use describe::{Description, Value, field};
 
 use crate::{Op, Principal, Revision, Verdict};
 
 /// An op as a person reads it: a title and its fields. The source of the
-/// `ducktape.describe` module this program ships (`make wasm-describes`).
+/// `ducktape.describe` module this program ships (`make wasm-programs`).
 fn ci(title: &str, check: u64) -> Description {
     Description {
         title: format!("{title} {check}"),
@@ -400,8 +400,6 @@ pub fn describe(op: &Op) -> Description {
         fields: all,
     }
 }
-
-describe::export!(Op, describe);
 
 fn watching(deliver: &[u8]) -> Description {
     let title = match deliver.is_empty() {

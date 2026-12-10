@@ -5,8 +5,7 @@ mod examples;
 mod tests;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::schema::Return;
-use program::tools::{Described, Tools};
+use program::tools::Tools;
 use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid};
 use store::{Item, Map};
 
@@ -65,7 +64,6 @@ impl Program for Tally {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -104,9 +102,6 @@ fn add(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
     Ok(())
 }
 
-#[cfg(feature = "program")]
-program::export!(Tally);
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
@@ -117,5 +112,3 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);

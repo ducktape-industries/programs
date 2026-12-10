@@ -78,7 +78,7 @@ pub fn write_schemas(release: &Path, programs: &[impl AsRef<str>]) -> Result<()>
         let program = program.as_ref();
         let (schema, tools, flushes) = interface(program).ok_or_else(|| {
             format!(
-                "{program} has no schema: it is no crate under crates/system or crates/app with a `program` feature"
+                "{program} has no schema: it is no crate under crates/system, crates/app or an extension's chain whose folder holds program/ and describe/ crates"
             )
         })?;
         let (schema, tools) = borsh_json::tools::sections_of(&schema, &tools)

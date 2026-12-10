@@ -1,6 +1,6 @@
 //! Founding's program lists, from the crates' own folders: a crate under crates/system, crates/app
-//! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) with a `program`
-//! feature is a program; a view that ships says so (`[package.metadata.ducktape]` ships, rides).
+//! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) whose folder holds its
+//! program/ and describe/ crates is a program; a view that ships says so (`ships`, `rides`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -85,9 +85,6 @@ impl Crates {
         if named != name {
             return Err(at(format!("{name} sits in another folder; {rule}")));
         }
-        let features = table.get("features").and_then(Value::as_table);
-        let feature =
-            |feature: &str| features.is_some_and(|features| features.contains_key(feature));
         let ducktape = package
             .and_then(|package| package.get("metadata"))
             .and_then(|metadata| metadata.get("ducktape"));
@@ -98,7 +95,7 @@ impl Crates {
             .and_then(|ducktape| ducktape.get("rides"))
             .and_then(Value::as_str);
         self.manifests.push(manifest.to_path_buf());
-        if feature("program") {
+        if shapes(manifest, &name).map_err(at)? {
             self.programs.insert(name.clone());
             let readme = manifest.with_file_name("README.md");
             if readme.is_file() {
@@ -117,6 +114,37 @@ impl Crates {
             }
         }
         Ok(())
+    }
+}
+
+const SHAPES: [&str; 2] = ["program", "describe"];
+
+fn shapes(manifest: &Path, name: &str) -> Result<bool, String> {
+    let mut held = 0;
+    for shape in SHAPES {
+        let wasm = manifest.with_file_name(shape).join("Cargo.toml");
+        if !wasm.is_file() {
+            continue;
+        }
+        let at = |why: String| format!("{}: {why}", wasm.display());
+        let text = fs::read_to_string(&wasm).map_err(|why| at(why.to_string()))?;
+        let table: Table = toml::from_str(&text).map_err(|why| at(why.to_string()))?;
+        let named = table
+            .get("package")
+            .and_then(|package| package.get("name"))
+            .and_then(Value::as_str);
+        let wanted = format!("{name}-{shape}");
+        if named != Some(wanted.as_str()) {
+            return Err(format!("its {shape}/ crate is named {wanted}"));
+        }
+        held += 1;
+    }
+    match held {
+        0 => Ok(false),
+        2 => Ok(true),
+        _ => {
+            Err("a program's folder holds both its wasm crates, program/ and describe/".to_owned())
+        }
     }
 }
 
@@ -145,7 +173,7 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
     for (view, program) in &crates.rides {
         if !crates.programs.contains(program) {
             return Err(format!(
-                "{view} rides {program}, which is no program: no crate of that name under crates/system, crates/app or an extension's chain has a `program` feature"
+                "{view} rides {program}, which is no program: no crate of that name under crates/system, crates/app or an extension's chain holds program/ and describe/ crates"
             ));
         }
         if let Some(other) = view_of.insert(program, view) {
@@ -277,7 +305,6 @@ fn title(name: &str) -> String {
 mod tests {
     use super::*;
 
-    const PROGRAM: &str = "[features]\nprogram = []\n";
     const RIDES_CHAT: &str = "[package.metadata.ducktape]\nships = true\nrides = \"chat\"\n";
     const FOUNDING: &str = "[[programs]]\nid = \"base\"\n\n[[programs]]\nid = \"chat\"\n";
 
@@ -288,12 +315,24 @@ mod tests {
         fs::write(dir.join("Cargo.toml"), manifest).unwrap();
     }
 
+    fn program(root: &Path, at: &str, name: &str) {
+        write(root, at, name, "");
+        for shape in SHAPES {
+            write(
+                root,
+                &format!("{at}/{shape}"),
+                &format!("{name}-{shape}"),
+                "",
+            );
+        }
+    }
+
     fn tree() -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
-        write(path, "system/base", "base", PROGRAM);
-        write(path, "app/chat", "chat", PROGRAM);
-        write(path, "app/lone", "lone", PROGRAM);
+        program(path, "system/base", "base");
+        program(path, "app/chat", "chat");
+        program(path, "app/lone", "lone");
         write(path, "app/chat-view", "chat-view", RIDES_CHAT);
         let alone = "[package.metadata.ducktape]\nships = true\n";
         write(path, "app/explorer-view", "explorer-view", alone);
@@ -330,7 +369,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        write(root.path(), "app/zed-pad", "zed-pad", PROGRAM);
+        program(root.path(), "app/zed-pad", "zed-pad");
         let crates = read(root.path()).unwrap();
         let lists = derived(root.path()).unwrap();
         assert_eq!(lists.unfounded, ["lone", "zed-pad"]);
@@ -378,6 +417,21 @@ mod tests {
     }
 
     #[test]
+    fn a_program_crate_without_both_wasm_crates_or_with_a_misnamed_one_is_refused() {
+        let root = tree();
+        fs::remove_dir_all(root.path().join("app/lone/describe")).unwrap();
+        let refused = read(root.path()).unwrap_err();
+        let why = "a program's folder holds both its wasm crates, program/ and describe/";
+        assert!(refused.ends_with(why), "{refused}");
+        write(root.path(), "app/lone/describe", "lone-module", "");
+        let refused = read(root.path()).unwrap_err();
+        assert!(
+            refused.ends_with("its describe/ crate is named lone-describe"),
+            "{refused}"
+        );
+    }
+
+    #[test]
     fn a_program_founded_under_an_owner_is_its_name_s_crate() {
         let root = tree();
         let owned = FOUNDING.replace("\"chat\"", "\"ducktape-industries/chat\"");
@@ -405,30 +459,24 @@ mod tests {
     #[test]
     fn an_extensions_chain_is_a_program_named_by_its_extension() {
         let root = tree();
-        write(root.path(), "halo-extension-run/chain", "run", PROGRAM);
+        program(root.path(), "halo-extension-run/chain", "run");
         write(
             root.path(),
             "halo-extension-run/contract",
             "run-contract",
             "",
         );
-        write(
-            root.path(),
-            "halo-extension-peek/halo",
-            "peek-halo",
-            PROGRAM,
-        );
+        program(root.path(), "halo-extension-peek/halo", "peek-halo");
         let crates = read(root.path()).unwrap();
         assert!(crates.programs.contains("run"));
         assert!(
             !crates.programs.contains("peek-halo") && !crates.programs.contains("run-contract")
         );
         assert_eq!(derived(root.path()).unwrap().unfounded, ["lone", "run"]);
-        write(
+        program(
             root.path(),
             "halo-extension-odd/chain",
             "halo-extension-odd",
-            PROGRAM,
         );
         let refused = read(root.path()).unwrap_err();
         let why = "halo-extension-odd sits in another folder; an extension's chain crate is named by its extension";

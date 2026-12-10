@@ -4,13 +4,6 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-describe = []
-
 [dependencies]
 borsh = { workspace = true }
 describe = { workspace = true }

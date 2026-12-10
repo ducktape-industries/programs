@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 abi = { workspace = true }
-# The program with `program` off: its types and the program this view
+# The program crate: its types and the program this view
 # names it by, no host import.
 compute = { path = "../../halo-extension-compute/chain" }
 identity = { path = "../../system/identity" }

@@ -1,10 +1,12 @@
 #!/bin/sh
 # The edit loop, `make dev`: run the native tests of the crates whose test
 # binaries cargo rebuilt, then rebuild the programs and views cargo says are
-# stale (one cargo invocation per program, the feature-unification rule) and
-# gate the rebuilt views, one line per artifact. Freshness is cargo's own
-# (`"fresh"` in its JSON messages), never an mtime computed here.
-#   env: CARGO, BUILD_TARGET, WASM_PROFILE, WASM_OUT, WASM_BUILD, HOST_RANDOM, HOST_RANDOM_BUILD (the Makefile's)
+# stale and gate the rebuilt views, one line per artifact. The programs build
+# as `make wasm-programs` builds them: one cargo invocation over their program
+# crates. Freshness is cargo's own (`"fresh"` in its JSON messages), never an
+# mtime computed here.
+#   env: CARGO, BUILD_TARGET, WASM_PROFILE, WASM_OUT, WASM_BUILD, HOST_RANDOM, HOST_RANDOM_BUILD,
+#        HOST_RANDOM_PROGRAMS, PROGRAMS_TARGET, HOST_RANDOM_TARGET (the Makefile's)
 #   tools/dev.sh "<program ...>" "<view ...>"
 set -eu
 here=$(dirname "$0")
@@ -13,9 +15,10 @@ views=$2
 mkdir -p "$WASM_OUT"
 log=$WASM_OUT/dev.log
 
-# <package>: true when cargo rebuilt an artifact of this path package.
+# <package>: true when cargo rebuilt an artifact of this path package, named by
+# its folder (`.../chat#0.1.0`) or after it (`.../program#chat-program@0.1.0`).
 rebuilt() {
-    grep -q '"reason":"compiler-artifact","package_id":"path+file://[^"]*/'"$1"'#[^"]*".*"fresh":false' "$log"
+    grep -Eq '"reason":"compiler-artifact","package_id":"path\+file://[^"]*(/'"$1"'#|#'"$1"'@)[^"]*".*"fresh":false' "$log"
 }
 artifact() { echo "$WASM_OUT/$(echo "$1" | tr - _).wasm"; }
 # The gate optimizes release bytes and leaves fast ones as cargo wrote them.
@@ -43,20 +46,30 @@ else
     echo "tests  unchanged (cargo rebuilt no test binary; cargo test -p NAME runs them anyway)"
 fi
 
-# A program builds in its own target dir (see the Makefile) and its
-# artifact is copied beside the views.
+# The programs' program crates: one invocation, and one more for those that
+# supply getrandom's custom backends, each in the target dir the Makefile names.
+plain=
+random=
 for p in $programs; do
-    crate=$p
-    build=$WASM_BUILD
-    guest="crates/halo-extension-$p/halo/Cargo.toml"
-    if [ -f "$guest" ]; then
-        crate="halo-extension-$p-halo"
-        if grep -q '^host_random = true' "$guest"; then build=$HOST_RANDOM_BUILD; fi
-    fi
-    eval "$build" --target-dir "$BUILD_TARGET/programs/$p" -p "$crate" --features program --message-format=json-render-diagnostics > "$log"
-    built="$BUILD_TARGET/programs/$p/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$crate" | tr - _).wasm"
+    case " $HOST_RANDOM_PROGRAMS " in
+        *" $p "*) random="$random -p $p-program" ;;
+        *) plain="$plain -p $p-program" ;;
+    esac
+done
+: > "$log.programs"
+if [ -n "$plain" ]; then
+    eval "$WASM_BUILD" --target-dir "$PROGRAMS_TARGET" $plain --message-format=json-render-diagnostics >> "$log.programs"
+fi
+if [ -n "$random" ]; then
+    eval "$HOST_RANDOM_BUILD" --target-dir "$HOST_RANDOM_TARGET" $random --message-format=json-render-diagnostics >> "$log.programs"
+fi
+mv "$log.programs" "$log"
+for p in $programs; do
+    target=$PROGRAMS_TARGET
+    case " $HOST_RANDOM_PROGRAMS " in *" $p "*) target=$HOST_RANDOM_TARGET ;; esac
+    built="$target/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$p" | tr - _)_program.wasm"
     cmp -s "$built" "$(artifact "$p")" || cp "$built" "$(artifact "$p")"
-    if rebuilt "$p"; then
+    if rebuilt "$p-program"; then
         echo "$p  $(commas "$(wc -c < "$(artifact "$p")")") B"
     else
         echo "$p  unchanged"

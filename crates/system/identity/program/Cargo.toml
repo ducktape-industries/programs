@@ -1,0 +1,11 @@
+[package]
+name = "identity-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+identity = { path = ".." }
+program = { path = "../../../sdk/program" }

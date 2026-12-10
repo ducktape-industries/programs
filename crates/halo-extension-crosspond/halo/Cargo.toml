@@ -3,14 +3,8 @@ name = "halo-extension-crosspond-halo"
 version.workspace = true
 edition.workspace = true
 
-# crosspond's placed code: the relay that carries what this network owes each linked one and
-# lands what their relays carry here. `program` adds its wasm exports, which only its wasm build
-# turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = ["crosspond/program"]
+# crosspond's placed code: the relay that carries what this network owes each linked one and lands
+# what their relays carry here.
 
 [dependencies]
 crosspond-contract = { path = "../../system/crosspond/contract" }

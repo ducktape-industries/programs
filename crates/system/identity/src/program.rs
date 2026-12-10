@@ -209,6 +209,3 @@ fn account_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Erro
         .get(ctx, &number)?
         .map(|account| account.profile().name))
 }
-
-#[cfg(feature = "program")]
-::program::export!(Identity);

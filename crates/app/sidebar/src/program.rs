@@ -22,6 +22,3 @@ impl Program for Sidebar {
         Ok(())
     }
 }
-
-#[cfg(feature = "program")]
-::program::export!(Sidebar);

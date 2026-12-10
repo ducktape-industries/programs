@@ -3,13 +3,6 @@ name = "blobs"
 version.workspace = true
 edition.workspace = true
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-describe = []
-
 [dependencies]
 valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }

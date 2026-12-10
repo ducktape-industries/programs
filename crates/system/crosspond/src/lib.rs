@@ -2,15 +2,13 @@
 //! networks, the packets this network's accounts send over them and the relay that carries them,
 //! and the light client that checks each packet another network delivers before it runs.
 #[cfg(feature = "light")]
-#[cfg_attr(not(feature = "program"), allow(dead_code))]
 mod admit;
 #[cfg(feature = "light")]
-#[cfg_attr(not(feature = "program"), allow(dead_code))]
 mod light;
 pub mod placed;
 mod program;
 mod queries;
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
 mod rules;
 mod state;
 #[cfg(test)]
@@ -202,5 +200,3 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-describe::export!(Op, describe);

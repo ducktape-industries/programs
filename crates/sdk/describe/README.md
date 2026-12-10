@@ -15,9 +15,9 @@ export describe(ptr: u32, len: u32) -> u64   (ptr << 32) | len
 
 `describe` reads the borsh op bytes the host wrote into an `alloc`ed buffer
 and answers a borsh `Description`; `0` (an empty answer) when the bytes are
-no op of its. A program writes `describe(&Op) -> Description` and one
-`export!` line; its `describe` feature builds the module
-(`make wasm-describes`).
+no op of its. A program writes `describe(&Op) -> Description`, and its
+`describe/` crate holds the one `export!` line: that crate is the module
+(`make wasm-programs`).
 
 `Value` is a small vocabulary, so a reader (Explorer) can show an account
 as a name, a program as a link, a hash short.

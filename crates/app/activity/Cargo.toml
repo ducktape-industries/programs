@@ -3,18 +3,6 @@ name = "activity"
 version.workspace = true
 edition.workspace = true
 
-# The types and rules are always built; a view links them with `program`
-# off. `program` adds its wasm exports (`program::export!`), which only its
-# own wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
-
 [dependencies]
 programs-contract = { path = "../../system/programs/contract" }
 borsh = { workspace = true }

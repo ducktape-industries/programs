@@ -1,6 +1,6 @@
 //! [`describe`]: an op as a person reads it, a title and its fields. The
 //! source of the `ducktape.describe` module this program ships
-//! (`make wasm-describes`); the explorer shows it for every chat op.
+//! (`make wasm-programs`); the explorer shows it for every chat op.
 use std::collections::BTreeMap;
 
 use describe::{Description, Field, Value, field};
@@ -218,8 +218,6 @@ pub fn describe(op: &Op) -> Description {
         fields: all,
     }
 }
-
-describe::export!(Op, describe);
 
 fn posting(post_policy: &PostPolicy) -> &'static str {
     match post_policy {

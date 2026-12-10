@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program with `program` off: its types and the program this view names it by
+# The program crate: its types and the program this view names it by
 quickchat = { path = "../quickchat" }
 # the quickchat's conversation, drawn under the header by conversations-view
 conversations = { path = "../conversations" }

@@ -3,16 +3,8 @@ name = "workspace"
 version.workspace = true
 edition.workspace = true
 
-# The workspace extension's chain side: harness's tool calls for an agent, queued until a placed node
-# that takes one claims it. `program` adds its wasm exports, which only its wasm build turns on.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-program = []
-# `describe` makes this crate's wasm build the `ducktape.describe` module:
-# the `describe` export alone, no program, no imports.
-describe = []
+# The workspace extension's chain side: harness's tool calls for an agent, queued until a placed
+# node that takes one claims it.
 
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
