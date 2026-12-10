@@ -11,7 +11,7 @@ pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 18] = [
+pub const LINES: [&str; 19] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -30,6 +30,7 @@ pub const LINES: [&str; 18] = [
     "order",
     "stills",
     "creates",
+    "takes",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -227,6 +228,76 @@ pub const fn is_creates_label(label: &str) -> bool {
     !bytes.is_empty() && !has_control(label)
 }
 
+pub fn takes(text: &str) -> Vec<String> {
+    let listed = text
+        .split('\n')
+        .nth(18)
+        .and_then(comma_terminated_items)
+        .unwrap_or_default();
+    match listed.iter().all(|taken| is_taken_type(taken)) {
+        true => listed.into_iter().map(str::to_owned).collect(),
+        false => Vec::new(),
+    }
+}
+
+pub fn taken_type(program: &str, kind: &str) -> String {
+    format!("{program}/{kind}")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Taken {
+    pub id: String,
+    pub anchor: Vec<(String, String)>,
+    pub seq: Option<u64>,
+}
+
+impl Taken {
+    pub fn route(&self) -> String {
+        let mut segments = vec![self.id.clone()];
+        segments.extend(self.anchor.iter().map(|(kind, id)| format!("{kind}:{id}")));
+        segments.extend(self.seq.map(|seq| seq.to_string()));
+        segments.join("/")
+    }
+
+    pub fn of_route(route: &str) -> Option<Self> {
+        let mut segments = route.split('/');
+        let id = segments.next().filter(|id| !id.is_empty())?.to_owned();
+        let rest: Vec<&str> = segments.collect();
+        let (parts, seq) = match rest.split_last() {
+            Some((last, parts)) if !last.contains(':') => (parts, Some(last.parse().ok()?)),
+            _ => (&rest[..], None),
+        };
+        let anchor = parts
+            .iter()
+            .map(|part| {
+                let (kind, id) = part.split_once(':')?;
+                (!kind.is_empty() && !id.is_empty()).then(|| (kind.to_owned(), id.to_owned()))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self { id, anchor, seq })
+    }
+}
+
+pub const fn is_taken_type(taken: &str) -> bool {
+    let bytes = taken.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'/' || bytes[bytes.len() - 1] == b'/' || has_control(taken)
+    {
+        return false;
+    }
+    let mut slashes = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b',' | b' ' => return false,
+            b'/' if bytes[i - 1] == b'/' => return false,
+            b'/' => slashes += 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    slashes >= 1
+}
+
 pub const fn is_extension(extension: &str) -> bool {
     let bytes = extension.as_bytes();
     let mut i = 0;
@@ -323,6 +394,11 @@ pub fn read_creates(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes)
         .map(creates)
         .unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_takes(bytes: &[u8]) -> Vec<String> {
+    manifest_section_text(bytes).map(takes).unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -783,6 +859,79 @@ mod tests {
         }
         assert!(stills(&format!("{base}1\nChat,")));
         assert!(Manifest::parse(&format!("{base}\nChat,")).is_some());
+    }
+
+    #[test]
+    fn a_manifest_lists_the_resource_types_its_view_takes_and_one_built_before_it_lists_none() {
+        let base =
+            "ducktape.view.manifest\nApp\n\n\n320\n59\n\n\nnone\n420\n\n13\n\n\n780\n2\n\nChat,";
+        assert_eq!(
+            takes(&format!(
+                "{base}\nchat/room,ducktape-industries/pages/page,"
+            )),
+            ["chat/room", "ducktape-industries/pages/page"]
+        );
+        assert_eq!(takes(&format!("{base}\nchat/room,\nlater")), ["chat/room"]);
+        assert!(takes(&format!("{base}\n")).is_empty());
+        assert!(takes(base).is_empty());
+        for unreadable in [
+            "chat/room",
+            ",",
+            "chat,",
+            "/room,",
+            "chat/,",
+            "chat//room,",
+            "chat/ room,",
+            "chat/ro\u{7}om,",
+            "chat/room,,",
+        ] {
+            assert!(
+                takes(&format!("{base}\n{unreadable}")).is_empty(),
+                "{unreadable}"
+            );
+        }
+        assert_eq!(
+            takes(&format!("{base}\n{},", taken_type("chat", "room"))),
+            ["chat/room"]
+        );
+        assert_eq!(creates(&format!("{base}\nchat/room,")), ["Chat"]);
+        assert!(Manifest::parse(&format!("{base}\nchat/room,")).is_some());
+    }
+
+    #[test]
+    fn a_taken_route_names_the_resource_then_its_anchor_then_the_message() {
+        let threaded = Taken {
+            id: "channel-1".into(),
+            anchor: vec![("thread".into(), "7".into())],
+            seq: Some(9),
+        };
+        assert_eq!(threaded.route(), "channel-1/thread:7/9");
+        assert_eq!(Taken::of_route("channel-1/thread:7/9"), Some(threaded));
+        let room = Taken {
+            id: "channel-1".into(),
+            anchor: vec![],
+            seq: None,
+        };
+        assert_eq!(room.route(), "channel-1");
+        assert_eq!(Taken::of_route("channel-1"), Some(room));
+        assert_eq!(
+            Taken::of_route("12/12"),
+            Some(Taken {
+                id: "12".into(),
+                anchor: vec![],
+                seq: Some(12),
+            })
+        );
+        for unreadable in [
+            "",
+            "/9",
+            "channel-1/x",
+            "channel-1/:7",
+            "channel-1/thread:/9",
+            "channel-1/9/thread:7",
+        ] {
+            assert_eq!(Taken::of_route(unreadable), None, "{unreadable}");
+        }
     }
 
     #[test]

@@ -1922,6 +1922,13 @@ methods! {
     /// and holds no `/` and no control character; the whole route is at most
     /// 256 bytes. A link that mounted the view is its first item.
     ///
+    /// A conversations link to a resource whose type the view's manifest
+    /// takes ([`crate::manifest::takes`]) has no segment of the view's own: it
+    /// arrives as [`crate::manifest::Taken::route`], the resource's id, then
+    /// each anchor part as `kind:id`, then the message's seq in decimal where
+    /// the link names one (`channel-1/thread:7/9`, `channel-1/9`, `channel-1`),
+    /// which [`crate::manifest::Taken::of_route`] reads back.
+    ///
     /// The view that declares [`Capability::Browse`] gets, besides, each http(s)
     /// link the app opens into it, as the WHOLE address
     /// (`https://example.com/a?b`), at most 2048 bytes, held to the web

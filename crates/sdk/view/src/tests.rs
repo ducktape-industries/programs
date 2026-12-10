@@ -723,6 +723,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const WINDOW_HEIGHT: Option<Rems> = Some(design::rem(780.));
         const ORDER: Option<u32> = Some(3);
         const CREATES: &'static [&'static str] = &["Chat", "Page"];
+        const TAKES: &'static [&'static str] = &["chat/room"];
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -736,7 +737,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,",
             wire::WIRE_LEVEL
         )
     );
@@ -817,7 +818,34 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         order: None,
         stills: false,
         creates: &[],
+        takes: &[],
     }
+}
+
+const fn taking(takes: &'static [&'static str]) -> crate::Manifested {
+    let mut manifested = manifested(design::rem(300.), None);
+    manifested.takes = takes;
+    manifested
+}
+
+const CHAT: crate::Manifested = taking(&["chat/room", "ducktape-industries/pages/page"]);
+
+#[test]
+fn a_view_lists_the_resource_types_it_takes_on_the_last_line() {
+    let bytes = CHAT.bytes::<{ CHAT.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert_eq!(
+        wire::manifest::takes(text),
+        ["chat/room", "ducktape-industries/pages/page"]
+    );
+    assert!(wire::manifest::creates(text).is_empty());
+    assert!(wire::manifest::Manifest::parse(text).is_some());
+}
+
+#[test]
+#[should_panic(expected = "TAKES lists resource types as program/kind")]
+fn a_taken_type_without_its_kind_fails_the_build() {
+    taking(&["chat"]).bytes::<200>();
 }
 
 #[test]

@@ -157,6 +157,7 @@ pub struct Manifested {
     pub order: Option<u32>,
     pub stills: bool,
     pub creates: &'static [&'static str],
+    pub takes: &'static [&'static str],
 }
 
 impl Manifested {
@@ -176,6 +177,7 @@ impl Manifested {
             order: V::ORDER,
             stills: V::STILLS,
             creates: V::CREATES,
+            takes: V::TAKES,
         }
     }
 
@@ -195,6 +197,7 @@ impl Manifested {
             order: None,
             stills: false,
             creates: &[],
+            takes: &[],
         }
     }
 
@@ -245,12 +248,18 @@ impl Manifested {
             len += self.creates[i].len() + 1;
             i += 1;
         }
+        len += 1;
+        let mut i = 0;
+        while i < self.takes.len() {
+            len += self.takes[i].len() + 1;
+            i += 1;
+        }
         len
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group, opens, height, order, stills, creates), at compile time: a window
+    // tint, width, hosts, root, group, opens, height, order, stills, creates, takes), at compile time: a window
     // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -351,6 +360,17 @@ impl Manifested {
             at = put(&mut out, at, b",");
             i += 1;
         }
+        at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.takes.len() {
+            assert!(
+                wire::manifest::is_taken_type(self.takes[i]),
+                "TAKES lists resource types as program/kind, with no comma or space (chat/room)"
+            );
+            at = put(&mut out, at, self.takes[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
         assert!(at == N);
         out
     }
@@ -361,7 +381,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 18);
+const _: () = assert!(wire::manifest::LINES.len() == 19);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
