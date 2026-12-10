@@ -86,10 +86,6 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
         "Your validator vote",
         "Giving your account this node's vote",
     );
-    let codes = steps.add(
-        "Program code",
-        "Holding the code of each program a node of this network can run",
-    );
     let model = model_runs.then(|| {
         steps.add(
             "Models",
@@ -106,7 +102,6 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
     let number = (steps.run(port, account, network::account(port, &found.founder))).await?;
     let voted = network::vote(port, &found.founder, number, &genesis.node);
     steps.run(port, vote, voted).await?;
-    steps.run(port, codes, network::hold_codes(port)).await?;
     if let Some(model) = model {
         steps
             .run(port, model, network::place(port, &genesis.halo, MODEL))

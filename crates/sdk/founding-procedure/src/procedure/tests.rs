@@ -90,13 +90,7 @@ fn page<T>(items: Vec<T>) -> identity::PageResponse<T> {
     }
 }
 
-fn code() -> halo::Code {
-    halo::Code {
-        code: BlobId::Sha256([5; 32]),
-        len: 9,
-        grants: Vec::new(),
-    }
-}
+const CODE: BlobId = BlobId::Sha256([5; 32]);
 
 fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> T {
     abi::decode(bytes).expect("the procedure's bytes read as their contract type")
@@ -178,17 +172,8 @@ impl Fake {
                     asks: None,
                     since: 0,
                 })),
-                halo::Query::Codes { .. } => halo::Reply::Codes {
-                    height: 0,
-                    codes: vec![halo::Approved {
-                        program: "model".into(),
-                        code: code(),
-                    }],
-                    next: None,
-                },
-                halo::Query::Code { .. } => halo::Reply::Code(Some(code())),
                 halo::Query::Grants { .. } => halo::Reply::Grants(Some(halo::Grants {
-                    grants: code().grants,
+                    grants: Vec::new(),
                     targets: Vec::new(),
                 })),
                 halo::Query::Hosting { key } => halo::Reply::Hosting(Some(halo::Hosting {
@@ -208,7 +193,7 @@ impl Fake {
                         id: id as u64,
                         node: node.clone(),
                         program: program.clone(),
-                        code: code().code,
+                        code: CODE,
                         grants: Vec::new(),
                         folder: None,
                         by: FOUNDER_ACCOUNT,
@@ -496,13 +481,8 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         Some(FOUNDER.to_vec())
     );
     let sent = fake.sent.borrow().clone();
-    let first = [
-        "identity Create",
-        "identity CreateAgent",
-        "identity AddKey",
-        "blobs Put",
-    ];
-    assert_eq!(&sent[..4], first);
+    let first = ["identity Create", "identity CreateAgent", "identity AddKey"];
+    assert_eq!(&sent[..3], first);
     assert_eq!(
         sent.last().map(String::as_str),
         Some("ducktape-industries/conversations Notify")

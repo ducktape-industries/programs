@@ -8,25 +8,6 @@
       }
     ],
     [
-      "Approved",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "code",
-                "Code"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "BlobId",
       {
         "enum": {
@@ -243,29 +224,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Code",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "code",
-                "BlobId"
-              ],
-              [
-                "len",
-                "u64"
-              ],
-              [
-                "grants",
-                "Vec<Capability>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -531,11 +489,6 @@
               "Op__Unplace"
             ],
             [
-              7,
-              "Code",
-              "Op__Code"
-            ],
-            [
               8,
               "Claim",
               "Op__Claim"
@@ -651,25 +604,6 @@
               [
                 "name",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Code",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "code",
-                "Option<Code>"
               ]
             ]
           }
@@ -882,26 +816,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Option<Code>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Code"
-            ]
-          ]
         }
       }
     ],
@@ -1268,11 +1182,6 @@
               "Query__NodesOf"
             ],
             [
-              7,
-              "Code",
-              "Query__Code"
-            ],
-            [
               8,
               "Terms",
               "Query__Terms"
@@ -1281,11 +1190,6 @@
               9,
               "Machine",
               "Query__Machine"
-            ],
-            [
-              10,
-              "Codes",
-              "Query__Codes"
             ],
             [
               11,
@@ -1323,40 +1227,6 @@
               "Query__SlotOf"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Code",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Codes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<String>"
-              ],
-              [
-                "limit",
-                "Option<u32>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1670,11 +1540,6 @@
               "Reply__Placement"
             ],
             [
-              6,
-              "Code",
-              "Reply__Code"
-            ],
-            [
               7,
               "Terms",
               "Reply__Terms"
@@ -1683,11 +1548,6 @@
               8,
               "Machine",
               "Reply__Machine"
-            ],
-            [
-              9,
-              "Codes",
-              "Reply__Codes"
             ],
             [
               10,
@@ -1725,41 +1585,6 @@
               "Reply__SlotOf"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Code",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Code>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Codes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "codes",
-                "Vec<Approved>"
-              ],
-              [
-                "next",
-                "Option<String>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -2046,19 +1871,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Vec<Approved>",
-      {
-        "sequence": {
-          "elements": "Approved",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
         }
       }
     ],

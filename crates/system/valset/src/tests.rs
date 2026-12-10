@@ -498,7 +498,6 @@ fn a_halo_role_motion_sends_its_op_to_the_halo_once_enacted() {
     let lanes = MockHost::default();
     let founding = halo::Genesis {
         lanes: Vec::new(),
-        codes: Vec::new(),
         grants: Vec::new(),
     };
     halo::Halo::init(

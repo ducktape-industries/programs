@@ -42,7 +42,6 @@ fn genesis_with_pinned_blobs() -> Genesis {
                 pinned: false,
             },
         ],
-        codes: Vec::new(),
         grants: Vec::new(),
     }
 }

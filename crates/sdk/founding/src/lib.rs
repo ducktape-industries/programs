@@ -121,7 +121,6 @@ pub fn halo_lanes() -> Genesis {
                 pinned: false,
             },
         ],
-        codes: Vec::new(),
         grants: Vec::new(),
     }
 }

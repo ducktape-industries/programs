@@ -3,7 +3,7 @@
 use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Code, Grants, Migrated, Op, Query, Terms};
+use crate::{Capability, Class, Grants, Migrated, Op, Query, Terms};
 
 pub(crate) struct Ops;
 
@@ -48,7 +48,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[returns::<Vec<Migrated>>("Migrate")];
-    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running its program's code as the validators' vote approved it, with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (Allow; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well.";
+    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (Allow; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -90,18 +90,6 @@ impl Described for Ops {
                 Op::Unplace { id: 0 },
             ),
             op(
-                "Code",
-                "Set the halo code every slot of a program runs and the capabilities it needs, or clear it: the validators' vote only. Refused when the network's blobs do not hold the code as a program blob, or while a node it runs on takes none of a grant it adds (naming each such node); clearing it is refused while it still runs anywhere. A founded network starts with what its founding packed.",
-                Op::Code {
-                    program: "compute".into(),
-                    code: Some(Code {
-                        code: abi::BlobId::Sha256([0; 32]),
-                        len: 0,
-                        grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
-                    }),
-                },
-            ),
-            op(
                 "Claim",
                 "Claim a node whose Register asks your account: you become its owner, who switches what it runs, the grants it takes and whether the chain places on it. Its slots stay.",
                 Op::Claim { node: node_key() },
@@ -134,12 +122,12 @@ impl Described for Ops {
             ),
             op(
                 "Migrate",
-                "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its node takes keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, to be placed again knowingly. Once none remain, it moves the one network-wide placers policy to each program with approved code, and gives each node listed before owners switched it the grants its computer accepts and lets the chain place on it, as before. It also gives each program with approved code and no grants row a row with that code's grants, never writing over a row that exists. Each of these goes at most limit a call. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran, and a node is ruled as it was. Answers what it did with each placement (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Anyone.",
+                "Clear what slots and the programs roster replaced, at most limit a call: each placement still kept in the shape before slots is taken away with its terms, to be placed again knowingly, since a slot runs its program's live code and no approved code is left to judge it by. Once none remain, it gives each node listed before owners switched it the grants its computer accepts and lets the chain place on it, as before, and deletes the halo codes the vote approved before node code rode each program's own wasm. Answers each placement it took away (Unplaced and why), empty once none remain. Anyone.",
                 Op::Migrate { limit: 100 },
             ),
             op(
                 "Optional",
-                "Name the grants a program's halo code is handed beyond the ones its Code needs, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants.",
+                "Name the grants a program's halo code is handed beyond the ones its grants row names, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants.",
                 Op::Optional {
                     program: "workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
@@ -212,7 +200,7 @@ impl Described for Queries {
             ),
             query(
                 "Placements",
-                "The slots on one node in id order after an id, each with its program's approved code and grants, at most limit (100 if omitted), with next to read on.",
+                "The slots on one node in id order after an id, each with its program's code in the programs roster and its grants, at most limit (100 if omitted), with next to read on.",
                 Query::Placements {
                     node: node_key(),
                     after: None,
@@ -221,7 +209,7 @@ impl Described for Queries {
             ),
             query(
                 "Placement",
-                "One slot by id with its program's approved code and grants, or null.",
+                "One slot by id with its program's code in the programs roster and its grants, or null.",
                 Query::Placement { id: 0 },
             ),
             query(
@@ -240,21 +228,6 @@ impl Described for Queries {
                 "The nodes one account owns, in key order after a key, at most limit (100 if omitted), with next to read on.",
                 Query::NodesOf {
                     owner: 40,
-                    after: None,
-                    limit: Some(20),
-                },
-            ),
-            query(
-                "Code",
-                "The halo code every slot of a program runs now, with the capabilities it needs, or null.",
-                Query::Code {
-                    program: "compute".into(),
-                },
-            ),
-            query(
-                "Codes",
-                "The approved halo codes, each a program with its code and the capabilities it needs, in key order after a program, at most limit (100 if omitted), with next to read on.",
-                Query::Codes {
                     after: None,
                     limit: Some(20),
                 },

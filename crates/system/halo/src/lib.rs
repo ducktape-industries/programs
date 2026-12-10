@@ -65,18 +65,8 @@ pub fn describe(op: &Op) -> describe::Description {
             )],
         ),
         Op::Migrate { limit } => (
-            "Move placements to slots".to_owned(),
+            "Clear what slots and the roster replaced".to_owned(),
             vec![field("limit", Value::count(u64::from(*limit)))],
-        ),
-        Op::Code { program, code } => (
-            format!("Halo code · {program}"),
-            vec![field(
-                "code",
-                Value::text(match code {
-                    Some(code) => abi::hex(code.code.digest()),
-                    None => "none".to_owned(),
-                }),
-            )],
         ),
         Op::Optional { program, grants } => (
             format!("Optional grants · {program}"),
@@ -128,7 +118,7 @@ fn op_variants_only_append() {
             "Leave",
             "-",
             "Unplace",
-            "Code",
+            "-",
             "Claim",
             "PlaceOn",
             "Placers",

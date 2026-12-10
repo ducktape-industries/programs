@@ -5,10 +5,10 @@ use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
 use abi::carrier;
 
 use crate::placements::{
-    allow, attach, claim, code, codes, describe, grants, grants_of, hosting, leave, machine,
-    migrate, node, nodes, nodes_of, optional, place_on, placement, placements, placers, register,
-    renamed, retired_placers, running, set_code, set_grants, set_optional, set_placers_of,
-    set_terms, slot_of, slots, slots_of, terms, unplace,
+    allow, attach, claim, describe, grants, grants_of, hosting, leave, machine, migrate, node,
+    nodes, nodes_of, optional, place_on, placement, placements, placers, register, renamed,
+    retired_placers, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots, slots_of,
+    terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -50,7 +50,6 @@ impl Program for Halo {
             Op::Register { owner } => register(ctx, owner),
             Op::Leave => leave(ctx),
             Op::Unplace { id } => unplace(ctx, id),
-            Op::Code { program, code } => set_code(ctx, program, code),
             Op::Claim { node } => claim(ctx, node),
             Op::PlaceOn {
                 node,
@@ -98,10 +97,6 @@ impl Program for Halo {
                 let (placements, next) = placements(ctx, node, after, limit)?;
                 Answer::Placements { placements, next }
             }
-            carrier::Read::Halo(Read::Running { node, after, limit }) => {
-                let (running, next) = running(ctx, node, after, limit)?;
-                Answer::Running { running, next }
-            }
             carrier::Read::Halo(Read::Slots { node, after, limit }) => {
                 let (slots, next) = slots(ctx, node, after, limit)?;
                 Answer::Slots { slots, next }
@@ -145,17 +140,8 @@ impl Program for Halo {
                     next,
                 }
             }
-            Query::Code { program } => Reply::Code(code(ctx, &program)?),
             Query::Terms { id } => Reply::Terms(terms(ctx, id)?),
             Query::Machine { key } => Reply::Machine(machine(ctx, &key)?),
-            Query::Codes { after, limit } => {
-                let (codes, next) = codes(ctx, after, limit)?;
-                Reply::Codes {
-                    height: ctx.env().height,
-                    codes,
-                    next,
-                }
-            }
             Query::Optional { program } => Reply::Optional(optional(ctx, &program)?),
             Query::Grants { program } => Reply::Grants(grants(ctx, &program)?),
             Query::Hosting { key } => Reply::Hosting(hosting(ctx, &key)?),

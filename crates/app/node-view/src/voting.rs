@@ -324,14 +324,6 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             Ok(halo::Op::Close { name }) => format!("Close lane {name}"),
             Ok(halo::Op::PlaceOn { program, .. }) => format!("Place {program} on a node"),
             Ok(halo::Op::Unplace { id }) => format!("Take placement {id} away"),
-            Ok(halo::Op::Code {
-                program,
-                code: Some(_),
-            }) => format!("Set the halo code {program} places"),
-            Ok(halo::Op::Code {
-                program,
-                code: None,
-            }) => format!("Take away the halo code {program} places"),
             Ok(halo::Op::Register { .. } | halo::Op::Leave) => {
                 "A node op only the node's own key makes".into()
             }

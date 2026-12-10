@@ -1,7 +1,7 @@
 //! The halo program's interface: its lanes, the nodes that list themselves, what each one's owner
 //! lets it take and run, and the slots placed on them, as its callers speak to it.
 pub use abi::role::halo::{
-    Capability, Class, Code, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
+    Capability, Class, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
 };
 
 use abi::{AccountNumber, BlobId};
@@ -53,10 +53,6 @@ pub enum Op {
     Unplace {
         id: PlacementId,
     } = 6,
-    Code {
-        program: String,
-        code: Option<Code>,
-    } = 7,
     /// Signed by the account a node's Register asks: binds it as the node's owner.
     Claim {
         node: Vec<u8>,
@@ -167,6 +163,8 @@ pub enum Moved {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     /// Every listed lane, in id order (at most 256).
     #[ask(Reply::Lanes(Vec<Lane>))]
@@ -196,20 +194,12 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     },
-    #[ask(Reply::Code(Option<Code>))]
-    Code { program: String },
     #[ask(Reply::Terms(Option<Terms>))]
-    Terms { id: PlacementId },
+    Terms { id: PlacementId } = 8,
     #[ask(Reply::Machine(Option<Vec<Capability>>))]
     Machine { key: Vec<u8> },
-    /// Approved halo codes in key order after `after`, at most `limit` (MAX_PAGE).
-    #[ask(Reply::Codes { height: u64, codes: Vec<Approved>, next: Option<String> })]
-    Codes {
-        after: Option<String>,
-        limit: Option<u32>,
-    },
     #[ask(Reply::Optional(Vec<Capability>))]
-    Optional { program: String },
+    Optional { program: String } = 11,
     #[ask(Reply::Grants(Option<Grants>))]
     Grants { program: String },
     /// What one node's owner rules for it, or none for an unlisted key.
@@ -240,6 +230,8 @@ pub enum Query {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     Lanes(Vec<Lane>),
     Lane(Option<Lane>),
@@ -255,15 +247,9 @@ pub enum Reply {
         next: Option<PlacementId>,
     },
     Placement(Option<Placement>),
-    Code(Option<Code>),
-    Terms(Option<Terms>),
+    Terms(Option<Terms>) = 7,
     Machine(Option<Vec<Capability>>),
-    Codes {
-        height: u64,
-        codes: Vec<Approved>,
-        next: Option<String>,
-    },
-    Optional(Vec<Capability>),
+    Optional(Vec<Capability>) = 10,
     Grants(Option<Grants>),
     Hosting(Option<Hosting>),
     PlacersOf {
@@ -282,13 +268,6 @@ pub enum Reply {
         next: Option<Vec<u8>>,
     },
     SlotOf(Option<Placement>),
-}
-
-/// One program's approved halo code.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Approved {
-    pub program: String,
-    pub code: Code,
 }
 
 /// The halo program as its callers speak to it.
@@ -312,6 +291,5 @@ pub struct Founded {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Genesis {
     pub lanes: Vec<Founded>,
-    pub codes: Vec<(String, Code)>,
     pub grants: Vec<(String, Grants)>,
 }

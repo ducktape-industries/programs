@@ -7,14 +7,14 @@ use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::BlobId;
-use abi::carrier::halo::{Granted, Running};
+use abi::carrier::halo::Granted;
+use abi::role::halo::Code;
 use identity_contract::AccountNumber;
-use programs_contract::held_code;
 use store::{Item, Map};
 
 use crate::{
-    Approved, Capability, Code, Grants, Hosting, MAX_PAGE, Migrated, Moved, Node, Placement,
-    PlacementId, ProgramGrants, ProgramPlacers, Slot, Terms,
+    Capability, Grants, Hosting, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId,
+    ProgramGrants, ProgramPlacers, Slot, Terms,
 };
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
@@ -24,20 +24,16 @@ pub(crate) const NODE_OF: Map<PlacementId, Vec<u8>> = Map::new("i/");
 const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 pub const PLACED_FOR: Map<(String, Vec<u8>), PlacementId> = Map::new("g/");
-const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
+pub(crate) const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
 const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
 const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
-const GRANTS_COPIED: Item<String> = Item::new("rc");
+pub(crate) const GRANTS_COPIED_KEY: &str = "rc";
 const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
 const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 const LISTEN_AS_WRITTEN: u8 = 7;
 pub const TERMS: Map<PlacementId, Terms> = Map::new("t/");
-const PLACERS_KEY: &str = "placers";
-pub(crate) const PLACERS: Item<u64> = Item::new(PLACERS_KEY);
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
-const PLACERS_MOVED_KEY: &str = "mp";
-const PLACERS_MOVED: Item<String> = Item::new(PLACERS_MOVED_KEY);
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new("w/");
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");
 const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
@@ -57,14 +53,7 @@ impl Admitted {
     }
 }
 
-pub(crate) fn seed(
-    ctx: &ExecCtx,
-    codes: Vec<(String, Code)>,
-    grants: Vec<(String, Grants)>,
-) -> Result<(), Error> {
-    for (program, code) in codes {
-        CODES.put(ctx, &program, &code);
-    }
+pub(crate) fn seed(ctx: &ExecCtx, grants: Vec<(String, Grants)>) -> Result<(), Error> {
     for (program, row) in grants {
         GRANTS.put(ctx, &program, &ordered(row));
     }
@@ -124,50 +113,6 @@ pub(crate) fn grants(ctx: &QueryCtx, program: &str) -> Result<Option<Grants>, Er
     GRANTS.get(ctx, &program.to_owned())
 }
 
-pub(crate) fn set_code(ctx: &ExecCtx, program: String, code: Option<Code>) -> Result<(), Error> {
-    ctx.env()
-        .authority()
-        .map_err(|_| unauthorized("a program's halo code is set by the validators' vote"))?;
-    let placed = slots_for(ctx, &program)?;
-    let Some(mut code) = code else {
-        if !placed.is_empty() {
-            return Err(wrong_state(format!(
-                "{program} still runs in placements {}: unplace them before clearing its code",
-                ids(&placed)
-            )));
-        }
-        if unmoved(ctx)? {
-            return Err(wrong_state(format!(
-                "placements kept in the old shape have not all moved to slots: Migrate them before clearing {program}'s code"
-            )));
-        }
-        CODES.remove(ctx, &program);
-        return Ok(());
-    };
-    code.grants.sort();
-    code.grants.dedup();
-    held_code(ctx, code.code)?;
-    let mut refusing = Vec::new();
-    for (node, _) in placed {
-        let missing = missing(&code.grants, &takes(ctx, &node)?);
-        if !missing.is_empty() {
-            refusing.push(format!(
-                "node {} takes no {}",
-                abi::hex(&node),
-                names(&missing)
-            ));
-        }
-    }
-    if !refusing.is_empty() {
-        return Err(invalid(format!(
-            "{program}'s new code needs grants nodes it runs on do not take: {}",
-            refusing.join("; ")
-        )));
-    }
-    CODES.put(ctx, &program, &code);
-    Ok(())
-}
-
 pub(crate) fn set_optional(
     ctx: &ExecCtx,
     program: String,
@@ -223,35 +168,6 @@ fn admitted(ctx: &QueryCtx, program: &str) -> Result<Grants, Error> {
     })
 }
 
-pub(crate) fn code(ctx: &QueryCtx, program: &str) -> Result<Option<Code>, Error> {
-    CODES.get(ctx, &program.to_owned())
-}
-
-fn approved(ctx: &QueryCtx, program: &str) -> Result<Code, Error> {
-    code(ctx, program)?.ok_or_else(|| {
-        not_found(format!(
-            "no halo code is approved for {program}: the validators' vote approves it with Code first"
-        ))
-    })
-}
-
-pub(crate) fn codes(
-    ctx: &QueryCtx,
-    after: Option<String>,
-    limit: Option<u32>,
-) -> Result<(Vec<Approved>, Option<String>), Error> {
-    let mut range = Range::prefix(CODES.prefix());
-    if let Some(after) = &after {
-        range = range.after(CODES.key(after));
-    }
-    let rows = CODES.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
-    let mut codes: Vec<Approved> = (rows.into_iter())
-        .map(|(program, code)| Approved { program, code })
-        .collect();
-    let next = cut_page(&mut codes, page_size(limit)).map(|last| last.program.clone());
-    Ok((codes, next))
-}
-
 fn slots_for(ctx: &QueryCtx, program: &str) -> Result<Vec<(Vec<u8>, PlacementId)>, Error> {
     let rows = PLACED_FOR.scan(ctx, PLACED_FOR.prefix_of(&program.to_owned()))?;
     Ok(rows.into_iter().map(|((_, node), id)| (node, id)).collect())
@@ -288,10 +204,7 @@ fn chain_places(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
 }
 
 fn placers_of(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
-    if let Some(policy) = PLACERS_OF.get(ctx, &program.to_owned())? {
-        return Ok(Some(policy));
-    }
-    PLACERS.get(ctx)
+    PLACERS_OF.get(ctx, &program.to_owned())
 }
 
 fn new_node_grants() -> Vec<Capability> {
@@ -504,16 +417,9 @@ pub(crate) fn leave(ctx: &ExecCtx) -> Result<(), Error> {
     let listed = listed_node(ctx, &key)?;
     let page = u64::from(MAX_PAGE);
     let slots = SLOTS.scan(ctx, SLOTS.prefix_of(&key).limit(page + 1))?;
-    let mut more = slots.len() as u64 > page;
+    let more = slots.len() as u64 > page;
     for (_, slot) in slots.into_iter().take(MAX_PAGE as usize) {
         remove(ctx, &slot.node, slot.id, &slot.program)?;
-    }
-    if !more {
-        let old = PLACED.scan(ctx, PLACED.prefix_of(&key).limit(page + 1))?;
-        more = old.len() as u64 > page;
-        for (_, placed) in old.into_iter().take(MAX_PAGE as usize) {
-            remove(ctx, &placed.node, placed.id, &placed.program)?;
-        }
     }
     if more {
         return Ok(());
@@ -554,10 +460,7 @@ pub(crate) fn place_on(
     let held = PLACED_AS.get(ctx, &(node.clone(), program.clone()))?;
     let fresh = held.is_none();
     let id = match held {
-        Some(id) => {
-            PLACED.remove(ctx, &(node.clone(), id));
-            id
-        }
+        Some(id) => id,
         None => {
             let id = NEXT_PLACEMENT.get(ctx)?.unwrap_or(0);
             NEXT_PLACEMENT.put(ctx, &(id + 1));
@@ -704,58 +607,35 @@ pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     let placed_all = (rows.len() as u64) < size;
     let mut migrated = Vec::with_capacity(rows.len());
     for (_, placed) in rows {
-        let moved = moved(ctx, &placed)?;
-        match moved {
-            Moved::Unplaced { .. } => remove(ctx, &placed.node, placed.id, &placed.program)?,
-            Moved::Same | Moved::Recoded { .. } => {
-                let slot = Slot {
-                    id: placed.id,
-                    node: placed.node.clone(),
-                    program: placed.program.clone(),
-                    folder: placed.folder.clone(),
-                    by: placed.by,
-                    since: placed.since,
-                };
-                PLACED.remove(ctx, &(slot.node.clone(), slot.id));
-                PLACED_FOR.put(ctx, &(slot.program.clone(), slot.node.clone()), &slot.id);
-                SLOTS.put(ctx, &(slot.node.clone(), slot.id), &slot);
-            }
-        }
+        remove(ctx, &placed.node, placed.id, &placed.program)?;
+        PLACED.remove(ctx, &(placed.node.clone(), placed.id));
         migrated.push(Migrated {
             id: placed.id,
             node: placed.node,
             program: placed.program,
-            moved,
+            moved: Moved::Unplaced {
+                why: "kept in the shape before slots, and no approved code is left to judge it by"
+                    .to_owned(),
+            },
         });
     }
     if placed_all {
         accepts_without_listen(ctx, size)?;
-        grants_from_codes(ctx, size)?;
-        placers_per_program(ctx, size)?;
         owners_seeded(ctx, size)?;
+        codes_dropped(ctx, size)?;
     }
     ctx.set_return_data(abi::encode(&migrated));
     Ok(())
 }
 
-fn grants_from_codes(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
-    let mut range = Range::prefix(CODES.prefix());
-    if let Some(after) = GRANTS_COPIED.get(ctx)? {
-        range = range.after(CODES.key(&after));
+fn codes_dropped(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
+    let rows = CODES.scan(ctx, Range::prefix(CODES.prefix()).limit(size))?;
+    let dropped_all = (rows.len() as u64) < size;
+    for (program, _) in rows {
+        CODES.remove(ctx, &program);
     }
-    let rows = CODES.scan(ctx, range.limit(size))?;
-    let last = rows.last().map(|(program, _)| program.clone());
-    for (program, code) in rows {
-        if GRANTS.get(ctx, &program)?.is_none() {
-            let row = Grants {
-                grants: code.grants,
-                targets: Vec::new(),
-            };
-            GRANTS.put(ctx, &program, &row);
-        }
-    }
-    if let Some(last) = last {
-        GRANTS_COPIED.put(ctx, &last);
+    if dropped_all {
+        ctx.delete(GRANTS_COPIED_KEY);
     }
     Ok(())
 }
@@ -778,33 +658,6 @@ fn accepts_without_listen(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
     }
     if let Some(last) = last {
         ACCEPTS_MIGRATED.put(ctx, &last);
-    }
-    Ok(())
-}
-
-fn placers_per_program(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
-    let Some(policy) = PLACERS.get(ctx)? else {
-        return Ok(());
-    };
-    let mut range = Range::prefix(CODES.prefix());
-    if let Some(after) = PLACERS_MOVED.get(ctx)? {
-        range = range.after(CODES.key(&after));
-    }
-    let rows = CODES.scan(ctx, range.limit(size))?;
-    let moved_every_program = (rows.len() as u64) < size;
-    let last = rows.last().map(|(program, _)| program.clone());
-    for (program, _) in rows {
-        let unnamed = PLACERS_OF.get(ctx, &program)?.is_none();
-        if unnamed {
-            PLACERS_OF.put(ctx, &program, &policy);
-        }
-    }
-    if let Some(last) = last {
-        PLACERS_MOVED.put(ctx, &last);
-    }
-    if moved_every_program {
-        ctx.delete(PLACERS_KEY);
-        ctx.delete(PLACERS_MOVED_KEY);
     }
     Ok(())
 }
@@ -832,43 +685,12 @@ fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn moved(ctx: &QueryCtx, placed: &Placement) -> Result<Moved, Error> {
-    let program = &placed.program;
-    let Some(code) = code(ctx, program)? else {
-        let why = format!("no halo code is approved for {program}");
-        return Ok(Moved::Unplaced { why });
-    };
-    let widened = missing(&code.grants, &placed.grants);
-    if !widened.is_empty() {
-        let why = format!(
-            "{program}'s approved code needs {}, which this placement was not given",
-            names(&widened)
-        );
-        return Ok(Moved::Unplaced { why });
-    }
-    let untaken = missing(&code.grants, &takes(ctx, &placed.node)?);
-    if !untaken.is_empty() {
-        let why = format!("its node takes no {}", names(&untaken));
-        return Ok(Moved::Unplaced { why });
-    }
-    match code.code == placed.code {
-        true => Ok(Moved::Same),
-        false => Ok(Moved::Recoded { from: placed.code }),
-    }
-}
-
-fn unmoved(ctx: &QueryCtx) -> Result<bool, Error> {
-    let first = PLACED.scan(ctx, Range::prefix(PLACED.prefix()).limit(1))?;
-    Ok(!first.is_empty())
-}
-
 fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<(), Error> {
     PLACED_AS.remove(ctx, &(node.to_vec(), program.to_owned()));
     PLACED_FOR.remove(ctx, &(program.to_owned(), node.to_vec()));
     TERMS.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
-    PLACED.remove(ctx, &(node.to_vec(), id));
     Ok(())
 }
 
@@ -891,15 +713,6 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
         return Err(already_exists(format!(
             "halo already keeps rows for {to}, so {from}'s are not moved over them"
         )));
-    }
-    if unmoved(ctx)? {
-        return Err(wrong_state(format!(
-            "placements kept in the old shape have not all moved to slots: Migrate them before {from} is renamed"
-        )));
-    }
-    if let Some(code) = CODES.get(ctx, &from)? {
-        CODES.remove(ctx, &from);
-        CODES.put(ctx, &to, &code);
     }
     if let Some(row) = GRANTS.get(ctx, &from)? {
         GRANTS.remove(ctx, &from);
@@ -933,8 +746,7 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
 
 fn keeps(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
     let program = program.to_owned();
-    let row = CODES.get(ctx, &program)?.is_some()
-        || GRANTS.get(ctx, &program)?.is_some()
+    let row = GRANTS.get(ctx, &program)?.is_some()
         || OPTIONAL.get(ctx, &program)?.is_some()
         || PLACERS_OF.get(ctx, &program)?.is_some();
     Ok(row || !slots_for(ctx, &program)?.is_empty())
@@ -978,45 +790,12 @@ pub(crate) fn nodes_of(
     Ok((nodes, next))
 }
 
-pub(crate) fn running(
-    ctx: &QueryCtx,
-    node: Vec<u8>,
-    after: Option<PlacementId>,
-    limit: Option<u32>,
-) -> Result<(Vec<Running>, Option<PlacementId>), Error> {
-    let unmoved = PLACED.scan(ctx, PLACED.prefix_of(&node).limit(1))?;
-    if !unmoved.is_empty() {
-        return Err(wrong_state(
-            "placements on this node are kept in the old shape: Migrate moves them to slots first",
-        ));
-    }
-    let mut range = SLOTS.prefix_of(&node);
-    if let Some(after) = after {
-        range = range.after(SLOTS.key(&(node.clone(), after)));
-    }
-    let rows = SLOTS.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
-    let mut slots: Vec<Slot> = rows.into_iter().map(|(_, slot)| slot).collect();
-    let next = cut_page(&mut slots, page_size(limit)).map(|last| last.id);
-    let mut running = Vec::with_capacity(slots.len());
-    for slot in slots {
-        let code = approved(ctx, &slot.program)?;
-        running.push(Running { slot, code });
-    }
-    Ok((running, next))
-}
-
 pub(crate) fn slots(
     ctx: &QueryCtx,
     node: Vec<u8>,
     after: Option<PlacementId>,
     limit: Option<u32>,
 ) -> Result<(Vec<Granted>, Option<PlacementId>), Error> {
-    let unmoved = PLACED.scan(ctx, PLACED.prefix_of(&node).limit(1))?;
-    if !unmoved.is_empty() {
-        return Err(wrong_state(
-            "placements on this node are kept in the old shape: Migrate moves them to slots first",
-        ));
-    }
     let mut range = SLOTS.prefix_of(&node);
     if let Some(after) = after {
         range = range.after(SLOTS.key(&(node.clone(), after)));
@@ -1040,26 +819,20 @@ pub(crate) fn placements(
     limit: Option<u32>,
 ) -> Result<(Vec<Placement>, Option<PlacementId>), Error> {
     let size = page_size(limit);
-    let bound = u64::from(size) + 1;
-    let (mut slots, mut old) = (SLOTS.prefix_of(&node), PLACED.prefix_of(&node));
+    let mut range = SLOTS.prefix_of(&node);
     if let Some(after) = after {
-        slots = slots.after(SLOTS.key(&(node.clone(), after)));
-        old = old.after(PLACED.key(&(node.clone(), after)));
+        range = range.after(SLOTS.key(&(node.clone(), after)));
     }
-    let mut held: Vec<(PlacementId, Option<Placement>)> = Vec::new();
-    for (_, slot) in SLOTS.scan(ctx, slots.limit(bound))? {
-        held.push((slot.id, granted(ctx, slot)?));
+    let rows = SLOTS.scan(ctx, range.limit(u64::from(size) + 1))?;
+    let mut slots: Vec<Slot> = rows.into_iter().map(|(_, slot)| slot).collect();
+    let next = cut_page(&mut slots, size).map(|last| last.id);
+    let mut placements = Vec::with_capacity(slots.len());
+    for slot in slots {
+        if let Some(placement) = granted(ctx, slot)? {
+            placements.push(placement);
+        }
     }
-    let unmoved = PLACED.scan(ctx, old.limit(bound))?;
-    held.extend(
-        unmoved
-            .into_iter()
-            .map(|(_, placed)| (placed.id, Some(placed))),
-    );
-    held.sort_by_key(|(id, _)| *id);
-    let next = cut_page(&mut held, size).map(|(id, _)| *id);
-    let answered = held.into_iter().filter_map(|(_, placement)| placement);
-    Ok((answered.collect(), next))
+    Ok((placements, next))
 }
 
 pub(crate) fn slots_of(
@@ -1107,21 +880,18 @@ fn held(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {
     let Some(node) = NODE_OF.get(ctx, &id)? else {
         return Ok(None);
     };
-    if let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? {
-        return granted(ctx, slot);
+    match SLOTS.get(ctx, &(node, id))? {
+        Some(slot) => granted(ctx, slot),
+        None => Ok(None),
     }
-    PLACED.get(ctx, &(node, id))
 }
 
 fn seated(ctx: &QueryCtx, id: PlacementId) -> Result<Option<(Vec<u8>, String)>, Error> {
     let Some(node) = NODE_OF.get(ctx, &id)? else {
         return Ok(None);
     };
-    if let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? {
-        return Ok(Some((node, slot.program)));
-    }
-    let placed = PLACED.get(ctx, &(node.clone(), id))?;
-    Ok(placed.map(|placed| (node, placed.program)))
+    let slot = SLOTS.get(ctx, &(node.clone(), id))?;
+    Ok(slot.map(|slot| (node, slot.program)))
 }
 
 fn needs_on(
@@ -1132,9 +902,6 @@ fn needs_on(
     for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(&node.to_vec()))? {
         let row = grants(ctx, &slot.program)?.unwrap_or_default();
         needs.push((slot.id, slot.program, row.grants));
-    }
-    for (_, placed) in PLACED.scan(ctx, PLACED.prefix_of(&node.to_vec()))? {
-        needs.push((placed.id, placed.program, placed.grants));
     }
     Ok(needs)
 }

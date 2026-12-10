@@ -4,12 +4,11 @@
 use std::cell::RefCell;
 
 use ::program::{Error, MockChain, Origin, code};
-use programs_contract::CODE_KIND;
 use valset::{Member, Motion, Valset, Voted};
 
 use crate::{
-    Capability, Class, Code, Founded, Genesis, Grants, Halo, Lane, LaneId, MAX_NAME, Node, Op,
-    PROGRAM, Placement, PlacementId, Query, Reply,
+    Capability, Class, Founded, Genesis, Grants, Halo, Lane, LaneId, MAX_NAME, Node, Op, PROGRAM,
+    Placement, PlacementId, Query, Reply,
 };
 
 const VALIDATORS: [u8; 2] = [1, 2];
@@ -27,16 +26,9 @@ fn founding(name: &str, cap: Class, pinned: bool) -> Founded {
 }
 
 fn chain() -> MockChain {
-    let chain = founded_unheld();
-    kept(&chain, &founded_code());
-    chain
-}
-
-fn founded_unheld() -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<Valset>(valset::PROGRAM);
     chain.seat::<Halo>(PROGRAM);
-    chain.seat::<blobs::Blobs>(blobs::PROGRAM);
     chain.seat::<Roster>(programs_contract::PROGRAM);
     let validators = VALIDATORS
         .iter()
@@ -57,11 +49,10 @@ fn founded_unheld() -> MockChain {
             founding("blobs", Class::Critical, true),
             founding("live", Class::Client, false),
         ],
-        codes: vec![("compute".into(), founded_code())],
         grants: vec![(
             "compute".into(),
             Grants {
-                grants: founded_code().grants,
+                grants: founded_grants(),
                 targets: Vec::new(),
             },
         )],
@@ -70,12 +61,12 @@ fn founded_unheld() -> MockChain {
     chain
 }
 
-fn founded_code() -> Code {
-    Code {
-        code: abi::BlobId::Sha256([9; 32]),
-        len: 900,
-        grants: vec![Capability::Process, Capability::Workdir],
-    }
+fn founded_code() -> abi::BlobId {
+    abi::BlobId::Sha256([9; 32])
+}
+
+fn founded_grants() -> Vec<Capability> {
+    vec![Capability::Process, Capability::Workdir]
 }
 
 const UNROSTERED: &str = "unrostered";
@@ -120,30 +111,6 @@ impl ::program::Program for Roster {
                 format!("the roster answers no {other:?}"),
             )),
         }
-    }
-}
-
-const PUTTER: u8 = 60;
-
-fn kept(chain: &MockChain, code: &Code) {
-    kept_as(chain, code, CODE_KIND);
-}
-
-fn kept_as(chain: &MockChain, code: &Code, kind: &str) {
-    chain.hold(key(PUTTER), u64::from(PUTTER));
-    let entry = blob::contract::Entry {
-        id: code.code,
-        kind: kind.into(),
-        len: code.len,
-    };
-    let put = blobs::Op::Put { blobs: vec![entry] };
-    let output = chain.submit(as_key(PUTTER), blobs::PROGRAM, &put).unwrap();
-    let bundle: u64 = abi::decode(&output).unwrap();
-    for validator in VALIDATORS {
-        let receipt = blobs::Op::Receipt { bundle };
-        chain
-            .submit(as_key(validator), blobs::PROGRAM, &receipt)
-            .unwrap();
     }
 }
 
@@ -229,7 +196,6 @@ fn founding_refuses_a_repeated_name() {
             founding("blobs", Class::Critical, true),
             founding("blobs", Class::Client, false),
         ],
-        codes: Vec::new(),
         grants: Vec::new(),
     };
     let refused = chain.init(PROGRAM, &repeated).unwrap_err();
@@ -559,105 +525,6 @@ fn nodes_page_in_key_order_and_resume_after_next() {
     assert_eq!(rest.len(), 1);
     assert_eq!(rest[0].key, key(24));
     assert_eq!(end, None);
-}
-
-#[test]
-fn a_programs_halo_code_is_the_votes_and_starts_as_founded() {
-    let chain = chain();
-    let asked = |program: &str| match chain
-        .query(
-            PROGRAM,
-            &Query::Code {
-                program: program.into(),
-            },
-        )
-        .unwrap()
-    {
-        Reply::Code(code) => code,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(asked("compute"), Some(founded_code()));
-    assert_eq!(asked("model"), None);
-    let code = Code {
-        code: abi::BlobId::Sha256([3; 32]),
-        len: 300,
-        grants: vec![Capability::Secrets, Capability::Http, Capability::Http],
-    };
-    let set = Op::Code {
-        program: "model".into(),
-        code: Some(code.clone()),
-    };
-    let by_a_key = chain.submit(as_key(20), PROGRAM, &set);
-    assert_eq!(by_a_key.unwrap_err().code, code::UNAUTHORIZED);
-    let unheld = enacted(&chain, &set).unwrap_err();
-    assert_eq!(unheld.code, code::NOT_FOUND);
-    assert!(
-        unheld.message.contains(&abi::hex(code.code.digest())),
-        "{}",
-        unheld.message
-    );
-    kept(&chain, &code);
-    enacted(&chain, &set).unwrap();
-    let mut kept = code.grants.clone();
-    kept.sort();
-    kept.dedup();
-    assert_eq!(asked("model").map(|code| code.grants), Some(kept));
-    let clear = Op::Code {
-        program: "model".into(),
-        code: None,
-    };
-    enacted(&chain, &clear).unwrap();
-    assert_eq!(asked("model"), None);
-}
-
-#[test]
-fn approved_codes_page_after_next_until_none_remain() {
-    let chain = chain();
-    let code = Code {
-        code: abi::BlobId::Sha256([3; 32]),
-        len: 300,
-        grants: vec![Capability::Http],
-    };
-    kept(&chain, &code);
-    for program in ["model", "egress"] {
-        let set = Op::Code {
-            program: program.into(),
-            code: Some(code.clone()),
-        };
-        enacted(&chain, &set).unwrap();
-    }
-    let page = |after: Option<String>| match chain
-        .query(
-            PROGRAM,
-            &Query::Codes {
-                after,
-                limit: Some(2),
-            },
-        )
-        .unwrap()
-    {
-        Reply::Codes { codes, next, .. } => (codes, next),
-        other => panic!("{other:?}"),
-    };
-    let (first, next) = page(None);
-    assert_eq!(first.len(), 2);
-    assert_eq!(next.as_deref(), Some(first[1].program.as_str()));
-    let (second, last) = page(next);
-    assert_eq!(last, None);
-    let mut listed: Vec<(String, Code)> = (first.into_iter().chain(second))
-        .map(|approved| (approved.program, approved.code))
-        .collect();
-    listed.sort_by_key(|(program, _)| program.clone());
-    let mut model = code.clone();
-    model.grants.sort();
-    assert_eq!(
-        listed,
-        vec![
-            ("compute".to_owned(), founded_code()),
-            ("egress".to_owned(), model.clone()),
-            ("model".to_owned(), model),
-        ]
-    );
 }
 
 #[test]

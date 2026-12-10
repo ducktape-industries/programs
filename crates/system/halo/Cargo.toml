@@ -26,7 +26,5 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
-blob = { workspace = true }
-blobs = { path = "../blobs" }
 valset = { path = "../valset" }
 ownership = { path = "../ownership" }

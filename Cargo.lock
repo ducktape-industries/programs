@@ -2723,7 +2723,6 @@ dependencies = [
  "abi",
  "access-contract",
  "awaits-contract",
- "blob",
  "borsh",
  "borsh-json",
  "chat",
@@ -3096,8 +3095,6 @@ name = "halo"
 version = "0.1.0"
 dependencies = [
  "abi",
- "blob",
- "blobs",
  "describe",
  "halo-contract",
  "identity-contract",

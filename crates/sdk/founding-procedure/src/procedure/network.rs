@@ -13,7 +13,6 @@ use crate::port::{Port, Refused};
 pub const IDENTITY: &str = identity::PROGRAM;
 const VALSET: &str = valset::PROGRAM;
 const HALO: &str = halo::PROGRAM;
-const BLOBS: &str = "blobs";
 const VOTER: &str = "validator";
 const NODE_KEY: &str = "node";
 const PAGE: u64 = 100;
@@ -121,32 +120,6 @@ async fn agent(port: &impl Port, manager: u64, name: &str) -> Result<u64, Refuse
         Some(account) => Ok(account),
         None => created(port, name).await,
     }
-}
-
-pub async fn hold_codes(port: &impl Port) -> Result<(), Refused> {
-    let mut held = Vec::new();
-    let mut after = None;
-    loop {
-        let asked = halo::ask::Codes {
-            after,
-            limit: Some(halo::MAX_PAGE),
-        };
-        let (_, codes, next) = call::asked(port, HALO, asked).await?;
-        held.extend(codes.into_iter().map(|approved| blob::contract::Entry {
-            id: approved.code.code,
-            kind: programs_contract::CODE_KIND.to_owned(),
-            len: approved.code.len,
-        }));
-        match next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
-    }
-    if held.is_empty() {
-        return Ok(());
-    }
-    let put = blob::contract::Op::Put { blobs: held };
-    call::send(port, BLOBS, &put).await.map(drop)
 }
 
 pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), Refused> {

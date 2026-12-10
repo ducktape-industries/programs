@@ -176,7 +176,6 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let params = fs::read(out.path().join("halo.params")).unwrap();
     let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
     assert_eq!(lanes.lanes, founding::halo_lanes().lanes);
-    assert!(lanes.codes.is_empty());
     assert_eq!(lanes.grants, founding::halo_grants());
     let compute = halo::Grants {
         grants: vec![halo::Capability::Process, halo::Capability::Submit],
