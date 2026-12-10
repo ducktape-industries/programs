@@ -224,9 +224,16 @@ dev-dependency, and its workspace's `[profile.release]` is this one's.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing
-`name  bytes`. Each view is a make target of its own (`wasm-views/<view>`),
-built in a target dir of its own (`target/views/<view>`), so `make -j` builds
-and optimizes them at once, each with the features it resolves alone. The bytes before wasm-opt stay beside each
+`name  bytes`. Every shipping view builds in one cargo invocation, and the views
+that say `host_random = true` in a second, since one invocation has one set of
+RUSTFLAGS. Cargo builds each crate the views share once, with the features the
+views turn on in it unified; each such feature only adds items, and no crate
+links a view. `VIEWS=<view>` narrows which views are gated and placed, not which
+are built, and `make dev V=<view>` builds the same two invocations, so a view's
+bytes are the same alone, in a founding or out of the edit loop; `PROGRAMS=` and
+`make dev P=<program>` narrow the programs the same way. Each view's
+gate is a make target of its own (`wasm-views/<view>`), so `make -j` optimizes
+them at once. The bytes before wasm-opt stay beside each
 artifact as `<name>.wasm.unoptimized`. `WASM_OPT=/path/to/wasm-opt` can
 select the pinned optimizer. It preserves the view manifest and never
 supplies imports or removes capabilities. `make wasm-why V=<view>` builds the

@@ -1,12 +1,15 @@
 #!/bin/sh
 # The edit loop, `make dev`: run the native tests of the crates whose test
 # binaries cargo rebuilt, then rebuild the programs and views cargo says are
-# stale and gate the rebuilt views, one line per artifact. The programs build
-# as `make wasm-programs` builds them: one cargo invocation over their program
-# crates. Freshness is cargo's own (`"fresh"` in its JSON messages), never an
+# stale and gate the rebuilt views, one line per artifact. Programs and views
+# build with the Makefile's package sets, as `make wasm-programs` and `make
+# wasm-views` build them, so a narrowed loop builds a full build's bytes; the
+# arguments choose only what is tested, copied, gated and printed. Freshness is cargo's own (`"fresh"` in its JSON messages), never an
 # mtime computed here.
 #   env: CARGO, BUILD_TARGET, WASM_PROFILE, WASM_OUT, WASM_BUILD, HOST_RANDOM, HOST_RANDOM_BUILD,
-#        HOST_RANDOM_PROGRAMS, PROGRAMS_TARGET, HOST_RANDOM_TARGET (the Makefile's)
+#        HOST_RANDOM_PROGRAMS, PROGRAMS_TARGET, HOST_RANDOM_TARGET, VIEWS_TARGET,
+#        HOST_RANDOM_VIEWS_TARGET, ALL_PROGRAMS, SHIPPING_VIEWS, PROGRAMS_PACKAGES,
+#        HOST_RANDOM_PROGRAMS_PACKAGES, VIEWS_PACKAGES, HOST_RANDOM_VIEWS_PACKAGES (the Makefile's)
 #   tools/dev.sh "<program ...>" "<view ...>"
 set -eu
 here=$(dirname "$0")
@@ -14,6 +17,18 @@ programs=$1
 views=$2
 mkdir -p "$WASM_OUT"
 log=$WASM_OUT/dev.log
+for p in $programs; do
+    case " $ALL_PROGRAMS " in
+        *" $p "*) ;;
+        *) echo "$p is not a program crate of this workspace" >&2; exit 1 ;;
+    esac
+done
+for v in $views; do
+    case " $SHIPPING_VIEWS " in
+        *" $v "*) ;;
+        *) echo "$v is not a shipping view (ships = true): make dev builds those" >&2; exit 1 ;;
+    esac
+done
 
 # <package>: true when cargo rebuilt an artifact of this path package, named by
 # its folder (`.../chat#0.1.0`) or after it (`.../program#chat-program@0.1.0`).
@@ -46,24 +61,13 @@ else
     echo "tests  unchanged (cargo rebuilt no test binary; cargo test -p NAME runs them anyway)"
 fi
 
-# The programs' program crates: one invocation, and one more for those that
-# supply getrandom's custom backends, each in the target dir the Makefile names.
-plain=
-random=
-for p in $programs; do
-    case " $HOST_RANDOM_PROGRAMS " in
-        *" $p "*) random="$random -p $p-program" ;;
-        *) plain="$plain -p $p-program" ;;
-    esac
-done
-: > "$log.programs"
-if [ -n "$plain" ]; then
-    eval "$WASM_BUILD" --target-dir "$PROGRAMS_TARGET" $plain --message-format=json-render-diagnostics >> "$log.programs"
+if [ -n "$programs" ]; then
+    eval "$WASM_BUILD" --target-dir "$PROGRAMS_TARGET" $PROGRAMS_PACKAGES --message-format=json-render-diagnostics > "$log.programs"
+    if [ -n "$HOST_RANDOM_PROGRAMS_PACKAGES" ]; then
+        eval "$HOST_RANDOM_BUILD" --target-dir "$HOST_RANDOM_TARGET" $HOST_RANDOM_PROGRAMS_PACKAGES --message-format=json-render-diagnostics >> "$log.programs"
+    fi
+    mv "$log.programs" "$log"
 fi
-if [ -n "$random" ]; then
-    eval "$HOST_RANDOM_BUILD" --target-dir "$HOST_RANDOM_TARGET" $random --message-format=json-render-diagnostics >> "$log.programs"
-fi
-mv "$log.programs" "$log"
 for p in $programs; do
     target=$PROGRAMS_TARGET
     case " $HOST_RANDOM_PROGRAMS " in *" $p "*) target=$HOST_RANDOM_TARGET ;; esac
@@ -76,24 +80,29 @@ for p in $programs; do
     fi
 done
 
+if [ -n "$views" ]; then
+    : > "$log.views"
+    if [ -n "$VIEWS_PACKAGES" ]; then
+        eval "$WASM_BUILD" --target-dir "$VIEWS_TARGET" $VIEWS_PACKAGES --message-format=json-render-diagnostics >> "$log.views"
+    fi
+    if [ -n "$HOST_RANDOM_VIEWS_PACKAGES" ]; then
+        eval "$HOST_RANDOM_BUILD" --target-dir "$HOST_RANDOM_VIEWS_TARGET" $HOST_RANDOM_VIEWS_PACKAGES --message-format=json-render-diagnostics >> "$log.views"
+    fi
+    mv "$log.views" "$log"
+fi
 for v in $views; do
     a=$(artifact "$v")
-    case " $HOST_RANDOM " in
-        *" $v "*) build=$HOST_RANDOM_BUILD ;;
-        *) build=$WASM_BUILD ;;
-    esac
-    # A view builds in its own target dir, as `make wasm-views` builds it, and
-    # its artifact is copied beside the programs and gated there.
-    eval "$build" --target-dir "$BUILD_TARGET/views/$v" -p "$v" --message-format=json-render-diagnostics > "$log"
     # Fresh, and for release bytes the artifact is the optimized one a
     # finished gate left (the gate leaves fast bytes as cargo wrote them).
     if ! rebuilt "$v" && [ -f "$a" ] && { [ -n "$fast" ] || cmp -s "$a" "$a.optimized"; }; then
         echo "$v  unchanged"
         continue
     fi
-    cp "$BUILD_TARGET/views/$v/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$v" | tr - _).wasm" "$a"
-    if ! "$here/view-gate.sh" ${fast:+--fast} "$v" "$a" > "$log" 2>&1; then
-        cat "$log"
+    target=$VIEWS_TARGET
+    case " $HOST_RANDOM " in *" $v "*) target=$HOST_RANDOM_VIEWS_TARGET ;; esac
+    cp "$target/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$v" | tr - _).wasm" "$a"
+    if ! "$here/view-gate.sh" ${fast:+--fast} "$v" "$a" > "$log.gate" 2>&1; then
+        cat "$log.gate"
         rm -f "$a"
         exit 1
     fi

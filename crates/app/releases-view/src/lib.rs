@@ -564,5 +564,4 @@ async fn took(host: &Host, releases: &[Release]) -> Result<BTreeMap<String, Took
     }
 }
 
-#[cfg(feature = "export")]
 export_view!(Releases);

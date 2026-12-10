@@ -16,7 +16,8 @@ crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' cra
 # reads the same list and refuses a program crate whose wasm crates are missing or misnamed.
 PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/halo-extension-*/chain/program/Cargo.toml)
 program_names = $(foreach m,$1,$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain/program/Cargo.toml,%,$m),$(notdir $(patsubst %/program/Cargo.toml,%,$m))))
-PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
+ALL_PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
+PROGRAMS := $(ALL_PROGRAMS)
 # A program whose wasm supplies getrandom's custom backends says `host_random = true` in its
 # program crate, as a view does in its own.
 HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
@@ -24,12 +25,14 @@ HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_rando
 # Views are wasm32 cdylibs. A view that ships says so in its Cargo.toml,
 # `ships = true` under `[package.metadata.ducktape]`, and names the program a
 # founding packs it into with `rides` (chat-view rides chat, settings-view the
-# programs role; explorer-view ships alone): `wasm-views` builds them.
+# programs role; explorer-view ships alone): `wasm-views` builds them all, and
+# gates and places the ones VIEWS names.
 # `example-view`, the view a new author reads first, is a workspace member
 # (fmt, clippy and its tests are the workspace's) that ships nothing: it would
 # ride identity, which ships members-view. `view-wasm-check` builds it for
 # wasm32 so its `export_view!` cannot rot.
-VIEWS := $(call crates_with,^ships = true)
+SHIPPING_VIEWS := $(call crates_with,^ships = true)
+VIEWS := $(SHIPPING_VIEWS)
 
 # What a wasm32 view may link. A crate a view links must never reach the
 # signing/identity graph (blst does not build for wasm32, and a view has no
@@ -73,14 +76,12 @@ WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CAR
 WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --target wasm32-unknown-unknown
 WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
 # A view whose wasm supplies getrandom's custom backends from host.random says `host_random = true`
-# under `[package.metadata.ducktape]` (chat-view): it and its notifier build with
-# getrandom's custom cfg, every other crate with none, so no other artifact's bytes move.
+# under `[package.metadata.ducktape]` (chat-view, files-view): those views build with getrandom's
+# custom cfg, every other crate with none, so no other artifact's bytes move.
 HOST_RANDOM := $(call crates_with,^host_random = true)
 HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
 HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown
 HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
-view_build = $(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_BUILD),$(WASM_BUILD))
-view_cfg = $(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_CFG))
 # The view gate: wasm-opt, then the ABI check; `--fast` skips wasm-opt for
 # any profile but release (tools/view-gate.sh).
 VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
@@ -89,19 +90,22 @@ VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 # target dir, so each library they link builds once for all of them. A program in
 # HOST_RANDOM_PROGRAMS builds its program crate in a second invocation with getrandom's custom
 # cfg, in a target dir of its own, since one invocation has one RUSTFLAGS; its describe crate
-# builds with the rest. A `+` recipe hands cargo make's jobserver, so the views' builds under
+# builds with the rest. Both build every program whatever PROGRAMS names, and `make dev` builds
+# the same package sets, so a program's bytes never depend on what a command narrowed to. A `+` recipe hands cargo make's jobserver, so the views' invocations under
 # `make -j` share its -j with this one.
 PROGRAMS_TARGET = $(BUILD_TARGET)/programs
 HOST_RANDOM_TARGET = $(BUILD_TARGET)/programs-host-random
 built_in = $1/wasm32-unknown-unknown/$(WASM_PROFILE)
 program_built = $(call built_in,$(if $(filter $1,$(HOST_RANDOM_PROGRAMS)),$(HOST_RANDOM_TARGET),$(PROGRAMS_TARGET)))/$(subst -,_,$1)_program.wasm
 describe_built = $(call built_in,$(PROGRAMS_TARGET))/$(subst -,_,$1)_describe.wasm
-BUILT_HOST_RANDOM = $(filter $(HOST_RANDOM_PROGRAMS),$(PROGRAMS))
+PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(filter-out $(HOST_RANDOM_PROGRAMS),$(ALL_PROGRAMS))) $(addsuffix -describe,$(ALL_PROGRAMS))) -p founding-procedure
+HOST_RANDOM_PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(HOST_RANDOM_PROGRAMS)))
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
 # so a reader of $(WASM_OUT) never sees half of one.
 place = cp $1 $2.part && mv -f $2.part $2
 export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT
-export HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET
+export HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET VIEWS_TARGET HOST_RANDOM_VIEWS_TARGET
+export ALL_PROGRAMS SHIPPING_VIEWS PROGRAMS_PACKAGES HOST_RANDOM_PROGRAMS_PACKAGES VIEWS_PACKAGES HOST_RANDOM_VIEWS_PACKAGES
 
 .PHONY: dev wasm-why new-program new-view scaffold-check
 .PHONY: program-wasm-check wasm-programs wasm-views view-wasm-check test
@@ -164,8 +168,8 @@ program-wasm-check:
 ## `ducktape.describe` section of its program.
 wasm-programs:
 	@mkdir -p $(WASM_OUT)
-	+@$(WASM_BUILD) --target-dir $(PROGRAMS_TARGET) $(addprefix -p ,$(addsuffix -program,$(filter-out $(HOST_RANDOM_PROGRAMS),$(PROGRAMS))) $(addsuffix -describe,$(PROGRAMS))) -p founding-procedure
-	+@$(if $(BUILT_HOST_RANDOM),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(addprefix -p ,$(addsuffix -program,$(BUILT_HOST_RANDOM))),true)
+	+@$(WASM_BUILD) --target-dir $(PROGRAMS_TARGET) $(PROGRAMS_PACKAGES)
+	+@$(if $(HOST_RANDOM_PROGRAMS_PACKAGES),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(HOST_RANDOM_PROGRAMS_PACKAGES),true)
 	@$(foreach p,$(PROGRAMS),$(call place,$(call program_built,$p),$(WASM_OUT)/$(subst -,_,$p).wasm) && \
 	  $(call place,$(call describe_built,$p),$(WASM_OUT)/$(subst -,_,$p).describe.wasm) && \
 	  python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$p).describe.wasm && ) \
@@ -286,19 +290,32 @@ wasm-reproducible:
 ## is not optimized), ABI-checked and its size printed: `name  bytes`.
 wasm-views: $(addprefix wasm-views/,$(VIEWS))
 
-# Each view builds in a target dir of its own: views enable different features of the crates
-# they share, and in one invocation cargo would unify every view's features into each view's
-# link, and a view is a cdylib, which carries no metadata hash to tell its builds apart.
-# Cargo runs for every view; its artifact is gated under $(WASM_OUT)/gate and
+# Every shipping view builds in one cargo invocation, in one target dir, so each library the views
+# link builds once for all of them; the views in HOST_RANDOM build in a second invocation, in a
+# target dir of its own, since one invocation has one RUSTFLAGS. Both build every shipping view
+# whatever VIEWS names, and `make dev` builds the same package sets, so a view's bytes are the same
+# whether it ships alone, in a founding or out of the edit loop.
+# Cargo unifies the features the views turn on in a crate they share, and each of those features
+# only adds items; no crate links a view, so a view's wasm carries only its own `export_view!`.
+# Views never share the programs' invocation: a view turns on features of program crates
+# (conversations' `document`) that a program's wasm must not link.
+# Each view's artifact is gated under $(WASM_OUT)/gate and
 # renamed into $(WASM_OUT) last, only when cargo wrote it anew or a gate script
 # changed (make's own freshness), so a warm build keeps the gated bytes and runs
 # no wasm-opt, and a gate cut short leaves nothing in $(WASM_OUT) that reads as
 # gated. A failed gate removes the view, so the next build gates it again.
-VIEW_TARGET = $(BUILD_TARGET)/views/$1
-view_artifact = $(call VIEW_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$1).wasm
+VIEWS_TARGET = $(BUILD_TARGET)/views
+HOST_RANDOM_VIEWS_TARGET = $(BUILD_TARGET)/views-host-random
+VIEWS_PACKAGES = $(addprefix -p ,$(filter-out $(HOST_RANDOM),$(SHIPPING_VIEWS)))
+HOST_RANDOM_VIEWS_PACKAGES = $(addprefix -p ,$(filter $(HOST_RANDOM),$(SHIPPING_VIEWS)))
+view_artifact = $(call built_in,$(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_VIEWS_TARGET),$(VIEWS_TARGET)))/$(subst -,_,$1).wasm
 view_out = $(WASM_OUT)/$(subst -,_,$1).wasm
 view_work = $(WASM_OUT)/gate/$(subst -,_,$1).wasm
 VIEW_GATE_TOOLS = tools/view-gate.sh tools/optimize-view.sh tools/wasm-features.sh tools/check-view-abi.py
+.PHONY: views-built
+views-built:
+	+@$(if $(VIEWS_PACKAGES),$(WASM_BUILD) --target-dir $(VIEWS_TARGET) $(VIEWS_PACKAGES),true)
+	+@$(if $(HOST_RANDOM_VIEWS_PACKAGES),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_VIEWS_TARGET) $(HOST_RANDOM_VIEWS_PACKAGES),true)
 define view_rules
 .PHONY: wasm-views/$1
 wasm-views/$1: $(call view_out,$1)
@@ -307,13 +324,11 @@ $(call view_out,$1): $(call view_artifact,$1) $(VIEW_GATE_TOOLS)
 	@cp $$< $(call view_work,$1) && { $$(VIEW_GATE) $1 $(call view_work,$1) || { rm -f $$@ $(call view_work,$1); exit 1; }; } && \
 	  { [ ! -e $(call view_work,$1).unoptimized ] || mv -f $(call view_work,$1).unoptimized $$@.unoptimized; } && \
 	  mv -f $(call view_work,$1) $$@
-$(call view_artifact,$1): FORCE
-	+@$$(call view_build,$1) --target-dir $(call VIEW_TARGET,$1) -p $1
+$(call view_artifact,$1): views-built
+	@:
 endef
 $(foreach v,$(VIEWS),$(eval $(call view_rules,$(v))))
 
-.PHONY: FORCE
-FORCE:
 
 ## builds every VIEW_LINKABLE crate for wasm32-unknown-unknown, plus the
 ## exported view probe of view and the example view, then fails

@@ -12,10 +12,10 @@
 #                   role suite a program proves it fills a role with)
 #   crates/system/  the boot set: programs, valset, identity and blobs, one
 #                   crate each in the same shape as the app programs
-#   crates/app/     the app programs: chat and forge (each one crate: types and
-#                   rules always, the wasm exports behind the `program`
-#                   feature), chat-view and forge-view (which link their
-#                   program crate with the feature off) and the system views
+#   crates/app/     the app programs (each a library, its wasm exports in its
+#                   `program/` crate and its describe module in its
+#                   `describe/` crate) and the views (each a cdylib over the
+#                   program crates it reads)
 #   crates/halo-extension-*/ an extension each: its `contract`, its program
 #                   (`chain`) and the code its halo placements run (`halo`)
 #   crates/lib/     libraries a program links: gitcore (git objects, packs,

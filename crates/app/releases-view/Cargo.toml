@@ -10,10 +10,6 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-default = ["export"]
-export = []
-
 [dependencies]
 view = { path = "../../sdk/view" }
 # The program crates: what each went live as, the words told of it, and the tokens
