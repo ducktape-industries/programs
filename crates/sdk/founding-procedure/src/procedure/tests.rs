@@ -23,8 +23,6 @@ const FOUNDER: [u8; 32] = [1; 32];
 const NODE: [u8; 32] = [2; 32];
 const HALO: [u8; 32] = [3; 32];
 const FOUNDER_ACCOUNT: u64 = 10;
-const SEEDED: &str = "6f94de771291697654b2e7b1f7b54a4aed6c65e6";
-const SEED: &str = "[[seed]]\nrepo = \"programs\"\ncommit = \"6f94de771291697654b2e7b1f7b54a4aed6c65e6\"\nref = \"refs/heads/main\"\npack = \"programs.pack\"\n";
 
 fn interface(program: &str) -> Interface {
     let name = program.rsplit('/').next().unwrap_or(program);
@@ -52,7 +50,6 @@ struct Chain {
     listing: Vec<String>,
     listed: Vec<String>,
     policies: Vec<ownership::Policy>,
-    refs: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -62,7 +59,6 @@ struct Fake {
     sent: RefCell<Vec<String>>,
     asked: RefCell<Vec<String>>,
     found: RefCell<Option<Found>>,
-    seed: Option<&'static str>,
     fails: Option<&'static str>,
     running: Option<Vec<&'static str>>,
     unlisted: bool,
@@ -277,20 +273,6 @@ impl Fake {
                 });
                 abi::encode(&programs_contract::Reply::Program { height: 0, entry })
             }
-            "forge" => {
-                let forge::Query::Refs { repo, .. } = decoded(query) else {
-                    panic!("forge is asked another query than Refs");
-                };
-                let held = chain.refs.iter().filter(|(of, _)| *of == repo);
-                let refs = held.map(|(_, target)| forge::RefInfo {
-                    name: b"refs/heads/main".to_vec(),
-                    target: target.clone(),
-                });
-                abi::encode(&forge::Reply::Refs {
-                    height: 0,
-                    page: page(refs.collect()),
-                })
-            }
             "files" => abi::encode(&match decoded::<files::Query>(query) {
                 files::Query::Stat { .. } => files::Reply::Stat {
                     snapshot: None,
@@ -369,12 +351,6 @@ impl Fake {
                 }
                 _ => abi::encode(&2u64),
             },
-            "forge" => {
-                if let forge::Op::Push { repo, .. } = decoded(op) {
-                    chain.refs.push((repo, SEEDED.to_owned()));
-                }
-                Vec::new()
-            }
             "ownership" => match decoded::<ownership::Op>(op) {
                 ownership::Op::Create { name, write } => {
                     let id = 30 + chain.policies.len() as u64;
@@ -473,14 +449,6 @@ impl Port for Fake {
                 key: NODE.to_vec(),
                 proof: vec![9],
             })),
-            Request::Read { path, offset, len } => {
-                assert_eq!(path, "seed/seed.toml");
-                let read = self.seed.map(|seed| {
-                    let rest = seed.as_bytes().iter().skip(offset as usize);
-                    rest.take(len as usize).copied().collect()
-                });
-                Answer::Read(Ok(read))
-            }
             other => panic!("the procedure requests {other:?} of the node"),
         };
         async move { answer }
@@ -664,56 +632,4 @@ fn the_newest_of_each_family_is_offered_first() {
         offered("Haiku 3"),
     ];
     assert_eq!(super::models::newest(&models), [1, 2]);
-}
-
-#[test]
-fn a_pack_that_carries_seeds_pushes_each_once_as_a_shallow_commit() {
-    let fake = Fake {
-        seed: Some(SEED),
-        ..Fake::default()
-    };
-    let start = Start {
-        halo: vec!["203.0.113.7:7000".into()],
-        founded: None,
-    };
-    run(&fake, start).unwrap();
-    let seeding = ["forge Create", "blobs Put", "forge Push", "blobs Taken"];
-    let forge = ops(&fake, "forge");
-    assert_eq!(forge, ["forge Create", "forge Push"]);
-    let sent = fake.sent.borrow().clone();
-    let at = sent.iter().position(|sent| sent == "forge Create").unwrap();
-    let taken = sent.iter().position(|sent| sent == "blobs Taken").unwrap();
-    assert_eq!(taken, at + 2);
-    assert!(seeding.iter().all(|op| sent.iter().any(|sent| sent == op)));
-    let found = fake.found.borrow().clone().unwrap();
-    fake.sent.borrow_mut().clear();
-    let again = Start {
-        halo: Vec::new(),
-        founded: Some(Founded {
-            found,
-            genesis: Genesis {
-                node: NODE.to_vec(),
-                halo: HALO.to_vec(),
-                read: Vec::new(),
-            },
-        }),
-    };
-    run(&fake, again).unwrap();
-    assert!(!fake.sent.borrow().iter().any(|sent| sent == "forge Push"));
-}
-
-#[test]
-fn the_seed_push_names_its_commit_shallow_before_its_ref() {
-    use gitcore::wire::pktline::{Pkt, Reader};
-    let request = super::seed::request_of(SEEDED, "refs/heads/main");
-    let packets: Vec<Pkt> = Reader::new(&request).collect::<Result<_, _>>().unwrap();
-    let shallow = format!("shallow {SEEDED}");
-    let zero = "0".repeat(40);
-    let command = format!("{zero} {SEEDED} refs/heads/main\0report-status");
-    let expected = [
-        Pkt::Data(shallow.as_bytes()),
-        Pkt::Data(command.as_bytes()),
-        Pkt::Flush,
-    ];
-    assert_eq!(packets, expected);
 }

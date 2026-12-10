@@ -143,25 +143,3 @@ pub async fn written(port: &impl Port, program: &str, after: u64) -> Result<u64,
         other => Err(unexpected("a wait on a program's writes", &other)),
     }
 }
-
-pub async fn read(port: &impl Port, path: &str) -> Result<Option<Vec<u8>>, Refused> {
-    let mut bytes = Vec::new();
-    loop {
-        let request = Request::Read {
-            path: path.to_owned(),
-            offset: bytes.len() as u64,
-            len: files::CHUNK_SIZE,
-        };
-        let page = match port.call(request).await {
-            Answer::Read(Ok(Some(page))) => page,
-            Answer::Read(Ok(None)) => return Ok(None),
-            Answer::Read(Err(why)) => return Err(why),
-            other => return Err(unexpected("a read", &other)),
-        };
-        let last = (page.len() as u64) < files::CHUNK_SIZE;
-        bytes.extend(page);
-        if last {
-            return Ok(Some(bytes));
-        }
-    }
-}

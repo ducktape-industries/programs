@@ -4,7 +4,6 @@ mod call;
 mod models;
 mod network;
 mod pack;
-mod seed;
 mod setup;
 mod team;
 #[cfg(test)]
@@ -19,7 +18,6 @@ use crate::port::{Port, Refused};
 
 const MODEL: &str = "model";
 const CROSSPOND: &str = "crosspond";
-const FORGE: &str = "forge";
 const HARNESS: &str = "harness";
 const PROGRAMS: &str = "programs";
 
@@ -80,36 +78,28 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
     };
     let model_runs = runs(port, MODEL).await?;
     let link_runs = runs(port, CROSSPOND).await?;
-    let forge_runs = runs(port, FORGE).await?;
     let team_runs = runs(port, HARNESS).await?;
     let mut steps = Steps::default();
     let founded = steps.add("Network founded", format!("Reached at {}", found.halo));
-    let account = steps.add("Your account", "Signed by this device");
+    let account = steps.add("Your account", "Creating it for the key this device holds");
     let vote = steps.add(
         "Your validator vote",
-        "This node's vote, held by your account",
+        "Giving your account this node's vote",
     );
     let codes = steps.add(
         "Program code",
-        "Held for each program a node of this network can run",
+        "Holding the code of each program a node of this network can run",
     );
-    let model =
-        model_runs.then(|| steps.add("Models", "This node holds the model accounts you add"));
+    let model = model_runs.then(|| {
+        steps.add(
+            "Models",
+            "Placing them on this node, which holds the model accounts you add",
+        )
+    });
     let link = link_runs.then(|| {
         steps.add(
             "Links to other networks",
-            "This node carries the links you approve",
-        )
-    });
-    let seeds = match forge_runs {
-        true => seed::listed(port).await?,
-        false => Vec::new(),
-    };
-    let seeding = (!seeds.is_empty()).then(|| {
-        let repos: Vec<&str> = seeds.iter().map(|seed| seed.repo.as_str()).collect();
-        steps.add(
-            "Repositories",
-            format!("{}, in this network's forge", repos.join(", ")),
+            "Placing them on this node, which carries the links you approve",
         )
     });
     steps.mark(port, founded, Progress::Done);
@@ -127,9 +117,6 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
             .run(port, link, network::place(port, &genesis.halo, CROSSPOND))
             .await?;
     }
-    if let Some(seeding) = seeding {
-        steps.run(port, seeding, seed::seed(port, &seeds)).await?;
-    }
     if !team_runs {
         return Ok(());
     }
@@ -140,11 +127,11 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
     );
     let accounts = steps.add(
         "Team accounts",
-        format!("{}, managed by your account", names.join(", ")),
+        format!("Creating {}, managed by your account", names.join(", ")),
     );
     let files = steps.add(
         "Prompts and tools",
-        "Each member's prompt and where it listens, written to files",
+        "Writing each member's prompt and where it listens to files",
     );
     let rooms = steps.add("Rooms", team::rooms());
     let hello = steps.add(&team::hello(), format!("In #{}", team::room()));
