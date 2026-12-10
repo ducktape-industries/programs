@@ -1,43 +1,12 @@
-//! Files write-key filter pinned to programs ab5af26eb15cf01520c1aaffbb93040db2886ee6.
-//! Internal-layout dependency: files/state.rs CHANGED/TOUCHED, commit.rs record,
-//! store/key.rs String encoding. Unknown/malformed keys fail open to a Stat pass.
+//! Whether a files commit touches a town manifest, read from the keys its block writes through
+//! files' own tables. Unknown or malformed keys fail open to a Stat pass.
 //! Identity deliberately stays conservative: no public Written account mapping.
+use files::tables::{
+    CHANGED, COUNT, DIFFS, GUARDED, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, TOUCHED,
+    WATCHERS,
+};
 use view::methods::Change;
 
-#[cfg(test)]
-fn string_key(prefix: &[u8], path: &str) -> Vec<u8> {
-    let mut key = prefix.to_vec();
-    for b in path.bytes() {
-        key.push(b);
-        if b == 0 {
-            key.push(255);
-        }
-    }
-    key.extend([0, 0]);
-    key
-}
-fn path(key: &[u8], prefix: &[u8]) -> Option<String> {
-    let mut bytes = key.strip_prefix(prefix)?.iter().copied();
-    let mut out = Vec::new();
-    while let Some(b) = bytes.next() {
-        if b != 0 {
-            out.push(b);
-            continue;
-        }
-        match bytes.next()? {
-            255 => out.push(0),
-            0 => {
-                return if bytes.next().is_none() {
-                    String::from_utf8(out).ok()
-                } else {
-                    None
-                };
-            }
-            _ => return None,
-        }
-    }
-    None
-}
 fn ancestor(parent: &str, leaf: &str) -> bool {
     parent == "/"
         || parent == leaf
@@ -45,15 +14,18 @@ fn ancestor(parent: &str, leaf: &str) -> bool {
             .strip_prefix(parent)
             .is_some_and(|rest| rest.starts_with('/'))
 }
-/// Guard mutation changes trust even when immutable manifest bytes did not.
-/// A feed reset may have missed such a mutation, so it rechecks ownership too.
+// Guard mutation changes trust even when immutable manifest bytes did not.
+// A feed reset may have missed such a mutation, so it rechecks ownership too.
 pub fn files_revalidate(change: Option<&Change>, manifest: &str) -> bool {
     let Some(change) = change else {
         return true;
     };
     change.keys.iter().any(|key| {
-        key.starts_with(b"guarded/")
-            && path(key, b"guarded/").is_none_or(|p| ancestor(&p, manifest))
+        GUARDED.owns(key)
+            && GUARDED
+                .key_of(key)
+                .ok()
+                .is_none_or(|p| ancestor(&p, manifest))
     })
 }
 pub fn files_affects(change: Option<&Change>, manifest: &str) -> bool {
@@ -63,25 +35,23 @@ pub fn files_affects(change: Option<&Change>, manifest: &str) -> bool {
     let mut has_paths = false;
     let mut head = false;
     for key in &change.keys {
-        if key == b"head" {
+        if HEAD.owns(key) {
             head = true;
-            continue;
-        }
-        if key.starts_with(b"touched/") || key.starts_with(b"guarded/") {
-            let prefix = if key.starts_with(b"touched/") {
-                b"touched/".as_slice()
+        } else if TOUCHED.owns(key) || GUARDED.owns(key) {
+            let path = if TOUCHED.owns(key) {
+                TOUCHED.key_of(key)
             } else {
-                b"guarded/".as_slice()
+                GUARDED.key_of(key)
             };
-            let Some(p) = path(key, prefix) else {
+            let Ok(p) = path else {
                 return true;
             };
             has_paths = true;
             if ancestor(&p, manifest) {
                 return true;
             }
-        } else if key.starts_with(b"changed/") {
-            let Some(p) = path(key, b"changed/") else {
+        } else if CHANGED.owns(key) {
+            let Ok(p) = CHANGED.key_of(key) else {
                 return true;
             };
             has_paths = true;
@@ -90,17 +60,13 @@ pub fn files_affects(change: Option<&Change>, manifest: &str) -> bool {
             if p == manifest {
                 return true;
             }
-        } else if !(key == b"count"
-            || key == b"recorded_from"
-            || [
-                b"history/".as_slice(),
-                b"snapshot/",
-                b"diff/",
-                b"pin/",
-                b"watchers/",
-            ]
-            .iter()
-            .any(|p| key.starts_with(p)))
+        } else if !(COUNT.owns(key)
+            || RECORDED_FROM.owns(key)
+            || HISTORY.owns(key)
+            || SNAPSHOTS.owns(key)
+            || DIFFS.owns(key)
+            || PINS.owns(key)
+            || WATCHERS.owns(key))
         {
             return true;
         }
@@ -111,12 +77,19 @@ pub fn files_affects(change: Option<&Change>, manifest: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn change(paths: &[(&[u8], &str)]) -> Change {
+    fn touched(p: &str) -> Vec<u8> {
+        TOUCHED.key(&p.to_owned())
+    }
+    fn changed(p: &str) -> Vec<u8> {
+        CHANGED.key(&p.to_owned())
+    }
+    fn guarded(p: &str) -> Vec<u8> {
+        GUARDED.key(&p.to_owned())
+    }
+    fn change(keys: Vec<Vec<u8>>) -> Change {
         Change {
             height: 1,
-            keys: std::iter::once(b"head".to_vec())
-                .chain(paths.iter().map(|(prefix, p)| string_key(prefix, p)))
-                .collect(),
+            keys: std::iter::once(HEAD.key()).chain(keys).collect(),
         }
     }
     #[test]
@@ -129,7 +102,7 @@ mod tests {
             "/home",
             "/",
         ] {
-            assert!(files_affects(Some(&change(&[(b"touched/", p)])), manifest));
+            assert!(files_affects(Some(&change(vec![touched(p)])), manifest));
         }
         for p in [
             "/home/a/log",
@@ -138,22 +111,22 @@ mod tests {
             "/home/ab",
         ] {
             assert!(!files_affects(
-                Some(&change(&[(b"touched/", p), (b"changed/", "/home")])),
+                Some(&change(vec![touched(p), changed("/home")])),
                 manifest
             ));
         }
         assert!(files_affects(
-            Some(&change(&[(b"changed/", manifest)])),
+            Some(&change(vec![changed(manifest)])),
             manifest
         ));
         assert!(files_affects(
-            Some(&change(&[(b"guarded/", "/home/a/town")])),
+            Some(&change(vec![guarded("/home/a/town")])),
             manifest
         ));
         assert!(!files_affects(
-            Some(&change(&[
-                (b"touched/", "/home/a/town/appearance.json"),
-                (b"changed/", "/home/a/town")
+            Some(&change(vec![
+                touched("/home/a/town/appearance.json"),
+                changed("/home/a/town")
             ])),
             manifest
         ));
@@ -183,33 +156,11 @@ mod tests {
     fn guard_mutation_or_feed_reset_rechecks_trust_but_content_change_only_stats() {
         let m = "/home/a/town/resident.json";
         assert!(files_revalidate(None, m));
-        assert!(files_revalidate(
-            Some(&change(&[(b"guarded/", "/home/a")])),
-            m
-        ));
-        assert!(!files_revalidate(Some(&change(&[(b"touched/", m)])), m));
+        assert!(files_revalidate(Some(&change(vec![guarded("/home/a")])), m));
+        assert!(!files_revalidate(Some(&change(vec![touched(m)])), m));
         assert!(!files_revalidate(
-            Some(&change(&[(b"guarded/", "/home/b")])),
+            Some(&change(vec![guarded("/home/b")])),
             m
         ));
-    }
-    #[test]
-    fn public_guard_key_matches_pinned_string_encoder() {
-        for p in ["/home/a/town", "/home/雪/town", "/home/a\0b"] {
-            assert_eq!(string_key(b"guarded/", p), files::guard_key(p));
-        }
-    }
-    #[test]
-    fn pinned_source_tables_and_record_semantics_still_match() {
-        let state = include_str!("../../files/src/state.rs");
-        assert!(state.contains("CHANGED: Map<String, u64> = Map::new(\"changed/\")"));
-        assert!(state.contains("TOUCHED: Map<String, u64> = Map::new(\"touched/\")"));
-        let commit = include_str!("../../files/src/commit.rs");
-        assert!(commit.contains("TOUCHED.put(ctx, &join(segments), &seq)"));
-        assert!(
-            commit
-                .contains("changed.extend((1..=segments.len()).map(|len| join(&segments[..len])))")
-        );
-        assert!(commit.contains("CHANGED.put(ctx, &path, &seq)"));
     }
 }
