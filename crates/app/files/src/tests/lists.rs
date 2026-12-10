@@ -341,3 +341,23 @@ fn a_file_beneath_a_chat_message_is_its_creators_alone_with_no_list() {
     assert_eq!(code_of(refused), code::UNAUTHORIZED);
     commit_as(&chain, signed(ADA), remove()).unwrap();
 }
+
+#[test]
+fn a_list_keeps_the_account_that_set_it_when_another_takes_its_owners_name() {
+    let chain = chain();
+    write(&chain, ADA, "/home/ada/scout/config").unwrap();
+    list(&chain, ADA, "/home/ada/scout", Some(Ownership::Owner)).unwrap();
+    chain.profile(profile(1, "ada l"));
+    chain.profile(profile(2, "ada"));
+    assert_eq!(
+        owner(&chain, "/home/ada/scout"),
+        Some(Party::Account(1)),
+        "the list's owner is an account, not a name"
+    );
+    assert_eq!(
+        code_of(write(&chain, BO, "/home/ada/scout/config")),
+        code::UNAUTHORIZED,
+        "the name's new holder"
+    );
+    write(&chain, ADA, "/home/ada/scout/config").unwrap();
+}

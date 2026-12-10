@@ -559,3 +559,73 @@ fn a_post_keeps_the_client_its_frame_names_and_one_naming_none_keeps_none() {
     let app = Some("ducktape-app/1 (linux; cef)".to_owned());
     assert_eq!(clients, vec![(2, None), (1, app), (3, None)]);
 }
+
+#[test]
+fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
+    use crate::state::{HEADS, MESSAGE_IDS, MESSAGES, POSTED_IN, ROOM_WORDS, ROOTS, WORDS};
+    let mut chat = Talk::with_room(Posting::Anyone);
+    let body = "one two three #ship #launch";
+    let room = key(GENERAL);
+    let posted = written(&mut chat, post(GENERAL, "m1", body, None));
+    let row = MESSAGES.key(&(room.clone(), 1u64));
+    let message = MESSAGE_IDS.key(&"m1".to_owned());
+    let time = u64::MAX - chat.height * 1000;
+    let postings = |words: &[&str]| -> std::collections::BTreeSet<Vec<u8>> {
+        words
+            .iter()
+            .flat_map(|word| {
+                let word = word.to_string();
+                [
+                    WORDS.key(&(word.clone(), time, u64::MAX - 1, room.clone())),
+                    ROOM_WORDS.key(&(room.clone(), word, time, u64::MAX - 1)),
+                ]
+            })
+            .collect()
+    };
+    let mut expected = std::collections::BTreeSet::from([
+        row.clone(),
+        message.clone(),
+        HEADS.key(&room),
+        ROOTS.key(&(room.clone(), u64::MAX - 1)),
+        POSTED_IN.key(&(2u64, room.clone())),
+    ]);
+    expected.extend(postings(&[
+        "one", "two", "three", "ship", "launch", "#ship", "#launch",
+    ]));
+    assert_eq!(
+        posted, expected,
+        "a root post writes its point keys and postings"
+    );
+    let stored = chat.store.borrow().state[&row].clone();
+    let bodies = stored
+        .windows(body.len())
+        .filter(|at| *at == body.as_bytes())
+        .count();
+    assert_eq!(bodies, 1, "the row keeps its body once");
+
+    let edited = written(&mut chat, edit(1, "one four #ship #other"));
+    let removed = postings(&["two", "three", "launch", "#launch"]);
+    let added = postings(&["four", "other", "#other"]);
+    let mut expected = std::collections::BTreeSet::from([row, message]);
+    expected.extend(removed.iter().cloned());
+    expected.extend(added.iter().cloned());
+    assert_eq!(
+        edited, expected,
+        "an edit writes its row, its message-id key and its posting delta"
+    );
+    let held = chat.store.borrow();
+    assert!(
+        removed.iter().all(|key| !held.state.contains_key(key)),
+        "old postings are removed"
+    );
+    assert!(
+        added.iter().all(|key| held.state.contains_key(key)),
+        "new postings are inserted"
+    );
+}
+
+fn written(chat: &mut Talk, op: Op) -> std::collections::BTreeSet<Vec<u8>> {
+    chat.store.borrow_mut().touched.clear();
+    chat.ok(&BO, op);
+    chat.store.borrow().touched.keys().cloned().collect()
+}
