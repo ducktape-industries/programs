@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use files::{Change, DiffEntry, DiffKind, EntryInfo, Node, Principal, SnapshotRow};
 use view::Image;
-use view::design::{date, grouped, plural};
+use view::design::{byte_size, date, grouped, plural};
 
 use crate::state::{Holds, Names, NoHome, Note, Opened, PREVIEW, Place, holds_by_name, name_of};
 use crate::write::{ListChoice, Naming, Write};
@@ -190,23 +190,12 @@ pub fn empty_folder(writable: bool) -> &'static str {
     }
 }
 
-/// A count of bytes, in the unit that reads best.
-pub fn size(bytes: u64) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = KB * 1024;
-    match bytes {
-        bytes if bytes < KB => plural(bytes, "byte", "bytes"),
-        bytes if bytes < MB => format!("{:.1} KB", bytes as f64 / KB as f64),
-        bytes => format!("{:.1} MB", bytes as f64 / MB as f64),
-    }
-}
-
 /// What a folder's row says under its name: how many entries, how big,
 /// or where a link points.
 pub fn entry_caption(node: &Node) -> String {
     match node {
         Node::Dir { entries, .. } => plural(*entries, "item", "items"),
-        Node::File { size: bytes, .. } => size(*bytes),
+        Node::File { size: bytes, .. } => byte_size(*bytes),
         Node::Symlink { target } => format!("→ {target}"),
     }
 }
@@ -249,14 +238,14 @@ pub fn picture(file: &Opened) -> Result<&Arc<Image>, String> {
 pub fn cut(size: u64) -> String {
     format!(
         "Showing the first {} of {}; a file this large is not edited here.",
-        self::size(PREVIEW),
-        self::size(size)
+        byte_size(PREVIEW),
+        byte_size(size)
     )
 }
 
 /// What a file that is not text shows in place of its bytes.
 pub fn not_text(size: u64) -> String {
-    format!("{} that are not text.", self::size(size))
+    format!("{} that are not text.", byte_size(size))
 }
 
 /// The snapshot's place in the history.

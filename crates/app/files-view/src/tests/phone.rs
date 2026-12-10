@@ -55,7 +55,7 @@ fn a_file_screen_shows_what_it_is_and_its_text() {
     tap(&mut cx, "files/entry/notes.txt");
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());
     assert!(cx.has_text(words::kind(&file(), Holds::Text)));
-    assert!(cx.has_text(&words::size(NOTES.len() as u64)));
+    assert!(cx.has_text(&view::design::byte_size(NOTES.len() as u64)));
 }
 
 #[test]

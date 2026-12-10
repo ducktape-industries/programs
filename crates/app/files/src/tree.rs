@@ -147,7 +147,7 @@ struct Dir {
 enum Walk<'e> {
     Edited(&'e Slot),
     Stored(BlobId),
-    Leaf,
+    Leaf(Node),
     Gone,
 }
 
@@ -188,11 +188,23 @@ impl TreeEdit {
     }
 
     pub(crate) fn holds(&self, ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
+        Ok(!matches!(self.reach(ctx, segments)?, Walk::Gone))
+    }
+
+    pub(crate) fn file(&self, ctx: &QueryCtx, segments: &[String]) -> Result<Option<Node>, Error> {
+        Ok(match self.reach(ctx, segments)? {
+            Walk::Edited(Slot::Kept(node @ Node::File { .. }, _)) => Some(node.clone()),
+            Walk::Leaf(node @ Node::File { .. }) => Some(node),
+            _ => None,
+        })
+    }
+
+    fn reach(&self, ctx: &QueryCtx, segments: &[String]) -> Result<Walk<'_>, Error> {
         let mut at = Walk::Edited(&self.root);
         for name in segments {
             at = self.step(ctx, at, name)?.1;
         }
-        Ok(!matches!(at, Walk::Gone))
+        Ok(at)
     }
 
     pub(crate) fn keep(&mut self, id: BlobId, body: Vec<u8>) {
@@ -365,7 +377,7 @@ impl TreeEdit {
             Walk::Edited(Slot::Kept(Node::Dir { tree, .. }, _)) => self.stored(ctx, *tree, name),
             Walk::Stored(tree) => self.stored(ctx, tree, name),
             Walk::Edited(Slot::Kept(Node::File { .. } | Node::Symlink { .. }, _))
-            | Walk::Leaf
+            | Walk::Leaf(_)
             | Walk::Gone => Ok((None, Walk::Gone)),
         }
     }
@@ -379,7 +391,7 @@ impl TreeEdit {
         let mut dir = tree_of(ctx, &self.bodies, &dir)?;
         let next = match dir.entries.remove(name) {
             Some(Node::Dir { tree, .. }) => Walk::Stored(tree),
-            Some(Node::File { .. } | Node::Symlink { .. }) => Walk::Leaf,
+            Some(node @ (Node::File { .. } | Node::Symlink { .. })) => Walk::Leaf(node),
             None => Walk::Gone,
         };
         Ok((dir.access.remove(name), next))

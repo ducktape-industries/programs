@@ -194,6 +194,17 @@ pub(crate) fn hold_head() -> Op {
     Op::HoldHead { after: None }
 }
 
+pub(crate) fn index_extensions() -> Op {
+    Op::IndexExtensions { limit: 200 }
+}
+
+pub(crate) fn find_by_extension() -> Query {
+    Query::FindByExtension {
+        extension: "grida".into(),
+        page: every(),
+    }
+}
+
 pub(crate) fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,

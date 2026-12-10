@@ -645,7 +645,7 @@ fn an_image_shows_as_its_picture() {
     let under = format!(
         "{} · {}",
         words::kind(&file(), Holds::Picture),
-        words::size(PNG.len() as u64)
+        view::design::byte_size(PNG.len() as u64)
     );
     assert!(shows(&cx, &under), "{:?}", cx.texts());
     assert!(

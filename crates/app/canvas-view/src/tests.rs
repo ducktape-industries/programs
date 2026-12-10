@@ -1,8 +1,11 @@
-//! The view over a test host: the page's room socket accepted and joined to the document files
-//! hold at the room's path.
-use files::{BlobId, Contents, EntryInfo, Node, Reply};
+//! The view over a test host: the canvases files lists, and the page's room socket accepted and
+//! joined to the document files hold at the room's path.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use files::{BlobId, Contents, EntryInfo, Node, PageResponse, Reply};
 use serde_json::{Value, json};
-use view::methods::Framed;
+use view::methods::{Change as Changed, Framed};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::{self, Event, WebCommand};
 
@@ -10,7 +13,42 @@ use super::*;
 
 const SNAPSHOT: BlobId = BlobId::Sha256([5; 32]);
 
+const ROOM: &str = "main";
+
 const EDITOR: &str = "grida-main";
+
+const PLAN: &str = "/shared/grida/plan.grida";
+
+const OLDER: &str = "/home/eddy/a.grida";
+
+const OLDEST: &str = "/shared/design/b.grida";
+
+const FIRST: PageRequest = PageRequest {
+    after: None,
+    limit: None,
+};
+
+fn listing(paths: &[&str], next: Option<Vec<u8>>) -> Reply {
+    let items = (paths.iter())
+        .map(|path| EntryInfo {
+            path: (*path).to_owned(),
+            node: Node::File {
+                file: BlobId::Sha256([6; 32]),
+                size: 2048,
+                exec: false,
+            },
+            meta: Default::default(),
+        })
+        .collect();
+    Reply::Listing {
+        snapshot: Some(SNAPSHOT),
+        entries: PageResponse {
+            height: 1,
+            items,
+            next,
+        },
+    }
+}
 
 fn handler(cx: &TestAppContext, key: &str) -> u32 {
     let wire::Node::Web {
@@ -62,10 +100,18 @@ fn sent(commands: &[WebCommand]) -> Vec<Value> {
         .collect()
 }
 
+fn edit(cx: &mut TestAppContext, routes: &StreamSender<HostRoute>, path: &str) {
+    routes.send(path.to_owned());
+    cx.run_until_parked();
+    cx.simulate_click("canvas/edit");
+    cx.run_until_parked();
+}
+
 fn opened(file: Option<&'static str>) -> TestAppContext {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
             files::Query::Stat { path, at: None } if path == path_of(ROOM) => {
                 let entry = file.map(|text| EntryInfo {
                     path,
@@ -94,12 +140,148 @@ fn opened(file: Option<&'static str>) -> TestAppContext {
             }
             other => panic!("unexpected query: {other:?}"),
         });
+    let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
+    edit(&mut cx, &routes, &path_of(ROOM));
     let url = format!("{ROOMS}{ROOM}?schema=1");
     let accepted = settle(&mut cx, SocketEvent::Opened { url });
     assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
     cx
+}
+
+type Asked = Rc<RefCell<Vec<PageRequest>>>;
+
+fn shelved(
+    answer: impl Fn(&PageRequest) -> Result<Reply, Error> + 'static,
+) -> (TestAppContext, Asked, StreamSender<HostRoute>) {
+    let asked = Asked::default();
+    let seen = asked.clone();
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { extension, page } => {
+                assert_eq!(extension, EXTENSION);
+                seen.borrow_mut().push(page.clone());
+                answer(&page)
+            }
+            other => panic!("unexpected query: {other:?}"),
+        });
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Canvas>();
+    cx.run_until_parked();
+    (cx, asked, routes)
+}
+
+fn two_pages(page: &PageRequest) -> Result<Reply, Error> {
+    match page.after {
+        None => Ok(listing(&[PLAN, OLDER], Some(b"older".to_vec()))),
+        Some(_) => Ok(listing(&[OLDEST], None)),
+    }
+}
+
+fn row(path: &str) -> String {
+    format!("canvas/at:{path}")
+}
+
+fn shown_before(cx: &TestAppContext, first: &str, then: &str) -> bool {
+    let tree = format!("{:?}", cx.root());
+    let at = |path: &str| tree.find(&row(path));
+    matches!((at(first), at(then)), (Some(first), Some(then)) if first < then)
+}
+
+#[test]
+fn with_no_canvas_opened_the_app_lists_the_canvases_files_holds_newest_first() {
+    let (cx, asked, _routes) = shelved(two_pages);
+    assert_eq!(*asked.borrow(), [FIRST]);
+    assert!(cx.find("canvas/heading").is_some());
+    assert!(cx.find(EDITOR).is_none(), "no canvas opens by itself");
+    assert!(shown_before(&cx, PLAN, OLDER), "rows keep files' order");
+    assert!(cx.find(&row(OLDEST)).is_none());
+}
+
+#[test]
+fn more_asks_for_the_page_after_the_last_and_shows_it_under_the_first() {
+    let (mut cx, asked, _routes) = shelved(two_pages);
+    cx.simulate_click("canvas/more");
+    cx.run_until_parked();
+    assert_eq!(
+        asked.borrow().last().unwrap().after,
+        Some(b"older".to_vec())
+    );
+    assert!(shown_before(&cx, OLDER, OLDEST));
+    assert!(shown_before(&cx, PLAN, OLDER));
+    assert!(
+        cx.find("canvas/more").is_none(),
+        "the last page asks no more"
+    );
+}
+
+#[test]
+fn a_row_opens_its_canvas_and_the_bar_goes_back_to_the_list() {
+    let (mut cx, asked, _routes) = shelved(two_pages);
+    cx.simulate_click(&row(PLAN));
+    cx.run_until_parked();
+    assert!(cx.find("grida-viewer-plan").is_some());
+    assert!(cx.find("canvas/heading").is_none());
+    cx.simulate_click("canvas/list");
+    cx.run_until_parked();
+    assert!(cx.find("grida-viewer-plan").is_none());
+    assert!(cx.find("canvas/heading").is_some());
+    assert_eq!(asked.borrow().len(), 2, "the list is asked again");
+    assert_eq!(asked.borrow()[1], FIRST);
+}
+
+#[test]
+fn a_change_in_files_asks_the_list_again_only_while_it_shows() {
+    let (mut cx, asked, routes) = shelved(two_pages);
+    let changes = cx.host().stream::<Changes<files::Files>>();
+    let changed = || {
+        Some(Changed {
+            height: 4,
+            keys: Vec::new(),
+        })
+    };
+    changes.send(changed());
+    cx.run_until_parked();
+    assert_eq!(asked.borrow().len(), 2);
+    routes.send(PLAN.to_owned());
+    cx.run_until_parked();
+    changes.send(changed());
+    cx.run_until_parked();
+    assert_eq!(asked.borrow().len(), 2, "an opened canvas asks for no list");
+}
+
+#[test]
+fn a_change_in_files_keeps_the_pages_more_loaded() {
+    let (mut cx, asked, _routes) = shelved(two_pages);
+    cx.simulate_click("canvas/more");
+    cx.run_until_parked();
+    let changes = cx.host().stream::<Changes<files::Files>>();
+    changes.send(Some(Changed {
+        height: 4,
+        keys: Vec::new(),
+    }));
+    cx.run_until_parked();
+    let older = PageRequest {
+        after: Some(b"older".to_vec()),
+        limit: None,
+    };
+    assert_eq!(
+        *asked.borrow(),
+        [FIRST, older.clone(), FIRST, older],
+        "the change reads again both pages shown"
+    );
+    assert!(shown_before(&cx, PLAN, OLDER));
+    assert!(shown_before(&cx, OLDER, OLDEST));
+}
+
+#[test]
+fn no_canvases_and_a_refused_list_each_say_so() {
+    let (cx, _asked, _routes) = shelved(|_| Ok(listing(&[], None)));
+    assert!(cx.find("canvas/none").is_some());
+    let (cx, _asked, _routes) = shelved(|_| Err(view::host::malformed("no files".to_owned())));
+    assert!(cx.find("canvas/canvases-refused").is_some());
 }
 
 const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
@@ -108,6 +290,7 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FrameGiven>) {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
             files::Query::Stat { path, at: None } if path == path_of("plan") => {
                 let node = Node::File {
                     file: BlobId::Sha256([6; 32]),
@@ -253,30 +436,27 @@ fn a_files_path_opens_as_the_room_whose_file_it_is() {
 
 #[test]
 fn a_canvas_link_the_app_opens_shows_that_canvas() {
-    let mut cx = TestAppContext::new();
-    let routes = cx.host().stream::<HostRoute>();
-    cx.open::<Canvas>();
-    cx.run_until_parked();
+    let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
     let page = |cx: &TestAppContext, key: &str| match cx.node(key) {
         wire::Node::Web { url, .. } => url.clone(),
         other => panic!("no web piece: {other:?}"),
     };
-    assert_eq!(page(&cx, EDITOR), "https://grida.co/canvas?room=main");
-    assert!(
-        cx.find("grida-viewer-main").is_none(),
-        "the editor runs no viewer behind it"
-    );
-    routes.send("/shared/grida/plan.grida".to_owned());
+    assert!(cx.find(EDITOR).is_none(), "no editor runs with no canvas");
+    routes.send(PLAN.to_owned());
     cx.run_until_parked();
     assert_eq!(page(&cx, "grida-viewer-plan"), viewer::page("plan"));
-    assert!(
-        cx.find("grida-viewer-main").is_none(),
-        "the host opens a piece once by its key, so each room's viewer is its own piece"
-    );
     assert!(
         cx.find("grida-plan").is_none(),
         "a routed canvas opens in the viewer"
     );
+    routes.send(OLDER.to_owned());
+    cx.run_until_parked();
+    assert!(
+        cx.find("grida-viewer-plan").is_none(),
+        "the host opens a piece once by its key, so each room's viewer is its own piece"
+    );
+    routes.send(PLAN.to_owned());
+    cx.run_until_parked();
     cx.simulate_click("canvas/edit");
     cx.run_until_parked();
     assert_eq!(page(&cx, "grida-plan"), "https://grida.co/canvas?room=plan");
@@ -320,6 +500,7 @@ fn the_page_reaches_a_canvas_outside_the_folder_only_while_it_is_the_one_opened(
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
             files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
                 snapshot: Some(SNAPSHOT),
                 entry: None,
@@ -329,14 +510,12 @@ fn the_page_reaches_a_canvas_outside_the_folder_only_while_it_is_the_one_opened(
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
-    let elsewhere = room_at("/home/eddy/a.grida").unwrap();
+    edit(&mut cx, &routes, &path_of(ROOM));
+    let elsewhere = room_at(OLDER).unwrap();
     let url = format!("{ROOMS}{elsewhere}");
     let refused = settle(&mut cx, SocketEvent::Opened { url: url.clone() });
     assert_eq!(refused, [WebCommand::SocketClose(1)]);
-    routes.send("/home/eddy/a.grida".to_owned());
-    cx.run_until_parked();
-    cx.simulate_click("canvas/edit");
-    cx.run_until_parked();
+    edit(&mut cx, &routes, OLDER);
     let accepted = settle_at(
         &mut cx,
         &format!("grida-{elsewhere}"),
@@ -351,6 +530,7 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
             files::Query::Stat { path, at: None } if path == path_of(ROOM) => {
                 let node = Node::File {
                     file: BlobId::Sha256([6; 32]),
@@ -385,14 +565,12 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
+    edit(&mut cx, &routes, &path_of(ROOM));
     let main = format!("{ROOMS}{ROOM}");
     let accepted = settle(&mut cx, SocketEvent::Opened { url: main });
     assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
     connect(&mut cx);
-    routes.send("/shared/grida/plan.grida".to_owned());
-    cx.run_until_parked();
-    cx.simulate_click("canvas/edit");
-    cx.run_until_parked();
+    edit(&mut cx, &routes, PLAN);
     let plan = format!("{ROOMS}plan");
     let accepted = settle_at(&mut cx, "grida-plan", SocketEvent::Opened { url: plan });
     assert_eq!(accepted, [WebCommand::SocketAccept(1)]);

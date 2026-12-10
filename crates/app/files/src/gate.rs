@@ -30,7 +30,8 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::PublishKeyPackages { .. }
         | Op::CommitFolder { .. }
         | Op::Sweep { .. }
-        | Op::Rejoin { .. } => Vec::new(),
+        | Op::Rejoin { .. }
+        | Op::IndexExtensions { .. } => Vec::new(),
     }
 }
 

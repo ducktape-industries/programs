@@ -47,7 +47,7 @@ pub use chart::{
     Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,
 };
 pub(crate) use format::set_utc_offset;
-pub use format::{ago, clock, date, day, grouped, initial, local, plural};
+pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
 pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };

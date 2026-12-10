@@ -40,7 +40,11 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             words::kind(&entry.node, file.holds()),
             k,
         ))
-        .child(key_value(words::SIZE, words::size(file.size()), k));
+        .child(key_value(
+            words::SIZE,
+            view::design::byte_size(file.size()),
+            k,
+        ));
     let page = view.page_link(&file.path);
     let shown = match (&entry.node, file.holds(), file.text(), page) {
         (Node::Symlink { target }, _, _, _) => design::section(&k.theme)

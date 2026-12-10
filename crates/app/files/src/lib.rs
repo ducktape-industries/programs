@@ -6,6 +6,7 @@ pub mod client;
 mod commit;
 mod cursor;
 mod examples;
+mod extensions;
 mod gate;
 pub use text_reads::grep;
 mod guards;
@@ -124,6 +125,8 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     },
+    #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
+    IndexExtensions { limit: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -463,6 +466,14 @@ pub enum Query {
     #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "Each head file whose object or a chunk the network no longer holds, as HoldHead found it walking the head, in path order a page at a time: its path, its file object and the ids the network lacks. A commit that puts, links, moves or removes the path, or a folder above it, takes its row off. Paths in a sealed folder the reader may not read are left out.", example = examples::lost)]
     Lost { page: PageRequest },
+    #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
+    #[reads(state::HEAD, state::BY_EXTENSION, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
+    #[tool_query(description = "Every head file whose name ends in a dot and extension (the text after its last dot, never a name's first character), newest created first a page at a time, read from an index every commit keeps rather than a walk of the tree. A file is created by the commit that first put it at its path; rewriting or moving it keeps that, and files created before files recorded its commits come last, in path order. Paths in a sealed folder the reader may not read are left out, so a page may hold fewer than its limit and still go on. An extension that is empty or holds a dot or a slash is refused.", example = examples::find_by_extension)]
+    FindByExtension {
+        extension: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -592,6 +603,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
         Op::Sweep { .. } => ("Sweep identity's removals".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
+        Op::IndexExtensions { .. } => ("Index the head's file extensions".to_owned(), Vec::new()),
         Op::SealedCommit {
             folder,
             epoch,
@@ -662,7 +674,8 @@ fn op_variants_only_append() {
             "CommitFolder",
             "Sweep",
             "Rejoin",
-            "SealedCommit"
+            "SealedCommit",
+            "IndexExtensions"
         ]
     );
 }

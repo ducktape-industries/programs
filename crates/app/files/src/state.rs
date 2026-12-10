@@ -7,7 +7,7 @@ use store::{Item, Kind, Map, Owned};
 
 use crate::objects::digest;
 use crate::paths::join;
-use crate::{DiffEntry, LostFile, PinRow, SnapshotRow};
+use crate::{DiffEntry, LostFile, Node, PinRow, SnapshotRow};
 
 pub const HEAD: Item<SnapshotRow> = Item::new("head");
 pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
@@ -25,11 +25,27 @@ pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
 pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
 pub const CHAIN: Map<(String, u64), Vec<u8>> = Map::new("sealed-chain/");
 pub const LOST: Map<String, LostFile> = Map::new("lost/");
+pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");
+pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extension/");
+pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");
 pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, WELCOMES};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PathGuard {
     pub rev: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Indexed {
+    pub extension: String,
+    pub created: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum ExtensionWalk {
+    Tree { next: Vec<String>, until: u64 },
+    History { next: u64, until: u64 },
+    Done,
 }
 
 impl Kind for PathGuard {

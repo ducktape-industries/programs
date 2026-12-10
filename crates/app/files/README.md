@@ -64,7 +64,22 @@ a chunk the network no longer holds is held as far as it reads and kept as a `lo
 (its path, its file object and the ids the network lacks), so the chain goes on past it;
 `Lost { page }` answers those rows in path order, leaving out paths in a sealed folder the
 reader may not read, and a commit that puts, links, moves or removes a path takes the rows
-at and beneath it off. Reads (stat, list,
+at and beneath it off. Every commit also keeps an index of the head's files by extension
+(the text after a name's last dot, never its first character) and the commit that created
+each: a put at a new path writes the file's row dated to its commit, a put over the file
+keeps the date (one the walk below has not reached yet is left for the walk to date), a
+move that gives a file an extension indexes it, dated to the move once the walk is done
+and left for the walk to date before then, a remove, a symlink or a put over a folder takes the rows at and beneath it
+off, and a move carries them, dates kept, to the new path. `FindByExtension { extension,
+page }` answers a page of that index, the files of one extension newest created first (files
+created before files recorded its commits last, in path order), leaving out paths in a
+sealed folder the reader may not read; it reads the head only. `IndexExtensions { limit }`
+(anyone) fills the index with the files that predate it, limit steps a call, booking the
+next call a block later until it is done: first one folder of the head a step in path order
+(a move into a folder the walk has passed takes the walk back to that folder), then one
+recorded commit a step, oldest first up to the walk's start, dating every indexed file at
+or beneath a path the commit added to that commit, the newest such commit winning; a file
+moved inside a folder before the walk is dated to the move. Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
 let go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a
 path no commit has changed since (the `changed/` and `touched/` rows a base is checked by)

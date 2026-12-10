@@ -830,6 +830,11 @@
               16,
               "SealedCommit",
               "Op__SealedCommit"
+            ],
+            [
+              17,
+              "IndexExtensions",
+              "Op__IndexExtensions"
             ]
           ]
         }
@@ -932,6 +937,21 @@
               [
                 "after",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexExtensions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -2015,6 +2035,11 @@
               24,
               "Lost",
               "Query__Lost"
+            ],
+            [
+              25,
+              "FindByExtension",
+              "Query__FindByExtension"
             ]
           ]
         }
@@ -2079,6 +2104,25 @@
               [
                 "at",
                 "Option<BlobId>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FindByExtension",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "extension",
+                "String"
               ],
               [
                 "page",
@@ -2983,6 +3027,10 @@
               [
                 "SealedCommit",
                 "BlobId"
+              ],
+              [
+                "IndexExtensions",
+                "bool"
               ]
             ]
           }

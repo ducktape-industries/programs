@@ -23,6 +23,9 @@ impl Program for Files {
         if let Op::HoldHead { after } = op {
             return crate::hold::hold_head(ctx, after);
         }
+        if let Op::IndexExtensions { limit } = op {
+            return crate::extensions::index_extensions(ctx, limit);
+        }
         if let Op::Migrate {
             height,
             first,
@@ -54,6 +57,7 @@ impl Program for Files {
             }
             Op::Vacate { paths } => crate::guards::vacate(ctx, paths),
             Op::HoldHead { .. } => Ok(()),
+            Op::IndexExtensions { .. } => Ok(()),
             Op::Migrate { .. } => Ok(()),
             Op::SealFolder {
                 path,
@@ -224,6 +228,10 @@ impl Program for Files {
                 ctx, &path, after, limit,
             )?)),
             Query::Lost { page } => Ok(Reply::Lost(crate::lost::page(ctx, &page)?)),
+            Query::FindByExtension { extension, page } => {
+                let (snapshot, entries) = crate::extensions::find(ctx, &extension, &page)?;
+                Ok(Reply::Listing { snapshot, entries })
+            }
         }
     }
 }

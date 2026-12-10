@@ -10,6 +10,7 @@ use identity_contract::{Kind, Profile};
 use crate::*;
 
 mod custody;
+mod extensions;
 mod grep;
 mod guards;
 mod lines;

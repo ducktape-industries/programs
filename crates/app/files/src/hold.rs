@@ -144,7 +144,7 @@ fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String]) -> Result<(), Error>
     Ok(())
 }
 
-fn next_folder(
+pub(crate) fn next_folder(
     ctx: &ExecCtx,
     root: &BlobId,
     after: &[String],

@@ -310,13 +310,16 @@ fn apply(
             chunks,
         } => {
             let kind = written(ctx, edit, &segments)?;
+            let over_a_file = edit.file(ctx, &segments)?.is_some();
             let object = FileObj { size, chunks, meta };
             ctx.blob_release_lines(under(&segments));
             crate::lost::forget(ctx, &segments)?;
             let body = abi::encode(&object);
             let file = put_file(ctx, body.clone(), &segments)?;
             edit.keep(file, body);
-            edit.put(ctx, &segments, Node::File { file, size, exec }, by, roots)?;
+            let node = Node::File { file, size, exec };
+            crate::extensions::put(ctx, &segments, node.clone(), over_a_file)?;
+            edit.put(ctx, &segments, node, by, roots)?;
             made(edit, entries);
             entries.push(entry(&segments, kind));
         }
@@ -327,12 +330,15 @@ fn apply(
         }
         Step::Remove(segments) => {
             edit.remove(ctx, &segments)?;
+            crate::extensions::clear(ctx, &segments)?;
             ctx.blob_release_lines(under(&segments));
             crate::lost::forget(ctx, &segments)?;
             entries.push(entry(&segments, DiffKind::Removed));
         }
         Step::Rename { from, to } => {
             edit.rename(ctx, &from, &to)?;
+            let moved_file = edit.file(ctx, &to)?;
+            crate::extensions::rename(ctx, &from, &to, moved_file)?;
             ctx.blob_release_lines(under(&from));
             crate::lost::forget(ctx, &from)?;
             entries.push(entry(&from, DiffKind::Removed));
@@ -350,6 +356,7 @@ fn apply(
             let kind = written(ctx, edit, &segments)?;
             ctx.blob_release_lines(under(&segments));
             crate::lost::forget(ctx, &segments)?;
+            crate::extensions::clear(ctx, &segments)?;
             edit.put(ctx, &segments, Node::Symlink { target }, by, roots)?;
             made(edit, entries);
             entries.push(entry(&segments, kind));

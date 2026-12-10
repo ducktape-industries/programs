@@ -96,7 +96,7 @@ fn seen(sight: &Sight, followed: Followed) -> Result<Followed, Error> {
     })
 }
 
-fn info(ctx: &QueryCtx, path: String, node: Node, at: At) -> Result<EntryInfo, Error> {
+pub(crate) fn info(ctx: &QueryCtx, path: String, node: Node, at: At) -> Result<EntryInfo, Error> {
     let meta = match &node {
         Node::File { file: id, .. } => file_at(ctx, id, at)?.meta,
         Node::Dir { .. } | Node::Symlink { .. } => BTreeMap::new(),

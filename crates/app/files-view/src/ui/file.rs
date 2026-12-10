@@ -44,7 +44,7 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let under = format!(
         "{} · {}",
         words::kind(&entry.node, file.holds()),
-        words::size(file.size())
+        view::design::byte_size(file.size())
     );
     page.child(title("files-file-title", name_of(path), Some(under), k))
         .children(page_actions(view, cx, k))

@@ -143,7 +143,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
         return None;
     }
     let rows = form.upload.iter().enumerate().map(|(index, file)| {
-        let size = words::size(file.size);
+        let size = view::design::byte_size(file.size);
         let (aside, color) = match (&file.path, &file.refused) {
             (Err(why), _) | (Ok(_), Some(why)) => (why.clone(), k.theme.danger),
             (Ok(_), None) if file.replaces => {
