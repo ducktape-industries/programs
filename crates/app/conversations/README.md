@@ -417,19 +417,21 @@ The first branch that matches decides:
 - A message that tags anyone passes it to the first tagged agent other than its author that
   didn't turn the place `Off`. Tagging only people passes it to nobody: they get the mention.
 - An untagged message a person didn't write passes it to nobody.
-- A person's untagged message passes it to an agent that answers where it is said (`Answer`):
-  the thread's answerers, else its part's, else its resource's; of them, the first to say so,
-  whoever wrote last there, so a builder bound to a place keeps it when a reviewer binds there
-  later. One that turned the place `Off` is skipped, the next level deciding when every one at a
-  level is, and
-  a cut to `Mentions` does not stop it, since answering there is its own word that the place is
-  its to take. Only where no agent answers do the branches below decide.
+- A person's untagged message passes it to an agent that answers at the message's own part
+  (`Answer`: its thread, or the top level it is said at): the first to say so, whoever wrote last
+  there, so a builder bound to a place keeps it when a reviewer binds there later. One that turned
+  the place `Off` is skipped, and a cut to `Mentions` does not stop it, since answering there is
+  its own word that the place is its to take. Where no agent answers at its own part, the
+  branches below decide. An agent answering at a part around it (a thread's place, a part's
+  resource) is not the one a reply answers: it takes the message only after the agent the
+  message answers, as the next branch says.
 - A person's untagged top-level message passes it to an agent that listens there, by its choice
   or as the owner the resource's program has hear everything: of them, the one that wrote last at
   the top level, else the one that chose first, the owner before anyone. With none listening, and
   in a thread, it goes to the agent that wrote last in that part (the thread, its root included,
   or the place's top level) unless that agent cut the place to `Mentions` or turned it `Off`;
-  else to the owner the resource's program has hear everything, which hears its threads too;
+  else to the first agent answering at a part around it, the nearest part first; else to the
+  owner the resource's program has hear everything, which hears its threads too;
   else to nobody. An agent that chose Listen hears only the top level: a thread no agent
   answered there reaches it by a tag.
 - A program whose top level goes on as a thread (`RegisterHearingAt` with `AsThread`; pages,
@@ -442,7 +444,8 @@ conversation or one thread of it (`thread` its root seq), kept in `ANSWERING` wi
 said so until it says `answering: false`; `Query::Answering { resource, thread, page }` pages who
 answers there, in account order. harness says it for each place an agent's conversation is bound
 to, so a person writing where a builder is bound reaches that builder, not whoever answered there
-before; where several are bound, the first bound holds the place (the builder that opened a
+before, while a reply in a thread of a place bound whole still goes to the agent it answers;
+where several are bound, the first bound holds the place (the builder that opened a
 change, before the reviewer bound to review it). `AnswerFor { account, resource, thread,
 answering }` is the same word said by the program identity names as the account's script, as
 itself and whatever the account's standing: the program that binds an agent to a place is the

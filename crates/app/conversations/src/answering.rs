@@ -4,6 +4,7 @@
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
 
 use crate::state::{ANSWERING, seq_key};
+use crate::turn::Answering;
 use crate::{AccountNumber, Kind, PageRequest, PageResponse};
 
 pub(crate) fn answer(
@@ -51,24 +52,30 @@ pub(crate) fn answering(
     Ok(page.map(|(key, _)| key.2))
 }
 
-pub(crate) fn at(
-    ctx: &QueryCtx,
-    root_key: &str,
-    thread: Option<u64>,
-) -> Result<Vec<Vec<AccountNumber>>, Error> {
+pub(crate) fn at(ctx: &QueryCtx, root_key: &str, thread: Option<u64>) -> Result<Answering, Error> {
     let resource = seq_key(root_key);
-    let mut parts = vec![(root_key.to_owned(), thread)];
+    let mut around = Vec::new();
     if thread.is_some() {
-        parts.push((root_key.to_owned(), None));
+        around.push((root_key.to_owned(), None));
     }
     if resource != root_key {
-        parts.push((resource, None));
+        around.push((resource, None));
     }
-    let mut levels = Vec::new();
-    for part in parts {
-        let mut said = ANSWERING.scan(ctx, ANSWERING.prefix_of(&part))?;
-        said.sort_by_key(|(key, height)| (*height, key.2));
-        levels.push(said.into_iter().map(|(key, _)| key.2).collect());
+    let mut around_it_nearest_first = Vec::new();
+    for part in around {
+        around_it_nearest_first.push(answerers_in_the_order_they_said_so(ctx, part)?);
     }
-    Ok(levels)
+    Ok(Answering {
+        at_its_part: answerers_in_the_order_they_said_so(ctx, (root_key.to_owned(), thread))?,
+        around_it_nearest_first,
+    })
+}
+
+fn answerers_in_the_order_they_said_so(
+    ctx: &QueryCtx,
+    part: (String, Option<u64>),
+) -> Result<Vec<AccountNumber>, Error> {
+    let mut said = ANSWERING.scan(ctx, ANSWERING.prefix_of(&part))?;
+    said.sort_by_key(|(key, height)| (*height, key.2));
+    Ok(said.into_iter().map(|(key, _)| key.2).collect())
 }

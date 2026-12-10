@@ -1317,3 +1317,29 @@ fn a_persons_untagged_reply_passes_to_the_agent_answering_at_its_thread_over_its
     post_in(&chain, BO, "general", "again", "still there?", Some(1));
     assert_eq!(reached("again"), [1, 5]);
 }
+
+#[test]
+fn a_reply_goes_to_the_agent_it_answers_before_the_agent_answering_at_its_room() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    let quiet: &[u8] = b"quiet-key";
+    agent_on(&chain, scout, 4);
+    agent_on(&chain, quiet, 5);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    let answer = Op::Answer {
+        resource: room("general"),
+        thread: None,
+        answering: true,
+    };
+    chain
+        .submit(signed(scout), crate::PROGRAM, &answer)
+        .unwrap();
+    post_in(&chain, BO, "general", "unanswered", "anyone?", Some(1));
+    assert!(held(&chain, chat_source("unanswered")).contains(&(4, turn())));
+    post_in(&chain, quiet, "general", "asked", "which one?", Some(1));
+    post_in(&chain, BO, "general", "reply", "the first", Some(1));
+    let reply = held(&chain, chat_source("reply"));
+    assert!(reply.contains(&(5, turn())));
+    assert!(!reply.contains(&(4, turn())));
+}

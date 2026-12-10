@@ -48,6 +48,13 @@ pub struct Said<'a> {
     pub direct_peers: Option<&'a [AccountNumber]>,
 }
 
+/// Who answers (`Answer`) at the message's own part, and at each part around it, nearest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Answering {
+    pub at_its_part: Vec<AccountNumber>,
+    pub around_it_nearest_first: Vec<Vec<AccountNumber>>,
+}
+
 /// What the turn reads of the message's place, asked only as a branch needs it.
 pub trait Place {
     /// What an account is, and for an agent what it hears there.
@@ -60,7 +67,7 @@ pub trait Place {
     fn agents(&self) -> Result<Vec<AccountNumber>, Error>;
     /// Whether its program says its top level goes on as a thread does, the last to answer hearing next.
     fn top_level_as_thread(&self) -> Result<bool, Error>;
-    fn answering(&self) -> Result<Vec<Vec<AccountNumber>>, Error>;
+    fn answering(&self) -> Result<Answering, Error>;
 }
 
 /// Whom a message passes the turn to.
@@ -109,7 +116,8 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     if !by_person {
         return Ok(Turn::Nobody);
     }
-    if let Some(answerer) = first_answering(said, place)? {
+    let answering = place.answering()?;
+    if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
         return Ok(Turn::One(answerer));
     }
     let last = place.last_responder()?.filter(not_author);
@@ -128,6 +136,11 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         );
         if takes_untagged {
             return Ok(Turn::One(last));
+        }
+    }
+    for around in answering.around_it_nearest_first {
+        if let Some(answerer) = first_answering(said, place, around)? {
+            return Ok(Turn::One(answerer));
         }
     }
     Ok(match hearing_whole(place)? {
@@ -165,13 +178,18 @@ fn agents_taking_a_call(
     })
 }
 
-fn first_answering(said: &Said, place: &impl Place) -> Result<Option<AccountNumber>, Error> {
-    for level in place.answering()? {
-        for account in level {
-            let is_author = Some(account) == said.author;
-            if !is_author && takes_a_call(place.who(account)?) {
-                return Ok(Some(account));
-            }
+fn first_answering(
+    said: &Said,
+    place: &impl Place,
+    answerers: Vec<AccountNumber>,
+) -> Result<Option<AccountNumber>, Error> {
+    for account in answerers {
+        let is_author = Some(account) == said.author;
+        if is_author {
+            continue;
+        }
+        if takes_a_call(place.who(account)?) {
+            return Ok(Some(account));
         }
     }
     Ok(None)

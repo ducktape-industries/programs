@@ -306,7 +306,7 @@ pub enum Op {
     RegisterHearingAt { hearing: Tags, top_level: TopLevel } = 41,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
     RegisterPlaceOf { place_of: Tags } = 42,
-    #[tool_op(description = "Say whether you answer at a place: a resource's conversation, or one thread of it (thread its root seq). A person's untagged message there then passes its turn to the first to say so, before its listeners and its last responder, a thread's answerers before its place's; answering false takes it back.", example = examples::answer)]
+    #[tool_op(description = "Say whether you answer at a place: a resource's conversation, or one thread of it (thread its root seq). A person's untagged message said right there then passes its turn to the first to say so, before its listeners and its last responder. One said in a thread or part inside that place passes to you only when no one answers at that thread or part and the agent it answers doesn't take it. answering false takes it back.", example = examples::answer)]
     Answer {
         resource: Resource,
         thread: Option<u64>,

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use ::program::Error;
 
-use super::{Hears, Place, Said, Turn, Who, passed};
+use super::{Answering, Hears, Place, Said, Turn, Who, passed};
 use crate::AccountNumber;
 
 const PERSON: AccountNumber = 15;
@@ -21,7 +21,7 @@ struct Fake {
     agents: Vec<AccountNumber>,
     as_thread: bool,
     answering: Vec<AccountNumber>,
-    resource_answering: Vec<AccountNumber>,
+    answering_around: Vec<AccountNumber>,
 }
 
 impl Fake {
@@ -77,8 +77,8 @@ impl Fake {
         self
     }
 
-    fn answers_at_resource(mut self, agent: AccountNumber) -> Fake {
-        self.resource_answering.push(agent);
+    fn answers_around(mut self, agent: AccountNumber) -> Fake {
+        self.answering_around.push(agent);
         self
     }
 }
@@ -104,11 +104,11 @@ impl Place for Fake {
         Ok(self.as_thread)
     }
 
-    fn answering(&self) -> Result<Vec<Vec<AccountNumber>>, Error> {
-        Ok(vec![
-            self.answering.clone(),
-            self.resource_answering.clone(),
-        ])
+    fn answering(&self) -> Result<Answering, Error> {
+        Ok(Answering {
+            at_its_part: self.answering.clone(),
+            around_it_nearest_first: vec![self.answering_around.clone()],
+        })
     }
 }
 
@@ -442,15 +442,43 @@ fn of_several_agents_answering_there_the_first_to_say_so_takes_it_whoever_wrote_
 }
 
 #[test]
-fn a_thread_whose_answerers_all_turned_it_off_passes_to_its_resources_answerer() {
+fn a_thread_whose_answerers_all_turned_it_off_passes_as_an_unanswered_thread_does() {
     let place = Fake::new()
         .answers(GRACE)
         .hears(GRACE, Hears::Off)
-        .answers_at_resource(TECH)
+        .answers_around(TECH)
         .answered_last(REVIEWER);
-    assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
-    let thread_first = Fake::new().answers(GRACE).answers_at_resource(TECH);
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(REVIEWER));
+    let unanswered = Fake::new()
+        .answers(GRACE)
+        .hears(GRACE, Hears::Off)
+        .answers_around(TECH);
+    assert_eq!(turn(reply(PERSON), &unanswered), Turn::One(TECH));
+    let thread_first = Fake::new().answers(GRACE).answers_around(TECH);
     assert_eq!(turn(reply(PERSON), &thread_first), Turn::One(GRACE));
+}
+
+#[test]
+fn an_untagged_reply_goes_to_the_agent_it_answers_before_the_answerer_around_it() {
+    let place = Fake::new()
+        .listens(CHIEF)
+        .answers_around(TECH)
+        .answered_last(CHIEF);
+    assert_eq!(turn(reply(PERSON), &place), Turn::One(CHIEF));
+    let part_as_thread = Fake::new()
+        .answers_around(TECH)
+        .answered_last(REVIEWER)
+        .top_level_as_thread();
+    assert_eq!(turn(top(PERSON), &part_as_thread), Turn::One(REVIEWER));
+    let cut = Fake::new()
+        .hears(CHIEF, Hears::Mentions)
+        .answers_around(TECH)
+        .answered_last(CHIEF);
+    assert_eq!(turn(reply(PERSON), &cut), Turn::One(TECH));
+    let unanswered = Fake::new().listens(CHIEF).answers_around(TECH);
+    assert_eq!(turn(reply(PERSON), &unanswered), Turn::One(TECH));
+    let before_the_owner = Fake::new().hears_whole(CHIEF).answers_around(TECH);
+    assert_eq!(turn(reply(PERSON), &before_the_owner), Turn::One(TECH));
 }
 
 #[test]
