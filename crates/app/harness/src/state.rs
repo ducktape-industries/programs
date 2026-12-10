@@ -548,6 +548,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     FINAL_ERRORS.table(),
     UNANSWERED.table(),
     UNANSWERED_CLOSED.table(),
+    QUEUED.table(),
     MODEL_KEPT.table(),
     SECTIONS.table(),
     crate::network_list::LIST.table(),

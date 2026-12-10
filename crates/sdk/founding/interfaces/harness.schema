@@ -8970,6 +8970,33 @@
       }
     ],
     [
+      "Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "envelope",
+                "Envelope"
+              ],
+              [
+                "held_by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ran",
       {
         "struct": {
@@ -11592,6 +11619,10 @@
               [
                 "unanswered-closed/",
                 "Closing"
+              ],
+              [
+                "queued/",
+                "Queued"
               ],
               [
                 "model-kept/",

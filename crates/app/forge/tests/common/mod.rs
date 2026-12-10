@@ -192,24 +192,11 @@ pub fn push_request(commands: &[(Oid, Oid, &str)]) -> Vec<u8> {
 }
 
 pub fn held_blob(sandbox: &MemorySandbox, kind: &str, body: &[u8]) -> BlobId {
-    let id = program::blob_id(HashKind::Sha256, kind, body).unwrap();
-    let blob = Blob {
-        kind: kind.into(),
-        body: body.to_vec(),
-    };
-    sandbox.forge.borrow_mut().blobs.insert(id, blob);
-    id
+    sandbox.chain.put_blob(kind, body.to_vec()).unwrap()
 }
 
 pub fn forget(sandbox: &MemorySandbox, id: BlobId) {
-    for host in [
-        &sandbox.forge,
-        &sandbox.watcher,
-        &sandbox.access,
-        &sandbox.runner,
-    ] {
-        host.borrow_mut().blobs.remove(&id);
-    }
+    sandbox.chain.drop_blob(&id);
 }
 
 pub fn with_pack<T>(

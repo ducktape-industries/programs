@@ -1,10 +1,9 @@
 # fmt, workspace clippy and the harness tests hold every merge: forge's merge line runs each once on
-# each change's squash, a required status, and a push to main runs them again; a push to a change
-# runs nothing.
+# each change's squash, a required status, and that squash is the commit main then holds. A push to
+# main or to a change runs nothing here.
 name = "gates"
 
 [on]
-push = ["main"]
 
 [notify]
 channel = "ci"
