@@ -2595,6 +2595,11 @@
               3,
               "Bls12381",
               "Scheme__Bls12381"
+            ],
+            [
+              4,
+              "MlDsa44Ed25519",
+              "Scheme__MlDsa44Ed25519"
             ]
           ]
         }
@@ -2610,6 +2615,14 @@
     ],
     [
       "Scheme__Ed25519",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__MlDsa44Ed25519",
       {
         "struct": {
           "fields": "empty"
