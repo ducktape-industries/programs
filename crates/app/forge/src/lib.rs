@@ -34,7 +34,6 @@ mod diffs;
 mod halo;
 mod line;
 mod links;
-mod misplaced;
 mod objects;
 mod ops;
 mod queries;
@@ -42,7 +41,6 @@ mod reach;
 mod reads;
 mod state;
 pub mod tool;
-mod unstored;
 mod watchers;
 
 mod program;

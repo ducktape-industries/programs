@@ -685,6 +685,51 @@ impl Objects for CountedReads<'_> {
     }
 }
 
+struct CappedReads<'a> {
+    store: &'a MemoryObjects,
+    left: Cell<usize>,
+}
+
+impl Objects for CappedReads<'_> {
+    fn get(&self, id: &Oid) -> gitcore::Result<Option<Object>> {
+        let left = self.left.get();
+        if left == 0 {
+            return Err(Error::CapReached);
+        }
+        self.left.set(left - 1);
+        self.store.get(id)
+    }
+
+    fn has(&self, id: &Oid) -> gitcore::Result<bool> {
+        self.store.has(id)
+    }
+}
+
+#[test]
+fn a_commit_with_more_parents_than_a_page_reads_is_listed_across_pages() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let t = file_tree(&mut store, &[("f", "x\n")]);
+    let parents: Vec<Oid> = (0..40i64)
+        .map(|n| commit(&mut store, t, &[], 100 + n, "tip"))
+        .collect();
+    let octopus = commit(&mut store, t, &parents, 1000, "octopus");
+    let mut listing = Listing::of(&[octopus], &[]);
+    while let Some(walk) = listing.pending() {
+        let capped = CappedReads {
+            store: &store,
+            left: Cell::new(8),
+        };
+        listing.receive(walked_history(&capped, walk, usize::MAX).unwrap());
+    }
+    let listed: BTreeSet<Oid> = listing
+        .into_listed()
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    let expected: BTreeSet<Oid> = parents.iter().copied().chain([octopus]).collect();
+    assert_eq!(listed, expected);
+}
+
 const LINE_DEPTH: usize = 200;
 
 #[test]

@@ -624,28 +624,34 @@ impl<'a, S: Objects + ?Sized> Page<'a, S> {
             }
             return Ok(());
         }
-        let mut against = Vec::with_capacity(parents.len());
-        let mut times = Vec::with_capacity(parents.len());
-        for parent in &parents {
-            let Some(parent_info) = self.info(parent)? else {
-                return Err(Error::MissingObject(*parent));
-            };
-            against.push(parent_info.tree);
-            times.push(parent_info.time);
-        }
+        let against = match self.expand {
+            true => self.trees_of(&parents)?,
+            false => Vec::new(),
+        };
         self.popped(&id);
         self.interesting -= 1;
         self.list(id, Kind::Commit);
-        for (parent, parent_time) in parents.into_iter().zip(times) {
+        for parent in parents {
             let known = self.marks.contains_key(&parent);
             if !known {
-                self.enqueue(parent, parent_time, false);
+                self.enqueue(parent, own_time, false);
             }
         }
         if self.expand {
             self.trees.push(Pending::of(tree, against));
         }
         Ok(())
+    }
+
+    fn trees_of(&mut self, parents: &[Oid]) -> Result<Vec<Oid>> {
+        let mut trees = Vec::with_capacity(parents.len());
+        for parent in parents {
+            let Some(info) = self.info(parent)? else {
+                return Err(Error::MissingObject(*parent));
+            };
+            trees.push(info.tree);
+        }
+        Ok(trees)
     }
 
     fn popped(&mut self, id: &Oid) {

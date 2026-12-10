@@ -2944,16 +2944,6 @@
               50,
               "Unreached",
               "Op__Unreached"
-            ],
-            [
-              51,
-              "Unstored",
-              "Op__Unstored"
-            ],
-            [
-              52,
-              "Misplaced",
-              "Op__Misplaced"
             ]
           ]
         }
@@ -3547,21 +3537,6 @@
       }
     ],
     [
-      "Op__Misplaced",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "keys",
-                "Vec<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Outputs",
       {
         "struct": {
@@ -3974,21 +3949,6 @@
               [
                 "step",
                 "UnreachedStep"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Unstored",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "oids",
-                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -5624,16 +5584,6 @@
               54,
               "Commits",
               "Query__Commits"
-            ],
-            [
-              55,
-              "Unstored",
-              "Query__Unstored"
-            ],
-            [
-              56,
-              "Misplaced",
-              "Query__Misplaced"
             ]
           ]
         }
@@ -6206,25 +6156,6 @@
       }
     ],
     [
-      "Query__Misplaced",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Needs",
       {
         "struct": {
@@ -6579,25 +6510,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Query__Unstored",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -7011,16 +6923,6 @@
               51,
               "Commits",
               "Reply__Commits"
-            ],
-            [
-              52,
-              "Unstored",
-              "Reply__Unstored"
-            ],
-            [
-              53,
-              "Misplaced",
-              "Reply__Misplaced"
             ]
           ]
         }
@@ -7546,29 +7448,6 @@
       }
     ],
     [
-      "Reply__Misplaced",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "keys",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Needs",
       {
         "struct": {
@@ -7973,29 +7852,6 @@
       }
     ],
     [
-      "Reply__Unstored",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "oids",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Repo",
       {
         "struct": {
@@ -8183,14 +8039,6 @@
               [
                 "Unreached",
                 "Unreached"
-              ],
-              [
-                "Unstored",
-                "u64"
-              ],
-              [
-                "Misplaced",
-                "u64"
               ]
             ]
           }

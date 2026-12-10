@@ -312,18 +312,6 @@ pub fn describe(op: &Op) -> Description {
                 fields,
             };
         }
-        Op::Unstored { oids } => {
-            return Description {
-                title: "Drop rows of objects never stored".into(),
-                fields: vec![field("objects", Value::count(oids.len() as u64))],
-            };
-        }
-        Op::Misplaced { keys } => {
-            return Description {
-                title: "Delete rows no forge table decodes".into(),
-                fields: vec![field("keys", Value::count(keys.len() as u64))],
-            };
-        }
         Op::AdoptOwners { kind, .. } => {
             return Description {
                 title: format!("Record the owners of {kind} items"),

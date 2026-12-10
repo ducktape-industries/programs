@@ -293,32 +293,6 @@ pub fn commits() -> Query {
     }
 }
 
-pub fn unstored() -> Op {
-    Op::Unstored {
-        oids: vec![vec![0; 20]],
-    }
-}
-
-pub fn unstored_rows() -> Query {
-    Query::Unstored {
-        after: None,
-        limit: 500,
-    }
-}
-
-pub fn misplaced() -> Op {
-    Op::Misplaced {
-        keys: vec![b"e/core".to_vec()],
-    }
-}
-
-pub fn misplaced_keys() -> Query {
-    Query::Misplaced {
-        after: None,
-        limit: 500,
-    }
-}
-
 pub fn archive() -> Op {
     Op::Archive {
         repo: repo(),

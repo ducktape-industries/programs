@@ -162,8 +162,12 @@ blob id is its oid: `forge::blob_id_of(&oid)` names the blob a node serves at
 
 `History` walks as `Closure` does and leaves the trees to the client. It lists the
 commits, and the tags, trees and blobs a want names itself, reading each commit
-and its parents once, so a page holds about `Bounds.tree_walk` commits where a
-`Closure` page holds that many objects of every kind. The client reads the listed
+once: a commit queues its parents unread at its own time, and each settles its own
+time when it comes up, so one commit's step reads one object however many parents
+it has, and a page holds about `Bounds.tree_walk` commits where a `Closure` page
+holds that many objects of every kind. A `Closure` step reads every parent of its
+commit to compare the trees, so `Closure` refuses a commit with more parents than
+`Bounds.tree_walk`; `History` lists it. The client reads the listed
 commits as `Entries` says they are stored, queues each one's tree against its parents' trees
 (and each listed tree against none) in `gitcore::walk::Trees`, and expands them a
 level at a time from the tree bodies `Trees::wanted` names, which a fetch's pack
@@ -518,26 +522,11 @@ stay after its branch is deleted and its objects are collected. A merged change 
 found it as its target head, so the diff is the commit the merge landed.
 
 `OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, and the
-marks of the collection forge once ran in its own blocks added what they walked. An object
-stored before the set existed that no such mark reached stays held. Those marks also wrote a row
-for every object they walked that forge never stored (a status's commit, a review's base, a
-gitlink), which `Commits` and `Reaches` refuse as an object this node cannot read. `Unstored
-{ after, limit }` lists the rows this node holds neither a place nor a blob for, `limit` rows a
-page, at most `Bounds.push_walk`, resumed after the raw key `next` names; `Unstored { oids }`
-drops each that exec finds unstored, at most `Bounds.push_walk` of them, and is refused,
-dropping none, on one forge stores. Anyone may send it. Both are a one-time cleanup and go once
-the listing reads empty.
+collection forge once ran in its own blocks added what it walked. An object stored before the
+set existed that no such walk reached stays held.
 
-`PLACES`' prefix `e/` also holds rows a table forge no longer declares left there, keyed
-(repository, branch, number), which `Commits { packed: true }` refuses as a key that does not
-decode. `Misplaced { after, limit }` lists the raw keys under `e/` that are no `PLACES` row,
-`limit` keys a page, at most `Bounds.push_walk`, resumed after the raw key `next` names;
-`Misplaced { keys }` deletes each that exec finds is no `PLACES` row, at most
-`Bounds.push_walk` of them, and is refused, deleting none, on a key outside `e/` or one that is
-a `PLACES` row. Anyone may send it. It is the same one-time cleanup and goes with `Unstored`.
-
-Those rows are the merge queue's: `QUEUE` was declared at `e/` (change 92), retired with its
-rows left in place (change 727), and `PLACES` took the same prefix two days later (change 784).
+`PLACES` sits at `e/`, the prefix the merge queue's `QUEUE` was declared at (change 92) and
+retired from with its rows left in place (change 727) before `PLACES` took it (change 784).
 A retired table's prefix therefore goes into `tables::RETIRED_PREFIXES` and is never declared
 again; the contract's test refuses a declared key that equals another declared or retired one, or
 lies under the prefix of a declared or retired map or set.
