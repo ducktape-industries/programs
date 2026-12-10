@@ -1,6 +1,6 @@
 //! The opened task: its head (title, status, who and when, its people), its brief and NOW, every
 //! link under its kind, each a card that unfolds what it links in place, and under them its
-//! conversation, which conversations draws with the task's steps as rows among its messages.
+//! conversation with the task's steps as rows, at least a frame tall; the whole body scrolls.
 use std::collections::BTreeMap;
 
 use view::Div;
@@ -223,7 +223,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
             .given(conversations::frame::encode(&given))
             .on_ask(asked)
             .flex_1()
-            .min_h_0()
+            .min_h(px(view.frame_h))
             .w_full()
             .into_any_element(),
     )
@@ -283,5 +283,14 @@ pub(crate) fn task_page(
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),
     };
-    page.child(top).child(conversation)
+    let body = div()
+        .id("task-body")
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .child(top)
+        .child(conversation);
+    page.child(body)
 }

@@ -19,6 +19,8 @@ const NOW: u64 = 100 * DAY;
 const CHANGE: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
 const CHANGED: &str = "duck://duckpond-725bcad1/forge/programs/change/1669";
 const PAGE_LINK: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1796200001";
+const LONG_TASK: u32 = 1188;
+const LONG_LINKS: usize = 40;
 
 fn at(by: u64, time: u64) -> Stamp {
     Stamp {
@@ -114,12 +116,26 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             "reading the schema",
             90 * DAY,
         )))),
+        Query::Task { task: LONG_TASK } => Ok(Reply::Task(Some(row(
+            LONG_TASK,
+            "Many links",
+            Status::Active,
+            "",
+            90 * DAY,
+        )))),
         Query::Task { .. } => Ok(Reply::Task(None)),
         Query::KindedLinks { task: 1111, .. } => Ok(Reply::KindedLinks(page(vec![
             (PAGE_LINK.into(), Some("Specification".into())),
             (CHANGE.into(), None),
             (CHANGED.into(), Some("Related change".into())),
         ]))),
+        Query::KindedLinks {
+            task: LONG_TASK, ..
+        } => Ok(Reply::KindedLinks(page(
+            (0..LONG_LINKS)
+                .map(|n| (format!("{CHANGE}{n}"), None))
+                .collect(),
+        ))),
         Query::KindedLinks { .. } => Ok(Reply::KindedLinks(page(Vec::new()))),
         Query::Brief { task: 1111 } => Ok(Reply::Brief(Some(BriefRow {
             text: "Ops read as cards".into(),
@@ -864,5 +880,38 @@ fn a_reviews_row_says_what_the_review_said_as_forge_keeps_it() {
         asked.len(),
         1,
         "a review's words are read once for the task"
+    );
+}
+
+fn holds(node: &view::wire::Node, key: &str) -> bool {
+    node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
+}
+
+#[test]
+fn a_long_link_list_scrolls_in_the_body_over_a_conversation_a_frame_tall() {
+    let mut cx = routed(false, "1188");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let last = format!("link-{}-unfold", LONG_LINKS - 1);
+    let body = cx.node("task-body");
+    for part in ["task-head", "link-0-unfold", &last, "task-talk-frame"] {
+        assert!(holds(body, part), "{part} is in the body that scrolls");
+    }
+    let scrolled = cx.style("task-body");
+    assert_eq!(
+        format!("{:?}", scrolled.overflow.y),
+        "Some(Scroll)",
+        "the body scrolls"
+    );
+    assert_eq!(
+        view::testing::drawn_px(scrolled.min_size.height),
+        Some(0.),
+        "the body is held to the page, not to its links"
+    );
+    let talk = cx.style("task-talk-frame");
+    assert_eq!(
+        view::testing::drawn_px(talk.min_size.height),
+        Some(300.),
+        "the conversation stays a frame tall under the links"
     );
 }
