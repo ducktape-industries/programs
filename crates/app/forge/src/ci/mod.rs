@@ -13,14 +13,14 @@ use serde_json::{Value, json};
 use store::{Item, Listing};
 
 use crate::checks::Report;
-use crate::ci_contract::{
-    CiCheck, CiEvent, CiForgeInput, CiJob, CiNeed, CiOutput, CiOutputs, CiRun, CiState, CiTarget,
-};
-use crate::contract::{CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
 use crate::state::{
     CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS, CI_FORGE_INPUTS,
     CI_HOLDING, CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS,
     CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
+};
+use crate::{CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
+use crate::{
+    CiCheck, CiEvent, CiForgeInput, CiJob, CiNeed, CiOutput, CiOutputs, CiRun, CiState, CiTarget,
 };
 use workflow::WORKFLOWS;
 
@@ -789,7 +789,7 @@ fn commits_apart(
         &Revision::Oid(commit.to_owned()),
         &Revision::Oid(target.to_owned()),
     );
-    let Ok(crate::contract::Reply::Compare { comparison, .. }) = compared else {
+    let Ok(crate::Reply::Compare { comparison, .. }) = compared else {
         return Ok((0, 0));
     };
     match comparison.base {
@@ -875,7 +875,7 @@ fn holds(ctx: &ExecCtx, repo: &str, commit: &str, branch: &[u8]) -> bool {
         &Revision::Oid(commit.to_owned()),
         &Revision::Ref(branch.to_vec()),
     );
-    matches!(compared, Ok(crate::contract::Reply::Compare { comparison, .. }) if comparison.ahead == 0)
+    matches!(compared, Ok(crate::Reply::Compare { comparison, .. }) if comparison.ahead == 0)
 }
 
 fn label(check: &CiCheck) -> String {

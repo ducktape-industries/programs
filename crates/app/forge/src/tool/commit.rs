@@ -1,13 +1,13 @@
 //! forge_commit, answered by forge: files written whole, edited by span or copied from what forge
 //! holds, and paths removed, over the parent tree or a 3-way merge, as one commit pushed as the
 //! sender; a repository not there yet is created.
+use forge_contract::tool::{CommitArgs, CopyArg, FileArg};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, capacity, code, invalid, not_found, stale, wrong_state,
 };
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files::{EntryInfo, Node};
 use gitcore::merge::{Clash, Conflict};
 use gitcore::wire::pktline::{self, Pkt};
@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::{ask, commit_of, every, revision};
 use ::program::unexpected_reply;
 use files::client::{beneath, read_all, resolved, snapshot, stat};
-use text_reads::edits::{EditArg, applied, steps};
+use text_reads::edits::{applied, steps};
 
 type Objects = BTreeMap<Oid, Object>;
 
@@ -798,43 +798,6 @@ fn counted(bounds: &Bounds, objects: usize) -> Result<(), Error> {
         )));
     }
     Ok(())
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct FileArg {
-    pub path: String,
-    pub content: Option<String>,
-    pub source: Option<String>,
-    pub executable: Option<bool>,
-    pub edits: Option<Vec<EditArg>>,
-    pub copy: Option<CopyArg>,
-    pub blob: Option<String>,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct CopyArg {
-    pub repo: Option<String>,
-    pub rev: Option<String>,
-    pub path: String,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct CommitArgs {
-    pub repo: String,
-    pub branch: Option<String>,
-    pub from: Option<String>,
-    pub merge: Option<String>,
-    pub files: Vec<FileArg>,
-    pub remove: Option<Vec<String>>,
-    pub message: String,
-    pub base: Option<String>,
-    pub snapshot: Option<String>,
 }
 
 pub(crate) struct Commit;

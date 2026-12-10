@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+files-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 identity-contract = { path = "../../system/identity/contract" }

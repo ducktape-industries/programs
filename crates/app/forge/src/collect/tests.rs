@@ -5,9 +5,9 @@ use gitcore::{Hash, Kind, Object, Oid, WriteObjects};
 use program::{ExecCtx, MockHost, code};
 
 use super::{closed, current, let_go, opened, reached, reaches};
-use crate::contract::{Bounds, Collecting, Unreached};
 use crate::objects::{ObjectWriter, blob_id_of};
 use crate::state::{BOUNDS, NAMED, NEWEST_NAMED, OBJECTS, STAGED};
+use crate::{Bounds, Collecting, Unreached};
 
 const WALK: u64 = 4;
 

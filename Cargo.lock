@@ -1621,6 +1621,7 @@ dependencies = [
  "awaits",
  "borsh",
  "conformance",
+ "conversations-contract",
  "crosspond",
  "crosspond-contract",
  "describe",
@@ -1643,6 +1644,18 @@ dependencies = [
  "store",
  "unicode-normalization",
  "words",
+]
+
+[[package]]
+name = "conversations-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "ducklink",
+ "program",
+ "serde",
+ "store",
 ]
 
 [[package]]
@@ -2712,6 +2725,7 @@ dependencies = [
  "borsh",
  "conformance",
  "describe",
+ "files-contract",
  "identity-contract",
  "mls-groups",
  "ownership",
@@ -2722,6 +2736,20 @@ dependencies = [
  "store",
  "text-reads",
  "unicode-normalization",
+]
+
+[[package]]
+name = "files-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "mls-groups",
+ "ownership-contract",
+ "program",
+ "store",
+ "text-reads",
 ]
 
 [[package]]
@@ -2854,6 +2882,7 @@ dependencies = [
  "describe",
  "ducklink",
  "files",
+ "forge-contract",
  "gitcore",
  "halo-extension-compute-contract",
  "halo-queue",
@@ -2871,6 +2900,27 @@ dependencies = [
  "text-reads",
  "toml 1.1.6+spec-1.1.0",
  "valset-contract",
+]
+
+[[package]]
+name = "forge-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversations-contract",
+ "describe",
+ "ducklink",
+ "gitcore",
+ "halo-extension-compute-contract",
+ "identity-contract",
+ "program",
+ "programs-contract",
+ "scheduler-contract",
+ "serde",
+ "serde_json",
+ "store",
+ "text-reads",
 ]
 
 [[package]]
@@ -3376,6 +3426,7 @@ dependencies = [
  "abi",
  "borsh",
  "program",
+ "store",
 ]
 
 [[package]]
@@ -3590,7 +3641,8 @@ dependencies = [
  "borsh",
  "egress-contract",
  "halo",
- "ownership",
+ "halo-contract",
+ "ownership-contract",
  "program",
  "programs-contract",
  "scheduler",
@@ -4948,7 +5000,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "identity",
+ "identity-contract",
  "mls-check",
  "openmls",
  "openmls_basic_credential",

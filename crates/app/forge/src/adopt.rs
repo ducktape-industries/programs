@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, Reply, invalid};
 use ownership::{Adopted, Rule, adopt, again_next_block, by_itself, owner_of, rule_of, writers_of};
 
 use crate::PROGRAM;
-use crate::contract::{Op, change_key, repo_key};
 use crate::ops::resource;
 use crate::state::{AUTHORSHIP, Authorship, CHANGES, CUSTODY, Custody, REPOS, REVIEWS};
+use crate::{Op, change_key, repo_key};
 
 pub(crate) fn adopt_owners(
     ctx: &ExecCtx,

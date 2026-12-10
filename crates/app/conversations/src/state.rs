@@ -123,19 +123,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HEARING_TOP_LEVEL.table(),
 ];
 
-impl store::KeyCodec for crate::Switch {
-    fn encode_key(&self, out: &mut Vec<u8>) {
-        (*self as u8).encode_key(out);
-    }
-
-    fn decode_key(bytes: &mut &[u8]) -> Option<Self> {
-        let tag = u8::decode_key(bytes)?;
-        crate::Switch::ALL
-            .into_iter()
-            .find(|switch| *switch as u8 == tag)
-    }
-}
-
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stored {
     pub(crate) root_key: RootKey,

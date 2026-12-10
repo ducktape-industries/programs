@@ -8,7 +8,7 @@ mod tests;
 mod tools;
 
 pub use halo_contract::*;
-pub use placements::{NODES, PLACED_FOR, TERMS, slots_key};
+pub use placements::slots_key;
 pub use program::Halo;
 
 fn policy_text(policy: &Option<u64>) -> describe::Value {

@@ -1,8 +1,8 @@
 //! Structured hunks are built from git::diff's edit ranges, never parsed
 //! from patch text, and paged a slice of lines at a time.
-use crate::contract::*;
 use crate::ops::cap;
 use crate::reads::{Reading, entry_kind};
+use crate::*;
 use ::program::Error;
 use ::program::invalid;
 use gitcore::{Mode, Oid, diff};

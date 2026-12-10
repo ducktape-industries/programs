@@ -1,5 +1,6 @@
 //! A change's conversation in conversations, at kind `change` and id `<repo>:<n>`: what forge
 //! answers about it (anyone reads and posts, its title) and the notice and follows each event leaves.
+use crate::CHANGE_KIND;
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply as Wanted};
@@ -9,11 +10,10 @@ use conversations::message::Status;
 use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags};
 use identity_contract::RequireAccount as _;
 
-use crate::contract::{Query, Reply, Watched, valid_repo_name};
-use crate::review_contract::{Change, ChangeState, ReviewDraft, Side, Verdict};
 use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
+use crate::{Change, ChangeState, ReviewDraft, Side, Verdict};
+use crate::{Query, Reply, Watched, valid_repo_name};
 
-pub const CHANGE_KIND: &str = "change";
 pub const NOTICE: &str = "change";
 
 pub fn change_conversation(program: &str, repo: &str, n: u64) -> Resource {

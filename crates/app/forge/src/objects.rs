@@ -1,10 +1,11 @@
 //! `gitcore::Objects` over the store: an object is read from its entry in a pack Forge holds
 //! (`state::PLACES`), or else from the blob whose id is its oid.
 
+pub use forge_contract::{blob_id_of, hash_kind_of, hash_of, oid_of};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use ::program::{BlobHeader, BlobId, Error, HashKind};
+use ::program::{BlobHeader, BlobId, Error};
 use ::program::{ExecCtx, QueryCtx, code, not_found};
 use gitcore::pack::{self, Stored};
 use gitcore::{Error as GitError, Hash, Kind, Object, Objects, Oid, WriteObjects};
@@ -215,34 +216,6 @@ fn misnamed(named: &Oid, stored: &BlobId) -> Error {
         code::PROTOCOL,
         format!("the pack names an object {named}, but the node stored its bytes as {stored:?}"),
     )
-}
-
-pub fn hash_of(kind: HashKind) -> gitcore::Hash {
-    match kind {
-        HashKind::Sha1 => gitcore::Hash::Sha1,
-        HashKind::Sha256 => gitcore::Hash::Sha256,
-    }
-}
-
-pub fn hash_kind_of(hash: gitcore::Hash) -> HashKind {
-    match hash {
-        gitcore::Hash::Sha1 => HashKind::Sha1,
-        gitcore::Hash::Sha256 => HashKind::Sha256,
-    }
-}
-
-pub fn blob_id_of(oid: &Oid) -> BlobId {
-    match oid {
-        Oid::Sha1(digest) => BlobId::Sha1(*digest),
-        Oid::Sha256(digest) => BlobId::Sha256(*digest),
-    }
-}
-
-pub fn oid_of(id: &BlobId) -> Oid {
-    match id {
-        BlobId::Sha1(digest) => Oid::Sha1(*digest),
-        BlobId::Sha256(digest) => Oid::Sha256(*digest),
-    }
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ fn every() -> PageRequest {
 
 const README: &str = "/docs/README.md";
 
-pub(crate) fn commit() -> Op {
+pub fn commit() -> Op {
     let put = Change::Put {
         path: "/home/ada/notes.md".into(),
         exec: false,
@@ -34,32 +34,32 @@ pub(crate) fn commit() -> Op {
     }
 }
 
-pub(crate) fn pin() -> Op {
+pub fn pin() -> Op {
     Op::Pin {
         name: "release-1".into(),
         snapshot: id(),
     }
 }
 
-pub(crate) fn unpin() -> Op {
+pub fn unpin() -> Op {
     Op::Unpin {
         name: "release-1".into(),
     }
 }
 
-pub(crate) fn watch() -> Op {
+pub fn watch() -> Op {
     Op::Watch { deliver: vec![0] }
 }
 
-pub(crate) fn head() -> Query {
+pub fn head() -> Query {
     Query::Head
 }
 
-pub(crate) fn snapshot() -> Query {
+pub fn snapshot() -> Query {
     Query::Snapshot { id: id() }
 }
 
-pub(crate) fn history() -> Query {
+pub fn history() -> Query {
     Query::History {
         page: PageRequest {
             after: None,
@@ -68,14 +68,14 @@ pub(crate) fn history() -> Query {
     }
 }
 
-pub(crate) fn stat() -> Query {
+pub fn stat() -> Query {
     Query::Stat {
         path: README.into(),
         at: None,
     }
 }
 
-pub(crate) fn list() -> Query {
+pub fn list() -> Query {
     Query::List {
         path: "/docs".into(),
         at: None,
@@ -83,7 +83,7 @@ pub(crate) fn list() -> Query {
     }
 }
 
-pub(crate) fn read() -> Query {
+pub fn read() -> Query {
     Query::Read {
         path: README.into(),
         at: None,
@@ -92,7 +92,7 @@ pub(crate) fn read() -> Query {
     }
 }
 
-pub(crate) fn find() -> Query {
+pub fn find() -> Query {
     Query::Find {
         prefix: "/docs/".into(),
         at: None,
@@ -100,7 +100,7 @@ pub(crate) fn find() -> Query {
     }
 }
 
-pub(crate) fn grep() -> Query {
+pub fn grep() -> Query {
     Query::Grep {
         pattern: "release".into(),
         prefix: "/docs/".into(),
@@ -109,7 +109,7 @@ pub(crate) fn grep() -> Query {
     }
 }
 
-pub(crate) fn grep_any() -> Query {
+pub fn grep_any() -> Query {
     Query::GrepAny {
         patterns: vec!["release".into(), "Deploy".into()],
         fold: Fold::Ascii,
@@ -119,7 +119,7 @@ pub(crate) fn grep_any() -> Query {
     }
 }
 
-pub(crate) fn grep_files() -> Query {
+pub fn grep_files() -> Query {
     Query::GrepFiles {
         patterns: vec!["release".into(), "Deploy".into()],
         fold: Fold::Ascii,
@@ -130,7 +130,7 @@ pub(crate) fn grep_files() -> Query {
     }
 }
 
-pub(crate) fn diff() -> Query {
+pub fn diff() -> Query {
     Query::Diff {
         from: id(),
         to: id(),
@@ -138,11 +138,11 @@ pub(crate) fn diff() -> Query {
     }
 }
 
-pub(crate) fn pins() -> Query {
+pub fn pins() -> Query {
     Query::Pins { page: every() }
 }
 
-pub(crate) fn lost() -> Query {
+pub fn lost() -> Query {
     Query::Lost { page: every() }
 }
 
@@ -152,19 +152,19 @@ pub(crate) fn one_pin() -> Query {
     }
 }
 
-pub(crate) fn guard() -> Op {
+pub fn guard() -> Op {
     Op::Guard {
         path: "/home/ada/notes".into(),
     }
 }
 
-pub(crate) fn unguard() -> Op {
+pub fn unguard() -> Op {
     Op::Unguard {
         path: "/home/ada/notes".into(),
     }
 }
 
-pub(crate) fn adopt() -> Op {
+pub fn adopt() -> Op {
     Op::AdoptOwners {
         kind: "files.path".into(),
         after: None,
@@ -172,29 +172,29 @@ pub(crate) fn adopt() -> Op {
     }
 }
 
-pub(crate) fn vacate() -> Op {
+pub fn vacate() -> Op {
     Op::Vacate {
         paths: vec!["/home/ada/notes".into()],
     }
 }
 
-pub(crate) fn guarded() -> Query {
+pub fn guarded() -> Query {
     Query::Guarded {
         path: "/home/ada/notes/today.md".into(),
     }
 }
 
-pub(crate) fn owner() -> Query {
+pub fn owner() -> Query {
     Query::Owner {
         path: "/home/ada/notes".into(),
     }
 }
 
-pub(crate) fn hold_head() -> Op {
+pub fn hold_head() -> Op {
     Op::HoldHead { after: None }
 }
 
-pub(crate) fn index_extensions() -> Op {
+pub fn index_extensions() -> Op {
     Op::IndexExtensions { limit: 200 }
 }
 
@@ -205,7 +205,7 @@ pub(crate) fn find_by_extension() -> Query {
     }
 }
 
-pub(crate) fn migrate() -> Op {
+pub fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
         first: Some("harness".into()),
@@ -233,7 +233,7 @@ pub(crate) fn link_preview() -> Query {
 const FOLDER: &str = "/home/ada/company";
 const NAME_ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-pub(crate) fn seal_folder() -> Op {
+pub fn seal_folder() -> Op {
     Op::SealFolder {
         path: FOLDER.into(),
         read: 7,
@@ -243,14 +243,14 @@ pub(crate) fn seal_folder() -> Op {
     }
 }
 
-pub(crate) fn publish_key_packages() -> Op {
+pub fn publish_key_packages() -> Op {
     Op::PublishKeyPackages {
         key_packages: vec![vec![0; 4]],
         last_resort: None,
     }
 }
 
-pub(crate) fn commit_folder() -> Op {
+pub fn commit_folder() -> Op {
     Op::CommitFolder {
         path: FOLDER.into(),
         commit: vec![0; 4],
@@ -259,17 +259,17 @@ pub(crate) fn commit_folder() -> Op {
     }
 }
 
-pub(crate) fn sweep() -> Op {
+pub fn sweep() -> Op {
     Op::Sweep { limit: 20 }
 }
 
-pub(crate) fn rejoin() -> Op {
+pub fn rejoin() -> Op {
     Op::Rejoin {
         path: FOLDER.into(),
     }
 }
 
-pub(crate) fn sealed_commit() -> Op {
+pub fn sealed_commit() -> Op {
     let meta = BTreeMap::from([
         (crate::sealed::EPOCH.to_owned(), "3".to_owned()),
         (crate::sealed::WRAP.to_owned(), "00".to_owned()),
@@ -292,7 +292,7 @@ pub(crate) fn sealed_commit() -> Op {
     }
 }
 
-pub(crate) fn sealed() -> Query {
+pub fn sealed() -> Query {
     Query::Sealed {
         path: FOLDER.into(),
     }
@@ -313,17 +313,17 @@ pub(crate) fn folder_welcome() -> Query {
     }
 }
 
-pub(crate) fn key_packages() -> Query {
+pub fn key_packages() -> Query {
     Query::KeyPackages {
         devices: vec![vec![0; 32]],
     }
 }
 
-pub(crate) fn swept() -> Query {
+pub fn swept() -> Query {
     Query::Swept
 }
 
-pub(crate) fn chain() -> Query {
+pub fn chain() -> Query {
     Query::Chain {
         path: FOLDER.into(),
         from: 1,
@@ -331,7 +331,7 @@ pub(crate) fn chain() -> Query {
     }
 }
 
-pub(crate) fn readers() -> Query {
+pub fn readers() -> Query {
     Query::Readers {
         path: FOLDER.into(),
         after: None,

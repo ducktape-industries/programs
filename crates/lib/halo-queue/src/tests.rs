@@ -154,7 +154,7 @@ fn chain() -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
-    chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<halo_program::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
     chain.seat_awaiting::<Worker>(WORKER);

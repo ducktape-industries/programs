@@ -1,0 +1,12 @@
+[package]
+name = "conversations-contract"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+ducklink = { path = "../../../sdk/ducklink" }
+program = { path = "../../../sdk/program", features = ["serde"] }
+serde = { workspace = true }
+store = { path = "../../../sdk/store" }

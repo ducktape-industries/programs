@@ -2,6 +2,7 @@
 //! repository ops (create, configure, push, stage, protect, delete a branch). Change ops live
 //! in `changes`.
 
+use crate::PROGRAM;
 use ::program::{AccountNumber, BlobId, Error, HashKind, Need, Party, Resource};
 use ::program::{
     ExecCtx, QueryCtx, already_exists, capacity, decoded, invalid, not_found, stale, wrong_state,
@@ -13,18 +14,16 @@ use gitcore::wire::receive::parse_request;
 use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 
 use crate::changes::check_branch;
-use crate::contract::{
-    Bounds, Op, PACK_KIND, Principal, Repo, Settings, change_key, repo_key, settings_key,
-    valid_repo_name,
-};
 use crate::objects::{ObjectWriter, object_not_held};
 use crate::state::{
     ARCHIVED, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref, load_bounds, load_change,
     load_ref, load_repo, open_changes_using, parse_oid, protected, ref_key, repo_exists, repo_hash,
     save_bounds, save_repo, set_ref, storage,
 };
-
-pub const PROGRAM: &str = "forge";
+use crate::{
+    Bounds, Op, PACK_KIND, Principal, Repo, Settings, change_key, repo_key, settings_key,
+    valid_repo_name,
+};
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     let bounds: Bounds = decoded(PROGRAM, "Bounds", params)?;

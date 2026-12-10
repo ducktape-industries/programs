@@ -3,8 +3,8 @@
 use ::program::{Error, ExecCtx, QueryCtx, capacity, invalid};
 use store::Listing;
 
-use crate::contract::{CheckState, CommitStatus, PageResponse, Principal, Watched};
 use crate::state::{STATUS_REQUIRED, STATUSES, load_bounds, load_repo, parse_oid, repo_hash};
+use crate::{CheckState, CommitStatus, PageResponse, Principal, Watched};
 
 pub(crate) struct Report {
     pub commit: String,

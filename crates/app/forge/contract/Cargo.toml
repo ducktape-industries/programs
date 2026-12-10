@@ -1,0 +1,23 @@
+[package]
+name = "forge-contract"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+programs-contract = { path = "../../../system/programs/contract" }
+identity-contract = { path = "../../../system/identity/contract" }
+abi = { workspace = true }
+program = { path = "../../../sdk/program", features = ["serde"] }
+borsh = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+gitcore = { path = "../../../lib/gitcore" }
+compute = { package = "halo-extension-compute-contract", path = "../../../halo-extension-compute/contract" }
+scheduler-contract = { path = "../../../system/scheduler/contract" }
+ducklink = { path = "../../../sdk/ducklink" }
+store = { path = "../../../sdk/store" }
+text-reads = { path = "../../../lib/text-reads" }
+conversations-contract = { path = "../../conversations/contract" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

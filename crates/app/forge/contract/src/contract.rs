@@ -2,7 +2,7 @@
 use ::program::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::state::{
+use crate::tables::{
     ACTIVITY, ARCHIVED, AUTHORED, BOUNDS, CHANGES, CLOSED_HEADS, INITIAL_REF_TARGETS, INVOLVED,
     PROTECTED, REFS, REPOS, REVIEWS, STATUSES,
 };
@@ -229,14 +229,14 @@ pub enum Op {
     #[tool_op(description = "Say how a check ended: passed, failed, errored or superseded, with a summary and a log (a files path or a URL). A running check is its claimant's to report; a queued one may be reported errored or superseded by one of its job's runners. Jobs that wait on it are queued or skipped, and a push or dispatch run's red check is told in its workflow's notify channel.", example = crate::examples::report)]
     Report {
         check: u64,
-        state: crate::ci_contract::CiState,
+        state: crate::CiState,
         summary: String,
         log: Option<String>,
     },
     #[tool_op(description = "Record the files a running check produced, each by the blob that holds it, as its claimant says; saying it again replaces them. A check that needs its job finds them with CheckOutputs.", example = crate::examples::outputs)]
     Outputs {
         check: u64,
-        files: Vec<crate::ci_contract::CiOutput>,
+        files: Vec<crate::CiOutput>,
     },
     #[tool_op(description = "forge's own step the block after a check queues for compute: ask compute for the check's run. Only forge's own scheduled run sends it.", example = crate::examples::ask)]
     Ask { check: u64 },
@@ -367,7 +367,7 @@ pub enum Service {
     ::program::Ask,
     ::program::Described,
 )]
-#[ask(crate::Forge)]
+#[ask(crate::Contract)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
@@ -539,7 +539,7 @@ pub enum Query {
     #[tool_query(description = "The founded bounds (page size, walk and byte limits), with no repository named.", example = crate::examples::bounds)]
     Bounds = 29,
     #[ask(Reply::ReviewRequired { height: u64, required: bool })]
-    #[reads(REPOS, crate::state::REVIEW_REQUIRED)]
+    #[reads(REPOS, crate::tables::REVIEW_REQUIRED)]
     #[tool_query(description = "Whether the repository requires independent approval of the source before merging.", example = crate::examples::review_required)]
     ReviewRequired { repo: String },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
@@ -566,7 +566,7 @@ pub enum Query {
         reads: Vec<LineRead>,
         page: PageRequest,
     },
-    #[reads(REPOS, crate::state::STATUS_REQUIRED)]
+    #[reads(REPOS, crate::tables::STATUS_REQUIRED)]
     #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
     #[tool_query(description = "The statuses this repository's merge lines require on the commit they land: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
     StatusRequired { repo: String, page: PageRequest },
@@ -575,9 +575,9 @@ pub enum Query {
         REPOS,
         REFS,
         CHANGES,
-        crate::state::OPEN_CHANGES_BY_SOURCE,
-        crate::state::REPOS_WITH_OPEN_CHANGES_INDEXED,
-        crate::state::STATUS_REQUIRED,
+        crate::tables::OPEN_CHANGES_BY_SOURCE,
+        crate::tables::REPOS_WITH_OPEN_CHANGES_INDEXED,
+        crate::tables::STATUS_REQUIRED,
         STATUSES
     )]
     #[ask(Reply::RepoCards { height: u64, page: PageResponse<RepoCard> })]
@@ -607,7 +607,7 @@ pub enum Query {
     #[ask(Reply::Boundaries { height: u64, boundaries: Vec<String> })]
     #[tool_query(description = "Which of the commits asked of (at most the founded page size) forge holds without a parent, each a shallow boundary a push named that every history walk stops at; the others, and oids it holds no commit for, are left out.", example = crate::examples::boundaries)]
     Boundaries { repo: String, oids: Vec<String> },
-    #[reads(REPOS, crate::state::MERGE_STAGED, crate::state::MERGE_LINE)]
+    #[reads(REPOS, crate::tables::MERGE_STAGED, crate::tables::MERGE_LINE)]
     #[ask(Reply::MergeLine { height: u64, staged: Option<StagedMerge>, page: PageResponse<MergeWaiting> })]
     #[tool_query(description = "A target branch's merge line: the squash staged for its front change (null while none is), and the changes waiting, front first, each with the source head it was asked at and who asked, a page at a time.", example = crate::examples::merge_line)]
     MergeLine {
@@ -615,59 +615,59 @@ pub enum Query {
         into: Vec<u8>,
         page: PageRequest,
     },
-    #[reads(crate::state::CI_CHECKS)]
-    #[ask(Reply::Check { height: u64, check: Option<crate::ci_contract::CiCheck> })]
+    #[reads(crate::tables::CI_CHECKS)]
+    #[ask(Reply::Check { height: u64, check: Option<crate::CiCheck> })]
     #[tool_query(description = "One check of forge's CI: its job, attempt, state, claimant and reporter, the heights it queued, started and finished at, its summary, log and compute run; or null.", example = crate::examples::check)]
     Check { id: u64 },
-    #[reads(crate::state::CI_BY_COMMIT, crate::state::CI_CHECKS)]
-    #[ask(Reply::Checks { height: u64, page: PageResponse<crate::ci_contract::CiCheck> })]
+    #[reads(crate::tables::CI_BY_COMMIT, crate::tables::CI_CHECKS)]
+    #[ask(Reply::Checks { height: u64, page: PageResponse<crate::CiCheck> })]
     #[tool_query(description = "A page of the checks run on commit of repo: every attempt of every workflow's jobs.", example = crate::examples::checks)]
     Checks {
         repo: String,
         commit: String,
         page: PageRequest,
     },
-    #[reads(crate::state::CI_BY_EVENT, crate::state::CI_RUNS)]
-    #[ask(Reply::Runs { height: u64, page: PageResponse<crate::ci_contract::CiRun> })]
+    #[reads(crate::tables::CI_BY_EVENT, crate::tables::CI_RUNS)]
+    #[ask(Reply::Runs { height: u64, page: PageResponse<crate::CiRun> })]
     #[tool_query(description = "A page of a repository's runs of one event, oldest first: a branch's pushes, a change's opened or updated runs, its merge runs, a dispatch's, or the runs triggered by hand.", example = crate::examples::runs)]
     Runs {
         repo: String,
-        event: crate::ci_contract::CiEvent,
+        event: crate::CiEvent,
         page: PageRequest,
     },
-    #[reads(crate::state::CI_QUEUED_FOR, crate::state::CI_CHECKS)]
-    #[ask(Reply::Queued { height: u64, page: PageResponse<crate::ci_contract::CiCheck> })]
+    #[reads(crate::tables::CI_QUEUED_FOR, crate::tables::CI_CHECKS)]
+    #[ask(Reply::Queued { height: u64, page: PageResponse<crate::CiCheck> })]
     #[tool_query(description = "A page of the queued checks whose job names account among its runners, oldest first: what that account claims next.", example = crate::examples::queued)]
     Queued { account: u64, page: PageRequest },
-    #[reads(crate::state::CI_CHECKS, crate::state::CI_MET)]
-    #[ask(Reply::Needs { height: u64, needs: Vec<crate::ci_contract::CiNeed> })]
+    #[reads(crate::tables::CI_CHECKS, crate::tables::CI_MET)]
+    #[ask(Reply::Needs { height: u64, needs: Vec<crate::CiNeed> })]
     #[tool_query(description = "For each job a check needs, the passed check that met it once all have passed: whose outputs its runner places at needs/<job>/.", example = crate::examples::needs)]
     Needs { check: u64 },
-    #[reads(crate::state::CI_OUTPUTS)]
-    #[ask(Reply::CheckOutputs { height: u64, outputs: Option<crate::ci_contract::CiOutputs> })]
+    #[reads(crate::tables::CI_OUTPUTS)]
+    #[ask(Reply::CheckOutputs { height: u64, outputs: Option<crate::CiOutputs> })]
     #[tool_query(description = "The files a check produced, each by its blob, and who recorded them; or null.", example = crate::examples::check_outputs)]
     CheckOutputs { check: u64 },
     #[reads(CHANGES)]
-    #[ask(Reply::Discussable(Option<conversations::Access>))]
+    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: a change's access, anyone reading and posting; null where kind and id name no change.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[reads(CHANGES)]
-    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[tool_query(description = "For conversations: a change's title, <repo> #<n>: <title>, and its link path, [<repo>, change, <n>]; null where kind and id name no change.", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[reads(CHANGES)]
-    #[ask(Reply::Conversation(Option<conversations::Resource>))]
+    #[ask(Reply::Conversation(Option<conversations_contract::Resource>))]
     #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
     Conversation { repo: String, n: u64 },
-    #[reads(crate::state::CI_RUNS)]
-    #[ask(Reply::Run { height: u64, run: Option<crate::ci_contract::CiRun> })]
+    #[reads(crate::tables::CI_RUNS)]
+    #[ask(Reply::Run { height: u64, run: Option<crate::CiRun> })]
     #[tool_query(description = "One run of forge's CI: the workflow file of a commit an event started, who started it, and why it queued no check if none; or null.", example = crate::examples::run)]
     Run { id: u64 },
-    #[reads(crate::state::PLACES)]
+    #[reads(crate::tables::PLACES)]
     #[ask(Reply::Reaches { height: u64, children: Vec<Vec<Vec<u8>>> })]
     #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids; an object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
     Reaches { oids: Vec<Vec<u8>> },
-    #[reads(crate::state::UNREACHED, crate::state::NEWEST_NAMED)]
+    #[reads(crate::tables::UNREACHED, crate::tables::NEWEST_NAMED)]
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
     #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
     Unreached,
@@ -980,34 +980,34 @@ pub enum Reply {
     },
     Check {
         height: u64,
-        check: Option<crate::ci_contract::CiCheck>,
+        check: Option<crate::CiCheck>,
     },
     Checks {
         height: u64,
-        page: PageResponse<crate::ci_contract::CiCheck>,
+        page: PageResponse<crate::CiCheck>,
     },
     Runs {
         height: u64,
-        page: PageResponse<crate::ci_contract::CiRun>,
+        page: PageResponse<crate::CiRun>,
     },
     Queued {
         height: u64,
-        page: PageResponse<crate::ci_contract::CiCheck>,
+        page: PageResponse<crate::CiCheck>,
     },
     Needs {
         height: u64,
-        needs: Vec<crate::ci_contract::CiNeed>,
+        needs: Vec<crate::CiNeed>,
     },
     CheckOutputs {
         height: u64,
-        outputs: Option<crate::ci_contract::CiOutputs>,
+        outputs: Option<crate::CiOutputs>,
     },
-    Discussable(Option<conversations::Access>),
-    Label(Option<conversations::Label>),
-    Conversation(Option<conversations::Resource>),
+    Discussable(Option<conversations_contract::Access>),
+    Label(Option<conversations_contract::Label>),
+    Conversation(Option<conversations_contract::Resource>),
     Run {
         height: u64,
-        run: Option<crate::ci_contract::CiRun>,
+        run: Option<crate::CiRun>,
     },
     Reaches {
         height: u64,

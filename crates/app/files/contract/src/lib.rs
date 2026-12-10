@@ -1,0 +1,533 @@
+//! files' wire: the ops, queries and replies a view and a client speak, the tables a view
+//! follows, and the objects a snapshot is made of.
+mod examples;
+mod objects;
+pub mod sealed;
+pub mod tables;
+
+use std::collections::BTreeMap;
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
+pub use objects::{Access, CHUNK, FILE, FileObj, Piece, SNAPSHOT, SnapshotObj, TREE, Tree};
+pub use store::{PageRequest, PageResponse};
+pub use tables::{PathGuard, guard_key};
+pub use text_reads::grep;
+pub use text_reads::grep::Fold;
+
+pub const PROGRAM: &str = "files";
+
+pub fn group_id(chain_id: &[u8], folder: &str) -> Vec<u8> {
+    abi::encode(&(chain_id.to_vec(), PROGRAM.to_owned(), folder.to_owned()))
+}
+
+pub const CHUNK_SIZE: u64 = 1 << 20;
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head."
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    #[tool_op(description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where its write list admits you. SetOwnership is retired: a write list is set in the access program. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    Commit {
+        base: Option<BlobId>,
+        message: String,
+        changes: Vec<Change>,
+    } = 1,
+    #[tool_op(description = "Name a snapshot, so it stays findable by that name. The name is not empty, has no control characters, and is not taken. Anyone may pin; the pin is yours.", example = examples::pin)]
+    Pin { name: String, snapshot: BlobId },
+    #[tool_op(description = "Drop a pin. Its owner, or whom the owner lists.", example = examples::unpin)]
+    Unpin { name: String },
+    // A program hears of every commit, each as `deliver ++ borsh(SnapshotRow)`; an empty
+    // `deliver` stops it.
+    #[tool_op(description = "From a program only: be told of every commit, each as a message of deliver followed by the snapshot's row in borsh. An empty deliver stops it.", example = examples::watch)]
+    Watch { deliver: Vec<u8> },
+    #[tool_op(description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink.", example = examples::guard)]
+    Guard { path: String },
+    #[tool_op(description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits.", example = examples::unguard)]
+    Unguard { path: String },
+    #[tool_op(description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message) and pins (files.pin), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
+    AdoptOwners {
+        kind: String,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    },
+    #[tool_op(description = "From files itself only: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
+    Vacate { paths: Vec<String> },
+    #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
+    HoldHead { after: Option<String> },
+    #[tool_op(description = "Rewrite the program ids files stores by the programs role's Renames at height: each renamed watcher hears of commits under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    Migrate {
+        height: u64,
+        first: Option<::program::ProgramId>,
+        last: Option<::program::ProgramId>,
+    },
+    #[tool_op(description = "Seal an empty folder that keeps a guard of its own, for good: its readers are the people of its read and recover policies (ownership policies: their owner and listed accounts, a group's members; none may let anyone in or name a program), who keep its files' keys in an MLS group. The device whose key signs this frame, a reader's with a live files entry in identity, becomes leaf 0 at epoch 0; the other readers count as seated, so the folder takes no write until a CommitFolder adds their devices. The folder's write policy decides who seals it, as it decides who writes it; audit names who reads the fetch records. No sealed folder may be above or below it.", example = examples::seal_folder)]
+    SealFolder {
+        path: String,
+        read: u64,
+        recover: u64,
+        audit: u64,
+        layout: Layout,
+    },
+    #[tool_op(description = "Publish one-time MLS KeyPackages, and optionally a last-resort one that replaces the device's last, for the device whose key signs this frame: a person's key, or a Node-kind device's of any account, holding a live files entry in identity; a Node device joins only company folders. Each is an RFC 9420 KeyPackage of cipher suite 1 whose leaf signature key is that entry's MLS key and whose basic credential is mls_groups::credential(chain id, account). An add takes a one-time one up; it takes the last-resort one only once none is left.", example = examples::publish_key_packages)]
+    PublishKeyPackages {
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Option<Vec<u8>>,
+    },
+    #[tool_op(description = "Move a sealed folder's group to its next epoch: commit is an RFC 9420 PublicMessage commit at the current epoch from the leaf of the device whose key signs this frame, adds and removes by value only; each add a KeyPackage a reader's device published here, used up. After it every leaf is a reader's live device, and every device with KeyPackages of a reader that held no leaf before it is a leaf. welcome is the Welcome for the devices it adds; chain is the key of the epoch it leaves, sealed under the one it opens, which a newcomer reads history by. It clears the folder's Behind.", example = examples::commit_folder)]
+    CommitFolder {
+        path: String,
+        commit: Vec<u8>,
+        welcome: Option<Vec<u8>>,
+        chain: Vec<u8>,
+    },
+    #[tool_op(description = "Read up to limit entries of identity's removal log past files' cursor, and mark Behind each sealed folder a gone device's leaf sits in (at most limit folders of one device a run). Anyone may. Returns whether the log goes on past where this run stopped.", returns = bool, example = examples::sweep)]
+    Sweep { limit: u32 },
+    #[tool_op(description = "Ask to be added to a sealed folder's group again, from a device holding a leaf there that cannot follow it: the folder takes no write until a commit removes that leaf and adds the device again.", example = examples::rejoin)]
+    Rejoin { path: String },
+    #[tool_op(description = "Commit under a sealed folder, as Commit does, from a device holding a leaf of its group at epoch, its current one. Every path is below the folder and each name below it is a 64-hex name id; no symlinks; each Put's meta carries sealed-epoch (epoch) and sealed-wrap (its key wrapped under that epoch's folder key). Refused 'commit first' while the folder is Behind and 'sweep first' while files has not swept identity's removal log to its head. Returns the new snapshot's id.", returns = BlobId, example = examples::sealed_commit)]
+    SealedCommit {
+        folder: String,
+        epoch: u64,
+        base: Option<BlobId>,
+        message: String,
+        changes: Vec<Change>,
+    },
+    #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
+    IndexExtensions { limit: u32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Layout {
+    Company,
+    Shared,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedFolder {
+    pub read: u64,
+    pub recover: u64,
+    pub audit: u64,
+    pub layout: Layout,
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedState {
+    pub folder: String,
+    pub sealed: SealedFolder,
+    pub group: mls_groups::Group,
+    pub behind: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Change {
+    Put {
+        path: String,
+        exec: bool,
+        meta: BTreeMap<String, String>,
+        content: Content,
+    },
+    Mkdir {
+        path: String,
+    },
+    Remove {
+        path: String,
+    },
+    Move {
+        from: String,
+        to: String,
+    },
+    Symlink {
+        path: String,
+        target: String,
+    },
+    SetOwnership {
+        path: String,
+        write: Option<Ownership>,
+    },
+}
+
+impl Change {
+    pub fn paths(&self) -> Vec<&str> {
+        match self {
+            Change::Put { path, .. }
+            | Change::Mkdir { path }
+            | Change::Remove { path }
+            | Change::Symlink { path, .. }
+            | Change::SetOwnership { path, .. } => vec![path],
+            Change::Move { from, to } => vec![from, to],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Content {
+    /// `size` bytes in `chunks`, in order: blobs of kind [`CHUNK`] the
+    /// network holds, each [`CHUNK_SIZE`] but the last. Their bytes go up
+    /// through the node's blob upload, apart from any transaction.
+    Chunks { size: u64, chunks: Vec<BlobId> } = 1,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Node {
+    File { file: BlobId, size: u64, exec: bool },
+    Dir { tree: BlobId, entries: u64 },
+    Symlink { target: String },
+}
+
+impl Node {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Node::File { .. } => "file",
+            Node::Dir { .. } => "dir",
+            Node::Symlink { .. } => "symlink",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct EntryInfo {
+    pub path: String,
+    pub node: Node,
+    pub meta: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SnapshotRow {
+    pub id: BlobId,
+    pub seq: u64,
+    pub parent: Option<BlobId>,
+    pub root: BlobId,
+    pub author: Principal,
+    pub height: u64,
+    pub time: u64,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PinRow {
+    pub name: String,
+    pub snapshot: BlobId,
+    pub owner: Principal,
+    pub height: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Contents {
+    pub snapshot: BlobId,
+    pub size: u64,
+    pub offset: u64,
+    pub bytes: Vec<u8>,
+    pub eof: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Hit {
+    pub path: String,
+    pub line: u64,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PatternHit {
+    pub path: String,
+    pub line: u64,
+    pub text: String,
+    pub patterns: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Matched {
+    pub path: String,
+    pub hits: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum DiffKind {
+    Added,
+    Removed,
+    Modified,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DiffEntry {
+    pub path: String,
+    pub kind: DiffKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LostFile {
+    pub path: String,
+    pub file: BlobId,
+    pub missing: Vec<BlobId>,
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Contract)]
+pub enum Query {
+    #[ask(Reply::Head(Option<SnapshotRow>))]
+    #[reads(tables::HEAD, tables::DIFFS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "The newest snapshot, or null before the first commit. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::head)]
+    Head,
+    #[ask(Reply::Snapshot(Option<SnapshotRow>))]
+    #[reads(tables::HISTORY, tables::SNAPSHOTS, tables::DIFFS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "One snapshot by id, or null. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::snapshot)]
+    Snapshot { id: BlobId },
+    #[ask(Reply::History(PageResponse<SnapshotRow>))]
+    #[reads(tables::HISTORY, tables::DIFFS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Every snapshot, newest first, a page at a time. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::history)]
+    History { page: PageRequest },
+    #[ask(Reply::Stat { snapshot: Option<BlobId>, entry: Option<EntryInfo> })]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "What a path reaches through its symlinks (a file with its size and exec bit, or a directory) at its real path, and its meta; a symlink that reaches nothing answers itself; null where nothing is. at null reads the head.", example = examples::stat)]
+    Stat { path: String, at: Option<BlobId> },
+    #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "A directory's entries, a page at a time: the directory a path reaches through its symlinks, each entry at its real path, a symlink in it listed as itself.", example = examples::list)]
+    List {
+        path: String,
+        at: Option<BlobId>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Contents(crate::Contents))]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof). The path is read through its symlinks.", example = examples::read)]
+    Read {
+        path: String,
+        at: Option<BlobId>,
+        offset: u64,
+        len: u64,
+    },
+    #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Every file and directory whose path starts with prefix, in path order. A prefix whose folders run through a symlink is read where they lead, its last part kept as written (a trailing / follows a link it names); a symlink the walk meets is listed, not followed.", example = examples::find)]
+    Find {
+        prefix: String,
+        at: Option<BlobId>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Hits { snapshot: Option<BlobId>, hits: PageResponse<Hit> })]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Each line holding pattern as literal text, with its path and line number, under prefix. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A page ends once it holds its limit of hits or has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be: a rare pattern over a large tree answers pages with few hits or none, each with next.", example = examples::grep)]
+    Grep {
+        pattern: String,
+        prefix: String,
+        at: Option<BlobId>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Diff(Vec<DiffEntry>))]
+    #[reads(
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::DIFFS,
+        tables::RECORDED_FROM,
+        tables::SEALED
+    )]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "The paths under prefix that were added, removed or modified between two snapshots, folded from what each commit recorded: a removed or moved folder is one entry.", example = examples::diff)]
+    Diff {
+        from: BlobId,
+        to: BlobId,
+        prefix: String,
+    },
+    #[ask(Reply::Pins(PageResponse<PinRow>))]
+    #[reads(tables::PINS)]
+    #[tool_query(description = "Every pin, a page at a time.", example = examples::pins)]
+    Pins { page: PageRequest },
+    #[ask(Reply::Pin(Option<PinRow>))]
+    #[reads(tables::PINS)]
+    #[tool_query(description = "One pin by name, or null.", example = examples::one_pin)]
+    Pin { name: String },
+    #[ask(Reply::Guarded(Option<String>))]
+    #[reads(tables::GUARDED, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does.", example = examples::guarded)]
+    Guarded { path: String },
+    #[ask(Reply::Owner(Option<Party>))]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a namespace root's folders the account or program files' params name; null where nothing owns it.", example = examples::owner)]
+    Owner { path: String },
+    #[ask(Reply::Found { snapshot: Option<BlobId>, hits: PageResponse<PatternHit> })]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
+    GrepAny {
+        patterns: Vec<String>,
+        fold: Fold,
+        prefix: String,
+        at: Option<BlobId>,
+        page: PageRequest,
+    },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[tool_query(description = "Plain-text labels from current file metadata for decoded path components, sorted and deduplicated, a page at a time. Missing entries have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
+    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
+    GrepFiles {
+        patterns: Vec<String>,
+        fold: Fold,
+        prefix: String,
+        at: Option<BlobId>,
+        count: bool,
+        page: PageRequest,
+    },
+    #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
+    #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
+    LinkPreview { path: Vec<String>, lines: u64 },
+    #[ask(Reply::Sealed(Option<SealedState>))]
+    #[reads(tables::SEALED, tables::GROUPS)]
+    #[tool_query(description = "The sealed folder at or above path: its path, its read, recover and audit policies, layout and the policies' revision it last committed at, its MLS group (group id, epoch, leaves, Behind, accounts seated since its last commit), and why it is Behind now, or null when it takes writes; null where no folder is sealed.", example = examples::sealed)]
+    Sealed { path: String },
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[reads(tables::COMMITS)]
+    #[tool_query(description = "A sealed folder's commits from epoch from on, each with the epoch it was made at, at most limit of them: what a member applies, in order, to reach the folder's epoch.", example = examples::folder_commits)]
+    FolderCommits { path: String, from: u64, limit: u32 },
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[reads(tables::WELCOMES)]
+    #[tool_query(description = "The Welcome the folder's commit made at epoch carried, or null.", example = examples::folder_welcome)]
+    FolderWelcome { path: String, epoch: u64 },
+    #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
+    #[reads(tables::KEY_PACKAGES)]
+    #[tool_query(description = "One KeyPackage an add may take for each of devices, in the order asked: one under the device's current files MLS key, a one-time one while any is left, else the last-resort one, else null.", example = examples::key_packages)]
+    KeyPackages { devices: Vec<Vec<u8>> },
+    #[ask(Reply::Swept { swept: u64, head: u64 })]
+    #[tool_query(description = "How far files has swept identity's removal log (swept) and where the log ends (head). A sealed write is refused 'sweep first' while swept is below head.", example = examples::swept)]
+    Swept,
+    #[ask(Reply::Chain(Vec<(u64, Vec<u8>)>))]
+    #[reads(tables::CHAIN)]
+    #[tool_query(description = "A sealed folder's key chain from epoch from on, at most limit links: each the key of the epoch before, sealed under that epoch's key, so a device that joined late opens what was written before it.", example = examples::chain)]
+    Chain { path: String, from: u64, limit: u32 },
+    #[ask(Reply::Readers(Vec<u64>))]
+    #[reads(tables::SEALED)]
+    #[tool_query(description = "The readers of the sealed folder at or above path, in account order past after, at most limit of them: the people of its read and recover policies now, whose devices with a live files entry a commit makes its leaves.", example = examples::readers)]
+    Readers {
+        path: String,
+        after: Option<u64>,
+        limit: u32,
+    },
+    #[ask(Reply::Lost(PageResponse<LostFile>))]
+    #[reads(tables::LOST, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Each head file whose object or a chunk the network no longer holds, as HoldHead found it walking the head, in path order a page at a time: its path, its file object and the ids the network lacks. A commit that puts, links, moves or removes the path, or a folder above it, takes its row off. Paths in a sealed folder the reader may not read are left out.", example = examples::lost)]
+    Lost { page: PageRequest },
+    #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
+    #[reads(tables::HEAD, tables::BY_EXTENSION, tables::SEALED)]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "Every head file whose name ends in a dot and extension (the text after its last dot, never a name's first character), newest created first a page at a time, read from an index every commit keeps rather than a walk of the tree. A file is created by the commit that first put it at its path; rewriting or moving it keeps that, and files created before files recorded its commits come last, in path order. Paths in a sealed folder the reader may not read are left out, so a page may hold fewer than its limit and still go on. An extension that is empty or holds a dot or a slash is refused.", example = examples::find_by_extension)]
+    FindByExtension {
+        extension: String,
+        page: PageRequest,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Head(Option<SnapshotRow>),
+    Snapshot(Option<SnapshotRow>),
+    History(PageResponse<SnapshotRow>),
+    Stat {
+        snapshot: Option<BlobId>,
+        entry: Option<EntryInfo>,
+    },
+    Listing {
+        snapshot: Option<BlobId>,
+        entries: PageResponse<EntryInfo>,
+    },
+    Contents(Contents),
+    Hits {
+        snapshot: Option<BlobId>,
+        hits: PageResponse<Hit>,
+    },
+    Diff(Vec<DiffEntry>),
+    Pins(PageResponse<PinRow>),
+    Pin(Option<PinRow>),
+    Guarded(Option<String>),
+    Owner(Option<Party>),
+    Found {
+        snapshot: Option<BlobId>,
+        hits: PageResponse<PatternHit>,
+    },
+    LinkPreviews(::store::labels::Labels),
+    Matched {
+        snapshot: Option<BlobId>,
+        files: PageResponse<Matched>,
+    },
+    LinkPreview(Option<::program::preview::Preview>),
+    Sealed(Option<SealedState>),
+    Commits(Vec<(u64, Vec<u8>)>),
+    Welcome(Option<Vec<u8>>),
+    KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>),
+    Swept {
+        swept: u64,
+        head: u64,
+    },
+    Chain(Vec<(u64, Vec<u8>)>),
+    Readers(Vec<u64>),
+    Lost(PageResponse<LostFile>),
+}
+
+/// files as its callers speak to it.
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Query = Query;
+    type Reply = Reply;
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "-",
+            "Commit",
+            "Pin",
+            "Unpin",
+            "Watch",
+            "Guard",
+            "Unguard",
+            "AdoptOwners",
+            "Vacate",
+            "HoldHead",
+            "Migrate",
+            "SealFolder",
+            "PublishKeyPackages",
+            "CommitFolder",
+            "Sweep",
+            "Rejoin",
+            "SealedCommit",
+            "IndexExtensions"
+        ]
+    );
+}

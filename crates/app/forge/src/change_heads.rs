@@ -3,11 +3,11 @@
 use ::program::{Error, QueryCtx};
 use gitcore::{Hash, Oid};
 
-use crate::contract::{Change, ChangeState, Revision};
 use crate::state::{
     CLOSED_HEADS, ChangeHeads, INITIAL_REF_TARGETS, load_ref, load_repo, ref_key, repo_hash,
     storage,
 };
+use crate::{Change, ChangeState, Revision};
 
 pub(crate) fn load(ctx: &QueryCtx, repo: &str, change: &Change) -> Result<ChangeHeads, Error> {
     if let Some(heads) = &change.merged_heads {

@@ -1,49 +1,14 @@
 //! The forge_* tools' writes: a tool's arguments as text, run as the op they make, judged by that
 //! op's needs and answered as the JSON the tool shows; forge_commit builds its commit itself.
 use ::program::{Error, ExecCtx, Need, Principal, QueryCtx, wrong_state};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde_json::{Value, json};
 use store::PageRequest;
 
-use super::commit::{Commit, CommitArgs};
+use super::commit::Commit;
 use super::{ask, reference, revision};
 use crate::{Op, OpReply, Query, Reply, ReviewDraft, Verdict};
 use ::program::unexpected_reply;
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub enum ToolOp {
-    ChangeOpen {
-        repo: String,
-        from: String,
-        into: String,
-        title: String,
-        body: Option<String>,
-        reviewers: Option<Vec<u64>>,
-    },
-    ChangeComment {
-        repo: String,
-        number: u64,
-        body: String,
-    },
-    ChangeClose {
-        repo: String,
-        number: u64,
-    },
-    Commit(CommitArgs),
-}
-
-impl ToolOp {
-    pub fn repo(&self) -> &str {
-        match self {
-            ToolOp::ChangeOpen { repo, .. }
-            | ToolOp::ChangeComment { repo, .. }
-            | ToolOp::ChangeClose { repo, .. } => repo,
-            ToolOp::Commit(args) => &args.repo,
-        }
-    }
-}
+use forge_contract::tool::{CommitArgs, ToolOp, ToolSaid};
 
 enum Made {
     Op(Op),
@@ -82,12 +47,6 @@ pub(crate) fn needs(ctx: &QueryCtx, tool: &ToolOp) -> Result<Vec<Need>, Error> {
         Made::Op(op) => crate::ops::needs(ctx, &op),
         Made::Commit(args) => Ok(vec![Need::write(crate::repo_key(&args.repo))]),
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ToolSaid {
-    pub json: String,
-    pub number: Option<u64>,
 }
 
 pub(crate) fn run(ctx: &ExecCtx, tool: ToolOp) -> Result<ToolSaid, Error> {

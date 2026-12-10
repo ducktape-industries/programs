@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+forge-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership = { path = "../../system/ownership" }

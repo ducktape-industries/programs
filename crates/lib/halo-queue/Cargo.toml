@@ -11,12 +11,13 @@ egress-contract = { path = "../../app/egress/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-halo = { path = "../../system/halo" }
-ownership = { path = "../../system/ownership" }
+halo = { package = "halo-contract", path = "../../system/halo/contract" }
+ownership = { package = "ownership-contract", path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+halo-program = { package = "halo", path = "../../system/halo" }
 blob = { workspace = true }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }

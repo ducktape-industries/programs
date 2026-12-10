@@ -9,6 +9,7 @@ edition.workspace = true
 document = ["dep:markdown"]
 
 [dependencies]
+conversations-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }

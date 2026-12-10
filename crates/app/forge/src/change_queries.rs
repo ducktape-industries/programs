@@ -4,9 +4,9 @@
 use ::program::{Error, QueryCtx};
 use store::Listing;
 
-use crate::contract::*;
 use crate::ops::require_named;
 use crate::state::{AUTHORED, CHANGES, INVOLVED, REVIEWS, load_change, load_repo, load_review};
+use crate::*;
 
 /// One change, its two heads, and a page of its reviews.
 pub fn change(

@@ -10,7 +10,7 @@ testing = ["dep:openmls", "dep:openmls_basic_credential", "dep:openmls_rust_cryp
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-identity = { path = "../../system/identity" }
+identity = { package = "identity-contract", path = "../../system/identity/contract" }
 mls-check = { path = "../mls-check" }
 openmls = { path = "../../vendor/openmls", features = ["virtual-clients-draft"], optional = true }
 openmls_basic_credential = { version = "0.6.0", optional = true }

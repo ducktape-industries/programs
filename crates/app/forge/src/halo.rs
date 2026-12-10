@@ -6,12 +6,12 @@ use gitcore::Oid;
 use program::{Awaiting, Ctx, Error, Program, QueryCtx, Range};
 
 use crate::collect::{change_roots, hex_roots, oid_from, review_roots, staged_rooted};
-use crate::contract::{ChangeState, Op, Query, Reply, UnreachedStep};
 use crate::reach::{Next, Reach, Round};
 use crate::state::{
     BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STATUSES,
     UNREACHED, storage,
 };
+use crate::{ChangeState, Op, Query, Reply, UnreachedStep};
 
 const PROGRAM: &str = "forge";
 const FOLLOWED: u32 = 1;

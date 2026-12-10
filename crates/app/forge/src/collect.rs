@@ -4,13 +4,11 @@
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use gitcore::{Commit, Hash, Kind, Objects, Oid, Tag, Tree};
 
-use crate::contract::{
-    Change, ChangeState, Collecting, Review, Revision, Unreached, UnreachedStep,
-};
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::state::{
     NAMED, NEWEST_NAMED, OBJECTS, STAGED, UNREACHED, load_bounds, place_of, storage,
 };
+use crate::{Change, ChangeState, Collecting, Review, Revision, Unreached, UnreachedStep};
 use valset_contract::{Query as ValsetQuery, Reply as ValsetReply, Role};
 
 pub const STAGE_ROOTED_BLOCKS: u64 = 86_400;

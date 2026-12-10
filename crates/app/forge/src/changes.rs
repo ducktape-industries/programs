@@ -11,13 +11,13 @@ use ::program::{
 };
 use gitcore::{Commit, Hash, Kind, Object, Objects, Oid, Signature, WriteObjects};
 
-use crate::contract::*;
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, refusal_of, require_named};
 use crate::state::{
     AUTHORSHIP, Authorship, CHANGES, MERGE_LINE, load_bounds, load_change, load_ref, load_repo,
     next, next_number, parse_oid, protected, repo_hash, resolve, save_change, save_review, set_ref,
 };
+use crate::*;
 
 pub(crate) struct Draft {
     pub from: Revision,

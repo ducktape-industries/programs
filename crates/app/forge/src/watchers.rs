@@ -6,11 +6,11 @@ use gitcore::{Kind, Objects};
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
 
-use crate::contract::{Principal, Revision, Watched};
 use crate::objects::ObjectStore;
 use crate::ops::refusal_of;
 use crate::state::OPEN_CHANGES_BY_SOURCE;
 use crate::state::{WATCHERS, load_repo, repo_hash, resolve};
+use crate::{Principal, Revision, Watched};
 
 pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;

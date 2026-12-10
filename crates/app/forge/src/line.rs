@@ -6,14 +6,14 @@ use ::program::{
 };
 use store::Listing;
 
-use crate::contract::{
-    CheckState, MergeWaiting, MergedHeads, Op, OpReply, PageResponse, Principal, Repo, StagedMerge,
-    Watched,
-};
 use crate::state::{
     MERGE_ASKS, MERGE_BY_COMMIT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING,
     STATUS_REQUIRED, STATUSES, load_change, load_ref, load_repo, next, parse_oid, protected,
     repo_hash, resolve, set_ref,
+};
+use crate::{
+    CheckState, MergeWaiting, MergedHeads, Op, OpReply, PageResponse, Principal, Repo, StagedMerge,
+    Watched,
 };
 use std::collections::BTreeSet;
 

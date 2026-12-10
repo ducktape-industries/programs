@@ -10,13 +10,13 @@ use store::{KeyCodec, Listing};
 
 use gitcore::walk::{Closed, closure as close, history as walk_history, shallow_history};
 
-use crate::contract::*;
 use crate::objects::{ObjectStore, blob_id_of, object_not_held, oid_of};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
     ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, parse_oid, place_of,
     repo_hash, storage, writes,
 };
+use crate::*;
 
 const AGENT: &[u8] = b"ducktape-forge";
 

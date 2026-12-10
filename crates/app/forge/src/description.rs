@@ -288,8 +288,8 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::Unreached { step } => {
             let (title, fields) = match step {
-                crate::contract::UnreachedStep::Open => ("Open a collection", Vec::new()),
-                crate::contract::UnreachedStep::Let {
+                crate::UnreachedStep::Open => ("Open a collection", Vec::new()),
+                crate::UnreachedStep::Let {
                     base,
                     oids,
                     unstaged,
@@ -302,7 +302,7 @@ pub fn describe(op: &Op) -> Description {
                         field("stages", Value::count(unstaged.len() as u64)),
                     ],
                 ),
-                crate::contract::UnreachedStep::Close { base, .. } => (
+                crate::UnreachedStep::Close { base, .. } => (
                     "Close the collection",
                     vec![field("base", Value::count(*base))],
                 ),

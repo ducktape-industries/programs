@@ -7,6 +7,9 @@ pub use abi::role::halo::{
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
+pub mod tables;
+pub use tables::{NODES, PLACED_FOR, TERMS};
+
 pub const PROGRAM: &str = "halo";
 
 /// A halo listed by its own key: a peer hint, never a seat.

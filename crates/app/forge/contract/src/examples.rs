@@ -30,21 +30,21 @@ fn page() -> PageRequest {
     }
 }
 
-pub(crate) fn create() -> Op {
+pub fn create() -> Op {
     Op::Create {
         repo: repo(),
         hash: HashKind::Sha1,
     }
 }
 
-pub(crate) fn configure() -> Op {
+pub fn configure() -> Op {
     Op::Configure {
         repo: repo(),
         settings: Settings::default(),
     }
 }
 
-pub(crate) fn push() -> Op {
+pub fn push() -> Op {
     Op::Push {
         repo: repo(),
         request: Vec::new(),
@@ -52,7 +52,7 @@ pub(crate) fn push() -> Op {
     }
 }
 
-pub(crate) fn merge() -> Op {
+pub fn merge() -> Op {
     Op::Merge {
         repo: repo(),
         into: main(),
@@ -64,7 +64,7 @@ pub(crate) fn merge() -> Op {
     }
 }
 
-pub(crate) fn open() -> Op {
+pub fn open() -> Op {
     Op::ChangeOpen {
         repo: repo(),
         from: feature(),
@@ -75,7 +75,7 @@ pub(crate) fn open() -> Op {
     }
 }
 
-pub(crate) fn edit() -> Op {
+pub fn edit() -> Op {
     Op::ChangeEdit {
         repo: repo(),
         n: 1,
@@ -85,11 +85,11 @@ pub(crate) fn edit() -> Op {
     }
 }
 
-pub(crate) fn close() -> Op {
+pub fn close() -> Op {
     Op::ChangeClose { repo: repo(), n: 1 }
 }
 
-pub(crate) fn review() -> Op {
+pub fn review() -> Op {
     let review = ReviewDraft {
         verdict: Verdict::Comment,
         body: "Reads well.".into(),
@@ -104,14 +104,14 @@ pub(crate) fn review() -> Op {
     }
 }
 
-pub(crate) fn stage() -> Op {
+pub fn stage() -> Op {
     Op::Stage {
         repo: repo(),
         pack: BlobId::Sha256([0; 32]),
     }
 }
 
-pub(crate) fn squash() -> Op {
+pub fn squash() -> Op {
     Op::SquashMerge {
         repo: repo(),
         into: main(),
@@ -123,7 +123,7 @@ pub(crate) fn squash() -> Op {
     }
 }
 
-pub(crate) fn rebase() -> Op {
+pub fn rebase() -> Op {
     Op::Rebase {
         repo: repo(),
         n: 1,
@@ -132,7 +132,7 @@ pub(crate) fn rebase() -> Op {
     }
 }
 
-pub(crate) fn repoint() -> Op {
+pub fn repoint() -> Op {
     Op::ChangeRepoint {
         repo: repo(),
         n: 1,
@@ -140,7 +140,7 @@ pub(crate) fn repoint() -> Op {
     }
 }
 
-pub(crate) fn retarget() -> Op {
+pub fn retarget() -> Op {
     Op::Retarget {
         repo: repo(),
         from: b"refs/heads/dev".to_vec(),
@@ -150,7 +150,7 @@ pub(crate) fn retarget() -> Op {
     }
 }
 
-pub(crate) fn prune() -> Op {
+pub fn prune() -> Op {
     Op::Prune {
         repo: repo(),
         prefix: b"refs/heads/".to_vec(),
@@ -159,7 +159,7 @@ pub(crate) fn prune() -> Op {
     }
 }
 
-pub(crate) fn delete_branch() -> Op {
+pub fn delete_branch() -> Op {
     Op::DeleteBranch {
         repo: repo(),
         branch: b"refs/heads/feature".to_vec(),
@@ -167,7 +167,7 @@ pub(crate) fn delete_branch() -> Op {
     }
 }
 
-pub(crate) fn protect() -> Op {
+pub fn protect() -> Op {
     Op::Protect {
         repo: repo(),
         branch: main(),
@@ -175,11 +175,11 @@ pub(crate) fn protect() -> Op {
     }
 }
 
-pub(crate) fn watch() -> Op {
+pub fn watch() -> Op {
     Op::Watch { deliver: vec![0] }
 }
 
-pub(crate) fn status() -> Op {
+pub fn status() -> Op {
     Op::Status {
         repo: repo(),
         commit: oid(),
@@ -201,7 +201,7 @@ pub(crate) fn set_train() -> Op {
     }
 }
 
-pub(crate) fn adopt() -> Op {
+pub fn adopt() -> Op {
     Op::AdoptOwners {
         kind: "forge.change".into(),
         after: None,
@@ -209,38 +209,38 @@ pub(crate) fn adopt() -> Op {
     }
 }
 
-pub(crate) fn discuss() -> Op {
+pub fn discuss() -> Op {
     Op::Discuss
 }
 
-pub(crate) fn unwatch() -> Op {
+pub fn unwatch() -> Op {
     Op::Unwatch {
         program: "ducktape-industries/forge-chat".into(),
     }
 }
 
-pub(crate) fn discussable() -> Query {
+pub fn discussable() -> Query {
     Query::Discussable {
         kind: crate::CHANGE_KIND.into(),
         id: "project:7".into(),
     }
 }
 
-pub(crate) fn label() -> Query {
+pub fn label() -> Query {
     Query::Label {
         kind: crate::CHANGE_KIND.into(),
         id: "project:7".into(),
     }
 }
 
-pub(crate) fn conversation() -> Query {
+pub fn conversation() -> Query {
     Query::Conversation {
         repo: "project".into(),
         n: 7,
     }
 }
 
-pub(crate) fn migrate() -> Op {
+pub fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
         first: Some("actions".into()),
@@ -256,7 +256,7 @@ pub(crate) fn review_query() -> Query {
     }
 }
 
-pub(crate) fn unreached() -> Op {
+pub fn unreached() -> Op {
     Op::Unreached {
         step: UnreachedStep::Let {
             base: 4_600_000,
@@ -267,7 +267,7 @@ pub(crate) fn unreached() -> Op {
     }
 }
 
-pub(crate) fn collection() -> Query {
+pub fn collection() -> Query {
     Query::Collection {
         list: Some(BlobId::Sha256([7; 32])),
         from: 0,
@@ -275,7 +275,7 @@ pub(crate) fn collection() -> Query {
     }
 }
 
-pub(crate) fn reaches() -> Query {
+pub fn reaches() -> Query {
     Query::Reaches {
         oids: vec![vec![0; 20]],
     }
@@ -285,14 +285,14 @@ pub(crate) fn unreached_state() -> Query {
     Query::Unreached
 }
 
-pub(crate) fn archive() -> Op {
+pub fn archive() -> Op {
     Op::Archive {
         repo: repo(),
         archived: true,
     }
 }
 
-pub(crate) fn dispatch() -> Op {
+pub fn dispatch() -> Op {
     Op::Dispatch {
         repo: repo(),
         event_type: "nightly".into(),
@@ -301,11 +301,11 @@ pub(crate) fn dispatch() -> Op {
     }
 }
 
-pub(crate) fn repos() -> Query {
+pub fn repos() -> Query {
     Query::Repos { page: page() }
 }
 
-pub(crate) fn repo_cards() -> Query {
+pub fn repo_cards() -> Query {
     Query::RepoCards { page: page() }
 }
 
@@ -313,28 +313,28 @@ pub(crate) fn one_repo() -> Query {
     Query::Repo { repo: repo() }
 }
 
-pub(crate) fn refs() -> Query {
+pub fn refs() -> Query {
     Query::Refs {
         repo: repo(),
         page: page(),
     }
 }
 
-pub(crate) fn advertise() -> Query {
+pub fn advertise() -> Query {
     Query::Advertise {
         repo: repo(),
         service: Service::UploadPack,
     }
 }
 
-pub(crate) fn upload() -> Query {
+pub fn upload() -> Query {
     Query::Upload {
         repo: repo(),
         request: Vec::new(),
     }
 }
 
-pub(crate) fn log() -> Query {
+pub fn log() -> Query {
     Query::Log {
         repo: repo(),
         from: feature(),
@@ -343,7 +343,7 @@ pub(crate) fn log() -> Query {
     }
 }
 
-pub(crate) fn tree() -> Query {
+pub fn tree() -> Query {
     Query::Tree {
         repo: repo(),
         at: oid(),
@@ -352,7 +352,7 @@ pub(crate) fn tree() -> Query {
     }
 }
 
-pub(crate) fn blob() -> Query {
+pub fn blob() -> Query {
     Query::Blob {
         repo: repo(),
         oid: oid(),
@@ -363,7 +363,7 @@ pub(crate) fn blob() -> Query {
     }
 }
 
-pub(crate) fn diff() -> Query {
+pub fn diff() -> Query {
     Query::Diff {
         repo: repo(),
         base: Some(oid()),
@@ -389,7 +389,7 @@ pub(crate) fn compares() -> Query {
     }
 }
 
-pub(crate) fn changes() -> Query {
+pub fn changes() -> Query {
     let filter = ChangeFilter {
         author: None,
         involves: None,
@@ -402,7 +402,7 @@ pub(crate) fn changes() -> Query {
     }
 }
 
-pub(crate) fn change() -> Query {
+pub fn change() -> Query {
     Query::Change {
         repo: repo(),
         n: 1,
@@ -410,28 +410,28 @@ pub(crate) fn change() -> Query {
     }
 }
 
-pub(crate) fn review_requests() -> Query {
+pub fn review_requests() -> Query {
     Query::ReviewRequests {
         principal: Principal::Account(21),
         page: page(),
     }
 }
 
-pub(crate) fn closure() -> Query {
+pub fn closure() -> Query {
     Query::Closure {
         repo: repo(),
         walk: Walk::default(),
     }
 }
 
-pub(crate) fn protected() -> Query {
+pub fn protected() -> Query {
     Query::Protected {
         repo: repo(),
         page: page(),
     }
 }
 
-pub(crate) fn ref_names() -> Query {
+pub fn ref_names() -> Query {
     Query::RefNames {
         repo: repo(),
         prefix: "refs/heads/".into(),
@@ -439,7 +439,7 @@ pub(crate) fn ref_names() -> Query {
     }
 }
 
-pub(crate) fn diff_stat() -> Query {
+pub fn diff_stat() -> Query {
     Query::DiffStat {
         repo: repo(),
         base: Some(oid()),
@@ -448,7 +448,7 @@ pub(crate) fn diff_stat() -> Query {
     }
 }
 
-pub(crate) fn statuses() -> Query {
+pub fn statuses() -> Query {
     Query::Statuses {
         repo: repo(),
         commit: oid(),
@@ -456,11 +456,11 @@ pub(crate) fn statuses() -> Query {
     }
 }
 
-pub(crate) fn bounds() -> Query {
+pub fn bounds() -> Query {
     Query::Bounds
 }
 
-pub(crate) fn entries() -> Query {
+pub fn entries() -> Query {
     Query::Entries {
         repo: repo(),
         oids: vec![oid()],
@@ -468,29 +468,29 @@ pub(crate) fn entries() -> Query {
     }
 }
 
-pub(crate) fn archived() -> Query {
+pub fn archived() -> Query {
     Query::Archived { repo: repo() }
 }
 
-pub(crate) fn archived_repos() -> Query {
+pub fn archived_repos() -> Query {
     Query::ArchivedRepos { page: page() }
 }
 
-pub(crate) fn boundaries() -> Query {
+pub fn boundaries() -> Query {
     Query::Boundaries {
         repo: repo(),
         oids: vec!["4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_owned()],
     }
 }
 
-pub(crate) fn history() -> Query {
+pub fn history() -> Query {
     Query::History {
         repo: repo(),
         walk: Walk::default(),
     }
 }
 
-pub(crate) fn shallow() -> Query {
+pub fn shallow() -> Query {
     Query::Shallow {
         repo: repo(),
         walk: DeepWalk {
@@ -509,7 +509,7 @@ pub(crate) fn review_required() -> Query {
     Query::ReviewRequired { repo: repo() }
 }
 
-pub(crate) fn require_review() -> Op {
+pub fn require_review() -> Op {
     Op::RequireReview {
         repo: "project".into(),
         required: true,
@@ -539,7 +539,7 @@ pub(crate) fn link_previews() -> Query {
     })
 }
 
-pub(crate) fn lines() -> Query {
+pub fn lines() -> Query {
     Query::Lines {
         reads: vec![LineRead {
             repo: repo(),
@@ -566,7 +566,7 @@ pub(crate) fn link_preview() -> Query {
     }
 }
 
-pub(crate) fn tool() -> Query {
+pub fn tool() -> Query {
     Query::Tool(crate::tool::ToolQuery::Repos(crate::tool::ReposArgs {
         cursor: None,
     }))
@@ -598,7 +598,7 @@ pub(crate) fn merge_stage() -> Op {
     }
 }
 
-pub(crate) fn merge_line() -> Query {
+pub fn merge_line() -> Query {
     Query::MergeLine {
         repo: repo(),
         into: main(),
@@ -606,34 +606,34 @@ pub(crate) fn merge_line() -> Query {
     }
 }
 
-pub(crate) fn trigger() -> Op {
+pub fn trigger() -> Op {
     Op::Trigger {
         repo: repo(),
         commit: oid(),
     }
 }
 
-pub(crate) fn rerun() -> Op {
+pub fn rerun() -> Op {
     Op::Rerun { check: 42 }
 }
 
-pub(crate) fn claim() -> Op {
+pub fn claim() -> Op {
     Op::Claim { check: 42 }
 }
 
-pub(crate) fn report() -> Op {
+pub fn report() -> Op {
     Op::Report {
         check: 42,
-        state: crate::ci_contract::CiState::Passed,
+        state: crate::CiState::Passed,
         summary: "ok".into(),
         log: Some("/home/signer/checks/42/log".into()),
     }
 }
 
-pub(crate) fn outputs() -> Op {
+pub fn outputs() -> Op {
     Op::Outputs {
         check: 42,
-        files: vec![crate::ci_contract::CiOutput {
+        files: vec![crate::CiOutput {
             path: "app.tar.zst".into(),
             blob: ::program::BlobId::Sha256([7; 32]),
             size: 1024,
@@ -641,11 +641,11 @@ pub(crate) fn outputs() -> Op {
     }
 }
 
-pub(crate) fn ask() -> Op {
+pub fn ask() -> Op {
     Op::Ask { check: 42 }
 }
 
-pub(crate) fn heard() -> Op {
+pub fn heard() -> Op {
     Op::Heard {
         check: 42,
         event: compute::Event {
@@ -656,7 +656,7 @@ pub(crate) fn heard() -> Op {
     }
 }
 
-pub(crate) fn adopt_required() -> Op {
+pub fn adopt_required() -> Op {
     Op::AdoptRequired {
         from: "actions".into(),
         after: None,
@@ -664,11 +664,11 @@ pub(crate) fn adopt_required() -> Op {
     }
 }
 
-pub(crate) fn check() -> Query {
+pub fn check() -> Query {
     Query::Check { id: 42 }
 }
 
-pub(crate) fn checks() -> Query {
+pub fn checks() -> Query {
     Query::Checks {
         repo: repo(),
         commit: oid(),
@@ -676,26 +676,26 @@ pub(crate) fn checks() -> Query {
     }
 }
 
-pub(crate) fn runs() -> Query {
+pub fn runs() -> Query {
     Query::Runs {
         repo: repo(),
-        event: crate::ci_contract::CiEvent::Manual,
+        event: crate::CiEvent::Manual,
         page: page(),
     }
 }
 
-pub(crate) fn run() -> Query {
+pub fn run() -> Query {
     Query::Run { id: 7 }
 }
 
-pub(crate) fn queued() -> Query {
+pub fn queued() -> Query {
     Query::Queued {
         account: 63,
         page: page(),
     }
 }
 
-pub(crate) fn needs() -> Query {
+pub fn needs() -> Query {
     Query::Needs { check: 42 }
 }
 

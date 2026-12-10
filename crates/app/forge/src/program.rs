@@ -11,7 +11,6 @@ use crate::changes::{
     rebase, repoint, squash, submit_review,
 };
 use crate::checks::{Report, status, statuses};
-use crate::contract::*;
 use crate::ops::{
     configure, create, delete_branch, init, needs, protect, push, resource, stage, touch,
 };
@@ -22,6 +21,7 @@ use crate::queries::{
 use crate::reads::{blob, comparison, comparisons, diff, lines, log, repo_cards, tree};
 use crate::state::{load_bounds, load_repo};
 use crate::watchers::watch;
+use crate::*;
 
 pub struct Forge;
 

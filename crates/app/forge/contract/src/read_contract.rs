@@ -135,7 +135,7 @@ impl LineRange {
         self.start + u64::from(self.count == 0)
     }
 
-    pub(crate) fn piece(&self, lines_before: u64, count: u64) -> LineRange {
+    pub fn piece(&self, lines_before: u64, count: u64) -> LineRange {
         let first_line = self.first_line() + lines_before;
         LineRange {
             start: first_line - u64::from(count == 0),

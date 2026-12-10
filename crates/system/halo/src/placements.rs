@@ -13,17 +13,15 @@ use identity_contract::AccountNumber;
 use store::{Item, Map};
 
 use crate::{
-    Capability, Grants, Hosting, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId,
-    ProgramGrants, ProgramPlacers, Slot, Terms,
+    Capability, Grants, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR, Placement,
+    PlacementId, ProgramGrants, ProgramPlacers, Slot, TERMS, Terms,
 };
 
-pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
 const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
 pub(crate) const NODE_OF: Map<PlacementId, Vec<u8>> = Map::new("i/");
 const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
-pub const PLACED_FOR: Map<(String, Vec<u8>), PlacementId> = Map::new("g/");
 pub(crate) const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
 const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
 const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
@@ -32,7 +30,6 @@ const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
 const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 const LISTEN_AS_WRITTEN: u8 = 7;
-pub const TERMS: Map<PlacementId, Terms> = Map::new("t/");
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new("w/");
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");

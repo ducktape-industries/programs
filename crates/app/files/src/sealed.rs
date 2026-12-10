@@ -1,6 +1,7 @@
 //! Sealed folders: a guarded folder whose readers (its read and recover policies' people) are an MLS
 //! group (mls-groups), whose names below it are HMAC ids and whose files are envelopes files never
 //! opens. files checks the group's commits, the epoch each write names, and that it is not Behind.
+pub use files_contract::sealed::{EPOCH, WRAP};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -30,8 +31,6 @@ fn admits(layout: &Layout) -> Admits {
     }
 }
 
-pub const EPOCH: &str = "sealed-epoch";
-pub const WRAP: &str = "sealed-wrap";
 const NAME_ID: usize = 64;
 
 fn ownership_role(ctx: &QueryCtx) -> Result<ProgramId, Error> {

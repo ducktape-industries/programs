@@ -1,0 +1,57 @@
+//! Every table files keeps, with the rows it holds: what a view follows and reads.
+use ::program::ProgramId;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::{Item, Kind, Map, Owned};
+
+use crate::{DiffEntry, LostFile, Node, PinRow, SnapshotRow};
+
+pub const HEAD: Item<SnapshotRow> = Item::new("head");
+pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
+pub const SNAPSHOTS: Map<[u8; 32], u64> = Map::new("snapshot/");
+pub const PINS: Map<String, Owned<PinRow>> = Map::new("pin/");
+pub const GUARDED: Map<String, Owned<PathGuard>> = Map::new("guarded/");
+pub const COUNT: Item<u64> = Item::new("count");
+pub const CHANGED: Map<String, u64> = Map::new("changed/");
+pub const TOUCHED: Map<String, u64> = Map::new("touched/");
+pub const DIFFS: Map<u64, Vec<DiffEntry>> = Map::new("diff/");
+pub const RECORDED_FROM: Item<u64> = Item::new("recorded_from");
+// each program told of every commit, and the prefix it hears them under
+pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
+// each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's
+pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
+pub const CHAIN: Map<(String, u64), Vec<u8>> = Map::new("sealed-chain/");
+pub const LOST: Map<String, LostFile> = Map::new("lost/");
+pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");
+pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extension/");
+pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");
+pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, WELCOMES};
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PathGuard {
+    pub rev: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Indexed {
+    pub extension: String,
+    pub created: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum ExtensionWalk {
+    Tree { next: Vec<String>, until: u64 },
+    History { next: u64, until: u64 },
+    Done,
+}
+
+impl Kind for PathGuard {
+    const KIND: &'static str = "files.path";
+}
+
+impl Kind for PinRow {
+    const KIND: &'static str = "files.pin";
+}
+
+pub fn guard_key(path: &str) -> Vec<u8> {
+    GUARDED.key(&path.to_owned())
+}

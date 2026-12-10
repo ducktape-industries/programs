@@ -1,7 +1,7 @@
 //! A forge link's line range, a final `L<a>` or `L<a>-L<b>` segment after a file's path, the code
 //! link that names lines of a file at a commit, and the change a change link names.
 
-use crate::contract::LineRead;
+use crate::LineRead;
 
 /// Lines of a file at a commit: `<repo>/blob/<commit>/<path>/L<first>-L<last>`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

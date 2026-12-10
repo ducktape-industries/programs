@@ -1,17 +1,17 @@
 //! The conversations program: every conversation on the network, kept at the address of the
 //! resource it is about, with its messages, threads, reactions, read state and sealing.
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
-pub mod access;
 pub use access::{
     Access, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers, Switch, Tags,
     Told,
 };
-pub mod address;
+pub use conversations_contract::access;
+pub use conversations_contract::address;
 mod answering;
 pub use address::{Address, Part, Resource};
 mod attached;
 pub mod attributed;
-pub mod citations;
+pub use conversations_contract::citations;
 mod concerned;
 mod custom_emoji;
 mod description;
@@ -35,9 +35,9 @@ mod watchers;
 pub use mentions::names_an_account;
 mod moved;
 mod names;
+pub use conversations_contract::message;
 pub use moved::{Held, Moved};
 pub use names::Name;
-pub mod message;
 pub mod notice;
 pub mod read;
 pub use read::ReadPosition;

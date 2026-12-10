@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::ci_contract::{CiEvent, CiInput, CiJob};
+use crate::{CiEvent, CiInput, CiJob};
 
 pub const WORKFLOWS: &str = ".forge/workflows";
 

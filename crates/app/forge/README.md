@@ -1,7 +1,7 @@
 # Forge read and review contract
 
-The source of truth is `src/contract.rs`, `src/read_contract.rs`, and
-`src/review_contract.rs`, re-exported by `forge`. All forge requests, records,
+The source of truth is the `forge-contract` crate (`contract/src/contract.rs`,
+`contract/src/read_contract.rs` and `contract/src/review_contract.rs`), re-exported by `forge`. All forge requests, records,
 UI replies, and operation outputs use Borsh. Serde is for fixture sidecars
 only.
 

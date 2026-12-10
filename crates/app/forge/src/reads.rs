@@ -1,12 +1,12 @@
 //! Object reads over the existing loose-object store; no pack parsing and
 //! no persistent writes.
-use crate::contract::*;
 use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
     ACTIVITY, CHANGES, OPEN_CHANGES_BY_SOURCE, REFS, REPOS_WITH_OPEN_CHANGES_INDEXED,
     STATUS_REQUIRED, STATUSES, load_repo, parse_oid, repo_hash, resolve, storage,
 };
+use crate::*;
 use ::program::Error;
 use ::program::{QueryCtx, invalid, not_found};
 use gitcore::{Commit, Hash, Kind, Mode, Objects, Oid, Signature, Tag, Tree};
