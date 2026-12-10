@@ -1822,3 +1822,153 @@ fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
     let ctx = host.exec(chain.env(PROGRAM));
     assert!(crate::state::WORK.get(&ctx, &work).unwrap().is_none());
 }
+
+fn chat_thread(channel: &str, root: u64) -> Place {
+    Place::Resource {
+        resource: ::conversations::Resource::new(chat::PROGRAM, "room", channel),
+        root: Some(root),
+    }
+}
+
+fn bound_places(chain: &MockChain, conversation: u64) -> crate::BoundPlaces {
+    let asked = Query::BoundPlaces {
+        conversation,
+        page: PageRequest::every(),
+    };
+    let Reply::BoundPlaces(Some(places)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    places
+}
+
+fn rekeyed(chain: &MockChain) {
+    let mut from: Option<crate::PlacesFrom> = None;
+    loop {
+        let op = Op::RekeyPlaces { from, limit: 2 };
+        let output = chain.submit(signed(ADA), PROGRAM, &op).unwrap();
+        from = abi::decode(&output).unwrap();
+        if from.is_none() {
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_thread_bound_as_its_rooms_resource_hears_a_mention_there_and_is_listed() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    say_in(&world, "j-b", "b1", "start a thread");
+    let canonical = current(chain, world.agent).expect("the first mention opens the canonical one");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let owner = ::program::Ownership::Owner;
+    set_list(chain, ADA, PROGRAM, crate::thread_key(a), owner);
+    let also = Op::Bind {
+        thread: a,
+        place: chat_thread("j-b", 1),
+    };
+    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
+    let same = Op::Bind {
+        thread: a,
+        place: Place::Thread {
+            channel: "j-b".into(),
+            root: 1,
+        },
+    };
+    let again = chain.submit(signed(ADA), PROGRAM, &same).unwrap_err();
+    assert!(
+        again.message.contains("already has conversation"),
+        "one place, however it is written: {}",
+        again.message
+    );
+
+    reply_in(&world, "j-b", "b2", 1, "in the thread");
+    let heard = posts(chain, a);
+    assert!(
+        heard.iter().any(|text| text.ends_with("in the thread")),
+        "{heard:?}"
+    );
+    let [first] = &posts(chain, canonical)[..] else {
+        panic!("{:?}", posts(chain, canonical));
+    };
+    assert!(first.ends_with("start a thread"), "{first}");
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b/1"), Some(a));
+    let places = bound_places(chain, a);
+    assert_eq!(places.opened, Some(in_room("j-a")));
+    let added: Vec<String> = places.added.items.iter().map(Place::key).collect();
+    assert_eq!(added, ["chat/j-b/1"]);
+}
+
+#[test]
+fn rekey_places_moves_rows_kept_under_a_rooms_resource_address_to_the_one_key() {
+    use crate::covers::{COVERED, COVERS};
+    use crate::state::{ALSO, BOUND, Binding, PLACES, VACATED};
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    say_in(&world, "j-b", "b1", "start a thread");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let place = chat_thread("j-b", 1);
+    let room_key = ::conversations::Resource::new(chat::PROGRAM, "room", "j-b").key();
+    let old = format!("{room_key}\u{1f}1");
+    let by = "ducktape-industries/task task 1".to_owned();
+    {
+        let host = chain.host(PROGRAM);
+        let mut host = host.borrow_mut();
+        let binding = Binding {
+            thread: a,
+            place: place.clone(),
+        };
+        let state = &mut host.state;
+        state.insert(
+            BOUND.key(&(world.agent, old.clone())),
+            abi::encode(&binding),
+        );
+        state.insert(ALSO.key(&(a, old.clone())), abi::encode(&place));
+        state.insert(PLACES.key(&(world.agent, old.clone())), abi::encode(&a));
+        state.insert(VACATED.key(&(world.agent, old.clone())), abi::encode(&a));
+        state.insert(COVERS.key(&(by.clone(), old.clone())), abi::encode(&place));
+        state.insert(COVERED.key(&(old.clone(), by.clone())), Vec::new());
+    }
+    reply_in(&world, "j-b", "b2", 1, "before");
+    assert!(
+        !posts(chain, a).iter().any(|text| text.ends_with("before")),
+        "a row under the old key is found by nothing"
+    );
+
+    rekeyed(chain);
+    reply_in(&world, "j-b", "b3", 1, "after");
+    let heard = posts(chain, a);
+    assert!(
+        heard.iter().any(|text| text.ends_with("after")),
+        "{heard:?}"
+    );
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b/1"), Some(a));
+    assert_eq!(bound_places(chain, a).added.items, [place]);
+    let host = chain.host(PROGRAM);
+    let host = host.borrow();
+    let old = old.as_bytes();
+    let left = (host.state.keys())
+        .filter(|key| key.windows(old.len()).any(|window| window == old))
+        .count();
+    assert_eq!(left, 0, "no row stays under the old key");
+}
+
+#[test]
+fn a_chat_place_written_as_its_rooms_resource_keys_as_the_place_itself() {
+    let thread = chat_thread("j-b", 7);
+    assert_eq!(thread.key(), "chat/j-b/7");
+    let room = Place::Resource {
+        resource: ::conversations::Resource::new(chat::PROGRAM, "room", "j-b"),
+        root: None,
+    };
+    assert_eq!(room.key(), in_room("j-b").key());
+    let task = ::conversations::Resource::new("ducktape-industries/task", "task", "1");
+    let place = Place::Resource {
+        resource: task.clone(),
+        root: None,
+    };
+    assert_eq!(place.key(), task.key());
+}

@@ -6,9 +6,10 @@ use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{
-    BOUND, BY_AGENT, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS, TOPICS, WITHHELD,
+    ALSO, BOUND, BY_AGENT, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS, TOPICS,
+    WITHHELD,
 };
-use crate::{Body, CallRow, Conversation, Frame, Partial, ThreadRow, WithheldFrame};
+use crate::{Body, BoundPlaces, CallRow, Conversation, Frame, Partial, ThreadRow, WithheldFrame};
 
 pub(crate) fn partial(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
     crate::replies::read(ctx, thread)
@@ -145,4 +146,19 @@ pub(crate) fn held(ctx: &QueryCtx, thread: u64) -> Result<Vec<Body>, Error> {
         .into_iter()
         .map(|(_, body)| body)
         .collect())
+}
+
+pub(crate) fn bound_places(
+    ctx: &QueryCtx,
+    conversation: u64,
+    page: &PageRequest,
+) -> Result<Option<BoundPlaces>, Error> {
+    let Some(row) = THREADS.get(ctx, &conversation)? else {
+        return Ok(None);
+    };
+    let opened = crate::conversations::binding(ctx, &row)?;
+    let added = ALSO
+        .range_of(ctx, &conversation, page)?
+        .map(|(_, place)| place);
+    Ok(Some(BoundPlaces { opened, added }))
 }

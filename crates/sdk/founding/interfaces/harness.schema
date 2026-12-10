@@ -1109,6 +1109,25 @@
       }
     ],
     [
+      "BoundPlaces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "opened",
+                "Option<Place>"
+              ],
+              [
+                "added",
+                "PageResponse<Place>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BudgetFacts",
       {
         "struct": {
@@ -4027,6 +4046,11 @@
               79,
               "MoveQueued",
               "Op__MoveQueued"
+            ],
+            [
+              80,
+              "RekeyPlaces",
+              "Op__RekeyPlaces"
             ]
           ]
         }
@@ -4596,6 +4620,25 @@
       }
     ],
     [
+      "Op__RekeyPlaces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "Option<PlacesFrom>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Release",
       {
         "struct": {
@@ -5068,6 +5111,46 @@
       }
     ],
     [
+      "Option<(String, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, String)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(u64, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, String)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<(u64, u64, Tally)>",
       {
         "enum": {
@@ -5202,6 +5285,26 @@
               1,
               "Some",
               "Booking"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BoundPlaces>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BoundPlaces"
             ]
           ]
         }
@@ -5462,6 +5565,26 @@
               1,
               "Some",
               "Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PlacesFrom>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PlacesFrom"
             ]
           ]
         }
@@ -6397,6 +6520,29 @@
       }
     ],
     [
+      "PageResponse<Place>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Place>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PostFacts>",
       {
         "struct": {
@@ -7151,6 +7297,84 @@
       }
     ],
     [
+      "PlacesFrom",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Bound",
+              "PlacesFrom__Bound"
+            ],
+            [
+              1,
+              "Vacated",
+              "PlacesFrom__Vacated"
+            ],
+            [
+              2,
+              "Covers",
+              "PlacesFrom__Covers"
+            ],
+            [
+              3,
+              "Places",
+              "PlacesFrom__Places"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PlacesFrom__Bound",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(u64, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PlacesFrom__Covers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(String, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PlacesFrom__Places",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(u64, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PlacesFrom__Vacated",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(u64, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostFacts",
       {
         "struct": {
@@ -7735,6 +7959,11 @@
               82,
               "WorkingOf",
               "Query__WorkingOf"
+            ],
+            [
+              83,
+              "BoundPlaces",
+              "Query__BoundPlaces"
             ]
           ]
         }
@@ -7922,6 +8151,25 @@
             "named_fields": [
               [
                 "agent",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__BoundPlaces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
                 "u64"
               ],
               [
@@ -9441,6 +9689,11 @@
               69,
               "WorkingOf",
               "Reply__WorkingOf"
+            ],
+            [
+              70,
+              "BoundPlaces",
+              "Reply__BoundPlaces"
             ]
           ]
         }
@@ -9537,6 +9790,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Booking>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__BoundPlaces",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<BoundPlaces>"
             ]
           }
         }
@@ -10327,6 +10592,10 @@
               [
                 "Release",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "RekeyPlaces",
+                "Option<PlacesFrom>"
               ]
             ]
           }
@@ -14028,6 +14297,19 @@
       {
         "sequence": {
           "elements": "PictureWords",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Place>",
+      {
+        "sequence": {
+          "elements": "Place",
           "length_range": {
             "end": 4294967295,
             "start": 0

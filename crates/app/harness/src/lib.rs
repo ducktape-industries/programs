@@ -49,6 +49,7 @@ mod prompts;
 mod providers;
 mod public_activity;
 mod recode;
+mod rekey;
 mod retired;
 pub use post_facts::{FactsWritten, PostFacts, PostTurn, post_facts_written};
 mod queries;
@@ -363,6 +364,11 @@ mod op {
         SetOwners { group: ::ownership::GroupId } = 78,
         #[tool_op(description = "Move at most limit rows of the notice queue kept as text to rows that keep the heard envelope, each built again from the message its attribution change names; a row whose message is gone is let go. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_queued)]
         MoveQueued { limit: u64 } = 79,
+        #[tool_op(description = "Move at most limit rows harness kept under a chat channel or thread written as its room's resource address (bindings, the places input last reached, places let go and covered places) to the one key that place has, from where the last call stopped (null to start). Anyone may. A row whose one key holds a row already is let go. Returns where the next call starts, or null once every row is read.", returns = Option<PlacesFrom>, example = examples::rekey_places)]
+        RekeyPlaces {
+            from: Option<PlacesFrom>,
+            limit: u64,
+        } = 80,
     }
 }
 pub use op::Op;
@@ -384,6 +390,20 @@ pub enum Place {
         at: ::conversations::Address,
         root: Option<u64>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum PlacesFrom {
+    Bound(Option<(AccountNumber, String)>),
+    Vacated(Option<(AccountNumber, String)>),
+    Covers(Option<(String, String)>),
+    Places(Option<(AccountNumber, String)>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct BoundPlaces {
+    pub opened: Option<Place>,
+    pub added: PageResponse<Place>,
 }
 
 const THREAD_ROOT: char = '\u{1f}';
@@ -438,7 +458,7 @@ impl Place {
     }
 
     pub fn key(&self) -> String {
-        match self {
+        match &self.settled() {
             Place::Channel { channel } => format!("{}/{channel}", chat::PROGRAM),
             Place::Thread { channel, root } => format!("{}/{channel}/{root}", chat::PROGRAM),
             Place::Resource {
@@ -464,6 +484,20 @@ impl Place {
                 crate::rooms::of(&::conversations::Address::of(resource.clone()))
             }
             Place::Part { at, .. } => crate::rooms::of(at),
+        }
+    }
+
+    fn settled(&self) -> Place {
+        let (at, root) = match self {
+            Place::Channel { .. } | Place::Thread { .. } => return self.clone(),
+            Place::Resource { resource, root } => {
+                (::conversations::Address::of(resource.clone()), *root)
+            }
+            Place::Part { at, root } => (at.clone(), *root),
+        };
+        match Place::of(at, root) {
+            in_chat @ (Place::Channel { .. } | Place::Thread { .. }) => in_chat,
+            _ => self.clone(),
         }
     }
 
@@ -1891,6 +1925,13 @@ pub enum Query {
         at: ::conversations::Address,
         conversations: Vec<u64>,
     },
+    #[ask(Reply::BoundPlaces(Option<BoundPlaces>))]
+    #[reads(state::THREADS, state::BOUND, state::ALSO)]
+    #[tool_query(description = "Every place a conversation is bound to: the place it was opened bound to (null for one opened unbound, such as an agent's canonical conversation) and a page of the places Bind and BindFor added since, each keyed as harness hears it. null for a conversation that does not exist. Anyone may.", example = examples::bound_places)]
+    BoundPlaces {
+        conversation: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1952,6 +1993,7 @@ pub enum Reply {
     Owners(Option<::ownership::GroupId>),
     AgentCard(Option<Box<AgentCard>>),
     WorkingOf(Vec<Working>),
+    BoundPlaces(Option<BoundPlaces>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2249,6 +2291,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Move at most {limit} notice queue rows kept as text"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RekeyPlaces { limit, .. } => (
+            format!("Move at most {limit} rows to their place's one key"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2392,6 +2438,7 @@ fn op_variants_only_append() {
             "BindFor",
             "SetOwners",
             "MoveQueued",
+            "RekeyPlaces",
         ]
     );
 }
@@ -2484,6 +2531,7 @@ fn query_variants_only_append() {
             "Owners",
             "AgentCard",
             "WorkingOf",
+            "BoundPlaces",
         ]
     );
 }

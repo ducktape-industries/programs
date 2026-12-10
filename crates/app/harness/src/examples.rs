@@ -283,6 +283,20 @@ pub(crate) fn move_queued() -> Op {
     Op::MoveQueued { limit: 64 }
 }
 
+pub(crate) fn rekey_places() -> Op {
+    Op::RekeyPlaces {
+        from: None,
+        limit: 64,
+    }
+}
+
+pub(crate) fn bound_places() -> Query {
+    Query::BoundPlaces {
+        conversation: 144,
+        page: page(),
+    }
+}
+
 pub(crate) fn recode_compute_watches() -> Op {
     Op::RecodeComputeWatches {
         after: None,

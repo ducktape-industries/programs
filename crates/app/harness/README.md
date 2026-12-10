@@ -233,6 +233,12 @@ The notice queue rows harness kept as text, before each kept its heard envelope,
 each envelope is built again from the message the row's attribution change names, and a row whose
 message is gone is let go; any other failed read refuses the call. Until none is left, every path
 that reads a queue row moves an old one first.
+The rows kept under a chat channel or thread written as its room's resource address, before a
+place had one key (bindings with their added place and their conversation's place, the places
+input last reached, places let go and covered places), move to that key by
+`RekeyPlaces { from, limit }`: at most limit rows a call from where the last one stopped (null
+to start), answering where the next starts, or null once every row is read. A row whose one
+key already holds a row is let go.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -424,7 +430,12 @@ the actor, and once the agent's conversations are claimed, that row's policy mus
 `account` (ownership's `Record`, then `Admits`). Sent by anyone but the place's program it is
 refused. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
-conversation once for each place it is bound to. `CloseBound { resource }` closes every
+conversation once for each place it is bound to. `BoundPlaces { conversation, page }` names
+every place one conversation is bound to: the place it was opened bound to (null for one
+opened unbound) and a page of the places `Bind` and `BindFor` added. A place has one key
+however it is written: a chat channel or thread given as its room's resource address (`chat`,
+`room`, the channel, with a root for a thread) keys as the channel or thread itself, so a bind
+and what is heard there meet. `CloseBound { resource }` closes every
 open conversation bound to a resource's conversation or a thread in it. Sent by the
 program the resource names (the kernel's origin of the frame), as it finishes the resource
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no

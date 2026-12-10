@@ -585,13 +585,14 @@ pub(crate) fn bound_in_resource(
 }
 
 pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
-    for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
-        ALSO.remove(ctx, &(row.id, at));
-        places.push(place);
+    let opened = binding(ctx, row)?.map(|_| row.place.clone());
+    let mut kept_at: Vec<String> = opened.into_iter().collect();
+    for ((_, at), _) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
+        ALSO.remove(ctx, &(row.id, at.clone()));
+        kept_at.push(at);
     }
-    for place in places {
-        let key = (row.agent, place.key());
+    for at in kept_at {
+        let key = (row.agent, at);
         BOUND.remove(ctx, &key);
         VACATED.put(ctx, &key, &row.id);
     }

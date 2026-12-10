@@ -225,6 +225,9 @@ impl Program for Harness {
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, &page)?)),
             Query::AgentCard { agent } => Ok(Reply::AgentCard(crate::cards::one(ctx, agent)?)),
+            Query::BoundPlaces { conversation, page } => Ok(Reply::BoundPlaces(
+                queries::bound_places(ctx, conversation, &page)?,
+            )),
             Query::Route { thread } => Ok(Reply::Route(crate::routes::route(ctx, thread)?)),
             Query::Routes { page } => Ok(Reply::Routes(crate::routes::routes(ctx, &page)?)),
             Query::Answerers { thread, page } => Ok(Reply::Answerers(crate::routes::answerers(
@@ -305,6 +308,7 @@ impl Awaiting for Harness {
             Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
             Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),
             Op::MoveQueued { limit } => crate::unanswered::move_queued(&ctx, limit),
+            Op::RekeyPlaces { from, limit } => crate::rekey::rekey(&ctx, from, limit),
             Op::Covers {
                 resource,
                 place,
