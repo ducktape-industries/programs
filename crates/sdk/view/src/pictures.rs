@@ -1,6 +1,5 @@
-//! Pictures a view draws by blob id: an avatar read once with `blob.get` and
-//! kept for as long as the view holds the entity, and a file's picture named
-//! by its chunks, its size told by the first one's header.
+//! Blobs a view reads by id with `blob.get`: an avatar kept for as long as the view holds the
+//! entity, a file's picture named by its chunks, and a file's bytes read as pieces of its chunks.
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -66,6 +65,28 @@ pub struct Picture {
 pub async fn read_blob(host: &Host, blob: &BlobId) -> Result<Vec<u8>, Error> {
     let bytes = host.ask::<BlobGet>(blob_get_id(blob)).await?;
     bytes.ok_or_else(|| malformed(format!("blob {} is not held", blob_get_id(blob))))
+}
+
+pub async fn read_pieces(
+    host: &Host,
+    pieces: impl IntoIterator<Item = (BlobId, u64, u64)>,
+) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    for (blob, within, take) in pieces {
+        let chunk = read_blob(host, &blob).await?;
+        let span = usize::try_from(within)
+            .ok()
+            .zip(usize::try_from(within + take).ok());
+        let piece = span.and_then(|(from, to)| chunk.get(from..to));
+        let piece = piece.ok_or_else(|| {
+            malformed(format!(
+                "blob {} is shorter than its file says",
+                blob_get_id(&blob)
+            ))
+        })?;
+        bytes.extend_from_slice(piece);
+    }
+    Ok(bytes)
 }
 
 pub async fn picture_in_chunks(host: &Host, chunks: &[BlobId]) -> Result<Option<Picture>, Error> {

@@ -32,7 +32,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 pub use gate::pin_key;
-pub use objects::{Access, CHUNK, FILE, FileObj, SNAPSHOT, SnapshotObj, TREE, Tree};
+pub use objects::{Access, CHUNK, FILE, FileObj, Piece, SNAPSHOT, SnapshotObj, TREE, Tree};
 pub use program::Files;
 pub use state::{PathGuard, guard_key};
 pub use store::{PageRequest, PageResponse};

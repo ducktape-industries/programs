@@ -1161,3 +1161,41 @@ fn a_rare_pattern_over_more_bytes_than_a_page_reads_answers_partial_pages_that_r
         assert_eq!(found, expected, "{pattern:?}");
     }
 }
+
+#[test]
+fn a_range_is_the_pieces_of_the_chunks_it_crosses() {
+    let chunk = |n: u8| BlobId::Sha256([n; 32]);
+    let file = FileObj {
+        size: 2 * CHUNK_SIZE + 10,
+        chunks: vec![chunk(1), chunk(2), chunk(3)],
+        meta: BTreeMap::new(),
+    };
+    let piece = |n: u8, within: u64, take: u64| Piece {
+        chunk: chunk(n),
+        within,
+        take,
+    };
+    assert_eq!(
+        file.pieces(CHUNK_SIZE - 4, CHUNK_SIZE + 8),
+        Ok(vec![
+            piece(1, CHUNK_SIZE - 4, 4),
+            piece(2, 0, CHUNK_SIZE),
+            piece(3, 0, 4)
+        ])
+    );
+    assert_eq!(
+        file.pieces(2 * CHUNK_SIZE + 5, 100),
+        Ok(vec![piece(3, 5, 5)]),
+        "a range past the end stops at it"
+    );
+    assert_eq!(file.pieces(file.size, 8), Ok(Vec::new()));
+    let short = FileObj {
+        chunks: vec![chunk(1)],
+        ..file
+    };
+    assert_eq!(
+        short.pieces(CHUNK_SIZE, 1),
+        Err(1),
+        "a file lacking the chunk a range needs"
+    );
+}
