@@ -3,9 +3,11 @@
 the boot set's root: `programs`, the program that fills the programs role (its `Op`,
 `Query`, `Reply`). It keeps the network's role table (`Query::Roles`): genesis fills it
 from the roles each founding program names, and the validators' vote changes it by
-publishing a program with the roles it fills (`Change::Publish`). Each block the kernel
-asks `Query::At(height)` and runs what it answers, and on a roster change
-`Query::Roles`; a client asks `Query::Roster`, what runs and is listed at the query's
+publishing a program with the roles it fills (`Change::Publish`). The kernel asks
+`Query::At(height)` and runs what it answers, and on a roster change `Query::Roles`, each
+time it reads the roster again: after it starts, at the height `Query::Lands` names (the
+first height at or after the one asked where a scheduled change lands), and after a block
+writes anything its last read read; a client asks `Query::Roster`, what runs and is listed at the query's
 own height. An update is a `Change::Set` of held code under a running id: the kernel
 swaps the code and keeps the program's state and account, and `init` does not run again.
 Each id, a program's or a view's, has at most one holder (`Query::Owner`): the

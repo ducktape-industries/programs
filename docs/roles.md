@@ -284,8 +284,10 @@ Who asks it:
    admitted (its `init` gets `params`) and registered with identity.
 
 A change lands at its height whether or not an op runs on the programs role
-after it: the kernel asks `At(height)` for the block it applies, and a
-client (the app's rail, Explorer) asks `Roster`, the programs and views at
+after it: the kernel asks `Lands(height)` for the first height, at or after
+the next block, where a scheduled change lands, and asks `At(height)` again
+for that block, after it starts, or once a block writes anything its last
+read read; a client (the app's rail, Explorer) asks `Roster`, the programs and views at
 the query's own height, with that height.
 
 What each running program was built from is `Sources`: per program its code
@@ -378,8 +380,9 @@ A hook is a program the kernel tells of every frame a block carries. The
 programs role lists the hooks: the founding file's top-level `hooks = [...]`
 seeds them, `Change::SetHook(id)` makes a running program one from its
 height, and `Change::RemoveHook(id)` stops it there. `Change::Remove` of a
-program drops its hook with it. At each block the kernel asks
-`Hooks(height)`; a programs role that refuses or answers something else names
+program drops its hook with it. The kernel asks
+`Hooks(height)` each time it reads the roster again and keeps that list until
+the next time; a programs role that refuses or answers something else names
 no hooks.
 
 After each frame runs, the kernel calls each hook with a `hook::Record`:

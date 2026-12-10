@@ -774,6 +774,13 @@ fn due(ctx: &QueryCtx, height: u64) -> Result<Vec<(At, Change)>, Error> {
     SCHEDULE.scan(ctx, SCHEDULE.below(&(height + 1)))
 }
 
+pub(crate) fn lands(ctx: &QueryCtx, height: u64) -> Result<Option<u64>, Error> {
+    let mut first = SCHEDULE.prefix_of(&()).limit(1);
+    first.start = SCHEDULE.key(&height);
+    let rows = SCHEDULE.scan(ctx, first)?;
+    Ok(rows.into_iter().next().map(|((landing, _), _)| landing))
+}
+
 pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
     Ok(roster(ctx, height, &[])?.programs.into_values().collect())
 }

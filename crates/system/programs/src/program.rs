@@ -7,7 +7,7 @@ use abi::kernel;
 
 use crate::readers::Shown;
 use crate::rules::{
-    BY, NAMESPACES, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, own,
+    BY, NAMESPACES, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, lands, own,
     own_namespace, renames_at, roles_at, roster, schedule_over, schedule_over_in, sections,
     sources, to_land, views_at,
 };
@@ -68,6 +68,9 @@ impl Program for Programs {
             }
             kernel::programs::Read::Renames(height) => {
                 kernel::programs::Reply::Renames(renames_at(ctx, height)?)
+            }
+            kernel::programs::Read::Lands(height) => {
+                kernel::programs::Reply::Lands(lands(ctx, height)?)
             }
         };
         Ok(abi::encode(&reply))
@@ -155,6 +158,7 @@ impl Program for Programs {
                 height,
                 holder: NAMESPACES.get(ctx, &namespace)?,
             },
+            Query::Lands(height) => Reply::Lands(lands(ctx, height)?),
         })
     }
 }

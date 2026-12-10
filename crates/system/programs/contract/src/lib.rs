@@ -268,6 +268,9 @@ pub enum Query {
     #[ask(Reply::Namespace { height: u64, holder: Option<Holder> })]
     #[tool_query(description = "Who holds a namespace (the owner part of an owner/name id), and so alone makes new names under it: null while nobody does, and then any account makes one; with the query's height.", example = crate::examples::namespace)]
     Namespace(String),
+    #[ask(Reply::Lands(Option<u64>))]
+    #[tool_query(description = "The first height at or after height where a scheduled change lands, or null while none waits there. The kernel reads the roster again at that height, or sooner once a block writes what its last read read.", example = crate::examples::lands)]
+    Lands(u64) = 16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -301,6 +304,7 @@ pub enum Reply {
         height: u64,
         holder: Option<Holder>,
     },
+    Lands(Option<u64>),
 }
 
 // A program that runs, its code, and what that code says it was built from.

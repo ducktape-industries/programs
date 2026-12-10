@@ -118,6 +118,10 @@ pub(crate) fn renames() -> Query {
     Query::Renames(AT)
 }
 
+pub(crate) fn lands() -> Query {
+    Query::Lands(AT)
+}
+
 pub(crate) fn fold() -> Op {
     Op::Fold
 }

@@ -1019,6 +1019,11 @@
               15,
               "Namespace",
               "Query__Namespace"
+            ],
+            [
+              16,
+              "Lands",
+              "Query__Lands"
             ]
           ]
         }
@@ -1073,6 +1078,18 @@
                 "page",
                 "PageRequest"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Lands",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -1280,6 +1297,11 @@
               12,
               "Namespace",
               "Reply__Namespace"
+            ],
+            [
+              13,
+              "Lands",
+              "Reply__Lands"
             ]
           ]
         }
@@ -1304,6 +1326,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Landed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lands",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
