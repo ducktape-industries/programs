@@ -291,13 +291,6 @@ pub(crate) fn move_queued() -> Op {
     Op::MoveQueued { limit: 64 }
 }
 
-pub(crate) fn answer_bound() -> Op {
-    Op::AnswerBound {
-        from: None,
-        limit: 64,
-    }
-}
-
 pub(crate) fn bound_places() -> Query {
     Query::BoundPlaces {
         conversation: 144,

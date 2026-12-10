@@ -1857,18 +1857,6 @@ fn answering_at(chain: &MockChain, place: &Place) -> Vec<AccountNumber> {
     }
 }
 
-fn answered_bound(chain: &MockChain) {
-    let mut from: Option<(AccountNumber, String)> = None;
-    loop {
-        let op = Op::AnswerBound { from, limit: 1 };
-        let output = chain.submit(signed(ADA), PROGRAM, &op).unwrap();
-        from = abi::decode(&output).unwrap();
-        if from.is_none() {
-            return;
-        }
-    }
-}
-
 #[test]
 fn a_thread_bound_as_its_rooms_resource_hears_a_mention_there_and_is_listed() {
     let world = world();
@@ -1941,33 +1929,6 @@ fn a_conversation_answers_where_it_is_bound_until_it_lets_the_place_go() {
 }
 
 #[test]
-fn answer_bound_says_answer_for_every_binding_made_before_harness_said_it() {
-    let world = world();
-    let chain = &world.chain;
-    room(&world, "j-a");
-    room(&world, "j-b");
-    say_in(&world, "j-b", "b1", "start a thread");
-    let a = bind(&world, ADA, in_room("j-a")).unwrap();
-    let owner = ::program::Ownership::Owner;
-    set_list(chain, ADA, PROGRAM, crate::thread_key(a), owner);
-    let also = Op::Bind {
-        thread: a,
-        place: chat_thread("j-b", 1),
-    };
-    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
-    {
-        let host = chain.host(::conversations::PROGRAM);
-        let mut host = host.borrow_mut();
-        host.state.retain(|key, _| !key.starts_with(b"answering/"));
-    }
-    assert!(answering_at(chain, &in_room("j-a")).is_empty());
-
-    answered_bound(chain);
-    assert_eq!(answering_at(chain, &in_room("j-a")), [world.agent]);
-    assert_eq!(answering_at(chain, &chat_thread("j-b", 1)), [world.agent]);
-}
-
-#[test]
 fn a_suspended_agents_answer_is_taken_back_as_its_binding_closes() {
     let world = world();
     let chain = &world.chain;
@@ -1981,25 +1942,6 @@ fn a_suspended_agents_answer_is_taken_back_as_its_binding_closes() {
     chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
         .unwrap();
-    assert!(answering_at(chain, &in_room("j-a")).is_empty());
-}
-
-#[test]
-fn answer_bound_says_nothing_for_an_agent_that_no_longer_acts() {
-    let world = world();
-    let chain = &world.chain;
-    room(&world, "j-a");
-    bind(&world, ADA, in_room("j-a")).unwrap();
-    {
-        let host = chain.host(::conversations::PROGRAM);
-        let mut host = host.borrow_mut();
-        host.state.retain(|key, _| !key.starts_with(b"answering/"));
-    }
-    let suspend = identity::Op::Suspend {
-        account: world.agent,
-    };
-    identity_op(chain, ADA, suspend).unwrap();
-    answered_bound(chain);
     assert!(answering_at(chain, &in_room("j-a")).is_empty());
 }
 

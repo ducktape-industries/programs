@@ -240,11 +240,6 @@ The notice queue rows harness kept as text, before each kept its heard envelope,
 each envelope is built again from the message the row's attribution change names, and a row whose
 message is gone is let go; any other failed read refuses the call. Until none is left, every path
 that reads a queue row moves an old one first.
-The bindings made before harness said conversations' `Answer` as it binds are said by
-`AnswerBound { from, limit }`: at most limit bindings a call from where the last one stopped
-(null to start), each as its agent, answering where the next starts, or null once every binding
-is read. An agent that no longer acts (suspended or revoked) is passed over. Agents bound at one place before it all say it in the same block, so conversations
-ranks them by account there. It goes in harness's next change, once it has run.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -462,9 +457,8 @@ and what is heard there meet. Each place a conversation is bound to is its agent
 conversations that it answers there (`Answer`), said as `OpenThread`, `OpenWork`, `Bind` or
 `BindFor` binds it and taken back as `Close` lets it go (`Renew` keeps it), so a person's
 untagged message there passes its turn to the agent bound there first, not to whoever wrote
-last. An agent a forge change names as its reviewer says none at that change, `AnswerBound`
-included: the review request is where it hears the change, and the change's questions stay its
-author's. A place in a part of a resource (a page's block) is not one `Answer` names, so harness
+last. An agent a forge change names as its reviewer says none at that change: the review
+request is where it hears the change, and the change's questions stay its author's. A place in a part of a resource (a page's block) is not one `Answer` names, so harness
 says none for it. harness says the word for the agent as itself (conversations' `AnswerFor`, which
 takes it from the program identity names as the account's script): only for an agent that acts,
 and takes it back as it lets go whatever the agent's standing, so a suspended or revoked agent's

@@ -4685,11 +4685,6 @@
               "Op__MoveQueued"
             ],
             [
-              82,
-              "AnswerBound",
-              "Op__AnswerBound"
-            ],
-            [
               81,
               "Hand",
               "Op__Hand"
@@ -4764,25 +4759,6 @@
               [
                 "after",
                 "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AnswerBound",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "from",
-                "Option<(u64, String)>"
               ],
               [
                 "limit",
@@ -5770,26 +5746,6 @@
               1,
               "Some",
               "(BlobId, u64)"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<(u64, String)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(u64, String)"
             ]
           ]
         }
@@ -11182,10 +11138,6 @@
               [
                 "Release",
                 "Option<Vec<u8>>"
-              ],
-              [
-                "AnswerBound",
-                "Option<(u64, String)>"
               ]
             ]
           }

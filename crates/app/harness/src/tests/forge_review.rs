@@ -500,14 +500,9 @@ fn a_reviewers_conversation_hears_its_change_without_answering_there() {
         .chain
         .submit(signed(ADA), ::conversations::PROGRAM, &author)
         .unwrap();
-    let pass = Op::AnswerBound {
-        from: None,
-        limit: 64,
-    };
-    world.chain.submit(signed(ADA), PROGRAM, &pass).unwrap();
     assert_eq!(
         answers_there(&world),
         [world.ada],
-        "the author who answers there later holds it, and AnswerBound passes the reviewer over"
+        "the author who answers there later holds it, the reviewer having said none"
     );
 }
