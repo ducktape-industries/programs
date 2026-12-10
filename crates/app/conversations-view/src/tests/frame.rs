@@ -18,9 +18,11 @@ fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
 
 fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
     let given = borsh::to_vec(&Given { entry, rows: None }).expect("a given encodes");
-    cx.host()
-        .stream::<FrameGiven>()
-        .send(Framed { given, hears });
+    cx.host().stream::<FrameGiven>().send(Framed {
+        given,
+        hears,
+        ..Framed::default()
+    });
     cx.run_until_parked();
 }
 
@@ -145,6 +147,7 @@ fn a_given_carrying_fields_this_view_does_not_know_still_stands_its_unread_line(
     cx.host().stream::<FrameGiven>().send(Framed {
         given,
         hears: false,
+        ..Framed::default()
     });
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.reads.boundary, 1));
@@ -222,6 +225,7 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
     cx.host().stream::<FrameGiven>().send(Framed {
         given,
         hears: false,
+        ..Framed::default()
     });
     cx.run_until_parked();
     assert_eq!(asked.borrow().len(), 1, "one page answered whole");

@@ -45,6 +45,7 @@ pub struct Embed {
     given: Vec<u8>,
     on_ask: Option<EventListener<FrameAsked>>,
     on_stopped: Option<EventListener<FrameStopped>>,
+    flows: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -55,6 +56,7 @@ pub fn embed(id: impl Into<ElementId>, link: impl Into<String>) -> Embed {
         given: Vec::new(),
         on_ask: None,
         on_stopped: None,
+        flows: false,
         style: Box::default(),
     }
 }
@@ -78,6 +80,11 @@ impl Embed {
         listener: impl Fn(&FrameStopped, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_stopped = Some(Box::new(listener));
+        self
+    }
+
+    pub fn flows(mut self) -> Self {
+        self.flows = true;
         self
     }
 }
@@ -109,6 +116,7 @@ impl Element for Embed {
             given: self.given,
             on_ask,
             on_stopped,
+            flows: self.flows,
         }
     }
 }
@@ -249,6 +257,7 @@ mod tests {
                         let fault = stopped.fault.clone();
                         STOPPED.with(|faults| faults.borrow_mut().push(fault));
                     })
+                    .flows()
                     .w_full(),
             )
         }
@@ -263,12 +272,14 @@ mod tests {
             given,
             on_ask,
             on_stopped,
+            flows,
             ..
         } = cx.node("frame").clone()
         else {
             panic!("the piece is an embed");
         };
         assert_eq!(link, LINK);
+        assert!(!flows, "an embed is a pane unless told it flows");
         assert!(given.is_empty(), "an embed hands nothing unless told");
         assert_eq!(on_ask, None, "and hears nothing unless told");
         assert_eq!(on_stopped, None, "nor that its frame stopped");
@@ -278,10 +289,17 @@ mod tests {
     fn an_embed_hands_its_frame_what_it_is_given_and_hears_what_the_frame_asks() {
         let mut cx = TestAppContext::new();
         cx.open::<Hearing>();
-        let crate::wire::Node::Embed { given, on_ask, .. } = cx.node("frame").clone() else {
+        let crate::wire::Node::Embed {
+            given,
+            on_ask,
+            flows,
+            ..
+        } = cx.node("frame").clone()
+        else {
             panic!("the piece is an embed");
         };
         assert_eq!(given, b"entry 7");
+        assert!(flows, "a flowing embed says so to its host");
         assert!(on_ask.is_some(), "the embed carries its ask route");
         cx.simulate_frame_ask("frame", Some(3), "thread.open", vec![1, 2]);
         cx.simulate_frame_ask("frame", None, "thread.shown", vec![9]);

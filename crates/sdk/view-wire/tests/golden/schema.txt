@@ -256,7 +256,7 @@ FolderRow__Folder = Struct { fields: NamedFields([("path", "String"), ("title", 
 FolderRow__Item = Struct { fields: UnnamedFields(["ListRow"]) }
 FrameAnswering = Struct { fields: NamedFields([("ask", "u64"), ("body", "Vec<u8>")]) }
 FrameAsking = Struct { fields: NamedFields([("kind", "String"), ("body", "Vec<u8>")]) }
-Framed = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool")]) }
+Framed = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("flows", "bool")]) }
 HaloCounts = Struct { fields: NamedFields([("bytes_received", "u64"), ("bytes_sent", "u64"), ("streams_opened", "u64"), ("streams_active", "u64"), ("datagrams_received", "u64"), ("datagrams_sent", "u64"), ("open_failures", "u64"), ("read_failures", "u64"), ("write_failures", "u64"), ("datagram_failures", "u64"), ("datagrams_dropped", "u64")]) }
 HaloKey = Struct { fields: NamedFields([("lane", "String"), ("peer", "Vec<u8>")]) }
 HaloPage = Struct { fields: NamedFields([("total", "HaloCounts"), ("rows", "Vec<HaloRow>"), ("next", "Option<HaloKey>")]) }
@@ -1522,6 +1522,7 @@ Node enum
     given: Bytes
     on_ask: Option(U32)
     on_stopped: Option(U32)
+    flows: Bool
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

@@ -18,6 +18,7 @@ fn a_pages_own_conversation_framed_on_a_phone_draws_its_messages_and_its_compose
     cx.host().stream::<FrameGiven>().send(Framed {
         given: conversations::frame::encode(&Given::default()),
         hears: false,
+        ..Framed::default()
     });
     cx.run_until_parked();
     view.read(|chat| {

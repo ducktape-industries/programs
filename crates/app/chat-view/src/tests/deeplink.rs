@@ -423,6 +423,7 @@ fn inline(cx: &mut TestAppContext) {
         .send(view::methods::Framed {
             given: given.to_bytes(),
             hears: false,
+            ..view::methods::Framed::default()
         });
     cx.run_until_parked();
 }

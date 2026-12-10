@@ -333,6 +333,7 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FrameGiven>) {
     framed.send(Framed {
         given: Vec::new(),
         hears: true,
+        ..Framed::default()
     });
     cx.run_until_parked();
     let wire::Node::Web {

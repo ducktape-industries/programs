@@ -9,6 +9,7 @@ fn framed(cx: &mut TestAppContext) {
     cx.host().stream::<FrameGiven>().send(Framed {
         given: conversations::frame::encode(&Given::default()),
         hears: false,
+        ..Framed::default()
     });
     cx.run_until_parked();
 }

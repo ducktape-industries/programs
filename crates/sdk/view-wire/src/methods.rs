@@ -734,7 +734,7 @@ pub struct Placement {
     pub floating: bool,
     pub on_top: bool,
 }
-/// What a view drawn in another's [`Node::Embed`](crate::Node::Embed) is handed ([`FrameGiven`]): the embed's `given` bytes, and whether its embedder hears its asks.
+/// What a view drawn in another's [`Node::Embed`](crate::Node::Embed) is handed ([`FrameGiven`]): the embed's `given` bytes, whether its embedder hears its asks, and whether the frame flows in its embedder's page (`flows`), sized by its content and scrolled by that page.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -743,6 +743,8 @@ pub struct Framed {
     #[serde(with = "crate::codec::bin")]
     pub given: Vec<u8>,
     pub hears: bool,
+    #[serde(default)]
+    pub flows: bool,
 }
 
 /// An ask of the view that embeds this one ([`FrameAsk`]): a kind the two agree on, and its body.

@@ -2310,6 +2310,7 @@
   {
     "kind": "host.framed",
     "reply": {
+      "flows": true,
       "given": [
         1,
         2

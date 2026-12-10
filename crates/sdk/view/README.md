@@ -201,12 +201,19 @@ existing access checks, and the view must declare `Capability::Artifact`.
 runs the view that opens `link` in a seat of its own, as a pane would, and draws it in the
 piece's box. The piece's style sets the width and the most height; the inner view's root
 decides the rest (a root that fills its body takes that most, one sized to its content takes
-its content's height and scrolls past it). Pointer and scroll go to the view under the
+its content's height and scrolls past it). `.flows()` says the frame flows in the embedder's
+page instead: a host from level 63 lays it out at its content's height whatever height the
+piece's style names, draws no scroll box around it, and hands the framed view
+`Framed::flows`, so that view sets its content out whole (a list sized by its rows, never a
+viewport of its own) and the page alone scrolls it. Only an embedder that knows the view it
+frames lays itself out whole says `.flows()`. A host before level 63 reads neither and draws
+it as any other frame, by the piece's style; an embedder keeps that style only while a
+published app is below level 63. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
 nothing for it: `Hosted::draws_embeds` says which. The embedder may hand the framed view bytes
 (`.given(bytes)`), which that view reads by subscribing to `host.framed` (`Framed`: the bytes,
-and whether its embedder hears it, an item at once and one per change), and may hear what it
+whether its embedder hears it, and whether it flows in its embedder's page, an item at once and one per change), and may hear what it
 asks (`.on_ask(listener)`): the framed view's `host.frame_ask` reaches the listener as a
 `FrameAsked`, which the embedder answers with `host.frame_answer` naming its `ask`, at once or
 later. Each ask ends once: answered, or refused `unheard` when nothing hears it as it is asked

@@ -88,7 +88,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 60: `Interactivity.focus_within`, a node's look while focus is inside it.
 // Level 61: `text.measure`, `Node::Embed`'s `on_stopped` and `Event::FrameStopped`.
 // Level 62: `Mark::Found`, a find's matches drawn over a field.
-pub const WIRE_LEVEL: u32 = 62;
+// Level 63: `Node::Embed`'s and `Framed`'s `flows`, a frame that flows in its embedder's page.
+pub const WIRE_LEVEL: u32 = 63;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

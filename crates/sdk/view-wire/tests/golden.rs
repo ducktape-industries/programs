@@ -931,6 +931,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             methods::Framed {
                 given: vec![1, 2],
                 hears: true,
+                flows: true,
             },
         ),
         exchange::<methods::FrameAsk>(

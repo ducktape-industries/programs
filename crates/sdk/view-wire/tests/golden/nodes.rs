@@ -460,6 +460,7 @@ fn first_nodes() -> Vec<Node> {
             given: vec![1, 2, 3],
             on_ask: Some(24),
             on_stopped: Some(25),
+            flows: true,
         },
         text("plain"),
         Node::Text(TextNode {
