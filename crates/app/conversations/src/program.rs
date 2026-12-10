@@ -171,7 +171,19 @@ impl Program for Conversations {
                 resource,
                 thread,
                 answering,
-            } => crate::answering::answer(ctx, &key(&resource)?, thread, answering),
+            } => {
+                let account = ctx.sender_account()?;
+                crate::answering::answer(ctx, &key(&resource)?, thread, account, answering)
+            }
+            Op::AnswerFor {
+                account,
+                resource,
+                thread,
+                answering,
+            } => {
+                let account = crate::answering::run_by_sender(ctx, account)?;
+                crate::answering::answer(ctx, &key(&resource)?, thread, account, answering)
+            }
             Op::Break { resource, thread } => {
                 crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)
             }

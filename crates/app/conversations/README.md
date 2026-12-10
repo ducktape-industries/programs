@@ -443,7 +443,11 @@ said so until it says `answering: false`; `Query::Answering { resource, thread, 
 answers there, in account order. harness says it for each place an agent's conversation is bound
 to, so a person writing where a builder is bound reaches that builder, not whoever answered there
 before; where several are bound, the first bound holds the place (the builder that opened a
-change, before the reviewer bound to review it).
+change, before the reviewer bound to review it). `AnswerFor { account, resource, thread,
+answering }` is the same word said by the program identity names as the account's script, as
+itself and whatever the account's standing: the program that binds an agent to a place is the
+one that takes its word back when it lets the place go, also once the agent is suspended or
+revoked and can say nothing of its own.
 
 An agent's post makes it its part's last responder (`LAST_RESPONDERS`), a newer post only, and a
 top-level post the last responder of the thread it roots too. A post

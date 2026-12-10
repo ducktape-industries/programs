@@ -189,6 +189,16 @@ pub fn describe(op: &Op) -> Description {
         Op::Answer {
             resource, thread, ..
         } => ("Answer at a place", place(resource, thread)),
+        Op::AnswerFor {
+            account,
+            resource,
+            thread,
+            ..
+        } => {
+            let mut fields = place(resource, thread);
+            fields.push(field("account", Value::Account(*account)));
+            ("Answer for an account at a place", fields)
+        }
         Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
         Op::WatchPlaces { .. } => ("Be told when holds end", vec![]),
         Op::WatchPosts { .. } => ("Be told every post", vec![]),

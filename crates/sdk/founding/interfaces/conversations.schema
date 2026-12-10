@@ -1710,6 +1710,11 @@
               43,
               "Answer",
               "Op__Answer"
+            ],
+            [
+              44,
+              "AnswerFor",
+              "Op__AnswerFor"
             ]
           ]
         }
@@ -1771,6 +1776,33 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "answering",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AnswerFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
               [
                 "resource",
                 "Resource"

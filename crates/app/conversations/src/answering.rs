@@ -1,17 +1,19 @@
-//! Who answers at a place: an account's own word (`Answer`) that a person's untagged message in a
-//! resource's conversation, or one thread of it, is its to take, kept until it takes it back.
-use ::program::{Error, ExecCtx, QueryCtx};
+//! Who answers at a place: an account's word (`Answer`, or `AnswerFor` from the program that runs
+//! it) that a person's untagged message in a resource's conversation, or one thread of it, is its
+//! to take, kept until it is taken back.
+use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
 
 use crate::state::{ANSWERING, seq_key};
-use crate::{AccountNumber, PageRequest, PageResponse};
+use crate::{AccountNumber, Kind, PageRequest, PageResponse};
 
 pub(crate) fn answer(
     ctx: &ExecCtx,
     root_key: &str,
     thread: Option<u64>,
+    account: AccountNumber,
     answering: bool,
 ) -> Result<(), Error> {
-    let key = (root_key.to_owned(), thread, ctx.sender_account()?);
+    let key = (root_key.to_owned(), thread, account);
     if !answering {
         ANSWERING.remove(ctx, &key);
         return Ok(());
@@ -20,6 +22,22 @@ pub(crate) fn answer(
         ANSWERING.put(ctx, &key, &ctx.env().height);
     }
     Ok(())
+}
+
+pub(crate) fn run_by_sender(ctx: &ExecCtx, account: AccountNumber) -> Result<AccountNumber, Error> {
+    let refused = || {
+        unauthorized(format!(
+            "only the program that runs account {account} answers for it"
+        ))
+    };
+    let program = ctx.env().sending_program().map_err(|_| refused())?;
+    match crate::listen::kind(ctx, account)? {
+        Some(Kind::Program {
+            script: Some(script),
+            ..
+        }) if script.calls == program => Ok(account),
+        _ => Err(refused()),
+    }
 }
 
 pub(crate) fn answering(

@@ -12,6 +12,7 @@ use crate::{
 };
 use rooms::{KIND, ROOMS, Rooms, RoomsOp, Row};
 
+mod answering;
 mod attachments;
 mod attributed;
 mod confined;

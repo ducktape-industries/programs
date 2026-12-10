@@ -312,6 +312,13 @@ pub enum Op {
         thread: Option<u64>,
         answering: bool,
     } = 43,
+    #[tool_op(description = "From a program, as itself: Answer for an account it runs (identity names it as the account's script), whatever the account's standing, so the program that binds an agent to a place takes its word back even once the agent no longer acts.", example = examples::answer_for)]
+    AnswerFor {
+        account: AccountNumber,
+        resource: Resource,
+        thread: Option<u64>,
+        answering: bool,
+    } = 44,
 }
 
 #[derive(
@@ -1243,6 +1250,7 @@ fn op_variants_only_append() {
             "RegisterHearingAt",
             "RegisterPlaceOf",
             "Answer",
+            "AnswerFor",
         ]
     );
 }

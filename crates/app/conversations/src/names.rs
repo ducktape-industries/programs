@@ -130,6 +130,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
         | Op::Answer { resource, .. }
+        | Op::AnswerFor { resource, .. }
         | Op::Break { resource, .. }
         | Op::SealGroup { resource }
         | Op::Commit { resource, .. }

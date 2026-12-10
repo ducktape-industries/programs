@@ -851,6 +851,15 @@ pub(crate) fn answer() -> Op {
     }
 }
 
+pub(crate) fn answer_for() -> Op {
+    Op::AnswerFor {
+        account: 21,
+        resource: room(),
+        thread: Some(4),
+        answering: false,
+    }
+}
+
 pub(crate) fn answering() -> Query {
     Query::Answering {
         resource: room(),
