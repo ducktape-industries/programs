@@ -90,7 +90,6 @@ notify.seen_all None () -> ()
 notify.title None TitleAnswer -> ()
 notify.titles None () -> TitleAsked
 op.allow None String -> ()
-op.approve None u64 -> Submitted
 op.catalog_put None CatalogPut -> ()
 op.model_seal None ModelSealAsk -> ModelSealAnswer
 op.put None PutBlobs -> Putting

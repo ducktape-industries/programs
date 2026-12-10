@@ -89,7 +89,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 61: `text.measure`, `Node::Embed`'s `on_stopped` and `Event::FrameStopped`.
 // Level 62: `Mark::Found`, a find's matches drawn over a field.
 // Level 63: `Node::Embed`'s and `Framed`'s `flows`, a frame that flows in its embedder's page.
-// Level 64: `op.approve`, an approval request approved by the host, which asks the yes for its op.
+// Level 64: `op.submit` of `Approve { n }` to the program the `approvals` role binds asks the person's
+// yes as for the op request `n` sends, so a view offers a link's actions only from this level.
 pub const WIRE_LEVEL: u32 = 64;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
