@@ -2652,3 +2652,57 @@ fn a_files_chip_sits_in_the_composers_box_under_its_field() {
         "seated with its draft"
     );
 }
+
+#[test]
+fn a_picture_read_once_is_drawn_again_with_no_read_when_its_room_opens_again() {
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    lands_a_picture(&cx);
+    cx.run_until_parked();
+    assert!(drawn(&view));
+    let (blobs_read, files_read) = (cx.host().requests::<BlobGet>().len(), stats(&cx));
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
+    assert!(drawn(&view), "drawn from what the view read before");
+    assert_eq!(
+        cx.host().requests::<BlobGet>().len(),
+        blobs_read,
+        "no blob read again"
+    );
+    assert_eq!(stats(&cx), files_read, "no file asked of again");
+}
+
+#[test]
+fn a_picture_whose_read_is_out_when_its_room_closes_is_read_again_when_it_opens() {
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    cx.host().never::<BlobGet>();
+    lands_a_picture(&cx);
+    cx.run_until_parked();
+    cx.host()
+        .handle::<BlobGet>(|id| Ok(stored(&id, png(96, 96))));
+    cx.host().answer_held::<BlobGet>();
+    cx.host().never::<BlobGet>();
+    cx.run_until_parked();
+    let key = (M3.to_owned(), SNAPSHOT);
+    let chunks_known = view.read(|chat| {
+        chat.shown_files
+            .get(&key)
+            .is_some_and(|shown| shown.chunks.is_some())
+    });
+    assert!(
+        chunks_known,
+        "its chunks are known while its picture is read"
+    );
+    assert!(!drawn(&view));
+    home(&mut cx, &view);
+    cx.host()
+        .handle::<BlobGet>(|id| Ok(stored(&id, png(96, 96))));
+    cx.host().answer_held::<BlobGet>();
+    cx.run_until_parked();
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    assert!(drawn(&view), "read again and drawn");
+}

@@ -1109,15 +1109,40 @@ fn the_root_of_a_thread_open_beside_the_room_stays_held() {
 }
 
 #[test]
-fn a_file_no_held_row_carries_is_let_go() {
+fn a_read_no_held_row_waits_on_is_let_go_and_a_landed_one_is_kept() {
     let (mut cx, view) = history(Rc::new(Cell::new(600)));
     open(&mut cx, "chat-sidebar-channel-general");
-    let gone = ("/home/a/gone.png".to_owned(), [7; 32]);
+    let landed = ("/home/a/landed.png".to_owned(), [7; 32]);
+    let waiting = conversations::message::Attachment {
+        path: "/home/a/waiting.png".into(),
+        snapshot: [8; 32],
+        name: "waiting.png".into(),
+        size: 3,
+        content_type: "image/png".into(),
+    };
+    let waiting_key = (waiting.path.clone(), waiting.snapshot);
     cx.update(&view, |chat, _, cx| {
-        (chat.shown_files).insert(gone.clone(), crate::attach::Shown::default());
+        let partial = crate::attach::Shown {
+            chunks: Some(vec![[9; 32]]),
+            ..Default::default()
+        };
+        let unread = (waiting, crate::attach::Unread::Reading);
+        (chat.shown_files).insert(landed.clone(), crate::attach::Shown::default());
+        (chat.shown_files).insert(waiting_key.clone(), partial);
+        (chat.unread_files).insert(waiting_key.clone(), unread);
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
-    view.read(|chat| assert!(!chat.shown_files.contains_key(&gone)));
+    view.read(|chat| {
+        assert!(
+            chat.shown_files.contains_key(&landed),
+            "a landed read is kept"
+        );
+        assert!(!chat.unread_files.contains_key(&waiting_key));
+        assert!(
+            !chat.shown_files.contains_key(&waiting_key),
+            "a read that never landed leaves nothing"
+        );
+    });
 }
