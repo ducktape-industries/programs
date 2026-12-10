@@ -515,8 +515,7 @@ impl Conversation {
 
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
-            self.shown_files.clear();
-            self.unread_files.clear();
+            self.drop_unread_files(|_| false);
             self.files_turns.clear();
             return;
         };
@@ -538,13 +537,23 @@ impl Conversation {
             }
             held.insert(key);
         }
-        self.shown_files.retain(|key, _| held.contains(key));
-        self.unread_files.retain(|key, _| held.contains(key));
+        self.drop_unread_files(|key| held.contains(key));
         self.files_turns.retain(|key| held.contains(key));
         for file in unread {
             self.read_file(file, cx);
         }
         self.follow_unread(cx);
+    }
+
+    fn drop_unread_files(&mut self, keep: impl Fn(&FileKey) -> bool) {
+        let dropped: Vec<FileKey> = (self.unread_files.keys())
+            .filter(|key| !keep(key))
+            .cloned()
+            .collect();
+        for key in dropped {
+            self.unread_files.remove(&key);
+            self.shown_files.remove(&key);
+        }
     }
 
     fn read_file(&mut self, file: Attachment, cx: &mut Context<Self>) {

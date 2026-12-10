@@ -12,6 +12,7 @@ use identity::Identity;
 use view::methods::Query as Ask;
 use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
+mod attachments;
 mod cards;
 mod frame;
 mod gates;
