@@ -24,7 +24,7 @@ fn a_closed_conversation_says_it_takes_no_new_messages() {
         ..Access::OPEN
     });
     assert!(cx.find("chat-room-write-refusal").is_some());
-    assert!(cx.has_text(words::gate(crate::session::Gate::Closed)));
+    assert!(cx.has_text(&words::gate(crate::session::Gate::Closed, "")));
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_conversation_conversations_seals_is_not_written_here() {
     let talk = Talk::new();
     talk.sealing.borrow_mut().push(at().resource);
     let (cx, _view, _) = open_on(talk, |_| {});
-    assert!(cx.has_text(words::gate(crate::session::Gate::Sealed)));
+    assert!(cx.has_text(&words::gate(crate::session::Gate::Sealed, "")));
 }
 
 #[test]
@@ -44,4 +44,34 @@ fn a_room_chat_could_seal_but_has_not_takes_posts() {
     });
     assert!(cx.find("chat-room-write-refusal").is_none());
     assert!(cx.find("chat-room-compose").is_some());
+}
+
+#[test]
+fn a_reader_without_an_account_is_gated_by_the_key_the_host_hands() {
+    use crate::session::Gate;
+    use view::methods::KeyState;
+    let (mut cx, view, _) = opened();
+    let key = cx.host().stream::<view::methods::WatchKey>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.write_gate(), Some(Gate::Opening)));
+    assert!(
+        cx.find("chat-room-write-refusal").is_none(),
+        "a notice while the key opens"
+    );
+    let cases = [
+        (KeyState::Locked, Gate::Locked),
+        (KeyState::Password, Gate::Locked),
+        (KeyState::Failed("no keychain".into()), Gate::Failed),
+        (KeyState::Absent, Gate::NoAccount),
+        (KeyState::Open("0102".into()), Gate::NoAccount),
+    ];
+    for (state, gate) in cases {
+        key.send(state.clone());
+        cx.run_until_parked();
+        view.read(|chat| assert_eq!(chat.write_gate(), Some(gate), "{state:?}"));
+    }
 }

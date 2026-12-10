@@ -1,6 +1,7 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
 use chat::Principal;
+use view::methods::KeyState;
 use view::prelude::*;
 
 use crate::Conversation;
@@ -13,12 +14,30 @@ pub(crate) enum Gate {
     NoAccount,
     /// no key is seated on this device: it reads until the host unlocks one
     Locked,
+    // the host is opening the key: nothing is drawn until it opens or fails
+    Opening,
+    // the key could not be opened; why is `Conversation::key`'s
+    Failed,
     /// its program takes no more posts
     Closed,
     Sealed,
 }
 
 impl Conversation {
+    pub(crate) fn key_changed(&mut self, key: KeyState, cx: &mut Context<Self>) {
+        if self.key.as_ref() != Some(&key) {
+            self.key = Some(key);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn key_failure(&self) -> &str {
+        match &self.key {
+            Some(KeyState::Failed(why)) => why,
+            _ => "",
+        }
+    }
+
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
         if !self.session_heard {
             self.session_heard = true;
@@ -144,10 +163,11 @@ impl Conversation {
     /// Why the reader may not write in the open room; none when they may.
     pub(crate) fn write_gate(&self) -> Option<Gate> {
         if !self.holds_account() {
-            let key_seated = !self.session.signer.is_empty();
-            return Some(match key_seated {
-                true => Gate::NoAccount,
-                false => Gate::Locked,
+            return Some(match &self.key {
+                Some(KeyState::Open(_) | KeyState::Absent) => Gate::NoAccount,
+                Some(KeyState::Closed | KeyState::Password | KeyState::Locked) => Gate::Locked,
+                Some(KeyState::Failed(_)) => Gate::Failed,
+                Some(KeyState::Opening) | None => Gate::Opening,
             });
         }
         let room = self.room.as_ref()?;

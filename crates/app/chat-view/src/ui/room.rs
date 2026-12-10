@@ -224,7 +224,8 @@ fn compose(
     ladder: &Ladder,
 ) -> AnyElement {
     if let Some(gate) = chat.write_gate() {
-        return write_gate(gate, Pane::Timeline, cx, theme, ladder);
+        let failure = chat.key_failure().to_owned();
+        return write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
     }
     let target = Target::Post {
         channel: room.id.clone(),
@@ -611,12 +612,16 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
 
 pub fn write_gate(
     gate: Gate,
+    failure: &str,
     pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let why = words::gate(gate);
+    if gate == Gate::Opening {
+        return div().into_any_element();
+    }
+    let why = words::gate(gate, failure);
     let (refusal_id, unarchive_id, unlock_id) = match pane {
         Pane::Timeline => (
             "chat-room-write-refusal",
@@ -636,7 +641,9 @@ pub fn write_gate(
         .p_3()
         .bg(match gate {
             Gate::Archived => theme.surface,
-            Gate::NotMember | Gate::NoAccount | Gate::Locked => theme.warning_soft,
+            Gate::NotMember | Gate::NoAccount | Gate::Locked | Gate::Opening | Gate::Failed => {
+                theme.warning_soft
+            }
         })
         .text_color(theme.muted)
         .flex()

@@ -647,6 +647,8 @@ fn the_first_unread_message_opens_under_new() {
 #[test]
 fn a_locked_key_strip_offers_the_unlock() {
     let (mut cx, _view) = phone();
+    let key = cx.host().stream::<view::methods::WatchKey>();
+    key.send(view::methods::KeyState::Locked);
     cx.host().stream::<HostSession>().send(Session {
         signer: String::new(),
         account: None,
@@ -687,6 +689,8 @@ fn each_write_gate_takes_the_composers_place_with_its_strip() {
         general.channel.post_policy = PostPolicy::MembersOnly;
     });
     assert!(cx.has_text("This channel is members-only and your key is not on its roster. Ask a member to add your key from Channel details."));
+    let key = cx.host().stream::<view::methods::WatchKey>();
+    key.send(view::methods::KeyState::Open("0102".into()));
     cx.host().stream::<HostSession>().send(Session {
         account: None,
         ..session()

@@ -30,7 +30,8 @@ pub(super) fn band(
     ladder: &Ladder,
 ) -> AnyElement {
     if let Some(gate) = chat.write_gate() {
-        return parts::gate_strip(gate, cx, theme, ladder);
+        let failure = chat.key_failure().to_owned();
+        return parts::gate_strip(gate, &failure, cx, theme, ladder);
     }
     let editing = chat
         .editing()

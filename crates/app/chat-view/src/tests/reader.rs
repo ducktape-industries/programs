@@ -6,7 +6,9 @@ fn an_account_gained_later_re_enables_create_channel() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let props = cx.host().stream::<HostSession>();
+    let key = cx.host().stream::<view::methods::WatchKey>();
     let view = cx.open::<Chat>();
+    key.send(view::methods::KeyState::Open("0102".into()));
     props.send(Session {
         account: None,
         ..session()
@@ -26,11 +28,62 @@ fn an_account_gained_later_re_enables_create_channel() {
 }
 
 #[test]
+fn the_write_gate_follows_the_key_the_host_hands_never_the_signer() {
+    use crate::session::Gate;
+    use view::methods::KeyState;
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let props = cx.host().stream::<HostSession>();
+    let key = cx.host().stream::<view::methods::WatchKey>();
+    let view = cx.open::<Chat>();
+    props.send(Session {
+        signer: "0102".into(),
+        account: None,
+        ..session()
+    });
+    cx.host().stream::<HostVisible>().send(true);
+    cx.run_until_parked();
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.write_gate(), Some(Gate::Opening)));
+    let locked = crate::words::gate(Gate::Locked, "");
+    assert!(
+        !cx.has_text(&locked),
+        "a notice before the key said anything"
+    );
+    let cases = [
+        (KeyState::Opening, Gate::Opening),
+        (KeyState::Locked, Gate::Locked),
+        (KeyState::Password, Gate::Locked),
+        (KeyState::Closed, Gate::Locked),
+        (KeyState::Failed("no keychain".into()), Gate::Failed),
+        (KeyState::Absent, Gate::NoAccount),
+        (KeyState::Open("0102".into()), Gate::NoAccount),
+    ];
+    for (state, gate) in cases {
+        key.send(state.clone());
+        cx.run_until_parked();
+        view.read(|chat| assert_eq!(chat.write_gate(), Some(gate), "{state:?}"));
+    }
+    key.send(KeyState::Opening);
+    cx.run_until_parked();
+    assert!(!cx.has_text(&locked), "opening drew the locked notice");
+    key.send(KeyState::Failed("no keychain".into()));
+    cx.run_until_parked();
+    assert!(cx.has_text(&crate::words::gate(Gate::Failed, "no keychain")));
+    key.send(KeyState::Locked);
+    cx.run_until_parked();
+    assert!(cx.has_text(&locked), "the locked notice did not show");
+}
+
+#[test]
 fn a_reader_with_no_key_seated_is_offered_the_unlock_not_an_account() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let props = cx.host().stream::<HostSession>();
+    let key = cx.host().stream::<view::methods::WatchKey>();
     let view = cx.open::<Chat>();
+    key.send(view::methods::KeyState::Locked);
     props.send(Session {
         signer: String::new(),
         account: None,

@@ -236,6 +236,7 @@ pub(super) fn confirmation(
 
 pub(super) fn gate_strip(
     gate: Gate,
+    failure: &str,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -244,7 +245,8 @@ pub(super) fn gate_strip(
         Gate::Closed => (NoticeKind::Warning, None),
         Gate::Sealed => (NoticeKind::Quiet, Some("lock")),
         Gate::NoAccount => (NoticeKind::Quiet, None),
-        Gate::Locked => (NoticeKind::Quiet, Some("lock")),
+        Gate::Locked | Gate::Failed => (NoticeKind::Quiet, Some("lock")),
+        Gate::Opening => return div().into_any_element(),
     };
     let unlock = (gate == Gate::Locked).then(|| {
         let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
@@ -256,7 +258,7 @@ pub(super) fn gate_strip(
         "chat-room-write-refusal",
         kind,
         icon,
-        words::gate(gate),
+        words::gate(gate, failure),
         unlock,
         theme,
         ladder,

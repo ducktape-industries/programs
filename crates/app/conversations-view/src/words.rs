@@ -152,8 +152,8 @@ pub(crate) const NO_CONVERSATION: &str = "No conversation";
 
 pub(crate) const OPEN_A_CONVERSATION: &str = "Open a conversation's link to read it here.";
 
-pub(crate) fn gate(gate: Gate) -> &'static str {
-    match gate {
+pub(crate) fn gate(gate: Gate, failure: &str) -> String {
+    let said = match gate {
         Gate::Closed => "This conversation takes no new messages. It keeps its history.",
         Gate::Sealed => "This conversation is sealed, and this view writes no sealed message.",
         Gate::NoAccount => {
@@ -162,7 +162,14 @@ pub(crate) fn gate(gate: Gate) -> &'static str {
         Gate::Locked => {
             "This device's key is locked. Unlock it to send messages. You can read this channel meanwhile."
         }
-    }
+        Gate::Opening => "",
+        Gate::Failed => {
+            return format!(
+                "This device's key could not be opened: {failure}. You can read this channel meanwhile."
+            );
+        }
+    };
+    said.to_owned()
 }
 
 pub(crate) fn open_in(program: &str) -> String {

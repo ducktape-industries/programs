@@ -97,7 +97,10 @@ pub(super) fn body(
         return body;
     }
     let field = match chat.write_gate() {
-        Some(gate) => room::write_gate(gate, pane, cx, theme, ladder).into_any_element(),
+        Some(gate) => {
+            let failure = chat.key_failure().to_owned();
+            room::write_gate(gate, &failure, pane, cx, theme, ladder).into_any_element()
+        }
         None => {
             let target = crate::composer::Target::Post {
                 channel: room.id.clone(),

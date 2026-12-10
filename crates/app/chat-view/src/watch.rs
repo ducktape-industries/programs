@@ -16,6 +16,11 @@ impl Chat {
             }
         })
         .detach();
+        cx.follow::<view::methods::WatchKey>((), |chat, key, cx| match key {
+            Ok(key) => chat.key_changed(key, cx),
+            Err(refusal) => cx.log_refused("this device's key", &refusal),
+        })
+        .detach();
         cx.follow::<HostSession>((), |chat, props, cx| match props {
             Ok(next) => chat.session_changed(next, cx),
             Err(refusal) => {

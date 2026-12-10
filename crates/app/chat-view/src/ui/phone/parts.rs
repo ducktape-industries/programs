@@ -241,7 +241,8 @@ pub(super) fn gate_strip(
         Gate::Archived => (NoticeKind::Warning, None),
         Gate::NotMember => (NoticeKind::Quiet, Some("lock")),
         Gate::NoAccount => (NoticeKind::Quiet, None),
-        Gate::Locked => (NoticeKind::Quiet, Some("lock")),
+        Gate::Locked | Gate::Failed => (NoticeKind::Quiet, Some("lock")),
+        Gate::Opening => return div().into_any_element(),
     };
     let unarchive = (gate == Gate::Archived && chat.may_change_room()).then(|| {
         let unarchive = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -260,7 +261,7 @@ pub(super) fn gate_strip(
         "chat-room-write-refusal",
         kind,
         icon,
-        words::gate(gate),
+        words::gate(gate, chat.key_failure()),
         unarchive.or(unlock),
         theme,
         ladder,

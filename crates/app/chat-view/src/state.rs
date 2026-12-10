@@ -80,6 +80,9 @@ pub struct Chat {
     // placeholders, never "Not connected"
     #[serde(skip)]
     pub(crate) session_heard: bool,
+    // this network's device key as the host hands it (`host.key`), once heard
+    #[serde(skip)]
+    pub(crate) key: Option<view::methods::KeyState>,
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
     /// whom each agent of the roster answers besides its manager, by
