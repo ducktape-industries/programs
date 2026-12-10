@@ -36,7 +36,7 @@ error = { path = "../error" }
 borsh.workspace = true
 futures.workspace = true
 view-wire = { path = "../view-wire" }
-program = { path = "../program" }
+program = { path = "../program", features = ["serde"] }
 # `PageResponse`, the reply `Host::query_all` walks; `labels`, the link_previews contract
 store = { path = "../store", features = ["json"] }
 # `schema` and `labels`: a program's interface read from its code, and its link labels

@@ -855,6 +855,18 @@ impl Chat {
         window.dispatch(edit);
     }
 
+    pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
+        let asked = view::create::Asked::new(cx.host().clone(), ask.ask);
+        if ask.label != crate::words::CHAT {
+            return;
+        }
+        self.begin_create();
+        if let Some(create) = &mut self.create {
+            create.asked = Some(asked);
+        }
+        cx.notify();
+    }
+
     /// The create dialog's channel: the host names it, chat opens it.
     pub(crate) fn create_channel(&mut self, cx: &mut Context<Self>) {
         let ready = self.holds_account() && self.session.connected;
@@ -881,7 +893,10 @@ impl Chat {
             cx.notify();
             let problem = match result {
                 Ok((id, Submitted::Applied { .. })) => {
-                    chat.create = None;
+                    let asked = chat.create.take().and_then(|create| create.asked);
+                    if let Some(asked) = asked {
+                        asked.made(id.clone());
+                    }
                     chat.reread_channels(cx);
                     chat.choose(id, cx);
                     return;

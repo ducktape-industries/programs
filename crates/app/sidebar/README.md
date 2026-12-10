@@ -46,44 +46,87 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   as an archived room, an item each time more do. The host opens an ask with that program's
   notifier (`notify.endings`), which tells each asked item that has ended with `notify.ended`, once.
   A host before level 56 refuses it `unknown_request`, and rows then stay as before.
+- `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
+  `creates` line names (chat's Chat, pages' Page). A host before level 57 refuses it
+  `unknown_request`, and the + offers New group alone.
+- `slot.create` (level 57): asks the view of a row's program to make one thing of its label. The
+  host opens that program and hands its view the ask (`host.create_asks`); the view answers once
+  (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening `slot.showing` tells or a notice, taken over only by an
-opening that turns a pane away from the row's item (the new item takes its place; a starred row
-stays, and the new item gets a row of its own), renamed only by a
+opening that turns a pane away from the row's item (the new item takes its place, and the group it
+was put in by hand; a starred row stays, and the new item gets a row of its own), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
 the user, or when its program's notifier tells its item ended (`slot.endings`), unless the row is
-starred. The view asks each program `slot.titled` names for the titles and the endings of the rows
-it holds of that program, asks afresh when those rows change, and lets the ask go when the program leaves
+starred; a removed row leaves its group too. The view asks each program `slot.titled` names for
+the titles and the endings of the rows it holds of that program, asks afresh when those rows
+change, and lets the ask go when the program leaves
 `slot.titled`.
 
+The store holds four kinds of key:
 
 - `open/<hex program>.<hex item>`: an item the user opened, with its title as its view, a notice or its program's notifier
-  last gave it, its place in its section, whether it is starred and whether a notice marked it. A notice marks its item's row, one already there or a new one, unless that item is the front pane of the focused window; the mark shows until the item is opened or comes to the front of the focused window.
+  last gave it, its place, whether it is starred and whether a notice marked it. A notice marks its item's row, one already there or a new one, unless that item is the front pane of the focused window; the mark shows until the item is opened or comes to the front of the focused window.
 - `pushed/<hex program>.<hex item>`: the newest notice handled for that item, so a relaunch does
   not push it again.
+- `group/<id>`: a group the user made, its id a number one past the highest held: its name, the
+  group it sits in (none at the top) and its place there.
+- `in/<hex program>.<hex item>`: where the user put that item's row by hand: its group (none for
+  Open) and its place there.
 
-The rows show Starred, then Open, each in the order the user put them, with the item in front
-highlighted: a new row goes last, and a row dragged onto another of its section takes its place. Below
-them, Programs lists the programs `slot.rail` names, in its order. The programs of one group (their
-view's `GROUP`) stand as one row where the first of them stood, folded at first, showing their
-unread badges summed while folded; unfolded, they show one step in. A group named `Settings` is left
-to the app's Settings, as the view SDK's `GROUP` says. Programs folds the list of each program `slot.listed` or `slot.folder_listed` names. An
-unfolded list follows `slot.folder_list` for its top where its notifier answers by level, else
-`slot.list`, for as many rows as the column fits, and More follows that many more in its place. A
-folder row folds too, starting folded: unfolded, it follows its own level the same way, under its
-row, with its own More, and its name opens the folder's own row where it has one. Which groups,
-programs and folders are unfolded is kept with the view's state on the device. Chat's notifier lists
-the account's rooms as Chat's room list holds them (its seats and the rooms holding what is meant
-for it, under the folders a `/` in a name files, direct rooms newest first), by level and flat
-from the same tree, Pages' its trees in reading order, Files' the reader's home and
-`/shared`; a list that fails or whose notifier stops says so in the fold, and an ended or restored
-unfolded list is followed again once `slot.listed` names its program. A row shows its program's icon, as that program's view manifest names it (its code from the
+A row's group is decided in one place, `Rows::section`: a starred row is in Starred; a row with an
+`in/` key is in the group that key names, or in Open when it names none or a group since removed;
+any other row is in the group whose name, followed by `/`, begins its title (the longest such
+name), else in Open. A group named by a title's prefix (`tf/`) so holds those rows without a key of
+its own. Removing a row drops its `in/` key in the same write; removing a group drops its `group/`
+key and every `in/` key naming it, so its rows go to Open, and its groups move up a level.
+
+The view shows one of three ways, picked at its top and kept with the view's state on the device:
+
+- Group: Starred, then each group as a folding head with its rows and its groups one step in, then
+  Open. A folded head that holds a marked row, or a group under it that does, shows the mark. A row
+  dragged onto another row takes that row's place in its section (into that row's group, or into
+  Open); one dragged onto a group's head goes last in that group.
+- Linear: Starred, then Open, every row in the order the user put it, as one list; a row dragged
+  onto another of its section takes its place.
+- Resources: Starred, then every program `slot.rail` names in its order (the programs of one group,
+  their view's `GROUP`, under one folder; a group named `Settings` is left to the app's Settings).
+  A program whose notifier lists (`slot.listed` or `slot.folder_listed`) shows a chevron and stacks
+  its list when pressed; any other opens its own view. A stacked level follows `slot.folder_list`
+  where its notifier answers by level, else `slot.list`, for as many rows as the column fits, and
+  More follows that many more; a folder stacks its own level, with the folder's own row first where
+  it has one. Each level under the top one stays as a narrow band at the left, and pressing a band
+  goes back to that level. Each level is a page of its depth (`page_depth`), so the host slides it
+  in as it stacks and out as it goes. Only the level on top is followed, and Search offers its rows beside the
+  user's rows. A list that fails or whose notifier stops says so at the level's end.
+
+The + at the top offers New group and a New for each row `slot.creatables` names (New chat, New
+page); a group's head, by a right press or the Menu key, offers the same, made inside it, then
+Rename and Delete. A new group is named in place. A thing made from a group's menu goes into that
+group: when `slot.create` answers `Made`, the view writes the item's `in/` key at the group's end at
+once, so its row lands there whether it came before or comes after, across a reload too.
+
+The list is one keyboard stop: ↑ ↓ pick a row, and Enter presses it. In Group, → unfolds a folded
+group and, on an unfolded one, picks its first row; ← on a row in a group picks the group's head,
+on an unfolded head folds it, on a folded one picks the group above. In Resources, → on a program
+with a list or a folder stacks its level, picking its first row; ← and Escape take the top level
+away, picking again the row it was entered by; a phone's Back does the same. Linear has no levels.
+
+A row shows its program's icon, as that program's view manifest names it (its code from the
 programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network
 showing it, in any window, as a browser closes a tab. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone.
 
-The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
-what the store holds, what each opening, retitle and notice adds, and the order the rows show in.
-`slot.windows` says which row is in front and which copy files notices: the copy in the focused
+Under the pointer, the row it is on shows its preview beside it, in the view's deferred layer,
+which the host draws over the whole window for the sidebar's slot: the card
+its program answers for the row's link (`link_preview`, read by the view SDK's `preview`), its title,
+its caption and its words or lines. It follows the row the pointer moves to at once, letting the
+read before go, and closes when the pointer leaves the sidebar or a row is opened.
+
+The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them and the groups as one state machine:
+what the store holds, what each opening, retitle, notice and placing adds, which section each row
+is in and which groups a marked row lights, and the order the rows show in.
+`crates/app/sidebar-view/src/resources.rs` draws Resources from what the view hands it and holds
+nothing. `slot.windows` says which row is in front and which copy files notices: the copy in the focused
 window, else, while no window of this network is focused, the copy in its lowest-numbered window.

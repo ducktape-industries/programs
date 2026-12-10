@@ -2,7 +2,7 @@
 //! channels and direct rooms, or over the search's results.
 
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Stateful};
 
 use crate::ChannelInfo;
 use chat::Principal;
@@ -522,9 +522,6 @@ fn line_row(
     }
 }
 
-// A folder's chevron, the smallest box a pointer presses (the door's AX-017).
-const FOLD: Pixels = px(24.);
-
 #[allow(clippy::too_many_arguments)]
 fn folder_row(
     chat: &Chat,
@@ -545,27 +542,9 @@ fn folder_row(
     let own = folder.own;
     let selected = own.is_some_and(|own| open == Some(own.channel.id.as_str()));
     let unread = own.is_some_and(|own| chat.unread(own)) && !selected;
-    let glyph = div()
-        .id(format!("{id}-fold"))
-        .min_w(FOLD)
-        .min_h(FOLD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            design::icon(
-                if folder.open {
-                    "chevron-down"
-                } else {
-                    "chevron-right"
-                },
-                ladder.icon_row,
-            )
-            .text_color(theme.faint),
-        );
+    let glyph = design::sidebar_fold(format!("{id}-fold"), folder.open, ladder, theme);
     let raised = selected || active;
-    let row = design::sidebar_row(id.clone(), raised, ladder, theme)
-        .mt(design::space::SM)
+    let row = design::sidebar_folder(id.clone(), raised, folder.depth, ladder, theme)
         .cursor_pointer()
         .aria_selected(selected)
         .when_some(landing, |row, after| lands(row, after, theme));
@@ -599,19 +578,12 @@ fn folder_row(
             (row, glyph)
         }
     };
-    let mut row = row.pl(indent(folder.depth)).child(
-        div()
-            .flex_1()
-            .truncate()
-            .text_size(design::text::CAPTION)
-            .font_weight(view::FontWeight::MEDIUM)
-            .text_color(if unread || folder.unread > 0 {
-                theme.sidebar_foreground
-            } else {
-                theme.sidebar_muted
-            })
-            .child(folder.name.to_owned()),
-    );
+    let lit = unread || folder.unread > 0;
+    let mut row = row.child(design::sidebar_folder_name(
+        folder.name.to_owned(),
+        lit,
+        theme,
+    ));
     let members_only = own.is_some_and(|own| own.channel.members_only());
     if let Some(described) = words::folder_described(members_only, folder.unread) {
         row = row.aria_description(described);
@@ -668,10 +640,6 @@ fn channel_row(
         )
     })
     .into_any_element()
-}
-
-fn indent(depth: usize) -> Rems {
-    design::space::SM * (depth + 1) as f32
 }
 
 fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -736,7 +704,7 @@ fn channel_button(
         .on_click(click)
         .consumes_click()
         .when_some(landing, |row, after| lands(row, after, theme))
-        .pl(indent(depth))
+        .pl(design::sidebar_indent(depth))
         .child(design::sidebar_lead(
             design::icon("hash", ladder.icon_row),
             strong,

@@ -36,6 +36,12 @@ impl Pages {
             Err(refusal) => cx.log_refused("the host's item asks", &refusal),
         })
         .detach();
+        cx.follow::<view::methods::WatchCreateAsks>((), |view, ask, cx| match ask {
+            Ok(ask) => view.create_asked(ask, cx),
+            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's create asks", &refused),
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => {
                 view.make_head(head.height, cx);
@@ -438,13 +444,22 @@ impl Pages {
     }
 
     pub(crate) fn new_page(&mut self, place: Place, cx: &mut Context<Self>) {
-        self.make(place, None, None, cx);
+        self.make(place, None, None, None, cx);
+    }
+
+    pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
+        let asked = view::create::Asked::new(cx.host().clone(), ask.ask);
+        if ask.label != crate::PAGE {
+            return;
+        }
+        let place = self.home().unwrap_or(Place::Shared);
+        self.make(place, None, None, Some(asked), cx);
     }
 
     pub(crate) fn sub_page_from(&mut self, after: u64, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let (place, parent) = (doc.page.place.clone(), doc.page.id);
-        self.make(place, Some(parent), Some(after), cx);
+        self.make(place, Some(parent), Some(after), None, cx);
     }
 
     fn make(
@@ -452,6 +467,7 @@ impl Pages {
         place: Place,
         parent: Option<PageId>,
         after: Option<u64>,
+        asked: Option<view::create::Asked>,
         cx: &mut Context<Self>,
     ) {
         let host = cx.host();
@@ -463,7 +479,7 @@ impl Pages {
         };
         cx.land(made, move |view, made, cx| {
             match made {
-                Ok((page, answer)) => view.make_submitted(page, parent.zip(after), answer),
+                Ok((page, answer)) => view.make_submitted(page, parent.zip(after), answer, asked),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
@@ -471,13 +487,20 @@ impl Pages {
         .detach();
     }
 
-    fn make_submitted(&mut self, page: PageId, link: Option<(PageId, u64)>, answer: Submitted) {
+    fn make_submitted(
+        &mut self,
+        page: PageId,
+        link: Option<(PageId, u64)>,
+        answer: Submitted,
+        asked: Option<view::create::Asked>,
+    ) {
         match answer {
             Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until } => {
                 self.making = Some(Making {
                     page,
                     link,
                     frame: (frame, until),
+                    asked,
                 });
             }
             Submitted::Refused { refusal, .. } => self.note = Some(design::sentence(&refusal)),
@@ -485,25 +508,34 @@ impl Pages {
     }
 
     fn make_head(&mut self, height: u64, cx: &mut Context<Self>) {
-        let Some(making) = self.making.clone() else {
+        let Some(frame) = self.making.as_ref().map(|making| making.frame) else {
             return;
         };
-        let read = store::landed(cx.host(), making.frame.0);
+        let read = store::landed(cx.host(), frame.0);
         cx.land(read, move |view, landed, cx| {
             let Ok(landed) = landed else { return };
-            if view.making.as_ref() != Some(&making) {
+            let this_make = view.making.as_ref().filter(|making| making.frame == frame);
+            let Some(made) = this_make.map(|making| making.made(landed, height)) else {
                 return;
-            }
-            match making.made(landed, height) {
+            };
+            match made {
                 Made::Waiting => return,
                 Made::Landed => {
-                    view.making = None;
-                    if let Some((parent, after)) = making.link {
-                        view.link_page(parent, after, making.page, cx);
+                    let Some(making) = view.making.take() else {
+                        return;
+                    };
+                    let Making {
+                        page, link, asked, ..
+                    } = making;
+                    if let Some(asked) = asked {
+                        asked.made(page.to_string());
                     }
-                    match making.link.is_some() {
-                        true => view.go(Target::Page(making.page), cx),
-                        false => view.open(making.page, cx),
+                    if let Some((parent, after)) = link {
+                        view.link_page(parent, after, page, cx);
+                    }
+                    match link.is_some() {
+                        true => view.go(Target::Page(page), cx),
+                        false => view.open(page, cx),
                     }
                 }
                 Made::Lost => {

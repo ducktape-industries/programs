@@ -98,6 +98,7 @@ pub mod prelude {
 mod text;
 pub use text::TextField;
 pub mod borsh_bytes;
+pub mod create;
 pub mod design;
 pub mod find;
 pub mod host;
@@ -105,6 +106,7 @@ pub mod labels;
 pub mod live;
 pub mod picture;
 pub mod pictures;
+pub mod preview;
 pub mod ranges;
 #[cfg(feature = "rig")]
 pub mod rig;

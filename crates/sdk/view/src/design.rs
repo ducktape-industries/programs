@@ -1045,6 +1045,56 @@ pub fn sidebar_mark(
     }
 }
 
+pub fn sidebar_folder(
+    id: impl Into<ElementId>,
+    raised: bool,
+    depth: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    sidebar_row(id, raised, ladder, theme)
+        .mt(space::SM)
+        .pl(sidebar_indent(depth))
+}
+
+pub fn sidebar_folder_name(name: impl Into<SharedString>, lit: bool, theme: &Theme) -> Div {
+    let tint = match lit {
+        true => theme.sidebar_foreground,
+        false => theme.sidebar_muted,
+    };
+    div()
+        .flex_1()
+        .truncate()
+        .text_size(text::CAPTION)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(tint)
+        .child(name.into())
+}
+
+pub fn sidebar_fold(
+    id: impl Into<ElementId>,
+    unfolded: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let glyph = match unfolded {
+        true => "chevron-down",
+        false => "chevron-right",
+    };
+    div()
+        .id(id)
+        .min_w(ladder.hit)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon(glyph, ladder.icon_row).text_color(theme.faint))
+}
+
+pub fn sidebar_indent(depth: usize) -> Rems {
+    space::SM * (depth + 1) as f32
+}
+
 const SECTION_HEAD: Rems = rem(40.);
 
 /// A list's section head (the Expo kit's `SectionHead`, `Row.tsx:80-107`):

@@ -708,6 +708,8 @@ pub struct ChannelCreate {
     // the name's folder chip as the field last held it (`room_list::chip`)
     #[serde(skip)]
     pub(crate) chip: Option<String>,
+    #[serde(skip)]
+    pub(crate) asked: Option<view::create::Asked>,
 }
 
 #[derive(Serialize, Deserialize, Default)]

@@ -86,12 +86,13 @@ pub(crate) struct Menu {
     pub(crate) highlight: mention_view::Highlight,
 }
 
-/// A page asked to be made: its frame settles on the chain's heads before it opens.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A page asked to be made: its frame settles on the chain's heads before it opens, and the
+/// sidebar's ask it answers, if one asked for it.
 pub(crate) struct Making {
     pub(crate) page: pages::PageId,
     pub(crate) link: Option<(pages::PageId, u64)>,
     pub(crate) frame: ([u8; 32], u64),
+    pub(crate) asked: Option<view::create::Asked>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -265,12 +266,15 @@ impl Default for Pages {
     }
 }
 
+pub(crate) const PAGE: &str = "Page";
+
 impl View for Pages {
     const NAME: &'static str = words::NAME;
     const ORDER: Option<u32> = Some(4);
     const DESCRIPTION: &'static str = "The network's pages, edited together block by block, with their history, versions and comments.";
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
+    const CREATES: &'static [&'static str] = &[PAGE];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

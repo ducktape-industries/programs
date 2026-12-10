@@ -91,6 +91,7 @@ impl View for Chat {
         "Channels, direct messages, threads, search and the live call of this workspace.";
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
+    const CREATES: &'static [&'static str] = &[words::CHAT];
     const CAPABILITIES: &'static [Capability] = &[
         // the heads' time: which day "Today" is
         Capability::Chain,
@@ -127,6 +128,12 @@ impl View for Chat {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        cx.follow::<view::methods::WatchCreateAsks>((), |chat, ask, cx| match ask {
+            Ok(ask) => chat.create_asked(ask, cx),
+            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's create asks", &refused),
+        })
+        .detach();
         self.seat_inbox(window, cx);
         self.learn_hosted(cx);
         if self.session.connected {

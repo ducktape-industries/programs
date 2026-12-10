@@ -5,10 +5,9 @@ use std::rc::Rc;
 
 use futures::future::OptionFuture;
 use program::preview::{Preview, PreviewBody};
-use serde_json::json;
 use view::Task;
 use view::design::Ladder;
-use view::methods::{Call, NamedQuery, Pressed};
+use view::methods::Pressed;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
 
@@ -81,7 +80,8 @@ impl Chat {
                 let said: OptionFuture<_> = message
                     .map(|source| read_message(message_host, source))
                     .into();
-                let (preview, said) = futures::join!(read(host, parsed, lines), said);
+                let (preview, said) =
+                    futures::join!(view::preview::read(&host, &parsed, lines), said);
                 Ok((preview, said.flatten()))
             },
             move |chat, answered, cx| {
@@ -161,24 +161,6 @@ fn web_host(link: &str) -> &str {
     address
         .and_then(|rest| rest.split('/').next())
         .unwrap_or(link)
-}
-
-async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Preview> {
-    let interface = crate::program_schema::read(&host, &link.program)
-        .await
-        .ok()?;
-    let query = json!({"link_preview": {"path": link.tail, "lines": lines}});
-    let body = interface.encode_query(&query).ok()?;
-    let asked = Call {
-        target: link.program.clone(),
-        body,
-    };
-    let bytes = host.ask::<NamedQuery>(asked).await.ok()?;
-    let reply = interface.decode_reply(&bytes).ok()?;
-    let preview = reply.get("link_preview")?.clone();
-    serde_json::from_value::<Option<Preview>>(preview)
-        .ok()
-        .flatten()
 }
 
 async fn read_message(

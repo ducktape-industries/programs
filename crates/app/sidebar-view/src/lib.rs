@@ -1,8 +1,10 @@
-//! The sidebar: the user's opened and pushed items on this network, starred first, then the
-//! network's programs, each group of them under one folded row, with their lists folded under them.
-//! A row opens its item through the host, which raises the window showing it or opens one.
+//! The sidebar, three ways: Group, the user's opened and pushed items under the groups they made;
+//! Linear, the same items as one list; Resources, every program on the rail and its list a level at
+//! a time. Starred items lead each way. A row opens its item through the host.
 mod model;
 mod notifier;
+mod render;
+mod resources;
 #[cfg(test)]
 mod tests;
 
@@ -10,34 +12,42 @@ pub use notifier::SidebarNotices;
 view::export_notifier!(SidebarNotices);
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use abi::BlobId;
 use borsh::BorshDeserialize;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    BlobManifest, CloseSlotItem, Endings, Findable, FolderAsk, FolderListing, FolderPage,
-    FolderRow, HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotEndings, SlotFindable,
-    SlotFolderList, SlotItem, SlotList, SlotNotices, SlotRail, SlotRow, SlotShowing, SlotTitles,
-    SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed,
-    WatchSlotNotices, WatchSlotRail, WatchSlotShowing, WatchSlotTitled, WatchSlotWindows, refusal,
+    BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
+    FolderPage, FolderRow, HostSession, ListAsk, Listing, SetSlotFindable, SlotCreate, SlotEndings,
+    SlotFindable, SlotFolderList, SlotItem, SlotList, SlotNotices, SlotRail, SlotRow, SlotShowing,
+    SlotTitles, SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotCreatables,
+    WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices, WatchSlotRail, WatchSlotShowing,
+    WatchSlotTitled, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
-use view::{Div, Point, Stateful, Task};
+use view::{Point, Task, TextField};
 
-use model::{OPEN, OpenItem, PUSHED, Rows, Writes};
+use model::{GROUP, Group, IN, Kept, OPEN, Onto, OpenItem, PUSHED, Placed, Rows, Section, Writes};
+use resources::{Band, Glyph, Line, Stage};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Sidebar {
     #[serde(skip)]
     rows: Rows,
-    unfolded: BTreeSet<String>,
     #[serde(default)]
-    unfolded_folders: BTreeSet<(String, String)>,
+    mode: Mode,
     #[serde(default)]
-    unfolded_groups: BTreeSet<String>,
+    folded: BTreeSet<u64>,
+    #[serde(default)]
+    stack: Vec<Stacked>,
+    #[serde(skip)]
+    picked: Option<Spot>,
+    #[serde(skip)]
+    menu: Option<Menu>,
+    #[serde(skip)]
+    naming: Option<Naming>,
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
@@ -63,7 +73,7 @@ pub struct Sidebar {
     #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(skip)]
-    lists: BTreeMap<Level, Fold>,
+    followed: Option<(Level, Fold)>,
     #[serde(skip)]
     fits: u32,
     #[serde(skip)]
@@ -72,6 +82,10 @@ pub struct Sidebar {
     drag: Option<Drag>,
     #[serde(skip)]
     drawn_rows: BTreeMap<String, Bounds<Pixels>>,
+    #[serde(skip)]
+    creatables: Creatables,
+    #[serde(skip)]
+    previewing: Option<Previewing>,
 }
 
 const UNLISTED: &str = "This program keeps no list now.";
@@ -79,13 +93,90 @@ const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
 const MORE: &str = "More";
 const SETTINGS_GROUP: &str = "Settings";
+const RESOURCES: &str = "Resources";
+const NEW_GROUP: &str = "New group";
+const NAMING: &str = "group-naming";
+const LIST: &str = "sidebar-list";
+const MENU: &str = "sidebar-menu";
+
+/// Which of its three ways the sidebar shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Mode {
+    #[default]
+    Group,
+    Linear,
+    Resources,
+}
+
+impl Mode {
+    const ALL: [Mode; 3] = [Mode::Group, Mode::Linear, Mode::Resources];
+}
+
+/// A level stacked in Resources and the row picked under it as it was entered, picked again as it
+/// goes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Stacked {
+    stage: Stage,
+    left: Option<Spot>,
+}
+
+/// A row the sidebar can pick, whichever way it shows: an item's row, a group's head, or a line of
+/// Resources.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Spot {
+    Row(String),
+    Group(u64),
+    Shelf(String),
+    Program(String),
+    Own,
+    Folder(String),
+    Entry(String),
+    End,
+}
+
+/// The open menu: the group it was opened on (none for the + menu), where it shows once that is
+/// known, and its active item.
+pub(crate) struct Menu {
+    group: Option<u64>,
+    at: Option<Point<Pixels>>,
+    active: usize,
+}
+
+/// What a menu offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Offer {
+    NewGroup,
+    New(usize),
+    Rename,
+    Delete,
+}
+
+/// The group whose name is being written, and the field it is written in.
+pub(crate) struct Naming {
+    group: u64,
+    field: TextField,
+}
+
+/// The row whose preview shows beside it, and what the preview shows.
+pub(crate) struct Previewing {
+    key: String,
+    shown: Shown,
+    _reading: Task<()>,
+}
+
+/// What a preview shows: its program is asked, its answer, or no answer it gave.
+pub(crate) enum Shown {
+    Reading,
+    Read(view::preview::Preview),
+    Unread,
+}
 
 /// A program, and the path of one of its folders or none for the top of its list.
 type Level = (String, Option<String>);
 
-/// One unfolded level of a program's list as its notifier answers it: a level at a time
-/// (`slot.folder_list`, `by_level`), or the whole list flat (`slot.list`) where it answers only
-/// that; its first `limit` rows, whether it holds more, and the subscription that keeps them current.
+/// The level of a program's list Resources shows on top, as its notifier answers it: a level at a
+/// time (`slot.folder_list`), or the whole list flat (`slot.list`) where it answers only that; its
+/// first `limit` rows, whether it holds more, and the subscription that keeps them current.
 #[derive(Default)]
 struct Fold {
     rows: Vec<FolderRow>,
@@ -96,8 +187,8 @@ struct Fold {
     follow: Option<Task<()>>,
 }
 
-/// `Failed` goes on as its notifier answers again; `Ended` is a list no notifier answers now, followed
-/// again once `slot.listed` names its program.
+/// `Failed` goes on as its notifier answers again; `Ended` is a list no notifier answers now,
+/// followed again once `slot.listed` names its program.
 #[derive(Default)]
 enum FoldState {
     #[default]
@@ -119,10 +210,11 @@ enum Icon {
     Refused,
 }
 
+/// A row held by the pointer, and where it would land if let go now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Drag {
     key: String,
-    onto: Option<String>,
+    onto: Option<Onto>,
 }
 
 impl View for Sidebar {
@@ -178,7 +270,7 @@ impl View for Sidebar {
         cx.follow::<WatchSlotListed>((), |view, listed, cx| match listed {
             Ok(listed) => {
                 view.listed = listed.programs.into_iter().collect();
-                view.follow_unfolded(cx);
+                view.follow_stage(cx);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the slot's listed programs", &refusal),
@@ -187,7 +279,7 @@ impl View for Sidebar {
         cx.follow::<WatchSlotFolderListed>((), |view, listed, cx| match listed {
             Ok(listed) => {
                 view.folder_listed = listed.programs.into_iter().collect();
-                view.follow_unfolded(cx);
+                view.follow_stage(cx);
                 cx.notify();
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -207,10 +299,19 @@ impl View for Sidebar {
             Ok(rail) => {
                 view.rail = rail;
                 view.ask_icons(cx);
-                view.follow_unfolded(cx);
+                view.follow_stage(cx);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the slot's rail", &refusal),
+        })
+        .detach();
+        cx.follow::<WatchSlotCreatables>((), |view, creatables, cx| match creatables {
+            Ok(creatables) => {
+                view.creatables = creatables;
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("what the slot's views make", &refused),
         })
         .detach();
         self.read_store(cx);
@@ -234,12 +335,20 @@ impl Sidebar {
         cx.spawn(async move |this, cx| {
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
+            let groups = kept_under::<Group>(&store, GROUP).await;
+            let placed = kept_under::<Placed>(&store, IN).await;
             let _ = this.update(cx, |view, cx| {
                 if view.reads != read {
                     return;
                 }
                 view.rows.open = open;
                 view.rows.handled = handled;
+                for (key, group) in groups {
+                    view.rows.kept(&key, Kept::Group(Some(group)));
+                }
+                for (key, placed) in placed {
+                    view.rows.kept(&key, Kept::Placed(Some(placed)));
+                }
                 view.loaded = true;
                 view.settle(cx);
                 view.ask_titles(cx);
@@ -251,16 +360,17 @@ impl Sidebar {
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
         let store = cx.store();
         cx.spawn(async move |this, cx| {
-            let open = match key.starts_with(OPEN) {
-                true => store.get::<OpenItem>(&key).await.ok().flatten(),
-                false => None,
-            };
-            let handled = match key.starts_with(PUSHED) {
-                true => store.get::<u64>(&key).await.ok().flatten(),
-                false => None,
+            let kept = match key.as_str() {
+                key if key.starts_with(OPEN) => Kept::Open(store.get(key).await.ok().flatten()),
+                key if key.starts_with(PUSHED) => {
+                    Kept::Handled(store.get(key).await.ok().flatten())
+                }
+                key if key.starts_with(GROUP) => Kept::Group(store.get(key).await.ok().flatten()),
+                key if key.starts_with(IN) => Kept::Placed(store.get(key).await.ok().flatten()),
+                _ => return,
             };
             let _ = this.update(cx, |view, cx| {
-                view.rows.kept(&key, open, handled);
+                view.rows.kept(&key, kept);
                 view.ask_titles(cx);
                 view.offer_findable(cx);
                 cx.notify();
@@ -291,6 +401,12 @@ impl Sidebar {
         }
         for (key, posted) in &writes.handled {
             store.set(key, posted);
+        }
+        for (id, group) in &writes.groups {
+            store.set(&model::group_key(*id), group);
+        }
+        for (key, placed) in &writes.placed {
+            store.set(&model::in_key(key), placed);
         }
         for key in &writes.dropped {
             store.remove(key);
@@ -326,7 +442,7 @@ impl Sidebar {
                 });
             }
         }
-        for ((program, _), fold) in &self.lists {
+        if let Some(((program, _), fold)) = &self.followed {
             for row in &fold.rows {
                 let FolderRow::Item(listed) = row else {
                     continue;
@@ -342,7 +458,8 @@ impl Sidebar {
         cx.host().notify::<SetSlotFindable>(SlotFindable { rows });
     }
 
-    fn open(&self, link: Option<String>, cx: &mut Context<Self>) {
+    fn open(&mut self, link: Option<String>, cx: &mut Context<Self>) {
+        self.close_preview(cx);
         if let Some(link) = link {
             cx.host().open_link(&link);
         }
@@ -372,6 +489,41 @@ impl Sidebar {
         }
         let writes = self.rows.opened(&opened);
         self.write(writes, cx);
+    }
+
+    fn preview(&mut self, key: &str, cx: &mut Context<Self>) {
+        let already = (self.previewing.as_ref()).is_some_and(|previewing| previewing.key == key);
+        if already {
+            return;
+        }
+        let link = (self.rows.open.get(key)).and_then(|item| self.item_link(item));
+        let Some(link) = link.and_then(|link| ducklink::Link::parse(&link).ok()) else {
+            return self.close_preview(cx);
+        };
+        let host = cx.host().clone();
+        let lines = u64::from(self.fits.max(1));
+        let asked = key.to_owned();
+        let read = async move { Ok::<_, Error>(view::preview::read(&host, &link, lines).await) };
+        let reading = cx.land(read, move |view, read, cx| {
+            let previewing = view.previewing.as_mut();
+            let Some(previewing) = previewing.filter(|previewing| previewing.key == asked) else {
+                return;
+            };
+            previewing.shown = read.ok().flatten().map_or(Shown::Unread, Shown::Read);
+            cx.notify();
+        });
+        self.previewing = Some(Previewing {
+            key: key.to_owned(),
+            shown: Shown::Reading,
+            _reading: reading,
+        });
+        cx.notify();
+    }
+
+    fn close_preview(&mut self, cx: &mut Context<Self>) {
+        if self.previewing.take().is_some() {
+            cx.notify();
+        }
     }
 
     fn ask_titles(&mut self, cx: &mut Context<Self>) {
@@ -473,6 +625,306 @@ impl Sidebar {
         .detach();
     }
 
+    fn icon(&self, program: &str) -> Option<String> {
+        match self.icons.get(program) {
+            Some(Icon::Drawn(icon)) if !icon.is_empty() => Some(icon.clone()),
+            _ => None,
+        }
+    }
+
+    fn pick_mode(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(mode) = Mode::ALL.get(index).copied() else {
+            return;
+        };
+        if mode == self.mode {
+            return;
+        }
+        (self.mode, self.picked, self.menu, self.drag) = (mode, None, None, None);
+        self.follow_stage(cx);
+        cx.notify();
+    }
+
+    fn pick(&mut self, spot: Spot, cx: &mut Context<Self>) {
+        let previewed =
+            (self.previewing.as_ref()).map(|previewing| Spot::Row(previewing.key.clone()));
+        let leaves_the_preview = previewed.is_some_and(|previewed| previewed != spot);
+        if leaves_the_preview {
+            self.close_preview(cx);
+        }
+        if self.picked.as_ref() != Some(&spot) {
+            self.picked = Some(spot);
+            cx.notify();
+        }
+    }
+
+    fn press(&mut self, spot: &Spot, cx: &mut Context<Self>) {
+        self.picked = Some(spot.clone());
+        match spot {
+            Spot::Row(key) => {
+                let link = (self.rows.open.get(key)).and_then(|item| self.item_link(item));
+                self.open(link, cx);
+            }
+            Spot::Group(id) => self.fold_group(*id, cx),
+            Spot::Program(program) if self.by_level(program).is_none() => {
+                let link = self.link(program, &[]);
+                self.open(link, cx);
+            }
+            Spot::Shelf(_) | Spot::Program(_) | Spot::Folder(_) => self.step_in(spot, cx),
+            Spot::Own => {
+                let own = self
+                    .top_level()
+                    .and_then(|(program, own)| Some((program, own?)));
+                let link = own.and_then(|(program, own)| self.listed_link(&program, &own));
+                self.open(link, cx);
+            }
+            Spot::Entry(item) => {
+                let program = self.top_level().map(|(program, _)| program);
+                let link = program.and_then(|program| self.listed_link(&program, item));
+                self.open(link, cx);
+            }
+            Spot::End => self.more(cx),
+        }
+        cx.notify();
+    }
+
+    fn key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        spots: &[Spot],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.picked_at(spots);
+        let Some(spot) = spots.get(at).cloned() else {
+            return;
+        };
+        if design::asks_for_menu(&event.keystroke) {
+            if let Spot::Group(id) = &spot {
+                self.open_menu(Some(*id), None, window, cx);
+            }
+            return;
+        }
+        if event.keystroke.modifiers.modified() {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "right" => self.step_right(&spot, spots.get(at + 1), cx),
+            "left" | "escape" => self.step_left(&spot, cx),
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    fn picked_at(&self, spots: &[Spot]) -> usize {
+        let picked = self.picked.as_ref();
+        (spots.iter())
+            .position(|spot| Some(spot) == picked)
+            .unwrap_or(0)
+    }
+
+    fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
+        match (self.mode, spot) {
+            (Mode::Group, Spot::Group(id)) => match self.folded.remove(id) {
+                true => {}
+                false => {
+                    let inside = next.filter(|next| self.within(next, *id));
+                    if let Some(inside) = inside {
+                        self.picked = Some(inside.clone());
+                    }
+                }
+            },
+            (Mode::Resources, Spot::Shelf(_) | Spot::Folder(_)) => self.step_in(spot, cx),
+            (Mode::Resources, Spot::Program(program)) if self.by_level(program).is_some() => {
+                self.step_in(spot, cx)
+            }
+            _ => {}
+        }
+    }
+
+    fn step_left(&mut self, spot: &Spot, cx: &mut Context<Self>) {
+        match (self.mode, spot) {
+            (Mode::Group, Spot::Row(key)) => {
+                if let Some(Section::Group(id)) = self.rows.section(key) {
+                    self.picked = Some(Spot::Group(id));
+                }
+            }
+            (Mode::Group, Spot::Group(id)) => match self.folded.contains(id) {
+                false => {
+                    self.folded.insert(*id);
+                }
+                true => {
+                    let parent = (self.rows.groups.get(id)).and_then(|group| group.parent);
+                    if let Some(parent) = parent {
+                        self.picked = Some(Spot::Group(parent));
+                    }
+                }
+            },
+            (Mode::Resources, _) => {
+                let depth = self.stack.len().saturating_sub(1);
+                self.back_to(depth, cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn within(&self, spot: &Spot, id: u64) -> bool {
+        let mut group = match spot {
+            Spot::Row(key) => match self.rows.section(key) {
+                Some(Section::Group(group)) => Some(group),
+                _ => None,
+            },
+            Spot::Group(group) => (self.rows.groups.get(group)).and_then(|held| held.parent),
+            _ => None,
+        };
+        while let Some(held) = group {
+            if held == id {
+                return true;
+            }
+            group = (self.rows.groups.get(&held)).and_then(|group| group.parent);
+        }
+        false
+    }
+
+    fn fold_group(&mut self, id: u64, cx: &mut Context<Self>) {
+        if !self.folded.remove(&id) {
+            self.folded.insert(id);
+        }
+        cx.notify();
+    }
+
+    fn open_menu(
+        &mut self,
+        group: Option<u64>,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if at.is_some() {
+            window.focus(MENU);
+        }
+        self.naming = None;
+        self.menu = Some(Menu {
+            group,
+            at,
+            active: 0,
+        });
+        cx.notify();
+    }
+
+    fn place_menu(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        if menu.at.is_none() {
+            menu.at = Some(bounds.bottom_left());
+            window.focus(MENU);
+            cx.notify();
+        }
+    }
+
+    fn move_in_menu(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(menu) = &mut self.menu {
+            menu.active = index;
+            cx.notify();
+        }
+    }
+
+    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            window.focus(LIST);
+            cx.notify();
+        }
+    }
+
+    fn offers(&self, menu: &Menu) -> Vec<Offer> {
+        let made = (0..self.creatables.rows.len()).map(Offer::New);
+        let mut offers: Vec<Offer> = std::iter::once(Offer::NewGroup).chain(made).collect();
+        if menu.group.is_some() {
+            offers.extend([Offer::Rename, Offer::Delete]);
+        }
+        offers
+    }
+
+    fn run_offer(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.take() else {
+            return;
+        };
+        match (offer, menu.group) {
+            (Offer::NewGroup, parent) => self.new_group(parent, window, cx),
+            (Offer::New(at), group) => {
+                self.create(at, group, cx);
+                window.focus(LIST);
+            }
+            (Offer::Rename, Some(id)) => self.start_naming(id, window, cx),
+            (Offer::Delete, Some(id)) => {
+                let writes = self.rows.ungrouped(id);
+                self.folded.remove(&id);
+                self.write(writes, cx);
+                window.focus(LIST);
+            }
+            (Offer::Rename | Offer::Delete, None) => {}
+        }
+        cx.notify();
+    }
+
+    fn new_group(&mut self, parent: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.rows.next_group();
+        let writes = self.rows.grouped(id, NEW_GROUP, parent);
+        self.write(writes, cx);
+        if let Some(parent) = &parent {
+            self.folded.remove(parent);
+        }
+        if self.mode != Mode::Group {
+            self.pick_mode(0, cx);
+        }
+        self.start_naming(id, window, cx);
+    }
+
+    fn create(&mut self, at: usize, group: Option<u64>, cx: &mut Context<Self>) {
+        let Some(creatable) = self.creatables.rows.get(at).cloned() else {
+            return;
+        };
+        let program = creatable.program.clone();
+        let asked = cx.host().ask::<SlotCreate>(creatable);
+        cx.land(asked, move |view, created, cx| match created {
+            Ok(Created::Made(item)) => view.made(model::open_key(&program, &item), group, cx),
+            Ok(Created::Cancelled) => {}
+            Err(refused) => cx.log_refused("the slot's create", &refused),
+        })
+        .detach();
+    }
+
+    fn made(&mut self, key: String, group: Option<u64>, cx: &mut Context<Self>) {
+        let Some(group) = group else {
+            return;
+        };
+        let writes = self.rows.made(&key, group);
+        self.write(writes, cx);
+    }
+
+    fn start_naming(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(group) = self.rows.groups.get(&id) else {
+            return;
+        };
+        self.naming = Some(Naming {
+            group: id,
+            field: TextField::new(group.name.clone()),
+        });
+        self.picked = Some(Spot::Group(id));
+        window.focus(NAMING);
+        cx.notify();
+    }
+
+    fn name_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(naming) = self.naming.take() else {
+            return;
+        };
+        let writes = self.rows.renamed(naming.group, &naming.field.text());
+        self.write(writes, cx);
+        window.focus(LIST);
+        cx.notify();
+    }
+
     fn row_at(&self, at: Point<Pixels>, drawn: &[String]) -> Option<String> {
         let under = |key: &&String| {
             let bounds = self.drawn_rows.get(key.as_str());
@@ -482,7 +934,10 @@ impl Sidebar {
     }
 
     fn hold_row(&mut self, at: Point<Pixels>, drawn: &[String]) {
-        self.drag = self.row_at(at, drawn).map(|key| Drag { key, onto: None });
+        let held = self
+            .row_at(at, drawn)
+            .filter(|key| self.rows.open.contains_key(key));
+        self.drag = held.map(|key| Drag { key, onto: None });
     }
 
     fn drag_row(&mut self, at: Point<Pixels>, drawn: &[String], cx: &mut Context<Self>) {
@@ -492,7 +947,19 @@ impl Sidebar {
         let Some(over) = self.row_at(at, drawn) else {
             return;
         };
-        let onto = self.rows.shares_a_section(&drag.key, &over).then_some(over);
+        let over = match over.strip_prefix(GROUP) {
+            Some(id) => match id.parse() {
+                Ok(id) => Onto::Group(id),
+                Err(_) => return,
+            },
+            None => Onto::Row(over),
+        };
+        let lands = match (self.mode, &over) {
+            (Mode::Linear, Onto::Row(row)) => self.rows.shares_a_section(&drag.key, row),
+            (Mode::Linear, Onto::Group(_)) => false,
+            _ => self.rows.lands(&drag.key, &over),
+        };
+        let onto = lands.then_some(over);
         if let Some(drag) = self.drag.as_mut().filter(|drag| drag.onto != onto) {
             drag.onto = onto;
             cx.notify();
@@ -507,7 +974,11 @@ impl Sidebar {
         let Some(onto) = drag.onto else {
             return;
         };
-        let writes = self.rows.placed(&drag.key, &onto);
+        let writes = match (self.mode, &onto) {
+            (Mode::Linear, Onto::Row(row)) => self.rows.placed(&drag.key, row),
+            (Mode::Linear, Onto::Group(_)) => Writes::default(),
+            _ => self.rows.placed_onto(&drag.key, &onto),
+        };
         self.write(writes, cx);
     }
 
@@ -519,12 +990,24 @@ impl Sidebar {
 
     fn landing(&self, key: &str) -> Option<bool> {
         let drag = self.drag.as_ref()?;
-        if drag.onto.as_deref() != Some(key) {
+        if drag.onto != Some(Onto::Row(key.to_owned())) {
             return None;
         }
-        let shown = self.rows.shown();
-        let at = |wanted: &str| shown.iter().position(|(key, _)| key.as_str() == wanted);
-        Some(at(&drag.key)? < at(key)?)
+        let order: Vec<&String> = match self.mode {
+            Mode::Linear => self.rows.shown().into_iter().map(|(key, _)| key).collect(),
+            _ => {
+                let sections = self.rows.sections();
+                let grouped = sections.grouped.values().flatten();
+                let rows = sections.starred.iter().chain(grouped).chain(&sections.open);
+                rows.map(|(key, _)| *key).collect()
+            }
+        };
+        let same_section = match self.mode {
+            Mode::Linear => true,
+            _ => self.rows.section(&drag.key) == self.rows.section(key),
+        };
+        let at = |wanted: &str| order.iter().position(|key| key.as_str() == wanted);
+        Some(same_section & (at(&drag.key)? < at(key)?))
     }
 
     fn by_level(&self, program: &str) -> Option<bool> {
@@ -538,142 +1021,110 @@ impl Sidebar {
         }
     }
 
-    fn fold(&mut self, program: &str, cx: &mut Context<Self>) {
-        match self.unfolded.remove(program) {
-            true => {
-                self.lists.retain(|(of, _), _| of != program);
-                self.offer_findable(cx);
-            }
-            false => {
-                self.unfolded.insert(program.to_owned());
-                let by_level = self.by_level(program).filter(|_| self.shows_list(program));
-                if let Some(by_level) = by_level {
-                    let top = (program.to_owned(), None);
-                    self.follow_level(top, by_level, self.fits.max(1), cx);
-                }
-            }
-        }
-        cx.notify();
-    }
-
-    fn fold_group(&mut self, group: &str, cx: &mut Context<Self>) {
-        if !self.unfolded_groups.remove(group) {
-            self.unfolded_groups.insert(group.to_owned());
-        }
-        self.follow_unfolded(cx);
-        cx.notify();
-    }
-
-    fn fold_folder(&mut self, program: &str, path: &str, cx: &mut Context<Self>) {
-        let folder = (program.to_owned(), path.to_owned());
-        match self.unfolded_folders.remove(&folder) {
-            true => {
-                for level in self.levels_under(program, path) {
-                    self.lists.remove(&level);
-                }
-                self.offer_findable(cx);
-            }
-            false => {
-                self.unfolded_folders.insert(folder);
-                let level = (program.to_owned(), Some(path.to_owned()));
-                self.follow_level(level, true, self.fits.max(1), cx);
-            }
-        }
-        cx.notify();
-    }
-
-    fn shows_list(&self, program: &str) -> bool {
-        let row = self.rail.rows.iter().find(|row| row.program == program);
-        let on_shelf = row.filter(|row| shelved(row)).is_some_and(|row| {
-            (row.group.as_ref()).is_none_or(|group| self.unfolded_groups.contains(group))
-        });
-        on_shelf && self.unfolded.contains(program)
-    }
-
-    fn follow_unfolded(&mut self, cx: &mut Context<Self>) {
-        let shown: BTreeSet<String> = (self.unfolded.iter())
-            .filter(|program| self.shows_list(program))
-            .cloned()
-            .collect();
-        let held = self.lists.len();
-        (self.lists).retain(|(program, folder), _| {
-            shown.contains(program) && (folder.is_none() || self.folder_listed.contains(program))
-        });
-        if self.lists.len() < held {
-            self.offer_findable(cx);
-        }
-        if self.fits == 0 {
-            return;
-        }
-        let mut due: Vec<(Level, bool)> = Vec::new();
-        for program in &shown {
-            let Some(by_level) = self.by_level(program) else {
-                continue;
-            };
-            let top = (program.clone(), None);
-            let followed = (self.lists.get(&top))
-                .is_some_and(|fold| !fold.ended() && fold.by_level == by_level);
-            if !followed {
-                due.push((top, by_level));
-            }
-        }
-        for (program, path) in &self.unfolded_folders {
-            let level = (program.clone(), Some(path.clone()));
-            let followed = self.lists.get(&level).is_some_and(|fold| !fold.ended());
-            let is_due = shown.contains(program) && self.shows_folder(program, path) && !followed;
-            if is_due {
-                due.push((level, true));
-            }
-        }
-        for (level, by_level) in due {
-            self.follow_level(level, by_level, self.fits, cx);
+    fn top_level(&self) -> Option<(String, Option<String>)> {
+        match &self.stack.last()?.stage {
+            Stage::Level { program, own, .. } => Some((program.clone(), own.clone())),
+            Stage::Shelf(_) => None,
         }
     }
 
-    fn follow_folders(&mut self, program: &str, cx: &mut Context<Self>) {
-        let due: Vec<Level> = (self.unfolded_folders.iter())
-            .filter(|(of, path)| {
-                of == program && self.shows_list(of) && self.shows_folder(of, path)
-            })
-            .map(|(of, path)| (of.clone(), Some(path.clone())))
-            .filter(|level| !self.lists.contains_key(level))
-            .collect();
-        for level in due {
-            self.follow_level(level, true, self.fits.max(1), cx);
-        }
-    }
-
-    fn levels_under(&self, program: &str, path: &str) -> Vec<Level> {
-        let mut reached: Vec<Level> = Vec::new();
-        let mut next = vec![path.to_owned()];
-        while let Some(path) = next.pop() {
-            let level = (program.to_owned(), Some(path));
-            if reached.contains(&level) {
-                continue;
+    fn step_in(&mut self, spot: &Spot, cx: &mut Context<Self>) {
+        let stage = match spot {
+            Spot::Shelf(name) => Some(Stage::Shelf(name.clone())),
+            Spot::Program(program) => {
+                let row = self.rail.rows.iter().find(|row| row.program == *program);
+                let title = row.map_or_else(|| program.clone(), |row| row.label.clone());
+                Some(Stage::Level {
+                    program: program.clone(),
+                    folder: None,
+                    title,
+                    own: None,
+                })
             }
-            let held = self.lists.get(&level).map(|fold| fold.rows.as_slice());
-            for row in held.unwrap_or_default() {
-                if let FolderRow::Folder { path, .. } = row {
-                    next.push(path.clone());
-                }
-            }
-            reached.push(level);
-        }
-        reached
-    }
-
-    fn shows_folder(&self, program: &str, path: &str) -> bool {
-        (self.lists.iter())
-            .filter(|((of, _), _)| of == program)
-            .flat_map(|(_, fold)| &fold.rows)
-            .any(|row| matches!(row, FolderRow::Folder { path: shown, .. } if shown == path))
-    }
-
-    fn more(&mut self, level: Level, cx: &mut Context<Self>) {
-        let Some(fold) = self.lists.get(&level) else {
+            Spot::Folder(path) => self.folder_stage(path),
+            _ => None,
+        };
+        let Some(stage) = stage else {
             return;
         };
-        let (limit, by_level) = (fold.limit, fold.by_level);
+        let left = self.picked.take().or_else(|| Some(spot.clone()));
+        self.stack.push(Stacked { stage, left });
+        self.follow_stage(cx);
+        cx.notify();
+    }
+
+    fn folder_stage(&self, wanted: &str) -> Option<Stage> {
+        let ((program, _), fold) = self.followed.as_ref()?;
+        fold.rows.iter().find_map(|row| match row {
+            FolderRow::Folder { path, title, own } if path == wanted => Some(Stage::Level {
+                program: program.clone(),
+                folder: Some(path.clone()),
+                title: title.clone(),
+                own: own.clone(),
+            }),
+            _ => None,
+        })
+    }
+
+    fn back_to(&mut self, depth: usize, cx: &mut Context<Self>) {
+        let Some(left) = self.stack.get(depth).map(|stacked| stacked.left.clone()) else {
+            return;
+        };
+        self.stack.truncate(depth);
+        self.picked = left;
+        self.follow_stage(cx);
+        cx.notify();
+    }
+
+    fn follow_stage(&mut self, cx: &mut Context<Self>) {
+        let wanted = match (self.mode, self.stack.last().map(|stacked| &stacked.stage)) {
+            (
+                Mode::Resources,
+                Some(Stage::Level {
+                    program, folder, ..
+                }),
+            ) => {
+                let by_level = match folder {
+                    Some(_) => self.folder_listed.contains(program).then_some(true),
+                    None => self.by_level(program),
+                };
+                by_level.map(|by_level| ((program.clone(), folder.clone()), by_level))
+            }
+            _ => None,
+        };
+        let same = |level: &Level| (self.followed.as_ref()).is_some_and(|(at, _)| at == level);
+        let kept = wanted.as_ref().is_some_and(|(level, _)| same(level));
+        if !kept {
+            let let_go = self.followed.take().is_some();
+            if let_go {
+                self.offer_findable(cx);
+            }
+        }
+        let Some((level, by_level)) = wanted else {
+            return;
+        };
+        let followed = (self.followed.as_ref())
+            .is_some_and(|(_, fold)| !fold.ended() & (fold.by_level == by_level));
+        if !followed {
+            self.follow_level(level, by_level, self.fits.max(1), cx);
+        }
+    }
+
+    fn refit(&mut self, cx: &mut Context<Self>) {
+        let wider = (self.followed.as_ref())
+            .filter(|(_, fold)| fold.limit < self.fits)
+            .map(|(level, fold)| (level.clone(), fold.by_level));
+        match wider {
+            Some((level, by_level)) => self.follow_level(level, by_level, self.fits, cx),
+            None => self.follow_stage(cx),
+        }
+    }
+
+    fn more(&mut self, cx: &mut Context<Self>) {
+        let Some((level, fold)) = &self.followed else {
+            return;
+        };
+        let (level, limit, by_level) = (level.clone(), fold.limit, fold.by_level);
         self.follow_level(level, by_level, limit.saturating_add(self.fits.max(1)), cx);
     }
 
@@ -700,7 +1151,13 @@ impl Sidebar {
                 })
             }
         };
-        let fold = self.lists.entry(level).or_default();
+        let another = (self.followed.as_ref()).is_none_or(|(at, _)| *at != level);
+        if another {
+            self.followed = Some((level, Fold::default()));
+        }
+        let Some((_, fold)) = self.followed.as_mut() else {
+            return;
+        };
         if fold.by_level != by_level {
             fold.rows.clear();
         }
@@ -718,7 +1175,7 @@ impl Sidebar {
         listing: Result<FolderListing, Error>,
         cx: &mut Context<Self>,
     ) {
-        let Some(fold) = self.lists.get_mut(level) else {
+        let Some((_, fold)) = self.followed.as_mut().filter(|(at, _)| at == level) else {
             return;
         };
         fold.state = match listing {
@@ -734,11 +1191,134 @@ impl Sidebar {
         if fold.ended() {
             fold.rows.clear();
         }
-        if fold.by_level {
-            self.follow_folders(&level.0, cx);
-        }
         self.offer_findable(cx);
         cx.notify();
+    }
+
+    fn resource_lines(&self) -> Vec<Line> {
+        let stage = self.stack.last().map(|stacked| &stacked.stage);
+        match stage {
+            None => {
+                let rows: Vec<&SlotRow> =
+                    (self.rail.rows.iter()).filter(|row| shelved(row)).collect();
+                let mut lines: Vec<Line> = Vec::new();
+                for row in rows {
+                    let line = match row.group.as_deref() {
+                        Some(name) => Line::Shelf {
+                            name: name.to_owned(),
+                        },
+                        None => self.program_line(row),
+                    };
+                    if !lines.contains(&line) {
+                        lines.push(line);
+                    }
+                }
+                lines
+            }
+            Some(Stage::Shelf(name)) => (self.rail.rows.iter())
+                .filter(|row| shelved(row) & (row.group.as_deref() == Some(name.as_str())))
+                .map(|row| self.program_line(row))
+                .collect(),
+            Some(Stage::Level { title, own, .. }) => {
+                let mut lines: Vec<Line> = Vec::new();
+                if own.is_some() {
+                    lines.push(Line::Own {
+                        title: title.clone(),
+                    });
+                }
+                let Some((_, fold)) = &self.followed else {
+                    lines.push(Line::End {
+                        words: UNLISTED.to_owned(),
+                        more: false,
+                    });
+                    return lines;
+                };
+                for row in &fold.rows {
+                    lines.push(match row {
+                        FolderRow::Item(listed) => Line::Entry {
+                            item: listed.item.clone(),
+                            title: listed.title.clone(),
+                        },
+                        FolderRow::Folder { path, title, .. } => Line::Folder {
+                            path: path.clone(),
+                            title: title.clone(),
+                        },
+                    });
+                }
+                let end = match &fold.state {
+                    FoldState::Asking => Some((LOADING.to_owned(), false)),
+                    FoldState::Failed(why) | FoldState::Ended(why) => Some((why.clone(), false)),
+                    FoldState::Shown if fold.more => Some((MORE.to_owned(), true)),
+                    FoldState::Shown => None,
+                };
+                lines.extend(end.map(|(words, more)| Line::End { words, more }));
+                lines
+            }
+        }
+    }
+
+    fn program_line(&self, row: &SlotRow) -> Line {
+        Line::Program {
+            program: row.program.clone(),
+            label: row.label.clone(),
+            icon: self.icon(&row.program),
+            lists: self.by_level(&row.program).is_some(),
+        }
+    }
+
+    fn bands(&self) -> Vec<Band> {
+        let Some((_, under)) = self.stack.split_last() else {
+            return Vec::new();
+        };
+        let mut bands = vec![Band {
+            title: RESOURCES.to_owned(),
+            glyph: Glyph::Named("layers"),
+        }];
+        for stacked in under {
+            bands.push(match &stacked.stage {
+                Stage::Shelf(name) => Band {
+                    title: name.clone(),
+                    glyph: Glyph::Named("folder"),
+                },
+                Stage::Level {
+                    program,
+                    folder,
+                    title,
+                    ..
+                } => {
+                    let icon = folder.is_none().then(|| self.icon(program)).flatten();
+                    Band {
+                        title: title.clone(),
+                        glyph: icon.map_or(Glyph::Named("folder"), Glyph::Drawn),
+                    }
+                }
+            });
+        }
+        bands
+    }
+
+    fn level_id(&self) -> String {
+        match self.stack.last().map(|stacked| &stacked.stage) {
+            None => RESOURCES.to_lowercase(),
+            Some(Stage::Shelf(name)) => format!("shelf-{name}"),
+            Some(Stage::Level {
+                program, folder, ..
+            }) => match folder {
+                None => program.clone(),
+                Some(path) => format!("{program}/{path}"),
+            },
+        }
+    }
+}
+
+fn spot_of(line: &Line) -> Spot {
+    match line {
+        Line::Shelf { name } => Spot::Shelf(name.clone()),
+        Line::Program { program, .. } => Spot::Program(program.clone()),
+        Line::Own { .. } => Spot::Own,
+        Line::Folder { path, .. } => Spot::Folder(path.clone()),
+        Line::Entry { item, .. } => Spot::Entry(item.clone()),
+        Line::End { .. } => Spot::End,
     }
 }
 
@@ -792,454 +1372,8 @@ fn blob_name(code: &BlobId) -> String {
     format!("{hash}:{}", abi::hex(code.digest()))
 }
 
-impl Render for Sidebar {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let row = ladder.row_tall.to_pixels(window.rem_size());
-        let fits = (window.viewport_size().height / row).floor() as u32;
-        if fits != self.fits {
-            self.fits = fits;
-            self.follow_unfolded(cx);
-        }
-        let front = model::front(&self.windows);
-        let shown = self.rows.shown();
-        let starred: Vec<_> = shown.iter().filter(|(_, item)| item.favourite).collect();
-        let open: Vec<_> = shown.iter().filter(|(_, item)| !item.favourite).collect();
-        let drawn: Rc<[String]> = shown.iter().map(|(key, _)| (*key).clone()).collect();
-        let (held, over) = (drawn.clone(), drawn);
-        let hold = cx.listener(move |view, event: &MouseDownEvent, _, _| {
-            view.hold_row(event.position, &held)
-        });
-        let drag =
-            cx.listener(
-                move |view, event: &MouseMoveEvent, _, cx| match event.pressed_button {
-                    Some(MouseButton::Left) => view.drag_row(event.position, &over, cx),
-                    _ => view.put_down(cx),
-                },
-            );
-        let land = cx.listener(|view, _: &MouseUpEvent, _, cx| view.drop_row(cx));
-        let mut column = div()
-            .id("sidebar")
-            .role(view::Role::Group)
-            .aria_label("Sidebar")
-            .on_mouse_down(MouseButton::Left, hold)
-            .on_mouse_move(drag)
-            .on_mouse_up(MouseButton::Left, land)
-            .flex()
-            .flex_col()
-            .size_full()
-            .overflow_y_scroll()
-            .bg(theme.sidebar)
-            .text_color(theme.sidebar_foreground);
-        if !starred.is_empty() {
-            column = column.child(design::section_head("starred", "Starred", ladder, &theme));
-            for (key, item) in &starred {
-                column = column.child(self.item_row(key, item, front.as_deref(), cx));
-            }
-        }
-        if !open.is_empty() {
-            column = column.child(design::section_head("open", "Open", ladder, &theme));
-            for (key, item) in &open {
-                column = column.child(self.item_row(key, item, front.as_deref(), cx));
-            }
-        }
-        column = column.child(div().flex_1());
-        column = column.child(design::section_head("programs", "Programs", ladder, &theme));
-        let listed: Vec<&SlotRow> = (self.rail.rows.iter()).filter(|row| shelved(row)).collect();
-        for shelved in shelf(&listed) {
-            column = match shelved {
-                Shelved::Program(row) => self.program_rows(column, row, 0, cx),
-                Shelved::Group(group, members) => self.group_rows(column, group, &members, cx),
-            };
-        }
-        column
-    }
-}
-
-impl Sidebar {
-    fn item_row(
-        &self,
-        key: &str,
-        item: &OpenItem,
-        front: Option<&str>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let link = self.item_link(item);
-        let is_front = front == Some(key);
-        let star_key = key.to_owned();
-        let remove_key = key.to_owned();
-        let (star, star_name) = match item.favourite {
-            true => ("star-off", "Unstar"),
-            false => ("star", "Star"),
-        };
-        let title = item.shown_title();
-        let placed_key = key.to_owned();
-        let heard = cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| {
-            view.drawn_rows.insert(placed_key.clone(), *bounds);
-        });
-        let placed = sensor(format!("bounds-{key}"), div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(heard);
-        let strong = is_front || item.pushed;
-        let row_id = SharedString::from(format!("row-{key}"));
-        let mut row = design::sidebar_row(row_id, is_front, ladder, &theme)
-            .relative()
-            .child(placed);
-        let mut opens = div()
-            .id(SharedString::from(format!("open-{key}")))
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)));
-        if let Some(Icon::Drawn(icon)) = self.icons.get(&item.program) {
-            let names_an_icon = !icon.is_empty();
-            if names_an_icon {
-                let drawn = view::svg()
-                    .path(icon.clone())
-                    .size(ladder.icon_row)
-                    .flex_none();
-                opens = opens.child(design::sidebar_lead(drawn, strong, &theme));
-            }
-        }
-        opens = opens.child(
-            design::sidebar_title(title.clone(), strong, &theme)
-                .flex_1()
-                .min_w_0(),
-        );
-        if item.pushed {
-            let mark = SharedString::from(format!("pushed-{key}"));
-            opens = opens.child(design::sidebar_mark(mark, None, &theme));
-        }
-        row = row.child(pressable(opens, title));
-        if let Some(after) = self.landing(key) {
-            let edged = match after {
-                true => row.border_b_2(),
-                false => row.border_t_2(),
-            };
-            row = edged.border_color(theme.accent);
-        }
-        let stars = div()
-            .id(SharedString::from(format!("star-{key}")))
-            .cursor_pointer()
-            .child(design::icon(star, ladder.icon_row))
-            .on_click(cx.listener(move |view, _, _, cx| view.star(&star_key, cx)));
-        let removes = div()
-            .id(SharedString::from(format!("remove-{key}")))
-            .cursor_pointer()
-            .child(design::icon("x", ladder.icon_row))
-            .on_click(cx.listener(move |view, _, _, cx| view.remove(&remove_key, cx)));
-        row.child(pressable(stars, star_name))
-            .child(pressable(removes, "Remove"))
-    }
-
-    fn program_row(
-        &self,
-        program: &str,
-        label: &str,
-        badge: i64,
-        depth: u32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let link = self.link(program, &[]);
-        let mut row = design::row(
-            SharedString::from(format!("program-{program}")),
-            ladder,
-            &theme,
-        );
-        if depth > 0 {
-            row = row.pl(indent(depth));
-        }
-        if self.by_level(program).is_some() {
-            let fold = program.to_owned();
-            let (chevron, fold_name) = match self.unfolded.contains(program) {
-                true => ("chevron-down", "Hide its list"),
-                false => ("chevron-right", "Show its list"),
-            };
-            let folds = div()
-                .id(SharedString::from(format!("fold-{program}")))
-                .cursor_pointer()
-                .child(design::icon(chevron, ladder.icon_row))
-                .on_click(cx.listener(move |view, _, _, cx| view.fold(&fold, cx)));
-            row = row.child(pressable(folds, fold_name));
-        }
-        let opens = div()
-            .id(SharedString::from(format!("open-{program}")))
-            .flex_1()
-            .min_w_0()
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
-            .child(design::row_title(label.to_owned(), ladder, &theme));
-        row = row.child(pressable(opens, label.to_owned()));
-        if badge > 0 {
-            row = row.child(design::badge(
-                SharedString::from(format!("badge-{program}")),
-                badge.to_string(),
-                ladder,
-                theme.background,
-                theme.foreground,
-            ));
-        }
-        row
-    }
-
-    fn program_rows(
-        &self,
-        column: Stateful<Div>,
-        row: &SlotRow,
-        depth: u32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let program = &row.program;
-        let column = column.child(self.program_row(program, &row.label, row.badge, depth, cx));
-        match self.shows_list(program) {
-            true => self.level_rows(column, program, None, depth + 1, cx),
-            false => column,
-        }
-    }
-
-    fn group_rows(
-        &self,
-        column: Stateful<Div>,
-        group: &str,
-        members: &[&SlotRow],
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let unfolded = self.unfolded_groups.contains(group);
-        let mut column = column.child(self.group_row(group, members, unfolded, cx));
-        if unfolded {
-            for row in members {
-                column = self.program_rows(column, row, 1, cx);
-            }
-        }
-        column
-    }
-
-    fn group_row(
-        &self,
-        group: &str,
-        members: &[&SlotRow],
-        unfolded: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let (chevron, fold_name) = match unfolded {
-            true => ("chevron-down", "Hide its programs"),
-            false => ("chevron-right", "Show its programs"),
-        };
-        let row = design::row(SharedString::from(format!("group:{group}")), ladder, &theme);
-        let folded_by_chevron = group.to_owned();
-        let folds = div()
-            .id(SharedString::from(format!("fold-group:{group}")))
-            .cursor_pointer()
-            .child(design::icon(chevron, ladder.icon_row))
-            .on_click(cx.listener(move |view, _, _, cx| view.fold_group(&folded_by_chevron, cx)));
-        let folded_by_name = group.to_owned();
-        let opens = div()
-            .id(SharedString::from(format!("open-group:{group}")))
-            .flex_1()
-            .min_w_0()
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.fold_group(&folded_by_name, cx)))
-            .child(design::row_title(group.to_owned(), ladder, &theme));
-        let row =
-            (row.child(pressable(folds, fold_name))).child(pressable(opens, group.to_owned()));
-        let unread: i64 = members.iter().map(|member| member.badge).sum();
-        match unfolded || unread <= 0 {
-            true => row,
-            false => row.child(design::badge(
-                SharedString::from(format!("badge-group:{group}")),
-                unread.to_string(),
-                ladder,
-                theme.background,
-                theme.foreground,
-            )),
-        }
-    }
-
-    fn level_rows(
-        &self,
-        mut column: Stateful<Div>,
-        program: &str,
-        folder: Option<&str>,
-        depth: u32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let level = (program.to_owned(), folder.map(str::to_owned));
-        let Some(fold) = self.lists.get(&level) else {
-            return column;
-        };
-        for (at, row) in fold.rows.iter().enumerate() {
-            match row {
-                FolderRow::Item(listed) => {
-                    column = column.child(self.entry_row(program, folder, at, listed, depth, cx));
-                }
-                FolderRow::Folder { path, title, own } => {
-                    let row = self.folder_row(program, path, title, own.as_deref(), depth, cx);
-                    column = column.child(row);
-                    let unfolded =
-                        (self.unfolded_folders).contains(&(program.to_owned(), path.clone()));
-                    if unfolded {
-                        let inside = Some(path.as_str());
-                        column = self.level_rows(column, program, inside, depth + 1, cx);
-                    }
-                }
-            }
-        }
-        match self.fold_end(program, folder, fold, depth, cx) {
-            Some(end) => column.child(end),
-            None => column,
-        }
-    }
-
-    fn folder_row(
-        &self,
-        program: &str,
-        path: &str,
-        title: &str,
-        own: Option<&str>,
-        depth: u32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let id = level_id(program, Some(path));
-        let unfolded = (self.unfolded_folders).contains(&(program.to_owned(), path.to_owned()));
-        let (chevron, fold_name) = match unfolded {
-            true => ("chevron-down", "Hide what it holds"),
-            false => ("chevron-right", "Show what it holds"),
-        };
-        let row = design::row(SharedString::from(format!("folder-{id}")), ladder, &theme)
-            .pl(indent(depth));
-        let (folds_program, folds_path) = (program.to_owned(), path.to_owned());
-        let folds =
-            div()
-                .id(SharedString::from(format!("fold-folder-{id}")))
-                .cursor_pointer()
-                .child(design::icon(chevron, ladder.icon_row))
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.fold_folder(&folds_program, &folds_path, cx)
-                }));
-        let link = own.and_then(|own| self.listed_link(program, own));
-        let (opens_program, opens_path) = (program.to_owned(), path.to_owned());
-        let opens = div()
-            .id(SharedString::from(format!("open-folder-{id}")))
-            .flex_1()
-            .min_w_0()
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| match &link {
-                Some(link) => view.open(Some(link.clone()), cx),
-                None => view.fold_folder(&opens_program, &opens_path, cx),
-            }))
-            .child(design::row_title(title.to_owned(), ladder, &theme));
-        (row.child(pressable(folds, fold_name))).child(pressable(opens, title.to_owned()))
-    }
-
-    fn fold_end(
-        &self,
-        program: &str,
-        folder: Option<&str>,
-        fold: &Fold,
-        depth: u32,
-        cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        let (words, more) = match &fold.state {
-            FoldState::Asking => (LOADING.to_owned(), false),
-            FoldState::Failed(why) | FoldState::Ended(why) => (why.clone(), false),
-            FoldState::Shown if fold.more => (MORE.to_owned(), true),
-            FoldState::Shown => return None,
-        };
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let id = SharedString::from(format!("fold-end-{}", level_id(program, folder)));
-        let row = design::row(id, ladder, &theme).pl(indent(depth));
-        let row = row.child(design::row_caption(words, ladder, &theme));
-        if !more {
-            return Some(row);
-        }
-        let level: Level = (program.to_owned(), folder.map(str::to_owned));
-        let asks_more = row
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.more(level.clone(), cx)));
-        Some(pressable(asks_more, MORE))
-    }
-
-    fn entry_row(
-        &self,
-        program: &str,
-        folder: Option<&str>,
-        at: usize,
-        listed: &ListRow,
-        depth: u32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let link = self.listed_link(program, &listed.item);
-        let opens = design::sidebar_row(
-            SharedString::from(format!("entry-{}-{at}", level_id(program, folder))),
-            false,
-            ladder,
-            &theme,
-        )
-        .pl(indent(depth))
-        .cursor_pointer()
-        .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
-        .child(design::sidebar_title(listed.title.clone(), false, &theme).flex_1());
-        pressable(opens, listed.title.clone())
-    }
-}
-
-fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {
-    press.role(view::Role::Button).aria_label(name).focusable()
-}
-
-fn indent(depth: u32) -> view::Rems {
-    view::Rems(design::space::XL.0 * depth as f32)
-}
-
-enum Shelved<'a> {
-    Program(&'a SlotRow),
-    Group(&'a str, Vec<&'a SlotRow>),
-}
-
 fn shelved(row: &SlotRow) -> bool {
     row.program != sidebar::PROGRAM && row.group.as_deref() != Some(SETTINGS_GROUP)
-}
-
-fn shelf<'a>(rows: &[&'a SlotRow]) -> Vec<Shelved<'a>> {
-    let mut shelf: Vec<Shelved<'a>> = Vec::new();
-    for &row in rows {
-        let Some(group) = row.group.as_deref() else {
-            shelf.push(Shelved::Program(row));
-            continue;
-        };
-        let held = shelf.iter_mut().find_map(|shelved| match shelved {
-            Shelved::Group(name, members) if *name == group => Some(members),
-            _ => None,
-        });
-        match held {
-            Some(members) => members.push(row),
-            None => shelf.push(Shelved::Group(group, vec![row])),
-        }
-    }
-    shelf
-}
-
-fn level_id(program: &str, folder: Option<&str>) -> String {
-    match folder {
-        None => program.to_owned(),
-        Some(path) => format!("{program}/{path}"),
-    }
 }
 
 fn flat(listing: Listing) -> FolderListing {
