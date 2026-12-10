@@ -248,7 +248,7 @@ fn pieces(frame: &Frame) -> Vec<Piece> {
                 .collect()
         }
         Body::Post { text, .. } => vec![piece(seq, ContextKind::Post, None, text.len())],
-        Body::Heard { .. } => vec![piece(
+        Body::Heard { .. } | Body::Harness { .. } => vec![piece(
             seq,
             ContextKind::Post,
             None,

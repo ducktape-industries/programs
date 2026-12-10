@@ -34,9 +34,12 @@ mod listening;
 mod meter;
 pub use meter::MeterRow;
 mod model_change;
+mod notice;
+pub use notice::{CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules};
 mod models;
 mod moved_pictures;
 mod network_context;
+pub use network_context::ContextPiece;
 mod network_list;
 mod optional_compaction;
 mod pairing;
@@ -848,6 +851,9 @@ mod body {
         Heard {
             items: Vec<HeardInput>,
         },
+        Harness {
+            notice: HarnessNotice,
+        },
     }
 }
 pub use body::Body;
@@ -869,7 +875,8 @@ impl Body {
             | Body::Read { .. }
             | Body::Receipt { .. }
             | Body::Arrived { .. }
-            | Body::Heard { .. } => Some(Role::User),
+            | Body::Heard { .. }
+            | Body::Harness { .. } => Some(Role::User),
             Body::Turn { .. } => Some(Role::Assistant),
             Body::Notice { .. } | Body::Compaction { .. } => None,
         }
@@ -885,7 +892,7 @@ impl Body {
 
     pub fn heard_input(&self) -> bool {
         match self {
-            Body::Post { .. } | Body::Heard { .. } => true,
+            Body::Post { .. } | Body::Heard { .. } | Body::Harness { .. } => true,
             #[allow(deprecated)]
             Body::Light { .. }
             | Body::Turn { .. }
@@ -908,6 +915,7 @@ impl Body {
             | Body::Arrived { text, .. }
             | Body::Notice { text } => text.clone(),
             Body::Heard { items } => wire::heard::words(items),
+            Body::Harness { notice } => wire::notice::words(notice),
             Body::Refused { problem, .. } => problem.clone(),
             Body::Receipt { .. } => Body::RECEIPT.to_owned(),
             Body::Turn { said, .. } => said
@@ -1031,6 +1039,7 @@ impl Tally {
             | Body::Arrived { .. }
             | Body::Read { .. }
             | Body::Heard { .. }
+            | Body::Harness { .. }
             | Body::Notice { .. } => {}
         }
     }

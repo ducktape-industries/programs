@@ -1,10 +1,10 @@
 //! The system prompt a conversation keeps from its first call after each summary: an edit to what
 //! it is built from rewrites none of its cached context, and reaches it as a post of the changes.
-use ::program::{Error, ExecCtx, Principal, QueryCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
-use crate::{Body, ThreadRow};
+use crate::{Body, HarnessNotice, PromptHunk, ThreadRow};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct KeptSystem {
@@ -15,14 +15,11 @@ pub struct KeptSystem {
 
 pub(crate) const KEPT: Map<u64, KeptSystem> = Map::new("kept-system/");
 
-pub(crate) const CHANGED: &str = "The system prompt changed after this conversation's context was cached. Until its next summary the conversation keeps the system prompt it was sent, so these changes apply in its place, and they replace any earlier list of changes like this one:";
-pub(crate) const UNCHANGED: &str = "The system prompt reads again as the one this conversation was sent: any earlier list of changes to it no longer applies.";
-
 pub(crate) struct Planned {
     pub sent: Vec<String>,
     kept: KeptSystem,
     to_store: bool,
-    notice: Option<String>,
+    notice: Option<HarnessNotice>,
 }
 
 pub(crate) fn planned(
@@ -70,10 +67,9 @@ pub(crate) fn delivered(
     thread: &mut ThreadRow,
     planned: &Planned,
 ) -> Result<(), Error> {
-    if let Some(text) = &planned.notice {
-        let author = Principal::Root;
-        let text = text.clone();
-        crate::turns::append(ctx, thread, Body::Post { author, text })?;
+    if let Some(notice) = &planned.notice {
+        let notice = notice.clone();
+        crate::turns::append(ctx, thread, Body::Harness { notice })?;
     }
     if planned.to_store {
         KEPT.put(ctx, &thread.id, &planned.kept);
@@ -85,7 +81,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     KEPT.remove(ctx, &thread);
 }
 
-pub(crate) fn changes(sent: &[String], fresh: &[String]) -> String {
+pub(crate) fn changes(sent: &[String], fresh: &[String]) -> HarnessNotice {
     let sent = lines_of(sent);
     let fresh = lines_of(fresh);
     let lead = sent.iter().zip(&fresh).take_while(|(a, b)| a == b).count();
@@ -105,14 +101,10 @@ pub(crate) fn changes(sent: &[String], fresh: &[String]) -> String {
         })
         .collect();
     if hunks.is_empty() {
-        return UNCHANGED.to_owned();
+        return HarnessNotice::SystemRestored;
     }
-    let mut text = CHANGED.to_owned();
-    for hunk in &hunks {
-        text.push_str("\n\n");
-        text.push_str(&said(&sent, &fresh, hunk));
-    }
-    text
+    let hunks = hunks.iter().map(|hunk| said(&sent, &fresh, hunk)).collect();
+    HarnessNotice::SystemChanged { hunks }
 }
 
 fn lines_of(blocks: &[String]) -> Vec<&str> {
@@ -174,20 +166,17 @@ fn hunks(sent: &[&str], fresh: &[&str]) -> Vec<Hunk> {
     hunks
 }
 
-fn said(sent: &[&str], fresh: &[&str], hunk: &Hunk) -> String {
-    let gone = sent[hunk.gone.0..hunk.gone.1].join("\n");
-    let added = fresh[hunk.added.0..hunk.added.1].join("\n");
-    let nothing_gone = hunk.gone.0 == hunk.gone.1;
-    let nothing_added = hunk.added.0 == hunk.added.1;
-    match (nothing_gone, nothing_added) {
-        (false, false) => format!("Where it said:\n{gone}\nit now says:\n{added}"),
-        (false, true) => format!("It no longer says:\n{gone}"),
-        (true, _) => match hunk.gone.0.checked_sub(1) {
-            Some(before) => format!(
-                "After the line:\n{}\nit now also says:\n{added}",
-                sent[before]
-            ),
-            None => format!("At its start it now also says:\n{added}"),
-        },
+fn said(sent: &[&str], fresh: &[&str], hunk: &Hunk) -> PromptHunk {
+    let lines =
+        |lines: &[&str]| -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() };
+    let gone: Vec<String> = lines(&sent[hunk.gone.0..hunk.gone.1]);
+    let after = match gone.is_empty() {
+        true => (hunk.gone.0.checked_sub(1)).map(|before| sent[before].to_owned()),
+        false => None,
+    };
+    PromptHunk {
+        gone,
+        added: lines(&fresh[hunk.added.0..hunk.added.1]),
+        after,
     }
 }

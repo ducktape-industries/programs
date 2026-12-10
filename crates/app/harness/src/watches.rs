@@ -13,7 +13,7 @@ use crate::state::{
     CLOCK, Clock, HEARTBEATS, Heartbeat, Streamed, Tick, WATCH_COUNT, WATCHES, Watching,
 };
 use crate::turns::bound;
-use crate::{Op, PART, ThreadRow, heard_as, tools};
+use crate::{CallSaid, HarnessNotice, Op, PART, ThreadRow, heard_as, tools};
 
 fn alive_every(ctx: &ExecCtx, opened: Tick) -> Result<Option<u64>, String> {
     let clock = clock(ctx, opened).map_err(|error| refusal(&error))?;
@@ -233,11 +233,7 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
                 Err(why) => {
                     WATCHES.remove(&ctx, &watch);
                     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-                    let text = format!(
-                        "{} call {} ({}) did not start: {why}",
-                        row.tool, row.call, row.about
-                    );
-                    return woken(&ctx, &row, text).await;
+                    return woken(&ctx, &row, CallSaid::NotStarted { why }).await;
                 }
             }
         }
@@ -255,9 +251,8 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
     }
     WATCHES.remove(&ctx, &watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-    let why = unheard(answered, &lost(&row));
-    let text = format!("{} call {} ({}) {why}", row.tool, row.call, row.about);
-    woken(&ctx, &row, text).await
+    let said = unheard(answered, row.request.place());
+    woken(&ctx, &row, said).await
 }
 
 async fn next_block(ctx: &Ctx, thread: u64, watch: u64) -> Result<(), Error> {
@@ -268,36 +263,26 @@ async fn next_block(ctx: &Ctx, thread: u64, watch: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn lost(row: &Watching) -> String {
-    format!(
-        "this is not its result: what it ran may still be running on {}, so check there before running it again",
-        row.request.place()
-    )
-}
-
-fn unheard(answered: Result<Vec<u8>, Error>, lost: &str) -> String {
+fn unheard(answered: Result<Vec<u8>, Error>, running_on: String) -> CallSaid {
     let output = match answered {
         Ok(output) => output,
         Err(error) => {
             let why = refusal(&error);
-            return format!("lost its stream, which broke off ({why}): {lost}");
+            return CallSaid::BrokeOff { why, running_on };
         }
     };
     match abi::decode::<http::Response>(&output) {
-        Ok(response) if response.body.is_empty() => format!(
-            "lost its stream, which closed with status {} before its end event (the service \
-             that streamed it stopped before the end, as a restart there does): {lost}",
-            response.status
-        ),
-        Ok(response) => format!(
-            "ended without saying how: the service answered {}: {}",
-            response.status,
-            String::from_utf8_lossy(&response.body)
-        ),
-        Err(fault) => format!(
-            "ended without saying how: the answer is no HTTP response: {}",
-            fault.sentence
-        ),
+        Ok(response) if response.body.is_empty() => CallSaid::ClosedEarly {
+            status: response.status,
+            running_on,
+        },
+        Ok(response) => CallSaid::EndedUnsaid {
+            status: response.status,
+            body: String::from_utf8_lossy(&response.body).into_owned(),
+        },
+        Err(fault) => CallSaid::NotHttp {
+            fault: fault.sentence,
+        },
     }
 }
 
@@ -318,11 +303,8 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
     }
     crate::resume::stream_moved(ctx, row.thread, watch)?;
     if let Some(said) = tools::file::noted(&event.data) {
-        let text = format!(
-            "{} call {} ({}) is still running and notes: {said}",
-            row.tool, row.call, row.about
-        );
-        return woken(ctx, &row, text).await;
+        let said = said.to_string();
+        return woken(ctx, &row, CallSaid::Notes { said }).await;
     }
     let Some(said) = tools::file::heard(&event.data) else {
         return Ok(());
@@ -330,13 +312,16 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
     WATCHES.remove(ctx, &watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
     crate::resume::unlistened(ctx, row.thread, watch);
-    let text = format!(
-        "{} call {} ({}) ended: {said}",
-        row.tool, row.call, row.about
-    );
-    woken(ctx, &row, text).await
+    let said = said.to_string();
+    woken(ctx, &row, CallSaid::Ended { said }).await
 }
 
-async fn woken(ctx: &Ctx, row: &Watching, text: String) -> Result<(), Error> {
-    tell(ctx, row.agent, Some(row.thread), text).await
+async fn woken(ctx: &Ctx, row: &Watching, said: CallSaid) -> Result<(), Error> {
+    let notice = HarnessNotice::Call {
+        tool: row.tool.clone(),
+        call: row.call.clone(),
+        about: row.about.clone(),
+        said,
+    };
+    tell(ctx, row.agent, Some(row.thread), notice).await
 }

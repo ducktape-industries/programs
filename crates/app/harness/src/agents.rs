@@ -375,13 +375,11 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         crate::turns::let_go(ctx, &mut old)?;
     }
     THREADS.put(ctx, &id, &old);
-    let text = format!(
-        "This conversation renews conversation {id}, closed at block {}: its waits and \
-         unanswered messages are here now.",
-        ctx.env().height
-    );
-    let author = Principal::Root;
-    say(ctx, &mut heir, Body::Post { author, text })?;
+    let notice = crate::HarnessNotice::Renewed {
+        from: id,
+        height: ctx.env().height,
+    };
+    say(ctx, &mut heir, Body::Harness { notice })?;
     THREADS.put(ctx, &heir.id, &heir);
     for thread in [id, heir.id] {
         let next = Op::Resume { thread };

@@ -1,10 +1,11 @@
 //! A wake's end, heard: wake tells an agent a wake is over as a `Result` on `wake/<id>`. One that backs
 //! a wait ends it (`waits::woken`); another reaches the conversation whose turn armed it, even inside
 //! its own `WakeOn`, a closed one is told it was not delivered, and one never seen armed the canonical.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
 use attribution::{Change, Kind, Reason};
 use identity_contract::AccountNumber;
 
+use crate::HarnessNotice;
 use crate::agents::{hear_again, running};
 use crate::bookings::note;
 use crate::state::{ARMING, UNCLAIMED, WAKE_THREADS, WAKE_WAITS};
@@ -66,7 +67,8 @@ pub(crate) fn sent(
         match UNCLAIMED.get(ctx, &unclaimed)? {
             Some(change) => {
                 UNCLAIMED.remove(ctx, &unclaimed);
-                note(ctx, call.agent, Some(call.thread), detail(&change))?;
+                let notice = over(ctx, id, &change)?;
+                note(ctx, call.agent, Some(call.thread), notice)?;
             }
             None => WAKE_THREADS.put(ctx, &id, &call.thread),
         }
@@ -101,8 +103,20 @@ fn flush(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> {
     Ok(())
 }
 
-fn detail(change: &Change) -> String {
-    String::from_utf8_lossy(&change.detail).into_owned()
+pub(crate) fn said(ctx: &QueryCtx, wake: u64, change: &Change) -> Result<String, Error> {
+    let asked = wake::Query::Wake { id: wake };
+    match ctx.query(wake::PROGRAM, &asked)? {
+        wake::Reply::Wake(Some(wake::WakeRow {
+            ended: Some(ended), ..
+        })) => Ok(ended.text),
+        wake::Reply::Wake(_) => Ok(String::from_utf8_lossy(&change.detail).into_owned()),
+        other => Err(unexpected_reply(wake::PROGRAM, "Wake", &other)),
+    }
+}
+
+fn over(ctx: &QueryCtx, wake: u64, change: &Change) -> Result<HarnessNotice, Error> {
+    let what = said(ctx, wake, change)?;
+    Ok(HarnessNotice::WakeOver { wake, what })
 }
 
 fn arming_now(ctx: &ExecCtx, agent: AccountNumber) -> Result<bool, Error> {
@@ -134,7 +148,8 @@ pub(crate) fn told(ctx: &ExecCtx, change: &Change) -> Result<Option<u64>, Error>
         UNCLAIMED.put(ctx, &(agent, id), change);
         return Ok(None);
     }
-    let told = note(ctx, agent, thread, detail(change))?;
+    let notice = over(ctx, id, change)?;
+    let told = note(ctx, agent, thread, notice)?;
     if let Some(thread) = told {
         crate::resume::heard(ctx, thread)?;
     }

@@ -10,10 +10,7 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -66,7 +63,7 @@ fn a_wait_for_a_ref_wakes_once_when_it_moves() {
     let after = head(chain, "notes", "main");
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let words = format!(
-        "Wait {wait} is over: refs/heads/main in notes moved from {before} to {after} by account {}.",
+        "harness wait-over wait={wait}\nrefs/heads/main in notes moved from {before} to {after} by account {}",
         world.agent
     );
     assert_eq!(wake, words);
@@ -102,7 +99,7 @@ fn a_wait_for_a_change_wakes_when_its_source_moves_and_when_it_closes_and_an_end
     let after = head(chain, "notes", "dev");
     let [moved] = wakes(chain, thread).try_into().expect("one wake");
     let words = format!(
-        "Wait {first} is over: change 1 in notes: its source refs/heads/dev moved from {before} to {after} by account {}.",
+        "harness wait-over wait={first}\nchange 1 in notes: its source refs/heads/dev moved from {before} to {after} by account {}",
         world.agent
     );
     assert_eq!(moved, words);
@@ -115,7 +112,7 @@ fn a_wait_for_a_change_wakes_when_its_source_moves_and_when_it_closes_and_an_end
     turn(chain, 17, &[("x1", "forge_change_close", close)]);
     let told = wakes(chain, thread);
     let closed = format!(
-        "Wait {second} is over: change 1 in notes was closed by account {}.",
+        "harness wait-over wait={second}\nchange 1 in notes was closed by account {}",
         world.agent
     );
     assert_eq!(told.len(), 2, "{told:?}");
@@ -152,7 +149,7 @@ fn a_change_merged_ends_its_wait_once_forge_tells_wake() {
     chain.submit(by_forge, wake::PROGRAM, &heard).unwrap();
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let words = format!(
-        "Wait {wait} is over: change 1 in notes was merged by account {} as abc123.",
+        "harness wait-over wait={wait}\nchange 1 in notes was merged by account {} as abc123",
         world.ada
     );
     assert_eq!(wake, words);
@@ -213,10 +210,11 @@ fn a_wait_until_merged_hears_no_push_and_ends_when_the_change_merges() {
     chain.at(18, TIME_MS);
     let told = wakes(chain, thread);
     let ada = world.ada;
-    let by_merge =
-        format!("Wait {merged} is over: change 1 in notes was merged by account {ada} as abc123.");
+    let by_merge = format!(
+        "harness wait-over wait={merged}\nchange 1 in notes was merged by account {ada} as abc123"
+    );
     let not_closed = format!(
-        "Wait {closed} is over: change 1 in notes was merged by account {ada} as abc123, so it will not be closed"
+        "harness wait-over wait={closed}\nchange 1 in notes was merged by account {ada} as abc123, so it will not be closed"
     );
     assert!(
         told.iter().any(|wake| wake.starts_with(&by_merge)),

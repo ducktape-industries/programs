@@ -156,6 +156,12 @@ fn user_blocks(body: &Body, looks: &[Look]) -> Vec<UserBlock> {
             blocks.extend(shows().map(user_block));
             blocks
         }
+        Body::Harness { notice } => {
+            let text = super::notice::words(notice);
+            let mut blocks = vec![UserBlock::Text { text }];
+            blocks.extend(shows().map(user_block));
+            blocks
+        }
         #[allow(deprecated)]
         Body::Post { text, .. } | Body::Light { text, .. } => {
             let mut blocks = vec![UserBlock::Text { text: text.clone() }];

@@ -1329,8 +1329,11 @@ fn a_renewed_conversation_hears_its_place_and_is_told_what_it_renews() {
     let b = renew_of(&world, a).unwrap();
     assert!(thread_row(chain, a).closed);
     let told = posts(chain, b);
-    let renews = format!("renews conversation {a}");
-    assert!(told.iter().any(|text| text.contains(&renews)), "{told:?}");
+    let renews = format!("harness renewed from={a} block=");
+    assert!(
+        told.iter().any(|text| text.starts_with(&renews)),
+        "{told:?}"
+    );
 
     say_in(&world, "j-a", "a2", "second");
     let heard = posts(chain, b);
@@ -1813,10 +1816,10 @@ fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: work })
         .unwrap();
     let told = posts(chain, thread);
-    let closed = format!("Work conversation {work}, bound to chat channel j-w, closed at block");
+    let closed = format!("harness work-closed conversation={work} post=chat:room:j-w block=");
     assert!(
         told.iter()
-            .any(|text| text.starts_with(&closed) && text.ends_with("Its topic: Building j-w")),
+            .any(|text| text.starts_with(&closed) && text.ends_with("\nBuilding j-w")),
         "{told:?}"
     );
     let ctx = host.exec(chain.env(PROGRAM));

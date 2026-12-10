@@ -132,10 +132,7 @@ fn reports(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -194,7 +191,8 @@ fn booked_run_posts_as_the_agent(world: World) {
     let ran = booking(chain, entry).unwrap().ran.expect("the run ran");
     assert!(!ran.failed, "{}", ran.text);
     let [report] = reports(chain, thread).try_into().expect("one report");
-    assert!(report.contains("ran as you"), "{report}");
+    assert!(report.starts_with("harness run entry="), "{report}");
+    assert!(report.contains(" answered\n"), "{report}");
     assert_eq!(called(chain).len(), 1, "the report asks the model");
 }
 
@@ -207,7 +205,7 @@ fn answer_of(chain: &MockChain, thread: u64, program: &str, entry: u64) -> Value
     let ran = booking(chain, entry).unwrap().ran.expect("the run ran");
     assert!(!ran.failed, "{}", ran.text);
     let [report] = reports(chain, thread).try_into().expect("one report");
-    let told = format!("ran as you: {program} answered {}", ran.text);
+    let told = format!("target={program} answered\n{}", ran.text);
     assert!(report.ends_with(&told), "{report}");
     serde_json::from_str(&ran.text).unwrap()
 }
@@ -377,7 +375,7 @@ fn a_booked_run_its_program_refuses_is_reported_once_and_not_run_again() {
     let ran = booking(chain, entry).unwrap().ran.expect("the run ran");
     assert!(ran.failed, "{}", ran.text);
     let [report] = reports(chain, thread).try_into().expect("one report");
-    let told = report.contains("was refused") && report.contains(&ran.text);
+    let told = report.contains(" refused\n") && report.ends_with(&ran.text);
     assert!(told, "{report}");
     assert!(due(chain, 10).is_empty());
     chain.at(30, 0);
@@ -691,7 +689,7 @@ fn a_booked_run_reports_to_the_conversation_new_thread_started_in_place_of_the_o
     let ran_as_you = |thread: u64| {
         reports(chain, thread)
             .iter()
-            .filter(|text| text.contains("ran as you"))
+            .filter(|text| text.starts_with("harness run entry="))
             .count()
     };
     assert_eq!(ran_as_you(heir), 1, "{:?}", reports(chain, heir));
@@ -732,7 +730,7 @@ fn a_booked_run_reports_past_a_closed_heir_to_the_conversation_open_now() {
         frames(chain, thread)
             .into_iter()
             .chain(held(chain, thread))
-            .filter(|body| body.text().contains("ran as you"))
+            .filter(|body| body.text().starts_with("harness run entry="))
             .count()
     };
     assert_eq!(ran_as_you(third), 1, "{:?}", reports(chain, third));

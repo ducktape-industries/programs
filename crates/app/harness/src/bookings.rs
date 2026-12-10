@@ -2,8 +2,8 @@
 //! due, sends the booked op as that account; what it did is kept and told to the conversation it
 //! was booked from or its heir, which is how an agent wakes itself. Only who booked cancels it.
 use ::program::{
-    Cause, Ctx, Error, ExecCtx, Principal, QueryCtx, Range, corrupt, invalid, not_found,
-    unauthorized, unexpected_reply, wrong_state,
+    Cause, Ctx, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use identity_contract::AccountNumber;
 use scheduler_contract as scheduler;
@@ -14,7 +14,7 @@ use crate::conversations::{current, heir};
 use crate::state::{BOOKED, BOOKINGS, THREADS};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn, converse};
-use crate::{Body, Booking, Op, Ran, ThreadRow};
+use crate::{Body, Booking, HarnessNotice, Op, Ran, ThreadRow};
 
 fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
     Ok(ctx.env().role(abi::role::SCHEDULER)?.clone())
@@ -153,29 +153,20 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
         },
     };
     let mut booking = kept(ctx, entry)?;
-    let text = report(&booking, &ran);
+    let notice = report(&booking, &ran);
     booking.ran = Some(ran);
     BOOKINGS.put(ctx, &entry, &booking);
-    tell(ctx, booking.agent, booking.thread, text).await
+    tell(ctx, booking.agent, booking.thread, notice).await
 }
 
-fn report(booking: &Booking, ran: &Ran) -> String {
-    let Booking {
-        entry,
-        booked,
-        height,
-        target,
-        ..
-    } = booking;
-    match ran.failed {
-        false => format!(
-            "Your run {entry}, booked at block {booked} for block {height}, ran as you: {target} answered {}",
-            ran.text
-        ),
-        true => format!(
-            "Your run {entry}, booked at block {booked} for block {height}, was refused with {}: correct the problem and book a new run",
-            ran.text
-        ),
+fn report(booking: &Booking, ran: &Ran) -> HarnessNotice {
+    HarnessNotice::Ran {
+        entry: booking.entry,
+        booked: booking.booked,
+        height: booking.height,
+        target: booking.target.clone(),
+        failed: ran.failed,
+        answer: ran.text.clone(),
     }
 }
 
@@ -208,18 +199,18 @@ pub(crate) fn note(
     ctx: &ExecCtx,
     agent: AccountNumber,
     thread: Option<u64>,
-    text: String,
+    notice: HarnessNotice,
 ) -> Result<Option<u64>, Error> {
+    let body = Body::Harness { notice };
     let mut row = match reach(ctx, agent, thread)? {
         Reach::Row(row) => row,
         Reach::Closed(mut closed) => {
-            undelivered(ctx, &mut closed, text)?;
+            undelivered(ctx, &mut closed, body.text())?;
             return Ok(None);
         }
         Reach::Nowhere => return Ok(None),
     };
-    let author = Principal::Root;
-    continue_turn(ctx, &mut row, Body::Post { author, text }, Vec::new())?;
+    continue_turn(ctx, &mut row, body, Vec::new())?;
     THREADS.put(ctx, &row.id, &row);
     Ok(Some(row.id))
 }
@@ -235,9 +226,9 @@ pub(crate) async fn tell(
     ctx: &Ctx,
     agent: AccountNumber,
     thread: Option<u64>,
-    text: String,
+    notice: HarnessNotice,
 ) -> Result<(), Error> {
-    if let Some(id) = note(ctx, agent, thread, text)? {
+    if let Some(id) = note(ctx, agent, thread, notice)? {
         converse(ctx, id).await;
     }
     Ok(())

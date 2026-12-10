@@ -274,11 +274,26 @@ fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
         "Four.".to_owned(),
     ];
     let told = crate::kept_system::changes(&sent, &fresh);
+    let lines =
+        |lines: &[&str]| -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() };
+    let hunks = vec![
+        crate::PromptHunk {
+            gone: lines(&["Two."]),
+            added: lines(&["Two, edited."]),
+            after: None,
+        },
+        crate::PromptHunk {
+            gone: Vec::new(),
+            added: lines(&["Four."]),
+            after: Some("Three.".to_owned()),
+        },
+    ];
+    assert_eq!(told, crate::HarnessNotice::SystemChanged { hunks });
     let expected = format!(
-        "{}\n\nWhere it said:\nTwo.\nit now says:\nTwo, edited.\n\nAfter the line:\nThree.\nit now also says:\nFour.",
-        crate::kept_system::CHANGED
+        "harness system-changed\n{}\n\nWhere it said:\nTwo.\nit now says:\nTwo, edited.\n\nAfter the line:\nThree.\nit now also says:\nFour.",
+        crate::wire::notice::SYSTEM_CHANGED
     );
-    assert_eq!(told, expected);
+    assert_eq!(crate::wire::notice::words(&told), expected);
     let back = crate::kept_system::changes(&sent, &sent);
-    assert_eq!(back, crate::kept_system::UNCHANGED);
+    assert_eq!(back, crate::HarnessNotice::SystemRestored);
 }

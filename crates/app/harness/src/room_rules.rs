@@ -1,12 +1,12 @@
 //! A chat room's rules (its `rules` meta: the text itself, or a files path whose file holds them),
 //! told to a conversation ahead of the first message it hears from the room, and again once they
 //! change or a summary may have left them out. Nothing enforces them: the agent reads them.
-use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, code, unexpected_reply};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, code, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::RULES_TOLD;
 use crate::turns::continue_turn;
-use crate::{Body, ThreadRow};
+use crate::{Body, HarnessNotice, RoomRules, ThreadRow};
 
 // what a conversation was last told of a room's rules: the meta's text, or the file its path named
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -35,29 +35,30 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Resu
     if RULES_TOLD.get(ctx, &key)? == now {
         return Ok(());
     }
-    let room = format!("chat channel {} ({channel})", info.channel.name);
-    let text = match &now {
-        Some(Told::Text(text)) => format!("Rules of {room}, for how to talk there:\n{text}"),
+    let rules = match &now {
+        Some(Told::Text(text)) => Some(RoomRules {
+            path: None,
+            text: text.clone(),
+        }),
         Some(Told::File { path, .. }) => {
             let (_, bytes) = crate::agents::read(ctx, path, None)?;
-            let text = String::from_utf8_lossy(&bytes);
-            format!("Rules of {room}, for how to talk there (from {path}):\n{text}")
+            Some(RoomRules {
+                path: Some(path.clone()),
+                text: String::from_utf8_lossy(&bytes).into_owned(),
+            })
         }
-        None => format!("The {room} has no rules now."),
+        None => None,
+    };
+    let notice = HarnessNotice::Rules {
+        channel: channel.to_owned(),
+        name: info.channel.name.clone(),
+        rules,
     };
     match &now {
         Some(told) => RULES_TOLD.put(ctx, &key, told),
         None => RULES_TOLD.remove(ctx, &key),
     }
-    continue_turn(
-        ctx,
-        thread,
-        Body::Post {
-            author: Principal::Root,
-            text,
-        },
-        Vec::new(),
-    )?;
+    continue_turn(ctx, thread, Body::Harness { notice }, Vec::new())?;
     Ok(())
 }
 

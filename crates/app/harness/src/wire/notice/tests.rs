@@ -1,0 +1,189 @@
+use super::*;
+use crate::{CallSaid, ContextPiece, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules};
+
+fn piece(section: &str, key: &str, text: &str) -> ContextPiece {
+    ContextPiece {
+        section: section.into(),
+        key: key.into(),
+        text: text.into(),
+    }
+}
+
+#[test]
+fn a_wait_over_names_its_wait_then_what_its_wake_said() {
+    let notice = HarnessNotice::WaitOver {
+        wait: 7,
+        what: "block 10 has come".into(),
+    };
+    assert_eq!(
+        words(&notice),
+        "harness wait-over wait=7\nblock 10 has come"
+    );
+}
+
+#[test]
+fn a_run_says_whether_its_target_answered_or_refused() {
+    let ran = |failed| HarnessNotice::Ran {
+        entry: 12,
+        booked: 100,
+        height: 160,
+        target: "forge".into(),
+        failed,
+        answer: "{}".into(),
+    };
+    assert_eq!(
+        words(&ran(false)),
+        "harness run entry=12 booked=100 block=160 target=forge answered\n{}"
+    );
+    assert_eq!(
+        words(&ran(true)),
+        "harness run entry=12 booked=100 block=160 target=forge refused\n{}"
+    );
+}
+
+#[test]
+fn a_closed_work_conversation_names_its_place_and_carries_its_topic_only_when_it_set_one() {
+    let closed = |topic: Option<&str>| HarnessNotice::WorkClosed {
+        conversation: 5074,
+        place: Some(Place::Thread {
+            channel: "j-w".into(),
+            root: 4,
+        }),
+        height: 900,
+        topic: topic.map(str::to_owned),
+    };
+    let head = "harness work-closed conversation=5074 post=chat:room:j-w thread=4 block=900";
+    assert_eq!(words(&closed(None)), head);
+    assert_eq!(
+        words(&closed(Some("Building j-w"))),
+        format!("{head}\nBuilding j-w")
+    );
+}
+
+#[test]
+fn rules_name_their_room_and_file_and_say_none_once_they_are_gone() {
+    let rules = |rules| HarnessNotice::Rules {
+        channel: "general".into(),
+        name: "general".into(),
+        rules,
+    };
+    let from_file = rules(Some(RoomRules {
+        path: Some("/rules.md".into()),
+        text: "Be brief.".into(),
+    }));
+    assert_eq!(
+        words(&from_file),
+        "harness rules room=\"general\" channel=general file=/rules.md\nBe brief."
+    );
+    assert_eq!(
+        words(&rules(None)),
+        "harness rules room=\"general\" channel=general none"
+    );
+}
+
+#[test]
+fn the_whole_context_lists_each_section_and_the_entry_still_missing() {
+    let notice = HarnessNotice::Context {
+        root: "/prompts/network".into(),
+        pieces: vec![
+            piece("network", "", "A network."),
+            piece("agents", "17", "chief: routes."),
+        ],
+        missing: vec![MissingEntry {
+            section: "agents".into(),
+            file: "/prompts/network/agents/21.md".into(),
+        }],
+    };
+    let expected = "harness context root=/prompts/network\n## network\nA network.\n## agents\n- chief: routes.\n- Your own entry is missing: write /prompts/network/agents/21.md, what you do and when to tag you.";
+    assert_eq!(words(&notice), expected);
+}
+
+#[test]
+fn a_changed_context_says_what_reads_anew_and_what_went() {
+    let notice = HarnessNotice::ContextChanged {
+        root: "/prompts/network".into(),
+        changed: vec![piece("rules", "", "New rules.")],
+        removed: vec![piece("agents", "21", "tech: builds.")],
+    };
+    let expected = "harness context-changed root=/prompts/network\n## rules now reads:\nNew rules.\n- removed from agents: tech: builds.";
+    assert_eq!(words(&notice), expected);
+}
+
+#[test]
+fn a_restored_system_prompt_and_a_renewal_say_what_follows() {
+    assert_eq!(
+        words(&HarnessNotice::SystemRestored),
+        format!("harness system-restored\n{SYSTEM_RESTORED}")
+    );
+    let renewed = HarnessNotice::Renewed {
+        from: 5000,
+        height: 900,
+    };
+    assert_eq!(
+        words(&renewed),
+        "harness renewed from=5000 block=900\nIts waits and unanswered messages are here now."
+    );
+}
+
+#[test]
+fn a_removed_line_is_told_as_no_longer_said() {
+    let notice = HarnessNotice::SystemChanged {
+        hunks: vec![PromptHunk {
+            gone: vec!["Old.".into()],
+            added: Vec::new(),
+            after: None,
+        }],
+    };
+    assert_eq!(
+        words(&notice),
+        format!("harness system-changed\n{SYSTEM_CHANGED}\n\nIt no longer says:\nOld.")
+    );
+}
+
+#[test]
+fn a_streamed_call_names_itself_then_what_it_said_or_how_it_was_lost() {
+    let call = |said| HarnessNotice::Call {
+        tool: "compute_run".into(),
+        call: "toolu_1".into(),
+        about: "compute run".into(),
+        said,
+    };
+    let head = "harness call tool=compute_run call=toolu_1 about=\"compute run\"";
+    let notes = call(CallSaid::Notes {
+        said: "{\"line\":\"run 1 is running\"}".into(),
+    });
+    assert_eq!(
+        words(&notes),
+        format!("{head} notes\n{{\"line\":\"run 1 is running\"}}")
+    );
+    let missed = call(CallSaid::Missed {
+        running_on: "pods".into(),
+    });
+    assert_eq!(
+        words(&missed),
+        format!("{head} unheard why=missed running-on=pods\n{CALL_MAY_RUN}")
+    );
+    let closed = call(CallSaid::ClosedEarly {
+        status: 200,
+        running_on: "shell-host".into(),
+    });
+    assert_eq!(
+        words(&closed),
+        format!(
+            "{head} closed-early status=200 running-on=shell-host\n{CALL_CLOSED_EARLY}\n{CALL_MAY_RUN}"
+        )
+    );
+}
+
+#[test]
+fn a_notice_left_out_keeps_its_kind_and_carries_the_note() {
+    let notice = HarnessNotice::WaitOver {
+        wait: 7,
+        what: "a very long end".into(),
+    };
+    let left_out = notice.left_out("frame 9 is too large".into());
+    assert_eq!(
+        words(&left_out),
+        "harness left-out of=wait-over\nframe 9 is too large"
+    );
+}

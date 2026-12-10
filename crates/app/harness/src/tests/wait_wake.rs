@@ -14,10 +14,7 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -59,7 +56,7 @@ fn a_wait_for_a_height_is_a_wake_armed_as_its_agent_and_ends_as_the_wait_where_i
     chain.at(9, 0);
     assert!(wakes(chain, thread).is_empty(), "nothing wakes before it");
     chain.at(11, 0);
-    let words = format!("Wait {wait} is over: block 10 has come.");
+    let words = format!("harness wait-over wait={wait}\nblock 10 has come");
     assert_eq!(wakes(chain, thread), [words]);
     let ended = only_wake(chain, world.agent)
         .ended
@@ -186,7 +183,7 @@ fn wait_cancel_after_wake_ended_its_wake_untold_ends_the_wait_with_wakes_words()
         .and_then(|row| row.ended)
         .expect("the wait is over, not dropped");
     assert_eq!(over.text, "block 4 has come; not told: refused");
-    let words = format!("Wait {wait} is over: block 4 has come; not told: refused.");
+    let words = format!("harness wait-over wait={wait}\nblock 4 has come; not told: refused");
     let told = wakes(chain, thread);
     assert!(told.iter().any(|said| said.starts_with(&words)), "{told:?}");
 }

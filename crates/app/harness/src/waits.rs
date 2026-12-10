@@ -2,8 +2,8 @@
 //! armed it ends. Each but a chat message's is a wake armed as the agent (`arm`), its end heard back
 //! through attribution (`woken`); a chat message's is a filter on what harness hears from chat.
 use ::program::{
-    Ctx, Error, ExecCtx, Principal, QueryCtx, corrupt, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    Ctx, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unauthorized, unexpected_reply,
+    wrong_state,
 };
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
@@ -19,8 +19,8 @@ use crate::state::{
 use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
 use crate::{
-    Body, Ended, Envelope, HeardInput, ThreadRow, Until, Via, WaitFor, WaitRow, WaitsNotOver,
-    listening,
+    Body, Ended, Envelope, HarnessNotice, HeardInput, ThreadRow, Until, Via, WaitFor, WaitRow,
+    WaitsNotOver, listening,
 };
 
 pub(crate) fn what(event: &WaitFor) -> String {
@@ -239,12 +239,19 @@ fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
 }
 
 pub(crate) fn end(ctx: &ExecCtx, wait: u64, what: String) -> Result<Option<u64>, Error> {
-    let stop = if what.contains('\n') { "" } else { "." };
-    let body = Body::Post {
-        author: Principal::Root,
-        text: format!("Wait {wait} is over: {what}{stop}"),
+    let notice = HarnessNotice::WaitOver {
+        wait,
+        what: what.clone(),
     };
-    ended(ctx, wait, what, body, Vec::new(), None, None)
+    ended(
+        ctx,
+        wait,
+        what,
+        Body::Harness { notice },
+        Vec::new(),
+        None,
+        None,
+    )
 }
 
 pub(crate) fn end_seen(
@@ -310,14 +317,7 @@ pub(crate) fn woken(
     if change.kind != attribution::Kind::Added {
         return Ok(None);
     }
-    let asked = wake::Query::Wake { id: woke };
-    let what = match ctx.query(wake::PROGRAM, &asked)? {
-        wake::Reply::Wake(Some(wake::WakeRow {
-            ended: Some(ended), ..
-        })) => ended.text,
-        wake::Reply::Wake(_) => String::from_utf8_lossy(&change.detail).into_owned(),
-        other => return Err(unexpected_reply(wake::PROGRAM, "Wake", &other)),
-    };
+    let what = woken::said(ctx, woke, change)?;
     end(ctx, wait, what)
 }
 

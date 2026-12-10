@@ -37,21 +37,19 @@ fn posts(world: &World) -> Vec<String> {
 }
 
 fn as_text(rules: &str) -> String {
-    format!("Rules of chat channel general (general), for how to talk there:\n{rules}")
+    format!("harness rules room=\"general\" channel=general\n{rules}")
 }
 
 fn from_file(path: &str, rules: &str) -> String {
-    format!(
-        "Rules of chat channel general (general), for how to talk there (from {path}):\n{rules}"
-    )
+    format!("harness rules room=\"general\" channel=general file={path}\n{rules}")
 }
 
-const GONE: &str = "The chat channel general (general) has no rules now.";
+const GONE: &str = "harness rules room=\"general\" channel=general none";
 
 fn told(world: &World) -> Vec<String> {
     let posts = posts(world).into_iter();
     posts
-        .filter(|text| text.starts_with("Rules of ") || text == GONE)
+        .filter(|text| text.starts_with("harness rules "))
         .collect()
 }
 

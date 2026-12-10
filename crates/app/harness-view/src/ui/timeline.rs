@@ -235,6 +235,17 @@ fn entry_row(
                 .child(mentions(&frame.body.text(), roster));
             entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
+        Body::Harness { .. } => {
+            let name = author(&program::Principal::Root, roster);
+            let meta = meta(frame.seq, frame_meta(frame), cx);
+            let head = said_by(name, "System".into(), frame.time, theme, ladder);
+            let text = div()
+                .min_w_0()
+                .w_full()
+                .whitespace_normal()
+                .child(mentions(&frame.body.text(), roster));
+            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
+        }
         Body::Turn { .. } => {
             let Body::Turn {
                 said, stop, usage, ..

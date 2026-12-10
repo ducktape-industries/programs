@@ -581,7 +581,12 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
         .frames
         .iter()
         .rev()
-        .take_while(|frame| !matches!(frame.body, Body::Post { .. }))
+        .take_while(|frame| {
+            !matches!(
+                frame.body,
+                Body::Post { .. } | Body::Heard { .. } | Body::Harness { .. }
+            )
+        })
         .filter(|frame| matches!(frame.body, Body::Turn { .. }))
         .count() as u64;
     let turns = match shown.reaches_the_tail() {

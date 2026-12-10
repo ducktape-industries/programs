@@ -250,7 +250,7 @@ fn a_real_booked_resume_and_its_result_do_not_replenish_exhaustion() {
     assert!(
         frames(chain, thread)
             .iter()
-            .any(|body| body.heard_input() && body.text().contains("ran as you"))
+            .any(|body| body.heard_input() && body.text().starts_with("harness run entry="))
     );
     assert!(called(chain).is_empty());
     assert_eq!(errors(&world), old);

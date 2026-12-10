@@ -511,6 +511,9 @@ fn withheld(seq: u64, body: Body) -> Body {
         Body::Heard { items } => Body::Heard {
             items: told_withheld(items, note),
         },
+        Body::Harness { notice } => Body::Harness {
+            notice: notice.left_out(note),
+        },
         #[allow(deprecated)]
         Body::Light { author, .. } => Body::Light { author, text: note },
         Body::Arrived {
@@ -1357,7 +1360,8 @@ fn named(frame: &Frame) -> String {
         | Body::Turn { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. }
-        | Body::Heard { .. } => {
+        | Body::Heard { .. }
+        | Body::Harness { .. } => {
             format!("message {}", frame.seq)
         }
     }

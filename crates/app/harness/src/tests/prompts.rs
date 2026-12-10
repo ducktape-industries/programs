@@ -216,7 +216,7 @@ fn an_agents_own_write_to_its_prompt_lands_and_reaches_its_live_conversation_as_
     chain.at(5, 0);
     let (request, _) = open_request(chain);
     let sent = body(chain, &request).to_string();
-    assert!(sent.contains("The system prompt changed"), "{sent}");
+    assert!(sent.contains("harness system-changed"), "{sent}");
     assert!(sent.contains("Keep notes in /shared/notes."), "{sent}");
 }
 

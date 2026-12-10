@@ -815,6 +815,11 @@
               10,
               "Heard",
               "Body__Heard"
+            ],
+            [
+              11,
+              "Harness",
+              "Body__Harness"
             ]
           ]
         }
@@ -860,6 +865,21 @@
               [
                 "block",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Body__Harness",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "notice",
+                "HarnessNotice"
               ]
             ]
           }
@@ -1254,6 +1274,221 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "CallSaid",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Notes",
+              "CallSaid__Notes"
+            ],
+            [
+              1,
+              "Ended",
+              "CallSaid__Ended"
+            ],
+            [
+              2,
+              "NotStarted",
+              "CallSaid__NotStarted"
+            ],
+            [
+              3,
+              "BrokeOff",
+              "CallSaid__BrokeOff"
+            ],
+            [
+              4,
+              "ClosedEarly",
+              "CallSaid__ClosedEarly"
+            ],
+            [
+              5,
+              "EndedUnsaid",
+              "CallSaid__EndedUnsaid"
+            ],
+            [
+              6,
+              "NotHttp",
+              "CallSaid__NotHttp"
+            ],
+            [
+              7,
+              "Replaced",
+              "CallSaid__Replaced"
+            ],
+            [
+              8,
+              "Cut",
+              "CallSaid__Cut"
+            ],
+            [
+              9,
+              "Missed",
+              "CallSaid__Missed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CallSaid__BrokeOff",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "running_on",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__ClosedEarly",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "running_on",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__Cut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "running_on",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__Ended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "said",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__EndedUnsaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "body",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__Missed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "running_on",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__NotHttp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "fault",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__NotStarted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__Notes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "said",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallSaid__Replaced",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2658,6 +2893,357 @@
       }
     ],
     [
+      "HarnessNotice",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "WaitOver",
+              "HarnessNotice__WaitOver"
+            ],
+            [
+              1,
+              "WakeOver",
+              "HarnessNotice__WakeOver"
+            ],
+            [
+              2,
+              "Ran",
+              "HarnessNotice__Ran"
+            ],
+            [
+              3,
+              "WorkClosed",
+              "HarnessNotice__WorkClosed"
+            ],
+            [
+              4,
+              "Rules",
+              "HarnessNotice__Rules"
+            ],
+            [
+              5,
+              "Context",
+              "HarnessNotice__Context"
+            ],
+            [
+              6,
+              "ContextChanged",
+              "HarnessNotice__ContextChanged"
+            ],
+            [
+              7,
+              "SystemChanged",
+              "HarnessNotice__SystemChanged"
+            ],
+            [
+              8,
+              "SystemRestored",
+              "HarnessNotice__SystemRestored"
+            ],
+            [
+              9,
+              "Renewed",
+              "HarnessNotice__Renewed"
+            ],
+            [
+              10,
+              "ModelChange",
+              "HarnessNotice__ModelChange"
+            ],
+            [
+              11,
+              "Call",
+              "HarnessNotice__Call"
+            ],
+            [
+              12,
+              "LeftOut",
+              "HarnessNotice__LeftOut"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "about",
+                "String"
+              ],
+              [
+                "said",
+                "CallSaid"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Context",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ],
+              [
+                "pieces",
+                "Vec<ContextPiece>"
+              ],
+              [
+                "missing",
+                "Vec<MissingEntry>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__ContextChanged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ],
+              [
+                "changed",
+                "Vec<ContextPiece>"
+              ],
+              [
+                "removed",
+                "Vec<ContextPiece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__LeftOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "note",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__ModelChange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "ModelKept"
+              ],
+              [
+                "to",
+                "ModelKept"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Ran",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "booked",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "failed",
+                "bool"
+              ],
+              [
+                "answer",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Renewed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Rules",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "rules",
+                "Option<RoomRules>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__SystemChanged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hunks",
+                "Vec<PromptHunk>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__SystemRestored",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HarnessNotice__WaitOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "what",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__WakeOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wake",
+                "u64"
+              ],
+              [
+                "what",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__WorkClosed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "topic",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Head",
       {
         "struct": {
@@ -3538,6 +4124,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MissingEntry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "section",
+                "String"
+              ],
+              [
+                "file",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5651,6 +6256,26 @@
       }
     ],
     [
+      "Option<RoomRules>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "RoomRules"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Route>",
       {
         "enum": {
@@ -7571,6 +8196,29 @@
               [
                 "closed",
                 "Option<PromiseClosed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PromptHunk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "gone",
+                "Vec<String>"
+              ],
+              [
+                "added",
+                "Vec<String>"
+              ],
+              [
+                "after",
+                "Option<String>"
               ]
             ]
           }
@@ -10666,6 +11314,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomRules",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -14254,6 +14921,19 @@
       }
     ],
     [
+      "Vec<MissingEntry>",
+      {
+        "sequence": {
+          "elements": "MissingEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Part>",
       {
         "sequence": {
@@ -14336,6 +15016,19 @@
       {
         "sequence": {
           "elements": "PostedWork",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PromptHunk>",
+      {
+        "sequence": {
+          "elements": "PromptHunk",
           "length_range": {
             "end": 4294967295,
             "start": 0

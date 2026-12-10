@@ -6,6 +6,7 @@
 pub(crate) mod anthropic;
 pub(crate) mod harness;
 pub(crate) mod heard;
+pub(crate) mod notice;
 
 use abi::role::halo::http::{Head, Response};
 

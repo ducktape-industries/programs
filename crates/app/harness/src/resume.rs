@@ -21,7 +21,10 @@ use crate::state::{
 use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
 use crate::wire;
-use crate::{Asking, Body, CallState, Flow, Op, Partial, Place, ThreadRow, heard_as, streamed_as};
+use crate::{
+    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, Partial, Place, ThreadRow,
+    heard_as, streamed_as,
+};
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
 
@@ -317,11 +320,13 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
             if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
                 CUT_WATCHES.remove(ctx, &watch);
                 ctx.blob_release_lines(crate::tools::held_for(head.thread, &head.call));
-                let text = format!(
-                    "{} call {} ({}) ended unheard: a harness update replaced the stream it watched, so its result is lost: run it again if you still need it",
-                    head.tool, head.call, head.about
-                );
-                unheard(ctx, id, height, head.agent, head.thread, text).await?;
+                let notice = HarnessNotice::Call {
+                    tool: head.tool.clone(),
+                    call: head.call.clone(),
+                    about: head.about.clone(),
+                    said: CallSaid::Replaced,
+                };
+                unheard(ctx, id, height, head.agent, head.thread, notice).await?;
             }
             continue;
         };
@@ -358,18 +363,18 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
         STREAMING.remove(ctx, &key);
         WATCHES.remove(ctx, &watch);
         ctx.blob_release_lines(crate::tools::held_for(row.thread, &row.call));
-        let unheard_because = match cut {
-            true => "a harness update cut off the run that listened for its end",
-            false => "harness never heard its end",
+        let running_on = row.request.place();
+        let said = match cut {
+            true => CallSaid::Cut { running_on },
+            false => CallSaid::Missed { running_on },
         };
-        let text = format!(
-            "{} call {} ({}) ended unheard: egress no longer holds its stream, and {unheard_because}, so {}",
-            row.tool,
-            row.call,
-            row.about,
-            crate::watches::lost(&row)
-        );
-        unheard(ctx, id, height, row.agent, row.thread, text).await?;
+        let notice = HarnessNotice::Call {
+            tool: row.tool.clone(),
+            call: row.call.clone(),
+            about: row.about.clone(),
+            said,
+        };
+        unheard(ctx, id, height, row.agent, row.thread, notice).await?;
     }
     Ok(())
 }
@@ -380,9 +385,9 @@ async fn unheard(
     height: u64,
     agent: AccountNumber,
     thread: u64,
-    text: String,
+    notice: HarnessNotice,
 ) -> Result<(), Error> {
-    if let Some(told) = note(ctx, agent, Some(thread), text)?
+    if let Some(told) = note(ctx, agent, Some(thread), notice)?
         && told != id
     {
         let next = height.saturating_add(1);

@@ -1,6 +1,6 @@
 //! The network's context every agent is told: the sections a files folder's context.toml names,
 //! whole when a conversation starts or after a summary, and only what changed after that.
-use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, invalid};
 pub(crate) use ::programs::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
@@ -69,19 +69,15 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     if told.as_ref() == Some(&now) {
         return Ok(());
     }
-    let text = match &told {
-        Some(told) => render::changes(told, &now),
-        None => Some(render::whole(&now, thread.agent)),
+    let notice = match &told {
+        Some(told) => notices::changes(told, &now),
+        None => Some(notices::whole(&now, thread.agent)),
     };
     CONTEXT_TOLD.put(ctx, &thread.id, &now);
-    let Some(text) = text else {
+    let Some(notice) = notice else {
         return Ok(());
     };
-    let body = Body::Post {
-        author: Principal::Root,
-        text,
-    };
-    continue_turn(ctx, thread, body, Vec::new())
+    continue_turn(ctx, thread, Body::Harness { notice }, Vec::new())
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, thread: u64) {
@@ -120,7 +116,7 @@ fn context_now(ctx: &ExecCtx) -> Result<Option<ContextTold>, Error> {
     Ok(Some(now))
 }
 
+mod notices;
 mod read;
-mod render;
 #[cfg(test)]
 mod tests;

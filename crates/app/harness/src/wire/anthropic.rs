@@ -163,6 +163,12 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
             blocks.extend(looks.iter().flat_map(seen));
             blocks
         }
+        Body::Harness { notice } => {
+            let text = super::notice::words(notice);
+            let mut blocks: Vec<Value> = text_block(&text).into_iter().collect();
+            blocks.extend(looks.iter().flat_map(seen));
+            blocks
+        }
         #[allow(deprecated)]
         Body::Post { text, .. } | Body::Light { text, .. } => {
             let mut blocks: Vec<Value> = text_block(text).into_iter().collect();

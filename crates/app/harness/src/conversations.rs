@@ -426,19 +426,13 @@ pub(crate) fn work_closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<Option<u64>,
         };
         told = heir;
     }
-    let place = crate::channels::opened_bound(row)
-        .map_or_else(|| "its place".to_owned(), |place| place.words());
-    let topic = match TOPICS.get(ctx, &row.id)? {
-        Some(topic) => format!("Its topic: {topic}"),
-        None => "It set no topic.".to_owned(),
+    let notice = crate::HarnessNotice::WorkClosed {
+        conversation: row.id,
+        place: crate::channels::opened_bound(row),
+        height: ctx.env().height,
+        topic: TOPICS.get(ctx, &row.id)?,
     };
-    let text = format!(
-        "Work conversation {}, bound to {place}, closed at block {}. {topic}",
-        row.id,
-        ctx.env().height
-    );
-    let author = Principal::Root;
-    crate::turns::say(ctx, &mut told, Body::Post { author, text })?;
+    crate::turns::say(ctx, &mut told, Body::Harness { notice })?;
     THREADS.put(ctx, &told.id, &told);
     Ok(Some(told.id))
 }
@@ -895,6 +889,7 @@ fn answered(frames: &[Frame]) -> usize {
             | Body::Receipt { .. }
             | Body::Notice { .. }
             | Body::Heard { .. }
+            | Body::Harness { .. }
             | Body::Compaction { .. } => None,
         })
         .collect();
@@ -919,6 +914,7 @@ fn answered(frames: &[Frame]) -> usize {
         | Body::Read { .. }
         | Body::Notice { .. }
         | Body::Heard { .. }
+        | Body::Harness { .. }
         | Body::Compaction { .. } => false,
     };
     frames.iter().position(waits).unwrap_or(frames.len())
@@ -956,6 +952,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         | Body::Read { .. }
         | Body::Notice { .. }
         | Body::Heard { .. }
+        | Body::Harness { .. }
         | Body::Compaction { .. } => None,
     });
     if let Some(topic) = TOPICS.get(ctx, &from.id)? {

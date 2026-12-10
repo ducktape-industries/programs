@@ -71,10 +71,7 @@ fn told(chain: &MockChain, thread: u64) -> Vec<String> {
     let bodies = frames(chain, thread).into_iter().chain(held(chain, thread));
     bodies
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -257,7 +254,7 @@ fn a_streamed_exec_still_wakes_its_conversation_once_after_an_update() {
 data: {"exit_code": 0, "stdout": "test result: ok", "stderr": ""}"#;
     event(chain, &row, 0, ended);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let from = "stream call s1 (pods /v1/pods/duckpond-7/exec) ended: ";
+    let from = "harness call tool=stream call=s1 about=\"pods /v1/pods/duckpond-7/exec\" ended\n";
     assert!(woke.starts_with(from), "{woke}");
     chain.at(9, 0);
     let done = json!([{ "type": "text", "text": "green" }]);
@@ -298,10 +295,9 @@ fn a_stream_whose_end_an_update_cut_off_wakes_its_conversation_once_egress_no_lo
     chain.at(10, 0);
     resumed(chain, thread);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let unheard = "stream call s1 (pods /v1/pods/duckpond-7/exec) ended unheard: egress no longer holds its stream";
+    let unheard = "harness call tool=stream call=s1 about=\"pods /v1/pods/duckpond-7/exec\" unheard why=cut running-on=pods";
     assert!(woke.starts_with(unheard), "{woke}");
-    assert!(woke.contains("this is not its result"), "{woke}");
-    assert!(woke.contains("still be running on pods"), "{woke}");
+    assert!(woke.contains("\nThis is not its result"), "{woke}");
     assert!(assigned(chain, PODS).is_empty(), "nothing runs again");
     chain.at(8 + egress::DEFAULT_WAIT + 2, 0);
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
@@ -333,7 +329,7 @@ fn a_watch_kept_before_its_stream_changed_shape_wakes_its_conversation_once_afte
     chain.cancel_parked(PROGRAM);
     resumed(chain, thread);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let unheard = "stream call s1 (pods /v1/pods/duckpond-7/exec) ended unheard: a harness update replaced the stream it watched";
+    let unheard = "harness call tool=stream call=s1 about=\"pods /v1/pods/duckpond-7/exec\" unheard why=replaced\n";
     assert!(woke.starts_with(unheard), "{woke}");
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     assert!(!crate::state::CUT_WATCHES.has(&ctx, &watch));
@@ -772,7 +768,7 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
     };
     super::service_tools::as_compute(chain, &ended);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let from = "build call c1 (compute run) ended: ";
+    let from = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(from), "{woke}");
 }
 

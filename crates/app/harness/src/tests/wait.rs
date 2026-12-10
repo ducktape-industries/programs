@@ -10,10 +10,7 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             body @ Body::Heard { .. } if body.text().starts_with("heard wait=") => {
                 Some(body.text())
             }
@@ -84,7 +81,10 @@ fn waits_for_a_height(world: World) {
     assert_eq!(asking(chain), 1, "the wake asks the model");
     let ended = wait_row(chain, wait).unwrap().ended.expect("it is over");
     assert!(ended.height >= 10, "{ended:?}");
-    let words = format!("Wait {wait} is over: block {} has come.", ended.height);
+    let words = format!(
+        "harness wait-over wait={wait}\nblock {} has come",
+        ended.height
+    );
     assert_eq!(wake, words);
     assert!(armed(chain, thread).is_empty());
 
@@ -168,7 +168,8 @@ fn a_message_wakes_a_waiting_conversation_without_relisting_the_wait_which_stays
 
     chain.at(21, 0);
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
-    assert!(wake.starts_with(&format!("Wait {wait} is over")), "{wake}");
+    let over = format!("harness wait-over wait={wait}\n");
+    assert!(wake.starts_with(&over), "{wake}");
 }
 
 #[test]
@@ -564,7 +565,7 @@ pub(super) fn renewed(world: &World) -> u64 {
 }
 
 fn over(chain: &MockChain, thread: u64, wait: u64) -> usize {
-    let words = format!("Wait {wait} is over");
+    let words = format!("harness wait-over wait={wait}\n");
     let heard = format!("heard wait={wait} ");
     wakes(chain, thread)
         .iter()
@@ -669,7 +670,7 @@ fn a_wait_whose_bound_conversation_closed_with_none_opened_at_its_place_ends_the
     chain.at(21, 0);
     let noticed = frames(chain, thread).into_iter().any(|body| match body {
         Body::Notice { text } => text.starts_with(&format!(
-            "Not delivered, as this conversation is closed: Wait {wait} is over: block"
+            "Not delivered, as this conversation is closed: harness wait-over wait={wait}\nblock"
         )),
         _ => false,
     });

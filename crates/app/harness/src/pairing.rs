@@ -32,6 +32,7 @@ pub(crate) fn owed_by(frame: &Frame) -> Owed {
         #[allow(deprecated)]
         Body::Post { .. }
         | Body::Heard { .. }
+        | Body::Harness { .. }
         | Body::Light { .. }
         | Body::Refused { .. }
         | Body::Result { .. }
@@ -107,6 +108,7 @@ pub(crate) fn only_tool_results(body: &Body) -> bool {
         #[allow(deprecated)]
         Body::Post { .. }
         | Body::Heard { .. }
+        | Body::Harness { .. }
         | Body::Light { .. }
         | Body::Arrived { .. }
         | Body::Read { .. }
@@ -161,6 +163,7 @@ fn answers(body: &Body, call: &str) -> bool {
         #[allow(deprecated)]
         Body::Post { .. }
         | Body::Heard { .. }
+        | Body::Harness { .. }
         | Body::Light { .. }
         | Body::Turn { .. }
         | Body::Arrived { .. }

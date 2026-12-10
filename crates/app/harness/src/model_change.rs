@@ -1,7 +1,10 @@
 //! A conversation changes its model only when the destination has answered on its existing history.
 use crate::agents::{Agent, thread};
 use crate::state::{MODEL_KEPT, THREADS};
-use crate::{Body, Configured, Context, ModelChange, ModelChangeState, ModelKept, Op, ThreadRow};
+use crate::{
+    Body, Configured, Context, HarnessNotice, ModelChange, ModelChangeState, ModelKept, Op,
+    ThreadRow,
+};
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
 use store::Map;
 
@@ -74,12 +77,11 @@ pub(crate) fn request(
     crate::state::MODEL_FAILURES.remove(ctx, &id);
     crate::state::RETRIES.remove(ctx, &id);
     crate::routes::released(ctx, id);
-    let text = format!(
-        "Model change requested: {}. The conversation and tool calls stay here; incompatible private reasoning is not transferred, and foreign hosted-tool/citation blocks are rendered as readable text.",
-        changes(&change.expected, &change.destination)
-    );
-    let author = crate::resume::own_account(ctx)?;
-    crate::turns::say(ctx, &mut row, Body::Post { author, text })?;
+    let notice = HarnessNotice::ModelChange {
+        from: change.expected.clone(),
+        to: change.destination.clone(),
+    };
+    crate::turns::say(ctx, &mut row, Body::Harness { notice })?;
     THREADS.put(ctx, &id, &row);
     let next = Op::Resume { thread: id };
     ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
@@ -195,45 +197,12 @@ pub(crate) fn answered(
         Body::Notice {
             text: format!(
                 "Model change applied: {}; destination answered at frame {}. Same conversation, original history and tool-result delivery retained.",
-                changes(&change.expected, &change.destination),
+                crate::wire::notice::model_changes(&change.expected, &change.destination),
                 row.frames
             ),
         },
     )?;
     Ok(())
-}
-
-pub(crate) fn changes(from: &ModelKept, to: &ModelKept) -> String {
-    let named = |kept: &ModelKept| format!("{}/{}", kept.provider, kept.model);
-    let mut parts = vec![match named(from) == named(to) {
-        true => format!("model unchanged ({})", named(to)),
-        false => format!("model {} → {}", named(from), named(to)),
-    }];
-    let settings = [
-        (
-            "max_tokens",
-            Some(from.max_tokens.to_string()),
-            Some(to.max_tokens.to_string()),
-        ),
-        (
-            "thinking",
-            from.thinking.map(|thinking| thinking.word().to_owned()),
-            to.thinking.map(|thinking| thinking.word().to_owned()),
-        ),
-        (
-            "compact_at",
-            from.compact_at.map(|tokens| tokens.to_string()),
-            to.compact_at.map(|tokens| tokens.to_string()),
-        ),
-        ("service", from.service.clone(), to.service.clone()),
-    ];
-    let shown = |value: Option<String>| value.unwrap_or_else(|| "default".to_owned());
-    for (name, before, after) in settings {
-        if before != after {
-            parts.push(format!("{name} {} → {}", shown(before), shown(after)));
-        }
-    }
-    parts.join(", ")
 }
 
 pub(crate) fn overflowed(ctx: &ExecCtx, id: u64) -> Result<(), Error> {

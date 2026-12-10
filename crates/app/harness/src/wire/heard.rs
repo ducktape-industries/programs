@@ -116,7 +116,7 @@ fn resource_words(resource: &::conversations::Resource) -> String {
     format!("{}:{}:{}", resource.program, resource.kind, resource.id)
 }
 
-fn address_words(address: &::conversations::Address) -> String {
+pub(super) fn address_words(address: &::conversations::Address) -> String {
     let parts = address
         .anchor
         .iter()
@@ -126,7 +126,7 @@ fn address_words(address: &::conversations::Address) -> String {
     words
 }
 
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }
 

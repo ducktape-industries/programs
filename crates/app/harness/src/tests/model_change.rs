@@ -93,7 +93,7 @@ fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     assert_eq!(sent["system"][0]["text"], "Keep this opening.");
     let last = &sent["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(last["role"], "user");
-    assert!(last.to_string().contains("Model change requested"));
+    assert!(last.to_string().contains("harness model-change\\nmodel "));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     chain.at(5, 0);
     answer(
@@ -159,7 +159,7 @@ fn request_during_active_model_waits_for_that_actual_answer() {
     assert_eq!(sent["model"], "claude-next");
     let last = &sent["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(last["role"], "user");
-    assert!(last.to_string().contains("Model change requested"));
+    assert!(last.to_string().contains("harness model-change\\nmodel "));
 }
 
 #[test]
@@ -691,7 +691,7 @@ fn a_change_names_each_setting_it_moves() {
         ..settings(MODEL)
     };
     assert_eq!(
-        crate::model_change::changes(&settings(MODEL), &compacting),
+        crate::wire::notice::model_changes(&settings(MODEL), &compacting),
         format!("model unchanged ({provider}/{MODEL}), compact_at default → 450000")
     );
     let thinking = ModelKept {
@@ -699,7 +699,7 @@ fn a_change_names_each_setting_it_moves() {
         ..settings("claude-next")
     };
     assert_eq!(
-        crate::model_change::changes(&settings(MODEL), &thinking),
+        crate::wire::notice::model_changes(&settings(MODEL), &thinking),
         format!("model {provider}/{MODEL} → {provider}/claude-next, thinking default → high")
     );
 }

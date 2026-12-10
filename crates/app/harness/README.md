@@ -364,7 +364,15 @@ why (`why=mention`, `direct`, `thread`, `listen`, `watch`, `waited`, `notice`,
 `link=` or `of=` instead), its seq and thread, and `threads=off` where the place's program
 takes no thread replies (conversations `Switches`). `wire::heard` alone renders it: one line of
 the keys that have a value, then what was said. `Record` refuses it, since harness reads it
-itself. An agent opens a work conversation of its own with its `open_work` tool
+itself. What harness itself tells a conversation is kept as `Body::Harness { notice }`, the
+facts of each kind of `HarnessNotice`: a wait or a wake over (`WaitOver`, `WakeOver`), a booked
+run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a room's rules
+(`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
+prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
+a model change asked (`ModelChange`), and what a streamed tool call said or how its end was lost
+(`Call`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
+line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
+It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
 bound to the place as `OpenThread` binds, its first input is the handoff, and when it closes the
 conversation that opened it (or that one's heir) is told, with the topic it set. A `Renew` heir
@@ -691,8 +699,8 @@ but a chat message harness arms it as a wake for the agent (wake's `WakeOn`, sen
 agent, and `Unwait` sends `Cancel`): a height, a pod's end, a forge change (its source
 moving, a review filed on it, its close, its merge or its leaving a merge queue; `until`
 waits only for its close, merge or leaving a merge queue, never a push or a review) or
-ref, or a files path. The wake's end, heard through attribution, ends the wait as `Wait N
-is over: …` in the conversation that armed it, even when it ends inside its own
+ref, or a files path. The wake's end, heard through attribution, ends the wait as a
+`WaitOver` notice (`harness wait-over wait=N`) in the conversation that armed it, even when it ends inside its own
 `WakeOn`; a wake the agent cancels itself drops the wait it backed. A chat message wait
 stays harness's, a filter on what harness already hears from chat; the message that ends it
 reaches the conversation as its heard input, marked `wait=N`. harness watches

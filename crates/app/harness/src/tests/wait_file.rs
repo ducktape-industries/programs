@@ -13,10 +13,7 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -57,7 +54,7 @@ fn words(
 ) -> String {
     let snapshot = abi::hex(snapshot.digest());
     format!(
-        "Wait {wait} is over: {path} {how} in files snapshot {snapshot} by account {by} (\"{said}\")."
+        "harness wait-over wait={wait}\n{path} {how} in files snapshot {snapshot} by account {by} (\"{said}\")"
     )
 }
 

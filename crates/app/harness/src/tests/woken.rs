@@ -5,6 +5,7 @@ use ::program::schema::interface;
 use programs::Programs;
 
 use super::*;
+use crate::HarnessNotice::WakeOver;
 use crate::schema::tests::{code_with, listed, module};
 
 fn codes(harness_code: Vec<u8>) -> Vec<(&'static str, Vec<u8>)> {
@@ -79,7 +80,7 @@ fn told(chain: &MockChain, thread: u64) -> Vec<Body> {
     frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
-        .filter(|body| body.text().contains("Wake 1 is over"))
+        .filter(|body| body.text().contains("harness wake-over wake=1\n"))
         .collect()
 }
 
@@ -106,14 +107,15 @@ fn the_conversation_whose_turn_armed_a_wake_hears_it_end_and_turns_at_once() {
     let (first, thread) = armed_in_bound(&world);
     chain.at(11, 0);
     let heard = told(chain, thread);
-    let [Body::Post { author, text }] = &heard[..] else {
+    let [
+        Body::Harness {
+            notice: WakeOver { what, .. },
+        },
+    ] = &heard[..]
+    else {
         panic!("{heard:?}")
     };
-    assert_eq!(*author, Principal::Root);
-    assert!(
-        text.starts_with("Wake 1 is over: block 10 has come."),
-        "{text}"
-    );
+    assert_eq!(what, "block 10 has come");
     assert!(
         told(chain, first).is_empty(),
         "the canonical conversation hears nothing of it"
@@ -141,7 +143,8 @@ fn a_wake_that_ends_after_its_conversation_closed_is_left_there_as_not_delivered
     let [Body::Notice { text }] = &heard[..] else {
         panic!("{heard:?}")
     };
-    let undelivered = "Not delivered, as this conversation is closed: Wake 1 is over: block 10";
+    let undelivered =
+        "Not delivered, as this conversation is closed: harness wake-over wake=1\nblock 10";
     assert!(text.starts_with(undelivered), "{text}");
     assert!(told(chain, first).is_empty());
     let its_own = model::Delivery::Batches {
@@ -165,19 +168,21 @@ fn a_wake_harness_never_saw_armed_reaches_the_canonical_conversation() {
     let reported = frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
-        .any(|body| body.text().contains("ran as you"));
+        .any(|body| body.text().starts_with("harness run entry="));
     assert!(reported, "the booked run armed the wake as the agent");
     chain.at(9, 0);
     model_says(chain, says("Done."), "end_turn");
     chain.at(11, 0);
     let heard = told(chain, first);
-    let [Body::Post { text, .. }] = &heard[..] else {
+    let [
+        Body::Harness {
+            notice: WakeOver { what, .. },
+        },
+    ] = &heard[..]
+    else {
         panic!("{heard:?}")
     };
-    assert!(
-        text.starts_with("Wake 1 is over: block 10 has come."),
-        "{text}"
-    );
+    assert_eq!(what, "block 10 has come");
     assert!(told(chain, thread).is_empty());
     let (request, _) = open_request(chain);
     let deliver = model::Delivery::Batches {
@@ -207,11 +212,15 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
         "the canonical conversation hears nothing of it"
     );
     let heard = told(chain, thread);
-    let [Body::Post { author, text }] = &heard[..] else {
+    let [
+        Body::Harness {
+            notice: WakeOver { what, .. },
+        },
+    ] = &heard[..]
+    else {
         panic!("{heard:?}")
     };
-    assert_eq!(*author, Principal::Root);
-    assert!(text.starts_with("Wake 1 is over: #ops is clear."), "{text}");
+    assert_eq!(what, "#ops is clear");
     chain.at(6, 0);
     let (request, _) = open_request(chain);
     let deliver = model::Delivery::Batches {
@@ -219,8 +228,9 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
     };
     assert_eq!(request.delivery, deliver);
     let asked = provider_body(chain, &request).to_string();
+    let reads_it = asked.contains("harness wake-over wake=1\\n#ops is clear");
     assert!(
-        asked.contains("Wake 1 is over: #ops is clear.") && !asked.contains(Body::RECEIPT),
+        reads_it && !asked.contains(Body::RECEIPT),
         "the bound conversation reads it with its call's result: {asked}"
     );
     model_says(chain, says("Armed."), "end_turn");
@@ -266,13 +276,15 @@ fn a_wake_end_held_while_a_wake_on_was_in_flight_reaches_the_canonical_conversat
     super::schedule::turn(&world, 12, &[("w1", "network_call", call)]);
     super::schedule::refused(chain, thread, "w1");
     let heard = told(chain, first);
-    let [Body::Post { text, .. }] = &heard[..] else {
+    let [
+        Body::Harness {
+            notice: WakeOver { what, .. },
+        },
+    ] = &heard[..]
+    else {
         panic!("{heard:?}")
     };
-    assert!(
-        text.starts_with("Wake 1 is over: block 10 has come."),
-        "{text}"
-    );
+    assert_eq!(what, "block 10 has come");
     assert!(told(chain, thread).is_empty());
     let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
@@ -389,13 +401,15 @@ fn a_wake_end_held_for_a_conversation_that_closes_mid_arming_reaches_the_canonic
         .submit(signed(ADA), PROGRAM, &Op::Close { thread })
         .unwrap();
     let heard = told(chain, first);
-    let [Body::Post { text, .. }] = &heard[..] else {
+    let [
+        Body::Harness {
+            notice: WakeOver { what, .. },
+        },
+    ] = &heard[..]
+    else {
         panic!("{heard:?}")
     };
-    assert!(
-        text.starts_with("Wake 1 is over: block 10 has come."),
-        "{text}"
-    );
+    assert_eq!(what, "block 10 has come");
     let (request, _) = open_request(chain);
     let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
@@ -446,13 +460,15 @@ fn a_wake_end_held_behind_an_arming_an_update_cut_off_reaches_the_canonical_conv
     let (text, failed) = result_of(chain, thread, "n1");
     assert!(failed && text.starts_with("harness was updated"), "{text}");
     let heard = told(chain, first);
-    let [Body::Post { text, .. }] = &heard[..] else {
+    let [
+        Body::Harness {
+            notice: WakeOver { what, .. },
+        },
+    ] = &heard[..]
+    else {
         panic!("{heard:?}")
     };
-    assert!(
-        text.starts_with("Wake 1 is over: block 20 has come."),
-        "{text}"
-    );
+    assert_eq!(what, "block 20 has come");
     let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
     };

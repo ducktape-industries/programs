@@ -227,7 +227,7 @@ fn a_streamed_step_answers_at_once_and_wakes_its_conversation_with_the_streams_e
     event(chain, &row, 2, ended);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (shell-host /v1/bash) ended: "),
+        woke.starts_with("harness call tool=bash call=b1 about=\"shell-host /v1/bash\" ended\n"),
         "{woke}"
     );
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
@@ -367,7 +367,9 @@ fn a_refused_stream_wakes_its_conversation_with_the_services_refusal() {
     event(chain, &row, 1, refused);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (shell-host /v1/bash) ended: {\"refused\":"),
+        woke.starts_with(
+            "harness call tool=bash call=b1 about=\"shell-host /v1/bash\" ended\n{\"refused\":"
+        ),
         "{woke}"
     );
     assert!(woke.contains("no shell") && woke.contains("500"), "{woke}");
@@ -593,11 +595,10 @@ fn a_lost_service_stream_says_what_it_ran_may_still_be_running_on_that_service()
     };
     chain.submit(signed(&NODE), egress::PROGRAM, &end).unwrap();
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let lost = "bash call b1 (shell-host /v1/bash) lost its stream, which closed with status 200 \
-                before its end event";
+    let lost = "harness call tool=bash call=b1 about=\"shell-host /v1/bash\" closed-early status=200 \
+                running-on=shell-host\n";
     assert!(woke.starts_with(lost), "{woke}");
-    let said =
-        "what it ran may still be running on shell-host, so check there before running it again";
+    let said = "what it ran may still be running there, so check before running it again";
     assert!(woke.contains(said), "{woke}");
     assert!(
         !woke.contains("build.sh") && !woke.contains("pod"),
@@ -642,10 +643,7 @@ fn told(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post {
-                author: Principal::Root,
-                text,
-            } => Some(text),
+            body @ Body::Harness { .. } => Some(body.text()),
             _ => None,
         })
         .collect()
@@ -738,7 +736,7 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     event(chain, &row, 0, &note);
     let noted = told(chain, thread);
     assert_eq!(noted.len(), 1, "{noted:?}");
-    let still = "bash call b1 (shell-host /v1/bash) is still running and notes: ";
+    let still = "harness call tool=bash call=b1 about=\"shell-host /v1/bash\" notes\n";
     assert!(
         noted[0].starts_with(still) && noted[0].contains(line),
         "{noted:?}"
@@ -747,7 +745,7 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     event(chain, &row, 1, "event: ended\ndata: {\"exit_code\": 0}");
     let woke = told(chain, thread);
     assert_eq!(woke.len(), 2, "{woke:?}");
-    let ended = "bash call b1 (shell-host /v1/bash) ended: ";
+    let ended = "harness call tool=bash call=b1 about=\"shell-host /v1/bash\" ended\n";
     assert!(woke[1].starts_with(ended), "{woke:?}");
     assert_eq!(on_its_line(chain, thread, "b1"), None);
 }
@@ -1240,7 +1238,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     as_workspace(chain, &said(1, ended));
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (workspace bash) ended: "),
+        woke.starts_with("harness call tool=bash call=b1 about=\"workspace bash\" ended\n"),
         "{woke}"
     );
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
@@ -1359,7 +1357,8 @@ fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_
     let woke = told(chain, thread);
     let noted = woke.iter().any(|line| line.contains("run 1 is running"));
     assert!(noted, "{woke:?}");
-    let ended = (woke.iter()).any(|line| line.starts_with("build call c1 (compute run) ended: "));
+    let ended_line = "harness call tool=build call=c1 about=\"compute run\" ended\n";
+    let ended = (woke.iter()).any(|line| line.starts_with(ended_line));
     assert!(ended, "{woke:?}");
 }
 
@@ -1411,7 +1410,7 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
     chain.at(past_the_wait + 1, 10_000);
     as_compute(chain, &passed(0));
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let ended = "build call c1 (compute run) ended: ";
+    let ended = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(ended), "{woke}");
 }
 
@@ -1428,7 +1427,7 @@ fn a_compute_run_its_node_cuts_wakes_its_conversation_with_why() {
     };
     as_compute(chain, &cut);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let ended = "build call c1 (compute run) ended: ";
+    let ended = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(ended), "{woke}");
     assert!(woke.contains("the halo was killed"), "{woke}");
 }
