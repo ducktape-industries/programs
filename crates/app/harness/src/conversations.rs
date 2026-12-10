@@ -229,6 +229,7 @@ pub(crate) fn open(
             let key = (agent.number, bound.key());
             BOUND.put(ctx, &key, &binding);
             crate::channels::bound(ctx, bound, id);
+            crate::answering::say(ctx, agent.number, bound, true)?;
             let vacated = VACATED.get(ctx, &key)?;
             VACATED.remove(ctx, &key);
             vacated
@@ -592,6 +593,7 @@ fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), E
     }
     ALSO.put(ctx, &(id, key.1.clone()), &place);
     crate::channels::bound(ctx, &place, id);
+    crate::answering::say(ctx, row.agent, &place, true)?;
     let binding = Binding { thread: id, place };
     BOUND.put(ctx, &key, &binding);
     PLACES.put(ctx, &key, &id);
@@ -635,16 +637,17 @@ pub(crate) fn bound_in_resource(
 }
 
 pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    let opened = binding(ctx, row)?.map(|_| row.place.clone());
-    let mut kept_at: Vec<String> = opened.into_iter().collect();
-    for ((_, at), _) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
+    let opened = binding(ctx, row)?.map(|place| (row.place.clone(), place));
+    let mut kept: Vec<(String, Place)> = opened.into_iter().collect();
+    for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
         ALSO.remove(ctx, &(row.id, at.clone()));
-        kept_at.push(at);
+        kept.push((at, place));
     }
-    for at in kept_at {
+    for (at, place) in kept {
         let key = (row.agent, at);
         BOUND.remove(ctx, &key);
         VACATED.put(ctx, &key, &row.id);
+        crate::answering::say(ctx, row.agent, &place, false)?;
     }
     Ok(())
 }

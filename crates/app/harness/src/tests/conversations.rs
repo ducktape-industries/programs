@@ -1844,10 +1844,23 @@ fn bound_places(chain: &MockChain, conversation: u64) -> crate::BoundPlaces {
     places
 }
 
-fn rekeyed(chain: &MockChain) {
-    let mut from: Option<crate::PlacesFrom> = None;
+fn answering_at(chain: &MockChain, place: &Place) -> Vec<AccountNumber> {
+    let asked = ::conversations::Query::Answering {
+        resource: place.resource(),
+        thread: place.root(),
+        page: PageRequest::every(),
+    };
+    let reply: ::conversations::Reply = chain.query(::conversations::PROGRAM, &asked).unwrap();
+    match reply {
+        ::conversations::Reply::Answering(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn answered_bound(chain: &MockChain) {
+    let mut from: Option<(AccountNumber, String)> = None;
     loop {
-        let op = Op::RekeyPlaces { from, limit: 2 };
+        let op = Op::AnswerBound { from, limit: 1 };
         let output = chain.submit(signed(ADA), PROGRAM, &op).unwrap();
         from = abi::decode(&output).unwrap();
         if from.is_none() {
@@ -1904,59 +1917,54 @@ fn a_thread_bound_as_its_rooms_resource_hears_a_mention_there_and_is_listed() {
 }
 
 #[test]
-fn rekey_places_moves_rows_kept_under_a_rooms_resource_address_to_the_one_key() {
-    use crate::covers::{COVERED, COVERS};
-    use crate::state::{ALSO, BOUND, Binding, PLACES, VACATED};
+fn a_conversation_answers_where_it_is_bound_until_it_lets_the_place_go() {
     let world = world();
     let chain = &world.chain;
     room(&world, "j-a");
     room(&world, "j-b");
     say_in(&world, "j-b", "b1", "start a thread");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
-    let place = chat_thread("j-b", 1);
-    let room_key = ::conversations::Resource::new(chat::PROGRAM, "room", "j-b").key();
-    let old = format!("{room_key}\u{1f}1");
-    let by = "ducktape-industries/task task 1".to_owned();
-    {
-        let host = chain.host(PROGRAM);
-        let mut host = host.borrow_mut();
-        let binding = Binding {
-            thread: a,
-            place: place.clone(),
-        };
-        let state = &mut host.state;
-        state.insert(
-            BOUND.key(&(world.agent, old.clone())),
-            abi::encode(&binding),
-        );
-        state.insert(ALSO.key(&(a, old.clone())), abi::encode(&place));
-        state.insert(PLACES.key(&(world.agent, old.clone())), abi::encode(&a));
-        state.insert(VACATED.key(&(world.agent, old.clone())), abi::encode(&a));
-        state.insert(COVERS.key(&(by.clone(), old.clone())), abi::encode(&place));
-        state.insert(COVERED.key(&(old.clone(), by.clone())), Vec::new());
-    }
-    reply_in(&world, "j-b", "b2", 1, "before");
-    assert!(
-        !posts(chain, a).iter().any(|text| text.ends_with("before")),
-        "a row under the old key is found by nothing"
-    );
+    assert_eq!(answering_at(chain, &in_room("j-a")), [world.agent]);
+    let owner = ::program::Ownership::Owner;
+    set_list(chain, ADA, PROGRAM, crate::thread_key(a), owner);
+    let also = Op::Bind {
+        thread: a,
+        place: chat_thread("j-b", 1),
+    };
+    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
+    assert_eq!(answering_at(chain, &chat_thread("j-b", 1)), [world.agent]);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    assert!(answering_at(chain, &in_room("j-a")).is_empty());
+    assert!(answering_at(chain, &chat_thread("j-b", 1)).is_empty());
+}
 
-    rekeyed(chain);
-    reply_in(&world, "j-b", "b3", 1, "after");
-    let heard = posts(chain, a);
-    assert!(
-        heard.iter().any(|text| text.ends_with("after")),
-        "{heard:?}"
-    );
-    assert_eq!(thread_at(chain, world.agent, "chat/j-b/1"), Some(a));
-    assert_eq!(bound_places(chain, a).added.items, [place]);
-    let host = chain.host(PROGRAM);
-    let host = host.borrow();
-    let old = old.as_bytes();
-    let left = (host.state.keys())
-        .filter(|key| key.windows(old.len()).any(|window| window == old))
-        .count();
-    assert_eq!(left, 0, "no row stays under the old key");
+#[test]
+fn answer_bound_says_answer_for_every_binding_made_before_harness_said_it() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    say_in(&world, "j-b", "b1", "start a thread");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let owner = ::program::Ownership::Owner;
+    set_list(chain, ADA, PROGRAM, crate::thread_key(a), owner);
+    let also = Op::Bind {
+        thread: a,
+        place: chat_thread("j-b", 1),
+    };
+    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
+    {
+        let host = chain.host(::conversations::PROGRAM);
+        let mut host = host.borrow_mut();
+        host.state.retain(|key, _| !key.starts_with(b"answering/"));
+    }
+    assert!(answering_at(chain, &in_room("j-a")).is_empty());
+
+    answered_bound(chain);
+    assert_eq!(answering_at(chain, &in_room("j-a")), [world.agent]);
+    assert_eq!(answering_at(chain, &chat_thread("j-b", 1)), [world.agent]);
 }
 
 #[test]

@@ -454,3 +454,60 @@ fn a_change_is_heard_in_the_conversation_that_opened_it() {
         "{in_job:#?}\n{elsewhere:#?}"
     );
 }
+
+#[test]
+fn a_reviewers_conversation_hears_its_change_without_answering_there() {
+    let world = forged(10_000);
+    let main = founded(&world);
+    answering(
+        &world,
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+    );
+    let (head, pack) = step(Some(main), "review");
+    push(&world, pack, Hash::Sha1.zero(), head, "review");
+    let n = opened(&world, "review");
+    let row = world
+        .threads()
+        .into_iter()
+        .find(|row| row.place == change_place(n))
+        .expect("the review request binds the reviewer's conversation to the change");
+    assert!(!row.closed);
+    let resource = forge::change_conversation(forge::PROGRAM, REPO, n);
+    let answers_there = |world: &World| {
+        let asked = ::conversations::Query::Answering {
+            resource: resource.clone(),
+            thread: None,
+            page: PageRequest::every(),
+        };
+        let reply: ::conversations::Reply =
+            world.chain.query(::conversations::PROGRAM, &asked).unwrap();
+        match reply {
+            ::conversations::Reply::Answering(page) => page.items,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(
+        answers_there(&world).is_empty(),
+        "a reviewer says no Answer"
+    );
+
+    let author = ::conversations::Op::Answer {
+        resource: resource.clone(),
+        thread: None,
+        answering: true,
+    };
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &author)
+        .unwrap();
+    let pass = Op::AnswerBound {
+        from: None,
+        limit: 64,
+    };
+    world.chain.submit(signed(ADA), PROGRAM, &pass).unwrap();
+    assert_eq!(
+        answers_there(&world),
+        [world.ada],
+        "the author who answers there later holds it, and AnswerBound passes the reviewer over"
+    );
+}

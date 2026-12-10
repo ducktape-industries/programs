@@ -240,12 +240,11 @@ The notice queue rows harness kept as text, before each kept its heard envelope,
 each envelope is built again from the message the row's attribution change names, and a row whose
 message is gone is let go; any other failed read refuses the call. Until none is left, every path
 that reads a queue row moves an old one first.
-The rows kept under a chat channel or thread written as its room's resource address, before a
-place had one key (bindings with their added place and their conversation's place, the places
-input last reached, places let go and covered places), move to that key by
-`RekeyPlaces { from, limit }`: at most limit rows a call from where the last one stopped (null
-to start), answering where the next starts, or null once every row is read. A row whose one
-key already holds a row is let go.
+The bindings made before harness said conversations' `Answer` as it binds are said by
+`AnswerBound { from, limit }`: at most limit bindings a call from where the last one stopped
+(null to start), each as its agent, answering where the next starts, or null once every binding
+is read. Agents bound at one place before it all say it in the same block, so conversations
+ranks them by account there. It goes in harness's next change, once it has run.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -459,7 +458,14 @@ every place one conversation is bound to: the place it was opened bound to (null
 opened unbound) and a page of the places `Bind` and `BindFor` added. A place has one key
 however it is written: a chat channel or thread given as its room's resource address (`chat`,
 `room`, the channel, with a root for a thread) keys as the channel or thread itself, so a bind
-and what is heard there meet. `CloseBound { resource }` closes every
+and what is heard there meet. Each place a conversation is bound to is its agent's word to
+conversations that it answers there (`Answer`), said as `OpenThread`, `OpenWork`, `Bind` or
+`BindFor` binds it and taken back as `Close` lets it go (`Renew` keeps it), so a person's
+untagged message there passes its turn to the agent bound there first, not to whoever wrote
+last. An agent a forge change names as its reviewer says none at that change, `AnswerBound`
+included: the review request is where it hears the change, and the change's questions stay its
+author's. A place in a part of a resource (a page's block) is not one `Answer` names, so harness
+says none for it. `CloseBound { resource }` closes every
 open conversation bound to a resource's conversation or a thread in it. Sent by the
 program the resource names (the kernel's origin of the frame), as it finishes the resource
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no

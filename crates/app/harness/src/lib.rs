@@ -3,6 +3,7 @@
 //! through `attribution`, its model through the egress role (`wire/`, the account by `routes.rs`).
 mod adopt;
 mod agents;
+mod answering;
 mod bookings;
 mod calls;
 mod cards;
@@ -52,7 +53,6 @@ mod prompts;
 mod providers;
 mod public_activity;
 mod recode;
-mod rekey;
 mod retired;
 pub use post_facts::{FactsWritten, PostFacts, PostTurn, post_facts_written};
 mod queries;
@@ -367,11 +367,11 @@ mod op {
         SetOwners { group: ::ownership::GroupId } = 78,
         #[tool_op(description = "Move at most limit rows of the notice queue kept as text to rows that keep the heard envelope, each built again from the message its attribution change names; a row whose message is gone is let go. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_queued)]
         MoveQueued { limit: u64 } = 79,
-        #[tool_op(description = "Move at most limit rows harness kept under a chat channel or thread written as its room's resource address (bindings, the places input last reached, places let go and covered places) to the one key that place has, from where the last call stopped (null to start). Anyone may. A row whose one key holds a row already is let go. Returns where the next call starts, or null once every row is read.", returns = Option<PlacesFrom>, example = examples::rekey_places)]
-        RekeyPlaces {
-            from: Option<PlacesFrom>,
+        #[tool_op(description = "Say conversations' Answer, as each bound agent, for at most limit of the bindings harness keeps, from where the last call stopped (null to start): the places bound before harness said Answer as it binds. Anyone may. Returns where the next call starts, or null once every binding is read.", returns = Option<(AccountNumber, String)>, example = examples::answer_bound)]
+        AnswerBound {
+            from: Option<(AccountNumber, String)>,
             limit: u64,
-        } = 80,
+        } = 82,
         #[tool_op(description = "As an agent harness runs, from an open conversation of yours (from): hand text to another conversation of yours (to), or to the one that took its place once it closed. It hears the text as a harness notice naming from and the place from was opened bound to, and wakes with it as with anything it hears; while it is asking, the text waits until its turn settles. Refused for a conversation of another agent, for from itself, for empty text, for a closed one no conversation took the place of, and for one kept outside harness.", example = examples::hand)]
         Hand { from: u64, to: u64, text: String } = 81,
     }
@@ -395,14 +395,6 @@ pub enum Place {
         at: ::conversations::Address,
         root: Option<u64>,
     },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum PlacesFrom {
-    Bound(Option<(AccountNumber, String)>),
-    Vacated(Option<(AccountNumber, String)>),
-    Covers(Option<(String, String)>),
-    Places(Option<(AccountNumber, String)>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2302,8 +2294,8 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Move at most {limit} notice queue rows kept as text"),
             vec![field("limit", Value::count(*limit))],
         ),
-        Op::RekeyPlaces { limit, .. } => (
-            format!("Move at most {limit} rows to their place's one key"),
+        Op::AnswerBound { limit, .. } => (
+            format!("Say Answer for at most {limit} bindings"),
             vec![field("limit", Value::count(*limit))],
         ),
         Op::OpenWork { thread, place, .. } => (
@@ -2454,8 +2446,9 @@ fn op_variants_only_append() {
             "BindFor",
             "SetOwners",
             "MoveQueued",
-            "RekeyPlaces",
+            "-",
             "Hand",
+            "AnswerBound",
         ]
     );
 }
