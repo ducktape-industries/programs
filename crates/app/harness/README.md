@@ -563,7 +563,8 @@ it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity
 `files` or `chat` as a call made as the agent, or any program's own op or query through
 three tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
-found through the programs role): `network_schema` gives the program's shapes as JSON,
+found through the programs role, which also finds a renamed program by the id it had
+before: a tool file or a call naming that id reads the code its new id runs): `network_schema` gives the program's shapes as JSON,
 `network_query` writes a query from JSON, asks it and reads the reply back to JSON (a
 program other than harness is asked through `$reads` itself, so harness is not on that
 query's stack and the program may ask harness in turn; harness's `Replied` then reads the

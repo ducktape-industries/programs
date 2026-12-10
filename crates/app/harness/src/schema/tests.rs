@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use ::program::MockChain;
 use ::program::schema::interface;
 use ::program::section::{CUSTOM, MODULE};
@@ -170,4 +172,58 @@ fn a_query_reads_the_code_and_keeps_nothing() {
         host.borrow().work.blob_reads > read,
         "a query kept what it read"
     );
+}
+
+const RENAMED: &str = "o/chat";
+
+thread_local! {
+    static ROSTER: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Renamed;
+
+impl ::program::Program for Renamed {
+    const NAME: &'static str = programs::PROGRAM;
+    type Op = programs::Op;
+    type Query = programs::Query;
+    type Reply = programs::Reply;
+
+    fn execute(_: &ExecCtx, _: programs::Op) -> Result<(), Error> {
+        Err(::program::invalid("the renamed roster takes no op"))
+    }
+
+    fn query(_: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
+        match query {
+            programs::Query::At(_) => {
+                let entries = ROSTER.with(|roster| roster.borrow().clone());
+                Ok(programs::Reply::Programs(entries))
+            }
+            programs::Query::Renames(_) => {
+                let renames = vec![("chat".to_owned(), RENAMED.to_owned())];
+                Ok(programs::Reply::Renames(renames))
+            }
+            _ => Err(Error::new(code::UNKNOWN_PROGRAM, programs::PROGRAM)),
+        }
+    }
+}
+
+#[test]
+fn a_program_asked_by_the_id_it_had_before_its_rename_is_found_under_its_new_id() {
+    let mut chain = MockChain::default();
+    chain.seat::<Renamed>(programs::PROGRAM);
+    chain.seat::<crate::Harness>(crate::PROGRAM);
+    let code = code_with(&interface::<chat::Chat>());
+    let code = chain.put_blob(programs::CODE_KIND, code).unwrap();
+    let entry = Entry {
+        program: RENAMED.into(),
+        code,
+        params: Vec::new(),
+    };
+    ROSTER.with(|roster| *roster.borrow_mut() = vec![entry]);
+    let old = asked(&chain, "chat").unwrap();
+    let new = asked(&chain, RENAMED).unwrap();
+    assert_eq!(old.schema, interface::<chat::Chat>());
+    assert_eq!(new.schema, old.schema);
+    let absent = asked(&chain, "rooms").err().map(|error| error.code);
+    assert_eq!(absent, Some(code::UNKNOWN_PROGRAM.to_owned()));
 }
