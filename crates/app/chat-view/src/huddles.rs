@@ -20,19 +20,19 @@ pub(crate) struct Huddles {
 }
 
 /// Whether huddle runs on this network, as programs answers it.
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Default, Clone, PartialEq)]
 enum Program {
     #[default]
     Unasked,
     Asking,
-    Runs,
+    Runs(String),
     Absent,
     Refused,
 }
 
 impl Huddles {
     pub(crate) fn runs(&self) -> bool {
-        self.program == Program::Runs
+        matches!(self.program, Program::Runs(_))
     }
 }
 
@@ -54,20 +54,19 @@ pub(crate) fn label(placed: Option<&Placed>) -> String {
 
 impl Chat {
     pub(crate) fn settle_huddles(&mut self, cx: &mut Context<Self>) {
-        match self.huddles.program {
+        let program = match &self.huddles.program {
             Program::Unasked => return self.ask_whether_huddle_runs(cx),
             Program::Asking | Program::Absent | Program::Refused => return,
-            Program::Runs => {}
-        }
+            Program::Runs(program) => program.clone(),
+        };
         if self.huddles.following.is_none() {
-            let follow =
-                cx.follow::<NamedChanges>(huddle::PROGRAM.to_owned(), |chat, change, cx| {
-                    if change.is_ok() {
-                        chat.huddles.asked = None;
-                        chat.settle_huddles(cx);
-                        cx.notify();
-                    }
-                });
+            let follow = cx.follow::<NamedChanges>(program, |chat, change, cx| {
+                if change.is_ok() {
+                    chat.huddles.asked = None;
+                    chat.settle_huddles(cx);
+                    cx.notify();
+                }
+            });
             self.huddles.following = Some(follow);
         }
         let room = self.room.as_ref().map(|room| room.id.clone());
@@ -158,7 +157,7 @@ impl Chat {
             let answered = asked.await;
             let _ = chat.update(cx, |chat, cx| {
                 chat.huddles.program = match answered {
-                    Ok((_, Some(_))) => Program::Runs,
+                    Ok((_, Some(entry))) => Program::Runs(entry.program),
                     Ok((_, None)) => Program::Absent,
                     Err(refusal) => {
                         cx.log_refused("whether huddle runs", &refusal);
@@ -178,10 +177,13 @@ impl Chat {
         let Some(room) = &self.room else {
             return;
         };
+        let Program::Runs(program) = &self.huddles.program else {
+            return;
+        };
         let mut route = vec!["place".to_owned(), room.id.clone()];
         route.extend(root.map(|root| root.to_string()));
         let route: Vec<&str> = route.iter().map(String::as_str).collect();
-        let Some(link) = ducklink::mint(&self.session.chain_id, huddle::PROGRAM, &route) else {
+        let Some(link) = ducklink::mint(&self.session.chain_id, program, &route) else {
             return;
         };
         let opened = cx.host().ask::<LinkWindow>(link);

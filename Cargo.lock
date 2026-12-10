@@ -6797,6 +6797,7 @@ dependencies = [
 name = "speech-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "chat",
  "conversations",
@@ -6804,6 +6805,7 @@ dependencies = [
  "harness",
  "huddle",
  "identity",
+ "programs",
  "serde",
  "serde_json",
  "speech",

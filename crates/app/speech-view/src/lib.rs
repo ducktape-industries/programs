@@ -725,32 +725,41 @@ impl Voice {
 
     fn open_call(&mut self, cx: &mut Context<Self>) {
         let call = self.call;
-        let heard =
-            move |view: &mut Voice, item: Result<VoiceItem, Error>, cx: &mut Context<Voice>| {
-                if view.call == call {
-                    view.heard(item, cx);
-                }
+        let Some(huddle) = self.huddle.clone() else {
+            let open = VoiceOpen {
+                call,
+                input: None,
+                output: None,
+                channel: CHANNEL.to_owned(),
             };
-        let connection = match self.huddle.clone() {
-            Some(huddle) => {
-                let join = VoiceJoin {
-                    call,
-                    channel: CHANNEL.to_owned(),
-                    program: HUDDLE.to_owned(),
-                    room: huddle.call,
-                };
-                cx.follow::<VoiceJoinRoom>(join, heard)
-            }
-            None => {
-                let open = VoiceOpen {
-                    call,
-                    input: None,
-                    output: None,
-                    channel: CHANNEL.to_owned(),
-                };
-                cx.follow::<VoiceConnect>(open, heard)
-            }
+            let connection = cx.follow::<VoiceConnect>(open, heard_on(call));
+            return self.connected(connection, cx);
         };
+        let asked = cx.host().query(programs::ask::Program(HUDDLE.to_owned()));
+        cx.land(asked, move |view, answered, cx| {
+            if !view.on(call) {
+                return;
+            }
+            let program = match answered {
+                Ok((_, Some(entry))) => entry.program,
+                Ok((_, None)) => {
+                    return view.finish("This network runs no huddle".to_owned(), cx);
+                }
+                Err(refusal) => return view.finish(sentence(&refusal), cx),
+            };
+            let join = VoiceJoin {
+                call,
+                channel: CHANNEL.to_owned(),
+                program,
+                room: huddle.call,
+            };
+            let connection = cx.follow::<VoiceJoinRoom>(join, heard_on(call));
+            view.connected(connection, cx);
+        })
+        .detach();
+    }
+
+    fn connected(&mut self, connection: Task<()>, cx: &mut Context<Self>) {
         self.connection = Some(connection);
         self.list_outputs(cx);
         cx.notify();
@@ -1826,6 +1835,16 @@ fn hex(bytes: &[u8]) -> String {
 
 fn because(ended_on: Option<Error>) -> String {
     ended_on.map_or_else(String::new, |refusal| format!(": {}", sentence(&refusal)))
+}
+
+fn heard_on(
+    call: u64,
+) -> impl FnMut(&mut Voice, Result<VoiceItem, Error>, &mut Context<Voice>) + 'static {
+    move |view, item, cx| {
+        if view.call == call {
+            view.heard(item, cx);
+        }
+    }
 }
 
 fn sentence(refusal: &Error) -> String {

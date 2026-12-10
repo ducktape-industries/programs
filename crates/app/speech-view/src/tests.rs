@@ -1428,6 +1428,8 @@ fn huddle_room(query: chat::Query) -> chat::Reply {
     }
 }
 
+const RENAMED_HUDDLE: &str = "ducktape-industries/huddle";
+
 fn huddle_talk(query: conversations::Query) -> conversations::Reply {
     match query {
         conversations::Query::PostedIn { .. } => conversations::Reply::PostedIn(PageResponse {
@@ -1457,6 +1459,18 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     cx.host()
         .handle::<Asked<conversations::Conversations>>(|query| Ok(huddle_talk(query)));
     cx.host()
+        .handle::<Asked<programs::Programs>>(|query| match query {
+            programs::Query::Program(name) if name == HUDDLE => Ok(programs::Reply::Program {
+                height: 1,
+                entry: Some(programs::Entry {
+                    code: abi::BlobId::Sha256([41; 32]),
+                    program: RENAMED_HUDDLE.to_owned(),
+                    params: Vec::new(),
+                }),
+            }),
+            _ => panic!("unexpected programs question"),
+        });
+    cx.host()
         .stream::<HostRoute>()
         .send("huddle/call-1/team/40".into());
     cx.run_until_parked();
@@ -1470,6 +1484,13 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     cx.simulate_click("talk");
     cx.run_until_parked();
     let call = cx.host().stream::<VoiceJoinRoom>();
+    let joined = cx.host().requests::<VoiceJoinRoom>();
+    let joined = joined.last().map(|join| join.program.as_str());
+    assert_eq!(
+        joined,
+        Some(RENAMED_HUDDLE),
+        "joined by the id huddle runs as"
+    );
     call.send(VoiceItem::Room {
         here: vec![ME, 15],
         speaking: Vec::new(),

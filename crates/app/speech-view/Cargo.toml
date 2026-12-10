@@ -24,11 +24,14 @@ huddle = { path = "../huddle" }
 harness = { path = "../harness" }
 # the agent's name
 identity = { path = "../../system/identity" }
+# whether huddle runs, and the id it runs as, to join its room by
+programs = { path = "../../system/programs" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 view = { path = "../../sdk/view", features = ["rig"] }
+abi.workspace = true
 borsh.workspace = true
 
 [package.metadata.ducktape]

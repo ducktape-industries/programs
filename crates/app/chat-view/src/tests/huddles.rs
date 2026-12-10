@@ -108,3 +108,47 @@ fn a_refused_question_about_huddle_shows_no_huddle_control() {
     cx.run_until_parked();
     assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
+    const RENAMED: &str = "ducktape-industries/huddle";
+    let (mut cx, view) = opened();
+    let (room, chain) = cx.update(&view, |chat, _, _| {
+        let room = chat.room.as_ref().map(|room| room.id.clone()).unwrap();
+        (room, chat.session.chain_id.clone())
+    });
+    live_in(&cx, room.clone());
+    cx.host()
+        .handle::<Ask<programs::Programs>>(|asked| match asked {
+            programs::Query::Program(name) if name == huddle::PROGRAM => {
+                Ok(programs::Reply::Program {
+                    height: 1,
+                    entry: Some(programs::Entry {
+                        code: abi::BlobId::Sha256([41; 32]),
+                        program: RENAMED.to_owned(),
+                        params: vec![],
+                    }),
+                })
+            }
+            _ => Err(view::host::Error::new("unsupported", "No preview query")),
+        });
+    cx.update(&view, |chat, _, cx| {
+        chat.huddles = Default::default();
+        chat.settle(crate::settle::Moved::ALL, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let followed = cx.host().requests::<view::methods::NamedChanges>();
+    assert_eq!(followed.last().map(String::as_str), Some(RENAMED));
+    assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
+    cx.host().handle::<view::methods::LinkWindow>(|_| Ok(()));
+    cx.simulate_click("chat-room-huddle");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host()
+            .requests::<view::methods::LinkWindow>()
+            .last()
+            .cloned(),
+        ducklink::mint(&chain, RENAMED, &["place", &room])
+    );
+}
