@@ -1,6 +1,6 @@
 //! The workspace extension's words: a tool call harness makes for an agent, routed by the labels it
-//! wants of a machine and claimed by a node that takes it. A call answers its node and an http
-//! `Response` whole, or event-stream lines.
+//! wants of a machine and claimed by a node that takes it, and how far each agent's shell reaches on
+//! a node. A call answers its node and an http `Response` whole, or event-stream lines.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -163,6 +163,18 @@ pub struct Calling {
     pub call: Call,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Opened {
+    pub path: String,
+    pub writable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reach {
+    Confined { opened: Vec<Opened> },
+    Unconfined,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -189,6 +201,12 @@ pub enum Op {
     } = 8,
     #[tool_op(description = "A placed node alone: claims a routed call still queued, when its workspace placement's halo terms carry every label the call wants and take its agent and its placement holds the grant the tool needs; the call is then that node's to answer within its wait.", example = crate::examples::claim)]
     Claim { id: u64 },
+    #[tool_op(description = "A node's owner alone: how far an agent's shell reaches on that node. Confined, it writes only its own folder in the placement's and reads the computer's system folders and each path opened to it, read-only or writable; unconfined, it reaches what the halo's user reaches. None takes the agent back to confined with nothing opened, as an agent never set is.", example = crate::examples::reach)]
+    Reach {
+        node: Vec<u8>,
+        agent: AccountNumber,
+        reach: Option<Reach>,
+    } = 10,
 }
 
 #[derive(
@@ -199,10 +217,13 @@ pub enum Query {
     Pending { node: Vec<u8>, page: PageRequest },
     #[tool_query(description = "A call still open, or null.", example = crate::examples::request)]
     Request { id: u64 },
+    #[tool_query(description = "How far an agent's shell reaches on a node: confined with nothing opened when its owner never set it.", example = crate::examples::reached)]
+    Reach { node: Vec<u8>, agent: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Pending(PageResponse<Row>),
     Request(Option<Row>),
+    Reach(Reach),
 }

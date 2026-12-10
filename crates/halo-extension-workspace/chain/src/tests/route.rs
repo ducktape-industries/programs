@@ -9,10 +9,10 @@ use ::identity;
 use super::{AccountNumber, Answers, Blobs, Fake, Harness, OTHER_KEY, OWNER_KEY, user};
 use crate::*;
 
-const NODE_A: [u8; 32] = [7; 32];
+pub(super) const NODE_A: [u8; 32] = [7; 32];
 const NODE_B: [u8; 32] = [8; 32];
-struct World {
-    chain: MockChain,
+pub(super) struct World {
+    pub(super) chain: MockChain,
     placed: [halo::PlacementId; 2],
 }
 
@@ -61,7 +61,7 @@ fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
         .unwrap();
 }
 
-fn world() -> World {
+pub(super) fn world() -> World {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");

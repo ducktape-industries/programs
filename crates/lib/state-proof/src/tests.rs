@@ -69,7 +69,7 @@ async fn proven(commitment: &Commitment<Ctx>, size: Option<u64>) -> Proven {
 #[test]
 fn a_write_the_state_crate_commits_is_held_at_its_location_under_its_root() {
     deterministic::Runner::default().start(|context| async move {
-        let mut commitment = Commitment::open(context.child("a"), "net-crosspond", 8)
+        let mut commitment = Commitment::open(context.child("a"), "net-crosspond")
             .await
             .unwrap();
         commitment.apply(1, &first_rows()).await.unwrap();
@@ -85,7 +85,7 @@ fn a_write_the_state_crate_commits_is_held_at_its_location_under_its_root() {
 #[test]
 fn another_value_key_location_or_root_is_not_held() {
     deterministic::Runner::default().start(|context| async move {
-        let mut commitment = Commitment::open(context.child("a"), "net-crosspond", 8)
+        let mut commitment = Commitment::open(context.child("a"), "net-crosspond")
             .await
             .unwrap();
         commitment.apply(1, &first_rows()).await.unwrap();
@@ -106,7 +106,7 @@ fn another_value_key_location_or_root_is_not_held() {
 #[test]
 fn bytes_that_are_not_one_proof_hold_nothing() {
     deterministic::Runner::default().start(|context| async move {
-        let mut commitment = Commitment::open(context.child("a"), "net-crosspond", 8)
+        let mut commitment = Commitment::open(context.child("a"), "net-crosspond")
             .await
             .unwrap();
         commitment.apply(1, &first_rows()).await.unwrap();
@@ -126,7 +126,7 @@ fn bytes_that_are_not_one_proof_hold_nothing() {
 #[test]
 fn a_proof_at_an_earlier_size_holds_against_that_sizes_root_after_the_key_is_deleted() {
     deterministic::Runner::default().start(|context| async move {
-        let mut commitment = Commitment::open(context.child("a"), "net-crosspond", 8)
+        let mut commitment = Commitment::open(context.child("a"), "net-crosspond")
             .await
             .unwrap();
         commitment.apply(1, &first_rows()).await.unwrap();

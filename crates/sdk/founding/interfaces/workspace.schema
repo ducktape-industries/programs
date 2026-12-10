@@ -329,6 +329,11 @@
               9,
               "Claim",
               "Op__Claim"
+            ],
+            [
+              10,
+              "Reach",
+              "Op__Reach"
             ]
           ]
         }
@@ -419,6 +424,29 @@
       }
     ],
     [
+      "Op__Reach",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "reach",
+                "Option<Reach>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Route",
       {
         "struct": {
@@ -446,6 +474,25 @@
       }
     ],
     [
+      "Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "writable",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<Button>",
       {
         "enum": {
@@ -460,6 +507,26 @@
               1,
               "Some",
               "Button"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Reach>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Reach"
             ]
           ]
         }
@@ -662,6 +729,11 @@
               1,
               "Request",
               "Query__Request"
+            ],
+            [
+              2,
+              "Reach",
+              "Query__Reach"
             ]
           ]
         }
@@ -687,6 +759,25 @@
       }
     ],
     [
+      "Query__Reach",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Request",
       {
         "struct": {
@@ -698,6 +789,49 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Reach",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Confined",
+              "Reach__Confined"
+            ],
+            [
+              1,
+              "Unconfined",
+              "Reach__Unconfined"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reach__Confined",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "opened",
+                "Vec<Opened>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reach__Unconfined",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -716,6 +850,11 @@
               1,
               "Request",
               "Reply__Request"
+            ],
+            [
+              2,
+              "Reach",
+              "Reply__Reach"
             ]
           ]
         }
@@ -728,6 +867,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Row>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Reach",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Reach"
             ]
           }
         }
@@ -847,6 +998,10 @@
               [
                 "routed/",
                 "Want"
+              ],
+              [
+                "reaches/",
+                "Reach"
               ]
             ]
           }
@@ -1284,6 +1439,19 @@
       {
         "sequence": {
           "elements": "Event",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Opened>",
+      {
+        "sequence": {
+          "elements": "Opened",
           "length_range": {
             "end": 4294967295,
             "start": 0

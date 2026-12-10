@@ -9,6 +9,7 @@ use ::identity;
 
 use crate::*;
 
+mod reach;
 mod route;
 
 const OWNER_KEY: &[u8] = b"owner-key";

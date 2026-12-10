@@ -154,8 +154,11 @@ placement's terms take it (the terms the node's owner, or on an attached node th
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
 grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
-node's workspace placement runs it in the placement's folder on that computer, and the answer names
-the node. A call no live node claims within its wait expires.
+node's workspace placement runs it on that computer as far as the node's owner lets the agent
+reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,
+which it writes, and the computer's system folders, which it reads, plus each path the owner opens
+to it, read-only or writable; or unconfined, as the halo's user. The answer names the node. A call
+no live node claims within its wait expires.
 
 ```toml
 [[step]]

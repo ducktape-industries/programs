@@ -175,6 +175,10 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
                 let why = "the host answered a command's end for a confined run".to_owned();
                 return said.refused(ctx, why).await;
             }
+            Ok(Waited::KeptFiles(_)) => {
+                let why = "the host answered kept files to a Next".to_owned();
+                return said.refused(ctx, why).await;
+            }
             Err(error) => return said.refused(ctx, error.message).await,
         }
     }

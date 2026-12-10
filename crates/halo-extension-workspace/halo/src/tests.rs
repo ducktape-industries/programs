@@ -87,6 +87,57 @@ fn grep_reads_its_mode_and_prints_matches_with_their_context_as_ripgrep_does() {
 }
 
 #[test]
+fn an_agent_reaches_its_own_folder_unless_its_nodes_owner_set_it_otherwise() {
+    use abi::role::halo::{Opened, ProcessAsk, Scope, WorkdirAsk};
+
+    use crate::hosted::Shell;
+    let argv = || vec!["ls".to_owned()];
+    let own = Scope {
+        folder: "66".into(),
+        opened: Vec::new(),
+    };
+    assert_eq!(Shell::of(66, None), Shell::Within(own.clone()));
+    assert_eq!(
+        Shell::of(66, None).start(argv(), true),
+        ProcessAsk::StartWithin {
+            scope: own,
+            argv: argv(),
+            background: true,
+        }
+    );
+    let kube = contract::Opened {
+        path: "/home/o/.kube".into(),
+        writable: false,
+    };
+    let confined = Shell::of(66, Some(contract::Reach::Confined { opened: vec![kube] }));
+    let opened = Scope {
+        folder: "66".into(),
+        opened: vec![Opened {
+            path: "/home/o/.kube".into(),
+            writable: false,
+        }],
+    };
+    assert_eq!(
+        confined.read("a".into()),
+        WorkdirAsk::ReadWithin {
+            scope: opened,
+            path: "a".into(),
+        }
+    );
+    let unconfined = Shell::of(66, Some(contract::Reach::Unconfined));
+    assert_eq!(unconfined.run(argv()), ProcessAsk::Run { argv: argv() });
+    assert_eq!(
+        unconfined.walk(None, None, None, 5),
+        WorkdirAsk::Walk {
+            path: None,
+            glob: None,
+            after: None,
+            limit: 5,
+        }
+    );
+}
+
+#[test]
 fn glob_lists_the_newest_first() {
     let found = |path: &str, modified_ms| Found {
         path: path.to_owned(),
@@ -141,4 +192,30 @@ fn a_pointer_tool_carries_the_size_its_pixel_was_read_on_and_keys_are_named_ones
         let keys = vec![unnamed.to_owned()];
         assert!(crate::desktop::asked(contract::Tool::Key { keys }).is_err());
     }
+}
+
+#[test]
+fn a_confined_shell_reads_and_stops_only_the_runs_its_own_scope_started() {
+    use crate::hosted::Shell;
+    use abi::role::halo::ProcessAsk;
+    let within = Shell::of(21, None);
+    let Shell::Within(scope) = within.clone() else {
+        panic!("an agent with no reach set is not confined");
+    };
+    let next = ProcessAsk::NextWithin {
+        scope: scope.clone(),
+        id: 4,
+        every_ms: Some(1000),
+    };
+    assert_eq!(within.next(4, Some(1000)), next);
+    assert_eq!(within.stop(4), ProcessAsk::StopWithin { scope, id: 4 });
+    let open = Shell::of(21, Some(contract::Reach::Unconfined));
+    assert_eq!(
+        open.next(4, None),
+        ProcessAsk::Next {
+            id: 4,
+            every_ms: None
+        }
+    );
+    assert_eq!(open.stop(4), ProcessAsk::Stop { id: 4 });
 }

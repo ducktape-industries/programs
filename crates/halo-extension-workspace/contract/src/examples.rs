@@ -1,6 +1,8 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Answer, Call, Delivery, End, Event, Op, PageRequest, Query, Tool, Want};
+use crate::{
+    Answer, Call, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach, Tool, Want,
+};
 
 const NODE: [u8; 32] = [0xab; 32];
 const CALL: u64 = 7;
@@ -69,4 +71,24 @@ pub(crate) fn pending() -> Query {
 
 pub(crate) fn request() -> Query {
     Query::Request { id: CALL }
+}
+
+pub(crate) fn reach() -> Op {
+    Op::Reach {
+        node: NODE.to_vec(),
+        agent: 66,
+        reach: Some(Reach::Confined {
+            opened: vec![Opened {
+                path: "/home/orthory/.kube".into(),
+                writable: false,
+            }],
+        }),
+    }
+}
+
+pub(crate) fn reached() -> Query {
+    Query::Reach {
+        node: NODE.to_vec(),
+        agent: 66,
+    }
 }

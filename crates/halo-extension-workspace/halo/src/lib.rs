@@ -1,6 +1,6 @@
 //! The workspace extension's placed code: each head claims the routed calls its placement takes; it
-//! runs each request made for or claimed by this node here (shell tools in the placement's folder, the
-//! screen, mouse and keyboard), answering as the node; a load fails what a run left half done.
+//! runs each request made for or claimed by this node here (shell tools as far as the agent reaches,
+//! the screen, mouse and keyboard), answering as the node; a load fails what a run left half done.
 mod answer;
 mod desktop;
 mod files;
@@ -13,6 +13,7 @@ use contract::{Answer, Call, Calling, Delivery, End, Op, Row, Tool};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 use answer::{Answering, Refused, Whole};
+use hosted::Shell;
 
 pub const RESTARTED: &str = "the halo restarted while this request ran";
 
@@ -35,26 +36,32 @@ pub(crate) enum Outcome {
     Shown(desktop::Shown),
 }
 
-async fn routed(ctx: &Ctx, tool: Tool, beats: bool, bound: Vec<u8>) -> Result<Outcome, Refused> {
+async fn routed(
+    ctx: &Ctx,
+    shell: &Shell,
+    tool: Tool,
+    beats: bool,
+    bound: Vec<u8>,
+) -> Result<Outcome, Refused> {
     let whole = match tool {
         Tool::Bash {
             command,
             background,
-        } => return runs::bash(ctx, &command, background, beats).await,
-        Tool::Stop { id } => runs::stop(ctx, id).await?,
+        } => return runs::bash(ctx, shell, &command, background, beats).await,
+        Tool::Stop { id } => runs::stop(ctx, shell, id).await?,
         Tool::Read {
             path,
             offset,
             limit,
             pages,
-        } => files::read(ctx, path, offset, limit, pages).await?,
-        Tool::Write { path, content } => files::write(ctx, path, content).await?,
+        } => files::read(ctx, shell, path, offset, limit, pages).await?,
+        Tool::Write { path, content } => files::write(ctx, shell, path, content).await?,
         Tool::Edit {
             path,
             old,
             new,
             all,
-        } => files::edit(ctx, path, &old, &new, all.unwrap_or(false)).await?,
+        } => files::edit(ctx, shell, path, &old, &new, all.unwrap_or(false)).await?,
         Tool::Grep {
             pattern,
             path,
@@ -77,9 +84,9 @@ async fn routed(ctx: &Ctx, tool: Tool, beats: bool, bound: Vec<u8>) -> Result<Ou
                 context,
                 multiline: multiline.unwrap_or(false),
             };
-            search::grep(ctx, asked).await?
+            search::grep(ctx, shell, asked).await?
         }
-        Tool::Glob { pattern, path } => search::glob(ctx, pattern, path).await?,
+        Tool::Glob { pattern, path } => search::glob(ctx, shell, pattern, path).await?,
         Tool::Screenshot { longest } => {
             return Ok(Outcome::Shown(
                 desktop::screenshot(ctx, longest, bound).await?,
@@ -111,10 +118,22 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
                 .await;
         }
     };
+    let reached = workspace::REACHES.row_of(ctx, contract::PROGRAM, &(row.node.clone(), agent));
+    let reach = match reached {
+        Ok(reach) => reach,
+        Err(error) => {
+            return answering
+                .whole(ctx, &Whole::refused(&Refused::of(error)))
+                .await;
+        }
+    };
+    let shell = Shell::of(agent, reach);
     let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
-    match routed(ctx, tool, streamed & every.is_some(), bound).await {
+    match routed(ctx, &shell, tool, streamed & every.is_some(), bound).await {
         Ok(Outcome::Whole(whole)) => answering.whole(ctx, &whole).await,
-        Ok(Outcome::Streamed(command)) => runs::streamed(ctx, answering, command, every).await,
+        Ok(Outcome::Streamed(command)) => {
+            runs::streamed(ctx, &shell, answering, command, every).await
+        }
         Ok(Outcome::Shown(shown)) => {
             let answered = answering.whole(ctx, &shown.whole).await;
             let released = desktop::let_go(ctx, shown.bundle).await;

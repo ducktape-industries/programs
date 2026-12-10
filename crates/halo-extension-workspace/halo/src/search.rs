@@ -1,29 +1,25 @@
 //! `grep` and `glob` as ripgrep answers them: the files the host's walk lists (it honours
 //! .gitignore and skips hidden files), each read and matched here, the lines printed as ripgrep's
 //! standard and summary printers print them.
-use abi::role::halo::{Contents, Found, Walked, WorkdirAsk};
+use abi::role::halo::{Contents, Found, Walked};
 use program::Ctx;
 use regex::{Regex, RegexBuilder};
 
 use crate::answer::{Refused, Whole};
-use crate::hosted;
+use crate::hosted::{self, Shell};
 
 const WALK_PAGE: u64 = 1000;
 
 async fn walked(
     ctx: &Ctx,
+    shell: &Shell,
     path: Option<String>,
     glob: Option<String>,
 ) -> Result<Vec<Found>, Refused> {
     let mut files = Vec::new();
     let mut after = None;
     loop {
-        let walk = WorkdirAsk::Walk {
-            path: path.clone(),
-            glob: glob.clone(),
-            after,
-            limit: WALK_PAGE,
-        };
+        let walk = shell.walk(path.clone(), glob.clone(), after, WALK_PAGE);
         let page: Walked = hosted::workdir(ctx, &walk).await?;
         files.extend(page.files);
         let Some(next) = page.next else {
@@ -158,7 +154,7 @@ pub(crate) fn printed(
     }
 }
 
-pub(crate) async fn grep(ctx: &Ctx, args: Grep) -> Result<Whole, Refused> {
+pub(crate) async fn grep(ctx: &Ctx, shell: &Shell, args: Grep) -> Result<Whole, Refused> {
     let mode = mode_of(args.output_mode.as_deref())?;
     let multiline = args.multiline;
     let regex = RegexBuilder::new(&args.pattern)
@@ -172,13 +168,11 @@ pub(crate) async fn grep(ctx: &Ctx, args: Grep) -> Result<Whole, Refused> {
         before: lines(args.before).unwrap_or(context),
         after: lines(args.after).unwrap_or(context),
     };
-    let files = walked(ctx, args.path, args.glob).await?;
+    let files = walked(ctx, shell, args.path, args.glob).await?;
     let mut out = String::new();
     let mut grouped = false;
     for file in files {
-        let read = WorkdirAsk::Read {
-            path: file.path.clone(),
-        };
+        let read = shell.read(file.path.clone());
         let Ok(Contents { bytes, .. }) = hosted::workdir::<Contents>(ctx, &read).await else {
             continue;
         };
@@ -214,9 +208,10 @@ pub(crate) fn listed(mut files: Vec<Found>) -> String {
 
 pub(crate) async fn glob(
     ctx: &Ctx,
+    shell: &Shell,
     pattern: String,
     path: Option<String>,
 ) -> Result<Whole, Refused> {
-    let files = walked(ctx, path, Some(pattern)).await?;
+    let files = walked(ctx, shell, path, Some(pattern)).await?;
     Ok(Whole::text(listed(files)))
 }

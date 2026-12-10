@@ -1,11 +1,126 @@
-//! The host calls the tools make: the computer's commands (`process`), files (`workdir`), screen and
-//! input, this placement (`placement`) and the node's own ops (`submit`), each failure a refusal.
-use abi::role::halo::{PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT, WORKDIR, WorkdirAsk};
+//! The host calls the tools make: the computer's commands (`process`) and files (`workdir`) as far
+//! as the agent's `Shell` reaches, screen and input, this placement (`placement`) and the node's own
+//! ops (`submit`), each failure a refusal.
+use abi::role::halo::{
+    Opened, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT, Scope, WORKDIR, WorkdirAsk,
+};
 use borsh::BorshDeserialize;
-use contract::Op;
+use contract::{Op, Reach};
 use program::{Ctx, Error};
 
 use crate::answer::Refused;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Shell {
+    Within(Scope),
+    Unconfined,
+}
+
+impl Shell {
+    pub(crate) fn of(agent: u64, reach: Option<Reach>) -> Shell {
+        let reach = reach.unwrap_or(Reach::Confined { opened: Vec::new() });
+        match reach {
+            Reach::Unconfined => Shell::Unconfined,
+            Reach::Confined { opened } => Shell::Within(Scope {
+                folder: agent.to_string(),
+                opened: opened
+                    .into_iter()
+                    .map(|opened| Opened {
+                        path: opened.path,
+                        writable: opened.writable,
+                    })
+                    .collect(),
+            }),
+        }
+    }
+
+    pub(crate) fn run(&self, argv: Vec<String>) -> ProcessAsk {
+        match self {
+            Shell::Within(scope) => ProcessAsk::RunWithin {
+                scope: scope.clone(),
+                argv,
+            },
+            Shell::Unconfined => ProcessAsk::Run { argv },
+        }
+    }
+
+    pub(crate) fn start(&self, argv: Vec<String>, background: bool) -> ProcessAsk {
+        match self {
+            Shell::Within(scope) => ProcessAsk::StartWithin {
+                scope: scope.clone(),
+                argv,
+                background,
+            },
+            Shell::Unconfined => ProcessAsk::Start { argv, background },
+        }
+    }
+
+    pub(crate) fn next(&self, id: u64, every_ms: Option<u64>) -> ProcessAsk {
+        match self {
+            Shell::Within(scope) => ProcessAsk::NextWithin {
+                scope: scope.clone(),
+                id,
+                every_ms,
+            },
+            Shell::Unconfined => ProcessAsk::Next { id, every_ms },
+        }
+    }
+
+    pub(crate) fn stop(&self, id: u64) -> ProcessAsk {
+        match self {
+            Shell::Within(scope) => ProcessAsk::StopWithin {
+                scope: scope.clone(),
+                id,
+            },
+            Shell::Unconfined => ProcessAsk::Stop { id },
+        }
+    }
+
+    pub(crate) fn read(&self, path: String) -> WorkdirAsk {
+        match self {
+            Shell::Within(scope) => WorkdirAsk::ReadWithin {
+                scope: scope.clone(),
+                path,
+            },
+            Shell::Unconfined => WorkdirAsk::Read { path },
+        }
+    }
+
+    pub(crate) fn write(&self, path: String, bytes: Vec<u8>) -> WorkdirAsk {
+        match self {
+            Shell::Within(scope) => WorkdirAsk::WriteWithin {
+                scope: scope.clone(),
+                path,
+                bytes,
+            },
+            Shell::Unconfined => WorkdirAsk::Write { path, bytes },
+        }
+    }
+
+    pub(crate) fn walk(
+        &self,
+        path: Option<String>,
+        glob: Option<String>,
+        after: Option<u64>,
+        limit: u64,
+    ) -> WorkdirAsk {
+        match self {
+            Shell::Within(scope) => WorkdirAsk::WalkWithin {
+                scope: scope.clone(),
+                path,
+                glob,
+                after,
+                limit,
+            },
+            Shell::Unconfined => WorkdirAsk::Walk {
+                path,
+                glob,
+                after,
+                limit,
+            },
+        }
+    }
+}
 
 fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Refused> {
     abi::decode(bytes).map_err(|fault| {

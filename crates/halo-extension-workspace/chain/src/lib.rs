@@ -1,6 +1,6 @@
 //! The workspace extension's chain side: harness's tool call for an agent waits queued until a placed
 //! node whose placement's halo terms take its want and the agent, on a machine granting its tool,
-//! claims it, and its answer names that node.
+//! claims it, and its answer names that node; a node's owner sets how far each agent reaches there.
 #[cfg(test)]
 mod tests;
 
@@ -12,11 +12,13 @@ use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::Capability;
+use identity_contract::AccountNumber;
 use store::Map;
 
 pub use contract::*;
 
 pub const ROUTED: Map<u64, Want> = Map::new("routed/");
+pub const REACHES: Map<(Vec<u8>, AccountNumber), Reach> = Map::new("reaches/");
 
 pub struct Workspace;
 
@@ -26,7 +28,7 @@ impl Program for Workspace {
     type Query = Query;
     type Reply = Reply;
 
-    const TABLES: &'static [::program::schema::Table] = &[ROUTED.table()];
+    const TABLES: &'static [::program::schema::Table] = &[ROUTED.table(), REACHES.table()];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -38,6 +40,7 @@ impl Program for Workspace {
                 Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
             }
             Query::Request { id } => Ok(Reply::Request(halo_queue::row(ctx, id)?)),
+            Query::Reach { node, agent } => Ok(Reply::Reach(reach_of(ctx, node, agent)?)),
         }
     }
 }
@@ -85,6 +88,7 @@ impl Awaiting for Workspace {
                 ROUTED.remove(&ctx, &id);
                 Ok(())
             }
+            Op::Reach { node, agent, reach } => set_reach(&ctx, node, agent, reach),
         }
     }
 }
@@ -137,6 +141,33 @@ async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Err
     halo_queue::claim(ctx, id, expire).await.map(drop)
 }
 
+pub fn reach_of(ctx: &QueryCtx, node: Vec<u8>, agent: AccountNumber) -> Result<Reach, Error> {
+    let set = REACHES.get(ctx, &(node, agent))?;
+    Ok(set.unwrap_or(Reach::Confined { opened: Vec::new() }))
+}
+
+fn set_reach(
+    ctx: &ExecCtx,
+    node: Vec<u8>,
+    agent: AccountNumber,
+    reach: Option<Reach>,
+) -> Result<(), Error> {
+    let owner = halo_queue::owner_of(ctx, &node)?;
+    let sender = ctx.sender_account()?;
+    if sender != owner {
+        return Err(unauthorized(format!(
+            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}",
+            abi::hex(&node)
+        )));
+    }
+    let key = (node, agent);
+    match reach {
+        Some(reach) => REACHES.put(ctx, &key, &reach),
+        None => REACHES.remove(ctx, &key),
+    }
+    Ok(())
+}
+
 fn naming_its_node(ctx: &QueryCtx, id: u64, answer: Answer) -> Result<Answer, Error> {
     let Answer::Output(output) = answer else {
         return Ok(answer);
@@ -176,6 +207,20 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::End { id, .. } => call(format!("End call {id}'s stream"), *id),
         Op::Expire { id } => call(format!("Expire call {id}"), *id),
+        Op::Reach { node, agent, reach } => {
+            let said = match reach {
+                None => "confined, nothing opened".to_owned(),
+                Some(Reach::Confined { opened }) => format!("confined, {} opened", opened.len()),
+                Some(Reach::Unconfined) => "unconfined".to_owned(),
+            };
+            (
+                format!(
+                    "Set how far account {agent} reaches on node {}",
+                    abi::hex(node)
+                ),
+                vec![field("reach", Value::text(said))],
+            )
+        }
     };
     describe::Description { title, fields }
 }

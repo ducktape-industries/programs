@@ -508,10 +508,10 @@ fn certificate(epoch: u64, block: &Block, validators: &[u64], signers: &[u64]) -
 
 pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
     deterministic::Runner::default().start(|context| async move {
-        let mut network = Commitment::open(context.child("network"), "there-network", 8)
+        let mut network = Commitment::open(context.child("network"), "there-network")
             .await
             .unwrap();
-        let mut crosspond = Commitment::open(context.child("crosspond"), "there-crosspond", 8)
+        let mut crosspond = Commitment::open(context.child("crosspond"), "there-crosspond")
             .await
             .unwrap();
         let mut built = Vec::new();
@@ -577,7 +577,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 height,
                 parent: Sha256::hash(&[b"the block before".as_slice()]),
                 time: 1_000 + height,
-                frames: vec![b"a frame".to_vec()],
+                frames: vec![b"a frame".to_vec().into()],
             };
             if epoch.settled {
                 block.settle(Sealed {
