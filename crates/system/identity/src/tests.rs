@@ -1,13 +1,13 @@
 // The program natively over `program::MockHost`, at its own boundary.
 
 mod agreement;
-mod composite;
 mod devices;
 mod foreign;
 mod founder;
 mod labels;
 mod listed;
 mod managers;
+mod mldsa;
 mod readers;
 mod renames;
 mod revoke;
