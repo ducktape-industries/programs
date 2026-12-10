@@ -99,6 +99,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Placers · {program}"),
             vec![field("policy", policy_text(policy))],
         ),
+        Op::Unlist { node } => (
+            "Take a node off the list".to_owned(),
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -125,7 +129,8 @@ fn op_variants_only_append() {
             "Grants",
             "Allow",
             "Attach",
-            "PlacersOf"
+            "PlacersOf",
+            "Unlist"
         ]
     );
 }

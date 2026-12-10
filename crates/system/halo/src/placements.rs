@@ -412,6 +412,27 @@ fn drop_untaken(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
 pub(crate) fn leave(ctx: &ExecCtx) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     let listed = listed_node(ctx, &key)?;
+    unlist_with_its_slots(ctx, listed)
+}
+
+pub(crate) fn unlist(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
+    let listed = listed_node(ctx, &key)?;
+    let by_the_vote = ctx.env().authority().is_ok();
+    if by_the_vote {
+        return unlist_with_its_slots(ctx, listed);
+    }
+    let by = ctx.sender_account()?;
+    if listed.owner != Some(by) {
+        return Err(unauthorized(format!(
+            "only node {}'s owner or the validators' vote take it off the list: the node itself leaves with Leave",
+            abi::hex(&key)
+        )));
+    }
+    unlist_with_its_slots(ctx, listed)
+}
+
+fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
+    let key = listed.key;
     let page = u64::from(MAX_PAGE);
     let slots = SLOTS.scan(ctx, SLOTS.prefix_of(&key).limit(page + 1))?;
     let more = slots.len() as u64 > page;

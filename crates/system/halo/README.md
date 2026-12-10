@@ -2,7 +2,7 @@
 
 halo is what every halo runs, as chain state:
 - the lanes halo carries, each a name with its wire id, the class its streams are served at most, whether it is served and whether the founding pinned it;
-- the nodes that list themselves by their own key (`register`), naming the account they ask to be owned by, a peer hint and never a seat, and the owner each has once that account claims it (`claim`);
+- the nodes that list themselves by their own key (`register`), naming the account they ask to be owned by, a peer hint and never a seat, and the owner each has once that account claims it (`claim`). A node leaves the list by its own key (`leave`), or its owner or the validators' vote take it off (`unlist`), so one whose key is lost leaves too; its slots go with it, a page at a time;
 - what each node's computer can do, as the node tells it (`describe`), and what its owner rules for it: the grants it takes (`allow`) and whether the chain places on it (`attach`), read together by `hosting`;
 - each program's grants row, which the validators' vote sets (`grants`): the capabilities its node code is handed and the other programs its node signature may reach besides its own. A program's node code rides the program's own wasm as its `halo_call` entry, and a node runs it from the program's live code in programs, so one programs Set moves chain and node code at one height;
 - the optional grants the vote names for a program (`optional`), handed beyond its row on each node that takes them;
@@ -17,6 +17,7 @@ A lane opens, changes or closes by the validators' vote, or by the program its n
 
 - `open`, `set`, `close`: the validators' vote, or the program the lane's name is namespaced under, or under a name it had before a rename.
 - `register`, `leave`, `describe` (carrier): the node's own key.
+- `unlist`: the node's owner or the validators' vote. It takes away what `leave` does, by the same path.
 - `claim`: the account the node's own `register` asks.
 - `allow`, `attach`: the node's owner. Turning `attach` off puts every slot on the node back on the owner's terms, so no label, reservation or caller the chain ruled there stays.
 - `place_on`, `terms`: the node's owner; on an attached node also the program's placers or the vote. The owner changes only a slot's callers, to one or more accounts.

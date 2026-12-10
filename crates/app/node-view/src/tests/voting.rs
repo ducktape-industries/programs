@@ -510,6 +510,12 @@ fn every_motion_reads_in_words() {
             "Close lane chat",
         ),
         (
+            lanes(halo::Op::Unlist {
+                node: vec![0xbe; 32],
+            }),
+            "Take node bebebebe…bebe off the list with its slots",
+        ),
+        (
             Motion::Role {
                 role: abi::role::HALO.into(),
                 op: b"not an op".to_vec(),

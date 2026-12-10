@@ -48,7 +48,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[returns::<Vec<Migrated>>("Migrate")];
-    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (Allow; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well.";
+    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (Allow; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well. A node leaves the list by its own key (Leave), or its owner or the validators' vote take it off (Unlist), so one whose key is lost leaves too.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -167,6 +167,11 @@ impl Described for Ops {
                     program: "compute".into(),
                     policy: Some(150),
                 },
+            ),
+            op(
+                "Unlist",
+                "Unlist a node by its key with the slots on it and their ports, as Leave does, a page of slots at a time: while more remain it stays listed, and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list.",
+                Op::Unlist { node: node_key() },
             ),
         ]
     }

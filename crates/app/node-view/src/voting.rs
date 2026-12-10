@@ -342,6 +342,9 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             Ok(halo::Op::Allow { .. } | halo::Op::Attach { .. }) => {
                 "A node op only the node's owner makes".into()
             }
+            Ok(halo::Op::Unlist { node }) => {
+                format!("Take node {} off the list with its slots", key_words(&node))
+            }
             Ok(halo::Op::Terms { id, terms: Some(_) }) => {
                 format!("Set the terms of placement {id}")
             }

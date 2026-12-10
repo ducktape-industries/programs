@@ -99,6 +99,10 @@ pub enum Op {
         program: String,
         policy: Option<u64>,
     } = 17,
+    /// Unlists a node by its key with its slots, a page at a time: its owner or the validators' vote.
+    Unlist {
+        node: Vec<u8>,
+    } = 18,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of

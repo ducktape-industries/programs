@@ -537,6 +537,11 @@
               17,
               "PlacersOf",
               "Op__PlacersOf"
+            ],
+            [
+              18,
+              "Unlist",
+              "Op__Unlist"
             ]
           ]
         }
@@ -798,6 +803,21 @@
               [
                 "terms",
                 "Option<Terms>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unlist",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }

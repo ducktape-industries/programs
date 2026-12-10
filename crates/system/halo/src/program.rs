@@ -8,7 +8,7 @@ use crate::placements::{
     allow, attach, claim, describe, grants, grants_of, hosting, leave, machine, migrate, node,
     nodes, nodes_of, optional, place_on, placement, placements, placers, register, renamed,
     retired_placers, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots, slots_of,
-    terms, unplace,
+    terms, unlist, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -64,6 +64,7 @@ impl Program for Halo {
             Op::Allow { node, grants } => allow(ctx, node, grants),
             Op::Attach { node, attached } => attach(ctx, node, attached),
             Op::PlacersOf { program, policy } => set_placers_of(ctx, program, policy),
+            Op::Unlist { node } => unlist(ctx, node),
         }
     }
 

@@ -593,6 +593,49 @@ fn a_leaving_node_takes_its_slots_terms_and_rulings_with_it_and_a_claim_keeps_th
     place(&chain, DEPLOYER, 20, "egress").unwrap();
 }
 
+#[test]
+fn its_owner_or_the_vote_unlist_a_node_with_its_slots_and_no_one_else_does() {
+    let chain = placed();
+    hosted(&chain, 20);
+    hosted(&chain, 21);
+    place(&chain, DEPLOYER, 20, "egress").unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    rule(&chain, DEPLOYER, 1, Some(Terms::default())).unwrap();
+    place(&chain, DEPLOYER, 21, "egress").unwrap();
+    let unlist = |node: u8| Op::Unlist { node: key(node) };
+    for by in [DEPLOYER, OUTSIDER] {
+        let refused = chain.submit(as_key(by), PROGRAM, &unlist(20)).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+    }
+    assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 2);
+    chain
+        .submit(as_key(OPERATOR_KEY), PROGRAM, &unlist(20))
+        .unwrap();
+    assert_eq!(listed(&chain, 20), None);
+    assert_eq!((placement(&chain, 0), placement(&chain, 1)), (None, None));
+    assert_eq!(terms(&chain, 1), None);
+    assert_eq!(hosting(&chain, 20), None);
+    assert_eq!(owned(&chain, OPERATOR), [key(21)]);
+    enacted(&chain, &unlist(21)).unwrap();
+    assert_eq!(listed(&chain, 21), None);
+    assert_eq!(placement(&chain, 2), None);
+    assert!(owned(&chain, OPERATOR).is_empty());
+    let unlisted = enacted(&chain, &unlist(21)).unwrap_err();
+    assert_eq!(unlisted.code, code::NOT_FOUND);
+}
+
+fn owned(chain: &MockChain, owner: u64) -> Vec<Vec<u8>> {
+    let asked = Query::NodesOf {
+        owner,
+        after: None,
+        limit: Some(10),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Nodes { nodes, .. } => nodes.into_iter().map(|node| node.key).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn old(
     id: PlacementId,
     node: u8,
