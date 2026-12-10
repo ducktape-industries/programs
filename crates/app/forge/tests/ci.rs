@@ -971,3 +971,232 @@ fn a_forge_input_whose_rev_forge_cannot_read_errs_its_run_and_queues_no_check() 
     assert!(errored);
     assert!(checks(&rig, &commit).is_empty());
 }
+
+const TWO_JOBS: &str = r#"
+[on]
+change = ["opened", "updated"]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "mac"
+runs-on = ["mac"]
+runners = [4]
+steps = ["check"]
+"#;
+
+fn open_topic(rig: &mut Rig) {
+    rig.execute(&Op::ChangeOpen {
+        repo: REPO.into(),
+        from: reference("topic"),
+        into: MAIN.to_vec(),
+        title: "Topic".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    })
+    .unwrap();
+}
+
+fn jobs_at(rig: &Rig, commit: &str) -> Vec<String> {
+    let mut jobs: Vec<String> = checks(rig, commit)
+        .into_iter()
+        .map(|check| check.job.id)
+        .collect();
+    jobs.sort();
+    jobs
+}
+
+#[test]
+fn a_change_runs_its_targets_jobs_for_a_file_it_did_not_edit() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], Some(TWO_JOBS), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(TWO_JOBS), TIME as i64 + 1);
+    let main = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 2);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), main, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+
+    open_topic(&mut rig);
+
+    assert_eq!(jobs_at(&rig, &topic.to_hex()), ["build"]);
+}
+
+#[test]
+fn a_change_that_edits_a_workflow_runs_its_own_version_of_it() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], Some(ON_CHANGE), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(TWO_JOBS), TIME as i64 + 1);
+    let main = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 2);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), main, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+
+    open_topic(&mut rig);
+
+    assert_eq!(jobs_at(&rig, &topic.to_hex()), ["build", "mac"]);
+}
+
+#[test]
+fn a_push_that_drops_a_job_from_the_target_ends_it_on_the_open_changes_into_it() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], Some(TWO_JOBS), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(TWO_JOBS), TIME as i64 + 1);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), base, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+    open_topic(&mut rig);
+    let head = topic.to_hex();
+    assert_eq!(jobs_at(&rig, &head), ["build", "mac"]);
+
+    let next = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 2);
+    push(&mut rig, &store, &[(base, next, "refs/heads/main")]);
+
+    assert_eq!(check_of(&rig, &head, "mac").state, CiState::Superseded);
+    let build = check_of(&rig, &head, "build");
+    assert_eq!(build.state, CiState::Queued);
+    assert_eq!(queued_for(&rig, RUNNER_ACCOUNT), [build.id]);
+}
+
+#[test]
+fn closing_a_change_ends_what_its_head_still_runs() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], Some(ON_CHANGE), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 1);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), base, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+    open_topic(&mut rig);
+
+    rig.execute(&Op::ChangeClose {
+        repo: REPO.into(),
+        n: 1,
+    })
+    .unwrap();
+
+    let build = check_of(&rig, &topic.to_hex(), "build");
+    assert_eq!(build.state, CiState::Superseded);
+    assert!(queued_for(&rig, RUNNER_ACCOUNT).is_empty());
+}
+
+#[test]
+fn a_rerun_of_a_job_the_target_dropped_is_refused() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], Some(TWO_JOBS), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(TWO_JOBS), TIME as i64 + 1);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), base, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+    open_topic(&mut rig);
+    let head = topic.to_hex();
+    let mac = check_of(&rig, &head, "mac");
+    as_runner(&mut rig, &Op::Claim { check: mac.id }).unwrap();
+    as_runner(&mut rig, &passed(mac.id)).unwrap();
+    let next = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 2);
+    push(&mut rig, &store, &[(base, next, "refs/heads/main")]);
+
+    assert!(rig.execute(&Op::Rerun { check: mac.id }).is_err());
+    assert_eq!(check_of(&rig, &head, "mac").attempt, 1);
+}
+
+const TWO_JOBS_ON_PODS: &str = r#"
+[on]
+change = ["opened", "updated"]
+
+[[jobs]]
+id = "build"
+runs-on = ["pods"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "mac"
+runs-on = ["mac"]
+runners = [4]
+steps = ["check"]
+"#;
+
+#[test]
+fn a_workflow_both_sides_edit_runs_as_the_two_merge() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow_at(&mut store, &[], Some(TWO_JOBS), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(TWO_JOBS_ON_PODS), TIME as i64 + 1);
+    let main = with_workflow_at(&mut store, &[base], Some(ON_CHANGE), TIME as i64 + 2);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), main, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+
+    open_topic(&mut rig);
+
+    let head = topic.to_hex();
+    assert_eq!(jobs_at(&rig, &head), ["build"]);
+    assert_eq!(check_of(&rig, &head, "build").job.runs_on, ["pods"]);
+}
+
+#[test]
+fn a_workflow_both_sides_edit_that_does_not_merge_errs_its_run() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let ours = ON_CHANGE.replace("make", "make all");
+    let theirs = ON_CHANGE.replace("make", "make it");
+    let base = with_workflow_at(&mut store, &[], Some(ON_CHANGE), TIME as i64);
+    let topic = with_workflow_at(&mut store, &[base], Some(ours.as_str()), TIME as i64 + 1);
+    let main = with_workflow_at(&mut store, &[base], Some(theirs.as_str()), TIME as i64 + 2);
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), main, "refs/heads/main"),
+            (zero(), topic, "refs/heads/topic"),
+        ],
+    );
+
+    open_topic(&mut rig);
+
+    let head = topic.to_hex();
+    assert!(checks(&rig, &head).is_empty());
+    let status = statuses(&rig, &head)
+        .into_iter()
+        .find(|status| status.context == "ci.toml")
+        .expect("the file's run reports its error");
+    assert_eq!(status.state, CheckState::Errored);
+}

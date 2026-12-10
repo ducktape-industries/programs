@@ -637,11 +637,20 @@ merge line, ends every going run; a newer push to a branch, or a newer dispatch,
 while none of its checks has started, and a started run goes on to its end unless a newer run of
 the same file on its line passes whole first, which ends what it still runs.
 
+A change's runs read `.forge/workflows` as the change merges it: the change's and the target
+head's folders merged three ways from their merge base, as a squash merges them, so a branch cut
+before its target dropped or added a job runs the target's jobs; a file both changed that does
+not merge is a run with an error and no check. A push
+to a branch ends, as `Superseded`, every going check of its open changes whose job the files
+read so no longer define, and cancels its compute run; a change that closes or merges ends
+every going check of its line.
+
 Each check is `Waiting` until every job it `needs` passed (`Skipped` once one ended otherwise),
 then `Queued`, `Running`, and ends `Passed`, `Failed`, `Errored` (its runner broke, not the
 code) or `Superseded`. Every change of state is the commit's status `<file>#<job>` reported by
 forge's own account (a superseded check's is `Superseded { by }`, naming the commit the newer run
-checks, or none when its change left its merge line; a check superseded by a run at its own commit,
+checks, or none when its change left its merge line, closed or merged, or its target stopped
+defining its job; a check superseded by a run at its own commit,
 a rerun or a newer dispatch there, reports nothing, since that run owns the commit's status), so
 `RequireStatus` names forge's account as the reporter. A job naming
 `runners` (account numbers) is queued for those accounts alone: one of them sends `Claim {
@@ -675,7 +684,8 @@ writes nothing. A merge line's staged commit runs only the jobs the repository r
 (`RequireStatus` contexts `<file>#<job>` reported by forge) and what they need; a required
 file or job that cannot run there reports `Errored` on its context, so the line takes the
 change out rather than waiting, and a changed requirement restages the line. `Rerun { check
-}` (any account) queues an ended check again, with the jobs that need it. A red check or run
+}` (any account) queues an ended check again, with the jobs that need it; a change's check
+whose job the change's workflow files, read as above, no longer define is refused. A red check or run
 of a push or dispatch is told to whoever pushed or dispatched, in the room `notify.channel`
 names. `AdoptRequired { from, after, limit }` (the validators' vote or an account holding
 forge's name; forge's own next page) asks every required status the program `from`'s account

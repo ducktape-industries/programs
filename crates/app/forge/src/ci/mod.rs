@@ -78,7 +78,8 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 target: branch_target(reference, old.clone()),
                 ..started(repo, commit, event, by.clone())
             };
-            start(ctx, &started)
+            start(ctx, &started)?;
+            withdraw_what_targets_left(ctx, repo, reference)
         }
         Watched::Dispatched {
             repo,
@@ -128,6 +129,14 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         } => {
             let why = format!("superseded: change {n} left its merge line: {reason}");
             supersede(ctx, repo, &merge_line(*n), &why, None)
+        }
+        Watched::Closed { repo, n, .. } => {
+            let why = format!("superseded: change {n} closed");
+            supersede(ctx, repo, &change_line(*n), &why, None)
+        }
+        Watched::Merged { repo, n, .. } => {
+            let why = format!("superseded: change {n} merged");
+            supersede(ctx, repo, &change_line(*n), &why, None)
         }
         _ => Ok(()),
     }
@@ -217,7 +226,7 @@ pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Err
 }
 
 fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
-    let files = match workflow_files(ctx, started.repo, started.commit) {
+    let files = match workflows_of(ctx, started) {
         Ok(files) => files,
         Err(refused) => {
             record(
@@ -382,43 +391,158 @@ fn unrunnable(
 
 type Files = Vec<(String, Result<String, String>)>;
 
+const UNMERGED: &str = "the change and its target both changed it, and the two do not merge";
+
 fn workflow_files(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Files, Error> {
     let bounds = load_bounds(ctx)?;
     let reading = crate::reads::reading(ctx, repo, &bounds, bounds.tree_walk)?;
-    let root = reading.tree_id(commit)?;
+    let folder = workflow_folder(&reading, commit)?;
+    folder_files(&reading, folder)
+}
+
+fn workflows_of(ctx: &QueryCtx, started: &Started) -> Result<Files, Error> {
+    let of_a_change = matches!(
+        started.event,
+        CiEvent::Opened { .. } | CiEvent::Updated { .. }
+    );
+    match &started.target {
+        Some(target) if of_a_change => {
+            change_workflow_files(ctx, started.repo, started.commit, &target.commit)
+        }
+        _ => workflow_files(ctx, started.repo, started.commit),
+    }
+}
+
+fn change_workflow_files(
+    ctx: &QueryCtx,
+    repo: &str,
+    head: &str,
+    target: &str,
+) -> Result<Files, Error> {
+    let bounds = load_bounds(ctx)?;
+    let reading = crate::reads::reading(ctx, repo, &bounds, bounds.tree_walk)?;
+    let ours = workflow_folder(&reading, head)?;
+    let theirs = workflow_folder(&reading, target)?;
+    if ours == theirs {
+        return folder_files(&reading, ours);
+    }
+    let base = reading.result(gitcore::walk::merge_base(
+        &reading.store,
+        &reading.oid(head)?,
+        &reading.oid(target)?,
+        crate::ops::cap(bounds.log_walk),
+    ))?;
+    let Some(base) = base else {
+        return folder_files(&reading, ours);
+    };
+    let at_base = workflow_folder(&reading, &base.to_hex())?;
+    if at_base == ours {
+        return folder_files(&reading, theirs);
+    }
+    if at_base == theirs {
+        return folder_files(&reading, ours);
+    }
+    let (Some(ours), Some(theirs)) = (ours, theirs) else {
+        return Err(wrong_state(format!(
+            "the change and its target both changed {WORKFLOWS}, and one of them removed it"
+        )));
+    };
+    let merge = reading.result(gitcore::merge::trees(
+        &reading.store,
+        at_base.as_ref(),
+        &ours,
+        &theirs,
+        crate::ops::cap(bounds.merge_cost),
+    ))?;
+    merged_files(&reading, &merge)
+}
+
+fn workflow_folder(
+    reading: &crate::reads::Reading<'_>,
+    at: &str,
+) -> Result<Option<gitcore::Oid>, Error> {
+    let root = reading.tree_id(at)?;
     let found = reading.result(gitcore::walk::tree_at_path(
         &reading.store,
         &root,
         WORKFLOWS.as_bytes(),
     ))?;
     let Some(folder) = found.filter(|entry| entry.mode == gitcore::Mode::Directory) else {
+        return Ok(None);
+    };
+    Ok(Some(folder.id))
+}
+
+fn folder_files(
+    reading: &crate::reads::Reading<'_>,
+    folder: Option<gitcore::Oid>,
+) -> Result<Files, Error> {
+    let Some(folder) = folder else {
         return Ok(Vec::new());
     };
     let mut files = Vec::new();
-    for entry in reading.tree(&folder.id)?.entries {
-        let name = String::from_utf8_lossy(&entry.name).into_owned();
-        let file = matches!(
-            entry.mode,
-            gitcore::Mode::Regular | gitcore::Mode::Executable
-        );
-        let is_workflow_file = file && name.ends_with(".toml");
-        if !is_workflow_file {
-            continue;
+    for entry in reading.tree(&folder)?.entries {
+        if let Some(name) = workflow_name(entry.mode, &entry.name) {
+            files.push((name, blob_text(reading, &entry.id)?));
         }
-        let blob = reading.blob(&entry.id, None)?;
-        let text = match blob.content {
-            Content::Text => {
-                String::from_utf8(blob.bytes).map_err(|_| "it is not UTF-8".to_owned())
-            }
-            Content::Oversize => Err(format!(
-                "it is {} bytes, more than forge answers whole (its Bounds.blob_bytes)",
-                blob.size
-            )),
-            Content::Binary | Content::Gitlink => Err("it is not text".to_owned()),
+    }
+    Ok(files)
+}
+
+fn merged_files(
+    reading: &crate::reads::Reading<'_>,
+    merge: &gitcore::merge::Merge,
+) -> Result<Files, Error> {
+    let tree = match merge.objects.get(&merge.tree) {
+        Some(object) => reading.result(gitcore::Tree::parse(&object.body, reading.hash))?,
+        None => reading.tree(&merge.tree)?,
+    };
+    let clash = |name: &[u8]| merge.conflicts.iter().any(|conflict| conflict.path == name);
+    let mut files = Vec::new();
+    for entry in tree.entries {
+        let Some(name) = workflow_name(entry.mode, &entry.name) else {
+            continue;
+        };
+        let text = match merge.objects.get(&entry.id) {
+            _ if clash(&entry.name) => Err(UNMERGED.to_owned()),
+            Some(object) => utf8(object.body.clone()),
+            None => blob_text(reading, &entry.id)?,
         };
         files.push((name, text));
     }
+    for conflict in &merge.conflicts {
+        let name = String::from_utf8_lossy(&conflict.path).into_owned();
+        let named = files.iter().any(|(file, _)| *file == name);
+        if !named && name.ends_with(".toml") {
+            files.push((name, Err(UNMERGED.to_owned())));
+        }
+    }
     Ok(files)
+}
+
+fn workflow_name(mode: gitcore::Mode, name: &[u8]) -> Option<String> {
+    let name = String::from_utf8_lossy(name).into_owned();
+    let file = matches!(mode, gitcore::Mode::Regular | gitcore::Mode::Executable);
+    (file && name.ends_with(".toml")).then_some(name)
+}
+
+fn blob_text(
+    reading: &crate::reads::Reading<'_>,
+    id: &gitcore::Oid,
+) -> Result<Result<String, String>, Error> {
+    let blob = reading.blob(id, None)?;
+    Ok(match blob.content {
+        Content::Text => utf8(blob.bytes),
+        Content::Oversize => Err(format!(
+            "it is {} bytes, more than forge answers whole (its Bounds.blob_bytes)",
+            blob.size
+        )),
+        Content::Binary | Content::Gitlink => Err("it is not text".to_owned()),
+    })
+}
+
+fn utf8(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes).map_err(|_| "it is not UTF-8".to_owned())
 }
 
 #[derive(Default)]
@@ -1326,6 +1450,10 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         )));
     }
     let run = load_run(ctx, check.run)?;
+    let left = target_jobs(ctx, &run)?.filter(|(_, jobs)| !jobs.contains(&check.job.id));
+    if let Some((target, _)) = left {
+        return Err(wrong_state(left_job(&run, &target, &check.job.id)));
+    }
     let checks = of_run(ctx, check.run)?;
     queue_again(ctx, &run, &checks, &check)
 }
@@ -1413,22 +1541,96 @@ fn end_on_line(
     superseding_commit: Option<&str>,
 ) -> Result<(), Error> {
     for check in of_run(ctx, run)? {
-        if !check.state.going() {
-            continue;
+        if check.state.going() {
+            end_superseded(ctx, check, why, superseding_commit)?;
         }
-        let mut check = check;
-        check.state = CiState::Superseded;
-        check.finished = Some(ctx.env().height);
-        check.summary = why.to_owned();
-        check.reporter = Some(own(ctx)?);
-        let_go(ctx, &check);
-        CI_CHECKS.put(ctx, &check.id, &check);
-        report_status(ctx, &check, superseding_commit.map(str::to_owned))?;
     }
     keep_newest_passed_outputs(ctx, run, &of_run(ctx, run)?)?;
     CI_LINES.remove(ctx, &(repo.to_owned(), line.to_vec(), run));
     CI_KEEP_STARTED.remove(ctx, &run);
     Ok(())
+}
+
+fn end_superseded(
+    ctx: &ExecCtx,
+    mut check: CiCheck,
+    why: &str,
+    superseding_commit: Option<&str>,
+) -> Result<(), Error> {
+    check.state = CiState::Superseded;
+    check.finished = Some(ctx.env().height);
+    check.summary = why.to_owned();
+    check.reporter = Some(own(ctx)?);
+    let_go(ctx, &check);
+    CI_CHECKS.put(ctx, &check.id, &check);
+    report_status(ctx, &check, superseding_commit.map(str::to_owned))
+}
+
+fn withdraw_what_targets_left(ctx: &ExecCtx, repo: &str, reference: &[u8]) -> Result<(), Error> {
+    crate::state::index_open_changes_by_target_once(ctx, repo)?;
+    let open = crate::state::OPEN_CHANGES_BY_TARGET;
+    let into = open.prefix_of(&(repo.to_owned(), reference.to_vec()));
+    for (_, _, n) in open.scan(ctx, into)? {
+        let on = (repo.to_owned(), change_line(n));
+        for (_, _, run) in CI_LINES.scan(ctx, CI_LINES.prefix_of(&on))? {
+            withdraw_left_jobs(ctx, run)?;
+        }
+    }
+    Ok(())
+}
+
+fn withdraw_left_jobs(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let checks = of_run(ctx, id)?;
+    if ended_all(&checks) {
+        return Ok(());
+    }
+    let run = load_run(ctx, id)?;
+    let Ok(Some((target, jobs))) = target_jobs(ctx, &run) else {
+        return Ok(());
+    };
+    let left: Vec<CiCheck> = checks
+        .into_iter()
+        .filter(|check| check.state.going() && !jobs.contains(&check.job.id))
+        .collect();
+    if left.is_empty() {
+        return Ok(());
+    }
+    for check in left {
+        let why = left_job(&run, &target, &check.job.id);
+        end_superseded(ctx, check, &why, None)?;
+    }
+    release(ctx, id)
+}
+
+fn target_jobs(ctx: &QueryCtx, run: &CiRun) -> Result<Option<(CiTarget, Vec<String>)>, Error> {
+    let n = match run.event {
+        CiEvent::Opened { n } | CiEvent::Updated { n } => n,
+        _ => return Ok(None),
+    };
+    let Some(target) = change_target(ctx, &run.repo, n)? else {
+        return Ok(None);
+    };
+    let files = change_workflow_files(ctx, &run.repo, &run.commit, &target.commit)?;
+    let Some((_, text)) = files.into_iter().find(|(name, _)| *name == run.workflow) else {
+        return Ok(Some((target, Vec::new())));
+    };
+    let Ok(parsed) = text.and_then(|text| workflow::parse(&text)) else {
+        return Ok(None);
+    };
+    let jobs = match parsed.starts_on(&run.event) {
+        true => parsed.jobs.into_iter().map(|job| job.id).collect(),
+        false => Vec::new(),
+    };
+    Ok(Some((target, jobs)))
+}
+
+fn left_job(run: &CiRun, target: &CiTarget, job: &str) -> String {
+    format!(
+        "superseded: {} on {} at {} defines no job {job}",
+        run.workflow,
+        target.branch,
+        short(&target.commit)
+    )
 }
 
 fn overtake(ctx: &ExecCtx, passed: &CiRun) -> Result<(), Error> {
