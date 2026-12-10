@@ -2114,32 +2114,63 @@ fn zip_of(names: &[&str], comment: &str) -> Vec<u8> {
     bytes
 }
 
+const SITE_OBJECT: [u8; 32] = [11; 32];
+const ARCHIVE_OBJECT: [u8; 32] = [12; 32];
+const SITE_CHUNK: [u8; 32] = [13; 32];
+const ARCHIVE_CHUNK: [u8; 32] = [14; 32];
+
 fn zips_host(cx: &mut TestAppContext, site: Vec<u8>, archive: Vec<u8>) {
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.host()
-        .handle::<BlobGet>(|id| Ok(stored(&id, png(96, 96))));
-    cx.host().handle::<Ask<files::Files>>(move |query| {
+    let named = |id: [u8; 32]| format!("sha256:{}", abi::hex(&id[..]));
+    let object = |size: usize, chunk: [u8; 32]| {
+        abi::encode(&files::FileObj {
+            size: size as u64,
+            chunks: vec![BlobId::Sha256(chunk)],
+            meta: Default::default(),
+        })
+    };
+    let held = [
+        (named(SITE_OBJECT), object(site.len(), SITE_CHUNK)),
+        (named(ARCHIVE_OBJECT), object(archive.len(), ARCHIVE_CHUNK)),
+        (named(SITE_CHUNK), site),
+        (named(ARCHIVE_CHUNK), archive),
+    ];
+    cx.host().handle::<BlobGet>(move |id| {
+        let found = held.iter().find(|(named, _)| *named == id);
+        Ok(found.map(|(_, bytes)| bytes.clone()))
+    });
+    cx.host().handle::<Ask<files::Files>>(|query| {
         Ok(match query {
-            files::Query::Read {
-                path, offset, len, ..
-            } => {
-                let bytes = match path.ends_with("site.zip") {
-                    true => &site,
-                    false => &archive,
+            files::Query::Stat { path, .. } => {
+                let file = match path.ends_with("site.zip") {
+                    true => SITE_OBJECT,
+                    false => ARCHIVE_OBJECT,
                 };
-                let from = (offset as usize).min(bytes.len());
-                let to = from.saturating_add(len as usize).min(bytes.len());
-                files::Reply::Contents(files::Contents {
-                    snapshot: BlobId::Sha256(SNAPSHOT),
-                    size: bytes.len() as u64,
-                    offset,
-                    bytes: bytes[from..to].to_vec(),
-                    eof: to == bytes.len(),
-                })
+                let node = files::Node::File {
+                    file: BlobId::Sha256(file),
+                    size: 3,
+                    exec: false,
+                };
+                files::Reply::Stat {
+                    snapshot: Some(BlobId::Sha256(SNAPSHOT)),
+                    entry: Some(files::EntryInfo {
+                        path,
+                        node,
+                        meta: Default::default(),
+                    }),
+                }
             }
             query => files_reply(query),
         })
     });
+}
+
+fn files_read(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<Ask<files::Files>>();
+    asked
+        .iter()
+        .filter(|query| matches!(query, files::Query::Read { .. }))
+        .count()
 }
 
 fn zip_file(seq: u64, name: &str, size: u64) -> conversations::Block {
@@ -2181,6 +2212,7 @@ fn a_zip_keeps_its_card_and_draws_its_page_under_it_only_when_it_holds_an_index_
         .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
+    assert_eq!(files_read(&cx), 0, "a zip is read by its chunks");
     assert_eq!(
         (
             card_says(&cx, "chat-message-m3-block-0"),
@@ -2254,29 +2286,25 @@ fn a_site_zip_another_network_sends_keeps_its_card_and_draws_no_page() {
 }
 
 #[test]
-fn a_zip_whose_directory_read_is_refused_keeps_its_card_and_draws_no_page() {
+fn a_zip_whose_chunk_read_is_refused_keeps_its_card_and_draws_no_page() {
     let (mut cx, _view) = opened();
     let site = zip_of(&["index.html"], "");
     let size = site.len() as u64;
     zips_host(&mut cx, Vec::new(), Vec::new());
-    cx.host()
-        .handle::<Ask<files::Files>>(move |query| match query {
-            files::Query::Read { offset, len, .. } if offset + len < size => Err(
-                view::host::Error::new("too_large", "the answer is past what one query carries"),
-            ),
-            files::Query::Read { offset, len, .. } => {
-                let from = offset as usize;
-                let to = (from + len as usize).min(site.len());
-                Ok(files::Reply::Contents(files::Contents {
-                    snapshot: BlobId::Sha256(SNAPSHOT),
-                    size,
-                    offset,
-                    bytes: site[from..to].to_vec(),
-                    eof: to == site.len(),
-                }))
-            }
-            query => Ok(files_reply(query)),
-        });
+    let chunk = format!("sha256:{}", abi::hex(&SITE_CHUNK[..]));
+    let object = abi::encode(&files::FileObj {
+        size,
+        chunks: vec![BlobId::Sha256(SITE_CHUNK)],
+        meta: Default::default(),
+    });
+    let refused = chunk.clone();
+    cx.host().handle::<BlobGet>(move |id| match id == refused {
+        true => Err(view::host::Error::new(
+            "node_failed",
+            "the node holds no such blob",
+        )),
+        false => Ok(Some(object.clone())),
+    });
     let blocks = vec![zip_file(3, "site.zip", size)];
     answer_both(
         &cx.host(),
@@ -2296,13 +2324,11 @@ fn a_zip_whose_directory_read_is_refused_keeps_its_card_and_draws_no_page() {
         .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
-    let reads = cx
-        .host()
-        .requests::<Ask<files::Files>>()
-        .into_iter()
-        .filter(|query| matches!(query, files::Query::Read { .. }))
-        .count();
-    assert_eq!(reads, 2, "the end record, then the refused directory");
+    assert!(
+        cx.host().requests::<BlobGet>().contains(&chunk),
+        "the probe asked for the zip's chunk"
+    );
+    assert_eq!(files_read(&cx), 0, "a zip is read by its chunks");
     assert_eq!(
         (
             card_says(&cx, "chat-message-m3-block-0"),
