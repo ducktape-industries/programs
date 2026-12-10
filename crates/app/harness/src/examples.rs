@@ -78,6 +78,14 @@ pub(crate) fn open_work() -> Op {
     }
 }
 
+pub(crate) fn hand() -> Op {
+    Op::Hand {
+        from: 3746,
+        to: 4854,
+        text: "STEER: rebase on main before you ask for review again.".into(),
+    }
+}
+
 pub(crate) fn book() -> Op {
     Op::Book {
         height: 170000,

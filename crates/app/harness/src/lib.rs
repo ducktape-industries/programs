@@ -372,6 +372,8 @@ mod op {
             from: Option<PlacesFrom>,
             limit: u64,
         } = 80,
+        #[tool_op(description = "As an agent harness runs, from an open conversation of yours (from): hand text to another conversation of yours (to), or to the one that took its place once it closed. It hears the text as a harness notice naming from and the place from was opened bound to, and wakes with it as with anything it hears; while it is asking, the text waits until its turn settles. Refused for a conversation of another agent, for from itself, for empty text, for a closed one no conversation took the place of, and for one kept outside harness.", example = examples::hand)]
+        Hand { from: u64, to: u64, text: String } = 81,
     }
 }
 pub use op::Op;
@@ -2314,6 +2316,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("place", Value::text(place.key())),
             ],
         ),
+        Op::Hand { from, to, .. } => (
+            format!("Hand text from conversation {from} to conversation {to}"),
+            vec![
+                field("from", Value::count(*from)),
+                field("to", Value::count(*to)),
+            ],
+        ),
         Op::CloseBound { resource } => (
             format!("Close the conversations bound to {}", resource.key()),
             Vec::new(),
@@ -2448,6 +2457,7 @@ fn op_variants_only_append() {
             "SetOwners",
             "MoveQueued",
             "RekeyPlaces",
+            "Hand",
         ]
     );
 }

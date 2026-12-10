@@ -179,6 +179,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::FillUsageStats { .. }
         | Op::FillWaitsNotOver { .. }
         | Op::OpenWork { .. }
+        | Op::Hand { .. }
         | Op::IndexChannels { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed

@@ -187,3 +187,24 @@ fn a_notice_left_out_keeps_its_kind_and_carries_the_note() {
         "harness left-out of=wait-over\nframe 9 is too large"
     );
 }
+
+#[test]
+fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has_one() {
+    let handed = |place| HarnessNotice::Handed {
+        from: 4854,
+        place,
+        height: 900,
+        text: "STEER: rebase first.".into(),
+    };
+    assert_eq!(
+        words(&handed(None)),
+        "harness handed from=4854 block=900\nSTEER: rebase first."
+    );
+    let bound = Some(Place::Channel {
+        channel: "j-w".into(),
+    });
+    assert_eq!(
+        words(&handed(bound)),
+        "harness handed from=4854 post=chat:room:j-w block=900\nSTEER: rebase first."
+    );
+}

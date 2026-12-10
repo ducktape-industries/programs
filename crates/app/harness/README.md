@@ -376,14 +376,23 @@ facts of each kind of `HarnessNotice`: a wait or a wake over (`WaitOver`, `WakeO
 run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a room's rules
 (`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
-a model change asked (`ModelChange`), and what a streamed tool call said or how its end was lost
-(`Call`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
+a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
+(`Call`), and text another conversation of the same agent handed it (`Handed`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
 line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
 It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
 bound to the place as `OpenThread` binds, its first input is the handoff, and when it closes the
 conversation that opened it (or that one's heir) is told, with the topic it set. A `Renew` heir
 keeps that tie.
+`Hand { from, to, text }`, sent as the agent from one of its open conversations (`from`), gives
+text to another conversation of the same agent (`to`), or to the heir of one that closed. It
+hears it as `Handed`, naming `from` and the place `from` was opened bound to, and wakes with it
+through a `Resume` harness sends itself, as `OpenWork` and `Renew` wake the conversation they
+give input, so the sender's own call never runs the other conversation's turn; a conversation
+that is asking holds it until its turn settles. It is refused for another agent's conversation, for
+`from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
+(`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
+conversation by its number, not through a place.
 Each message reaches one conversation of the agent: one that ends a message wait reaches
 the waiting conversation alone, as its wake, and no other conversation is told it; else it
 goes to the conversation bound to its place, else to the canonical one. Its places run from

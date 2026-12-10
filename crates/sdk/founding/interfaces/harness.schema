@@ -2962,6 +2962,11 @@
               12,
               "LeftOut",
               "HarnessNotice__LeftOut"
+            ],
+            [
+              13,
+              "Handed",
+              "HarnessNotice__Handed"
             ]
           ]
         }
@@ -3034,6 +3039,33 @@
               [
                 "removed",
                 "Vec<ContextPiece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }
@@ -4656,6 +4688,11 @@
               80,
               "RekeyPlaces",
               "Op__RekeyPlaces"
+            ],
+            [
+              81,
+              "Hand",
+              "Op__Hand"
             ]
           ]
         }
@@ -4990,6 +5027,29 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }

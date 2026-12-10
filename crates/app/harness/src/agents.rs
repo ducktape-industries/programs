@@ -453,7 +453,9 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          stands, which people read beside its name; set it again when that changes.\n\
          - Work: open_work opens a work conversation of yours bound to a place (a chat \
          channel or thread, or a resource's conversation), starting from a handoff you \
-         write; this conversation is told when it closes.\n\
+         write; this conversation is told when it closes. harness `hand` (network_call) \
+         gives text to another open conversation of yours, named by its number (harness \
+         `bound` lists them), which hears it naming this one and wakes.\n\
          - Writes: everything written here is written as account {number}, sent by harness, \
          and the network allows only what it allows that account or harness.\n\
          - Tools: each tool call runs in a later block, and its result arrives before the next \

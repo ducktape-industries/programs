@@ -437,6 +437,62 @@ pub(crate) fn work_closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<Option<u64>,
     Ok(Some(told.id))
 }
 
+pub(crate) fn hand(ctx: &ExecCtx, from: u64, to: u64, text: String) -> Result<(), Error> {
+    let sender = thread(ctx, from)?;
+    let by = ctx.sender_account()?;
+    if sender.agent != by {
+        return Err(unauthorized(format!(
+            "conversation {from} is not account {by}'s: an agent hands text from a conversation of its own"
+        )));
+    }
+    if sender.closed {
+        return Err(wrong_state(format!(
+            "conversation {from} is closed: hand text from an open one"
+        )));
+    }
+    if text.trim().is_empty() {
+        return Err(invalid(
+            "a hand carries text: say what the other conversation is to hear",
+        ));
+    }
+    let mut told = thread(ctx, to)?;
+    if told.agent != by {
+        return Err(unauthorized(format!(
+            "conversation {to} is not account {by}'s: an agent hands text to a conversation of its own"
+        )));
+    }
+    if told.closed {
+        let Some(heir) = heir(ctx, to)? else {
+            return Err(wrong_state(format!(
+                "conversation {to} is closed and no conversation took its place"
+            )));
+        };
+        told = heir;
+    }
+    if told.id == from {
+        return Err(invalid(format!(
+            "conversation {from} hands text to another conversation of its agent, not to itself"
+        )));
+    }
+    if crate::external::is_external(ctx, told.id) {
+        return Err(wrong_state(format!(
+            "conversation {} is kept outside harness, which gives it no input",
+            told.id
+        )));
+    }
+    let notice = crate::HarnessNotice::Handed {
+        from,
+        place: crate::channels::opened_bound(&sender),
+        height: ctx.env().height,
+        text,
+    };
+    crate::turns::say(ctx, &mut told, Body::Harness { notice })?;
+    THREADS.put(ctx, &told.id, &told);
+    let next = crate::Op::Resume { thread: told.id };
+    ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
+    Ok(())
+}
+
 pub(crate) fn rebound(ctx: &ExecCtx, old: &ThreadRow, place: Place) -> Result<ThreadRow, Error> {
     let agent = agent_named(ctx, old.agent)?;
     let key = (old.agent, place.key());

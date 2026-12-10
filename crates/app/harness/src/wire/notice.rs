@@ -1,7 +1,7 @@
 //! The one text a notice of harness's own reads as to a model: `harness`, its kind and its keys on
 //! the first line, each left out when it has no value, then what it carries.
 use crate::{
-    CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, PromptHunk, RoomRules,
+    CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, Place, PromptHunk, RoomRules,
 };
 
 pub(crate) fn words(notice: &HarnessNotice) -> String {
@@ -48,11 +48,7 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             topic,
         } => {
             let mut keys = vec![format!("conversation={conversation}")];
-            if let Some(place) = place {
-                let post = super::heard::address_words(&place.address());
-                keys.push(format!("post={post}"));
-                keys.extend(place.root().map(|root| format!("thread={root}")));
-            }
+            keys.extend(place_keys(place.as_ref()));
             keys.push(format!("block={height}"));
             (keys, topic.clone().unwrap_or_default())
         }
@@ -113,7 +109,28 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             (keys, carried)
         }
         HarnessNotice::LeftOut { kind, note } => (vec![format!("of={kind}")], note.clone()),
+        HarnessNotice::Handed {
+            from,
+            place,
+            height,
+            text,
+        } => {
+            let mut keys = vec![format!("from={from}")];
+            keys.extend(place_keys(place.as_ref()));
+            keys.push(format!("block={height}"));
+            (keys, text.clone())
+        }
     }
+}
+
+fn place_keys(place: Option<&Place>) -> Vec<String> {
+    let Some(place) = place else {
+        return Vec::new();
+    };
+    let post = super::heard::address_words(&place.address());
+    let mut keys = vec![format!("post={post}")];
+    keys.extend(place.root().map(|root| format!("thread={root}")));
+    keys
 }
 
 fn call_said(said: &CallSaid) -> (Vec<String>, String) {

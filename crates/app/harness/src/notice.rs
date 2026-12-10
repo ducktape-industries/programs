@@ -1,5 +1,6 @@
 //! What harness itself tells a conversation, kept as the facts of each kind: a wait or wake over, a
-//! booked run, a work conversation closed, a room's rules, the network's context, the system prompt.
+//! booked run, a work conversation closed, a room's rules, the network's context, the system prompt,
+//! text another conversation of the same agent handed it.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::{ContextPiece, ModelKept, Place};
@@ -62,6 +63,13 @@ pub enum HarnessNotice {
     },
     /// A notice too large for the model to take whole, by its kind.
     LeftOut { kind: String, note: String },
+    /// Another conversation of the same agent handed this one text.
+    Handed {
+        from: u64,
+        place: Option<Place>,
+        height: u64,
+        text: String,
+    },
 }
 
 /// A room's rules: the meta's own text, or the file a path in it names.
@@ -127,6 +135,7 @@ impl HarnessNotice {
             HarnessNotice::ModelChange { .. } => "model-change",
             HarnessNotice::Call { .. } => "call",
             HarnessNotice::LeftOut { .. } => "left-out",
+            HarnessNotice::Handed { .. } => "handed",
         }
     }
 
