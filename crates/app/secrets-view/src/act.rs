@@ -131,17 +131,28 @@ fn uses_of(detail: &Detail) -> Vec<Use> {
         .collect()
 }
 
+pub(crate) fn origin_use(typed: &str) -> Option<Use> {
+    let (dest, pin) = egress_contract::destination(egress_contract::HTTP, typed, None)?;
+    Some(Use { dest, pin })
+}
+
 pub(crate) async fn add_service(host: Host, detail: Detail, service: String) -> Done {
-    let endpoint = host
-        .query(egress_contract::ask::Endpoint {
-            service: service.clone(),
-        })
-        .await
-        .map_err(said)?;
-    let (dest, pin) = egress_contract::destination(&service, "", endpoint.as_ref())
-        .ok_or("that is not an egress service's name")?;
+    let added = match origin_use(&service) {
+        Some(origin) => origin,
+        None => {
+            let endpoint = host
+                .query(egress_contract::ask::Endpoint {
+                    service: service.clone(),
+                })
+                .await
+                .map_err(said)?;
+            let (dest, pin) = egress_contract::destination(&service, "", endpoint.as_ref())
+                .ok_or("that is neither an egress service's name nor an https origin")?;
+            Use { dest, pin }
+        }
+    };
     let mut uses = uses_of(&detail);
-    uses.push(Use { dest, pin });
+    uses.push(added);
     send(&host, inject(&detail, uses, detail.trusted.clone())).await
 }
 

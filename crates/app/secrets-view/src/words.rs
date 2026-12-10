@@ -18,8 +18,9 @@ pub(crate) const PUT: &str = "Put value";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const NO_VAULT: &str = "No node runs the vault yet, so there is nowhere to put a value.";
 pub(crate) const USES: &str = "Where it may be used";
-pub(crate) const NO_USES: &str = "Nowhere yet: add an egress service or compute.";
-pub(crate) const SERVICE: &str = "Egress service, like github-api";
+pub(crate) const NO_USES: &str = "Nowhere yet: add an egress service, a web origin or compute.";
+pub(crate) const SERVICE: &str =
+    "Egress service or web origin, like github-api or https://api.github.com";
 pub(crate) const ADD_SERVICE: &str = "Add service";
 pub(crate) const ADD_COMPUTE: &str = "Add compute";
 pub(crate) const REMOVE: &str = "Remove";

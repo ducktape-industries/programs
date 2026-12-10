@@ -193,3 +193,14 @@ fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
     let typed = sealed.windows(9).any(|window| window == b"ghp_token");
     assert!(!typed);
 }
+
+#[test]
+fn a_typed_origin_is_an_http_use_and_a_service_name_is_not() {
+    let origin = crate::act::origin_use("https://API.github.com/user?x=1");
+    let expected = secrets::Use {
+        dest: "https://api.github.com".into(),
+        pin: None,
+    };
+    assert_eq!(origin, Some(expected));
+    assert_eq!(crate::act::origin_use("github-api"), None);
+}
