@@ -28,6 +28,7 @@ file.read None ReadFile -> Vec<u8>
 file.release None Vec<u64> -> ()
 file.save None SaveFile -> bool
 host.badge None i64 -> ()
+host.choose_quickchat_agent None u64 -> ()
 host.create_asks None () -> CreateAsk
 host.created None CreateAnswer -> ()
 host.debug None () -> bool
@@ -44,6 +45,7 @@ host.log None String -> ()
 host.methods None () -> Hosted
 host.notice_counts None String -> NoticeCounts
 host.placement None () -> Placement
+host.quickchat_agents None () -> QuickchatAgents
 host.random None u32 -> Vec<u8>
 host.read_places None String -> ReadPlaces
 host.route None () -> String
@@ -410,6 +412,8 @@ Putting = Enum { tag_width: 1, variants: [(0, "Sent", "Putting__Sent"), (1, "Hel
 Putting__Held = Struct { fields: UnnamedFields(["Vec<[u8; 32]>"]) }
 Putting__Sent = Struct { fields: UnnamedFields(["u64"]) }
 Queued = Struct { fields: NamedFields([("key", "Vec<u8>"), ("seq", "u64")]) }
+QuickchatAgent = Struct { fields: NamedFields([("number", "u64"), ("name", "String")]) }
+QuickchatAgents = Struct { fields: NamedFields([("chosen", "Option<u64>"), ("answering", "Vec<QuickchatAgent>")]) }
 ReadFile = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("len", "u64")]) }
 ReadPlace = Struct { fields: NamedFields([("conversation", "String"), ("read_to", "u64"), ("threads", "Vec<(u64, u64)>"), ("since", "u64")]) }
 ReadPlaces = Struct { fields: NamedFields([("places", "Vec<ReadPlace>")]) }
@@ -536,6 +540,7 @@ Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: 
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
+Vec<QuickchatAgent> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "QuickchatAgent" }
 Vec<ReadPlace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPlace" }
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
 Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }

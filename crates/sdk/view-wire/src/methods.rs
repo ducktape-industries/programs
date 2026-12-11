@@ -2267,6 +2267,36 @@ methods! {
     KeyMls, "key.mls", KeysAsk, Vec<u8>;
     /// `key.mls_turn`: a subscription that IS this view's turn on a program's MLS member, exclusive across every view and process of this device: its one item says the turn is held, and the host saves the member as it ends. `unknown_request` before.
     KeyMlsTurn, "key.mls_turn", String, ();
+    /// `host.quickchat_agents`: a subscription to the agent the app opens the view's network's new
+    /// quickchats with, and the agents it offers to choose from ([`QuickchatAgents`]): an item at
+    /// subscribe, then one per change. `unknown_request` before.
+    HostQuickchatAgents, "host.quickchat_agents", (), QuickchatAgents;
+    /// `host.choose_quickchat_agent`: makes the account the app's quickchat agent on the view's
+    /// network, the one choice Spotlight's Ask and Settings show; refused
+    /// [`refusal::MALFORMED_REQUEST`] for an account `answering` does not hold. `unknown_request` before.
+    HostChooseQuickchatAgent, "host.choose_quickchat_agent", u64, ();
+}
+
+/// An item of `host.quickchat_agents`: the agent new quickchats on the view's network open with,
+/// `None` while none is chosen, and the agents that answer the session's account, as the app
+/// offers them to choose.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct QuickchatAgents {
+    pub chosen: Option<u64>,
+    pub answering: Vec<QuickchatAgent>,
+}
+
+/// An agent that answers the session's account, by account number and the name the app shows.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct QuickchatAgent {
+    pub number: u64,
+    pub name: String,
 }
 
 /// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.

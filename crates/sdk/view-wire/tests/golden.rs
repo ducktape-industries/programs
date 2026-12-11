@@ -1393,6 +1393,24 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             vec![2, 3],
         ),
         exchange::<KeyMlsTurn>("chat".into(), ()),
+        exchange::<HostQuickchatAgents>(
+            (),
+            QuickchatAgents {
+                chosen: Some(21),
+                answering: vec![QuickchatAgent {
+                    number: 21,
+                    name: "tech".into(),
+                }],
+            },
+        ),
+        exchange::<HostQuickchatAgents>(
+            (),
+            QuickchatAgents {
+                chosen: None,
+                answering: Vec::new(),
+            },
+        ),
+        exchange::<HostChooseQuickchatAgent>(21, ()),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),
