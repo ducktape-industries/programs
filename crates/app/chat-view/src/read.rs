@@ -1,5 +1,6 @@
-//! Read only loaded visible places, keeping a thread independent from its timeline. The host keeps
-//! where each room was read (`host.read_places`); the pane tells it each place it moves (`host.shown`).
+//! Read only loaded visible places, keeping a thread independent from its timeline, save in a direct
+//! room, whose timeline in view reads its loaded roots' replies. The host keeps where each room was
+//! read (`host.read_places`); the pane tells it each place it moves (`host.shown`).
 use crate::{Chat, state::Page};
 use conversations::ReadPosition;
 use serde::{Deserialize, Serialize};
@@ -288,13 +289,24 @@ impl Chat {
                     .filter(|row| row.thread.is_none())
                     .map(|row| row.seq)
                     .max();
-                if let Some(to) = to.filter(|_| room.at_tail && !room.landed) {
+                let at_tail = room.at_tail && !room.landed;
+                if let Some(to) = to.filter(|_| at_tail) {
                     if position.advance(None, to) {
                         seen.push((room.id.clone(), None));
                     }
                     self.reads
                         .cursors
                         .insert(room.id.clone(), position.timeline);
+                }
+                if at_tail && chat::is_direct(&room.id) {
+                    let replied = (room.messages.ready().into_iter().flatten())
+                        .filter(|row| row.thread.is_none())
+                        .filter_map(|row| Some((row.seq, row.last_reply_seq?)));
+                    for (root, last) in replied {
+                        if position.advance(Some(root), last) {
+                            seen.push((room.id.clone(), Some(root)));
+                        }
+                    }
                 }
             }
             let visible_threads: Vec<&crate::Thread> = match below {

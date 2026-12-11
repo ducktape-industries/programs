@@ -558,7 +558,10 @@ told to the host once and removed, and with it the rows the old notifier posted 
 once (`notify.seen_all`).
 
 Opening a timeline advances only its loaded timeline; a thread advances only while its pane is
-displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
+displayed. Unopened threads stay unread, including when a newer timeline post is read. A direct
+room is the one exception: its timeline in view at its newest also reads each loaded root's replies
+up to the root's `last_reply_seq`, so a two-person conversation in view is read whole, folded
+threads included. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread reply stops
 it. A room's mark compares ids and counts no message: it is lit while the host holds unread
 notices linked into it (`host.notice_counts`), whose number it shows, or while the room's head
