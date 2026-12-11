@@ -2838,6 +2838,21 @@
     "request": null
   },
   {
+    "kind": "slot.unread",
+    "reply": {
+      "items": [
+        {
+          "item": "general",
+          "posted": 1700,
+          "program": "chat",
+          "title": "#general",
+          "unread": 2
+        }
+      ]
+    },
+    "request": null
+  },
+  {
     "kind": "slot.findable",
     "reply": null,
     "request": {

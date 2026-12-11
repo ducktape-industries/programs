@@ -2202,6 +2202,8 @@ methods! {
     WatchSlotRail, "slot.rail", (), SlotRail;
     /// `slot.notices`: a subscription for the slot's view: the notification centre's rows for this network, an item per change, the first at subscribe.
     WatchSlotNotices, "slot.notices", (), SlotNotices;
+    /// `slot.unread`: a subscription for the slot's view: each item this network's notification centre holds unread notices about, with how many, an item per change, the first at subscribe.
+    WatchSlotUnread, "slot.unread", (), SlotUnread;
     /// `slot.findable`: the slot's view hands the host the rows Search matches under Items, replacing the ones it handed before.
     SetSlotFindable, "slot.findable", SlotFindable, ();
     /// `host.items`: a subscription, one item per link the host is about to open into this program: the view answers its item with `host.item`.
@@ -2463,6 +2465,28 @@ pub struct SlotNotice {
     pub program: String,
     pub item: String,
     pub title: String,
+    pub posted: u64,
+}
+/// The items the notification centre holds unread notices about on this network, as the slot's view
+/// sees them.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotUnread {
+    pub items: Vec<SlotUnreadItem>,
+}
+/// One item with unread notices: the program and item they name (from `notify.about` or an
+/// attribution change), that item's title, how many are unread, and when the newest was posted.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotUnreadItem {
+    pub program: String,
+    pub item: String,
+    pub title: String,
+    pub unread: u32,
     pub posted: u64,
 }
 /// The rows the slot's view offers Search.

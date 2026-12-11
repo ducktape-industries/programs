@@ -91,7 +91,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 63: `Node::Embed`'s and `Framed`'s `flows`, a frame that flows in its embedder's page.
 // Level 64: `op.submit` of `Approve { n }` to the program the `approvals` role binds asks the person's
 // yes as for the op request `n` sends, so a view offers a link's actions only from this level.
-pub const WIRE_LEVEL: u32 = 64;
+// Level 65: `slot.unread`, the items the notification centre holds unread notices about.
+pub const WIRE_LEVEL: u32 = 65;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;
