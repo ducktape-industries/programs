@@ -67,6 +67,21 @@ fn an_arrowhead_lies_inside_its_edges_box() {
 }
 
 #[test]
+fn a_rect_is_painted_around_the_center_its_box_names() {
+    let mut shape = Shape::default();
+    let bbox = rusty_mermaid_core::BBox {
+        x: 50.,
+        y: 20.,
+        width: 40.,
+        height: 10.,
+    };
+    shape.rect(&bbox, 0., Affine::IDENTITY, Some(black()), None);
+    let boxed = shape.boxed().unwrap();
+    assert_eq!(boxed.origin, [30., 15.]);
+    assert_eq!(boxed.size, [40., 10.]);
+}
+
+#[test]
 fn a_rotated_rect_paints_as_its_turned_corners() {
     let mut shape = Shape::default();
     let turned = Affine::IDENTITY.then(rusty_mermaid_core::Transform::Rotate {

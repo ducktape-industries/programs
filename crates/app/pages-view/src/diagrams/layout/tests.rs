@@ -126,6 +126,41 @@ fn every_kind_draws_once_the_labels_it_measures_are_told() {
 }
 
 #[test]
+fn every_kinds_boxes_are_painted_where_its_scene_centers_them() {
+    let theme = mermaid::Theme::light();
+    for (kind, source) in EXAMPLES {
+        let mut sizes = Sizes::new();
+        if let Laid::Missing(runs) = lay_out(source, &theme, &sizes) {
+            told_sizes(&runs, &mut sizes);
+        }
+        let measuring = Measuring {
+            sizes: &sizes,
+            missing: RefCell::default(),
+        };
+        let scene = rusty_mermaid_diagrams::render_to_scene_with(source, &theme, &measuring)
+            .unwrap_or_else(|error| panic!("{kind}: {error}"));
+        for element in scene.elements() {
+            let Primitive::Rect { bbox, .. } = &element.primitive else {
+                continue;
+            };
+            let mut pieces = Vec::new();
+            draw(&element.primitive, Affine::IDENTITY, &theme, &mut pieces);
+            for piece in pieces {
+                let Piece::Shape(boxed) = piece else {
+                    continue;
+                };
+                let across = boxed.origin[0] + boxed.size[0] / 2. - bbox.x as f32;
+                let down = boxed.origin[1] + boxed.size[1] / 2. - bbox.y as f32;
+                assert!(
+                    across.abs() < 1e-3 && down.abs() < 1e-3,
+                    "{kind}: {bbox:?} painted at {boxed:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn only_labels_never_measured_are_asked() {
     let theme = mermaid::Theme::light();
     let mut sizes = Sizes::new();

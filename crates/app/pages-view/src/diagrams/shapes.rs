@@ -146,10 +146,10 @@ impl Shape {
         stroke: Option<Stroke>,
     ) {
         let corners = [
-            Point::new(bbox.x, bbox.y),
-            Point::new(bbox.x + bbox.width, bbox.y),
-            Point::new(bbox.x + bbox.width, bbox.y + bbox.height),
-            Point::new(bbox.x, bbox.y + bbox.height),
+            Point::new(bbox.left(), bbox.top()),
+            Point::new(bbox.right(), bbox.top()),
+            Point::new(bbox.right(), bbox.bottom()),
+            Point::new(bbox.left(), bbox.bottom()),
         ];
         let geometry = match t.keeps_axes() {
             true => {
