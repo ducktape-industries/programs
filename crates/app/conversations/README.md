@@ -467,13 +467,8 @@ Who takes part in each discussion is one table, `TAKING_PART`: (place, the threa
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
 there, noted as each message lands. attribution is told them as a message's thread people
 (`thread`), `Query::Concerned` answers them to a notifier, and `Query::Followed` reads a
-thread's from it. `FillDiscussions { from, limit }` (anyone) notes the discussion facts of the
-messages kept before conversations noted them, each discussion's people and last responder, and
-moves the rows those people were kept in before (`PARTICIPANTS`, `MENTIONED`) into
-`TAKING_PART`: `limit` messages from the key `from`, in (place, seq) order, answering the key to
-send next, none once every message is read; a newer responder noted already stays. Its first
-page also clears the top-level registrations (`HEARING_TOP_LEVEL`) the `Threads` switch
-replaced. A reply in a thread whose people are still in the old rows moves them as it lands.
+thread's from it. `FillDiscussions` (op 45) filled these facts in once for the messages kept
+before them and is refused now, kept as a variant so its tag stays taken.
 
 ## Owed responses
 

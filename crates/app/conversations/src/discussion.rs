@@ -1,15 +1,10 @@
 //! The discussion each message is said in and who takes part in it, one fact for every place:
 //! a thread, or the top level of a place that uses no threads. The turn, attribution and the
 //! readers of who follows a thread all read it from here.
-use std::collections::BTreeMap;
-
-use ::program::{Error, ExecCtx, QueryCtx};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
 
 use crate::attributed::mentioned;
-use crate::state::{
-    HEARING_TOP_LEVEL, LAST_RESPONDERS, MENTIONED, MESSAGES, PARTICIPANTS, TAKING_PART, message,
-    seq_key,
-};
+use crate::state::TAKING_PART;
 use crate::{AccountNumber, MsgRow, Principal, Resource, Switch};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,11 +44,11 @@ pub(crate) fn in_room(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
 
 pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let discussion = of(ctx, row)?;
-    if let Some(root) = row.thread {
-        carry(ctx, &row.root_key, root, &discussion)?;
-        take_parts(ctx, &discussion, &message(ctx, &row.root_key, root)?)?;
+    let mentions = mentioned(&row.blocks).map(Principal::Account);
+    for who in std::iter::once(row.author.clone()).chain(mentions) {
+        take_part(ctx, &discussion, who, row.seq)?;
     }
-    take_parts(ctx, &discussion, row)
+    Ok(())
 }
 
 pub(crate) fn take_part(
@@ -84,78 +79,8 @@ pub(crate) fn participants_before(
         .collect())
 }
 
-pub(crate) fn fill(ctx: &ExecCtx, from: Option<(String, u64)>, limit: u32) -> Result<(), Error> {
-    let mut range = MESSAGES.prefix_of(&());
-    match &from {
-        Some(from) => range.start = MESSAGES.key(from),
-        None => forget_top_levels(ctx)?,
-    }
-    let read = MESSAGES.scan(ctx, range.limit(u64::from(limit) + 1))?;
-    let mut rows = read.into_iter();
-    let mut kinds = BTreeMap::new();
-    for (_, kept) in rows.by_ref().take(limit as usize) {
-        refill(ctx, &kept.row(), &mut kinds)?;
-    }
-    let next = rows.next().map(|(key, _)| key);
-    ctx.set_return_data(abi::encode(&next));
-    Ok(())
-}
-
-fn take_parts(ctx: &ExecCtx, discussion: &Discussion, row: &MsgRow) -> Result<(), Error> {
-    let mentions = mentioned(&row.blocks).map(Principal::Account);
-    for who in std::iter::once(row.author.clone()).chain(mentions) {
-        take_part(ctx, discussion, who, row.seq)?;
-    }
-    Ok(())
-}
-
-fn carry(ctx: &ExecCtx, root_key: &str, root: u64, into: &Discussion) -> Result<(), Error> {
-    let thread = (seq_key(root_key), root);
-    for (key, first) in PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&thread))? {
-        PARTICIPANTS.remove(ctx, &key);
-        take_part(ctx, into, key.2, first)?;
-    }
-    for (key, first) in MENTIONED.scan(ctx, MENTIONED.prefix_of(&thread))? {
-        MENTIONED.remove(ctx, &key);
-        take_part(ctx, into, key.2, first)?;
-    }
-    Ok(())
-}
-
-fn refill(
-    ctx: &ExecCtx,
-    row: &MsgRow,
-    kinds: &mut BTreeMap<AccountNumber, Option<crate::Kind>>,
-) -> Result<(), Error> {
-    let place_uses_threads = uses_threads(ctx, &row.root_key)?;
-    let discussion = Discussion::of_row(row, place_uses_threads);
-    let opens_a_thread = row.thread.is_none();
-    if opens_a_thread {
-        carry(ctx, &row.root_key, row.seq, &discussion)?;
-    }
-    let opens_no_thread_of_its_own = opens_a_thread && !place_uses_threads;
-    if opens_no_thread_of_its_own {
-        LAST_RESPONDERS.remove(ctx, &(row.root_key.clone(), Some(row.seq)));
-    }
-    take_parts(ctx, &discussion, row)?;
-    let Principal::Account(author) = row.author else {
-        return Ok(());
-    };
-    let known = kinds.get(&author).cloned();
-    let author_kind = match known {
-        Some(kind) => kind,
-        None => {
-            let read = crate::listen::kind(ctx, author)?;
-            kinds.insert(author, read.clone());
-            read
-        }
-    };
-    crate::listen::responded(ctx, row, author_kind.as_ref())
-}
-
-fn forget_top_levels(ctx: &ExecCtx) -> Result<(), Error> {
-    for (program, _) in HEARING_TOP_LEVEL.all(ctx)? {
-        HEARING_TOP_LEVEL.remove(ctx, &program);
-    }
-    Ok(())
+pub(crate) fn walked() -> Result<(), Error> {
+    Err(invalid(
+        "conversations notes each discussion as its messages land: there is nothing to fill",
+    ))
 }

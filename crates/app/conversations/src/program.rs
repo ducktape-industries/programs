@@ -311,7 +311,7 @@ impl Program for Conversations {
                 crate::ops::relay(ctx, &author, key(&resource)?, write)
             }
             Op::Migrate { .. } => crate::names::migrate(),
-            Op::FillDiscussions { from, limit } => crate::discussion::fill(ctx, from, limit),
+            Op::FillDiscussions { .. } => crate::discussion::walked(),
             Op::Responded { owed, at } => crate::owed::responded(ctx, &sender, &owed, at.as_ref()),
             Op::EndedUnanswered { owed } => crate::owed::ended_unanswered(ctx, &sender, owed),
         }

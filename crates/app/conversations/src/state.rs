@@ -18,7 +18,6 @@ type Seq = u64;
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
-pub const HEARING_TOP_LEVEL: Map<String, crate::hearing::TopLevel> = Map::new("hearing-top-level/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const HANDING: Set<String> = Set::new("handing/");
@@ -34,7 +33,6 @@ pub const REACTIONS: Set<(RootKey, Seq, String, Principal)> = Set::new("reaction
 pub const ROOTS: Set<(RootKey, Seq)> = Set::new("root/");
 pub const REPLIES: Set<(RootKey, Seq, Seq)> = Set::new("reply/");
 pub const ANSWERED: Map<(RootKey, Principal, Seq), Seq> = Map::new("answered/");
-pub const PARTICIPANTS: Map<(RootKey, Seq, Principal), Seq> = Map::new("participant/");
 pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
 pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
 pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
@@ -47,7 +45,6 @@ pub const OWED: Map<(AccountNumber, u64), crate::owed::Owed> = Map::new("owed/")
 pub const OWED_AT: Map<(RootKey, RootKey, Seq, AccountNumber), u64> = Map::new("owed-at/");
 pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("taking-part/");
 
-pub const MENTIONED: Map<(RootKey, Seq, Principal), Seq> = Map::new("mentioned/");
 pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
 pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
 pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
@@ -90,7 +87,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MESSAGE_IDS.table(),
     CLIENTS.table(),
     ANSWERED.table(),
-    PARTICIPANTS.table(),
     LISTENERS.table(),
     POSTED.table(),
     LAST_RESPONDERS.table(),
@@ -99,7 +95,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     OWED.table(),
     OWED_AT.table(),
     TAKING_PART.table(),
-    MENTIONED.table(),
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),
@@ -128,7 +123,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PART_HEADS.table(),
     SEQ_PLACES.table(),
     SWITCHES.table(),
-    HEARING_TOP_LEVEL.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

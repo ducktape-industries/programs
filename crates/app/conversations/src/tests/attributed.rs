@@ -15,7 +15,6 @@ use identity_contract::{Kind, Profile};
 use crate::attributed::{
     AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, TURN, WATCH,
 };
-use crate::state::{LAST_RESPONDERS, PARTICIPANTS, TAKING_PART};
 use crate::{Followed, Notices};
 
 const ADA: &[u8] = b"ada-key";
@@ -1211,37 +1210,6 @@ fn reached_answers_the_people_a_post_relates_whom_it_tags_and_the_agent_its_turn
 }
 
 #[test]
-fn fill_discussions_notes_who_takes_part_and_the_last_agent_of_each_discussion_kept_before() {
-    let chain = chain();
-    let scout: &[u8] = b"scout-key";
-    agent_on(&chain, scout, 4);
-    open_general(&chain);
-    post(&chain, ADA, "general", "root", "a question");
-    post_in(&chain, scout, "general", "answer", "an answer", Some(1));
-    {
-        let mut host = chain.host(crate::PROGRAM).borrow_mut();
-        host.state
-            .retain(|key, _| !LAST_RESPONDERS.owns(key) && !TAKING_PART.owns(key));
-    }
-    let mut from = None;
-    let mut sent = 0;
-    loop {
-        let fill = Op::FillDiscussions { from, limit: 1 };
-        let returned = chain.submit(signed(BO), crate::PROGRAM, &fill).unwrap();
-        sent += 1;
-        from = abi::decode::<Option<(String, u64)>>(&returned).unwrap();
-        if from.is_none() {
-            break;
-        }
-    }
-    assert_eq!(sent, 2);
-    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
-    let follow = held(&chain, chat_source("follow"));
-    assert!(follow.contains(&(4, turn())));
-    assert!(follow.contains(&(1, in_thread())));
-}
-
-#[test]
 fn an_untagged_reply_after_an_agents_reply_that_tagged_another_agent_passes_to_its_author() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";
@@ -1427,25 +1395,4 @@ fn in_a_place_that_uses_no_threads_the_agent_that_wrote_last_takes_an_untagged_w
     let follow = held(&chain, chat_source("follow"));
     assert!(follow.contains(&(5, turn())));
     assert!(!follow.contains(&(4, turn())));
-}
-
-#[test]
-fn a_thread_kept_in_the_rows_before_takes_its_people_along_on_its_next_reply() {
-    let chain = chain();
-    open_general(&chain);
-    post(&chain, ADA, "general", "root", "a question");
-    post_in(&chain, CY, "general", "reply", "an answer", Some(1));
-    let kept_before =
-        PARTICIPANTS.key(&(room("general").key(), 1u64, crate::Principal::Account(3)));
-    {
-        let mut host = chain.host(crate::PROGRAM).borrow_mut();
-        host.state.retain(|key, _| !TAKING_PART.owns(key));
-        host.state.insert(kept_before.clone(), abi::encode(&2u64));
-    }
-    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
-    let follow = held(&chain, chat_source("follow"));
-    assert!(follow.contains(&(3, in_thread())));
-    assert!(follow.contains(&(1, in_thread())));
-    let host = chain.host(crate::PROGRAM).borrow();
-    assert!(!host.state.contains_key(&kept_before));
 }

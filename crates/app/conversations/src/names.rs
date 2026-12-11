@@ -151,11 +151,11 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Register { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }
+        | Op::FillDiscussions { .. }
         | Op::RegisterHearing { .. }
         | Op::Switch { .. }
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
-        | Op::FillDiscussions { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::EndedUnanswered { .. } => Ok(()),
         Op::Responded { at, .. } => at.iter_mut().try_for_each(|at| names.address(at)),

@@ -6997,10 +6997,6 @@
                 "u64"
               ],
               [
-                "participant/",
-                "u64"
-              ],
-              [
                 "listener/",
                 "u64"
               ],
@@ -7030,10 +7026,6 @@
               ],
               [
                 "taking-part/",
-                "u64"
-              ],
-              [
-                "mentioned/",
                 "u64"
               ],
               [
@@ -7147,10 +7139,6 @@
               [
                 "switches/",
                 "bool"
-              ],
-              [
-                "hearing-top-level/",
-                "TopLevel"
               ]
             ]
           }
@@ -7173,42 +7161,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "TopLevel",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Listeners",
-              "TopLevel__Listeners"
-            ],
-            [
-              1,
-              "AsThread",
-              "TopLevel__AsThread"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "TopLevel__AsThread",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "TopLevel__Listeners",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],

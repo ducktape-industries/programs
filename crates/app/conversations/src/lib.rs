@@ -91,10 +91,9 @@ pub use text::{
 pub mod tables {
     pub use crate::state::{
         ACCESS, ANSWERED, COMMITS, EMOJIS, FOLLOWED, FOLLOWING, GROUPS, HEADS, HOOKS, KEY_PACKAGES,
-        LEASES, LISTENERS, LISTENING, MENTIONED, MESSAGE_IDS, MESSAGES, MLS_BODIES, NOTICES,
-        PARTICIPANTS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS,
-        ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, TAKING_PART, WELCOMES, WORDS,
-        WRAPS,
+        LEASES, LISTENERS, LISTENING, MESSAGE_IDS, MESSAGES, MLS_BODIES, NOTICES, PLACE_WATCHERS,
+        POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SAVED, SAVED_AT,
+        SEALED_BODIES, SWEPT, TAKING_PART, WELCOMES, WORDS, WRAPS,
     };
     pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, PART_HEADS};
 }
@@ -316,7 +315,7 @@ pub enum Op {
         thread: Option<u64>,
         answering: bool,
     } = 44,
-    #[tool_op(description = "Note the discussion facts of the messages kept before conversations noted them: who takes part in each discussion (everyone who wrote or was tagged there, with the first seq), each discussion's last responder, and the rows those facts were kept in before. Up to limit messages from the key from, in (place, seq) order; the first page (from none) also clears the top-level registrations threads replaced. Returns the key to send next, none once every message is read. Anyone may.", returns = Option<(String, u64)>, example = examples::fill_discussions)]
+    #[tool_op(description = "Refused: conversations notes who takes part in each discussion and its last responder as each message lands, and the messages kept before that were filled in once, so there is nothing to fill.", returns = Option<(String, u64)>, example = examples::fill_discussions)]
     FillDiscussions {
         from: Option<(String, u64)>,
         limit: u32,

@@ -45,25 +45,6 @@ pub struct Hearing {
     pub level: Level,
 }
 
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum TopLevel {
-    Listeners = 0,
-    AsThread = 1,
-}
-
 pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
     let Some(program) = crate::opened::program_of(ctx)? else {
         return Err(unauthorized(

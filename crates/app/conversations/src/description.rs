@@ -299,7 +299,7 @@ pub fn describe(op: &Op) -> Description {
             vec![field("owed", Value::text(owed.to_string()))],
         ),
         Op::FillDiscussions { limit, .. } => (
-            "Note discussions",
+            "Note discussions (refused: each is noted as it lands)",
             vec![field("limit", Value::text(limit.to_string()))],
         ),
     };
