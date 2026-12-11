@@ -22,7 +22,9 @@ Show older control above the first row, where a list that scrolls itself pages t
 first row comes into view; a thread under its root has no edge to drag. Where a list stands is the
 page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for (find, a
 burst) still ask the list to reveal it, which a host at wire level 63 carries out by scrolling the
-page; the end a pane opens at and the row it holds as older ones load ask nothing of it. A pane frame, and any
+page. The reader's own post asks for the end of a timeline that follows its tail, so the host
+takes the page to its own end, under the composer, and keeps it there as rows arrive until the
+reader scrolls off it. The end a pane opens at and the row it holds as older ones load ask nothing of it. A pane frame, and any
 frame under an earlier host, fills the box its embedder lays out and scrolls inside it.
 
 Framed at a part of a resource (a page's block, or the page's own comments at its title block),

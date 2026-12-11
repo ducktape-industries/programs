@@ -1,6 +1,6 @@
-//! The opened task: its head (title, status, who and when, its people) stays at the top; under it
-//! the body alone scrolls its brief and NOW, its links folded under one head (each a card that
-//! unfolds what it links in place) and its conversation with the task's steps as rows.
+//! The opened task: its head (title, status, who and when, its people) and its links' fold row stay
+//! at the top; under them the body alone scrolls the open links (each a card that unfolds what it
+//! links in place), its brief and NOW, and its conversation with the task's steps as rows.
 use std::collections::BTreeMap;
 
 use view::Div;
@@ -144,7 +144,7 @@ fn by_kind(rows: &[(String, Option<String>)]) -> Vec<(Option<&str>, Members<'_>)
         .collect()
 }
 
-fn linked(
+fn links_row(
     view: &mut Tasks,
     ladder: &Ladder,
     theme: &Theme,
@@ -159,14 +159,26 @@ fn linked(
         false => links.rows.len().to_string(),
     };
     let fold = links_head(view.links_open, shown, ladder, theme, cx);
-    let folded = div()
-        .flex()
-        .flex_col()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(fold);
-    if !view.links_open {
-        return Some(folded);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(fold),
+    )
+}
+
+fn link_cards(
+    view: &mut Tasks,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Option<Div> {
+    let links = held(view.links.as_ref());
+    let folded = !view.links_open || links.rows.is_empty();
+    if folded {
+        return None;
     }
     let groups = by_kind(&links.rows);
     let kinded = groups.iter().any(|(kind, _)| kind.is_some());
@@ -175,7 +187,9 @@ fn linked(
         .flex_col()
         .gap(design::space::SM)
         .px(design::space::BLOCK)
-        .py(design::space::SM);
+        .py(design::space::SM)
+        .border_b_1()
+        .border_color(theme.border);
     let frame_h = px(view.frame_h);
     for (kind, members) in groups {
         let heading = match kind {
@@ -194,7 +208,7 @@ fn linked(
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
         cards = cards.child(design::button("more-links", "More", ladder, theme, more).small());
     }
-    Some(folded.child(cards))
+    Some(cards)
 }
 
 fn links_head(
@@ -313,21 +327,23 @@ pub(crate) fn task_page(
     let top = head(view, &task, ladder, theme, cx)
         .id("task-head")
         .flex_none();
+    let links = links_row(view, ladder, theme, cx).map(|row| row.flex_none());
+    let cards = link_cards(view, ladder, theme, cx);
     let facts = brief_now(view, &task, ladder, theme, cx);
-    let links = linked(view, ladder, theme, cx);
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),
     };
     let body = div()
         .id("task-body")
+        .track_scroll(&view.body)
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
         .overflow_y_scroll()
+        .children(cards)
         .child(facts)
-        .children(links)
         .child(conversation);
-    page.child(top).child(body)
+    page.child(top).children(links).child(body)
 }

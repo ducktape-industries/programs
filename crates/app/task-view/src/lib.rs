@@ -79,6 +79,8 @@ pub struct Tasks {
     showing: Option<String>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
+    #[serde(skip)]
+    pub(crate) body: view::ScrollHandle,
 }
 
 /// One task as the list shows it: its item and what its bar spans.
@@ -405,6 +407,7 @@ impl Tasks {
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
             self.opened = task;
+            self.body.set_offset(Default::default());
             self.rows_rev += 1;
             *self.task = Loadable::Idle;
             *self.brief = Loadable::Idle;
@@ -438,6 +441,9 @@ impl Tasks {
 
     pub(crate) fn toggle_links(&mut self, cx: &mut Context<Self>) {
         self.links_open = !self.links_open;
+        if self.links_open {
+            self.body.set_offset(Default::default());
+        }
         cx.notify();
     }
 

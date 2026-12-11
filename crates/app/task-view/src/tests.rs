@@ -947,20 +947,26 @@ fn holds(node: &view::wire::Node, key: &str) -> bool {
 }
 
 #[test]
-fn the_head_stays_above_a_body_that_scrolls_the_folded_links_and_the_conversation() {
+fn the_head_and_the_links_row_stay_above_a_body_that_scrolls_the_open_links_and_the_talk() {
     let mut cx = routed(false, "1188");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    assert!(
-        !holds(cx.node("task-body"), "task-head"),
-        "the head stays at the top while the body scrolls"
-    );
+    for pinned in ["task-head", "task-links"] {
+        assert!(
+            !holds(cx.node("task-body"), pinned),
+            "{pinned} stays at the top while the body scrolls"
+        );
+    }
     assert!(cx.find("link-0-unfold").is_none(), "the links start folded");
     cx.simulate_click("task-links");
     cx.run_until_parked();
     let last = format!("link-{}-unfold", LONG_LINKS - 1);
     let body = cx.node("task-body");
-    for part in ["task-links", "link-0-unfold", &last, "task-talk-frame"] {
+    assert!(
+        !holds(body, "task-links"),
+        "the links row stays at the top once they open"
+    );
+    for part in ["link-0-unfold", &last, "task-talk-frame"] {
         assert!(holds(body, part), "{part} is in the body that scrolls");
     }
     let scrolled = cx.style("task-body");
@@ -1019,5 +1025,42 @@ fn the_conversation_flows_in_the_body_that_scrolls_the_page() {
     assert!(
         *flows,
         "a host from level 63 lays it out at its content's height in the body"
+    );
+}
+
+fn body_put_at_top(host: &view::testing::FakeHost) -> usize {
+    (host.requests::<view::methods::HostWidget>().iter())
+        .map(|command| format!("{command:?}"))
+        .filter(|command| command.contains("ScrollTo") && command.contains("task-body"))
+        .count()
+}
+
+#[test]
+fn opening_the_links_or_another_task_puts_the_body_at_its_top() {
+    let mut cx = routed(false, "1188");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let opened = body_put_at_top(&cx.host());
+    assert!(opened >= 1, "a task opens at its top");
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
+    assert_eq!(
+        body_put_at_top(&cx.host()),
+        opened + 1,
+        "the links open at the top of the body, right under their row"
+    );
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
+    assert_eq!(
+        body_put_at_top(&cx.host()),
+        opened + 1,
+        "folding them moves nothing"
+    );
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.run_until_parked();
+    assert_eq!(
+        body_put_at_top(&cx.host()),
+        opened + 2,
+        "another task opens at its top"
     );
 }
