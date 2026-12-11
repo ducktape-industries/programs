@@ -387,9 +387,12 @@ that is asking holds it until its turn settles. It is refused for another agent'
 `from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
 conversation by its number, not through a place.
-Each message reaches one conversation of the agent: one that ends a message wait reaches
-the waiting conversation alone, as its wake, and no other conversation is told it; else it
-goes to the conversation bound to its place, else to the canonical one. Its places run from
+Each message reaches one conversation of the agent. One said to it (its turn, a tag, a notice)
+goes to the conversation bound to its place where there is one, and ends a message wait of
+that conversation alone: a wait another conversation keeps there stays. Elsewhere, and for a
+message the agent only watches, one that ends a message wait reaches the waiting conversation
+alone, as its wake, and no other conversation is told it; else it goes to the canonical one.
+Its places run from
 the most specific (a thread, then its channel or part, then the whole resource of a part),
 and at each a conversation bound to the place itself comes before one bound to a resource
 that covers it (`Covers`, below).

@@ -61,7 +61,8 @@ pub trait Place {
     fn who(&self, account: AccountNumber) -> Result<Who, Error>;
     /// Who listens there, the earliest to choose first, the owner's default before any choice.
     fn listening(&self) -> Result<Vec<AccountNumber>, Error>;
-    /// The agent that wrote last in the message's part: its thread, or its place's top level.
+    /// The agent holding the message's part (its thread, or its place's top level): the last agent
+    /// to write there, or in a thread the agent a person's tag there last passed the turn to.
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error>;
     /// The place's agents a person's `@agents` calls.
     fn agents(&self) -> Result<Vec<AccountNumber>, Error>;
@@ -77,6 +78,8 @@ pub enum Turn {
     Nobody,
     /// One account.
     One(AccountNumber),
+    /// The first agent the message's tags name, which holds its thread from then on.
+    Tagged(AccountNumber),
     /// Several agents: the place's for a person's top-level `@agents`, or a notice's.
     Agents(Vec<AccountNumber>),
 }
@@ -85,7 +88,7 @@ impl Turn {
     pub fn takers(self) -> Vec<AccountNumber> {
         match self {
             Turn::Nobody => Vec::new(),
-            Turn::One(account) => vec![account],
+            Turn::One(account) | Turn::Tagged(account) => vec![account],
             Turn::Agents(agents) => agents,
         }
     }
@@ -202,7 +205,7 @@ fn first_tagged_agent(said: &Said, place: &impl Place) -> Result<Turn, Error> {
             continue;
         }
         if takes_a_call(place.who(account)?) {
-            return Ok(Turn::One(account));
+            return Ok(Turn::Tagged(account));
         }
     }
     Ok(Turn::Nobody)

@@ -426,17 +426,17 @@ The first branch that matches decides:
   resource) is not the one a reply answers: it takes the message only after the agent the
   message answers, as the next branch says.
 - A person's untagged top-level message passes it to an agent that listens there, by its choice
-  or as the owner the resource's program has hear everything: of them, the one that wrote last at
-  the top level, else the one that chose first, the owner before anyone. With none listening, and
-  in a thread, it goes to the agent that wrote last in that part (the thread, its root included,
-  or the place's top level) unless that agent cut the place to `Mentions` or turned it `Off`;
+  or as the owner the resource's program has hear everything: of them, the top level's last
+  responder (below), else the one that chose first, the owner before anyone. With none listening, and
+  in a thread, it goes to that part's last responder (the thread, its root included, or the
+  place's top level) unless that agent cut the place to `Mentions` or turned it `Off`;
   else to the first agent answering at a part around it, the nearest part first; else to the
   owner the resource's program has hear everything, which hears its threads too;
   else to nobody. An agent that chose Listen hears only the top level: a thread no agent
   answered there reaches it by a tag.
 - A program whose top level goes on as a thread (`RegisterHearingAt` with `AsThread`; pages,
   whose page conversation has no threads) skips the listeners: its top level passes an untagged
-  message as a thread does, to the agent that wrote last there, else to the owner it has hear
+  message as a thread does, to its last responder, else to the owner it has hear
   everything, else to nobody.
 
 `Answer { resource, thread, answering }` is its sender's word that it answers at a resource's
@@ -453,7 +453,11 @@ one that takes its word back when it lets the place go, also once the agent is s
 revoked and can say nothing of its own.
 
 An agent's post makes it its part's last responder (`LAST_RESPONDERS`), a newer post only, and a
-top-level post the last responder of the thread it roots too. A post
+top-level post the last responder of the thread it roots too. A person's message whose tag
+passes the turn to an agent makes that agent the last responder of the thread it is said in, or
+of the thread it roots when it is said at the top level, so a person's untagged reply after a
+tag goes to the agent tagged, also before it has answered. A tag never moves the top level's
+last responder: an untagged top-level message still goes to listeners and posts alone. A post
 keeps whom its turn went to (`TURNS`), and its edit relates the same accounts again, so
 attribution sees nothing new and nobody wakes twice; deleting it takes the turn back.
 `Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by

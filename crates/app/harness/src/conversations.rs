@@ -65,15 +65,31 @@ pub(crate) fn route(
     places: &[String],
     place: String,
 ) -> Result<(ThreadRow, String, bool), Error> {
+    let bound = bound_for(ctx, agent, places)?;
+    or_canonical(ctx, agent, bound, place)
+}
+
+pub(crate) fn bound_for(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    places: &[String],
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
     if crate::agents::keeps_one(ctx, &agent.path) {
-        let row = conversation(ctx, agent, &place)?;
-        return Ok((row, place, false));
+        return Ok(None);
     }
-    if let Some(found) = heard_at(ctx, agent.number, places)? {
-        return Ok(found);
+    heard_at(ctx, agent.number, places)
+}
+
+pub(crate) fn or_canonical(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    bound: Option<(ThreadRow, String, bool)>,
+    place: String,
+) -> Result<(ThreadRow, String, bool), Error> {
+    match bound {
+        Some(found) => Ok(found),
+        None => Ok((conversation(ctx, agent, &place)?, place, false)),
     }
-    let row = conversation(ctx, agent, &place)?;
-    Ok((row, place, false))
 }
 
 pub(crate) fn heard_at(

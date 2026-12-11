@@ -318,7 +318,13 @@ pub(crate) fn pass_turn(ctx: &ExecCtx, row: &MsgRow, author: Option<&Kind>) -> R
         row,
         stated: crate::hearing::stated(ctx, &row.root_key)?,
     };
-    let takers = crate::turn::passed(&said, &place)?.takers();
+    let passed = crate::turn::passed(&said, &place)?;
+    if said.by_person
+        && let crate::turn::Turn::Tagged(agent) = passed
+    {
+        crate::listen::tagged(ctx, row, agent)?;
+    }
+    let takers = passed.takers();
     if !takers.is_empty() {
         TURNS.put(ctx, &(row.root_key.clone(), row.seq), &takers);
     }

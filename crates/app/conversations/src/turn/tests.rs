@@ -213,12 +213,12 @@ fn a_tag_passes_to_the_first_tagged_agent_past_people_the_author_and_agents_off(
         tags: &tags,
         ..top(TECH)
     };
-    assert_eq!(turn(said, &place), Turn::One(REVIEWER));
+    assert_eq!(turn(said, &place), Turn::Tagged(REVIEWER));
     let said = Said {
         tags: &tags,
         ..reply(PERSON)
     };
-    assert_eq!(turn(said, &place), Turn::One(TECH));
+    assert_eq!(turn(said, &place), Turn::Tagged(TECH));
 }
 
 #[test]
@@ -398,7 +398,7 @@ fn at_a_top_level_that_goes_on_as_a_thread_a_tag_and_an_agents_call_still_decide
         tags: &tags,
         ..top(PERSON)
     };
-    assert_eq!(turn(tagged, &place), Turn::One(REVIEWER));
+    assert_eq!(turn(tagged, &place), Turn::Tagged(REVIEWER));
     let calling = Said {
         calls_agents: true,
         ..top(PERSON)
@@ -488,7 +488,7 @@ fn an_agent_answering_there_takes_no_tag_of_another_no_agents_word_and_nothing_o
         ..reply(PERSON)
     };
     let place = Fake::new().answers(TECH);
-    assert_eq!(turn(tagged, &place), Turn::One(CHIEF));
+    assert_eq!(turn(tagged, &place), Turn::Tagged(CHIEF));
     assert_eq!(turn(reply(GRACE), &place), Turn::Nobody);
     let mentions = Fake::new().answers(TECH).hears(TECH, Hears::Mentions);
     assert_eq!(turn(reply(PERSON), &mentions), Turn::One(TECH));

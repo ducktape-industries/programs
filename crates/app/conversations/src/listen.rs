@@ -252,11 +252,25 @@ pub(crate) fn responded(
     let own_thread = row.thread.is_none().then_some(row.seq);
     let parts = [Some(row.thread), own_thread.map(Some)];
     for thread in parts.into_iter().flatten() {
-        let part = (row.root_key.clone(), thread);
-        let newest = (LAST_RESPONDERS.get(ctx, &part)?).is_none_or(|(_, seq)| seq < row.seq);
-        if newest {
-            LAST_RESPONDERS.put(ctx, &part, &(agent, row.seq));
-        }
+        hold(ctx, row, thread, agent)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn tagged(ctx: &ExecCtx, row: &MsgRow, agent: AccountNumber) -> Result<(), Error> {
+    hold(ctx, row, Some(row.thread.unwrap_or(row.seq)), agent)
+}
+
+fn hold(
+    ctx: &ExecCtx,
+    row: &MsgRow,
+    thread: Option<u64>,
+    agent: AccountNumber,
+) -> Result<(), Error> {
+    let part = (row.root_key.clone(), thread);
+    let newest = (LAST_RESPONDERS.get(ctx, &part)?).is_none_or(|(_, seq)| seq < row.seq);
+    if newest {
+        LAST_RESPONDERS.put(ctx, &part, &(agent, row.seq));
     }
     Ok(())
 }

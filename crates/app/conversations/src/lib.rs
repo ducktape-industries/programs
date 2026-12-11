@@ -257,7 +257,7 @@ pub enum Op {
     WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
-    #[tool_op(description = "Note each part's last responder (the agent that wrote last in a thread or at a place's top level, which an untagged message's turn reads) from the messages kept before conversations noted it: up to limit messages from the key from, in (place, seq) order; a newer one noted already stays. Returns the key to send next, none once every message is read. Anyone may.", returns = Option<(String, u64)>, example = examples::fill_responders)]
+    #[tool_op(description = "Note each part's last responder (the agent that wrote last in a thread or at a place's top level, or that a person's tag in a thread passed the turn to, which an untagged message's turn reads) from the agents' messages kept before conversations noted it: up to limit messages from the key from, in (place, seq) order; a newer one noted already stays. Returns the key to send next, none once every message is read. Anyone may.", returns = Option<(String, u64)>, example = examples::fill_responders)]
     FillResponders {
         from: Option<(String, u64)>,
         limit: u32,

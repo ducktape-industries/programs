@@ -1343,3 +1343,20 @@ fn a_reply_goes_to_the_agent_it_answers_before_the_agent_answering_at_its_room()
     assert!(reply.contains(&(5, turn())));
     assert!(!reply.contains(&(4, turn())));
 }
+
+#[test]
+fn a_persons_tag_hands_the_thread_to_the_agent_it_tags_before_that_agent_answers() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    let quiet: &[u8] = b"quiet-key";
+    agent_on(&chain, scout, 4);
+    agent_on(&chain, quiet, 5);
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, quiet, "general", "asked", "which one?", Some(1));
+    post_in(&chain, BO, "general", "tag", "<@4> you take it", Some(1));
+    post_in(&chain, BO, "general", "more", "and one more thing", Some(1));
+    let more = held(&chain, chat_source("more"));
+    assert!(more.contains(&(4, turn())));
+    assert!(!more.contains(&(5, turn())));
+}

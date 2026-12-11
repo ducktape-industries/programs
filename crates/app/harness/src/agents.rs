@@ -9,7 +9,7 @@ use attribution::{Actor, Change, Kind as Changed, Reason, Source};
 use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 
 use crate::config::Pin;
-use crate::conversations::{binding, conversation, current, route};
+use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
 use crate::heard_text::heard_text;
 use crate::hearing::Heard;
 use crate::pictures::{self, Picture};
@@ -498,7 +498,6 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
 
 struct Designation {
     place: String,
-    places: Vec<String>,
     heard_at: Option<String>,
     envelope: Envelope,
     pictures: Vec<Picture>,
@@ -653,7 +652,6 @@ fn designation(
         };
         return Ok(Designation {
             place,
-            places: Vec::new(),
             heard_at,
             envelope,
             pictures: Vec::new(),
@@ -706,7 +704,6 @@ fn reacted(
     Ok(Designation {
         place: Place::at(&crate::rooms::room(&row), None)?.key(),
         heard_at: places.first().cloned(),
-        places,
         envelope,
         pictures: Vec::new(),
         room: Some(crate::rooms::room(&row)),
@@ -816,7 +813,6 @@ fn said_in(
     Ok(Designation {
         place: Place::at(&crate::rooms::room(&row), None)?.key(),
         heard_at: places.first().cloned(),
-        places,
         envelope,
         pictures: pictures::of_message(&row.blocks),
         room: Some(crate::rooms::room(&row)),
@@ -956,11 +952,18 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let posted = posted(ctx, &change)?;
     let takes_turn = why == Heard::Turn;
     let why = taken_as(why, posted.as_ref(), agent.number);
-    let woke = waited(ctx, &agent, &change, &actor, why)?;
     let seen = (change.source.clone(), change.revision);
     let said_elsewhere = posted.is_none();
     let wakes = takes_turn || said_elsewhere;
+    let places = match &posted {
+        Some(row) => places_of(&crate::rooms::room(row), row.thread)?,
+        None => Vec::new(),
+    };
+    let at_its_place = bound_for(ctx, &agent, &places)?;
+    let its_place = at_its_place.as_ref().map(|(row, _, _)| row.id);
     if !wakes {
+        let delivered_there = its_place.filter(|_| why.said_to_the_agent());
+        let woke = waited(ctx, &agent, &change, &actor, why, delivered_there)?;
         if woke.is_some() {
             LAST.put(ctx, &agent.number, &seen);
         }
@@ -970,6 +973,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         });
     }
     if !answers(ctx, &agent, &actor)? {
+        let woke = waited(ctx, &agent, &change, &actor, why, None)?;
         let (reported, undelivered) = match woke {
             Some(_) => {
                 LAST.put(ctx, &agent.number, &seen);
@@ -987,13 +991,22 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     LAST.put(ctx, &agent.number, &seen);
     let Designation {
         place,
-        places,
         heard_at,
         envelope,
         pictures,
         room,
     } = designation(ctx, &change, &actor, why)?;
     let queued = posted.as_ref().filter(|_| why.addressed());
+    let review = match &posted {
+        Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
+        None => None,
+    };
+    let bound = match review {
+        Some((row, key)) => Some((row, key, false)),
+        None => at_its_place,
+    };
+    let its_place = bound.as_ref().map(|(row, _, _)| row.id);
+    let woke = waited(ctx, &agent, &change, &actor, why, its_place)?;
     if let Some(waiter) = woke {
         if let Some(row) = queued {
             crate::unanswered::kept(ctx, agent.number, change.seq, row, &envelope, waiter);
@@ -1004,14 +1017,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             ..Hearing::default()
         });
     }
-    let review = match &posted {
-        Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
-        None => None,
-    };
-    let (mut thread, reached, covered) = match review {
-        Some((row, key)) => (row, key, false),
-        None => route(ctx, &agent, &places, place)?,
-    };
+    let (mut thread, reached, covered) = or_canonical(ctx, &agent, bound, place)?;
     if let Some(row) = &posted
         && crate::covers::told_already(ctx, &thread, row, covered)?
     {
@@ -1117,13 +1123,15 @@ fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Er
 
 // the first of the agent's message waits a chat message matches (its channel, its author if the
 // wait names one, a mention or a direct message if it asks for one) ends with the message,
-// whoever wrote it: the conversation it wakes
+// whoever wrote it: the conversation it wakes; where a conversation is bound at the message's
+// place, only that one's waits take it
 fn waited(
     ctx: &ExecCtx,
     agent: &Agent,
     change: &Change,
     actor: &Principal,
     why: Heard,
+    its_place: Option<u64>,
 ) -> Result<Option<u64>, Error> {
     let waits = crate::waits::message_waits(ctx, agent.number)?;
     if waits.is_empty() {
@@ -1141,13 +1149,15 @@ fn waited(
             event: crate::WaitFor::Message {
                 from, mentions_me, ..
             },
+            thread: waiting,
             ..
         }) = crate::waits::wait_row(ctx, wait)?
         else {
             continue;
         };
         let theirs = from.is_none_or(|from| Principal::Account(from) == *actor);
-        if waited_in != channel || !theirs || (mentions_me && !to_me) {
+        let another_is_bound_there = its_place.is_some_and(|bound| bound != waiting);
+        if waited_in != channel || !theirs || (mentions_me && !to_me) || another_is_bound_there {
             continue;
         }
         let quoted = match why {

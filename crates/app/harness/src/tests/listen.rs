@@ -287,7 +287,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
 }
 
 #[test]
-fn a_thread_reply_reaches_only_an_agent_that_answered_in_the_thread() {
+fn a_thread_reply_reaches_an_agent_that_answered_or_was_tagged_in_the_thread() {
     let world = world();
     let chain = &world.chain;
     let thread = listening(&world);
@@ -334,10 +334,11 @@ fn a_thread_reply_reaches_only_an_agent_that_answered_in_the_thread() {
     model_says(chain, says("Mine."), "end_turn");
     block(chain, 8);
     reply("r3", "thanks");
-    assert!(
-        called(chain).is_empty(),
-        "an agent tagged that never answered in the thread takes no untagged follow-up"
+    assert_eq!(
+        called(chain).len(),
+        1,
+        "a person's untagged follow-up goes to the agent the person tagged in the thread"
     );
-    assert_eq!(told("thanks"), None);
+    assert!(told("thanks").is_some());
     assert_eq!(world.threads().len(), 1, "no other conversation opens");
 }

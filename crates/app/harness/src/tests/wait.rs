@@ -709,7 +709,7 @@ fn a_wait_the_replaced_conversation_arms_while_it_finishes_its_turn_moves_to_its
 }
 
 #[test]
-fn a_message_that_ends_a_wait_reaches_the_waiting_conversation_alone() {
+fn a_message_said_where_another_conversation_is_bound_reaches_it_and_leaves_the_wait() {
     let world = schemed();
     let chain = &world.chain;
     let canonical = world.opened("m1", "wait for Ada in ops", Some(WINDOW));
@@ -724,7 +724,7 @@ fn a_message_that_ends_a_wait_reaches_the_waiting_conversation_alone() {
     world.post(ADA, "ops", "o1", &said);
     assert_eq!(
         over(chain, canonical, wait),
-        1,
+        0,
         "{:?}",
         wakes(chain, canonical)
     );
@@ -734,8 +734,8 @@ fn a_message_that_ends_a_wait_reaches_the_waiting_conversation_alone() {
         .map(|body| body.text())
         .filter(|text| text.contains("here it is"))
         .collect();
-    assert_eq!(heard, Vec::<String>::new(), "the bound one is not told");
-    assert_eq!(asking(chain), 1, "only the waiting conversation asks");
+    assert!(!heard.is_empty(), "the bound one is told");
+    assert!(armed(chain, canonical).contains(&wait), "the wait stays");
 }
 
 #[test]
