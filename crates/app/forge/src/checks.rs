@@ -45,7 +45,6 @@ pub(crate) fn status(
             "a status is at most {bound} bytes (Bounds.record_bytes)"
         )));
     }
-    crate::collect::reached(ctx, &crate::collect::hex_roots([&Some(commit.clone())]))?;
     let key = (repo.to_owned(), commit, actor.clone(), row.context.clone());
     STATUSES.put(ctx, &key, &row);
     let (repo, commit, _, _) = key;

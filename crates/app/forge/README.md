@@ -508,7 +508,7 @@ goes, or that is placed on no node, does no collecting.
 
 The roots are every ref of every repository, archived ones included; an open change's oid
 source and the commit and base of each of its reviews; a merged change's merge commit (its
-merged heads, for a merge that recorded none); each commit a status names; and each object a
+merged heads, for a merge that recorded none); and each object a
 `Stage` stored (`STAGED`, with the height it was staged at) for
 `STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after; and the squash a merge
 line staged (`MERGE_STAGED`). Only the height ends a stage: the node sends each stage that
@@ -519,7 +519,8 @@ tree and parents, a tree's entries, a tag's object and a packed entry's delta ba
 no commit: its diff reads while its branch is there, and its record, reviews and conversation
 stay after its branch is deleted and its objects are collected. A merged change keeps its diff:
 `change_heads::load` answers its merge commit as its source head and the target as the merge
-found it as its target head, so the diff is the commit the merge landed.
+found it as its target head, so the diff is the commit the merge landed. A status is no root:
+its row stays readable, and its commit stays only while one of the roots above reaches it.
 
 `OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, and the
 collection forge once ran in its own blocks added what it walked. An object stored before the
@@ -532,10 +533,14 @@ again; the contract's test refuses a declared key that equals another declared o
 lies under the prefix of a declared or retired map or set.
 
 The node reads at moving heights, so no step rests on one snapshot. While a collection is open,
-every object a block names (a ref set or deleted, a change saved, a review, a status, a staged
-merge, an admitted pack) goes into `NAMED` at that height, and `NEWEST_NAMED` keeps the newest.
-The node reads the roots and `OBJECTS` at or after the collection's start, then `NAMED` at the
-height `read` it gives each page, and keeps what those names reach as well. Forge refuses a
+every object a block names (a ref set or deleted, a change saved, a review, a staged merge, an
+admitted pack) goes into `NAMED` at that height, and `NEWEST_NAMED` keeps the newest.
+The node reads the roots and `OBJECTS` at or after the collection's start, then reads `NAMED`
+again before each page and gives the page as `read` the height that read was made at, and keeps
+what those names reach as well. It keeps its walk in forge's own folder on its node (halo grant
+`workdir`): each `Reaches` batch it asked and the children that answered go in `collect/<n>`,
+and `collect/walk` names the collection's start and how many batches it holds, so a node that
+restarts while the same collection is open replays them and walks on from there. Forge refuses a
 `Let` or `Close` whose `read` is older than `NEWEST_NAMED` (`wrong_state`). The node keeps what
 it walked: it reads only the names after its last read, walks what they reach, and sends what
 is still unreached and still held with the newer `read`, until the collection closes or nothing

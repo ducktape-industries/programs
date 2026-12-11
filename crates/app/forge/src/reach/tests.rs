@@ -32,6 +32,21 @@ fn the_closure_of_the_roots_is_kept_and_the_rest_is_unreached() {
 }
 
 #[test]
+fn a_resumed_walk_goes_on_from_the_batches_it_kept() {
+    let mut reach = Reach::resumed([
+        (vec![oid(1)], vec![oid(2), oid(3)]),
+        (vec![oid(2)], vec![oid(4)]),
+    ]);
+    assert!(reach.reaches(&oid(1)) && reach.reaches(&oid(4)));
+    let mut next = reach.next(8);
+    next.sort();
+    assert_eq!(next, vec![oid(3), oid(4)]);
+    reach.found([oid(1), oid(5)]);
+    assert_eq!(reach.next(8), vec![oid(5)]);
+    assert!(reach.walked());
+}
+
+#[test]
 fn a_name_folded_after_the_walk_keeps_its_own_closure() {
     let mut reach = Reach::default();
     reach.keep(oid(1));

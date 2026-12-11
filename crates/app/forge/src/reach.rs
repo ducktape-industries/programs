@@ -1,6 +1,6 @@
 //! The walk a node runs off chain for a collection: every root it read, then each object those
-//! reach a batch at a time, which of the objects forge holds none of them reaches, and whether a
-//! round of its steps ends the pass or goes on with what it walked.
+//! reach a batch at a time (resumed from the batches it kept), which of the objects forge holds
+//! none of them reaches, and whether a round of its steps ends the pass or goes on.
 use std::collections::BTreeSet;
 
 use gitcore::Oid;
@@ -21,6 +21,18 @@ impl Reach {
     pub fn next(&mut self, limit: usize) -> Vec<Oid> {
         let at = self.pending.len().saturating_sub(limit);
         self.pending.split_off(at)
+    }
+
+    pub fn resumed(walks: impl IntoIterator<Item = (Vec<Oid>, Vec<Oid>)>) -> Reach {
+        let mut kept = BTreeSet::new();
+        let mut asked = BTreeSet::new();
+        for (batch, children) in walks {
+            asked.extend(batch.iter().copied());
+            kept.extend(batch);
+            kept.extend(children);
+        }
+        let pending = kept.difference(&asked).copied().collect();
+        Reach { kept, pending }
     }
 
     pub fn found(&mut self, children: impl IntoIterator<Item = Oid>) {

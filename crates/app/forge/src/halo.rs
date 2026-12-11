@@ -1,20 +1,23 @@
 //! forge's placed code: on a node forge is placed on, it follows `UNREACHED` and `NEWEST_NAMED`,
-//! opens a collection once a root went, walks every root off chain and has forge let go of the
-//! objects no root reaches, then closes the collection.
-use abi::role::halo::{Event, FollowAsk, HOLD, QUERY, QueryAsk, SUBMIT};
+//! opens a collection once a root went, walks every root off chain keeping its walk in its own
+//! folder, has forge let go of the objects no root reaches, then closes the collection.
+use abi::role::halo::{
+    Contents, Event, FollowAsk, HOLD, QUERY, QueryAsk, SUBMIT, WORKDIR, WorkdirAsk,
+};
 use gitcore::Oid;
-use program::{Awaiting, Ctx, Error, Program, QueryCtx, Range};
+use program::{Awaiting, Ctx, Error, Program, QueryCtx, Range, code};
 
 use crate::collect::{change_roots, hex_roots, oid_from, review_roots, staged_rooted};
 use crate::reach::{Next, Reach, Round};
 use crate::state::{
-    BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STATUSES,
-    UNREACHED, storage,
+    BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, UNREACHED,
+    storage,
 };
 use crate::{ChangeState, Op, Query, Reply, UnreachedStep};
 
 const PROGRAM: &str = "forge";
 const FOLLOWED: u32 = 1;
+const KEPT: &str = "collect/walk";
 
 pub struct ForgeHalo;
 
@@ -62,34 +65,25 @@ async fn acted(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
+struct Pass {
+    base: u64,
+    reach: Reach,
+    folded: Option<Vec<u8>>,
+    batches: u64,
+}
+
 async fn collected(ctx: &Ctx, base: u64) -> Result<(), Error> {
     let bound = BOUNDS
         .row_of(ctx, PROGRAM)?
         .map(|bounds| bounds.push_walk)
         .ok_or_else(|| storage("forge holds no bounds"))?;
-    let mut reach = Reach::default();
-    let mut lapsed = roots(ctx, base, &mut reach)?;
-    walked(ctx, &mut reach, bound).await?;
-    let mut unreached = objects(ctx, bound)?;
-    let mut folded: Option<Vec<u8>> = None;
-    let mut first = true;
+    let mut pass = resumed(ctx, base).await?;
+    let mut lapsed = roots(ctx, base, &mut pass.reach)?;
+    walked(ctx, &mut pass, bound).await?;
+    let held = objects(ctx, bound)?;
     loop {
-        let read = ctx.env().height;
-        let named = sets_after(ctx, &NAMED, bound, folded.clone())?;
-        folded = named.last().map(|last| NAMED.key(last)).or(folded);
-        reach.found(named.iter().filter_map(|(_, oid)| oid_from(oid)));
-        walked(ctx, &mut reach, bound).await?;
-        unreached = reach.unreached(&unreached);
-        if !first {
-            unreached = still_held(ctx, unreached)?;
-            lapsed = still_staged(ctx, lapsed)?;
-        }
-        first = false;
         let named_before = first_named(ctx)?;
-        let stepped = match let_go(ctx, base, read, &unreached, &lapsed, bound).await {
-            Ok(()) => submit(ctx, UnreachedStep::Close { base, read }).await,
-            refused => refused,
-        };
+        let (stepped, read) = steps(ctx, &mut pass, &held, &mut lapsed, bound).await?;
         let state = UNREACHED.row_of(ctx, PROGRAM)?.unwrap_or_default();
         let round = Round {
             open: state.open.is_some_and(|open| open.at == base),
@@ -102,35 +96,143 @@ async fn collected(ctx: &Ctx, base: u64) -> Result<(), Error> {
     }
 }
 
-async fn let_go(
+async fn steps(
     ctx: &Ctx,
-    base: u64,
-    read: u64,
-    unreached: &[Oid],
-    lapsed: &[Vec<u8>],
+    pass: &mut Pass,
+    held: &[Oid],
+    lapsed: &mut Vec<Vec<u8>>,
     bound: u64,
-) -> Result<(), Error> {
+) -> Result<(Result<(), Error>, u64), Error> {
     let page = usize::try_from(bound).unwrap_or(usize::MAX);
+    let unreached = still_held(ctx, pass.reach.unreached(held))?;
+    *lapsed = still_staged(ctx, std::mem::take(lapsed))?;
     for oids in unreached.chunks(page) {
-        let oids = oids.iter().map(|oid| oid.as_bytes().to_vec()).collect();
+        let read = caught_up(ctx, pass, bound).await?;
+        let oids = (oids.iter())
+            .filter(|oid| !pass.reach.reaches(oid))
+            .map(|oid| oid.as_bytes().to_vec())
+            .collect();
         let step = UnreachedStep::Let {
-            base,
+            base: pass.base,
             read,
             oids,
             unstaged: Vec::new(),
         };
-        submit(ctx, step).await?;
+        if let Err(refused) = submit(ctx, step).await {
+            return Ok((Err(refused), read));
+        }
     }
     for unstaged in lapsed.chunks(page) {
+        let read = caught_up(ctx, pass, bound).await?;
         let step = UnreachedStep::Let {
-            base,
+            base: pass.base,
             read,
             oids: Vec::new(),
             unstaged: unstaged.to_vec(),
         };
-        submit(ctx, step).await?;
+        if let Err(refused) = submit(ctx, step).await {
+            return Ok((Err(refused), read));
+        }
     }
-    Ok(())
+    let read = caught_up(ctx, pass, bound).await?;
+    let base = pass.base;
+    let closed = submit(ctx, UnreachedStep::Close { base, read }).await;
+    Ok((closed, read))
+}
+
+async fn caught_up(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<u64, Error> {
+    let named = sets_after(ctx, &NAMED, bound, pass.folded.clone())?;
+    let read = ctx.env().height;
+    if let Some(last) = named.last() {
+        pass.folded = Some(NAMED.key(last));
+    }
+    pass.reach
+        .found(named.iter().filter_map(|(_, oid)| oid_from(oid)));
+    walked(ctx, pass, bound).await?;
+    Ok(read)
+}
+
+async fn resumed(ctx: &Ctx, base: u64) -> Result<Pass, Error> {
+    let mut pass = Pass {
+        base,
+        reach: Reach::default(),
+        folded: None,
+        batches: 0,
+    };
+    let Some(bytes) = read(ctx, KEPT).await? else {
+        return Ok(pass);
+    };
+    let (kept_base, batches): (u64, u64) = decoded(KEPT, &bytes)?;
+    if kept_base != base {
+        return Ok(pass);
+    }
+    let mut walks = Vec::new();
+    for n in 0..batches {
+        let path = batch_path(n);
+        let bytes = (read(ctx, &path).await?).ok_or_else(|| {
+            storage(format!(
+                "forge's folder holds no {path}, which {KEPT} names"
+            ))
+        })?;
+        let (asked, children): (Vec<Vec<u8>>, Vec<Vec<u8>>) = decoded(&path, &bytes)?;
+        walks.push((oids(&asked), oids(&children)));
+    }
+    pass.reach = Reach::resumed(walks);
+    pass.batches = batches;
+    Ok(pass)
+}
+
+async fn kept(
+    ctx: &Ctx,
+    pass: &mut Pass,
+    asked: Vec<Vec<u8>>,
+    children: Vec<Vec<u8>>,
+) -> Result<(), Error> {
+    write(
+        ctx,
+        batch_path(pass.batches),
+        abi::encode(&(asked, children)),
+    )
+    .await?;
+    pass.batches += 1;
+    write(
+        ctx,
+        KEPT.to_owned(),
+        abi::encode(&(pass.base, pass.batches)),
+    )
+    .await
+}
+
+fn batch_path(n: u64) -> String {
+    format!("collect/{n}")
+}
+
+fn oids(bytes: &[Vec<u8>]) -> Vec<Oid> {
+    bytes.iter().filter_map(|oid| oid_from(oid)).collect()
+}
+
+fn decoded<T: borsh::BorshDeserialize>(path: &str, bytes: &[u8]) -> Result<T, Error> {
+    abi::decode(bytes)
+        .map_err(|fault| storage(format!("forge's folder file {path}: {}", fault.sentence)))
+}
+
+async fn read(ctx: &Ctx, path: &str) -> Result<Option<Vec<u8>>, Error> {
+    let ask = WorkdirAsk::Read {
+        path: path.to_owned(),
+    };
+    match ctx.call_raw(WORKDIR, abi::encode(&ask)).await {
+        Ok(answer) => {
+            let contents: Contents = decoded(path, &answer)?;
+            Ok(Some(contents.bytes))
+        }
+        Err(error) if error.code == code::NOT_FOUND => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+async fn write(ctx: &Ctx, path: String, bytes: Vec<u8>) -> Result<(), Error> {
+    let ask = WorkdirAsk::Write { path, bytes };
+    ctx.call_raw(WORKDIR, abi::encode(&ask)).await.map(drop)
 }
 
 fn still_held(ctx: &QueryCtx, oids: Vec<Oid>) -> Result<Vec<Oid>, Error> {
@@ -176,9 +278,6 @@ fn roots(ctx: &QueryCtx, base: u64, reach: &mut Reach) -> Result<Vec<Vec<u8>>, E
             reach.found(review_roots(&review));
         }
     }
-    for ((_, commit, _, _), _) in maps(ctx, &STATUSES, bound)? {
-        reach.found(hex_roots([&Some(commit)]));
-    }
     for (_, staged) in maps(ctx, &MERGE_STAGED, bound)? {
         reach.found(hex_roots([&Some(staged.commit)]));
     }
@@ -192,27 +291,28 @@ fn roots(ctx: &QueryCtx, base: u64, reach: &mut Reach) -> Result<Vec<Vec<u8>>, E
     Ok(lapsed)
 }
 
-async fn walked(ctx: &Ctx, reach: &mut Reach, bound: u64) -> Result<(), Error> {
+async fn walked(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<(), Error> {
     let batch = usize::try_from(bound).unwrap_or(usize::MAX);
-    while !reach.walked() {
-        let oids: Vec<Vec<u8>> = (reach.next(batch).iter())
+    while !pass.reach.walked() {
+        let asked: Vec<Vec<u8>> = (pass.reach.next(batch).iter())
             .map(|oid| oid.as_bytes().to_vec())
             .collect();
-        let asked = QueryAsk {
+        let query = QueryAsk {
             program: PROGRAM.to_owned(),
-            query: abi::encode(&Query::Reaches { oids }),
+            query: abi::encode(&Query::Reaches {
+                oids: asked.clone(),
+            }),
         };
-        let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+        let answer = ctx.call_raw(QUERY, abi::encode(&query)).await?;
         let reply: Reply = abi::decode(&answer)
             .map_err(|fault| storage(format!("forge's Reaches answer: {}", fault.sentence)))?;
         let Reply::Reaches { children, .. } = reply else {
             return Err(storage("forge answered Reaches with another reply"));
         };
-        let found = children
-            .iter()
-            .flatten()
-            .filter_map(|bytes| oid_from(bytes));
-        reach.found(found);
+        let children: Vec<Vec<u8>> = children.into_iter().flatten().collect();
+        pass.reach
+            .found(children.iter().filter_map(|bytes| oid_from(bytes)));
+        kept(ctx, pass, asked, children).await?;
     }
     Ok(())
 }
