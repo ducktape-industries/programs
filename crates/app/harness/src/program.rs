@@ -183,6 +183,9 @@ impl Program for Harness {
             Query::WorkingOf { at, conversations } => Ok(Reply::WorkingOf(
                 crate::public_activity::working_of(ctx, &at, &conversations)?,
             )),
+            Query::WorkingTurns { conversations } => Ok(Reply::WorkingTurns(
+                crate::public_activity::working_turns(ctx, &conversations)?,
+            )),
             Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),

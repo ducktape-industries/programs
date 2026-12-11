@@ -1,7 +1,7 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
-    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ARMED, CALL_POSITIONS, CALLS, FINAL_ERRORS,
-    FRAMES, RETRIES, THREADS,
+    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED, CALL_POSITIONS,
+    CALLS, FINAL_ERRORS, FRAMES, RETRIES, THREADS,
 };
 use crate::{
     Asking, Body, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
@@ -36,6 +36,21 @@ pub struct ActivityTool {
     pub id: String,
     pub name: String,
     pub state: CallState,
+}
+
+/// How far a conversation's current turn has got: the tools it has called and the last one's name.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TurnSoFar {
+    pub tools: u64,
+    pub latest: String,
+}
+
+/// One conversation's `TurnSoFar`, as `WorkingTurns` answers it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WorkingTurn {
+    pub conversation: u64,
+    pub tools: u64,
+    pub latest: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -166,11 +181,48 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
     for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
         ACTIVITY_CALLS.remove(ctx, &(conversation, call));
     }
+    ACTIVITY_TURNS.remove(ctx, &conversation);
     Ok(())
 }
 
-pub(crate) fn called(ctx: &ExecCtx, conversation: u64, call: &str) {
-    ACTIVITY_CALLS.insert(ctx, &(conversation, call.into()));
+pub(crate) fn called(
+    ctx: &ExecCtx,
+    conversation: u64,
+    call: &str,
+    tool: &str,
+) -> Result<(), Error> {
+    let key = (conversation, call.to_owned());
+    if ACTIVITY_CALLS.has(ctx, &key) {
+        return Ok(());
+    }
+    ACTIVITY_CALLS.insert(ctx, &key);
+    let before = ACTIVITY_TURNS
+        .get(ctx, &conversation)?
+        .map_or(0, |turn| turn.tools);
+    let turn = TurnSoFar {
+        tools: before + 1,
+        latest: tool.to_owned(),
+    };
+    ACTIVITY_TURNS.put(ctx, &conversation, &turn);
+    Ok(())
+}
+
+pub(crate) fn working_turns(
+    ctx: &QueryCtx,
+    conversations: &[u64],
+) -> Result<Vec<WorkingTurn>, Error> {
+    let asked: BTreeSet<u64> = conversations.iter().copied().collect();
+    let mut turns = Vec::new();
+    for conversation in asked {
+        if let Some(turn) = ACTIVITY_TURNS.get(ctx, &conversation)? {
+            turns.push(WorkingTurn {
+                conversation,
+                tools: turn.tools,
+                latest: turn.latest,
+            });
+        }
+    }
+    Ok(turns)
 }
 
 pub(crate) fn wrote(ctx: &ExecCtx, conversation: u64, partial: &Partial) {
@@ -228,6 +280,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
         for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&row.id))? {
             ACTIVITY_CALLS.remove(ctx, &(row.id, call));
         }
+        ACTIVITY_TURNS.remove(ctx, &row.id);
     }
     Ok(())
 }
@@ -511,6 +564,7 @@ fn own_row(key: &[u8]) -> Option<u64> {
     let own = [
         crate::state::ACTIVITY_ORIGINS.key(&()),
         ACTIVITY_CALLS.key(&()),
+        ACTIVITY_TURNS.key(&()),
         CALL_POSITIONS.key(&()),
         RETRIES.key(&()),
         crate::state::PIECES.key(&()),

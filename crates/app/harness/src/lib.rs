@@ -13,7 +13,9 @@ mod codec;
 pub mod config;
 mod context_shares;
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
+mod conversation_link;
 mod conversations;
+pub use conversation_link::{conversation_of, conversation_path};
 mod covers;
 mod deploy;
 mod envelope;
@@ -103,8 +105,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use public_activity::{
-    Activity, ActivityState, ActivityTool, PartsWritten, PostedWork, Working, WorkingWritten,
-    working_in_parts_written, working_written,
+    Activity, ActivityState, ActivityTool, PartsWritten, PostedWork, TurnSoFar, Working,
+    WorkingTurn, WorkingWritten, working_in_parts_written, working_written,
 };
 pub use state::{Written, written};
 
@@ -1843,7 +1845,7 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::PLACES, state::THREADS, state::TOPICS)]
     #[tool_query(
-        description = "The plain-text label of each harness link path a reader shows, a page at a time: an agent's name, or its conversation's topic at a place. Anyone may.",
+        description = "The plain-text label of each harness link path a reader shows, a page at a time: an agent's name, or its conversation's topic at a place or by its number (`<agent>/~<conversation>`). Anyone may.",
         example = examples::link_previews
     )]
     LinkPreviews(::store::labels::LinkPreviews),
@@ -1930,6 +1932,10 @@ pub enum Query {
         conversation: u64,
         page: PageRequest,
     },
+    #[ask(Reply::WorkingTurns(Vec<WorkingTurn>))]
+    #[reads(state::ACTIVITY_TURNS)]
+    #[tool_query(description = "How far each conversation asked has got in its current turn, in conversation order: how many tools it has called and the name of the last one. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::working_turns)]
+    WorkingTurns { conversations: Vec<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1992,6 +1998,7 @@ pub enum Reply {
     AgentCard(Option<Box<AgentCard>>),
     WorkingOf(Vec<Working>),
     BoundPlaces(Option<BoundPlaces>),
+    WorkingTurns(Vec<WorkingTurn>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2532,6 +2539,7 @@ fn query_variants_only_append() {
             "AgentCard",
             "WorkingOf",
             "BoundPlaces",
+            "WorkingTurns",
         ]
     );
 }

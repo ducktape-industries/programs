@@ -119,7 +119,7 @@ pub(crate) fn place(
                 },
             );
         }
-        crate::public_activity::called(ctx, thread.id, call);
+        crate::public_activity::called(ctx, thread.id, call, tool)?;
         return Ok(Placed::Refused(refused));
     }
     crate::usage::tools::started(ctx, thread, call, tool)?;
@@ -142,7 +142,7 @@ pub(crate) fn place(
         }
     };
     CALLS.put(ctx, &key, &row);
-    crate::public_activity::called(ctx, thread.id, call);
+    crate::public_activity::called(ctx, thread.id, call, tool)?;
     Ok(Placed::Relaying)
 }
 
@@ -593,7 +593,7 @@ fn opened_showing(
     };
     CALLS.put(ctx, &(id, call.to_owned()), &row);
     CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
-    crate::public_activity::called(ctx, id, call);
+    crate::public_activity::called(ctx, id, call, tool)?;
     let live = Live {
         call: call.to_owned(),
         outcome: None,

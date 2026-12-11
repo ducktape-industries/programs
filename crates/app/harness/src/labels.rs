@@ -1,8 +1,10 @@
 //! The labels of harness's own links: an agent (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads
-//! as its account's name, and an agent's conversation at a place as its topic, else its title.
+//! as its account's name, and an agent's conversation, at a place or by its number, as its topic,
+//! else its title.
 use ::program::{Error, QueryCtx};
 use store::labels::{Labels, LinkPreviews};
 
+use crate::ThreadRow;
 use crate::agents::profile;
 use crate::queries::{thread_at, topic};
 
@@ -11,6 +13,11 @@ pub(crate) fn link_previews(ctx: &QueryCtx, ask: LinkPreviews) -> Result<Labels,
 }
 
 fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    if let Some((agent, conversation)) = crate::conversation_of(path) {
+        let thread = crate::state::THREADS.get(ctx, &conversation)?;
+        let its_own = thread.filter(|thread| thread.agent == agent);
+        return titled(ctx, agent, its_own);
+    }
     let (agent, place) = match path {
         [create, agent] if create == "create" => (agent, &[][..]),
         [agent, place @ ..] => (agent, place),
@@ -19,9 +26,15 @@ fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     let Ok(agent) = agent.parse() else {
         return Ok(None);
     };
-    if !place.is_empty()
-        && let Some(thread) = thread_at(ctx, agent, place.join("/"))?
-    {
+    let thread = match place.is_empty() {
+        true => None,
+        false => thread_at(ctx, agent, place.join("/"))?,
+    };
+    titled(ctx, agent, thread)
+}
+
+fn titled(ctx: &QueryCtx, agent: u64, thread: Option<ThreadRow>) -> Result<Option<String>, Error> {
+    if let Some(thread) = thread {
         let titled = topic(ctx, thread.id)?
             .filter(|topic| !topic.trim().is_empty())
             .unwrap_or(thread.title);

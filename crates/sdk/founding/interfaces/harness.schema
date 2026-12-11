@@ -8510,6 +8510,11 @@
               83,
               "BoundPlaces",
               "Query__BoundPlaces"
+            ],
+            [
+              84,
+              "WorkingTurns",
+              "Query__WorkingTurns"
             ]
           ]
         }
@@ -9764,6 +9769,21 @@
       }
     ],
     [
+      "Query__WorkingTurns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Queued",
       {
         "struct": {
@@ -10240,6 +10260,11 @@
               70,
               "BoundPlaces",
               "Reply__BoundPlaces"
+            ],
+            [
+              71,
+              "WorkingTurns",
+              "Reply__WorkingTurns"
             ]
           ]
         }
@@ -10912,6 +10937,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Working>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WorkingTurns",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<WorkingTurn>"
             ]
           }
         }
@@ -12081,6 +12118,10 @@
               [
                 "activity-part/",
                 "()"
+              ],
+              [
+                "activity-turn/",
+                "TurnSoFar"
               ],
               [
                 "conversations/",
@@ -13511,6 +13552,25 @@
               ],
               [
                 "content",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TurnSoFar",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tools",
+                "u64"
+              ],
+              [
+                "latest",
                 "String"
               ]
             ]
@@ -15231,6 +15291,19 @@
       }
     ],
     [
+      "Vec<WorkingTurn>",
+      {
+        "sequence": {
+          "elements": "WorkingTurn",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u64>",
       {
         "sequence": {
@@ -15911,6 +15984,29 @@
               ],
               [
                 "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkingTurn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "tools",
+                "u64"
+              ],
+              [
+                "latest",
                 "String"
               ]
             ]

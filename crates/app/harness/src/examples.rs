@@ -458,6 +458,12 @@ pub(crate) fn working_of() -> Query {
     }
 }
 
+pub(crate) fn working_turns() -> Query {
+    Query::WorkingTurns {
+        conversations: vec![11],
+    }
+}
+
 pub(crate) fn working_in_parts() -> Query {
     Query::WorkingInParts {
         resource: ::conversations::Resource::new("ducktape-industries/pages", "page", "7"),

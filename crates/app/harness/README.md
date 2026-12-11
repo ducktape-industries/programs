@@ -884,6 +884,14 @@ these in place of the rows it holds of them and drops the ones asked that are no
 the conversations a turn placed there, those whose own rows it wrote, and whether it wrote a
 binding, which moves where any conversation answers, so `Working` is read again.
 
+`WorkingTurns { conversations }` answers, for each conversation asked that has called a tool
+this turn, in conversation order, how many tools it has called and the last one's name. harness
+writes them where a call is first made (`activity-turn/`) and clears them with the turn's calls,
+so a reader shows the running tool and the count without reading the turn's tools. One
+conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
+`conversation_of`), beside the place links `<agent>/<place>`; `LinkPreviews` labels it as it
+labels a conversation at a place.
+
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, and with no
 answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every

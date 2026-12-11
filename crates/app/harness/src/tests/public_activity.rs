@@ -1740,3 +1740,63 @@ fn working_in_parts_written_names_each_part_placed_and_what_a_block_wrote() {
     let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
     assert!(crate::working_in_parts_written(&bound, &board).bound);
 }
+
+#[test]
+fn a_turn_counts_its_tool_calls_and_names_the_last_until_it_closes() {
+    let world = bound_world();
+    let thread = world.opened("count", "read", Some(WINDOW));
+    let turns = |chain: &MockChain| {
+        let asked = Query::WorkingTurns {
+            conversations: vec![thread + 1, thread],
+        };
+        let Reply::WorkingTurns(turns) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!()
+        };
+        turns
+    };
+    assert!(turns(&world.chain).is_empty());
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([
+            {"type":"tool_use","id":"a","name":"chat_channels","input":{}},
+            {"type":"tool_use","id":"b","name":"chat_messages","input":{}}
+        ]),
+        "tool_use",
+    );
+    assert_eq!(
+        turns(&world.chain),
+        [WorkingTurn {
+            conversation: thread,
+            tools: 2,
+            latest: "chat_messages".into(),
+        }]
+    );
+    world
+        .chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
+        .unwrap();
+    assert!(turns(&world.chain).is_empty());
+}
+
+#[test]
+fn a_conversation_s_link_by_number_reads_as_its_title() {
+    let world = bound_world();
+    let thread = world.opened("titled", "hello", Some(WINDOW));
+    let Reply::Thread(Some(row)) = world
+        .chain
+        .query(PROGRAM, &Query::Thread { thread })
+        .unwrap()
+    else {
+        panic!()
+    };
+    let path: Vec<String> = conversation_path(world.agent, thread).into();
+    let asked = Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![path.clone()],
+        page: PageRequest::first(1),
+    });
+    let Reply::LinkPreviews(labels) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    assert_eq!(labels.items, [(path, Some(row.title))]);
+}
