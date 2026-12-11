@@ -857,7 +857,7 @@ Activity and ActivityTools remain paged current-turn projections, including comp
 `CurrentWork { channel, thread, page }` is available to anyone and selects only active
 conversations in the exact channel timeline (`thread: None`) or thread before applying
 the page limit. It returns the existing Activity reply, with at most one current running
-tool per conversation and public answer text. Waiting, retrying, stopped and off-place
+tool per conversation and public answer text. Waiting, retrying, stopped, held and off-place
 conversations do not consume its output page. Activity and ActivityTools retain their ABI.
 
 `PostedWork { channel, thread, page }` is available to anyone and uses the same
@@ -875,7 +875,11 @@ named by its conversations address (a message anchor in it is dropped), in it or
 under it: the same active-only selection as CurrentWork, over every place in that conversation
 rather than one. Each item is the conversation, its agent, the place it answers (a thread's
 root is the message answered; none answers the conversation itself), its state (Answering while
-a post is being written, else Preparing or Tools) and the post's text so far. A conversation
+a post is being written, else Preparing or Tools; Held where a conversation busy elsewhere
+holds input said there, which it reads once its turn settles: one item for each place it holds
+input from, kept apart from where it works (`HELD_MARKS`, and `HELD_PARTS` for a part's
+resource), and left out only at the place its turn works; they follow the working items in the
+same page) and the post's text so far. A conversation
 bound to a place that is given input with no place of its own (a handoff, a run's result)
 keeps the place it last answered in its bound conversation, or works at its bound place when
 it has answered nothing there.

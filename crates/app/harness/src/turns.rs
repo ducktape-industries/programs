@@ -144,6 +144,9 @@ fn say_from_input(
     pictures::hold(ctx, thread.id, thread.held, pictures);
     HELD.put(ctx, &(thread.id, thread.held), &body)?;
     if let Some(place) = activity {
+        if let Some(at) = crate::Place::of_key(&place) {
+            crate::public_activity::held(ctx, thread.id, &at)?;
+        }
         crate::state::HELD_ACTIVITY.put(ctx, &(thread.id, thread.held), &place);
     }
     if continuation {
@@ -191,7 +194,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
         crate::state::HELD_CONTINUATIONS.remove(ctx, &key);
     }
     thread.held = 0;
-    Ok(())
+    crate::public_activity::read_held(ctx, thread.id)
 }
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {

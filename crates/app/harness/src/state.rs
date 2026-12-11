@@ -54,6 +54,9 @@ pub const HELD: crate::payloads::Payloads<Body> =
     crate::payloads::Payloads::new("held-blob/", "held/");
 pub(crate) const HELD_CONTINUATIONS: Set<(u64, u64)> = Set::new("held-continuation/");
 pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
+pub(crate) const HELD_MARKS: Map<(String, u64, String), Place> = Map::new("held-mark/");
+pub(crate) const HELD_PARTS: Map<(String, String, u64, String), Place> = Map::new("held-part/");
+pub(crate) const HELD_ROOMS: Set<(u64, String)> = Set::new("held-room/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const RELINED: Item<u64> = Item::new("relined/next");
@@ -485,6 +488,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HELD.blob_ids_table(),
     HELD.inline_table(),
     HELD_ACTIVITY.table(),
+    HELD_MARKS.table(),
+    HELD_PARTS.table(),
+    HELD_ROOMS.table(),
     SEALED.table(),
     SEALED_PARTS.table(),
     RELINED.table(),

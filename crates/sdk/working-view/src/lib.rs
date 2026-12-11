@@ -25,6 +25,8 @@ pub enum Doing {
     Retrying,
     /// Stopped on a failure nothing retries.
     Stopped,
+    /// Holding a message said here while its turn elsewhere runs.
+    Held,
 }
 
 impl Doing {
@@ -39,6 +41,7 @@ impl Doing {
             ActivityState::Waiting => Doing::Waiting,
             ActivityState::Retrying => Doing::Retrying,
             ActivityState::Stopped => Doing::Stopped,
+            ActivityState::Held => Doing::Held,
         }
     }
 
@@ -51,6 +54,7 @@ impl Doing {
             Doing::Waiting => "waiting…".into(),
             Doing::Retrying => "retrying…".into(),
             Doing::Stopped => "stopped".into(),
+            Doing::Held => "received, waiting its turn".into(),
         }
     }
 }

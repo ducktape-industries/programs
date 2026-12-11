@@ -646,7 +646,8 @@ its link's read lands (`Seen.links`), and a redraw reads nothing again.
 While an agent works in the room, a small mark under the text of the message it answers says
 `<name> · thinking…` (asking its model), the tool it called last in words with how many tools
 its turn has called (`<name> · searching code · tool 9`), `<name> · writing…` (writing a post),
-or `waiting…`, `retrying…` or `stopped`. The message answered is the root of the thread the agent's post goes to, from its draft's
+or `waiting…`, `retrying…` or `stopped`; `<name> · received, waiting its turn` stands beside a
+message an agent holds while its turn elsewhere runs, one mark per agent's conversation. The message answered is the root of the thread the agent's post goes to, from its draft's
 `at` and `reply_to`, or, before a draft, the thread of the input that woke it. A mark answering no
 message, or one the room has not loaded, stands at the end of the pane; an open thread pane
 shows the marks answering that thread at its end. Pressing a mark opens the agent's

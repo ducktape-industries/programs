@@ -111,3 +111,9 @@ fn a_work_link_names_the_conversation_by_its_number() {
     assert_eq!(harness::conversation_of(&parsed.tail), Some((21, 5280)));
     assert_eq!(work_link("", 21, 5280), None);
 }
+
+#[test]
+fn a_held_message_reads_as_received_and_waiting_its_turn() {
+    assert_eq!(Doing::of(&ActivityState::Held, None), Doing::Held);
+    assert_eq!(Doing::Held.words(), "received, waiting its turn");
+}

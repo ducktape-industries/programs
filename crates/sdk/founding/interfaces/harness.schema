@@ -245,6 +245,11 @@
               5,
               "Stopped",
               "ActivityState__Stopped"
+            ],
+            [
+              6,
+              "Held",
+              "ActivityState__Held"
             ]
           ]
         }
@@ -252,6 +257,14 @@
     ],
     [
       "ActivityState__Answering",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Held",
       {
         "struct": {
           "fields": "empty"
@@ -12226,6 +12239,18 @@
               [
                 "held-activity/",
                 "String"
+              ],
+              [
+                "held-mark/",
+                "Place"
+              ],
+              [
+                "held-part/",
+                "Place"
+              ],
+              [
+                "held-room/",
+                "()"
               ],
               [
                 "sealed/",

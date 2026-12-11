@@ -13,7 +13,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   it again (`read`) on each harness change it hears.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
-  while it runs tools; `writing…`, `waiting…`, `retrying…` and `stopped`. `tool_words` holds the
+  while it runs tools; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
+  conversation busy elsewhere holds a message said here. `tool_words` holds the
   words for the tools agents use most, and any other tool reads as its name.
 - `Shown` and `mark`: the mark's words and face on the agent tint. The view gives the mark its
   role, and pressing it opens the agent's conversation at `work_link`, harness's link naming the

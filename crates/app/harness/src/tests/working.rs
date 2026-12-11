@@ -174,3 +174,85 @@ fn a_bound_conversations_sourceless_input_keeps_the_message_it_answers() {
     };
     assert_eq!(work.place, answering);
 }
+
+#[test]
+fn a_message_a_busy_conversation_holds_shows_held_where_it_was_said_until_it_is_read() {
+    let world = world();
+    let chain = &world.chain;
+    super::wait::channel(&world, "ops");
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let said = format!("<@{}> and this too", world.agent);
+    world.post(ADA, "ops", "o1", &said);
+    let ops = ::conversations::Address::of(chat::room("ops"));
+    let held = working_at(chain, ops.clone(), PageRequest::first(10));
+    let [work] = &held.items[..] else {
+        panic!("one mark where the held message was said: {:?}", held.items)
+    };
+    assert_eq!(work.conversation, thread);
+    assert_eq!(work.state, ActivityState::Held);
+    assert_eq!(work.place.room(), "ops");
+    chain.at(3, 0);
+    let words = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, words, "end_turn");
+    let read = working_at(chain, ops, PageRequest::first(10));
+    assert!(
+        read.items
+            .iter()
+            .all(|work| work.state != ActivityState::Held),
+        "a message read is no longer held: {:?}",
+        read.items
+    );
+}
+
+fn seq_of(chain: &MockChain, id: &str) -> u64 {
+    let asked = ::conversations::Query::MessageById {
+        message_id: id.into(),
+    };
+    let ::conversations::Reply::Message(Some(row)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("{id} is kept")
+    };
+    row.seq
+}
+
+fn reply_in(world: &World, root: u64, id: &str, text: &str) {
+    let op = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(root)),
+        message_id: id.into(),
+        blocks: ::conversations::parse_message(text),
+        in_timeline: false,
+    };
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &op)
+        .unwrap();
+}
+
+#[test]
+fn every_message_a_busy_conversation_holds_in_a_room_it_works_in_has_its_own_mark() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    world.post(BO, "general", "r1", "one topic");
+    world.post(BO, "general", "r2", "another topic");
+    let (one, two) = (seq_of(chain, "r1"), seq_of(chain, "r2"));
+    let tag = format!("<@{}> this one", world.agent);
+    reply_in(&world, one, "t1", &tag);
+    reply_in(&world, two, "t2", &tag);
+    let mut marks = Vec::new();
+    let mut next = None;
+    loop {
+        let page = working_at(chain, general(), PageRequest::resume(next, 1));
+        marks.extend(page.items);
+        next = page.next;
+        if next.is_none() {
+            break;
+        }
+    }
+    let held: Vec<Option<u64>> = (marks.iter())
+        .filter(|work| work.conversation == thread && work.state == ActivityState::Held)
+        .map(|work| work.place.root())
+        .collect();
+    assert_eq!(held, vec![Some(one), Some(two)], "{marks:?}");
+}

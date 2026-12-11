@@ -73,7 +73,8 @@ a session.
 While an agent works in the conversation, a small mark under the text of the message it answers
 says `<name> · thinking…`, the tool it called last in words with how many tools its turn has
 called (`<name> · searching code · tool 9`), `<name> · writing…`, or `waiting…`, `retrying…` or
-`stopped`; one answering no message, or one not loaded, stands at the end. Pressing it opens the
+`stopped`; `<name> · received, waiting its turn` stands beside each message an agent holds while
+its turn elsewhere runs; one answering no message, or one not loaded, stands at the end. Pressing it opens the
 agent's conversation, by its number, in a pane beside it. The view reads harness's `Working` for
 the whole conversation as one standing question (`working.rs`), and the turns of the
 conversations it holds (`WorkingTurns`) as another; where a mark stands, what it

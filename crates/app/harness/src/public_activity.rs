@@ -29,6 +29,7 @@ pub enum ActivityState {
     Waiting,
     Retrying,
     Stopped,
+    Held,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -235,6 +236,127 @@ pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
     filed(ctx, conversation, place);
 }
 
+pub(crate) fn held(ctx: &ExecCtx, conversation: u64, place: &Place) -> Result<(), Error> {
+    let room = place.room();
+    crate::state::HELD_MARKS.put(ctx, &(room.clone(), conversation, place.key()), place);
+    crate::state::HELD_ROOMS.insert(ctx, &(conversation, room.clone()));
+    if let Some(whole) = part_of(place) {
+        let key = (whole, room, conversation, place.key());
+        crate::state::HELD_PARTS.put(ctx, &key, place);
+    }
+    Ok(())
+}
+
+pub(crate) fn read_held(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
+    let rooms =
+        crate::state::HELD_ROOMS.scan(ctx, crate::state::HELD_ROOMS.prefix_of(&conversation))?;
+    for (_, room) in rooms {
+        let marks = held_marks(ctx, &room, conversation)?;
+        for (key, place) in marks {
+            if let Some(whole) = part_of(&place) {
+                let part = (whole, room.clone(), conversation, key.clone());
+                crate::state::HELD_PARTS.remove(ctx, &part);
+            }
+            crate::state::HELD_MARKS.remove(ctx, &(room.clone(), conversation, key));
+        }
+        crate::state::HELD_ROOMS.remove(ctx, &(conversation, room));
+    }
+    Ok(())
+}
+
+fn held_marks(
+    ctx: &QueryCtx,
+    room: &str,
+    conversation: u64,
+) -> Result<Vec<(String, Place)>, Error> {
+    let marks = crate::state::HELD_MARKS;
+    let prefix = marks.prefix_of(&(room.to_owned(), conversation));
+    Ok((marks.scan(ctx, prefix)?.into_iter())
+        .map(|((_, _, key), place)| (key, place))
+        .collect())
+}
+
+fn held_shown(
+    ctx: &QueryCtx,
+    room: &str,
+    conversation: u64,
+    place: Place,
+) -> Result<Option<Working>, Error> {
+    let row = THREADS.get(ctx, &conversation)?;
+    let Some(row) = row.filter(|row| !row.closed) else {
+        return Ok(None);
+    };
+    let works_there = match ACTIVITY_PLACES.get(ctx, &(room.to_owned(), conversation))? {
+        Some(at) => {
+            working_now(ctx, conversation, at)?.is_some_and(|(work, _)| work.place == place)
+        }
+        None => false,
+    };
+    Ok((!works_there).then(|| Working {
+        conversation,
+        agent: row.agent,
+        place,
+        state: ActivityState::Held,
+        text: String::new(),
+    }))
+}
+
+fn held_rows(
+    ctx: &QueryCtx,
+    room: &str,
+    cursor: Option<store::Cursor>,
+    want: u64,
+) -> Result<Vec<(Vec<u8>, Working)>, Error> {
+    let marks = crate::state::HELD_MARKS;
+    let room = room.to_owned();
+    let scope = marks.key(&room);
+    let mut after = cursor.map(|cursor| program::abi::encode(&store::Cursor { scope, ..cursor }));
+    let mut rows = Vec::new();
+    loop {
+        let slice = marks.range_of(ctx, &room, &PageRequest::resume(after, want))?;
+        for ((_, conversation, key), place) in slice.items {
+            if let Some(work) = held_shown(ctx, &room, conversation, place)? {
+                rows.push((marks.key(&(room.clone(), conversation, key)), work));
+                if rows.len() as u64 >= want {
+                    return Ok(rows);
+                }
+            }
+        }
+        after = slice.next;
+        if after.is_none() {
+            return Ok(rows);
+        }
+    }
+}
+
+fn held_part_rows(
+    ctx: &QueryCtx,
+    whole: &str,
+    cursor: Option<store::Cursor>,
+    want: u64,
+) -> Result<Vec<(Vec<u8>, Working)>, Error> {
+    let parts = crate::state::HELD_PARTS;
+    let whole = whole.to_owned();
+    let scope = parts.key(&whole);
+    let mut after = cursor.map(|cursor| program::abi::encode(&store::Cursor { scope, ..cursor }));
+    let mut rows = Vec::new();
+    loop {
+        let slice = parts.range_of(ctx, &whole, &PageRequest::resume(after, want))?;
+        for ((_, room, conversation, key), place) in slice.items {
+            if let Some(work) = held_shown(ctx, &room, conversation, place)? {
+                rows.push((parts.key(&(whole.clone(), room, conversation, key)), work));
+                if rows.len() as u64 >= want {
+                    return Ok(rows);
+                }
+            }
+        }
+        after = slice.next;
+        if after.is_none() {
+            return Ok(rows);
+        }
+    }
+}
+
 fn filed(ctx: &ExecCtx, conversation: u64, place: &Place) {
     ACTIVITY_CHANNELS.insert(ctx, &(conversation, place.room()));
     ACTIVITY_PLACES.put(ctx, &(place.room(), conversation), place);
@@ -269,6 +391,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     if clear {
         crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id);
         crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id);
+        read_held(ctx, row.id)?;
         for (_, channel) in ACTIVITY_CHANNELS.scan(ctx, ACTIVITY_CHANNELS.prefix_of(&row.id))? {
             let filed = ACTIVITY_PLACES.get(ctx, &(channel.clone(), row.id))?;
             if let Some(whole) = filed.as_ref().and_then(part_of) {
@@ -475,7 +598,25 @@ pub(crate) fn working(
 ) -> Result<PageResponse<Working>, Error> {
     let room = working_room(at);
     let scope = PageRequest::scope_of(&("working", &room));
-    current(ctx, &room, scope, |_| true, asked)?.try_map(|(activity, _)| Ok(shown(activity)))
+    let cursor = asked.open(&scope)?;
+    let held_from = crate::state::HELD_MARKS.key(&room);
+    let resumes_held = (cursor.as_ref()).is_some_and(|cursor| cursor.after.starts_with(&held_from));
+    let listing = page(asked).listing(ctx, scope.clone())?;
+    let mut rows = Vec::new();
+    if !resumes_held {
+        let working = current(ctx, &room, scope, |_| true, asked)?;
+        if working.next.is_some() {
+            return working.try_map(|(activity, _)| Ok(shown(activity)));
+        }
+        for (activity, _) in working.items {
+            let key = ACTIVITY_PLACES.key(&(room.clone(), activity.conversation));
+            rows.push((key, shown(activity)));
+        }
+    }
+    let want = listing.limit().saturating_add(1) - rows.len() as u64;
+    let held_cursor = cursor.filter(|_| resumes_held);
+    rows.extend(held_rows(ctx, &room, held_cursor, want)?);
+    Ok(listing.reply(rows))
 }
 
 pub(crate) fn working_of(
@@ -487,11 +628,13 @@ pub(crate) fn working_of(
     let asked: BTreeSet<u64> = conversations.iter().copied().collect();
     let mut rows = Vec::new();
     for conversation in asked {
-        let Some(place) = ACTIVITY_PLACES.get(ctx, &(room.clone(), conversation))? else {
-            continue;
-        };
-        if let Some((activity, _)) = working_now(ctx, conversation, place)? {
+        if let Some(place) = ACTIVITY_PLACES.get(ctx, &(room.clone(), conversation))?
+            && let Some((activity, _)) = working_now(ctx, conversation, place)?
+        {
             rows.push(shown(activity));
+        }
+        for (_, place) in held_marks(ctx, &room, conversation)? {
+            rows.extend(held_shown(ctx, &room, conversation, place)?);
         }
     }
     Ok(rows)
@@ -512,10 +655,13 @@ pub fn working_written<'a>(
     at: &::conversations::Address,
 ) -> WorkingWritten {
     let placed = ACTIVITY_PLACES.key(&working_room(at));
+    let held = crate::state::HELD_MARKS.key(&working_room(at));
     let bound = crate::state::BOUND.key(&());
     let mut written = WorkingWritten::default();
     for key in keys {
-        if let Some(mut rest) = key.strip_prefix(placed.as_slice()) {
+        let at_place =
+            (key.strip_prefix(placed.as_slice())).or_else(|| key.strip_prefix(held.as_slice()));
+        if let Some(mut rest) = at_place {
             written.placed.extend(u64::decode_key(&mut rest));
         } else if let Some(conversation) = own_row(key) {
             written.own.insert(conversation);
@@ -539,10 +685,13 @@ pub fn working_in_parts_written<'a>(
 ) -> PartsWritten {
     let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
     let placed = crate::state::ACTIVITY_PARTS.key(&whole);
+    let held = crate::state::HELD_PARTS.key(&whole);
     let bound = crate::state::BOUND.key(&());
     let mut written = PartsWritten::default();
     for key in keys {
-        if let Some(mut rest) = key.strip_prefix(placed.as_slice()) {
+        let at_part =
+            (key.strip_prefix(placed.as_slice())).or_else(|| key.strip_prefix(held.as_slice()));
+        if let Some(mut rest) = at_part {
             let row = <(String, u64)>::decode_key(&mut rest);
             let at = row.and_then(|(part, conversation)| {
                 Some((crate::rooms::address_of(&part).ok()?, conversation))
@@ -563,6 +712,7 @@ fn own_row(key: &[u8]) -> Option<u64> {
     }
     let own = [
         crate::state::ACTIVITY_ORIGINS.key(&()),
+        crate::state::HELD_ROOMS.key(&()),
         ACTIVITY_CALLS.key(&()),
         ACTIVITY_TURNS.key(&()),
         CALL_POSITIONS.key(&()),
@@ -583,6 +733,9 @@ pub(crate) fn working_in_parts(
     let scope = PageRequest::scope_of(&("working-in-parts", &whole));
     let cursor = asked.open(&scope)?;
     let listing = page(asked).listing(ctx, scope)?;
+    let held_from = crate::state::HELD_PARTS.key(&whole);
+    let resumes_held = (cursor.as_ref()).is_some_and(|cursor| cursor.after.starts_with(&held_from));
+    let held_cursor = cursor.clone().filter(|_| resumes_held);
     let parts = crate::state::ACTIVITY_PARTS;
     let storage_scope = parts.key(&whole);
     let mut after = cursor.map(|cursor| {
@@ -592,7 +745,8 @@ pub(crate) fn working_in_parts(
         })
     });
     let mut rows = Vec::new();
-    loop {
+    let mut done = resumes_held;
+    while !done {
         let slice = parts.range_of(
             ctx,
             &whole,
@@ -615,10 +769,10 @@ pub(crate) fn working_in_parts(
             }
         }
         after = slice.next;
-        if after.is_none() {
-            break;
-        }
+        done = after.is_none();
     }
+    let want = listing.limit().saturating_add(1) - rows.len() as u64;
+    rows.extend(held_part_rows(ctx, &whole, held_cursor, want)?);
     Ok(listing.reply(rows))
 }
 
