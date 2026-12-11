@@ -525,13 +525,18 @@ A value is the view's own borsh bytes (`view::store` has the same calls
 over a `Host`). The host keeps them on this device and never on the
 network, apart per program (its panes and its notifier share them, and
 `store.changes` tells each instance the keys another one set), per network
-and per seated key: two accounts signed in on one device each keep their
-own, and with no key seated the device keeps one set. A view instance never
-outlives the key it was seated with: when the seated key moves to another,
-or the session locks, the app (since app change 125) starts the view and
-its notifier again fresh, with nothing carried. No socket, request or state
-of the old key's runs on under the new one, and the new instance's first
-`host.session` names the new key, whose store it reads. A first unlock,
+and per account: two accounts signed in on one device each keep their own,
+a key the account moves to reads what the account kept, and with no key
+seated the device keeps one set. The first time an account's set opens on a
+device, the host carries into it what that device kept under the account's
+own keys while stores were kept per key (app change 843). While the session
+names a key but not yet its account, a `store.*` ask waits and is answered
+once the session names the account. A view instance never outlives the key
+it was seated with: when the seated key moves to another, or the session
+locks, the app (since app change 125) starts the view and its notifier again
+fresh, with nothing carried in memory. No socket, request or state of the
+old key's runs on under the new one, and the new instance's first
+`host.session` names the new key and reads its account's store. A first unlock,
 from no key to a key, starts nothing again: a view running with no key
 reads the device's set until then, and reads what it keeps again when
 `Session.signer` changes. They last across restarts:
