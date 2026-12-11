@@ -46,6 +46,8 @@ fn sweep() {
     view::testing::sweep(&mut cx, |cx| {
         cx.simulate_click("settings/strip/account");
         assert_eq!(cx.back_handler(), None);
+        cx.simulate_click("settings/key/abcd/more");
+        cx.simulate_back();
         cx.simulate_click("settings/strip/agents");
         cx.simulate_click("settings/agents/12");
         cx.simulate_click("settings/agents/12/rename/open");
@@ -96,10 +98,10 @@ fn a_person_reads_who_they_are_and_each_key() {
         &cx,
         &[
             "Maya",
-            "account 7 · Person · 1 key",
+            "account 7",
             "Keys",
             "Laptop key",
-            "abcd · fingerprint 123D 4C7E",
+            "Added 1 Jan 1970 · Ed25519 · abcd",
             "Validator",
         ],
     );

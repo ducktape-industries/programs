@@ -2,7 +2,7 @@
 //! form that gives a bare key an account, and a person's agents with what
 //! their manager does to them.
 use super::*;
-use crate::queries::{Account, Agent, HARNESS, Key};
+use crate::queries::{Account, Agent, HARNESS};
 use crate::state::{AgentPick, Answering, Choice};
 use identity::{Ownership, Standing};
 use view::design::Ladder;
@@ -25,7 +25,15 @@ pub(super) fn account(
                     theme,
                 ))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
-                .child(key_row(0, "Host key", key, true, None, theme, ladder))
+                .child(super::keys::row(
+                    "Host key".into(),
+                    key,
+                    true,
+                    false,
+                    cx,
+                    ladder,
+                    theme,
+                ))
                 .child(create_account(view, cx, theme, ladder))
                 .into_any_element()
         }
@@ -35,31 +43,22 @@ pub(super) fn account(
                 .gap_0()
                 .child(who(name, words::AGENT_KEY, None, None, theme))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
-                .child(key_row(0, "Host key", key, true, None, theme, ladder))
+                .child(super::keys::row(
+                    "Host key".into(),
+                    key,
+                    true,
+                    false,
+                    cx,
+                    ladder,
+                    theme,
+                ))
                 .child(secondary("settings/account/note", note, theme).pt(design::space::MD))
                 .into_any_element()
         }
         Loadable::Ready(Some(Seat::Account(account)))
         | Loadable::Reloading(Some(Seat::Account(account)), _) => {
-            let kind = identity::view::kind(&account.kind, |_| None);
-            let about = format!("{} · {kind}", words::account(account.number));
-            let mine = design::unhex(&view.session.signer).unwrap_or_default();
-            let keys = account.keys.iter().enumerate().map(|(i, key)| {
-                let hex = abi::hex(&key.key);
-                let this = key.key == mine;
-                let label = key.label.as_deref().unwrap_or("Key");
-                let (said, press) = key_removal(view, cx, key, this, theme);
-                let row = key_row(i, label, key, this, said, theme, ladder).children(press);
-                let refused = view
-                    .remove_key
-                    .get(&key.key)
-                    .and_then(|form| problem(&format!("key/{hex}/remove"), form, "", theme));
-                column(format!("settings/key/{hex}/block"))
-                    .gap_0()
-                    .child(row)
-                    .children(refused)
-            });
-            let keys: Vec<Stateful<Div>> = keys.collect();
+            let about = words::about(account.number, &account.kind);
+            let keys = super::keys::rows(view, &account.keys, cx, ladder, theme);
             let picture = view.picture(account.avatar, cx);
             let has_picture = account.avatar.is_some();
             let presses =
@@ -67,14 +66,9 @@ pub(super) fn account(
             column("settings/account/data")
                 .gap_0()
                 .child(who(&account.name, &about, picture, presses, theme))
-                .child(group(
-                    "settings/keys",
-                    words::KEYS,
-                    Some(account.keys.len()),
-                    theme,
-                ))
+                .child(keys_head(view, account.keys.len(), theme))
                 .children(keys)
-                .child(add_device(view, theme))
+                .children(add_device_help(view, theme))
                 .into_any_element()
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
@@ -104,24 +98,50 @@ pub(super) fn account(
     }
 }
 
-fn add_device(view: &Settings, theme: &Theme) -> Stateful<Div> {
-    if !view.shows_add_device {
-        return secondary(
-            "settings/keys/help",
-            words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
-            theme,
-        )
-        .pt(design::space::MD);
-    }
-    let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-        cx.host()
-            .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
-    };
-    div()
-        .id("settings/keys/add")
+fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
+    let ladder = &design::POINTER;
+    let heading = div()
+        .id("settings/keys")
+        .flex_1()
         .flex()
-        .pt(design::space::MD)
-        .child(button("settings/keys/add-device", words::ADD_DEVICE, theme).on_click(open))
+        .items_baseline()
+        .gap(design::space::SM)
+        .role(Role::Heading)
+        .aria_level(2)
+        .child(design::row_title(words::KEYS, ladder, theme))
+        .child(
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(count.to_string()),
+        );
+    let add = view.shows_add_device.then(|| {
+        let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            cx.host()
+                .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
+        };
+        button("settings/keys/add-device", words::ADD_DEVICE, theme).on_click(open)
+    });
+    div()
+        .id("settings/keys/head")
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .pt(design::space::XL)
+        .pb(design::space::XS)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(heading)
+        .children(add)
+}
+
+fn add_device_help(view: &Settings, theme: &Theme) -> Option<Stateful<Div>> {
+    let help = secondary(
+        "settings/keys/help",
+        words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
+        theme,
+    );
+    (!view.shows_add_device).then(|| help.pt(design::space::MD))
 }
 
 fn who(
@@ -164,86 +184,6 @@ fn who(
                 )),
         )
         .children(presses)
-}
-
-fn key_row(
-    i: usize,
-    label: &str,
-    key: &Key,
-    this: bool,
-    said: Option<Stateful<Div>>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    let hex = design::short_hex(&abi::hex(&key.key));
-    design::table_row(format!("settings/key/{i}"), ladder, theme)
-        .gap(design::space::LG)
-        .py(design::space::SM)
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap(design::space::HAIR)
-                .child(
-                    div()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(label.to_owned()),
-                )
-                .child(
-                    design::mono(hex)
-                        .text_size(design::text::CAPTION)
-                        .text_color(theme.muted),
-                )
-                .children(said),
-        )
-        .when(this, |row| {
-            row.child(design::badge(
-                format!("settings/key/{i}/this"),
-                words::THIS_DEVICE,
-                ladder,
-                theme.accent,
-                theme.accent_soft,
-            ))
-        })
-        .when(key.validator, |row| {
-            row.child(design::badge(
-                format!("settings/key/{i}/validator"),
-                words::VALIDATOR,
-                ladder,
-                theme.success,
-                theme.success_soft,
-            ))
-        })
-}
-
-fn key_removal(
-    view: &Settings,
-    cx: &mut Context<Settings>,
-    key: &Key,
-    this: bool,
-    theme: &Theme,
-) -> (Option<Stateful<Div>>, Option<Stateful<Div>>) {
-    let hex = abi::hex(&key.key);
-    let (verb, said) = words::removal(key.removal, this);
-    let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
-    let said = said.map(|said| secondary(format!("settings/key/{hex}/agreed"), said, theme));
-    let removed = key.key.clone();
-    let press = verb.map(|verb| {
-        let pressed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-            v.remove_key(removed.clone(), cx)
-        });
-        submit(
-            &format!("settings/key/{hex}/remove"),
-            verb,
-            words::WORKING,
-            busy,
-            false,
-            theme,
-            pressed,
-        )
-    });
-    (said, press)
 }
 
 fn create_account(

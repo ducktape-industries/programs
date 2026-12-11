@@ -20,6 +20,7 @@ impl Settings {
     pub(crate) fn select_section(&mut self, section: Section, cx: &mut Context<Self>) {
         self.section = section;
         self.close_sheet(cx);
+        self.close_key_sheet(cx);
         self.close_policy_sheet(cx);
         if section == Section::Policies {
             self.refresh_policies(cx);
@@ -76,6 +77,19 @@ impl Settings {
     pub(crate) fn open_rename(&mut self, number: u64, cx: &mut Context<Self>) {
         self.sheet = Some(Sheet::Rename(number));
         self.begin_rename(number, cx);
+    }
+
+    pub(crate) fn open_key_sheet(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        self.key_sheet = Some(key);
+        cx.notify();
+    }
+
+    pub(crate) fn close_key_sheet(&mut self, cx: &mut Context<Self>) {
+        if let Some(key) = self.key_sheet.take() {
+            self.remove_key
+                .retain(|removed, form| *removed != key || form.busy);
+        }
+        cx.notify();
     }
 
     pub(crate) fn read_account(&mut self, cx: &mut Context<Self>) {
@@ -139,12 +153,17 @@ impl Settings {
             key: key.clone(),
         };
         let from = self.sheet;
+        let removed = key.clone();
         self.land_agent_op(
             move |host| host.ask::<Submit<Identity>>(op),
             move |v| v.remove_key.entry(key.clone()).or_default(),
             from,
             None,
-            |_, _| {},
+            move |view, _| {
+                if view.key_sheet.as_ref() == Some(&removed) {
+                    view.key_sheet = None;
+                }
+            },
             cx,
         );
     }
@@ -440,7 +459,7 @@ impl Settings {
         form: impl Fn(&mut Settings) -> &mut Form + 'static,
         from: Option<Sheet>,
         answered: Option<u64>,
-        then: fn(&mut Settings, &[u8]),
+        then: impl FnOnce(&mut Settings, &[u8]) + 'static,
         cx: &mut Context<Self>,
     ) where
         Asked: Future<Output = Result<Submitted, view::host::Error>> + 'static,

@@ -7,6 +7,7 @@ use identity::view::Removal;
 use identity::{Kind, Ownership, Party, Standing};
 use view::methods::Session;
 
+use crate::queries::Key;
 use crate::state::Problem;
 
 pub(crate) struct FormWords {
@@ -106,6 +107,7 @@ pub(crate) const PHOTO_HELP: &str = "Drag the picture to place it in the circle.
 pub(crate) const PHOTO_FRAME: &str = "Move the picture in the circle";
 pub(crate) const ZOOM: &str = "Zoom";
 pub(crate) const SAVE: &str = "Save";
+pub(crate) const KEY_ACTIONS: &str = "Key actions";
 
 pub(crate) fn open_in(program: &str) -> String {
     format!("Open in {program}")
@@ -196,6 +198,73 @@ pub(crate) fn key_label(label: Option<&str>, index: usize) -> String {
         Some(label) => label.to_owned(),
         None => format!("Device {}", index + 1),
     }
+}
+
+pub(crate) fn about(number: u64, kind: &Kind) -> String {
+    match kind {
+        Kind::User => account(number),
+        Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => {
+            format!("{} · {}", account(number), what(kind))
+        }
+    }
+}
+
+pub(crate) fn scheme_name(scheme: abi::Scheme) -> &'static str {
+    match scheme {
+        abi::Scheme::Ed25519 => "Ed25519",
+        abi::Scheme::Secp256k1 => "secp256k1",
+        abi::Scheme::Secp256r1 => "P-256",
+        abi::Scheme::Bls12381 => "BLS12-381",
+        abi::Scheme::MlDsa65 => "ML-DSA-65",
+    }
+}
+
+pub(crate) fn key_details(key: &Key) -> String {
+    let added = key
+        .added_at
+        .map(|at| format!("Added {}", view::design::day(at)));
+    let signs = key.scheme.map(|scheme| scheme_name(scheme).to_owned());
+    let short = view::design::short_hex(&abi::hex(&key.key));
+    added
+        .into_iter()
+        .chain(signs)
+        .chain([short])
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+pub(crate) fn lone_key_details(key: &Key) -> String {
+    let short = view::design::short_hex(&abi::hex(&key.key));
+    format!(
+        "{short} · fingerprint {}",
+        view::design::fingerprint(&key.key)
+    )
+}
+
+pub(crate) fn signs_with(key: &Key) -> String {
+    let short = view::design::short_hex(&abi::hex(&key.key));
+    match key.scheme {
+        Some(scheme) => format!("{} · {short}", scheme_name(scheme)),
+        None => short,
+    }
+}
+
+pub(crate) fn added(at: u64) -> String {
+    format!("Added {}", view::design::date(at))
+}
+
+pub(crate) fn fingerprint(key: &[u8]) -> String {
+    format!("Fingerprint {}", view::design::fingerprint(key))
+}
+
+pub(crate) fn removal_pending(removal: Removal) -> Option<String> {
+    let (agreed, needed) = match removal {
+        Removal::Agrees { agreed, needed } => (agreed - 1, needed),
+        Removal::Agreed { agreed, needed } => (agreed, needed),
+        Removal::Kept | Removal::Now => return None,
+    };
+    let under_way = agreed > 0;
+    under_way.then(|| format!("Removal pending · {agreed} of {needed}"))
 }
 
 pub(crate) fn answers(ownership: &Ownership) -> String {

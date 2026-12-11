@@ -1,0 +1,185 @@
+//! A reader's keys, as both designs draw them: this device first, each key's name and what needs
+//! the reader on its line, when it was added, how it signs and its short value small under it,
+//! and ⋯ opening the key's sheet, which holds its details and its removal.
+use view::design::Ladder;
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
+
+use crate::Settings;
+use crate::queries::{Key, Seat};
+use crate::words;
+
+const SHEET: &str = "settings/key-sheet";
+
+pub(crate) fn rows(
+    view: &Settings,
+    keys: &[Key],
+    cx: &mut Context<Settings>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<Stateful<Div>> {
+    let mine = design::unhex(&view.session.signer).unwrap_or_default();
+    let numbered = keys.iter().enumerate();
+    let this_device = numbered.clone().filter(|(_, key)| key.key == mine);
+    let others = numbered.filter(|(_, key)| key.key != mine);
+    this_device
+        .chain(others)
+        .map(|(index, key)| {
+            let label = words::key_label(key.label.as_deref(), index);
+            row(label, key, key.key == mine, true, cx, ladder, theme)
+        })
+        .collect()
+}
+
+pub(crate) fn row(
+    label: String,
+    key: &Key,
+    this: bool,
+    opens: bool,
+    cx: &mut Context<Settings>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let hex = abi::hex(&key.key);
+    let this_device = this.then(|| {
+        design::badge(
+            format!("settings/key/{hex}/this"),
+            words::THIS_DEVICE,
+            ladder,
+            theme.accent,
+            theme.accent_soft,
+        )
+    });
+    let pending = words::removal_pending(key.removal).map(|pending| {
+        design::badge(
+            format!("settings/key/{hex}/pending"),
+            pending,
+            ladder,
+            theme.danger,
+            theme.danger_soft,
+        )
+    });
+    let validator = key.validator.then(|| {
+        design::badge(
+            format!("settings/key/{hex}/validator"),
+            words::VALIDATOR,
+            ladder,
+            theme.success,
+            theme.success_soft,
+        )
+    });
+    let title = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_w_0()
+        .child(design::row_title(label, ladder, theme).font_weight(FontWeight::MEDIUM))
+        .children(this_device)
+        .children(pending)
+        .children(validator);
+    let details = match opens {
+        true => words::key_details(key),
+        false => words::lone_key_details(key),
+    };
+    let lines = design::row_words(title).child(
+        design::row_caption(details, ladder, theme).id(format!("settings/key/{hex}/details")),
+    );
+    let more = opens.then(|| {
+        let opened = key.key.clone();
+        let open = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.open_key_sheet(opened.clone(), cx)
+        });
+        design::icon_button(
+            format!("settings/key/{hex}/more"),
+            design::icon("ellipsis", ladder.icon),
+            words::KEY_ACTIONS,
+            ladder,
+            theme,
+            open,
+        )
+    });
+    let row = match ladder.touch {
+        true => design::row(format!("settings/key/{hex}"), ladder, theme).min_h(ladder.row_tall),
+        false => design::table_row(format!("settings/key/{hex}"), ladder, theme)
+            .gap(design::space::LG)
+            .py(design::space::SM),
+    };
+    row.child(lines).children(more)
+}
+
+pub(crate) fn sheet(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let open = view.key_sheet.as_ref()?;
+    let Some(Some(Seat::Account(account))) = view.account.ready() else {
+        return None;
+    };
+    let (index, key) = account
+        .keys
+        .iter()
+        .enumerate()
+        .find(|(_, key)| key.key == *open)?;
+    let mine = design::unhex(&view.session.signer).unwrap_or_default();
+    let this = key.key == mine;
+    let hex = abi::hex(&key.key);
+    let label = words::key_label(key.label.as_deref(), index);
+    let (verb, said) = words::removal(key.removal, this);
+    let form = view.remove_key.get(&key.key);
+    let busy = form.is_some_and(|form| form.busy);
+    let line = |id: &str, text: String, color: Hsla| {
+        div()
+            .id(format!("{SHEET}/{id}"))
+            .text_type(ladder.caption)
+            .text_color(color)
+            .child(text)
+    };
+    let head = design::sheet_title(format!("{SHEET}/head"), label.clone(), ladder, theme)
+        .children(
+            key.added_at
+                .map(|at| line("added", words::added(at), theme.muted)),
+        )
+        .child(line("key", words::signs_with(key), theme.muted))
+        .children(this.then(|| line("fingerprint", words::fingerprint(&key.key), theme.muted)))
+        .children(said.map(|said| line("said", said, theme.danger)));
+    let removed = key.key.clone();
+    let pressed = cx
+        .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.remove_key(removed.clone(), cx));
+    let remove = verb.map(|verb| {
+        let label = if busy { words::WORKING } else { verb };
+        design::sheet_row(
+            format!("settings/key/{hex}/remove"),
+            label,
+            ladder,
+            theme,
+            pressed,
+        )
+        .danger()
+    });
+    let refused = form.and_then(|form| form.problem.as_ref()).map(|problem| {
+        line("refused", words::problem_text(problem, ""), theme.danger)
+            .px(design::SHEET_INSET)
+            .py(design::space::SM)
+    });
+    let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_key_sheet(cx));
+    let dismissed = cx.listener(|v: &mut Settings, _: &(), _, cx| v.close_key_sheet(cx));
+    let body = div()
+        .flex()
+        .flex_col()
+        .child(head)
+        .children(remove)
+        .children(refused)
+        .child(design::sheet_row(
+            format!("{SHEET}/cancel"),
+            words::CANCEL,
+            ladder,
+            theme,
+            cancel,
+        ));
+    let sheet = design::sheet(SHEET, label, ladder, theme)
+        .on_dismiss(dismissed)
+        .child(body);
+    Some(sheet.into_any_element())
+}

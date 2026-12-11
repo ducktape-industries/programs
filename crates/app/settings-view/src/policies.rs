@@ -123,6 +123,9 @@ impl Settings {
         if self.photo.is_some() {
             return self.cancel_photo(cx);
         }
+        if self.key_sheet.is_some() {
+            return self.close_key_sheet(cx);
+        }
         match self.policy_sheet {
             Some(_) => self.close_policy_sheet(cx),
             None => self.close_sheet(cx),

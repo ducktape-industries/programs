@@ -107,6 +107,10 @@ pub struct Key {
     pub validator: bool,
     #[serde(default, with = "view::borsh_bytes")]
     pub removal: Removal,
+    #[serde(default, with = "view::borsh_bytes")]
+    pub scheme: Option<abi::Scheme>,
+    #[serde(default)]
+    pub added_at: Option<u64>,
 }
 
 /// Who the seated `signer` (hex) is: its account as the host resolved it
@@ -152,12 +156,7 @@ pub(crate) async fn account(
         .iter()
         .map(|held_key| {
             let removal = identity::view::removal(held, &agreements, &key, held_key);
-            key_of(
-                &validators,
-                held_key.key.clone(),
-                held_key.label.clone(),
-                removal,
-            )
+            key_of(&validators, held_key.key.clone(), Some(held_key), removal)
         })
         .collect();
     let agents = agents(&host, number).await?;
@@ -321,11 +320,13 @@ async fn validators(host: &Host) -> Result<BTreeSet<Vec<u8>>, Error> {
 fn key_of(
     validators: &BTreeSet<Vec<u8>>,
     key: Vec<u8>,
-    label: Option<String>,
+    held: Option<&identity::Key>,
     removal: Removal,
 ) -> Key {
     Key {
-        label,
+        label: held.and_then(|held| held.label.clone()),
+        scheme: held.map(|held| held.scheme),
+        added_at: held.map(|held| held.added_at),
         validator: validators.contains(&key),
         key,
         removal,

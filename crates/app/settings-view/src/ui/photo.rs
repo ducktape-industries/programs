@@ -33,6 +33,7 @@ pub(crate) fn presses(
         };
         design::button("settings/photo/change", label, ladder, theme, pressed)
             .kind(Kind::Outline)
+            .small()
             .busy(view.photo_of == Some(number) && view.change_photo.busy)
     });
     let remove = has_picture.then(|| {
@@ -44,6 +45,7 @@ pub(crate) fn presses(
         };
         design::button("settings/photo/remove", label, ladder, theme, pressed)
             .kind(Kind::Quiet)
+            .small()
             .busy(view.photo_removing(number))
     });
     let stopped = view

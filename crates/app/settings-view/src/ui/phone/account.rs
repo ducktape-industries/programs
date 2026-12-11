@@ -14,11 +14,9 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::agents;
-use super::parts::{
-    column, mono, muted_icon, name_input, name_line, named, note, problem_of, quiet,
-};
+use super::parts::{column, name_input, name_line, named, note, problem_of, quiet};
 use crate::Settings;
-use crate::queries::{Account, Key, Seat};
+use crate::queries::Seat;
 use crate::state::Section;
 use crate::words;
 
@@ -135,13 +133,12 @@ fn seat_pane(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let mine = design::unhex(&view.session.signer).unwrap_or_default();
     let pane = column("settings/account/data");
     match seat {
         Seat::Account(account) => pane
             .child(who(
                 &account.name,
-                about(account),
+                words::about(account.number, &account.kind),
                 view.picture(account.avatar, cx),
                 crate::ui::photo::presses(
                     view,
@@ -155,19 +152,13 @@ fn seat_pane(
                 theme,
             ))
             .child(keys_head(account.keys.len(), ladder, theme))
-            .children(account.keys.iter().enumerate().map(|(i, key)| {
-                let label = words::key_label(key.label.as_deref(), i);
-                let below = key_removal(view, cx, key, key.key == mine, ladder, theme);
-                let row = key_row(i, &label, key, &mine, below, ladder, theme);
-                let refused = view
-                    .remove_key
-                    .get(&key.key)
-                    .and_then(|form| problem_of(form, ""))
-                    .map(|said| note(said, theme.danger, ladder).px(design::space::BLOCK));
-                column(format!("settings/key/{}/block", abi::hex(&key.key)))
-                    .child(row)
-                    .children(refused)
-            })),
+            .children(crate::ui::keys::rows(
+                view,
+                &account.keys,
+                cx,
+                ladder,
+                theme,
+            )),
         Seat::Bare(key) => pane
             .child(who(
                 words::UNREGISTERED,
@@ -178,12 +169,12 @@ fn seat_pane(
                 theme,
             ))
             .child(keys_head(1, ladder, theme))
-            .child(key_row(
-                0,
-                THIS_DEVICE,
+            .child(crate::ui::keys::row(
+                THIS_DEVICE.into(),
                 key,
-                &mine,
-                Vec::new(),
+                true,
+                false,
+                cx,
                 ladder,
                 theme,
             ))
@@ -198,12 +189,12 @@ fn seat_pane(
                 theme,
             ))
             .child(keys_head(1, ladder, theme))
-            .child(key_row(
-                0,
-                THIS_DEVICE,
+            .child(crate::ui::keys::row(
+                THIS_DEVICE.into(),
                 key,
-                &mine,
-                Vec::new(),
+                true,
+                false,
+                cx,
                 ladder,
                 theme,
             ))
@@ -228,15 +219,6 @@ fn no_account(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> 
             theme,
         ),
     }
-}
-
-fn about(account: &Account) -> String {
-    format!(
-        "{} · {} · {}",
-        words::account(account.number),
-        words::what(&account.kind),
-        words::keys_count(account.keys.len())
-    )
 }
 
 fn who(
@@ -265,82 +247,6 @@ fn who(
 
 fn keys_head(count: usize, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     design::section_head("settings/keys", words::KEYS, ladder, theme).child(count.to_string())
-}
-
-fn key_row(
-    i: usize,
-    label: &str,
-    key: &Key,
-    mine: &[u8],
-    below: Vec<AnyElement>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let this = key.key == mine;
-    let mut caption = design::short_hex(&abi::hex(&key.key));
-    if this {
-        caption.push_str(&format!(" · fingerprint {}", design::fingerprint(&key.key)));
-    }
-    let glyph = if this { "smartphone" } else { "key-round" };
-    let this_device = this.then(|| {
-        div().flex().child(design::badge(
-            format!("settings/key/{i}/this"),
-            words::THIS_DEVICE,
-            ladder,
-            theme.accent,
-            theme.accent_soft,
-        ))
-    });
-    design::row(format!("settings/key/{i}"), ladder, theme)
-        .min_h(ladder.row_tall)
-        .child(design::lead(muted_icon(glyph, ladder, theme)))
-        .child(
-            design::row_words(design::row_title(label.to_owned(), ladder, theme))
-                .child(mono(caption, ladder, theme).truncate())
-                .children(this_device)
-                .children(below),
-        )
-        .when(key.validator, |row| {
-            row.child(design::badge(
-                format!("settings/key/{i}/validator"),
-                words::VALIDATOR,
-                ladder,
-                theme.success,
-                theme.success_soft,
-            ))
-        })
-}
-
-fn key_removal(
-    view: &Settings,
-    cx: &mut Context<Settings>,
-    key: &Key,
-    this: bool,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Vec<AnyElement> {
-    let hex = abi::hex(&key.key);
-    let (verb, said) = words::removal(key.removal, this);
-    let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
-    let said = said.map(|said| note(said, theme.muted, ladder).into_any_element());
-    let removed = key.key.clone();
-    let press = verb.map(|verb| {
-        let pressed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-            v.remove_key(removed.clone(), cx)
-        });
-        let label = if busy { words::WORKING } else { verb };
-        let button = design::button(
-            format!("settings/key/{hex}/remove"),
-            label,
-            ladder,
-            theme,
-            pressed,
-        )
-        .kind(ButtonKind::Outline)
-        .busy(busy);
-        div().flex().child(button).into_any_element()
-    });
-    said.into_iter().chain(press).collect()
 }
 
 fn create_account(

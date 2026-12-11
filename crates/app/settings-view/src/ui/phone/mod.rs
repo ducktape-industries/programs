@@ -24,6 +24,7 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoEl
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let sheet = crate::ui::photo::sheet(view, cx, ladder, &theme)
+        .or_else(|| crate::ui::keys::sheet(view, cx, ladder, &theme))
         .or_else(|| agents::sheet(view, cx, ladder, &theme))
         .or_else(|| crate::ui::policies::sheet(view, cx, ladder, &theme));
     div()

@@ -11,6 +11,7 @@ use crate::words;
 use view::design::Ladder;
 
 mod account;
+pub(crate) mod keys;
 pub(crate) mod phone;
 pub(crate) mod photo;
 mod policies;
@@ -27,6 +28,7 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoEl
         Section::Invites => invites(view, cx, &theme, ladder),
     };
     let sheet = photo::sheet(view, cx, ladder, &theme)
+        .or_else(|| keys::sheet(view, cx, ladder, &theme))
         .or_else(|| policies::sheet(view, cx, ladder, &theme));
     div()
         .id("settings")

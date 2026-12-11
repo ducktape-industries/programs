@@ -294,10 +294,10 @@ fn four_states_are_honest() {
     let cx = fixture("ready", false);
     for text in [
         "Maya",
-        "account 7 · User",
+        "account 7",
         "Keys",
         "Laptop key",
-        "abcd",
+        "Added 1 Jan 1970 · Ed25519 · abcd",
         "Validator",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -429,11 +429,11 @@ fn a_refusal_retries_and_a_snapshot_restores() {
     respond(&cx);
     cx.simulate_click("settings/account-retry");
     cx.run_until_parked();
-    assert!(cx.has_text("account 7 · User"), "{:?}", cx.texts());
+    assert!(cx.has_text("account 7"), "{:?}", cx.texts());
     let snapshot = cx.snapshot().unwrap();
     cx.restore::<Settings>(&snapshot).unwrap();
     cx.run_until_parked();
-    assert!(cx.has_text("account 7 · User"));
+    assert!(cx.has_text("account 7"));
 }
 #[test]
 fn export_settings_screens() {
@@ -497,7 +497,12 @@ fn export_settings_screens() {
 #[test]
 fn unregistered_key_keeps_its_standing() {
     let cx = fixture("unregistered", false);
-    for text in ["Unregistered key", "Host key", "abcd", "Validator"] {
+    for text in [
+        "Unregistered key",
+        "Host key",
+        "abcd · fingerprint 123D 4C7E",
+        "Validator",
+    ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }
@@ -567,7 +572,7 @@ fn unregistered_key_creates_an_account() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("Maya"), "{:?}", cx.texts());
-    assert!(cx.has_text("account 9 · User"), "{:?}", cx.texts());
+    assert!(cx.has_text("account 9"), "{:?}", cx.texts());
     assert!(cx.find("settings/account/create/name").is_none());
 }
 
@@ -666,7 +671,11 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
     cx.run_until_parked();
     let truncated = format!("{}…{}", &long_hex[..8], &long_hex[long_hex.len() - 4..]);
     assert!(cx.has_text("Host key"), "{:?}", cx.texts());
-    assert!(cx.has_text(&truncated), "{:?}", cx.texts());
+    assert!(
+        cx.texts().iter().any(|text| text.starts_with(&truncated)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(!cx.has_text("Validator"));
 }
 

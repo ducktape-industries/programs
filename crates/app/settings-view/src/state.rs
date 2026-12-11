@@ -27,6 +27,8 @@ pub struct Settings {
     pub(crate) rename_agent: BTreeMap<u64, Form>,
     #[serde(default)]
     pub(crate) remove_key: BTreeMap<Vec<u8>, Form>,
+    #[serde(default)]
+    pub(crate) key_sheet: Option<Vec<u8>>,
     pub(crate) agent_standing: Form,
     #[serde(default)]
     pub(crate) agent: AgentPick,
