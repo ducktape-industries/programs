@@ -201,7 +201,7 @@ impl Conversation {
             Control::Approve => self.approve_proposal(pane, seq, cx),
             Control::Decline => self.decline_proposal(pane, seq, cx),
             Control::PostOutcome => self.post_proposal_outcome(pane, seq, cx),
-            Control::Draft(conversation) => self.toggle_draft(conversation, cx),
+            Control::Work(conversation) => self.open_work(conversation, cx),
         }
     }
 

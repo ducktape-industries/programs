@@ -214,9 +214,6 @@ fn content(
         .children(proposal_controls(chat, message, pane, cx, theme, ladder))
         .children(crate::ui::link_card::cards(chat, message, theme, ladder))
         .children(marks(chat, message, pane, cx, theme, ladder))
-        .children(crate::working::draft_under(
-            chat, pane, message, cx, theme, ladder,
-        ))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
         .children(threaded.then(|| {
             let replies = design::plural(message.reply_count, "reply", "replies");

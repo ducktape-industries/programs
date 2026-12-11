@@ -1,9 +1,8 @@
 //! Where agents are working in the open room: harness's Working, its first page read once and
 //! then only the conversations each harness block moved (`WorkingOf`), each mark beside the
-//! message it answers or at the end of its pane.
+//! message it answers or at the end of its pane, saying what its turn is doing.
 use std::collections::BTreeSet;
 
-use crate::message::ChatMessage;
 use crate::room::room_of;
 use crate::{Chat, Pane};
 use harness::{PageRequest, PageResponse, Working};
@@ -85,7 +84,7 @@ impl Chat {
         let Some(question) = self.working_ask() else {
             return;
         };
-        cx.reread(
+        cx.reread_then(
             self,
             |chat| &mut room_of(chat).works,
             move |_, cx| {
@@ -93,7 +92,13 @@ impl Chat {
                 async move { read.await.map(Work) }
             },
             |chat, cx| chat.read_working(cx),
+            |chat, cx| chat.follow_turns(cx),
         );
+    }
+
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let working: Vec<u64> = (works(self).iter()).map(|work| work.conversation).collect();
+        working_view::follow(self, |chat| &mut room_of(chat).turns, working, cx);
     }
 
     pub(crate) fn working_heard(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
@@ -108,9 +113,13 @@ impl Chat {
         let held: BTreeSet<u64> = (room.works.ready().into_iter())
             .flat_map(|work| work.0.items.iter().map(|row| row.conversation))
             .collect();
+        let turns_moved_unstood = !room.turns.stands() && !written.own.is_disjoint(&held);
         let moved = &mut room.working.moved;
         moved.extend(written.placed);
         moved.extend(written.own.intersection(&held));
+        if turns_moved_unstood {
+            working_view::read(self, |chat| &mut room_of(chat).turns, cx);
+        }
         self.read_working_of(cx);
     }
 
@@ -185,6 +194,7 @@ impl Chat {
         }
         if moved {
             cx.notify();
+            self.follow_turns(cx);
         }
         let lost_while_the_list_goes_on = lost && more;
         if lost_while_the_list_goes_on {
@@ -193,10 +203,18 @@ impl Chat {
         self.read_working_of(cx);
     }
 
-    pub(crate) fn toggle_draft(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        let open = self.draft_open == Some(conversation);
-        self.draft_open = (!open).then_some(conversation);
-        cx.notify();
+    pub(crate) fn open_work(&mut self, conversation: u64, cx: &mut Context<Self>) {
+        let working = works(self)
+            .iter()
+            .find(|work| work.conversation == conversation);
+        let Some(agent) = working.map(|work| work.agent) else {
+            return;
+        };
+        let Some(link) = working_view::work_link(&self.session.chain_id, agent, conversation)
+        else {
+            return cx.host().log("no link to open: the session names no chain");
+        };
+        self.open_in_pane(link, cx);
     }
 }
 
@@ -212,7 +230,8 @@ fn more(chat: &Chat) -> bool {
 
 fn shown(chat: &Chat, work: &Working) -> Shown {
     let name = crate::ui::answering::name(chat, &chat::Principal::Account(work.agent));
-    Shown::of(work, name, chat.draft_open)
+    let turn = (chat.room.as_ref()).and_then(|room| room.turns.of(work.conversation));
+    Shown::of(work, turn, name)
 }
 
 pub(crate) fn beside(chat: &Chat, pane: Pane, seq: u64) -> Vec<Shown> {
@@ -241,35 +260,6 @@ pub(crate) fn ends(chat: &Chat, pane: Pane) -> bool {
     more(chat) || !at_end(chat, pane).is_empty()
 }
 
-fn draft_of(
-    chat: &Chat,
-    key: String,
-    shown: &Shown,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let text = shown.draft.as_deref()?;
-    let author = chat::Principal::Account(shown.agent);
-    let blocks = conversations::parse_message(text);
-    let body = crate::ui::message::drawn(chat, &key, &blocks, Some(&author), cx, theme);
-    Some(working_view::draft(key, shown, body, theme, ladder).into_any_element())
-}
-
-pub(crate) fn draft_under(
-    chat: &Chat,
-    pane: Pane,
-    message: &ChatMessage,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let marks = beside(chat, pane, message.seq);
-    let open = marks.iter().find(|shown| shown.draft.is_some())?;
-    let key = format!("chat-message-{}-draft-{}", message.id, open.conversation);
-    draft_of(chat, key, open, cx, theme, ladder)
-}
-
 pub(crate) fn pressable(
     id: String,
     shown: &Shown,
@@ -278,13 +268,13 @@ pub(crate) fn pressable(
     ladder: &Ladder,
 ) -> view::Stateful<view::Div> {
     let conversation = shown.conversation;
-    let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.toggle_draft(conversation, cx);
+    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.open_work(conversation, cx);
     });
     working_view::mark(id, shown, theme, ladder)
         .role(Role::Button)
         .focusable()
-        .on_click(toggle)
+        .on_click(opens)
         .consumes_click()
 }
 
@@ -302,12 +292,6 @@ pub(crate) fn draw_end(
         .map(|shown| {
             let id = format!("chat-working-{}", shown.conversation);
             pressable(id, shown, cx, theme, ladder)
-        })
-        .collect();
-    let drafts: Vec<_> = (marks.iter())
-        .filter_map(|shown| {
-            let key = format!("chat-working-{}-draft", shown.conversation);
-            draft_of(chat, key, shown, cx, theme, ladder)
         })
         .collect();
     let rows_per_page = chat.working_rows();
@@ -335,7 +319,6 @@ pub(crate) fn draw_end(
             .gap(design::space::XS)
             .children(faces),
     )
-    .children(drafts)
     .when(more, |end| {
         end.child(crate::ui::button(
             format!("working-more-{pane:?}"),

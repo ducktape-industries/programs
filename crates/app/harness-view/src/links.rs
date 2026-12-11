@@ -1,6 +1,6 @@
 //! The links this view opens and is opened by: a thread's place shown by its program, the
-//! work-record link `duck://<chain>/<script.calls>/<agent>/<place>` chat opens into this view, and
-//! an agent's tab and range, `<agent>/<tab>[/<range>]`.
+//! work-record link `<agent>/<place>`, a conversation by its number, `<agent>/~<conversation>`
+//! (`harness::conversation_of`, what a working mark opens), and `<agent>/<tab>[/<range>]`.
 use crate::usage::{Span, Tab};
 
 /// What a route handed to this view names: `<agent>[/<place>]`, delivered decoded and

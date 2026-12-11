@@ -186,6 +186,22 @@ impl<V: 'static> Context<'_, V> {
         A::Reply: 'static,
         T: PartialEq + 'static,
     {
+        self.live_then(view, at, ask, land, read, |_, _| {});
+    }
+
+    pub fn live_then<A, T>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Live<T> + 'static,
+        ask: A,
+        land: impl Fn(A::Reply) -> Option<T> + 'static,
+        read: impl Fn(&mut V, &mut Context<V>) + 'static,
+        then: impl Fn(&mut V, &mut Context<V>) + 'static,
+    ) where
+        A: program::Ask + 'static,
+        A::Reply: 'static,
+        T: PartialEq + 'static,
+    {
         let asked = asked(ask);
         let slot = at(view);
         let standing_already = (slot.standing.as_ref()).is_some_and(|held| held.asked == asked);
@@ -196,7 +212,10 @@ impl<V: 'static> Context<'_, V> {
             self.stand::<A::Program, A::Reply>(asked, A::answer, move |view, pushed, cx| {
                 match pushed {
                     Pushed::Answer(reply) => match land(reply) {
-                        Some(value) => land_pushed(at(view), value, cx),
+                        Some(value) => {
+                            land_pushed(at(view), value, cx);
+                            then(view, cx);
+                        }
                         None => read(view, cx),
                     },
                     Pushed::Refused(refusal) => {

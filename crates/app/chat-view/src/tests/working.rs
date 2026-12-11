@@ -1,7 +1,8 @@
 //! An agent's mark in a room against the fake host: beside the message it answers, at the end
-//! when it answers none, following harness as the work moves, and its draft open while pressed.
+//! when it answers none, following harness as the work moves, saying what its turn is doing, and
+//! opening the agent's conversation when pressed.
 use super::*;
-use harness::ActivityState;
+use harness::{ActivityState, WorkingTurn};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -34,7 +35,7 @@ struct Room {
     works: Rc<RefCell<Vec<harness::Working>>>,
 }
 
-fn general(phone: bool, works: Vec<harness::Working>) -> Room {
+fn general(phone: bool, works: Vec<harness::Working>, turns: Vec<WorkingTurn>) -> Room {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let works = Rc::new(RefCell::new(works));
@@ -52,6 +53,12 @@ fn general(phone: bool, works: Vec<harness::Working>) -> Room {
             harness::Query::WorkingOf { conversations, .. } => Ok(harness::Reply::WorkingOf(
                 (answered.borrow().iter())
                     .filter(|work| conversations.contains(&work.conversation))
+                    .cloned()
+                    .collect(),
+            )),
+            harness::Query::WorkingTurns { conversations } => Ok(harness::Reply::WorkingTurns(
+                (turns.iter())
+                    .filter(|turn| conversations.contains(&turn.conversation))
                     .cloned()
                     .collect(),
             )),
@@ -89,7 +96,7 @@ fn pages_read(cx: &TestAppContext) -> usize {
 fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
     for phone in [false, true] {
         let works = vec![work(41, Some(2), ActivityState::Preparing, "")];
-        let Room { mut cx, works } = general(phone, works);
+        let Room { mut cx, works } = general(phone, works, vec![]);
         let pages = pages_read(&cx);
         let changes = cx.host().stream::<Changes<harness::Harness>>();
         assert!(
@@ -136,40 +143,46 @@ fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
 }
 
 #[test]
-fn a_mark_answering_no_message_stands_at_the_end() {
+fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     for phone in [false, true] {
         let works = vec![work(42, None, ActivityState::Tools, "")];
-        let Room { cx, .. } = general(phone, works);
+        let turns = vec![WorkingTurn {
+            conversation: 42,
+            tools: 2,
+            latest: "forge_grep".into(),
+        }];
+        let Room { cx, .. } = general(phone, works, turns);
         assert!(
             cx.find("chat-working-42").is_some(),
             "phone={phone} texts={:?}",
             cx.texts()
         );
-        assert!(cx.has_text("reviewer · thinking…"));
+        assert!(
+            cx.has_text("reviewer · searching code · tool 2"),
+            "phone={phone} texts={:?}",
+            cx.texts()
+        );
     }
 }
 
 #[test]
-fn pressing_a_mark_opens_its_draft_and_pressing_again_closes_it() {
+fn pressing_a_mark_opens_the_agent_s_conversation_beside_the_room() {
     let works = vec![work(41, Some(2), ActivityState::Answering, "half a post")];
-    let Room { mut cx, .. } = general(false, works);
+    let Room { mut cx, .. } = general(false, works, vec![]);
+    cx.simulate_click("chat-message-m2-mark-41");
+    cx.run_until_parked();
+    let opened = cx.host().requests::<view::methods::LinkPane>();
+    assert_eq!(opened.len(), 1, "{opened:?}");
+    assert!(opened[0].contains("/harness/8/"), "{opened:?}");
+    assert!(opened[0].ends_with("41"), "{opened:?}");
     assert!(!cx.has_text("half a post"));
-    cx.simulate_click("chat-message-m2-mark-41");
-    cx.run_until_parked();
-    assert!(cx.find("chat-message-m2-draft-41").is_some());
-    assert!(cx.has_text("half a post"));
-    cx.simulate_click("chat-message-m2-mark-41");
-    cx.run_until_parked();
-    assert!(cx.find("chat-message-m2-draft-41").is_none());
 }
 
 #[test]
-fn the_old_activity_foot_is_gone() {
+fn an_agent_s_draft_stays_in_its_conversation() {
     let works = vec![work(42, None, ActivityState::Answering, "public answer")];
-    let Room { cx, .. } = general(false, works);
+    let Room { cx, .. } = general(false, works, vec![]);
     assert!(cx.find("chat-activity-42").is_none());
-    assert!(
-        !cx.has_text("public answer"),
-        "the draft shows only when its mark is pressed"
-    );
+    assert!(cx.has_text("reviewer · writing…"));
+    assert!(!cx.has_text("public answer"));
 }

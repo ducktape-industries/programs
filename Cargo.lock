@@ -9157,6 +9157,7 @@ dependencies = [
 name = "working-view"
 version = "0.1.0"
 dependencies = [
+ "ducklink",
  "harness",
  "view",
 ]

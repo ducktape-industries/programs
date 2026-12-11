@@ -1,5 +1,6 @@
 //! Who works beside each block: harness's WorkingInParts for the open page read once, then what a
-//! block of harness moved read alone at its part (WorkingOf), each agent's mark beside its block.
+//! block of harness moved read alone at its part (WorkingOf), each agent's mark beside its block
+//! saying what its turn is doing (WorkingTurns).
 use std::collections::{BTreeMap, BTreeSet};
 
 use harness::{PageRequest, Place, Working};
@@ -17,12 +18,20 @@ impl Pages {
     }
 
     pub(crate) fn read_working(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.working,
             |view, cx| working_in(cx.host(), view.working_resource()),
             Self::read_working,
+            Self::follow_turns,
         );
+    }
+
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let working: Vec<u64> = (self.working.ready().into_iter().flatten())
+            .map(|work| work.conversation)
+            .collect();
+        working_view::follow(self, |view| &mut view.turns, working, cx);
     }
 
     pub(crate) fn harness_written(&mut self, change: &Change, cx: &mut Context<Self>) {
@@ -36,6 +45,8 @@ impl Pages {
         let Some(held) = self.working.ready() else {
             return;
         };
+        let turns_moved_unstood = !self.turns.stands()
+            && (held.iter()).any(|work| written.own.contains(&work.conversation));
         let held_at = held
             .iter()
             .filter(|work| written.own.contains(&work.conversation))
@@ -51,6 +62,9 @@ impl Pages {
         }
         for (at, conversations) in parts {
             self.working_of(at, conversations, cx);
+        }
+        if turns_moved_unstood {
+            working_view::read(self, |view| &mut view.turns, cx);
         }
     }
 
@@ -83,6 +97,7 @@ impl Pages {
             held.extend(found);
             if *held != was {
                 cx.notify();
+                view.follow_turns(cx);
             }
         })
         .detach();
@@ -97,10 +112,11 @@ impl Pages {
             };
             let name =
                 (self.names.get(&work.agent).cloned()).unwrap_or_else(|| work.agent.to_string());
-            marks
-                .entry(block)
-                .or_default()
-                .push(Shown::of(work, name, None));
+            marks.entry(block).or_default().push(Shown::of(
+                work,
+                self.turns.of(work.conversation),
+                name,
+            ));
         }
         marks
     }

@@ -44,6 +44,10 @@ impl Conversation {
             if !chat.origins.facts.stands() {
                 chat.read_post_facts(cx);
             }
+            let turns_unstood = (chat.room.as_ref()).is_some_and(|room| !room.turns.stands());
+            if turns_unstood {
+                chat.read_turns(cx);
+            }
             match change {
                 Ok(_)
                     if chat

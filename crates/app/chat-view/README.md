@@ -641,14 +641,16 @@ its link's read lands (`Seen.links`), and a redraw reads nothing again.
 ## Agent marks
 
 While an agent works in the room, a small mark under the text of the message it answers says
-`<name> · thinking…` (asking its model or running a tool) or `<name> · writing…` (writing a
-post). The message answered is the root of the thread the agent's post goes to, from its draft's
+`<name> · thinking…` (asking its model), the tool it called last in words with how many tools
+its turn has called (`<name> · searching code · tool 9`), `<name> · writing…` (writing a post),
+or `waiting…`, `retrying…` or `stopped`. The message answered is the root of the thread the agent's post goes to, from its draft's
 `at` and `reply_to`, or, before a draft, the thread of the input that woke it. A mark answering no
 message, or one the room has not loaded, stands at the end of the pane; an open thread pane
-shows the marks answering that thread at its end. Pressing a mark opens its draft under it, the
-post as written so far, and pressing it again closes it.
+shows the marks answering that thread at its end. Pressing a mark opens the agent's
+conversation in a pane beside the room, at harness's link naming it by its number.
 
 The room reads harness's `Working` for its whole conversation as one standing question
-(`working.rs`), reread on harness change events; where a mark stands and how it is drawn is
-`working-view`'s, shared with conversations-view. A page holds as many marks as the pane has
+(`working.rs`), reread on harness change events, and the turns of the conversations it holds
+(`WorkingTurns`) as a question harness answers again on every block that moves it; where a mark stands, what it says
+and how it is drawn is `working-view`'s, shared with conversations-view. A page holds as many marks as the pane has
 rows, and Show more asks for more only when the page has a continuation.

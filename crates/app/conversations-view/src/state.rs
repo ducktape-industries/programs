@@ -119,9 +119,6 @@ pub struct Conversation {
     pub(crate) hovered: Option<Hovered>,
     #[serde(skip)]
     pub(crate) tapped: Option<(Pane, u64)>,
-    /// The working conversation whose draft is open under its mark.
-    #[serde(skip)]
-    pub(crate) draft_open: Option<u64>,
     /// the reader's day the chain's newest head falls on (days since the
     /// epoch, in the reader's zone): a phone's separator says "Today"
     #[serde(skip)]
@@ -287,6 +284,8 @@ impl Conversation {
 pub struct Room {
     #[serde(skip)]
     pub(crate) working: Live<crate::working::Work>,
+    #[serde(skip)]
+    pub(crate) turns: working_view::Turns,
     #[serde(skip)]
     pub(crate) working_limit: Option<u64>,
     pub(crate) id: String,
@@ -587,8 +586,8 @@ pub enum Control {
     Decline,
     /// a sent proposal's outcome, posted in its thread again
     PostOutcome,
-    /// an agent's working mark: opens or closes that conversation's draft
-    Draft(u64),
+    /// an agent's working mark: opens that agent's conversation
+    Work(u64),
 }
 
 impl Conversation {

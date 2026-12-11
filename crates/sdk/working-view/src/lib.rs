@@ -1,36 +1,175 @@
 //! Who is writing or thinking in a conversation and beside which message: where each agent's
-//! mark from harness's Working stands in a pane, and the mark, its box and draft every view draws.
+//! mark from harness's Working stands in a pane, what its turn is doing, and its face.
 #[cfg(test)]
 mod tests;
 
-use harness::{ActivityState, Working};
+use std::collections::BTreeSet;
+
+use harness::{ActivityState, Working, WorkingTurn};
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, ElementId, Stateful};
+use view::{Div, ElementId, Live, Stateful};
 
 /// What an agent is doing where its mark stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Doing {
-    /// Asking its model or running a tool.
+    /// Asking its model.
     Thinking,
+    /// Running a tool: the one it called last in words, and how many tools the turn has called.
+    Tool { words: String, nth: u64 },
     /// Writing a post.
     Writing,
+    /// Waiting for an event it set a wait for.
+    Waiting,
+    /// Asking its model again after a failed ask.
+    Retrying,
+    /// Stopped on a failure nothing retries.
+    Stopped,
 }
 
 impl Doing {
-    pub fn of(state: &ActivityState) -> Doing {
+    pub fn of(state: &ActivityState, turn: Option<&WorkingTurn>) -> Doing {
         match state {
+            ActivityState::Preparing => Doing::Thinking,
+            ActivityState::Tools => Doing::Tool {
+                words: turn.map_or_else(|| "running a tool".into(), |turn| words_of(&turn.latest)),
+                nth: turn.map_or(0, |turn| turn.tools),
+            },
             ActivityState::Answering => Doing::Writing,
-            _ => Doing::Thinking,
+            ActivityState::Waiting => Doing::Waiting,
+            ActivityState::Retrying => Doing::Retrying,
+            ActivityState::Stopped => Doing::Stopped,
         }
     }
 
-    pub fn words(self) -> &'static str {
+    pub fn words(&self) -> String {
         match self {
-            Doing::Thinking => "thinking…",
-            Doing::Writing => "writing…",
+            Doing::Thinking => "thinking…".into(),
+            Doing::Tool { words, nth: 0 } => words.clone(),
+            Doing::Tool { words, nth } => format!("{words} · tool {nth}"),
+            Doing::Writing => "writing…".into(),
+            Doing::Waiting => "waiting…".into(),
+            Doing::Retrying => "retrying…".into(),
+            Doing::Stopped => "stopped".into(),
         }
     }
+}
+
+fn words_of(tool: &str) -> String {
+    tool_words(tool).map_or_else(|| tool.to_owned(), str::to_owned)
+}
+
+/// The words a person reads for the tools agents use most; any other tool reads as its name.
+pub fn tool_words(name: &str) -> Option<&'static str> {
+    let words = match name {
+        "forge_grep" => "searching code",
+        "forge_read" => "reading code",
+        "forge_tree" | "forge_find" => "browsing code",
+        "forge_log" => "reading code history",
+        "forge_commit" => "committing code",
+        "forge_change" | "forge_changes" => "reading a change",
+        "forge_change_open" => "opening a change",
+        "forge_change_comment" => "commenting on a change",
+        "forge_merge" => "merging a change",
+        "files_read" => "reading a file",
+        "files_grep" => "searching files",
+        "files_list" | "files_find" => "browsing files",
+        "files_write" | "files_edit" => "writing a file",
+        "chat_messages" | "chat_thread" | "chat_search" | "chat_channels" => "reading chat",
+        "post" => "posting",
+        "network_query" => "reading the network",
+        "network_call" => "sending an op",
+        "network_schema" => "reading a program's shape",
+        "web_search" => "searching the web",
+        "web_fetch" => "reading a web page",
+        "wait_for" => "setting a wait",
+        "gather" => "running tools together",
+        "find_related_tasks" => "finding related tasks",
+        build if build.starts_with("compute_run") => "running a build",
+        _ => return None,
+    };
+    Some(words)
+}
+
+/// How far the turn of each conversation a pane's Working holds has got: one question for them
+/// all, which harness answers again on every block that moves it.
+#[derive(Default)]
+pub struct Turns {
+    asked: Vec<u64>,
+    answered: Live<Vec<WorkingTurn>>,
+}
+
+impl Turns {
+    pub fn of(&self, conversation: u64) -> Option<&WorkingTurn> {
+        let answered = self.answered.ready()?;
+        answered
+            .iter()
+            .find(|turn| turn.conversation == conversation)
+    }
+
+    pub fn stands(&self) -> bool {
+        self.answered.stands()
+    }
+}
+
+impl std::fmt::Debug for Turns {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Turns")
+            .field("asked", &self.asked)
+            .field("answered", &self.answered)
+            .finish()
+    }
+}
+
+/// Ask for the turns of exactly `working`, the conversations the view's Working page holds.
+pub fn follow<V: 'static>(
+    view: &mut V,
+    at: fn(&mut V) -> &mut Turns,
+    working: impl IntoIterator<Item = u64>,
+    cx: &mut Context<V>,
+) {
+    let asked: Vec<u64> = (working.into_iter().collect::<BTreeSet<u64>>())
+        .into_iter()
+        .collect();
+    let turns = at(view);
+    if asked.is_empty() {
+        *turns = Turns::default();
+        return;
+    }
+    turns.asked = asked.clone();
+    cx.live(
+        view,
+        move |view| &mut at(view).answered,
+        harness::ask::WorkingTurns {
+            conversations: asked,
+        },
+        Some,
+        move |view, cx| read(view, at, cx),
+    );
+}
+
+/// Read the turns again: what a view does on a harness change it hears while nothing stands.
+pub fn read<V: 'static>(view: &mut V, at: fn(&mut V) -> &mut Turns, cx: &mut Context<V>) {
+    let asked = at(view).asked.clone();
+    if asked.is_empty() {
+        return;
+    }
+    cx.reread(
+        view,
+        move |view| &mut *at(view).answered,
+        move |_, cx| {
+            cx.host().query(harness::ask::WorkingTurns {
+                conversations: asked,
+            })
+        },
+        move |view, cx| read(view, at, cx),
+    );
+}
+
+/// The link of one agent's conversation by its number, which the agents view opens.
+pub fn work_link(chain: &str, agent: u64, conversation: u64) -> Option<String> {
+    let [agent, number] = harness::conversation_path(agent, conversation);
+    ducklink::mint(chain, harness::PROGRAM, &[agent.as_str(), number.as_str()])
 }
 
 /// Where a mark stands in one pane.
@@ -54,27 +193,22 @@ pub fn spot(work: &Working, thread_pane: Option<u64>, drawn: impl Fn(u64) -> boo
     }
 }
 
-/// One mark as a pane draws it: whose, what it says, and whether its draft is open under it.
+/// One mark as a pane draws it: whose, and what it is doing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub conversation: u64,
     pub agent: u64,
     pub name: String,
     pub doing: Doing,
-    pub draft: Option<String>,
 }
 
 impl Shown {
-    pub fn of(work: &Working, name: String, open: Option<u64>) -> Shown {
-        let pressed = open == Some(work.conversation);
-        let has_words = !work.text.is_empty();
-        let draft = (pressed && has_words).then(|| work.text.clone());
+    pub fn of(work: &Working, turn: Option<&WorkingTurn>, name: String) -> Shown {
         Shown {
             conversation: work.conversation,
             agent: work.agent,
             name,
-            doing: Doing::of(&work.state),
-            draft,
+            doing: Doing::of(&work.state, turn),
         }
     }
 
@@ -83,18 +217,14 @@ impl Shown {
     }
 }
 
-/// The mark's face: the agent's name and what it does, on the agent tint, filled while its draft
-/// is open. The caller gives it its role and what pressing it does.
+/// The mark's face: the agent's name and what it does, on the agent tint. The caller gives it its
+/// role and what pressing it does.
 pub fn mark(
     id: impl Into<ElementId>,
     shown: &Shown,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let (ground, ink) = match shown.draft.is_some() {
-        true => (theme.agent, theme.background),
-        false => (theme.agent_soft, theme.agent),
-    };
     div()
         .id(id)
         .flex()
@@ -103,8 +233,8 @@ pub fn mark(
         .px(design::space::SM)
         .py(design::space::HAIR)
         .rounded(design::space::MD)
-        .bg(ground)
-        .text_color(ink)
+        .bg(theme.agent_soft)
+        .text_color(theme.agent)
         .text_type(ladder.caption)
         .whitespace_nowrap()
         .cursor_pointer()
@@ -123,40 +253,4 @@ pub fn under(
         .flex_wrap()
         .gap(design::space::XXS)
         .children(faces)
-}
-
-/// An open mark's draft: the post as written so far, under a caption naming whose it is.
-pub fn draft(
-    id: impl Into<ElementId>,
-    shown: &Shown,
-    body: Vec<AnyElement>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .px(design::space::MD)
-        .py(design::space::SM)
-        .rounded(design::space::SM)
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .aria_label(format!("{}’s draft", shown.name))
-        .child(
-            div()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(format!("{}’s draft", shown.name)),
-        )
-        .child(
-            div()
-                .text_type(ladder.body)
-                .text_color(theme.foreground)
-                .children(body),
-        )
 }

@@ -118,6 +118,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) working: view::Reread<Vec<harness::Working>>,
     #[serde(skip)]
+    pub(crate) turns: working_view::Turns,
+    #[serde(skip)]
     pub(crate) page_row: Option<view::Standing>,
     #[serde(skip)]
     pub(crate) cursor: Option<view::Standing>,
@@ -221,6 +223,7 @@ impl Default for Pages {
             editing: Loadable::Idle,
             places: (places::Held::new(pages::Place::Shared), None),
             working: Default::default(),
+            turns: Default::default(),
             page_row: None,
             cursor: None,
             shared: Loadable::Idle,

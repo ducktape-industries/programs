@@ -2883,3 +2883,24 @@ fn usage_stats(
     }
     rows
 }
+
+#[test]
+fn a_conversation_link_opens_that_conversation_by_its_number() {
+    let net = Net::default();
+    let thread = (net.threads.iter())
+        .find(|row| row.agent == SCOUT && row.place == "chat/general")
+        .map(|row| row.id)
+        .unwrap();
+    let mut cx = seated(net, EDDY).0;
+    let route = harness::conversation_path(SCOUT, thread).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Reading the deploy log first."),
+        "{:?}",
+        cx.texts()
+    );
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    let by_place = |query: &harness::Query| matches!(query, harness::Query::ThreadAt { .. });
+    assert!(!asked.iter().any(by_place), "{asked:?}");
+}

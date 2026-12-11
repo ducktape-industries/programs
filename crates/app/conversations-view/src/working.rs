@@ -1,6 +1,6 @@
 //! Where agents are working in the open conversation: harness's Working, one standing question for
-//! the whole conversation, each mark beside the message it answers or at the end of its pane.
-use crate::message::ChatMessage;
+//! the whole conversation, each mark beside the message it answers or at the end of its pane,
+//! saying what its turn is doing.
 use crate::{Conversation, Pane};
 use harness::{PageRequest, PageResponse, Working};
 use view::design::Ladder;
@@ -58,12 +58,13 @@ impl Conversation {
         let Some(question) = self.working_ask() else {
             return;
         };
-        cx.live(
+        cx.live_then(
             self,
             |chat| &mut crate::room::room_of(chat).working,
             question,
             |page| Some(Work(page)),
             |chat, cx| chat.read_working(cx),
+            |chat, cx| chat.follow_turns(cx),
         );
     }
 
@@ -71,7 +72,7 @@ impl Conversation {
         let Some(question) = self.working_ask() else {
             return;
         };
-        cx.reread(
+        cx.reread_then(
             self,
             |chat| &mut *crate::room::room_of(chat).working,
             move |_, cx| {
@@ -79,13 +80,36 @@ impl Conversation {
                 async move { read.await.map(Work) }
             },
             |chat, cx| chat.read_working(cx),
+            |chat, cx| chat.follow_turns(cx),
         );
     }
 
-    pub(crate) fn toggle_draft(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        let open = self.draft_open == Some(conversation);
-        self.draft_open = (!open).then_some(conversation);
-        cx.notify();
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let working: Vec<u64> = (works(self).iter()).map(|work| work.conversation).collect();
+        working_view::follow(
+            self,
+            |chat| &mut crate::room::room_of(chat).turns,
+            working,
+            cx,
+        );
+    }
+
+    pub(crate) fn read_turns(&mut self, cx: &mut Context<Self>) {
+        working_view::read(self, |chat| &mut crate::room::room_of(chat).turns, cx);
+    }
+
+    pub(crate) fn open_work(&mut self, conversation: u64, cx: &mut Context<Self>) {
+        let working = works(self)
+            .iter()
+            .find(|work| work.conversation == conversation);
+        let Some(agent) = working.map(|work| work.agent) else {
+            return;
+        };
+        let Some(link) = working_view::work_link(&self.session.chain_id, agent, conversation)
+        else {
+            return cx.host().log("no link to open: the session names no chain");
+        };
+        self.open_in_pane(link, cx);
     }
 }
 
@@ -101,7 +125,8 @@ fn more(chat: &Conversation) -> bool {
 
 fn shown(chat: &Conversation, work: &Working) -> Shown {
     let name = crate::ui::answering::name(chat, &chat::Principal::Account(work.agent));
-    Shown::of(work, name, chat.draft_open)
+    let turn = (chat.room.as_ref()).and_then(|room| room.turns.of(work.conversation));
+    Shown::of(work, turn, name)
 }
 
 pub(crate) fn beside(chat: &Conversation, pane: Pane, seq: u64) -> Vec<Shown> {
@@ -130,35 +155,6 @@ pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
     more(chat) || !at_end(chat, pane).is_empty()
 }
 
-fn draft_of(
-    chat: &Conversation,
-    key: String,
-    shown: &Shown,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let text = shown.draft.as_deref()?;
-    let author = chat::Principal::Account(shown.agent);
-    let blocks = conversations::parse_message(text);
-    let body = crate::ui::message::drawn(chat, &key, &blocks, Some(&author), cx, theme);
-    Some(working_view::draft(key, shown, body, theme, ladder).into_any_element())
-}
-
-pub(crate) fn draft_under(
-    chat: &Conversation,
-    pane: Pane,
-    message: &ChatMessage,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let marks = beside(chat, pane, message.seq);
-    let open = marks.iter().find(|shown| shown.draft.is_some())?;
-    let key = format!("chat-message-{}-draft-{}", message.id, open.conversation);
-    draft_of(chat, key, open, cx, theme, ladder)
-}
-
 pub(crate) fn pressable(
     id: String,
     shown: &Shown,
@@ -167,13 +163,13 @@ pub(crate) fn pressable(
     ladder: &Ladder,
 ) -> view::Stateful<view::Div> {
     let conversation = shown.conversation;
-    let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.toggle_draft(conversation, cx);
+    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.open_work(conversation, cx);
     });
     working_view::mark(id, shown, theme, ladder)
         .role(Role::Button)
         .focusable()
-        .on_click(toggle)
+        .on_click(opens)
         .consumes_click()
 }
 
@@ -191,12 +187,6 @@ pub(crate) fn draw_end(
         .map(|shown| {
             let id = format!("chat-working-{}", shown.conversation);
             pressable(id, shown, cx, theme, ladder)
-        })
-        .collect();
-    let drafts: Vec<_> = (marks.iter())
-        .filter_map(|shown| {
-            let key = format!("chat-working-{}-draft", shown.conversation);
-            draft_of(chat, key, shown, cx, theme, ladder)
         })
         .collect();
     let rows_per_page = chat.working_rows();
@@ -225,7 +215,6 @@ pub(crate) fn draw_end(
             .gap(design::space::XS)
             .children(faces),
     )
-    .children(drafts)
     .when(more, |end| {
         end.child(crate::ui::button(
             format!("working-more-{pane:?}"),

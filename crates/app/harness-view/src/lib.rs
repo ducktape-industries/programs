@@ -1004,6 +1004,11 @@ impl Agents {
             self.routing = None;
             return self.go(Screen::Stats, cx);
         }
+        let path: Vec<&str> = route.split('/').collect();
+        if let Some((_, conversation)) = harness::conversation_of(&path) {
+            self.routing = None;
+            return self.go(Screen::Thread(conversation), cx);
+        }
         let Some((agent, place)) = links::route_target(route) else {
             self.notice = Some(format!(
                 "This view opens no link like “{route}”: open a harness conversation link"

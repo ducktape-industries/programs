@@ -418,7 +418,7 @@ fn marks(
     let mut faces = Vec::new();
     for shown in &marks {
         let id = format!("chat-message-{}-mark-{}", message.id, shown.conversation);
-        let control = Control::Draft(shown.conversation);
+        let control = Control::Work(shown.conversation);
         let active = cells.push(control.clone());
         let open = acts(pane, message.seq, message.rev, control, cx);
         let face = working_view::mark(id.clone(), shown, theme, ladder)
@@ -700,7 +700,6 @@ fn content(
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let marked = marks(chat, &message, pane, cells, cx, theme, ladder);
-    let working = crate::working::draft_under(chat, pane, &message, cx, theme, ladder);
     let reactions = match message.reactions.is_empty() {
         true => None,
         false => Some(reactions(chat, &message, pane, cells, cx, theme)),
@@ -725,7 +724,6 @@ fn content(
         .children(edited_mark(&message, theme))
         .children(delivery_mark(chat, &message, theme))
         .children(marked)
-        .children(working)
         .children(reactions)
         .children(replies)
         .into_any_element()

@@ -1,7 +1,7 @@
 //! An agent's mark against the fake host: beside the message it answers, at the end when it
-//! answers none, and its draft open under it while pressed.
+//! answers none, saying what its turn is doing, and opening the agent's conversation when pressed.
 use super::*;
-use harness::ActivityState;
+use harness::{ActivityState, WorkingTurn};
 
 fn work(
     conversation: u64,
@@ -19,6 +19,13 @@ fn work(
 }
 
 fn answering(works: Vec<harness::Working>) -> impl FnOnce(&mut TestAppContext) {
+    answering_with(works, vec![])
+}
+
+fn answering_with(
+    works: Vec<harness::Working>,
+    turns: Vec<WorkingTurn>,
+) -> impl FnOnce(&mut TestAppContext) {
     move |cx| {
         cx.host()
             .handle::<Ask<harness::Harness>>(move |asked| match asked {
@@ -29,6 +36,12 @@ fn answering(works: Vec<harness::Working>) -> impl FnOnce(&mut TestAppContext) {
                         next: None,
                     }))
                 }
+                harness::Query::WorkingTurns { conversations } => Ok(harness::Reply::WorkingTurns(
+                    (turns.iter())
+                        .filter(|turn| conversations.contains(&turn.conversation))
+                        .cloned()
+                        .collect(),
+                )),
                 harness::Query::PostFacts { .. } => Ok(harness::Reply::PostFacts(empty())),
                 _ => panic!("unexpected harness question"),
             });
@@ -74,28 +87,38 @@ fn a_mark_answering_no_message_stands_at_the_end() {
     assert!(cx.has_text("ada · writing…"));
     assert!(
         !cx.has_text("half a post"),
-        "the draft stays closed until its mark is pressed"
+        "the draft shows in the agent's conversation, not under its mark"
     );
 }
 
 #[test]
-fn a_mark_answering_a_message_not_drawn_stands_at_the_end() {
+fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     let works = vec![work(43, Some(99), ActivityState::Tools, "")];
-    let (cx, _view, _) = opened_with(answering(works));
+    let turns = vec![WorkingTurn {
+        conversation: 43,
+        tools: 2,
+        latest: "thread_topic".into(),
+    }];
+    let (cx, _view, _) = opened_with(answering_with(works, turns));
     assert!(cx.find("chat-working-43").is_some());
+    assert!(
+        cx.has_text("ada · thread_topic · tool 2"),
+        "texts={:?}",
+        cx.texts()
+    );
 }
 
 #[test]
-fn pressing_a_mark_opens_its_draft_and_pressing_again_closes_it() {
+fn pressing_a_mark_opens_the_agent_s_conversation_beside_it() {
     let works = vec![work(41, Some(2), ActivityState::Answering, "half a post")];
     let (mut cx, _view, _) = opened_with(answering(works));
     cx.simulate_click("chat-message-m2-mark-41");
     cx.run_until_parked();
-    assert!(cx.find("chat-message-m2-draft-41").is_some());
-    assert!(cx.has_text("half a post"));
-    cx.simulate_click("chat-message-m2-mark-41");
-    cx.run_until_parked();
-    assert!(cx.find("chat-message-m2-draft-41").is_none());
+    let opened = cx.host().requests::<view::methods::LinkPane>();
+    assert_eq!(opened.len(), 1, "{opened:?}");
+    assert!(opened[0].contains("/harness/8/"), "{opened:?}");
+    assert!(opened[0].ends_with("41"), "{opened:?}");
+    assert!(!cx.has_text("half a post"));
 }
 
 #[test]
