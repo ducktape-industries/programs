@@ -19,17 +19,6 @@
       }
     ],
     [
-      "(u64, u64)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "u64"
-          ]
-        }
-      }
-    ],
-    [
       "Answer",
       {
         "struct": {
@@ -77,6 +66,11 @@
               3,
               "Declined",
               "Answered__Declined"
+            ],
+            [
+              4,
+              "Ran",
+              "Answered__Ran"
             ]
           ]
         }
@@ -117,6 +111,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Answered__Ran",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -182,6 +184,25 @@
                 "String"
               ],
               [
+                "sends",
+                "Vec<LinkOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
                 "op",
                 "Vec<u8>"
               ]
@@ -203,6 +224,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
               ]
             ]
           }
@@ -234,6 +274,11 @@
               3,
               "Withdraw",
               "Op__Withdraw"
+            ],
+            [
+              4,
+              "Ran",
+              "Op__Ran"
             ]
           ]
         }
@@ -293,6 +338,21 @@
       }
     ],
     [
+      "Op__Ran",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Withdraw",
       {
         "struct": {
@@ -322,6 +382,26 @@
               1,
               "Some",
               "Approval"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<LinkStatus>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LinkStatus"
             ]
           ]
         }
@@ -631,6 +711,11 @@
               5,
               "LinkActions",
               "Query__LinkActions"
+            ],
+            [
+              6,
+              "LinkStatus",
+              "Query__LinkStatus"
             ]
           ]
         }
@@ -721,6 +806,21 @@
       }
     ],
     [
+      "Query__LinkStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Waiting",
       {
         "struct": {
@@ -769,6 +869,11 @@
               4,
               "LinkActions",
               "Reply__LinkActions"
+            ],
+            [
+              5,
+              "LinkStatus",
+              "Reply__LinkStatus"
             ]
           ]
         }
@@ -829,6 +934,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkStatus",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<LinkStatus>"
             ]
           }
         }
@@ -963,10 +1080,6 @@
               [
                 "asked/",
                 "()"
-              ],
-              [
-                "sent/",
-                "(u64, u64)"
               ]
             ]
           }
@@ -1032,6 +1145,68 @@
       }
     ],
     [
+      "Tone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Quiet",
+              "Tone__Quiet"
+            ],
+            [
+              1,
+              "Good",
+              "Tone__Good"
+            ],
+            [
+              2,
+              "Warning",
+              "Tone__Warning"
+            ],
+            [
+              3,
+              "Danger",
+              "Tone__Danger"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tone__Danger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Good",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Warning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<String>)>",
       {
         "sequence": {
@@ -1075,6 +1250,19 @@
       {
         "sequence": {
           "elements": "LinkAction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LinkOp>",
+      {
+        "sequence": {
+          "elements": "LinkOp",
           "length_range": {
             "end": 4294967295,
             "start": 0

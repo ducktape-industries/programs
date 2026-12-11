@@ -1,6 +1,5 @@
-//! The `approvals` program: a person is asked to sign one exact op, kept as it was asked, and
-//! signs it by approving, which sends it as them in that same frame; each request keeps who
-//! answered and what the op did.
+//! The `approvals` program: an account suggests one exact op, kept as it was asked, for named
+//! people to run themselves; each request keeps who ran or declined it.
 mod examples;
 mod program;
 mod rules;
@@ -8,7 +7,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use ::program::preview::{LinkAction, Preview};
+pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 pub use program::Approvals;
 pub use store::{PageRequest, PageResponse};
@@ -19,15 +18,15 @@ pub const PROGRAM: &str = "ducktape-industries/approvals";
 
 pub const OBJECT: &str = "approval";
 
-/// What a request asks its signers to send.
+/// What a request suggests its signers send.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Target {
-    /// One op of a program, sent as the signer who approves it.
+    /// One op of a program, which a signer sends themself.
     Op {
         program: ProgramId,
         payload: Vec<u8>,
     },
-    /// An op of the program bound to a role, through the validators' vote: each approving signer casts their own vote.
+    /// An op of the program bound to a role, through the validators' vote: each signer casts their own vote.
     Vote { role: String, op: Vec<u8> },
 }
 
@@ -60,17 +59,19 @@ pub enum State {
     Withdrawn,
 }
 
-/// What one signer's answer did.
+/// One signer's answer.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Answered {
-    /// Approved; the op it sent waits on a call and has not answered yet.
+    /// Retired: approvals once sent the op itself and waited on its answer.
     Sent,
-    /// Approved; the op applied at this height.
+    /// Retired: approvals once saw the op it sent apply, at this height.
     Applied { height: u64 },
-    /// Approved; the op was refused, for this reason.
+    /// Retired: the op approvals once sent was refused, for this reason.
     Failed { why: String },
     /// Declined.
     Declined,
+    /// The signer says they ran the op: approvals does not see it, so the asker checks their frame.
+    Ran,
 }
 
 /// One signer's answer to a request.
@@ -81,7 +82,7 @@ pub struct Answer {
     pub answered: Answered,
 }
 
-/// A request: who asked whom to sign what and why, and how it stands.
+/// A request: who suggested whom run what and why, and how it stands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Approval {
     pub n: u64,
@@ -98,21 +99,23 @@ pub struct Approval {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Approval requests: an account asks named people to sign one exact op, kept as it was asked; a signer approves it, which sends that op as them in the same frame, or declines it, and each request keeps every answer and what the op did. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
+    "Approval requests: an account suggests one exact op, kept as it was asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
-    #[tool_op(description = "Ask signers to sign one op: target is {op: {program, payload}} for an op of a program, sent as the signer who approves, or {vote: {role, op}} for an op of a role's program through the validators' vote, each approving signer casting their own. why says what it is for. Any account; refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(description = "Suggest one op for signers to run themselves: target is {op: {program, payload}} for an op of a program, or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why says what it is for. Any account; refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,
         signers: Vec<AccountNumber>,
     },
-    #[tool_op(description = "Approve request n and send its op as yourself in this frame: only a signer who has not answered, while it is open, in a frame the signer signs and sends straight here. The first answer closes a request for an op; a vote closes once every signer answered.", example = crate::examples::approve)]
+    #[tool_op(description = "Retired, always refused: approvals sends no op. A signer runs the request's op themself and records it with ran.", example = crate::examples::approve)]
     Approve { n: u64 },
-    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open, signing it themself. It closes a request for an op.", example = crate::examples::decline)]
+    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op.", example = crate::examples::decline)]
     Decline { n: u64 },
     #[tool_op(description = "Take back request n while it is open: its asker only. Answers already given stay.", example = crate::examples::withdraw)]
     Withdraw { n: u64 },
+    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op; a vote closes once every signer answered.", example = crate::examples::ran)]
+    Ran { n: u64 },
 }
 
 #[derive(
@@ -130,7 +133,7 @@ pub enum Op {
 pub enum Query {
     #[ask(Reply::Approval(Option<Approval>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "One request: its asker, target op, why, signers, state and every answer with what the op did; null for none.", example = crate::examples::approval)]
+    #[tool_query(description = "One request: its asker, target op, why, signers, state and every answer; null for none.", example = crate::examples::approval)]
     Approval { n: u64 },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
     #[reads(state::WAITING, state::APPROVALS)]
@@ -152,15 +155,19 @@ pub enum Query {
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::LinkPreview(Option<Preview>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "A preview of the link to request [n]: its why and state as title and caption, and its op as the body a reader describes by the target program's schema; null for none.", example = crate::examples::link_preview)]
+    #[tool_query(description = "A preview of the link to request [n]: its why as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema; null for none.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "What reader may do from the link to request [n] now: Approve and Decline for a signer who has not answered an open request, Withdraw for its asker while open, each with its op of this program; none otherwise.", example = crate::examples::link_actions)]
+    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here) and Decline; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,
     },
+    #[ask(Reply::LinkStatus(Option<LinkStatus>))]
+    #[reads(state::APPROVALS)]
+    #[tool_query(description = "How the request a link names [n] stands once answered: Ran (good) or Declined (danger) for a request for an op, Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
+    LinkStatus { path: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -170,6 +177,7 @@ pub enum Reply {
     LinkPreviews(::store::labels::Labels),
     LinkPreview(Option<Preview>),
     LinkActions(Vec<LinkAction>),
+    LinkStatus(Option<LinkStatus>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -185,7 +193,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
             };
             (
-                format!("Ask to sign {sends}"),
+                format!("Suggest {sends}"),
                 vec![
                     field("why", Value::text(why.clone())),
                     field(
@@ -195,12 +203,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
-        Op::Approve { n } => (
-            format!("Approve request {n} and send its op as you"),
-            Vec::new(),
-        ),
+        Op::Approve { n } => (format!("Approve request {n} (retired)"), Vec::new()),
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
+        Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -209,6 +215,6 @@ pub fn describe(op: &Op) -> describe::Description {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Ask", "Approve", "Decline", "Withdraw"]
+        ["Ask", "Approve", "Decline", "Withdraw", "Ran"]
     );
 }

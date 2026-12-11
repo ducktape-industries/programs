@@ -83,7 +83,7 @@ fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 2] = [abi::role::CROSSPOND, abi::role::APPROVALS];
+const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 1] = [abi::role::CROSSPOND];
 
 fn sends_as_other_accounts(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
     let roles = roles_at(ctx, ctx.env().height)?;

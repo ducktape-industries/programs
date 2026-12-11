@@ -4,6 +4,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const LINK_ACTIONS: &str = "link_actions";
 
+pub const LINK_STATUS: &str = "link_status";
+
 /// A link's preview: what it is, a line about it, and what of it to show.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -30,12 +32,40 @@ pub enum PreviewBody {
     Op { program: String, payload: Vec<u8> },
 }
 
-/// One thing a reader may do from a link: its label and an op of the link's own program, borsh.
+/// One thing a reader may do from a link: its label and the ops it sends as the reader, in order,
+/// each once the one before it applied.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LinkAction {
     pub label: String,
+    pub sends: Vec<LinkOp>,
+}
+
+/// One op a link action sends: the program it goes to and the op, borsh.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LinkOp {
+    pub program: String,
     pub op: Vec<u8>,
+}
+
+/// How a link's resource stands now: a word and the tone a reader shows it in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LinkStatus {
+    pub word: String,
+    pub tone: Tone,
+}
+
+/// The tone a status is shown in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum Tone {
+    Quiet,
+    Good,
+    Warning,
+    Danger,
 }
 
 pub fn first_lines(text: &str, lines: u64) -> Vec<String> {

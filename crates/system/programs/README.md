@@ -19,7 +19,7 @@ program, holder }`, sent by a holding account or the vote, hands it on to an acc
 list of accounts (any of which acts as the holder), an ownership group (any account the
 ownership role's `InGroup` lists acts as the holder), a key (the account identity's
 `OfKey` names for it acts as the holder) or the vote. A program that fills a role sending as other accounts
-(`crosspond`, `approvals`) is held by the vote alone: `Own` hands it to no account, and no
+(`crosspond`) is held by the vote alone: `Own` hands it to no account, and no
 account changes it. A namespace, the owner of
 `owner/name` ids, may be held too (`Query::Namespace`): genesis holds each founding
 `namespaces` entry by the founder's key, else by the vote. A free id under a held namespace

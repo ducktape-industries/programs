@@ -25,6 +25,10 @@ pub(crate) fn withdraw() -> Op {
     Op::Withdraw { n: 1 }
 }
 
+pub(crate) fn ran() -> Op {
+    Op::Ran { n: 1 }
+}
+
 pub(crate) fn approval() -> Query {
     Query::Approval { n: 1 }
 }
@@ -61,5 +65,11 @@ pub(crate) fn link_actions() -> Query {
     Query::LinkActions {
         path: vec!["1".into()],
         reader: 15,
+    }
+}
+
+pub(crate) fn link_status() -> Query {
+    Query::LinkStatus {
+        path: vec!["1".into()],
     }
 }

@@ -1,12 +1,11 @@
-//! The program: every op and every query, each handed to its rule, and the answer of each op an
-//! approval sent, which settles that signer's answer.
+//! The program: every op and every query, each handed to its rule.
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
-    actions, approval, approve, ask, asked, decline, label, preview, replied, waiting, withdraw,
+    actions, approval, approve, ask, asked, decline, label, preview, ran, status, waiting, withdraw,
 };
-use crate::state::{APPROVALS, ASKED, NEXT, SENT, WAITING};
+use crate::state::{APPROVALS, ASKED, NEXT, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -22,7 +21,6 @@ impl Program for Approvals {
         NEXT.table(),
         WAITING.table(),
         ASKED.table(),
-        SENT.table(),
     ];
 
     fn tools() -> Tools {
@@ -36,14 +34,11 @@ impl Program for Approvals {
                 why,
                 signers,
             } => ask(ctx, target, why, signers),
-            Op::Approve { n } => approve(ctx, n),
+            Op::Approve { n } => approve(n),
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
+            Op::Ran { n } => ran(ctx, n),
         }
-    }
-
-    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-        replied(ctx, id, outcome)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -60,6 +55,7 @@ impl Program for Approvals {
             Query::LinkActions { path, reader } => {
                 Ok(Reply::LinkActions(actions(ctx, &path, reader)?))
             }
+            Query::LinkStatus { path } => Ok(Reply::LinkStatus(status(ctx, &path)?)),
         }
     }
 }

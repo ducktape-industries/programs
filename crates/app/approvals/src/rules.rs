@@ -1,17 +1,14 @@
-//! Each op and query of approvals: who may ask, approve, decline or withdraw a request, what an
-//! approval sends and as whom, what each answer tells the asker through attribution, and what a
-//! request's link shows and offers.
+//! Each op and query of approvals: who may ask, record a run, decline or withdraw a request,
+//! what each answer tells the asker through attribution, and what a request's link shows and
+//! offers.
 use ::program::preview::PreviewBody;
-use ::program::{
-    Cause, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, invalid, not_found, unauthorized,
-    wrong_state,
-};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 use attribution::{Actor, Object, Reason, Relation, Update};
 
-use crate::state::{APPROVALS, ASKED, NEXT, SENT, WAITING};
+use crate::state::{APPROVALS, ASKED, NEXT, WAITING};
 use crate::{
-    AccountNumber, Answer, Answered, Approval, LinkAction, OBJECT, Op, PageRequest, PageResponse,
-    Preview, ProgramId, State, Target,
+    AccountNumber, Answer, Answered, Approval, LinkAction, LinkOp, LinkStatus, OBJECT, Op,
+    PageRequest, PageResponse, Preview, ProgramId, State, Target, Tone,
 };
 
 pub(crate) fn ask(
@@ -27,7 +24,7 @@ pub(crate) fn ask(
     };
     if names_approvals_itself {
         return Err(invalid(
-            "a request asks for an op of another program: approvals sends none of its own",
+            "a request suggests an op of another program: approvals takes only its signers' answers",
         ));
     }
     signers.sort_unstable();
@@ -56,13 +53,15 @@ pub(crate) fn ask(
     Ok(())
 }
 
-pub(crate) fn approve(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
+pub(crate) fn approve(n: u64) -> Result<(), Error> {
+    Err(invalid(format!(
+        "approvals sends no op: run request {n}'s op yourself, then record it with ran"
+    )))
+}
+
+pub(crate) fn ran(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let (mut approval, signer) = open_to_answer(ctx, n)?;
-    signed_by_the_signer(ctx, n)?;
-    let (program, payload) = sent_op(ctx, &approval.target)?;
-    answer(ctx, &mut approval, signer, Answered::Sent);
-    let sent = ctx.emit_raw_as(signer, program, payload, ::program::Reply::Wanted);
-    SENT.put(ctx, &sent.seq, &(n, signer));
+    answer(ctx, &mut approval, signer, Answered::Ran);
     Ok(())
 }
 
@@ -89,30 +88,6 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     }
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval);
-    keep(ctx, &approval);
-    Ok(())
-}
-
-pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-    let Some((n, by)) = SENT.get(ctx, &id.seq)? else {
-        return Err(not_found(format!(
-            "approvals sent no op that waits on message {}",
-            id.seq
-        )));
-    };
-    SENT.remove(ctx, &id.seq);
-    let mut approval = found(ctx, n)?;
-    let answered = match outcome {
-        Outcome::Applied { .. } => Answered::Applied {
-            height: ctx.env().height,
-        },
-        Outcome::Rejected(refusal) => Answered::Failed {
-            why: refusal.message.clone(),
-        },
-    };
-    for answer in approval.answers.iter_mut().filter(|answer| answer.by == by) {
-        answer.answered = answered.clone();
-    }
     keep(ctx, &approval);
     Ok(())
 }
@@ -152,10 +127,36 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
     };
     let (program, payload) = sent_op(ctx, &approval.target)?;
     Ok(Some(Preview {
-        title: format!("Approval {} · {}", approval.n, standing(&approval)),
-        caption: approval.why,
+        caption: format!(
+            "Asked by account {} · {}",
+            approval.asker,
+            standing(&approval)
+        ),
+        title: approval.why,
         body: PreviewBody::Op { program, payload },
     }))
+}
+
+pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatus>, Error> {
+    let Some(approval) = linked(ctx, path)? else {
+        return Ok(None);
+    };
+    let status = |word: &str, tone| {
+        Some(LinkStatus {
+            word: word.to_owned(),
+            tone,
+        })
+    };
+    let last = approval.answers.last().map(|answer| &answer.answered);
+    Ok(match (&approval.state, &approval.target, last) {
+        (State::Open, _, _) => None,
+        (State::Withdrawn, _, _) => status("Withdrawn", Tone::Quiet),
+        (State::Closed, Target::Vote { .. }, _) => status("Answered", Tone::Quiet),
+        (State::Closed, Target::Op { .. }, Some(Answered::Declined)) => {
+            status("Declined", Tone::Danger)
+        }
+        (State::Closed, Target::Op { .. }, _) => status("Ran", Tone::Good),
+    })
 }
 
 pub(crate) fn actions(
@@ -166,23 +167,31 @@ pub(crate) fn actions(
     let Some(approval) = linked(ctx, path)? else {
         return Ok(Vec::new());
     };
-    let n = approval.n;
-    let action = |label: &str, op: Op| LinkAction {
-        label: label.to_owned(),
-        op: abi::encode(&op),
-    };
     if approval.state != State::Open {
         return Ok(Vec::new());
     }
+    let n = approval.n;
+    let here = |op: Op| LinkOp {
+        program: ctx.env().program.clone(),
+        op: abi::encode(&op),
+    };
+    let action = |label: &str, sends: Vec<LinkOp>| LinkAction {
+        label: label.to_owned(),
+        sends,
+    };
     let as_a_signer = match may_answer(&approval, reader) {
-        true => vec![
-            action("Approve", Op::Approve { n }),
-            action("Decline", Op::Decline { n }),
-        ],
+        true => {
+            let (program, op) = sent_op(ctx, &approval.target)?;
+            let run = LinkOp { program, op };
+            vec![
+                action("Approve", vec![run, here(Op::Ran { n })]),
+                action("Decline", vec![here(Op::Decline { n })]),
+            ]
+        }
         false => Vec::new(),
     };
     let as_the_asker = match reader == approval.asker {
-        true => vec![action("Withdraw", Op::Withdraw { n })],
+        true => vec![action("Withdraw", vec![here(Op::Withdraw { n })])],
         false => Vec::new(),
     };
     Ok([as_a_signer, as_the_asker].concat())
@@ -225,19 +234,6 @@ fn open_to_answer(ctx: &ExecCtx, n: u64) -> Result<(Approval, AccountNumber), Er
         )));
     }
     Ok((approval, signer))
-}
-
-fn signed_by_the_signer(ctx: &QueryCtx, n: u64) -> Result<(), Error> {
-    let env = ctx.env();
-    let signed = matches!(&env.origin, Origin::Signed(key) if !key.is_empty());
-    let sent_straight_here = env.cause == Cause::Direct;
-    let in_the_signers_own_frame = signed && sent_straight_here;
-    if !in_the_signers_own_frame {
-        return Err(unauthorized(format!(
-            "request {n} is approved in a frame its signer signs and sends straight to approvals: the op goes out as that signer"
-        )));
-    }
-    Ok(())
 }
 
 fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Error> {
@@ -292,18 +288,8 @@ fn keep(ctx: &ExecCtx, approval: &Approval) {
 }
 
 fn revision(approval: &Approval) -> u64 {
-    let resolved = approval
-        .answers
-        .iter()
-        .filter(|answer| {
-            matches!(
-                answer.answered,
-                Answered::Applied { .. } | Answered::Failed { .. }
-            )
-        })
-        .count();
     let withdrawn = usize::from(approval.state == State::Withdrawn);
-    (1 + approval.answers.len() + resolved + withdrawn) as u64
+    (1 + approval.answers.len() + withdrawn) as u64
 }
 
 fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
@@ -335,6 +321,7 @@ fn outcome_word(answered: &Answered) -> String {
         Answered::Applied { .. } => "applied",
         Answered::Failed { .. } => "failed",
         Answered::Declined => "declined",
+        Answered::Ran => "ran",
     }
     .to_owned()
 }
@@ -352,6 +339,7 @@ fn standing(approval: &Approval) -> String {
                 format!("approved by account {}, refused: {why}", answer.by)
             }
             Answered::Declined => format!("declined by account {}", answer.by),
+            Answered::Ran => format!("run by account {}", answer.by),
         },
     }
 }

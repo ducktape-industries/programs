@@ -1,49 +1,18 @@
-//! Approvals on a `MockChain` beside attribution and a probe that records who sent it each op:
-//! asking, each signer's answer, the op an approval sends as its signer, and what a link shows.
+//! Approvals on a `MockChain` beside attribution: asking, each signer's answer, what each answer
+//! tells the asker, and what a link shows and offers.
 use ::program::preview::PreviewBody;
-use ::program::{
-    AccountNumber, Error, ExecCtx, MockChain, MockHost, Origin, Principal, Program, QueryCtx, code,
-};
+use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, code};
 use attribution::{Attribution, Object, Reason, Source};
 
 use crate::{
-    Answered, Approval, Approvals, LinkAction, Op, PROGRAM, PageRequest, Query, Reply, State,
-    Target,
+    Answered, Approval, Approvals, LinkAction, LinkStatus, Op, PROGRAM, PageRequest, Query, Reply,
+    State, Target, Tone,
 };
 
 const ASKER: AccountNumber = 21;
 const ORTHORY: AccountNumber = 15;
 const EDDY: AccountNumber = 18;
 const STRANGER: AccountNumber = 99;
-
-struct Probe;
-
-type Seen = Vec<(Option<AccountNumber>, Origin)>;
-
-impl Program for Probe {
-    const NAME: &'static str = "probe";
-    type Op = bool;
-    type Query = ();
-    type Reply = Seen;
-
-    fn execute(ctx: &ExecCtx, refuses: bool) -> Result<(), Error> {
-        if refuses {
-            return Err(Error::new(code::WRONG_STATE, "the probe refuses"));
-        }
-        let env = ctx.env();
-        let mut seen: Seen = ctx.record("seen")?.unwrap_or_default();
-        seen.push((
-            env.sender.as_ref().and_then(Principal::account),
-            env.origin.clone(),
-        ));
-        ctx.put("seen", &seen);
-        Ok(())
-    }
-
-    fn query(ctx: &QueryCtx, _: ()) -> Result<Seen, Error> {
-        Ok(ctx.record("seen")?.unwrap_or_default())
-    }
-}
 
 fn key(account: AccountNumber) -> Vec<u8> {
     vec![account as u8; 32]
@@ -57,10 +26,8 @@ fn chain() -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles_with(abi::role::APPROVALS, PROGRAM));
     chain.seat::<Approvals>(PROGRAM);
     chain.seat::<Attribution>(attribution::PROGRAM);
-    chain.seat::<Probe>("probe");
     chain.register(PROGRAM, 900);
     chain.register(attribution::PROGRAM, 902);
-    chain.register("probe", 903);
     for account in [ASKER, ORTHORY, EDDY, STRANGER] {
         chain.hold(key(account), account);
     }
@@ -68,10 +35,10 @@ fn chain() -> MockChain {
     chain
 }
 
-fn probe(refuses: bool) -> Target {
+fn probe() -> Target {
     Target::Op {
         program: "probe".into(),
-        payload: abi::encode(&refuses),
+        payload: vec![1],
     }
 }
 
@@ -148,70 +115,53 @@ fn reasons_to(chain: &MockChain, n: u64, recipient: AccountNumber) -> Vec<Reason
     }
 }
 
+fn waiting(signer: AccountNumber) -> Query {
+    Query::Waiting {
+        signer,
+        page: PageRequest::default(),
+    }
+}
+
 #[test]
-fn an_approval_sends_its_op_as_the_signer_in_the_frame_they_signed() {
+fn a_signer_records_the_run_and_the_asker_hears_it() {
     let chain = chain();
-    let n = ask(&chain, probe(false), vec![ORTHORY]);
+    let n = ask(&chain, probe(), vec![ORTHORY]);
     assert_eq!(reasons_to(&chain, n, ORTHORY), [Reason::Mention]);
-    answer(&chain, ORTHORY, Op::Approve { n }).unwrap();
-    let seen: Seen = chain.query("probe", &()).unwrap();
-    assert_eq!(seen, [(Some(ORTHORY), signed(ORTHORY))]);
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     let approval = approval(&chain, n);
     assert_eq!(approval.state, State::Closed);
-    assert!(matches!(
-        approval.answers.as_slice(),
-        [answer] if answer.by == ORTHORY && matches!(answer.answered, Answered::Applied { .. })
-    ));
+    assert_eq!(answered(&chain, n), [(ORTHORY, Answered::Ran)]);
     assert_eq!(
         reasons_to(&chain, n, ASKER),
-        [Reason::Authorship, Reason::Defined("applied".into())]
+        [Reason::Authorship, Reason::Defined("ran".into())]
     );
     assert!(reasons_to(&chain, n, ORTHORY).is_empty());
 }
 
 #[test]
-fn a_refused_op_is_kept_as_the_signers_failed_answer() {
+fn approve_is_retired_and_sends_nothing() {
     let chain = chain();
-    let n = ask(&chain, probe(true), vec![ORTHORY]);
-    answer(&chain, ORTHORY, Op::Approve { n }).unwrap();
-    let seen: Seen = chain.query("probe", &()).unwrap();
-    assert!(seen.is_empty());
-    let answers = answered(&chain, n);
-    let [(by, Answered::Failed { why })] = answers.as_slice() else {
-        panic!("{answers:?}");
-    };
-    assert_eq!(*by, ORTHORY);
-    assert!(why.contains("the probe refuses"), "{why}");
-    assert_eq!(approval(&chain, n).state, State::Closed);
+    let n = ask(&chain, probe(), vec![ORTHORY]);
+    let refused = answer(&chain, ORTHORY, Op::Approve { n }).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert_eq!(approval(&chain, n).state, State::Open);
+    assert!(answered(&chain, n).is_empty());
 }
 
 #[test]
 fn only_a_signer_still_to_answer_answers_an_open_request() {
     let chain = chain();
-    let n = ask(&chain, probe(false), vec![ORTHORY, EDDY]);
+    let n = ask(&chain, probe(), vec![ORTHORY, EDDY]);
     let refused = |by, op| answer(&chain, by, op).unwrap_err().code;
-    assert_eq!(refused(STRANGER, Op::Approve { n }), code::UNAUTHORIZED);
+    assert_eq!(refused(STRANGER, Op::Ran { n }), code::UNAUTHORIZED);
     assert_eq!(refused(ASKER, Op::Decline { n }), code::UNAUTHORIZED);
     assert_eq!(refused(ORTHORY, Op::Withdraw { n }), code::UNAUTHORIZED);
-    assert_eq!(refused(ORTHORY, Op::Approve { n: n + 1 }), code::NOT_FOUND);
+    assert_eq!(refused(ORTHORY, Op::Ran { n: n + 1 }), code::NOT_FOUND);
     answer(&chain, EDDY, Op::Decline { n }).unwrap();
     assert_eq!(answered(&chain, n), [(EDDY, Answered::Declined)]);
     assert_eq!(approval(&chain, n).state, State::Closed);
-    assert_eq!(refused(ORTHORY, Op::Approve { n }), code::WRONG_STATE);
+    assert_eq!(refused(ORTHORY, Op::Ran { n }), code::WRONG_STATE);
     assert_eq!(refused(ASKER, Op::Withdraw { n }), code::WRONG_STATE);
-    let seen: Seen = chain.query("probe", &()).unwrap();
-    assert!(seen.is_empty());
-}
-
-#[test]
-fn an_approval_sent_through_another_program_is_refused() {
-    let chain = chain();
-    let n = ask(&chain, probe(false), vec![900]);
-    let from_a_program = chain
-        .submit(Origin::Program(PROGRAM.into()), PROGRAM, &Op::Approve { n })
-        .unwrap_err();
-    assert_eq!(from_a_program.code, code::UNAUTHORIZED);
-    assert_eq!(approval(&chain, n).state, State::Open);
 }
 
 #[test]
@@ -222,7 +172,16 @@ fn a_vote_takes_every_signers_answer_and_each_casts_their_own() {
         op: vec![7],
     };
     let n = ask(&chain, vote, vec![ORTHORY, EDDY]);
-    answer(&chain, ORTHORY, Op::Approve { n }).unwrap();
+    let cast = abi::encode(&valset_contract::Op::Vote(valset_contract::Motion::Role {
+        role: "egress".into(),
+        op: vec![7],
+    }));
+    let [approve, _] = actions(&chain, n, EDDY).try_into().unwrap();
+    assert_eq!(
+        (approve.sends[0].program.as_str(), &approve.sends[0].op),
+        ("valset", &cast)
+    );
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     assert_eq!(approval(&chain, n).state, State::Open);
     assert!(listed(&chain, waiting(ORTHORY)).is_empty());
     assert_eq!(listed(&chain, waiting(EDDY)), [n]);
@@ -241,34 +200,23 @@ fn a_vote_takes_every_signers_answer_and_each_casts_their_own() {
         Reply::LinkPreview(Some(preview)) => preview,
         other => panic!("{other:?}"),
     };
-    let cast = valset_contract::Op::Vote(valset_contract::Motion::Role {
-        role: "egress".into(),
-        op: vec![7],
-    });
     assert_eq!(
         preview.body,
         PreviewBody::Op {
             program: "valset".into(),
-            payload: abi::encode(&cast),
+            payload: cast,
         }
     );
-}
-
-fn waiting(signer: AccountNumber) -> Query {
-    Query::Waiting {
-        signer,
-        page: PageRequest::default(),
-    }
 }
 
 #[test]
 fn a_request_waits_on_its_signers_until_it_closes_and_stays_with_its_asker() {
     let chain = chain();
-    let first = ask(&chain, probe(false), vec![ORTHORY, EDDY]);
-    let second = ask(&chain, probe(false), vec![EDDY]);
+    let first = ask(&chain, probe(), vec![ORTHORY, EDDY]);
+    let second = ask(&chain, probe(), vec![EDDY]);
     assert_eq!(listed(&chain, waiting(ORTHORY)), [first]);
     assert_eq!(listed(&chain, waiting(EDDY)), [first, second]);
-    answer(&chain, ORTHORY, Op::Approve { n: first }).unwrap();
+    answer(&chain, ORTHORY, Op::Ran { n: first }).unwrap();
     assert!(listed(&chain, waiting(ORTHORY)).is_empty());
     assert_eq!(listed(&chain, waiting(EDDY)), [second]);
     chain
@@ -286,36 +234,42 @@ fn a_request_waits_on_its_signers_until_it_closes_and_stays_with_its_asker() {
 #[test]
 fn a_link_offers_each_reader_what_they_may_do_now() {
     let chain = chain();
-    let n = ask(&chain, probe(false), vec![ORTHORY]);
-    let labels = |actions: Vec<LinkAction>| -> Vec<(String, Op)> {
+    let n = ask(&chain, probe(), vec![ORTHORY]);
+    type Sends = Vec<(String, Vec<(String, Vec<u8>)>)>;
+    let sends = |actions: Vec<LinkAction>| -> Sends {
         actions
             .into_iter()
-            .map(|action| (action.label, abi::decode(&action.op).unwrap()))
+            .map(|action| {
+                let ops = action.sends.into_iter().map(|send| (send.program, send.op));
+                (action.label, ops.collect())
+            })
             .collect()
     };
+    let here = |op: Op| (PROGRAM.to_owned(), abi::encode(&op));
+    let run = ("probe".to_owned(), vec![1]);
     assert_eq!(
-        labels(actions(&chain, n, ORTHORY)),
+        sends(actions(&chain, n, ORTHORY)),
         [
-            ("Approve".into(), Op::Approve { n }),
-            ("Decline".into(), Op::Decline { n })
+            ("Approve".into(), vec![run.clone(), here(Op::Ran { n })]),
+            ("Decline".into(), vec![here(Op::Decline { n })])
         ]
     );
     assert_eq!(
-        labels(actions(&chain, n, ASKER)),
-        [("Withdraw".into(), Op::Withdraw { n })]
+        sends(actions(&chain, n, ASKER)),
+        [("Withdraw".into(), vec![here(Op::Withdraw { n })])]
     );
     assert!(actions(&chain, n, STRANGER).is_empty());
     assert!(actions(&chain, n + 1, ORTHORY).is_empty());
-    answer(&chain, ORTHORY, Op::Approve { n }).unwrap();
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     assert!(actions(&chain, n, ORTHORY).is_empty());
     assert!(actions(&chain, n, ASKER).is_empty());
-    let own = ask(&chain, probe(false), vec![ASKER, ORTHORY]);
+    let own = ask(&chain, probe(), vec![ASKER, ORTHORY]);
     assert_eq!(
-        labels(actions(&chain, own, ASKER)),
+        sends(actions(&chain, own, ASKER)),
         [
-            ("Approve".into(), Op::Approve { n: own }),
-            ("Decline".into(), Op::Decline { n: own }),
-            ("Withdraw".into(), Op::Withdraw { n: own })
+            ("Approve".into(), vec![run, here(Op::Ran { n: own })]),
+            ("Decline".into(), vec![here(Op::Decline { n: own })]),
+            ("Withdraw".into(), vec![here(Op::Withdraw { n: own })])
         ]
     );
 }
@@ -339,5 +293,47 @@ fn a_request_names_signers_and_an_op_of_another_program() {
         payload: abi::encode(&Op::Withdraw { n: 1 }),
     };
     assert_eq!(ask_for(itself, vec![ORTHORY]), code::INVALID_INPUT);
-    assert_eq!(ask_for(probe(false), Vec::new()), code::INVALID_INPUT);
+    assert_eq!(ask_for(probe(), Vec::new()), code::INVALID_INPUT);
+}
+
+fn status(chain: &MockChain, n: u64) -> Option<(String, Tone)> {
+    let asked = Query::LinkStatus {
+        path: vec![n.to_string()],
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::LinkStatus(status) => status.map(|LinkStatus { word, tone }| (word, tone)),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_link_says_how_its_request_stands_once_answered() {
+    let chain = chain();
+    let word = |word: &str, tone| Some((word.to_owned(), tone));
+    let ran = ask(&chain, probe(), vec![ORTHORY]);
+    assert_eq!(status(&chain, ran), None);
+    answer(&chain, ORTHORY, Op::Ran { n: ran }).unwrap();
+    assert_eq!(status(&chain, ran), word("Ran", Tone::Good));
+    let declined = ask(&chain, probe(), vec![ORTHORY]);
+    answer(&chain, ORTHORY, Op::Decline { n: declined }).unwrap();
+    assert_eq!(status(&chain, declined), word("Declined", Tone::Danger));
+    let withdrawn = ask(&chain, probe(), vec![ORTHORY]);
+    answer(&chain, ASKER, Op::Withdraw { n: withdrawn }).unwrap();
+    assert_eq!(status(&chain, withdrawn), word("Withdrawn", Tone::Quiet));
+    assert_eq!(status(&chain, withdrawn + 1), None);
+    let preview = match chain
+        .query(
+            PROGRAM,
+            &Query::LinkPreview {
+                path: vec![ran.to_string()],
+                lines: 5,
+            },
+        )
+        .unwrap()
+    {
+        Reply::LinkPreview(Some(preview)) => preview,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(preview.title, "let tech write a file");
+    assert_eq!(preview.caption, "Asked by account 21 · run by account 15");
 }
