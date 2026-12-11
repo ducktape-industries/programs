@@ -19,8 +19,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   empty when it showed none and on a retitle). The view follows this one; a host before level 54
   refuses it `unknown_request`.
 - `slot.close`: the view closes every pane of its network, in any window, that shows an item.
-- `slot.notices`: the notification centre's rows for this network, each naming the program, the
-  item it is about and that item's title (`notify.about`).
+- `slot.unread` (level 65): the items the notification centre holds unread notices about on this
+  network, each with its program, its title, how many are unread and when the newest was posted.
+  The view lists an item with a newer unread post than it listed before, and dots each row whose
+  item is here: the centre owns read, so a read anywhere on the device takes the dot away. A host
+  before level 65 refuses it `unknown_request`, and no row is dotted or listed by a notice.
 - `slot.rail`: the programs the app offers, with their labels, groups and unread badges.
 - `slot.findable`: the view hands the host its rows, which Search shows under Items.
 - `slot.listed`: the programs on this network whose notifier answers lists.
@@ -66,10 +69,14 @@ change, and lets the ask go when the program leaves
 
 The store holds four kinds of key:
 
-- `open/<hex program>.<hex item>`: an item the user opened, with its title as its view, a notice or its program's notifier
-  last gave it, its place, whether it is starred and whether a notice marked it. A notice marks its item's row, one already there or a new one, unless that item is the front pane of the focused window; the mark shows until the item is opened or comes to the front of the focused window.
-- `pushed/<hex program>.<hex item>`: the newest notice handled for that item, so a relaunch does
-  not push it again.
+- `open/<hex program>.<hex item>`: an item the user opened or a notice listed, with its title as
+  its view, a notice or its program's notifier last gave it, its place and whether it is starred.
+  Its stored shape still holds a `pushed` flag from before the dot followed the centre; nothing
+  reads it. A row's dot is the centre's: it shows while `slot.unread` names the row's item.
+- `pushed/<hex program>.<hex item>`: the newest unread post the view listed that item for, so a
+  relaunch does not list it again and a row the user removed stays gone until a later post. It is
+  dropped once the centre answers an unread list that no longer names the item; until the centre
+  answers one (or on a host that refuses `slot.unread`), none is dropped.
 - `group/<id>`: a group the user made, its id a number one past the highest held: its name, the
   group it sits in (none at the top) and its place there.
 - `in/<hex program>.<hex item>`: where the user put that item's row by hand: its group (none for

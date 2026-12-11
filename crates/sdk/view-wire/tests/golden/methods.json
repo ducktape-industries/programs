@@ -2824,20 +2824,6 @@
     "request": null
   },
   {
-    "kind": "slot.notices",
-    "reply": {
-      "rows": [
-        {
-          "item": "general",
-          "posted": 1700,
-          "program": "chat",
-          "title": "#general"
-        }
-      ]
-    },
-    "request": null
-  },
-  {
     "kind": "slot.unread",
     "reply": {
       "items": [

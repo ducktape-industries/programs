@@ -113,7 +113,6 @@ slot.folder_list None FolderAsk -> FolderListing
 slot.folder_listed None () -> SlotListed
 slot.list None ListAsk -> Listing
 slot.listed None () -> SlotListed
-slot.notices None () -> SlotNotices
 slot.opened None () -> SlotOpened
 slot.rail None () -> SlotRail
 slot.showing None () -> SlotShowing
@@ -430,8 +429,6 @@ Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<
 SlotFindable = Struct { fields: NamedFields([("rows", "Vec<Findable>")]) }
 SlotItem = Struct { fields: NamedFields([("program", "String"), ("item", "String")]) }
 SlotListed = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
-SlotNotice = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String"), ("posted", "u64")]) }
-SlotNotices = Struct { fields: NamedFields([("rows", "Vec<SlotNotice>")]) }
 SlotOpened = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool")]) }
 SlotPane = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String")]) }
 SlotRail = Struct { fields: NamedFields([("rows", "Vec<SlotRow>")]) }
@@ -534,7 +531,6 @@ Vec<Session> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<SessionEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionEntry" }
 Vec<SessionInput> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionInput" }
 Vec<SessionWrite> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionWrite" }
-Vec<SlotNotice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotNotice" }
 Vec<SlotPane> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotPane" }
 Vec<SlotRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotRow" }
 Vec<SlotUnreadItem> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotUnreadItem" }

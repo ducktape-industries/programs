@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use view::methods::{ListRow, SlotNotice, SlotNotices, SlotShowing, SlotWindows};
+use view::methods::{ListRow, SlotShowing, SlotUnread, SlotWindows};
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const PUSHED: &str = "pushed/";
@@ -101,11 +101,13 @@ fn hex(text: &str) -> String {
     text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The rows, the newest post handled for each pushed item, the groups and the rows placed by hand,
-/// as the store holds them: rows and placings by their row's `open/` key, groups by their id.
+/// The rows, the newest unread post each item was listed for, the groups and the rows placed by
+/// hand, as the store holds them: rows and placings by their row's `open/` key, groups by their id;
+/// and the rows whose item the notification centre holds unread notices about (`slot.unread`).
 #[derive(Default)]
 pub(crate) struct Rows {
     pub(crate) open: BTreeMap<String, OpenItem>,
+    pub(crate) unread: BTreeSet<String>,
     pub(crate) handled: BTreeMap<String, u64>,
     pub(crate) groups: BTreeMap<u64, Group>,
     pub(crate) placed: BTreeMap<String, Placed>,
@@ -163,13 +165,12 @@ impl Rows {
         let key = open_key(&opened.program, &opened.item);
         let taken_over = self.taken_over_by(opened);
         match (self.open.get(&key), opened.retitled) {
-            (Some(item), retitled) => {
+            (Some(item), _) => {
                 let title = match opened.title.is_empty() {
                     true => item.title.clone(),
                     false => opened.title.clone(),
                 };
                 let seen = OpenItem {
-                    pushed: item.pushed & retitled,
                     title,
                     ..item.clone()
                 };
@@ -245,64 +246,55 @@ impl Rows {
         writes
     }
 
-    pub(crate) fn notices_moved(&self, windows: &SlotWindows, notices: &SlotNotices) -> Writes {
+    pub(crate) fn heard_unread(&mut self, unread: &SlotUnread) {
+        self.unread = (unread.items.iter())
+            .filter(|row| row.unread > 0)
+            .map(|row| open_key(&row.program, &row.item))
+            .collect();
+    }
+
+    pub(crate) fn settled(&self, windows: &SlotWindows, unread: Option<&SlotUnread>) -> Writes {
+        match unread {
+            Some(unread) => self.unread_moved(windows, unread),
+            None => Writes::default(),
+        }
+    }
+
+    pub(crate) fn unread_moved(&self, windows: &SlotWindows, unread: &SlotUnread) -> Writes {
         let mut writes = Writes::default();
         if filer(windows) != Some(windows.here) {
             return writes;
         }
-        let attended = front(windows);
-        let mut newest: BTreeMap<String, &SlotNotice> = BTreeMap::new();
-        for row in notices.rows.iter().filter(|row| !row.item.is_empty()) {
-            let key = pushed_key(&row.program, &row.item);
-            let newer = newest.get(&key).is_none_or(|kept| row.posted > kept.posted);
-            if newer {
-                newest.insert(key, row);
-            }
-        }
+        let items = unread.items.iter().filter(|row| !row.item.is_empty());
+        let listed: BTreeMap<String, _> = items
+            .map(|row| (pushed_key(&row.program, &row.item), row))
+            .collect();
         let mut place = self.next_place();
-        for (key, row) in &newest {
-            let is_a_new_push = (self.handled.get(key)).is_none_or(|handled| row.posted > *handled);
-            if !is_a_new_push {
+        for (key, row) in &listed {
+            let is_a_new_post = (self.handled.get(key)).is_none_or(|handled| row.posted > *handled);
+            if !is_a_new_post {
                 continue;
             }
             writes.handled.push((key.clone(), row.posted));
             let open = open_key(&row.program, &row.item);
-            if attended.as_ref() == Some(&open) {
+            if self.open.contains_key(&open) {
                 continue;
             }
-            let pushed = match self.open.get(&open) {
-                Some(item) if item.pushed => continue,
-                Some(item) => OpenItem {
-                    pushed: true,
-                    ..item.clone()
-                },
-                None => {
-                    let item = OpenItem {
-                        program: row.program.clone(),
-                        item: row.item.clone(),
-                        title: row.title.clone(),
-                        place,
-                        favourite: false,
-                        pushed: true,
-                    };
-                    place += 1;
-                    item
-                }
-            };
-            writes.open.push((open, pushed));
-        }
-        let looked_at = attended.and_then(|key| Some((self.open.get(&key)?, key)));
-        if let Some((item, key)) = looked_at.filter(|(item, _)| item.pushed) {
-            let seen = OpenItem {
+            let item = OpenItem {
+                program: row.program.clone(),
+                item: row.item.clone(),
+                title: row.title.clone(),
+                place,
+                favourite: false,
                 pushed: false,
-                ..item.clone()
             };
-            writes.open.push((key, seen));
+            place += 1;
+            writes.open.push((open, item));
         }
         writes.dropped = self
             .handled
             .keys()
-            .filter(|key| !newest.contains_key(*key))
+            .filter(|key| !listed.contains_key(*key))
             .cloned()
             .collect();
         writes
@@ -416,7 +408,7 @@ impl Rows {
             match self.section(key) {
                 Some(Section::Starred) => sections.starred.push((key, item)),
                 Some(Section::Group(id)) => {
-                    if item.pushed {
+                    if self.unread.contains(key) {
                         self.light(id, &mut sections.lit);
                     }
                     sections.grouped.entry(id).or_default().push((key, item))

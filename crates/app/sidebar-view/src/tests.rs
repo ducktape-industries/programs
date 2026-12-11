@@ -1,6 +1,6 @@
 //! The sidebar's rows over the host's events, natively: what an opening, a retitle, a notice, a
 //! star and a removal write, and the order the rows show in.
-use view::methods::{SlotNotice, SlotNotices, SlotPane, SlotShowing, SlotWindow, SlotWindows};
+use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindow, SlotWindows};
 
 use abi::BlobId;
 use programs::Programs;
@@ -72,14 +72,15 @@ fn retitled(window: u32, program: &str, item: &str, title: &str) -> SlotShowing 
     }
 }
 
-fn notices(rows: &[(&str, &str, u64)]) -> SlotNotices {
-    SlotNotices {
-        rows: rows
+fn unread(items: &[(&str, &str, u64)]) -> SlotUnread {
+    SlotUnread {
+        items: items
             .iter()
-            .map(|(program, item, posted)| SlotNotice {
+            .map(|(program, item, posted)| SlotUnreadItem {
                 program: (*program).into(),
                 item: (*item).into(),
                 title: format!("#{item}"),
+                unread: 1,
                 posted: *posted,
             })
             .collect(),
@@ -200,70 +201,60 @@ fn a_title_lands_only_on_the_row_of_the_item_it_names() {
 }
 
 #[test]
-fn a_notice_pushes_its_item_once_and_a_removed_row_stays_gone_until_a_later_post() {
+fn an_unread_item_lists_its_row_once_and_a_removed_row_stays_gone_until_a_later_post() {
     let mut rows = Rows::default();
     let front = windows(1, 1, &[(1, "pages", "7")]);
-    let two_mentions = notices(&[("chat", "general", 10), ("chat", "general", 12)]);
-    let writes = rows.notices_moved(&front, &two_mentions);
-    assert_eq!(
-        writes.open.len(),
-        1,
-        "two mentions in one room make one row"
-    );
-    assert!(writes.open[0].1.pushed);
+    let mention = unread(&[("chat", "general", 12)]);
+    let writes = rows.unread_moved(&front, &mention);
+    assert_eq!(writes.open.len(), 1);
     assert_eq!(writes.handled, vec![(pushed_key("chat", "general"), 12)]);
     applied(&mut rows, writes);
     let removed = rows.removed(&open_key("chat", "general"));
     applied(&mut rows, removed);
     assert!(
-        rows.notices_moved(&front, &two_mentions).is_empty(),
-        "a handled notice never brings it back"
+        rows.unread_moved(&front, &mention).is_empty(),
+        "a post already listed never brings it back"
     );
-    let later = notices(&[("chat", "general", 12), ("chat", "general", 20)]);
+    let later = unread(&[("chat", "general", 20)]);
     assert_eq!(
-        rows.notices_moved(&front, &later).open.len(),
+        rows.unread_moved(&front, &later).open.len(),
         1,
-        "a later post is a new push"
+        "a later post lists it again"
     );
 }
 
 #[test]
-fn only_the_front_copy_handles_notices_and_a_notice_gone_from_the_centre_drops_its_mark() {
+fn only_the_filing_copy_lists_and_an_item_read_in_the_centre_drops_its_post() {
     let mut rows = Rows::default();
     let behind = windows(2, 1, &[(1, "pages", "7"), (2, "chat", "x")]);
-    let mention = notices(&[("chat", "general", 10)]);
-    assert!(rows.notices_moved(&behind, &mention).is_empty());
+    let mention = unread(&[("chat", "general", 10)]);
+    assert!(rows.unread_moved(&behind, &mention).is_empty());
     let front = windows(1, 1, &[(1, "pages", "7")]);
-    let pushed = rows.notices_moved(&front, &mention);
-    applied(&mut rows, pushed);
-    let cleared = rows.notices_moved(&front, &notices(&[]));
-    assert_eq!(cleared.dropped, vec![pushed_key("chat", "general")]);
+    let listed = rows.unread_moved(&front, &mention);
+    applied(&mut rows, listed);
+    let read = rows.unread_moved(&front, &unread(&[]));
+    assert_eq!(read.dropped, vec![pushed_key("chat", "general")]);
 }
 
 #[test]
-fn a_notice_lights_a_row_already_there_unless_its_item_is_in_front_and_the_front_clears_it() {
+fn the_dot_is_the_centres_unread_wherever_it_was_read_and_a_row_already_there_stays_put() {
     let mut rows = Rows::default();
     let writes = rows.opened(&opened(1, "chat", "dm", "Kevin"));
     applied(&mut rows, writes);
-    let on_the_dm = windows(1, 1, &[(1, "chat", "dm")]);
-    let attended = rows.notices_moved(&on_the_dm, &notices(&[("chat", "dm", 10)]));
-    assert!(attended.open.is_empty(), "the item in front takes no mark");
-    applied(&mut rows, attended);
     let elsewhere = windows(1, 1, &[(1, "pages", "7")]);
-    let later = notices(&[("chat", "dm", 12)]);
-    let lit = rows.notices_moved(&elsewhere, &later);
-    let [(key, item)] = lit.open.as_slice() else {
-        panic!("one row lights: {lit:?}")
-    };
-    assert_eq!(key, &open_key("chat", "dm"));
-    assert!(item.pushed, "the row already there lights");
+    let mention = unread(&[("chat", "dm", 12)]);
+    rows.heard_unread(&mention);
+    let listed = rows.unread_moved(&elsewhere, &mention);
+    assert!(
+        listed.open.is_empty(),
+        "the row already there is not written again"
+    );
+    applied(&mut rows, listed);
+    assert!(rows.unread.contains(&open_key("chat", "dm")));
+    let (_, item) = rows.shown()[0];
     assert_eq!((item.title.as_str(), item.place), ("Kevin", 0));
-    applied(&mut rows, lit);
-    let looked = rows.notices_moved(&on_the_dm, &later);
-    let [(_, seen)] = looked.open.as_slice() else {
-        panic!("the front clears the mark: {looked:?}")
-    };
-    assert!(!seen.pushed);
+    rows.heard_unread(&unread(&[]));
+    assert!(rows.unread.is_empty(), "read anywhere, the dot goes");
 }
 
 #[test]
@@ -275,30 +266,35 @@ fn with_no_window_focused_the_lowest_window_files_and_the_open_item_lights() {
         front: None,
         ..windows(here, 1, &[(1, "chat", "dm"), (2, "pages", "7")])
     };
-    let mention = notices(&[("chat", "dm", 10)]);
+    let mention = unread(&[("chat", "dm", 10)]);
     assert!(
-        rows.notices_moved(&unfocused(2), &mention).is_empty(),
+        rows.unread_moved(&unfocused(2), &mention).is_empty(),
         "one copy files"
     );
-    let lit = rows.notices_moved(&unfocused(1), &mention);
+    assert_eq!(rows.unread_moved(&unfocused(1), &mention).handled.len(), 1);
+    rows.heard_unread(&mention);
     assert!(
-        lit.open[0].1.pushed,
+        rows.unread.contains(&open_key("chat", "dm")),
         "the room on screen out of focus lights"
     );
 }
 
 #[test]
-fn opening_a_pushed_item_clears_its_mark_and_keeps_its_place_and_a_retitle_keeps_it() {
+fn a_listed_item_keeps_its_place_when_opened_and_opening_it_reads_nothing_here() {
     let mut rows = Rows::default();
     let front = windows(1, 1, &[(1, "pages", "7")]);
-    let pushed = rows.notices_moved(&front, &notices(&[("chat", "general", 10)]));
-    applied(&mut rows, pushed);
+    let listed = rows.unread_moved(&front, &unread(&[("chat", "general", 10)]));
+    applied(&mut rows, listed);
     let renamed = rows.opened(&retitled(1, "chat", "general", "#lobby"));
-    assert!(renamed.open[0].1.pushed, "a retitle is no opening");
-    let writes = rows.opened(&opened(1, "chat", "general", "#general"));
-    let (_, seen) = &writes.open[0];
-    assert!(!seen.pushed);
-    assert_eq!(seen.place, 0);
+    assert_eq!(renamed.open[0].1.title, "#lobby");
+    applied(&mut rows, renamed);
+    assert!(
+        rows.opened(&opened(1, "chat", "general", "#lobby"))
+            .open
+            .is_empty(),
+        "the centre owns read: an opening writes nothing"
+    );
+    assert_eq!(rows.open[&open_key("chat", "general")].place, 0);
 }
 
 #[test]
@@ -343,8 +339,8 @@ fn a_retitle_renames_its_row_keeping_its_star_and_an_empty_title_keeps_the_one_k
         "an empty title keeps the one kept"
     );
     let front = windows(1, 1, &[(1, "pages", "7")]);
-    let pushed = rows.notices_moved(&front, &notices(&[("chat", "general", 10)]));
-    assert_eq!(pushed.open[0].1.title, "#general");
+    let listed = rows.unread_moved(&front, &unread(&[("chat", "general", 10)]));
+    assert_eq!(listed.open[0].1.title, "#general");
 }
 
 #[test]
@@ -1047,7 +1043,7 @@ fn a_new_group_from_the_plus_menu_takes_a_row_dragged_onto_it_and_the_arrows_wal
 }
 
 #[test]
-fn a_pushed_row_lights_its_group_and_every_group_above_it_and_no_other() {
+fn an_unread_row_lights_its_group_and_every_group_above_it_and_no_other() {
     let mut rows = Rows::default();
     let keys = opened_rows(&mut rows, &["x", "y"]);
     for (id, name, parent) in [(0, "a", None), (1, "b", Some(0)), (2, "c", None)] {
@@ -1060,9 +1056,9 @@ fn a_pushed_row_lights_its_group_and_every_group_above_it_and_no_other() {
     }
     assert!(
         rows.sections().lit.is_empty(),
-        "nothing pushed lights nothing"
+        "nothing unread lights nothing"
     );
-    rows.open.get_mut(&keys[0]).expect("opened").pushed = true;
+    rows.unread.insert(keys[0].clone());
     let lit: Vec<u64> = rows.sections().lit.into_iter().collect();
     assert_eq!(lit, [0, 1]);
 }
@@ -1231,5 +1227,25 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
     assert!(
         cx.find("sidebar-preview").is_none(),
         "leaving the sidebar closes it"
+    );
+}
+
+#[test]
+fn until_the_centre_answers_its_unread_list_no_listed_post_is_dropped() {
+    let mut rows = Rows::default();
+    let front = windows(1, 1, &[(1, "pages", "7")]);
+    let mention = unread(&[("chat", "general", 12)]);
+    let listed = rows.settled(&front, Some(&mention));
+    applied(&mut rows, listed);
+    let removed = rows.removed(&open_key("chat", "general"));
+    applied(&mut rows, removed);
+    assert!(
+        rows.settled(&front, None).is_empty(),
+        "an unread list not heard yet, or refused by an older host, drops nothing"
+    );
+    assert!(rows.handled.contains_key(&pushed_key("chat", "general")));
+    assert!(
+        rows.settled(&front, Some(&mention)).is_empty(),
+        "the removed row stays gone"
     );
 }

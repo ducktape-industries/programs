@@ -1181,17 +1181,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 }],
             },
         ),
-        exchange::<WatchSlotNotices>(
-            (),
-            SlotNotices {
-                rows: vec![SlotNotice {
-                    program: "chat".into(),
-                    item: "general".into(),
-                    title: "#general".into(),
-                    posted: 1_700,
-                }],
-            },
-        ),
         exchange::<WatchSlotUnread>(
             (),
             SlotUnread {

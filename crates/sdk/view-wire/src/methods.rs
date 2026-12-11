@@ -2200,8 +2200,6 @@ methods! {
     WatchSlotWindows, "slot.windows", (), SlotWindows;
     /// `slot.rail`: a subscription for the slot's view: the rail as it stands, an item per change, the first at subscribe.
     WatchSlotRail, "slot.rail", (), SlotRail;
-    /// `slot.notices`: a subscription for the slot's view: the notification centre's rows for this network, an item per change, the first at subscribe.
-    WatchSlotNotices, "slot.notices", (), SlotNotices;
     /// `slot.unread`: a subscription for the slot's view: each item this network's notification centre holds unread notices about, with how many, an item per change, the first at subscribe.
     WatchSlotUnread, "slot.unread", (), SlotUnread;
     /// `slot.findable`: the slot's view hands the host the rows Search matches under Items, replacing the ones it handed before.
@@ -2446,26 +2444,6 @@ pub struct SlotRow {
     pub label: String,
     pub group: Option<String>,
     pub badge: i64,
-}
-/// The notification centre's rows for this network, as the slot's view sees them.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SlotNotices {
-    pub rows: Vec<SlotNotice>,
-}
-/// One centre row: the program that posted it, the item it names with that item's title (both from
-/// `notify.about`), and when it last took a post.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SlotNotice {
-    pub program: String,
-    pub item: String,
-    pub title: String,
-    pub posted: u64,
 }
 /// The items the notification centre holds unread notices about on this network, as the slot's view
 /// sees them.

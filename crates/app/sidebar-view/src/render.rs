@@ -386,7 +386,8 @@ impl Sidebar {
                 view.pick(Spot::Row(hovered.clone()), cx);
             }
         });
-        let strong = is_front || item.pushed;
+        let unread = self.rows.unread.contains(key);
+        let strong = is_front || unread;
         let row_id = SharedString::from(format!("row-{key}"));
         let mut row = design::sidebar_row(row_id, is_front || active, ladder, &theme)
             .aria_selected(is_front)
@@ -414,8 +415,8 @@ impl Sidebar {
                 .flex_1()
                 .min_w_0(),
         );
-        if item.pushed {
-            let mark = SharedString::from(format!("pushed-{key}"));
+        if unread {
+            let mark = SharedString::from(format!("unread-{key}"));
             opens = opens.child(design::sidebar_mark(mark, None, &theme));
         }
         row = row.child(pressable(opens, title));

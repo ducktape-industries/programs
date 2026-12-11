@@ -20,10 +20,10 @@ use view::design;
 use view::methods::{
     BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
     FolderPage, FolderRow, HostSession, ListAsk, Listing, SetSlotFindable, SlotCreate, SlotEndings,
-    SlotFindable, SlotFolderList, SlotItem, SlotList, SlotNotices, SlotRail, SlotRow, SlotShowing,
-    SlotTitles, SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotCreatables,
-    WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices, WatchSlotRail, WatchSlotShowing,
-    WatchSlotTitled, WatchSlotWindows, refusal,
+    SlotFindable, SlotFolderList, SlotItem, SlotList, SlotRail, SlotRow, SlotShowing, SlotTitles,
+    SlotUnread, SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotCreatables,
+    WatchSlotFolderListed, WatchSlotListed, WatchSlotRail, WatchSlotShowing, WatchSlotTitled,
+    WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -63,7 +63,7 @@ pub struct Sidebar {
     #[serde(skip)]
     rail: SlotRail,
     #[serde(skip)]
-    notices: SlotNotices,
+    unread: Option<SlotUnread>,
     #[serde(skip)]
     listed: BTreeSet<String>,
     #[serde(skip)]
@@ -259,12 +259,14 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's openings", &refusal),
         })
         .detach();
-        cx.follow::<WatchSlotNotices>((), |view, notices, cx| match notices {
-            Ok(notices) => {
-                view.notices = notices;
+        cx.follow::<WatchSlotUnread>((), |view, unread, cx| match unread {
+            Ok(unread) => {
+                view.rows.heard_unread(&unread);
+                view.unread = Some(unread);
                 view.settle(cx);
             }
-            Err(refusal) => cx.log_refused("the slot's notices", &refusal),
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the slot's unread items", &refused),
         })
         .detach();
         cx.follow::<WatchSlotListed>((), |view, listed, cx| match listed {
@@ -385,8 +387,8 @@ impl Sidebar {
                 let writes = self.rows.opened(&opened);
                 self.write(writes, cx);
             }
-            let pushed = self.rows.notices_moved(&self.windows, &self.notices);
-            self.write(pushed, cx);
+            let listed = self.rows.settled(&self.windows, self.unread.as_ref());
+            self.write(listed, cx);
         }
         cx.notify();
     }
