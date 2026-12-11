@@ -288,6 +288,16 @@ pub fn describe(op: &Op) -> Description {
             "Migrate (refused: renames are followed as they land)",
             vec![field("height", Value::text(height.to_string()))],
         ),
+        Op::Responded { owed, at } => {
+            let mut fields = at.as_ref().map(at_fields).unwrap_or_default();
+            let ids: Vec<String> = owed.iter().map(u64::to_string).collect();
+            fields.push(field("owed", Value::text(ids.join(", "))));
+            ("Close owed responses", fields)
+        }
+        Op::EndedUnanswered { owed } => (
+            "End an owed response unanswered",
+            vec![field("owed", Value::text(owed.to_string()))],
+        ),
         Op::FillDiscussions { limit, .. } => (
             "Note discussions",
             vec![field("limit", Value::text(limit.to_string()))],

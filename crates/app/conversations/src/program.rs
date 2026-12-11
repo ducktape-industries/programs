@@ -58,6 +58,7 @@ impl Program for Conversations {
         "Listen",
         "SetNotices",
         "Relay",
+        "EndedUnanswered",
     ];
 
     fn execute(ctx: &ExecCtx, mut op: Op) -> Result<(), Error> {
@@ -311,6 +312,8 @@ impl Program for Conversations {
             }
             Op::Migrate { .. } => crate::names::migrate(),
             Op::FillDiscussions { from, limit } => crate::discussion::fill(ctx, from, limit),
+            Op::Responded { owed, at } => crate::owed::responded(ctx, &sender, &owed, at.as_ref()),
+            Op::EndedUnanswered { owed } => crate::owed::ended_unanswered(ctx, &sender, owed),
         }
     }
 
@@ -617,6 +620,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 thread,
                 &page,
             )?),
+            vec![],
+        ),
+        Query::OwedResponses { account, page } => (
+            Reply::OwedResponses(crate::owed::owed_responses(ctx, account, &page)?),
+            vec![],
+        ),
+        Query::Misplaced { account, owed, at } => (
+            Reply::Misplaced(crate::owed::misplaced(ctx, account, &owed, &at)?),
             vec![],
         ),
         Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),

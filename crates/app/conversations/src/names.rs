@@ -156,7 +156,9 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
         | Op::FillDiscussions { .. }
-        | Op::RegisterPlaceOf { .. } => Ok(()),
+        | Op::RegisterPlaceOf { .. }
+        | Op::EndedUnanswered { .. } => Ok(()),
+        Op::Responded { at, .. } => at.iter_mut().try_for_each(|at| names.address(at)),
     }
 }
 
@@ -166,7 +168,8 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         Query::Roots { at, .. }
         | Query::MessagesAroundAt { at, .. }
         | Query::InTimelineAt { at, .. }
-        | Query::PlaceLabel { at } => names.address(at),
+        | Query::PlaceLabel { at }
+        | Query::Misplaced { at, .. } => names.address(at),
         Query::ThreadAttention { resource, .. }
         | Query::MessagesAround { resource, .. }
         | Query::Thread { resource, .. }
@@ -224,6 +227,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Swept
         | Query::Linked { .. }
         | Query::Reached { .. }
+        | Query::OwedResponses { .. }
         | Query::Renamed { .. } => Ok(()),
     }
 }
@@ -253,6 +257,10 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
         Reply::Newest(newest) => names.resources(newest.iter_mut().map(|(at, _, _)| at)),
         Reply::Place(at) => at.iter_mut().try_for_each(|at| names.address(at)),
+        Reply::OwedResponses(page) => page
+            .items
+            .iter_mut()
+            .try_for_each(|owed| names.address(&mut owed.at)),
         Reply::Quoted(page) => page.items.iter_mut().try_for_each(|((at, _), row)| {
             names.resource(at)?;
             names.rows(row.iter_mut())
@@ -292,6 +300,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Hearing(_)
         | Reply::Reached(_)
         | Reply::Answering(_)
+        | Reply::Misplaced(_)
         | Reply::Renamed(_) => Ok(()),
     }
 }

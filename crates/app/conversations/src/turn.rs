@@ -95,6 +95,9 @@ impl Turn {
 }
 
 pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+    if said.notice {
+        return agents_taking_a_call(said, place, said.tags.to_vec());
+    }
     let not_author = |account: &AccountNumber| Some(*account) != said.author;
     if let Some(peers) = said.direct_peers {
         let others: Vec<AccountNumber> = peers.iter().copied().filter(not_author).collect();
@@ -109,9 +112,6 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     let person_calls_agents = by_person && said.top_level && said.calls_agents;
     if person_calls_agents {
         return called(said, place);
-    }
-    if said.notice {
-        return agents_taking_a_call(said, place, said.tags.to_vec());
     }
     if !said.tags.is_empty() {
         return first_tagged_agent(said, place);

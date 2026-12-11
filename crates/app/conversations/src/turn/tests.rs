@@ -493,3 +493,23 @@ fn an_agent_answering_there_takes_no_tag_of_another_no_agents_word_and_nothing_o
         .answered_last(REVIEWER);
     assert_eq!(turn(reply(PERSON), &off), Turn::One(REVIEWER));
 }
+
+#[test]
+fn a_notice_in_a_direct_room_passes_only_to_the_agents_it_concerns() {
+    let place = Fake::new();
+    let between_agents = [TECH, CHIEF];
+    let said = Said {
+        direct_peers: Some(&between_agents),
+        notice: true,
+        ..top(TECH)
+    };
+    assert_eq!(turn(said, &place), Turn::Nobody);
+    let concerns = [CHIEF];
+    let said = Said {
+        direct_peers: Some(&between_agents),
+        tags: &concerns,
+        notice: true,
+        ..top(TECH)
+    };
+    assert_eq!(turn(said, &place), Turn::Agents(vec![CHIEF]));
+}

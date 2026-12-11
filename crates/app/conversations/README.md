@@ -405,12 +405,13 @@ relation tells a reader and ends a wait, and wakes nobody.
 
 The first branch that matches decides:
 
-- In a direct room the turn goes to the peer that didn't write the message, whatever it chose.
-- A person's top-level `@agents` passes it to the place's agents (the accounts that follow the
-  place or listen there and have a manager in identity), but not to one that turned it `Off`.
 - A notice passes it to every agent its `concerns` name other than its sender that didn't turn
   the place `Off`, and to nobody when they name no such agent: a notice is addressed to each
-  account it concerns, not handed from one agent to the next.
+  account it concerns, not handed from one agent to the next, in a direct room too.
+- In a direct room any other message passes it to the peer that didn't write it, whatever it
+  chose.
+- A person's top-level `@agents` passes it to the place's agents (the accounts that follow the
+  place or listen there and have a manager in identity), but not to one that turned it `Off`.
 - A message that tags anyone passes it to the first tagged agent other than its author that
   didn't turn the place `Off`. Tagging only people passes it to nobody: they get the mention.
 - An untagged message a person didn't write passes it to nobody.
@@ -473,6 +474,36 @@ moves the rows those people were kept in before (`PARTICIPANTS`, `MENTIONED`) in
 send next, none once every message is read; a newer responder noted already stays. Its first
 page also clears the top-level registrations (`HEARING_TOP_LEVEL`) the `Threads` switch
 replaced. A reply in a thread whose people are still in the old rows moves them as it lands.
+
+## Owed responses
+
+A message that passes its turn (above) also leaves each account it passes to a line that account
+owes: an owed response, numbered by conversations (`owed.rs`, tables `owed/`, `owed-at/` and the
+counter `owed-next`). None is written for a notice, for the message's own author, for an account
+the place doesn't let post, or in a sealed conversation. `OwedResponses { account, page }` pages
+an account's open lines in id order, each with the address its message was said at, its seq,
+message_id and author.
+
+A line closes in four ways, and in no other:
+
+- `Responded { owed, at }` from the account that owes it. It closes the sender's own lines and
+  passes over any other id. With `at`, the address its answer was written at, it is refused
+  unless `at` answers every line it names; without `at` it closes them as they are, for an answer
+  that is no message of this program. `Misplaced { account, owed, at }` asks the same rule first
+  and answers the ids `at` would not answer, so a client that answers for an agent checks the
+  place before it writes and sends `Responded` once its answer applied.
+- `EndedUnanswered { owed }` from the account that owes it closes the line and writes a notice
+  (kind `ended-unanswered`) in the line's discussion, saying it ended its turn without
+  answering. Its message id is minted in conversations' own namespace, which no sender may
+  write. The notice concerns no one, so it passes no turn, in a direct room too, and owes
+  nothing.
+- Deleting the message closes the lines it left.
+- A place whose program closes its posting, or no longer discusses it (`Retell`), closes every
+  line in it.
+
+Where an answer answers a line is decided in `owed.rs` alone: at the same place, in the
+message's discussion (its thread, or the place's one discussion where `Threads` is off), or at a
+room's top level when the message was said there.
 
 ## Notices
 

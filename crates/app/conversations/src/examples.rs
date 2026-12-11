@@ -371,6 +371,17 @@ pub(crate) fn fill_discussions() -> Op {
     }
 }
 
+pub(crate) fn responded() -> Op {
+    Op::Responded {
+        owed: vec![7],
+        at: Some(thread_of(room(), 4)),
+    }
+}
+
+pub(crate) fn ended_unanswered() -> Op {
+    Op::EndedUnanswered { owed: 7 }
+}
+
 pub(crate) fn by_id() -> Query {
     Query::MessageById {
         message_id: "design-1".into(),
@@ -855,5 +866,20 @@ pub(crate) fn answering() -> Query {
         resource: room(),
         thread: Some(4),
         page: twenty(),
+    }
+}
+
+pub(crate) fn owed_responses() -> Query {
+    Query::OwedResponses {
+        account: 21,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn misplaced() -> Query {
+    Query::Misplaced {
+        account: 21,
+        owed: vec![7],
+        at: thread_of(room(), 4),
     }
 }

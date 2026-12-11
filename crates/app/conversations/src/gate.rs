@@ -64,7 +64,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CommitDevices { .. }
         | Op::Archive { .. }
         | Op::AccountKey { .. }
-        | Op::PublishAccountKeyPackages { .. } => Vec::new(),
+        | Op::PublishAccountKeyPackages { .. }
+        | Op::Responded { .. }
+        | Op::EndedUnanswered { .. } => Vec::new(),
     })
 }
 

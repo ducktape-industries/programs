@@ -78,7 +78,9 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::FillDiscussions { .. }
         | Op::Move { .. }
         | Op::SealDevices { .. }
-        | Op::CommitDevices { .. } => return None,
+        | Op::CommitDevices { .. }
+        | Op::Responded { .. }
+        | Op::EndedUnanswered { .. } => return None,
     };
     Some((resource, takes))
 }

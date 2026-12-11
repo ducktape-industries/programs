@@ -240,6 +240,7 @@ fn turned_to(ctx: &ExecCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
     let key = (row.root_key.clone(), row.seq);
     if row.deleted {
         TURNS.remove(ctx, &key);
+        crate::owed::withdrawn(ctx, row)?;
         return Ok(Vec::new());
     }
     Ok(TURNS.get(ctx, &key)?.unwrap_or_default())
@@ -310,7 +311,7 @@ pub(crate) fn pass_turn(ctx: &ExecCtx, row: &MsgRow, author: Option<&Kind>) -> R
     if !takers.is_empty() {
         TURNS.put(ctx, &(row.root_key.clone(), row.seq), &takers);
     }
-    Ok(())
+    crate::owed::owe(ctx, row, &takers)
 }
 
 struct Gathered<'a> {

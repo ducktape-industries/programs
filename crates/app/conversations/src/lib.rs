@@ -46,6 +46,8 @@ mod opened;
 mod ops;
 mod order;
 mod origin;
+mod owed;
+pub use owed::OwedResponse;
 mod parent;
 mod previews;
 pub use previews::{message_label, message_preview};
@@ -319,6 +321,10 @@ pub enum Op {
         from: Option<(String, u64)>,
         limit: u32,
     } = 45,
+    #[tool_op(description = "Close owed responses of your own (OwedResponses names them by id) once you answered them; an id you don't owe, or one already closed, is passed over. With at, the address your answer was written at, it is refused unless at answers every one of them where its message was said (Misplaced asks the same first); without at it closes them as they are, for an answer that is no message here.", example = examples::responded)]
+    Responded { owed: Vec<u64>, at: Option<Address> } = 46,
+    #[tool_op(description = "End an owed response of your own unanswered: it closes, and a notice in its message's discussion says you ended your turn without answering. An id you don't owe, or one already closed, is passed over.", example = examples::ended_unanswered)]
+    EndedUnanswered { owed: u64 } = 47,
 }
 
 #[derive(
@@ -796,6 +802,23 @@ pub enum Query {
         thread: Option<u64>,
         page: PageRequest,
     } = 64,
+    #[ask(Reply::OwedResponses(PageResponse<OwedResponse>))]
+    #[reads(state::OWED)]
+    #[tool_query(description = "The responses an account still owes, a page at a time in id order: each message that gave it the turn, by id, with the address it was said at, its seq, its message_id and who said it. A line closes when its account answers it (Responded) or ends it unanswered (EndedUnanswered), when the message is deleted, or when its place closes.", example = examples::owed_responses)]
+    #[reads(state::NAMES)]
+    OwedResponses {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 65,
+    #[ask(Reply::Misplaced(Vec<u64>))]
+    #[reads(state::OWED, state::MESSAGES)]
+    #[tool_query(description = "Of the owed responses of account given by id, the ones an answer written at at would not answer. at answers a line where its message was said: in the message's discussion (its thread, or the place's one discussion where threads are off), or at a room's top level when the message was said there. Ids the account doesn't owe are left out.", example = examples::misplaced)]
+    #[reads(state::NAMES)]
+    Misplaced {
+        account: AccountNumber,
+        owed: Vec<u64>,
+        at: Address,
+    } = 66,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -865,6 +888,8 @@ pub enum Reply {
     Renamed(PageResponse<(String, Name)>) = 55,
     Newest(Vec<(Resource, u64, bool)>) = 56,
     Answering(PageResponse<AccountNumber>) = 57,
+    OwedResponses(PageResponse<OwedResponse>) = 58,
+    Misplaced(Vec<u64>) = 59,
 }
 
 #[derive(
@@ -1246,6 +1271,8 @@ fn op_variants_only_append() {
             "Answer",
             "AnswerFor",
             "FillDiscussions",
+            "Responded",
+            "EndedUnanswered",
         ]
     );
 }

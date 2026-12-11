@@ -137,6 +137,20 @@ pub(crate) fn store(
     store_placed(ctx, author, root_key, message_id, blocks, thread, false)
 }
 
+pub(crate) fn write_minted(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    root_key: String,
+    name: &str,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+) -> Result<(), Error> {
+    let message_id = crate::namespace::id(crate::PROGRAM, name);
+    rules::id("message_id", &message_id)?;
+    crate::opened::may_post(ctx, &root_key, sender)?;
+    store_placed(ctx, sender, root_key, message_id, blocks, thread, false)
+}
+
 fn store_placed(
     ctx: &ExecCtx,
     sender: &Principal,

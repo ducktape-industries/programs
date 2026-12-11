@@ -274,9 +274,13 @@ pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Erro
             ACCESS.put(ctx, &root_key, &access);
             if closed {
                 crate::leases::vacate(ctx, &root_key, None)?;
+                crate::owed::closed(ctx, &root_key)?;
             }
         }
-        None => ACCESS.remove(ctx, &root_key),
+        None => {
+            ACCESS.remove(ctx, &root_key);
+            crate::owed::closed(ctx, &root_key)?;
+        }
     }
     crate::live::refresh(ctx, &root_key)
 }

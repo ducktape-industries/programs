@@ -1710,6 +1710,16 @@
               45,
               "FillDiscussions",
               "Op__FillDiscussions"
+            ],
+            [
+              46,
+              "Responded",
+              "Op__Responded"
+            ],
+            [
+              47,
+              "EndedUnanswered",
+              "Op__EndedUnanswered"
             ]
           ]
         }
@@ -1982,6 +1992,21 @@
               [
                 "base_rev",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EndedUnanswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owed",
+                "u64"
               ]
             ]
           }
@@ -2448,6 +2473,25 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Responded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owed",
+                "Vec<u64>"
+              ],
+              [
+                "at",
+                "Option<Address>"
               ]
             ]
           }
@@ -3152,6 +3196,76 @@
       }
     ],
     [
+      "Owed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root_key",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "discussion",
+                "Option<u64>"
+              ],
+              [
+                "in_room",
+                "bool"
+              ],
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwedResponse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -3321,6 +3435,29 @@
               [
                 "items",
                 "Vec<MsgRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<OwedResponse>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<OwedResponse>"
               ],
               [
                 "next",
@@ -3988,6 +4125,16 @@
               64,
               "Answering",
               "Query__Answering"
+            ],
+            [
+              65,
+              "OwedResponses",
+              "Query__OwedResponses"
+            ],
+            [
+              66,
+              "Misplaced",
+              "Query__Misplaced"
             ]
           ]
         }
@@ -4689,6 +4836,29 @@
       }
     ],
     [
+      "Query__Misplaced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "owed",
+                "Vec<u64>"
+              ],
+              [
+                "at",
+                "Address"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__MlsSealed",
       {
         "struct": {
@@ -4728,6 +4898,25 @@
     ],
     [
       "Query__Notices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OwedResponses",
       {
         "struct": {
           "fields": {
@@ -5567,6 +5756,16 @@
               57,
               "Answering",
               "Reply__Answering"
+            ],
+            [
+              58,
+              "OwedResponses",
+              "Reply__OwedResponses"
+            ],
+            [
+              59,
+              "Misplaced",
+              "Reply__Misplaced"
             ]
           ]
         }
@@ -5940,6 +6139,18 @@
       }
     ],
     [
+      "Reply__Misplaced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__MlsSealed",
       {
         "struct": {
@@ -5970,6 +6181,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Resource, Notices)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OwedResponses",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<OwedResponse>"
             ]
           }
         }
@@ -6733,6 +6956,18 @@
                 "Vec<u64>"
               ],
               [
+                "owed-next",
+                "u64"
+              ],
+              [
+                "owed/",
+                "Owed"
+              ],
+              [
+                "owed-at/",
+                "u64"
+              ],
+              [
                 "taking-part/",
                 "u64"
               ],
@@ -7220,6 +7455,19 @@
       {
         "sequence": {
           "elements": "Option<Leaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<OwedResponse>",
+      {
+        "sequence": {
+          "elements": "OwedResponse",
           "length_range": {
             "end": 4294967295,
             "start": 0
