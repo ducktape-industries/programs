@@ -1,0 +1,950 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/hierarchy>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, Option<Parent>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<Parent>"
+          ]
+        }
+      }
+    ],
+    [
+      "Child",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folder",
+              "Child__Folder"
+            ],
+            [
+              1,
+              "Entry",
+              "Child__Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Child__Entry",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Child__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Entry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "parent",
+                "Parent"
+              ],
+              [
+                "position",
+                "Vec<u8>"
+              ],
+              [
+                "changed",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Filing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "parent",
+                "Parent"
+              ],
+              [
+                "spot",
+                "Spot"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "description",
+                "String"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "position",
+                "Vec<u8>"
+              ],
+              [
+                "changed",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "CreateFolder",
+              "Op__CreateFolder"
+            ],
+            [
+              1,
+              "RenameFolder",
+              "Op__RenameFolder"
+            ],
+            [
+              2,
+              "DescribeFolder",
+              "Op__DescribeFolder"
+            ],
+            [
+              3,
+              "MoveFolder",
+              "Op__MoveFolder"
+            ],
+            [
+              4,
+              "DeleteFolder",
+              "Op__DeleteFolder"
+            ],
+            [
+              5,
+              "File",
+              "Op__File"
+            ],
+            [
+              6,
+              "Unfile",
+              "Op__Unfile"
+            ],
+            [
+              7,
+              "FileByPath",
+              "Op__FileByPath"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__CreateFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "description",
+                "String"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "spot",
+                "Spot"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DeleteFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DescribeFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "description",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "filings",
+                "Vec<Filing>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FileByPath",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "folders",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MoveFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "spot",
+                "Spot"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RenameFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unfile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Folder>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Folder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Parent>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Parent"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Placed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Placed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Parent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Top",
+              "Parent__Top"
+            ],
+            [
+              1,
+              "Folder",
+              "Parent__Folder"
+            ],
+            [
+              2,
+              "Entry",
+              "Parent__Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Parent__Entry",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Parent__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Parent__Top",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Placed",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folder",
+              "Placed__Folder"
+            ],
+            [
+              1,
+              "Entry",
+              "Placed__Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Placed__Entry",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Entry"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Placed__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Folder"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Level",
+              "Query__Level"
+            ],
+            [
+              1,
+              "Where",
+              "Query__Where"
+            ],
+            [
+              2,
+              "Folder",
+              "Query__Folder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Level",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "parent",
+                "Parent"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Where",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Level",
+              "Reply__Level"
+            ],
+            [
+              1,
+              "Where",
+              "Reply__Where"
+            ],
+            [
+              2,
+              "Folder",
+              "Reply__Folder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Folder>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Level",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Placed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Where",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Option<Parent>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "CreateFolder",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "First",
+              "Spot__First"
+            ],
+            [
+              1,
+              "Last",
+              "Spot__Last"
+            ],
+            [
+              2,
+              "After",
+              "Spot__After"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Spot__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Child"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot__First",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Spot__Last",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stamp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/hierarchy>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/hierarchy>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/hierarchy>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "f/",
+                "Folder"
+              ],
+              [
+                "e/",
+                "Entry"
+              ],
+              [
+                "l/",
+                "()"
+              ],
+              [
+                "n/",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(String, Option<Parent>)>",
+      {
+        "sequence": {
+          "elements": "(String, Option<Parent>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Filing>",
+      {
+        "sequence": {
+          "elements": "Filing",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Placed>",
+      {
+        "sequence": {
+          "elements": "Placed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

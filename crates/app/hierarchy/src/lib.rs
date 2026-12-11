@@ -1,0 +1,236 @@
+//! The `ducktape-industries/hierarchy` program, shown to people as Workspace: the one hierarchy every
+//! account of the network shares, of folders and of entries (resources by address), each under the
+//! top, a folder or another entry, in its place among its siblings (README.md).
+mod address;
+mod examples;
+mod order;
+mod program;
+mod rules;
+mod state;
+#[cfg(test)]
+mod tests;
+
+pub use ::program::AccountNumber;
+pub use program::Hierarchy;
+pub use store::{PageRequest, PageResponse};
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+pub const PROGRAM: &str = "ducktape-industries/hierarchy";
+
+pub type FolderId = u64;
+
+/// What a folder or an entry sits under.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Parent {
+    /// The top of the hierarchy.
+    Top,
+    /// A folder, by number.
+    Folder(FolderId),
+    /// An entry, by its address.
+    Entry(String),
+}
+
+/// One thing a level holds: a folder by number or an entry by its address.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Child {
+    /// A folder, by number.
+    Folder(FolderId),
+    /// An entry, by its address.
+    Entry(String),
+}
+
+/// Where among its siblings of its own kind a folder or an entry goes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Spot {
+    /// Before every sibling.
+    First,
+    /// After every sibling.
+    Last,
+    /// Right after this sibling.
+    After(Child),
+}
+
+/// Who last placed or changed a row, and in which block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stamp {
+    pub by: AccountNumber,
+    pub height: u64,
+}
+
+/// A folder: its name, its one-line description, what it sits under and its place there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Folder {
+    pub id: FolderId,
+    pub name: String,
+    pub description: String,
+    pub parent: Option<FolderId>,
+    pub position: Vec<u8>,
+    pub changed: Stamp,
+}
+
+/// A resource filed in the hierarchy: its address, what it sits under and its place there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Entry {
+    pub address: String,
+    pub parent: Parent,
+    pub position: Vec<u8>,
+    pub changed: Stamp,
+}
+
+/// One row of a level: a folder or an entry.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Placed {
+    /// A folder.
+    Folder(Folder),
+    /// An entry.
+    Entry(Entry),
+}
+
+/// One resource to file: its address, what it goes under and where among its siblings.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Filing {
+    pub address: String,
+    pub parent: Parent,
+    pub spot: Spot,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders before entries. A resource no entry names is Ungrouped. File a new resource where it belongs with file or file_by_path: read the folders' names and descriptions with level first, and make a folder only when none fits."
+)]
+pub enum Op {
+    #[tool_op(description = "Make a folder under the top (parent null) or a folder, at spot among the folders there. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
+    CreateFolder {
+        name: String,
+        description: String,
+        parent: Option<FolderId>,
+        spot: Spot,
+    },
+    #[tool_op(description = "Rename a folder; a blank name is refused, the same name writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::rename_folder)]
+    RenameFolder { folder: FolderId, name: String },
+    #[tool_op(description = "Set a folder's one-line description, what belongs in it; the same text writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::describe_folder)]
+    DescribeFolder {
+        folder: FolderId,
+        description: String,
+    },
+    #[tool_op(description = "Move a folder under the top (parent null) or another folder, at spot among the folders there; a folder is never moved into itself or a folder it holds. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
+    MoveFolder {
+        folder: FolderId,
+        parent: Option<FolderId>,
+        spot: Spot,
+    },
+    #[tool_op(description = "Delete a folder that holds no folder; one that does is refused. The entries it held are Ungrouped, and filing one again places it anew. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
+    DeleteFolder { folder: FolderId },
+    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among the entries there; one already filed moves. An address not in its one spelling, a folder that does not exist, or an entry put under itself or an entry it holds refuses the whole. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
+    File { filings: Vec<Filing> },
+    #[tool_op(description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
+    Unfile { addresses: Vec<String> },
+    #[tool_op(description = "File a resource last in the folder a path of folder names leads to from the top, making each folder the path names that does not exist yet, last among its siblings; with no names it goes last at the top. Where two folders share a name, the one made first is taken. Any account of this network; one of a linked network is refused.", example = crate::examples::file_by_path)]
+    FileByPath {
+        address: String,
+        folders: Vec<String>,
+    },
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Hierarchy)]
+pub enum Query {
+    #[ask(Reply::Level(PageResponse<Placed>))]
+    #[reads(state::LEVELS, state::FOLDERS, state::ENTRIES)]
+    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in order: its folders first, then its entries. A folder that does not exist is refused.", example = crate::examples::level)]
+    Level { parent: Parent, page: PageRequest },
+    #[ask(Reply::Where(Vec<(String, Option<Parent>)>))]
+    #[reads(state::ENTRIES, state::FOLDERS)]
+    #[tool_query(description = "Where each address asked is filed, in the order asked: what it sits under, or null for one that is Ungrouped (never filed, unfiled, or in a folder since deleted).", example = crate::examples::where_filed)]
+    Where { addresses: Vec<String> },
+    #[ask(Reply::Folder(Option<Folder>))]
+    #[reads(state::FOLDERS)]
+    #[tool_query(description = "One folder by number; null for none.", example = crate::examples::folder)]
+    Folder { folder: FolderId },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Level(PageResponse<Placed>),
+    Where(Vec<(String, Option<Parent>)>),
+    Folder(Option<Folder>),
+}
+
+pub fn describe(op: &Op) -> describe::Description {
+    use describe::{Value, field};
+    let (title, fields) = match op {
+        Op::CreateFolder { name, .. } => (
+            "Make a workspace folder".to_owned(),
+            vec![field("name", Value::text(name.clone()))],
+        ),
+        Op::RenameFolder { folder, name } => (
+            format!("Rename workspace folder {folder}"),
+            vec![field("name", Value::text(name.clone()))],
+        ),
+        Op::DescribeFolder {
+            folder,
+            description,
+        } => (
+            format!("Describe workspace folder {folder}"),
+            vec![field("description", Value::text(description.clone()))],
+        ),
+        Op::MoveFolder { folder, .. } => (format!("Move workspace folder {folder}"), vec![]),
+        Op::DeleteFolder { folder } => (format!("Delete workspace folder {folder}"), vec![]),
+        Op::File { filings } => (
+            "File in the workspace".to_owned(),
+            vec![field("resources", Value::count(filings.len() as u64))],
+        ),
+        Op::Unfile { addresses } => (
+            "Take out of the workspace".to_owned(),
+            vec![field("resources", Value::count(addresses.len() as u64))],
+        ),
+        Op::FileByPath { address, folders } => (
+            "File in the workspace by path".to_owned(),
+            vec![
+                field("resource", Value::text(address.clone())),
+                field("folders", Value::text(folders.join("/"))),
+            ],
+        ),
+    };
+    describe::Description { title, fields }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "CreateFolder",
+            "RenameFolder",
+            "DescribeFolder",
+            "MoveFolder",
+            "DeleteFolder",
+            "File",
+            "Unfile",
+            "FileByPath"
+        ]
+    );
+}
+
+#[test]
+fn query_and_reply_variants_only_append() {
+    assert_eq!(describe::variants::<Query>(), ["Level", "Where", "Folder"]);
+    assert_eq!(describe::variants::<Reply>(), ["Level", "Where", "Folder"]);
+    assert_eq!(describe::variants::<Parent>(), ["Top", "Folder", "Entry"]);
+    assert_eq!(describe::variants::<Child>(), ["Folder", "Entry"]);
+    assert_eq!(describe::variants::<Spot>(), ["First", "Last", "After"]);
+    assert_eq!(describe::variants::<Placed>(), ["Folder", "Entry"]);
+}

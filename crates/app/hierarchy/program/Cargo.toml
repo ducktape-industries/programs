@@ -1,0 +1,11 @@
+[package]
+name = "hierarchy-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hierarchy = { path = ".." }
+program = { path = "../../../sdk/program" }

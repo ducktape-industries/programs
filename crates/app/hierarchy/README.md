@@ -1,0 +1,75 @@
+# hierarchy
+
+`ducktape-industries/hierarchy`, shown to people as Workspace, keeps the one hierarchy every account of the network shares: folders,
+and entries that name resources, each placed under the top, a folder or another entry, in its own
+place among its siblings. Everyone sees the same hierarchy. A resource no entry names is Ungrouped;
+the views find Ungrouped by asking `where` about the resources their own program lists, a page at a
+time. Its id ends in its crate's name, `crates/app/hierarchy`, as founding maps every id to its crate
+(`workspace` is the agent tool-call program's, `crates/halo-extension-workspace`). The program
+names itself by `ctx.env().program`.
+
+## What it keeps
+
+- **Folders**, by number from 1: a name (not blank), a one-line description of what belongs in it,
+  the folder it sits in (or the top), its position, and who changed it last in which block.
+- **Entries**, by address: the folder or entry it sits under (or the top), its position, and who
+  filed it last in which block. Any entry may hold entries, as a sub-page sits under its page.
+- **Levels**: under each parent, its folders in their order, then its entries in theirs. A position
+  is a byte string strictly between its neighbours' (`crates/app/hierarchy/src/order.rs`), so placing a row writes that
+  row alone and never renumbers its siblings.
+
+## Addresses
+
+An entry's address is the resource's duck:// path on this network without `duck://` and the
+network, as `ducklink::path` writes it: `chat/general`, `@ducktape-industries/pages/7`. A program
+cannot name its chain, so the address carries none, and a view turns it into a link with
+`ducklink::on_chain`. Only the one spelling is taken: an address that ducklink reads back into
+another spelling (a full `duck://` link, an empty segment, a needless escape) is refused, so one
+resource is never filed twice under two spellings. What the rest of the path means is the named
+program's; the workspace keeps it as written and reads nothing from that program. An entry is keyed
+by its program and the rest of its path, so a program's rename finds its entries by that key.
+
+## Ops
+
+Every op is for any account of this network. An account of a linked network (its number carries
+`abi::FOREIGN`) is refused: the hierarchy is this network's own.
+
+- `create_folder {name, description, parent, spot}`: a folder under the top (`parent` null) or a
+  folder, at `spot` among the folders there. Returns its number.
+- `rename_folder {folder, name}`, `describe_folder {folder, description}`: the same text writes
+  nothing.
+- `move_folder {folder, parent, spot}`: never into itself or a folder it holds.
+- `delete_folder {folder}`: refused while it holds a folder. The entries it held answer Ungrouped
+  from then on, and filing one again places it anew; nothing walks them.
+- `file {filings}`: each `{address, parent, spot}` in order, the parent the top, a folder or an
+  entry; an address already filed moves. An address not in its one spelling, a folder that does not
+  exist, or an entry put under itself or an entry it holds refuses the whole op.
+- `unfile {addresses}`: each is Ungrouped again; the entries under it stay under it.
+- `file_by_path {address, folders}`: files the address last in the folder the names lead to from
+  the top, making each missing folder last among its siblings, where a name taken twice leads to
+  the folder made first. With no names it files at the top. A view's create dialog and an agent use
+  it to place a new resource whose name a person wrote with `/`.
+
+A `spot` is `first`, `last` or `after` a sibling of the same kind under the same parent; any other
+sibling is refused.
+
+## Queries
+
+- `level {parent, page}`: a page of what sits under the top, a folder or an entry, folders first,
+  each as its whole row. A folder that does not exist is refused.
+- `where {addresses}`: for each address asked, in order, what it sits under, or null when it is
+  Ungrouped (never filed, unfiled, filed in a folder since deleted, or not an address in its one
+  spelling).
+- `folder {folder}`: one folder, or null.
+
+## A program's rename
+
+When the roster renames a program, the kernel calls `renamed(from, to)`: every entry whose address
+names `from` takes the same path under `to`, keeping its place, and every entry under an entry that names
+`from` moves under its new address, whether that entry is filed or not: a level keys its rows'
+holder entry by program and rest of path, so one prefix scan finds them all.
+
+## Tables
+
+`next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `l/` the
+levels' rows (holder, kind, position, child), `n/` folders by parent and name.

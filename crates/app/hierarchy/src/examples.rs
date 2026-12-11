@@ -1,0 +1,91 @@
+//! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
+//! what an agent edits rather than build one from the schema.
+use crate::{Child, Filing, Op, PageRequest, Parent, Query, Spot};
+
+pub(crate) fn create_folder() -> Op {
+    Op::CreateFolder {
+        name: "Onboarding".into(),
+        description: "Getting a new person from invite to their first message".into(),
+        parent: None,
+        spot: Spot::Last,
+    }
+}
+
+pub(crate) fn rename_folder() -> Op {
+    Op::RenameFolder {
+        folder: 3,
+        name: "Onboarding and invites".into(),
+    }
+}
+
+pub(crate) fn describe_folder() -> Op {
+    Op::DescribeFolder {
+        folder: 3,
+        description: "Invites, the first run and the first message".into(),
+    }
+}
+
+pub(crate) fn move_folder() -> Op {
+    Op::MoveFolder {
+        folder: 3,
+        parent: Some(1),
+        spot: Spot::After(Child::Folder(2)),
+    }
+}
+
+pub(crate) fn delete_folder() -> Op {
+    Op::DeleteFolder { folder: 3 }
+}
+
+pub(crate) fn file() -> Op {
+    Op::File {
+        filings: vec![
+            Filing {
+                address: "chat/channel-18ef38e906c64991-1796717325387357".into(),
+                parent: Parent::Folder(3),
+                spot: Spot::Last,
+            },
+            Filing {
+                address: "@ducktape-industries/pages/1796975457".into(),
+                parent: Parent::Folder(3),
+                spot: Spot::First,
+            },
+        ],
+    }
+}
+
+pub(crate) fn unfile() -> Op {
+    Op::Unfile {
+        addresses: vec!["@ducktape-industries/pages/1796975457".into()],
+    }
+}
+
+pub(crate) fn file_by_path() -> Op {
+    Op::FileByPath {
+        address: "chat/channel-18ef38e906c64991-1796717325387357".into(),
+        folders: vec!["tf".into()],
+    }
+}
+
+pub(crate) fn level() -> Query {
+    Query::Level {
+        parent: Parent::Top,
+        page: PageRequest {
+            after: None,
+            limit: Some(50),
+        },
+    }
+}
+
+pub(crate) fn where_filed() -> Query {
+    Query::Where {
+        addresses: vec![
+            "chat/channel-18ef38e906c64991-1796717325387357".into(),
+            "@ducktape-industries/pages/1796975457".into(),
+        ],
+    }
+}
+
+pub(crate) fn folder() -> Query {
+    Query::Folder { folder: 3 }
+}

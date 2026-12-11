@@ -40,6 +40,7 @@ forge = { path = "../../app/forge" }
 halo = { path = "../../system/halo" }
 halo-contract = { path = "../../system/halo/contract" }
 harness = { path = "../../app/harness" }
+hierarchy = { path = "../../app/hierarchy" }
 huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }
 model = { path = "../../halo-extension-model/chain" }
