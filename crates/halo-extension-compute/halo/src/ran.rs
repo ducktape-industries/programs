@@ -15,6 +15,12 @@ struct Said {
 }
 
 impl Said {
+    async fn resumed(ctx: &Ctx, id: u64, seq: u64) -> Result<Said, Error> {
+        let mut said = Said { id, seq };
+        said.sent(ctx, "alive", &alive(id, Waited::Beat)).await?;
+        Ok(said)
+    }
+
     async fn sent(&mut self, ctx: &Ctx, name: &str, data: &Value) -> Result<(), Error> {
         let event = Event {
             id: self.id,
@@ -154,7 +160,7 @@ pub(crate) async fn admitted(
 async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64, node: &[u8]) -> Result<(), Error> {
     let id = row.id;
     let secrets = inject::secrets_of(&row);
-    let said = Said { id, seq };
+    let said = Said::resumed(ctx, id, seq).await?;
     let done = match abi::decode::<Run>(&row.ask) {
         Ok(run) => waited(ctx, said, command, run.every).await,
         Err(fault) => {

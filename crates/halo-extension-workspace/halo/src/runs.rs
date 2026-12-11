@@ -1,7 +1,8 @@
-//! `bash` and `stop`: a command run by bash as far as the agent's shell reaches, answered once it
-//! ends, kept running in the background with its log, or streamed with an `Alive` beat every `every`
-//! seconds until its end carries its `Done`; `stop` kills one this shell started, with its group.
+//! `bash` and `stop`: a command run by bash as far as the agent's shell reaches, kept under its
+//! call's name and answered once it ends, left running in the background with its log, or streamed
+//! with an `Alive` beat every `every` seconds until its end carries its `Done`; `stop` ends one.
 use abi::role::halo::{Ended, Started, Stopped, Waited};
+use contract::Row;
 use program::{Ctx, Error};
 use serde_json::{Map, Value, json};
 
@@ -31,6 +32,10 @@ pub(crate) fn said(id: u64, ended: &Ended) -> Value {
     Value::Object(said)
 }
 
+pub(crate) fn named(row: &Row) -> String {
+    format!("{}-{}", row.id, row.assigned)
+}
+
 fn confined(id: u64) -> Refused {
     Refused::new(500, format!("command {id} answered as a confined run"))
 }
@@ -38,24 +43,33 @@ fn confined(id: u64) -> Refused {
 pub(crate) async fn bash(
     ctx: &Ctx,
     shell: &Shell,
+    name: String,
     command: &str,
     background: bool,
     beats: bool,
 ) -> Result<Outcome, Refused> {
     let argv = vec!["bash".to_owned(), "-c".to_owned(), command.to_owned()];
-    let start = shell.start(argv, background);
+    let start = shell.kept(name, argv, background);
     let started: Started = hosted::process(ctx, &start).await?;
     let id = started.id;
     if background {
-        let said = json!({ "id": id, "pid": started.pid, "log": started.log });
-        return Ok(Outcome::Whole(Whole::json(&said)));
+        return Ok(Outcome::Whole(in_background(&started)));
     }
     if beats {
         return Ok(Outcome::Streamed(id));
     }
+    Ok(Outcome::Whole(answered(ctx, shell, id).await?))
+}
+
+pub(crate) fn in_background(started: &Started) -> Whole {
+    let said = json!({ "id": started.id, "pid": started.pid, "log": started.log });
+    Whole::json(&said)
+}
+
+pub(crate) async fn answered(ctx: &Ctx, shell: &Shell, id: u64) -> Result<Whole, Refused> {
     let next = shell.next(id, None);
     match hosted::process(ctx, &next).await? {
-        Waited::Ended(ended) => Ok(Outcome::Whole(Whole::json(&said(id, &ended)))),
+        Waited::Ended(ended) => Ok(Whole::json(&said(id, &ended))),
         Waited::Beat => Err(Refused::new(500, format!("command {id} beat unasked"))),
         Waited::Phase(_) | Waited::Kept(_) | Waited::KeptFiles(_) | Waited::Logged { .. } => {
             Err(confined(id))

@@ -112,6 +112,22 @@ impl Answering {
         }
     }
 
+    pub(crate) async fn resumed(
+        ctx: &Ctx,
+        id: u64,
+        streamed: bool,
+        seq: u64,
+        command: u64,
+    ) -> Result<Answering, Error> {
+        let mut answering = Answering { id, streamed, seq };
+        if streamed {
+            answering
+                .sent(ctx, "alive", &json!({ "id": command }))
+                .await?;
+        }
+        Ok(answering)
+    }
+
     pub(crate) async fn sent(&mut self, ctx: &Ctx, name: &str, data: &Value) -> Result<(), Error> {
         let event = Event {
             id: self.id,

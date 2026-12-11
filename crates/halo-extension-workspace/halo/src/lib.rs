@@ -1,6 +1,6 @@
 //! The workspace extension's placed code: each head claims the routed calls its placement takes; it
 //! runs each request made for or claimed by this node here (shell tools as far as the agent reaches,
-//! the screen, mouse and keyboard), answering as the node; a load fails what a run left half done.
+//! the screen, mouse and keyboard), answering as the node; a load takes up the commands left to it.
 mod answer;
 mod desktop;
 mod files;
@@ -8,14 +8,15 @@ mod hosted;
 mod runs;
 mod search;
 
-use abi::role::halo::{Event, MAX_PAGE, Placement};
+use abi::role::halo::{Event, MAX_PAGE, Placement, ProcessAsk, Started};
 use contract::{Answer, Call, Calling, Delivery, End, Op, Row, Tool};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 use answer::{Answering, Refused, Whole};
 use hosted::Shell;
 
-pub const RESTARTED: &str = "the halo restarted while this request ran";
+pub const GONE: &str = "this request's command is not on this computer any more";
+pub const REPLACED: &str = "the code that served this request stopped before it answered";
 
 pub struct WorkspaceHalo;
 
@@ -36,18 +37,40 @@ pub(crate) enum Outcome {
     Shown(desktop::Shown),
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Left {
+    Held(Started),
+    Cut(String),
+}
+
+pub(crate) fn left(held: Result<Option<Started>, Refused>) -> Left {
+    match held {
+        Ok(Some(started)) => Left::Held(started),
+        Ok(None) => Left::Cut(GONE.to_owned()),
+        Err(refused) => Left::Cut(refused.error),
+    }
+}
+
+pub(crate) fn resumes(tool: &Tool) -> Option<bool> {
+    match tool {
+        Tool::Bash { background, .. } => Some(*background),
+        _ => None,
+    }
+}
+
 async fn routed(
     ctx: &Ctx,
     shell: &Shell,
     tool: Tool,
     beats: bool,
     bound: Vec<u8>,
+    name: String,
 ) -> Result<Outcome, Refused> {
     let whole = match tool {
         Tool::Bash {
             command,
             background,
-        } => return runs::bash(ctx, shell, &command, background, beats).await,
+        } => return runs::bash(ctx, shell, name, &command, background, beats).await,
         Tool::Stop { id } => runs::stop(ctx, shell, id).await?,
         Tool::Read {
             path,
@@ -102,34 +125,25 @@ async fn routed(
     Ok(Outcome::Whole(whole))
 }
 
+fn called(ctx: &Ctx, row: &Row) -> Result<(Shell, Call, Vec<u8>), Refused> {
+    let Calling { agent, call, .. } = abi::decode(&row.ask).map_err(|fault| {
+        Refused::new(400, format!("the call did not decode: {}", fault.sentence))
+    })?;
+    let reached = workspace::REACHES.row_of(ctx, &ctx.env().program, &(row.node.clone(), agent));
+    let shell = Shell::of(agent, reached.map_err(Refused::of)?);
+    let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
+    Ok((shell, call, bound))
+}
+
 async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
     let streamed = !matches!(row.delivery, Delivery::Whole);
     let answering = Answering::new(row.id, streamed);
-    let Calling {
-        agent,
-        call: Call { tool, every },
-        ..
-    } = match abi::decode(&row.ask) {
-        Ok(call) => call,
-        Err(fault) => {
-            let why = format!("the call did not decode: {}", fault.sentence);
-            return answering
-                .whole(ctx, &Whole::refused(&Refused::new(400, why)))
-                .await;
-        }
+    let (shell, Call { tool, every }, bound) = match called(ctx, &row) {
+        Ok(called) => called,
+        Err(refused) => return answering.whole(ctx, &Whole::refused(&refused)).await,
     };
-    let reached = workspace::REACHES.row_of(ctx, &ctx.env().program, &(row.node.clone(), agent));
-    let reach = match reached {
-        Ok(reach) => reach,
-        Err(error) => {
-            return answering
-                .whole(ctx, &Whole::refused(&Refused::of(error)))
-                .await;
-        }
-    };
-    let shell = Shell::of(agent, reach);
-    let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
-    match routed(ctx, &shell, tool, streamed & every.is_some(), bound).await {
+    let name = runs::named(&row);
+    match routed(ctx, &shell, tool, streamed & every.is_some(), bound, name).await {
         Ok(Outcome::Whole(whole)) => answering.whole(ctx, &whole).await,
         Ok(Outcome::Streamed(command)) => {
             runs::streamed(ctx, &shell, answering, command, every).await
@@ -140,6 +154,42 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
             answered.and(released)
         }
         Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,
+    }
+}
+
+async fn resumed(ctx: &Ctx, row: Row) -> Result<(), Error> {
+    let streamed = !matches!(row.delivery, Delivery::Whole);
+    let (shell, Call { tool, every }, _) = match called(ctx, &row) {
+        Ok(called) => called,
+        Err(refused) => return cut(ctx, row, refused.error).await,
+    };
+    let Some(background) = resumes(&tool) else {
+        return cut(ctx, row, REPLACED.to_owned()).await;
+    };
+    let name = runs::named(&row);
+    let held = hosted::process(ctx, &ProcessAsk::Held { name }).await;
+    let started = match left(held) {
+        Left::Held(started) => started,
+        Left::Cut(why) => return cut(ctx, row, why).await,
+    };
+    let at = halo_queue::placed_stream_at(ctx, row.id)?;
+    let command = started.id;
+    let answering = Answering::resumed(ctx, row.id, streamed, at.next, command).await?;
+    match (background, streamed & every.is_some()) {
+        (true, _) => answering.whole(ctx, &runs::in_background(&started)).await,
+        (false, true) => runs::streamed(ctx, &shell, answering, command, every).await,
+        (false, false) => {
+            let answered = runs::answered(ctx, &shell, command).await;
+            let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
+            answering.whole(ctx, &whole).await
+        }
+    }
+}
+
+async fn served(ctx: &Ctx, row: Row, left: bool) -> Result<(), Error> {
+    match left {
+        true => resumed(ctx, row).await,
+        false => handled(ctx, row).await,
     }
 }
 
@@ -194,12 +244,14 @@ impl Awaiting for WorkspaceHalo {
             return claims(&ctx).await;
         }
         let assigned = halo_queue::placed_assigned(&ctx, event)?;
-        let Some(mut assigned) = assigned else {
+        let Some(assigned) = assigned else {
             return Ok(());
         };
-        let cuts = (assigned.lost(RESTARTED).into_iter()).map(|(row, why)| cut(&ctx, row, why));
+        let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
         let mut ran = program::all(cuts).await;
-        ran.extend(program::all(assigned.due.into_iter().map(|row| handled(&ctx, row))).await);
+        let left = assigned.left.into_iter().map(|row| (row, true));
+        let rows = left.chain(assigned.due.into_iter().map(|row| (row, false)));
+        ran.extend(program::all(rows.map(|(row, left)| served(&ctx, row, left))).await);
         first_refusal(ran)
     }
 }

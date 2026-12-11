@@ -44,14 +44,16 @@ impl Shell {
         }
     }
 
-    pub(crate) fn start(&self, argv: Vec<String>, background: bool) -> ProcessAsk {
-        match self {
-            Shell::Within(scope) => ProcessAsk::StartWithin {
-                scope: scope.clone(),
-                argv,
-                background,
-            },
-            Shell::Unconfined => ProcessAsk::Start { argv, background },
+    pub(crate) fn kept(&self, name: String, argv: Vec<String>, background: bool) -> ProcessAsk {
+        let scope = match self {
+            Shell::Within(scope) => Some(scope.clone()),
+            Shell::Unconfined => None,
+        };
+        ProcessAsk::StartKept {
+            name,
+            scope,
+            argv,
+            background,
         }
     }
 

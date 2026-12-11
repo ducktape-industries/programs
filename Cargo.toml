@@ -65,21 +65,21 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host programs' tests run on, the key schemes and
 # fixtures other crates' tests use (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
+consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
 # ---- age files and their ASCII armor: chat-view's armored data (J-840)
-delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
 
 # ---- external
 commonware-codec = { version = "2026.9.0", default-features = false }
@@ -246,7 +246,7 @@ strip = "debuginfo"
 [patch.crates-io]
 # core's state crate builds on its vendored commonware-storage (an owned reader of the QMDB log),
 # so every build that links it takes the same copy
-commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "2f6f95cb1cef1c15349a05f19ab9223a404a1da2" }
+commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "2c3bb5c942e24b5f18db25cb29ff42bd136c4dfc" }
 # pages-view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
 # rusty-mermaid-diagrams' registry dependencies resolve to the same copies
 rusty-mermaid-core = { path = "crates/vendor/rusty-mermaid-core" }

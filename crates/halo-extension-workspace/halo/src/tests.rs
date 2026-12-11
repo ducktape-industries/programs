@@ -98,9 +98,10 @@ fn an_agent_reaches_its_own_folder_unless_its_nodes_owner_set_it_otherwise() {
     };
     assert_eq!(Shell::of(66, None), Shell::Within(own.clone()));
     assert_eq!(
-        Shell::of(66, None).start(argv(), true),
-        ProcessAsk::StartWithin {
-            scope: own,
+        Shell::of(66, None).kept("7-3".into(), argv(), true),
+        ProcessAsk::StartKept {
+            name: "7-3".into(),
+            scope: Some(own),
             argv: argv(),
             background: true,
         }
@@ -218,4 +219,59 @@ fn a_confined_shell_reads_and_stops_only_the_runs_its_own_scope_started() {
         }
     );
     assert_eq!(open.stop(4), ProcessAsk::Stop { id: 4 });
+}
+
+#[test]
+fn a_command_answered_later_is_kept_under_its_calls_name_within_the_agents_reach() {
+    use abi::role::halo::{ProcessAsk, Scope};
+
+    use crate::hosted::Shell;
+    let argv = || vec!["ls".to_owned()];
+    let own = Scope {
+        folder: "66".into(),
+        opened: Vec::new(),
+    };
+    let kept = |scope| ProcessAsk::StartKept {
+        name: "7-3".into(),
+        scope,
+        argv: argv(),
+        background: false,
+    };
+    let confined = Shell::of(66, None);
+    assert_eq!(confined.kept("7-3".into(), argv(), false), kept(Some(own)));
+    let unconfined = Shell::of(66, Some(contract::Reach::Unconfined));
+    assert_eq!(unconfined.kept("7-3".into(), argv(), false), kept(None));
+}
+
+#[test]
+fn a_command_left_to_new_code_goes_on_while_held_and_is_cut_for_its_reason_once_not() {
+    use abi::role::halo::Started;
+
+    use crate::{GONE, Left, left};
+    let started = Started {
+        id: 9,
+        pid: 0,
+        log: None,
+    };
+    assert_eq!(left(Ok(Some(started.clone()))), Left::Held(started));
+    assert_eq!(left(Ok(None)), Left::Cut(GONE.to_owned()));
+    let refused = Refused::new(400, "a name kept here is one plain folder name");
+    assert_eq!(
+        left(Err(refused)),
+        Left::Cut("a name kept here is one plain folder name".into())
+    );
+}
+
+#[test]
+fn every_bash_command_is_taken_up_by_new_code_and_no_other_tool() {
+    use contract::Tool;
+
+    use crate::resumes;
+    let bash = |background| Tool::Bash {
+        command: "ls".into(),
+        background,
+    };
+    assert_eq!(resumes(&bash(false)), Some(false));
+    assert_eq!(resumes(&bash(true)), Some(true));
+    assert_eq!(resumes(&Tool::Stop { id: 1 }), None);
 }
