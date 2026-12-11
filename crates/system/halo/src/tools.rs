@@ -81,12 +81,12 @@ impl Described for Ops {
             ),
             op(
                 "Leave",
-                "Unlist the signing key with the slots on it and their ports, a page of slots at a time: while more remain it stays listed, and Leave again goes on.",
+                "Unlist the signing key with the slots on it and their terms, a page of slots at a time: while more remain it stays listed, and Leave again goes on.",
                 Op::Leave,
             ),
             op(
                 "Unplace",
-                "Take a slot away, with its terms and ports: the node's owner, the node's own key, or, on a node its owner attached, the program's placers or the validators' vote.",
+                "Take a slot away with its terms: the node's owner, the node's own key, or, on a node its owner attached, the program's placers or the validators' vote.",
                 Op::Unplace { id: 0 },
             ),
             op(
@@ -170,7 +170,7 @@ impl Described for Ops {
             ),
             op(
                 "Unlist",
-                "Unlist a node by its key with the slots on it and their ports, as Leave does, a page of slots at a time: while more remain it stays listed, and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list.",
+                "Unlist a node by its key with the slots on it and their terms, as Leave does, a page of slots at a time: while more remain it stays listed, and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list.",
                 Op::Unlist { node: node_key() },
             ),
         ]
