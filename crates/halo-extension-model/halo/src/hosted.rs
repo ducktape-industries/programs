@@ -1,10 +1,10 @@
 //! The host calls the model placement makes: http opened and read a chunk at a time, its secrets
 //! (the accounts and opener secret it holds, their grants, a value sealed to it or another node),
-//! this placement, the node's own ops, HOLD and a grant's lock.
+//! this placement, the node's own ops, each landed, HOLD and a grant's lock.
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LOCK, Lock, LockAsk, PLACEMENT, Placement,
-    SECRETS, SUBMIT, SecretAsk,
+    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LOCK, Lock, LockAsk, PLACEMENT,
+    Placement, SECRETS, SecretAsk,
 };
 use abi::{Blob, BlobId};
 use borsh::BorshDeserialize;
@@ -77,9 +77,12 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
     read("Placement", &answer)
 }
 
-pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+pub(crate) fn land(
+    ctx: &Ctx,
+    op: &Op,
+) -> impl std::future::Future<Output = Result<Vec<u8>, Error>> + use<> {
     let asked = (ctx.env().program.clone(), abi::encode(op));
-    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+    ctx.call_raw(LAND, abi::encode(&asked))
 }
 
 pub(crate) async fn hold(ctx: &Ctx) -> Result<(), Error> {

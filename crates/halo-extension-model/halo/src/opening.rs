@@ -106,7 +106,8 @@ async fn passed(ctx: &Ctx, node: Vec<u8>, key: [u8; 32], plain: &[u8]) -> Result
     let recipient = delivery::node_recipient(&ed25519)
         .map_err(|refused| wrong_state(format!("node {}: {refused}", abi::hex(&node))))?;
     let sealed = hosted::sealed(ctx, recipient.to_vec(), plain.to_vec()).await?;
-    hosted::submit(ctx, &Op::Opener { node, key, sealed }).await
+    let opener = Op::Opener { node, key, sealed };
+    hosted::land(ctx, &opener).await.map(drop)
 }
 
 pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {

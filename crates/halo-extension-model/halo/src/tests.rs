@@ -1,4 +1,6 @@
 use abi::role::halo::http::{Head, Method, Response};
+use contract::{Call, Delivery, End, Op};
+use halo_queue::Assigned;
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
@@ -680,4 +682,58 @@ fn the_secret_goes_on_to_each_other_node_whose_row_names_another_key_or_none() {
         [stale, none],
         "each node once, never this one"
     );
+}
+
+#[test]
+fn an_end_names_only_the_events_that_landed() {
+    let mut replying = Replying::new(3, true);
+    assert!(replying.batch().is_none());
+    replying.event("event: a\ndata: {}\n\n");
+    replying.event("event: b\ndata: {}\n\n");
+    let (batch, through) = replying.batch().unwrap();
+    assert_eq!(through, 2);
+    let Op::Events(events) = batch else {
+        panic!("a batch is an Events op");
+    };
+    let seqs: Vec<u64> = events.iter().map(|event| event.seq).collect();
+    assert_eq!(seqs, vec![0, 1]);
+    replying.event("event: c\ndata: {}\n\n");
+    let Op::End { events, .. } = replying.ended(End::Cut("cut".to_owned())) else {
+        panic!("an end is an End op");
+    };
+    assert_eq!(events, 0);
+    replying.landed_through(through);
+    let Op::End { id, events, .. } = replying.ended(End::Cut("cut".to_owned())) else {
+        panic!("an end is an End op");
+    };
+    assert_eq!((id, events), (3, 2));
+}
+
+fn call(id: u64, node: u8) -> Call {
+    Call {
+        id,
+        requester: "harness".into(),
+        ask: Vec::new(),
+        node: vec![node; 32],
+        delivery: Delivery::Whole,
+        assigned: 1,
+    }
+}
+
+#[test]
+fn a_halo_ends_only_the_calls_still_named_to_its_node() {
+    let refused = |row| (row, "refused".to_owned());
+    let assigned = Assigned {
+        due: vec![call(1, 7), call(2, 9)],
+        left: vec![call(3, 7), call(4, 9)],
+        refused: vec![refused(call(5, 7)), refused(call(6, 9))],
+    };
+    let (lost, due) = crate::named_to(&[7; 32], assigned);
+    let due: Vec<u64> = due.iter().map(|row| row.id).collect();
+    assert_eq!(due, vec![1]);
+    let lost: Vec<(u64, &str)> = lost
+        .iter()
+        .map(|(row, why)| (row.id, why.as_str()))
+        .collect();
+    assert_eq!(lost, vec![(3, crate::RESTARTED), (5, "refused")]);
 }

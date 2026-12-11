@@ -253,5 +253,5 @@ pub(crate) async fn read(ctx: &Ctx) -> Result<(), Error> {
     if used.is_empty() {
         return Ok(());
     }
-    hosted::submit(ctx, &Op::Usage(used)).await
+    hosted::land(ctx, &Op::Usage(used)).await.map(drop)
 }

@@ -128,7 +128,7 @@ pub(crate) async fn answer(
     id: u64,
     requester: &str,
     ask: &Ask,
-    replying: Replying,
+    replying: &mut Replying,
 ) -> Result<(), Error> {
     let failed = |failure: &Failure| response(400, Vec::new(), JSON, adapt::failed(failure));
     let body = match parts(ctx, ask).await {
@@ -178,7 +178,7 @@ pub(crate) async fn answer(
     };
     let opened = match sending {
         Sent::Opened(opened) => opened,
-        Sent::Refused(why) => return hosted::submit(ctx, &Op::Refused { id, why }).await,
+        Sent::Refused(why) => return hosted::land(ctx, &Op::Refused { id, why }).await.map(drop),
         Sent::Expired(why) => return replying.failed(ctx, why).await,
     };
     if opened.status == LIMITED
@@ -188,7 +188,7 @@ pub(crate) async fn answer(
             id,
             until: Some(until),
         };
-        return hosted::submit(ctx, &limited).await;
+        return hosted::land(ctx, &limited).await.map(drop);
     }
     let streams = spelled.head.streams;
     answered(ctx, id, replying, &asking, opened, streams, &account.name).await
@@ -255,7 +255,7 @@ pub(crate) fn merged_into(
 async fn answered(
     ctx: &Ctx,
     id: u64,
-    mut replying: Replying,
+    replying: &mut Replying,
     asking: &Asking,
     opened: Opened,
     streams: bool,
@@ -281,7 +281,7 @@ async fn answered(
         let bytes = hosted::whole(ctx, opened.stream).await?;
         let refused = adapt::account_refused(asking.provider, opened.status, &bytes);
         if let Some(why) = refused {
-            return hosted::submit(ctx, &Op::Refused { id, why }).await;
+            return hosted::land(ctx, &Op::Refused { id, why }).await.map(drop);
         }
         let now = ctx.env().time / 1000;
         let read = adapt::read(
@@ -304,16 +304,15 @@ async fn answered(
         ended: None,
     };
     let mut split = Splitter::default();
-    while let Some(chunk) = hosted::next(ctx, opened.stream).await? {
+    while let Some(chunk) = replying.next(ctx, opened.stream).await? {
         for event in split.push(&chunk) {
-            folded.heard(ctx, &mut replying, &event).await;
+            folded.heard(ctx, replying, &event).await;
         }
-        replying.flush(ctx).await?;
     }
     for event in split.finish() {
-        folded.heard(ctx, &mut replying, &event).await;
+        folded.heard(ctx, replying, &event).await;
     }
-    folded.last(ctx, &mut replying).await;
+    folded.last(ctx, replying).await;
     replying
         .respond(ctx, response(200, headers, EVENT_STREAM, Vec::new()))
         .await
@@ -321,21 +320,20 @@ async fn answered(
 
 async fn answered_summary(
     ctx: &Ctx,
-    mut replying: Replying,
+    replying: &mut Replying,
     asking: &Asking,
     stream: u64,
     headers: Vec<(String, String)>,
 ) -> Result<(), Error> {
     let mut summary = Summary::new(asking);
     let mut split = Splitter::default();
-    while let Some(chunk) = hosted::next(ctx, stream).await? {
+    while let Some(chunk) = replying.next(ctx, stream).await? {
         for event in split.push(&chunk) {
-            summary.heard(&mut replying, &event);
+            summary.heard(replying, &event);
         }
-        replying.flush(ctx).await?;
     }
     for event in split.finish() {
-        summary.heard(&mut replying, &event);
+        summary.heard(replying, &event);
     }
     let read = summary.outcome();
     if !asking.events {

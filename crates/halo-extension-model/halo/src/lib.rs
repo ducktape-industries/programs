@@ -1,6 +1,6 @@
 //! The model extension's placed code: it answers the calls model names to this node as the accounts
-//! it holds, takes the accounts added to it, renews their grants and keeps and passes on the opener
-//! key's secret; a load fails what was left half answered, and a run left unanswered fails its own.
+//! it holds, landing each op that moves one, takes the accounts added to it, renews their grants and
+//! keeps and passes on the opener key's secret; a run that cannot end its call is refused, and loses it.
 mod accounts;
 mod answer;
 mod hosted;
@@ -39,16 +39,17 @@ fn replying(row: &Call) -> Replying {
 }
 
 async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
+    let mut replying = replying(&row);
     let ask: Ask = match abi::decode(&row.ask) {
         Ok(ask) => ask,
         Err(fault) => {
             let why = format!("the call did not decode: {}", fault.sentence);
-            return replying(&row).failed(ctx, why).await;
+            return replying.failed(ctx, why).await;
         }
     };
-    match answer::answer(ctx, row.id, &row.requester, &ask, replying(&row)).await {
+    match answer::answer(ctx, row.id, &row.requester, &ask, &mut replying).await {
         Ok(()) => Ok(()),
-        Err(error) => replying(&row).failed(ctx, error.message).await,
+        Err(error) => replying.failed(ctx, error.message).await,
     }
 }
 
@@ -64,14 +65,23 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await
 }
 
-async fn answered(ctx: &Ctx, mut assigned: Assigned<Call>) -> Result<(), Error> {
-    let lost = assigned.lost(RESTARTED);
-    let lost = program::all(
-        lost.iter()
-            .map(|(row, why)| replying(row).lost(ctx, why.clone())),
-    )
-    .await;
-    let ran = program::all(assigned.due.into_iter().map(|row| handled(ctx, row))).await;
+pub(crate) type Named = (Vec<(Call, String)>, Vec<Call>);
+
+pub(crate) fn named_to(node: &[u8], mut assigned: Assigned<Call>) -> Named {
+    let lost = assigned.lost(RESTARTED).into_iter();
+    let lost = lost.filter(|(row, _)| row.node == node).collect();
+    let due = assigned.due.into_iter().filter(|row| row.node == node);
+    (lost, due.collect())
+}
+
+async fn answered(ctx: &Ctx, assigned: Assigned<Call>) -> Result<(), Error> {
+    let placement = hosted::placement(ctx).await?;
+    let (lost, due) = named_to(&placement.node, assigned);
+    let lost = lost
+        .iter()
+        .map(|(row, why)| async move { replying(row).lost(ctx, why.clone()).await });
+    let lost = program::all(lost).await;
+    let ran = program::all(due.into_iter().map(|row| handled(ctx, row))).await;
     first_refusal([lost, ran].concat())
 }
 

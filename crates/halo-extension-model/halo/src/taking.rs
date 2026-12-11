@@ -112,7 +112,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         hosted::keep(ctx, ACCOUNTS, text).await?;
     }
     for op in &said {
-        hosted::submit(ctx, op).await?;
+        hosted::land(ctx, op).await?;
     }
     Ok(())
 }
@@ -146,7 +146,7 @@ pub(crate) async fn unanswered(
             name,
             state,
         };
-        hosted::submit(ctx, &op).await?;
+        hosted::land(ctx, &op).await?;
     }
     Ok(())
 }
