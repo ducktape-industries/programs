@@ -203,6 +203,8 @@ pub struct Conversation {
     pub(crate) watch_refused: BTreeMap<crate::attach::FileKey, String>,
     #[serde(default)]
     pub(crate) framed: bool,
+    #[serde(default)]
+    pub(crate) flows: bool,
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]
@@ -230,6 +232,7 @@ pub struct Drawn {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Aim {
     End,
+    Posted,
     Row(String),
     Anchor(String, f32),
 }

@@ -19,7 +19,7 @@ pub(super) fn list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let fits = chat.list_cap(pane).is_some();
+    let fits = chat.list_fit(pane).fits();
     let frame = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
@@ -100,8 +100,8 @@ fn rows(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let cap = chat.list_cap(pane);
-    let fits = cap.is_some();
+    let fit = chat.list_fit(pane);
+    let (cap, fits) = (fit.cap(), fit.fits());
     let sizing = match fits {
         true => ListSizingBehavior::Infer,
         false => ListSizingBehavior::Auto,
@@ -203,7 +203,7 @@ fn rows(
             };
             let look = (&theme, &ladder);
             let row = crate::ui::hosted::around(chat, pane, &messages, at, row, cx, look);
-            crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
+            crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx, look)
         }),
     )
     .map(|list| match pane {

@@ -55,7 +55,9 @@ pub(crate) fn thread(
         .flex()
         .flex_col()
         .child(boxed)
-        .child(edge(room.id.clone(), root, theme, cx));
+        .when(chat.list_fit(pane).cap().is_some(), |below| {
+            below.child(edge(room.id.clone(), root, theme, cx))
+        });
     Some(below.into_any_element())
 }
 

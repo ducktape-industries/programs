@@ -26,7 +26,7 @@ pub fn list(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let messages = chat.messages(pane);
-    let fits = chat.list_cap(pane).is_some();
+    let fits = chat.list_fit(pane).fits();
     let content = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
@@ -238,8 +238,8 @@ fn rows(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let ladder = *ladder;
-    let cap = chat.list_cap(pane);
-    let fits = cap.is_some();
+    let fit = chat.list_fit(pane);
+    let (cap, fits) = (fit.cap(), fit.fits());
     let sizing = match fits {
         true => ListSizingBehavior::Infer,
         false => ListSizingBehavior::Auto,
@@ -330,7 +330,7 @@ fn rows(
                     .into_any_element();
                 let look = (&theme, &ladder);
                 let row = super::hosted::around(chat, pane, &messages, at, row, cx, look);
-                return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx);
+                return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
             }
             let deps = message::RowDeps {
                 seen: message::Seen::of(chat, pane, &message),
@@ -368,7 +368,7 @@ fn rows(
             };
             let look = (&theme, &ladder);
             let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
-            crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
+            crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)
         }),
     )
     .with_sizing_behavior(sizing)

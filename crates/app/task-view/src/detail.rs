@@ -1,6 +1,6 @@
-//! The opened task: its head (title, status, who and when, its people), its brief and NOW, every
-//! link under its kind, each a card that unfolds what it links in place, and under them its
-//! conversation with the task's steps as rows, at least a frame tall; the whole body scrolls.
+//! The opened task: its head (title, status, who and when, its people) stays at the top; under it
+//! the body alone scrolls its brief and NOW, its links folded under one head (each a card that
+//! unfolds what it links in place) and its conversation with the task's steps as rows.
 use std::collections::BTreeMap;
 
 use view::Div;
@@ -154,6 +154,20 @@ fn linked(
     if links.rows.is_empty() {
         return None;
     }
+    let shown = match links.more {
+        true => format!("{}+", links.rows.len()),
+        false => links.rows.len().to_string(),
+    };
+    let fold = links_head(view.links_open, shown, ladder, theme, cx);
+    let folded = div()
+        .flex()
+        .flex_col()
+        .border_b_1()
+        .border_color(theme.border)
+        .child(fold);
+    if !view.links_open {
+        return Some(folded);
+    }
     let groups = by_kind(&links.rows);
     let kinded = groups.iter().any(|(kind, _)| kind.is_some());
     let mut cards = div()
@@ -161,9 +175,7 @@ fn linked(
         .flex_col()
         .gap(design::space::SM)
         .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border);
+        .py(design::space::SM);
     let frame_h = px(view.frame_h);
     for (kind, members) in groups {
         let heading = match kind {
@@ -182,7 +194,33 @@ fn linked(
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
         cards = cards.child(design::button("more-links", "More", ladder, theme, more).small());
     }
-    Some(cards)
+    Some(folded.child(cards))
+}
+
+fn links_head(
+    open: bool,
+    shown: String,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> impl IntoElement {
+    let (chevron, action) = match open {
+        true => ("chevron-down", "Hide"),
+        false => ("chevron-right", "Show"),
+    };
+    let pressed = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_links(cx));
+    let end = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(shown)
+        .child(design::icon(chevron, ladder.icon_row));
+    let head = design::section_head("task-links", "Links", ladder, theme).child(end);
+    design::pressed(head, ladder)
+        .role(Role::Button)
+        .aria_label(format!("{action} the links"))
+        .focusable()
+        .on_click(pressed)
 }
 
 fn card(
@@ -222,6 +260,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
         view::embed("task-talk-frame", link)
             .given(conversations::frame::encode(&given))
             .on_ask(asked)
+            .flows()
             .flex_1()
             .min_h(px(view.frame_h))
             .w_full()
@@ -271,14 +310,11 @@ pub(crate) fn task_page(
         _ => return page.child(quiet_line("Reading…", theme)),
     };
     view.show_labels(cx);
-    let top = div()
+    let top = head(view, &task, ladder, theme, cx)
         .id("task-head")
-        .flex_none()
-        .flex()
-        .flex_col()
-        .child(head(view, &task, ladder, theme, cx))
-        .child(brief_now(view, &task, ladder, theme, cx))
-        .children(linked(view, ladder, theme, cx));
+        .flex_none();
+    let facts = brief_now(view, &task, ladder, theme, cx);
+    let links = linked(view, ladder, theme, cx);
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),
@@ -290,7 +326,8 @@ pub(crate) fn task_page(
         .flex()
         .flex_col()
         .overflow_y_scroll()
-        .child(top)
+        .child(facts)
+        .children(links)
         .child(conversation);
-    page.child(body)
+    page.child(top).child(body)
 }

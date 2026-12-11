@@ -290,7 +290,7 @@ impl Conversation {
         };
         let landed = pane == crate::Pane::Timeline && room.landed;
         let id = room.id.clone();
-        self.drawn(pane).borrow_mut().aim = Some(crate::Aim::End);
+        self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Posted);
         if landed {
             self.open(id, cx);
         }

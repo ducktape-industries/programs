@@ -75,15 +75,20 @@ impl Conversation {
         (self.room.as_ref()).is_some_and(|room| !crate::place::threads(&room.id))
     }
 
-    pub(crate) fn list_cap(&self, pane: Pane) -> Option<Pixels> {
+    pub(crate) fn list_fit(&self, pane: Pane) -> ListFit {
+        if self.flows {
+            return ListFit::Whole;
+        }
         let Pane::Thread(root) = pane else {
-            return None;
+            return ListFit::Fill;
         };
-        let room = (self.room.as_ref()).filter(|_| !self.flat())?;
+        let Some(room) = (self.room.as_ref()).filter(|_| !self.flat()) else {
+            return ListFit::Fill;
+        };
         let tallest = self
             .threads_open
             .tallest(&room.id, root, self.room_height());
-        Some(px(tallest))
+        ListFit::Capped(px(tallest))
     }
 
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
@@ -165,5 +170,29 @@ mod tests {
         assert_eq!(opening.tallest("a", 1, 1000.), 600.);
         assert_eq!(opening.tallest("a", 2, 1000.), 700.);
         assert_eq!(opening.tallest("b", 1, 1000.), 700.);
+    }
+}
+
+/// How tall a pane's list stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ListFit {
+    /// It fills the box it is drawn in and scrolls inside it.
+    Fill,
+    /// It is as tall as its rows up to the cap, and scrolls past it.
+    Capped(Pixels),
+    /// It is as tall as all its rows, and the page its frame flows in scrolls it.
+    Whole,
+}
+
+impl ListFit {
+    pub(crate) fn fits(self) -> bool {
+        self != ListFit::Fill
+    }
+
+    pub(crate) fn cap(self) -> Option<Pixels> {
+        match self {
+            ListFit::Capped(cap) => Some(cap),
+            ListFit::Fill | ListFit::Whole => None,
+        }
     }
 }

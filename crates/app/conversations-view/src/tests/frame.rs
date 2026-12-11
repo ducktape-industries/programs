@@ -251,3 +251,145 @@ fn a_frame_handed_no_rows_asks_for_none() {
     let asked = asked_by.expect("the frame's ask is answered");
     assert!(asked.borrow().is_empty());
 }
+
+fn flowing(cx: &mut TestAppContext) {
+    let given = borsh::to_vec(&Given {
+        entry: None,
+        rows: None,
+    })
+    .expect("a given encodes");
+    cx.host().stream::<FrameGiven>().send(Framed {
+        given,
+        hears: false,
+        flows: true,
+    });
+    cx.run_until_parked();
+}
+
+fn first_list(node: &view::wire::Node) -> Option<&view::wire::Node> {
+    if matches!(node, view::wire::Node::List { .. }) {
+        return Some(node);
+    }
+    node.children().iter().find_map(first_list)
+}
+
+fn timeline_sizing(cx: &TestAppContext) -> (view::wire::ListSizingBehavior, bool) {
+    let list = first_list(cx.node("chat-timeline")).expect("the timeline's list");
+    let view::wire::Node::List { sizing, .. } = list else {
+        unreachable!("first_list finds a list");
+    };
+    let style = &cx.styles()[list.style().expect("the list's style")];
+    (*sizing, style.max_size.height.is_some())
+}
+
+#[test]
+fn a_frame_that_flows_in_its_page_sets_its_timeline_out_whole() {
+    let (mut cx, view, _) = opened();
+    flowing(&mut cx);
+    assert!(
+        view.read(|chat| chat.flows),
+        "the host said the frame flows"
+    );
+    let (sizing, capped) = timeline_sizing(&cx);
+    assert!(
+        matches!(sizing, view::wire::ListSizingBehavior::Infer),
+        "the timeline is as tall as its rows, never a viewport of its own"
+    );
+    assert!(!capped, "and nothing caps it: the page scrolls it");
+}
+
+#[test]
+fn a_pane_frame_keeps_its_timeline_scrolling_in_the_box_it_fills() {
+    let (mut cx, view, _) = opened();
+    framed(&mut cx, None, false);
+    assert!(!view.read(|chat| chat.flows));
+    let (sizing, _) = timeline_sizing(&cx);
+    assert!(matches!(sizing, view::wire::ListSizingBehavior::Auto));
+}
+
+#[test]
+fn a_flowing_timeline_pages_older_from_a_control_and_a_pane_as_its_first_row_shows() {
+    let (mut cx, view, _) = opened();
+    flowing(&mut cx);
+    cx.update(&view, |chat, _, cx| {
+        if let Some(room) = chat.room.as_mut() {
+            room.has_older = true;
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let first_row = view.read(|chat| crate::listing::first_row(chat, Pane::Timeline));
+    assert!(
+        cx.find("chat-show-older").is_some(),
+        "a whole timeline offers its older messages"
+    );
+    assert!(
+        cx.find(&first_row).is_none(),
+        "and holds no sensor that would page every older message in as it is laid out"
+    );
+    framed(&mut cx, None, false);
+    cx.update(&view, |chat, _, cx| {
+        if let Some(room) = chat.room.as_mut() {
+            room.has_older = true;
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-show-older").is_none());
+    assert!(
+        cx.find(&first_row).is_some(),
+        "a pane pages older in as its first row comes into view"
+    );
+}
+
+fn timeline_commands(cx: &TestAppContext) -> Vec<view::wire::ListCommand> {
+    let list = first_list(cx.node("chat-timeline")).expect("the timeline's list");
+    let view::wire::Node::List { commands, .. } = list else {
+        unreachable!("first_list finds a list");
+    };
+    commands.clone()
+}
+
+fn asked_until_parked(cx: &mut TestAppContext) -> Vec<view::wire::ListCommand> {
+    let mut asked = Vec::new();
+    loop {
+        let report = cx.tick(Vec::new());
+        asked.extend(timeline_commands(cx));
+        if !report.busy && report.requests == 0 {
+            return asked;
+        }
+    }
+}
+
+#[test]
+fn a_flowing_timeline_asks_its_page_to_reveal_the_readers_own_post_and_nothing_else() {
+    let (mut cx, view, _) = opened();
+    flowing(&mut cx);
+    cx.update(&view, |chat, _, cx| {
+        chat.drawn(crate::Pane::Timeline).borrow_mut().aim = Some(crate::Aim::End);
+        cx.notify();
+    });
+    let to_end = view::wire::ListCommand::ScrollToEnd;
+    assert!(
+        !asked_until_parked(&mut cx).contains(&to_end),
+        "the end a pane opens at asks nothing of the page"
+    );
+    cx.update(&view, |chat, _, cx| {
+        let target = crate::composer::Target::Post {
+            channel: place(),
+            thread: None,
+        };
+        chat.drafts.entry(target.key()).or_default();
+        cx.notify();
+        let send = crate::composer::Send {
+            body: "landed".into(),
+            quote: None,
+            to_channel: false,
+        };
+        chat.post_now(target, send, cx);
+    });
+    assert!(
+        asked_until_parked(&mut cx).contains(&to_end),
+        "the reader's own post asks to be revealed, which the host carries out in the page"
+    );
+}

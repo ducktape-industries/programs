@@ -8,7 +8,9 @@ use std::ops::Range;
 use view::prelude::*;
 
 use crate::message::{ChatMessage, unread_seq};
+use crate::threads_open::ListFit;
 use crate::{Aim, Conversation, Drawn, Pane, Shape};
+use view::design::Ladder;
 
 pub(crate) const OVERDRAW: f32 = 600.;
 
@@ -144,6 +146,7 @@ fn list_state(
     keys: &[String],
     landing: impl FnOnce() -> Option<usize>,
 ) -> ListState {
+    let in_page = matches!(chat.list_fit(pane), ListFit::Whole);
     let mut drawn = chat.drawn(pane).borrow_mut();
     let at = |item_ix| ListOffset {
         item_ix,
@@ -159,7 +162,7 @@ fn list_state(
             drawn.keys = keys.to_vec();
         }
         state.set_follow_mode(shape.follow(whole));
-        aim(&mut drawn, &state, keys);
+        aim(&mut drawn, &state, keys, in_page);
         return state;
     }
     let state = ListState::new(keys.len(), shape.alignment(), px(OVERDRAW));
@@ -167,17 +170,18 @@ fn list_state(
     if let Some(item_ix) = landing() {
         state.scroll_to(at(item_ix));
     }
-    aim(&mut drawn, &state, keys);
+    aim(&mut drawn, &state, keys, in_page);
     drawn.list = Some((shape, state.clone()));
     drawn.keys = keys.to_vec();
     state
 }
 
-fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String]) {
+fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
     let at = |key: &str| keys.iter().position(|held| held == key);
     match drawn.aim.take() {
         None => {}
-        Some(Aim::End) => state.scroll_to_end(),
+        Some(Aim::End | Aim::Anchor(..)) if in_page => {}
+        Some(Aim::End | Aim::Posted) => state.scroll_to_end(),
         Some(Aim::Row(key)) => match at(&key) {
             Some(item_ix) => state.scroll_to_reveal_item(item_ix),
             None => drawn.aim = Some(Aim::Row(key)),
@@ -210,25 +214,58 @@ pub(crate) fn edged(
     id: &str,
     row: AnyElement,
     cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
     if !chat.before_first(pane, at) {
         return row;
     }
-    let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
-        chat.reached_first(pane, cx);
-    });
-    let sensor = sensor(first_row(chat, pane), div().size_full())
-        .absolute()
-        .inset_0()
-        .on_bounds(seen);
+    let edge = match chat.list_fit(pane) {
+        ListFit::Whole => show_older(pane, cx, theme, ladder),
+        ListFit::Fill | ListFit::Capped(_) => {
+            let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
+                chat.reached_first(pane, cx);
+            });
+            sensor(first_row(chat, pane), div().size_full())
+                .absolute()
+                .inset_0()
+                .on_bounds(seen)
+                .into_any_element()
+        }
+    };
     div()
         .id(format!("chat-message-{id}-first"))
         .relative()
         .w_full()
         .flex()
         .flex_col()
-        .child(sensor)
+        .child(edge)
         .child(row)
+        .into_any_element()
+}
+
+fn show_older(
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let older = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+        chat.reached_first(pane, cx);
+        cx.notify();
+    });
+    let button = view::design::button(
+        "chat-show-older",
+        crate::words::SHOW_OLDER,
+        ladder,
+        theme,
+        older,
+    );
+    div()
+        .w_full()
+        .flex()
+        .justify_center()
+        .py(view::design::space::SM)
+        .child(button.small())
         .into_any_element()
 }
 

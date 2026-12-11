@@ -599,6 +599,8 @@ fn a_task_reads_its_head_brief_and_now_over_its_conversation() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
     has(
         &cx,
         &[
@@ -643,6 +645,8 @@ fn every_link_shows_under_its_kind_and_one_with_none_under_other() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
     for card in ["link-0-unfold", "link-1-unfold", "link-2-unfold"] {
         assert!(cx.find(card).is_some(), "{card}");
     }
@@ -660,6 +664,8 @@ fn every_link_shows_under_its_kind_and_one_with_none_under_other() {
 fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    cx.simulate_click("task-links");
     cx.run_until_parked();
     assert!(cx.find("link-0").is_none(), "a link starts folded");
     cx.simulate_click("link-0-unfold");
@@ -941,13 +947,20 @@ fn holds(node: &view::wire::Node, key: &str) -> bool {
 }
 
 #[test]
-fn a_long_link_list_scrolls_in_the_body_over_a_conversation_a_frame_tall() {
+fn the_head_stays_above_a_body_that_scrolls_the_folded_links_and_the_conversation() {
     let mut cx = routed(false, "1188");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    assert!(
+        !holds(cx.node("task-body"), "task-head"),
+        "the head stays at the top while the body scrolls"
+    );
+    assert!(cx.find("link-0-unfold").is_none(), "the links start folded");
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
     let last = format!("link-{}-unfold", LONG_LINKS - 1);
     let body = cx.node("task-body");
-    for part in ["task-head", "link-0-unfold", &last, "task-talk-frame"] {
+    for part in ["task-links", "link-0-unfold", &last, "task-talk-frame"] {
         assert!(holds(body, part), "{part} is in the body that scrolls");
     }
     let scrolled = cx.style("task-body");
@@ -966,5 +979,45 @@ fn a_long_link_list_scrolls_in_the_body_over_a_conversation_a_frame_tall() {
         view::testing::drawn_px(talk.min_size.height),
         Some(300.),
         "the conversation stays a frame tall under the links"
+    );
+}
+
+#[test]
+fn pressing_the_links_head_opens_or_folds_them_and_the_choice_is_kept() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    lacks(&cx, &["Specification"]);
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
+    has(&cx, &["Specification"]);
+    let snapshot = cx.snapshot().unwrap();
+    let mut restored = hosted(false);
+    restored.restore::<Tasks>(&snapshot).unwrap();
+    in_session(&mut restored, false);
+    restored.host().stream::<HostRoute>().send("1188".into());
+    restored.run_until_parked();
+    assert!(
+        restored.find("link-0-unfold").is_some(),
+        "the links stay open on the next task"
+    );
+    restored.simulate_click("task-links");
+    restored.run_until_parked();
+    assert!(
+        restored.find("link-0-unfold").is_none(),
+        "pressed again, they fold"
+    );
+}
+
+#[test]
+fn the_conversation_flows_in_the_body_that_scrolls_the_page() {
+    let mut cx = routed(false, "1188");
+    cx.run_until_parked();
+    let view::wire::Node::Embed { flows, .. } = cx.node("task-talk-frame") else {
+        panic!("the conversation is a frame");
+    };
+    assert!(
+        *flows,
+        "a host from level 63 lays it out at its content's height in the body"
     );
 }

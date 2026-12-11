@@ -15,6 +15,16 @@ embedding this view at the place's conversations link. Framed, the view draws th
 with no header of its own and the embedder draws whatever surrounds it. Opened in a pane of its
 own, it names the conversation by the label its program gives, with no Back.
 
+In a frame that flows in its embedder's page (`Framed::flows`, from a host at wire level 63), the
+view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
+viewport of its own, and the page that holds the frame scrolls them. Older messages come from a
+Show older control above the first row, where a list that scrolls itself pages them in as its
+first row comes into view; a thread under its root has no edge to drag. Where a list stands is the
+page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for (find, a
+burst) still ask the list to reveal it, which a host at wire level 63 carries out by scrolling the
+page; the end a pane opens at and the row it holds as older ones load ask nothing of it. A pane frame, and any
+frame under an earlier host, fills the box its embedder lays out and scrolls inside it.
+
 Framed at a part of a resource (a page's block, or the page's own comments at its title block),
 the conversation is a linear comment list. It fills the box its embedder lays out, and its list is
 the one thing that scrolls: the rows grow inside it and overflow, its list state owns the offset,

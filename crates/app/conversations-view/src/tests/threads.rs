@@ -42,8 +42,8 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
         let room = (chat.room.as_ref()).map_or(String::new(), |room| room.id.clone());
         chat.threads_open.tallest(&room, 2, chat.room_height())
     });
-    let cap = view.read(|chat| chat.list_cap(Pane::Thread(2)));
-    assert_eq!(cap, Some(px(tallest)));
+    let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
+    assert_eq!(fit, crate::threads_open::ListFit::Capped(px(tallest)));
     fn list(node: &view::wire::Node) -> Option<&view::wire::Node> {
         if matches!(node, view::wire::Node::List { .. }) {
             return Some(node);

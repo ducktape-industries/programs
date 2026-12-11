@@ -43,6 +43,8 @@ pub struct Tasks {
     pub(crate) list_w: f32,
     #[serde(default)]
     pub(crate) folded: Folded,
+    #[serde(default)]
+    pub(crate) links_open: bool,
     #[serde(skip)]
     pub(crate) sections: Vec<(Word, Listed<Row>)>,
     #[serde(skip)]
@@ -431,6 +433,11 @@ impl Tasks {
         if !self.unfolded.remove(link) {
             self.unfolded.insert(link.to_owned());
         }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_links(&mut self, cx: &mut Context<Self>) {
+        self.links_open = !self.links_open;
         cx.notify();
     }
 

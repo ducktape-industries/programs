@@ -136,6 +136,7 @@ pub(crate) const THREAD: &str = "Thread";
 pub(crate) const LOADING_MESSAGES: &str = "Loading messages…";
 pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
 pub(crate) const LOADING_OLDER: &str = "Loading older messages…";
+pub(crate) const SHOW_OLDER: &str = "Show older messages";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
 
 pub(crate) fn unreadable_room(why: &str) -> String {
