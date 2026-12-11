@@ -13,7 +13,7 @@ use view::{
 
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
-use crate::columns::{self, Asks, Sizing};
+use crate::columns::{self, Sizing};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::find::Place;
@@ -915,23 +915,14 @@ fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder) -> Vec<f32> {
         return Vec::new();
     }
     let count = row.cells.iter().map(Vec::len).max().unwrap_or(0);
-    let asks: Vec<Asks> = (0..count)
-        .map(|column| {
-            let cells: Vec<String> = (row.cells.iter())
-                .filter_map(|cells| cells.get(column))
-                .map(|cell| cell.text().to_string())
-                .collect();
-            columns::asks(&cells, ladder.body.size.0, cell_insets())
-        })
-        .collect();
     let dragged = (view.sizing.as_ref())
         .filter(|sizing| sizing.table == row.id)
-        .filter(|sizing| sizing.from.len() == asks.len());
+        .filter(|sizing| sizing.from.len() == count);
     match dragged {
         Some(sizing) => sizing.widths(),
         None => {
             let room = table_room(view, ladder);
-            columns::widths(&asks, row.block.kind.kept_widths(), room)
+            columns::widths(count, row.block.kind.kept_widths(), room, cell_insets())
         }
     }
 }
@@ -1588,7 +1579,7 @@ mod row_tests {
     }
 
     #[test]
-    fn every_rows_cells_start_where_the_headers_do_whatever_word_a_cell_holds() {
+    fn every_rows_cells_start_where_the_headers_do_and_share_the_page_whatever_word_a_cell_holds() {
         let cipher = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519";
         let blocks = table_of(&[
             &["What", "Suite", "Threat"],
@@ -1613,6 +1604,9 @@ mod row_tests {
                 cx.notify();
             });
             cx.run_until_parked();
+            let room = cx.update(&pages, |view, _, _| {
+                crate::ui::blocks::table_room(view, &design::POINTER)
+            }) * f32::from(cx.rem_size());
             let widths = |line: usize| -> Vec<f32> {
                 (0..3)
                     .map(|column| {
@@ -1630,9 +1624,13 @@ mod row_tests {
             let header = widths(0);
             assert_eq!(widths(1), header, "width {width}");
             assert_eq!(widths(2), header, "width {width}");
-            let body_px = design::text::BODY.0 * design::ROOT as f32;
-            let cipher_px = cipher.chars().count() as f32 * body_px;
-            assert!(header[1] >= cipher_px, "width {width}: {header:?}");
+            for drawn in &header {
+                let share = room / 3.;
+                assert!(
+                    (drawn - share).abs() < 0.05,
+                    "width {width}: {header:?} in {room}"
+                );
+            }
         }
     }
 
