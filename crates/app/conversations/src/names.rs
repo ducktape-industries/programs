@@ -228,6 +228,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Linked { .. }
         | Query::Reached { .. }
         | Query::OwedResponses { .. }
+        | Query::OwedFor { .. }
         | Query::Renamed { .. } => Ok(()),
     }
 }
@@ -265,6 +266,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.resource(at)?;
             names.rows(row.iter_mut())
         }),
+        Reply::Owed(owed) => owed
+            .iter_mut()
+            .try_for_each(|owed| names.address(&mut owed.at)),
         Reply::Saved(page) => names.rows(page.items.iter_mut().map(|saved| &mut saved.message)),
         Reply::Reactors(_)
         | Reply::Followed(_)

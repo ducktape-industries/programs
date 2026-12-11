@@ -8,7 +8,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::address::MESSAGE;
 use crate::message::Status;
-use crate::state::{OWED, OWED_AT, OWED_NEXT, rooted, seq_key};
+use crate::state::{MESSAGE_IDS, OWED, OWED_AT, OWED_NEXT, rooted, seq_key};
 use crate::{AccountNumber, Address, MsgRow, Notice, Part, Principal};
 
 pub const ENDED_UNANSWERED: &str = "ended-unanswered";
@@ -211,4 +211,19 @@ fn drop_lines(ctx: &ExecCtx, lines: Range) -> Result<(), Error> {
 fn close(ctx: &ExecCtx, account: AccountNumber, id: u64, line: &Owed) {
     OWED_AT.remove(ctx, &line.key(account));
     OWED.remove(ctx, &(account, id));
+}
+
+pub(crate) fn owed_for(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    message_id: &str,
+) -> Result<Option<OwedResponse>, Error> {
+    let Some((root_key, seq)) = MESSAGE_IDS.get(ctx, &message_id.to_owned())? else {
+        return Ok(None);
+    };
+    let said = (seq_key(&root_key), root_key, seq, account);
+    let Some(id) = OWED_AT.get(ctx, &said)? else {
+        return Ok(None);
+    };
+    Ok(OWED.get(ctx, &(account, id))?.map(|line| line.response(id)))
 }

@@ -819,6 +819,14 @@ pub enum Query {
         owed: Vec<u64>,
         at: Address,
     } = 66,
+    #[ask(Reply::Owed(Option<OwedResponse>))]
+    #[reads(state::MESSAGE_IDS, state::OWED_AT, state::OWED)]
+    #[tool_query(description = "The response account still owes to the message of message_id: its line, when that message gave account its turn and the line is still open; null otherwise.", example = examples::owed_for)]
+    #[reads(state::NAMES)]
+    OwedFor {
+        account: AccountNumber,
+        message_id: String,
+    } = 67,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -890,6 +898,7 @@ pub enum Reply {
     Answering(PageResponse<AccountNumber>) = 57,
     OwedResponses(PageResponse<OwedResponse>) = 58,
     Misplaced(Vec<u64>) = 59,
+    Owed(Option<OwedResponse>) = 60,
 }
 
 #[derive(

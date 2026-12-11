@@ -883,3 +883,10 @@ pub(crate) fn misplaced() -> Query {
         at: thread_of(room(), 4),
     }
 }
+
+pub(crate) fn owed_for() -> Query {
+    Query::OwedFor {
+        account: 21,
+        message_id: "design-2".into(),
+    }
+}

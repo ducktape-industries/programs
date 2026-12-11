@@ -285,3 +285,26 @@ fn the_mark_holds_an_id_no_sender_can_take_first() {
     assert!(sends(&chain, SCOUT, &Op::EndedUnanswered { owed: line.id }));
     assert!(owed(&chain, 4).is_empty());
 }
+
+fn owed_for(chain: &MockChain, account: u64, message_id: &str) -> Option<OwedResponse> {
+    let asked = Query::OwedFor {
+        account,
+        message_id: message_id.into(),
+    };
+    let Reply::Owed(owed) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("OwedFor answers its own reply")
+    };
+    owed
+}
+
+#[test]
+fn the_line_a_message_left_is_found_by_its_message_id_while_it_is_open() {
+    let chain = chain();
+    say(&chain, ADA, "m1", "look at this <@4>", None);
+    let line = only_line(&chain, 4);
+    assert_eq!(owed_for(&chain, 4, "m1"), Some(line.clone()));
+    assert_eq!(owed_for(&chain, 5, "m1"), None);
+    assert_eq!(owed_for(&chain, 4, "nothing"), None);
+    assert!(sends(&chain, SCOUT, &responded(vec![line.id], None)));
+    assert_eq!(owed_for(&chain, 4, "m1"), None);
+}

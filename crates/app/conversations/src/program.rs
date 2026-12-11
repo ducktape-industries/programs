@@ -630,6 +630,13 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Misplaced(crate::owed::misplaced(ctx, account, &owed, &at)?),
             vec![],
         ),
+        Query::OwedFor {
+            account,
+            message_id,
+        } => (
+            Reply::Owed(crate::owed::owed_for(ctx, account, &message_id)?),
+            vec![],
+        ),
         Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),
         Query::PlaceOf { object } => (Reply::Place(crate::opened::place_of(ctx, &object)?), vec![]),
         Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),

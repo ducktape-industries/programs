@@ -482,7 +482,8 @@ owes: an owed response, numbered by conversations (`owed.rs`, tables `owed/`, `o
 counter `owed-next`). None is written for a notice, for the message's own author, for an account
 the place doesn't let post, or in a sealed conversation. `OwedResponses { account, page }` pages
 an account's open lines in id order, each with the address its message was said at, its seq,
-message_id and author.
+message_id and author. `OwedFor { account, message_id }` answers the one open line that message
+left the account, or none, so whoever hears the message can name its line.
 
 A line closes in four ways, and in no other:
 

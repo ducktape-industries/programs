@@ -3016,6 +3016,26 @@
       }
     ],
     [
+      "Option<OwedResponse>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "OwedResponse"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Preview>",
       {
         "enum": {
@@ -4135,6 +4155,11 @@
               66,
               "Misplaced",
               "Query__Misplaced"
+            ],
+            [
+              67,
+              "OwedFor",
+              "Query__OwedFor"
             ]
           ]
         }
@@ -4909,6 +4934,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OwedFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
               ]
             ]
           }
@@ -5766,6 +5810,11 @@
               59,
               "Misplaced",
               "Reply__Misplaced"
+            ],
+            [
+              60,
+              "Owed",
+              "Reply__Owed"
             ]
           ]
         }
@@ -6181,6 +6230,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Resource, Notices)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<OwedResponse>"
             ]
           }
         }
