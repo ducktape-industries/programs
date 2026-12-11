@@ -143,3 +143,9 @@ pub(crate) fn order() -> Op {
 pub(crate) fn set_owners() -> Op {
     Op::SetOwners { group: 1 }
 }
+
+pub(crate) fn rejoin() -> Op {
+    Op::Rejoin {
+        delivery: Delivery::Batches { deliver: vec![4] },
+    }
+}

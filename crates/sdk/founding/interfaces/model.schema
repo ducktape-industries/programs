@@ -745,6 +745,11 @@
               19,
               "SetOwners",
               "Op__SetOwners"
+            ],
+            [
+              20,
+              "Rejoin",
+              "Op__Rejoin"
             ]
           ]
         }
@@ -993,6 +998,21 @@
               [
                 "why",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Rejoin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }

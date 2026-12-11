@@ -318,6 +318,7 @@ impl Awaiting for Model {
             Op::AskUsage => ask_usage(&ctx),
             Op::Usage(read) => heard_usage(&ctx, read),
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
+            Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
@@ -1062,6 +1063,10 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::SetOwners { group } => (format!("Name group {group} the owners"), Vec::new()),
+        Op::Rejoin { .. } => (
+            "Wait again on the call delivered as named".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

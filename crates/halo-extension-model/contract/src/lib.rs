@@ -5,7 +5,9 @@ use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use abi::role::halo::http::{Head, Response};
-pub use halo_queue::{Answer, CUT, Call, Delivery, End, Event, NODE_LOST, Row, WITHDRAWN};
+pub use halo_queue::{
+    Answer, CUT, Call, Delivery, End, Event, NODE_LOST, REJOINED, Row, WITHDRAWN,
+};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
@@ -149,4 +151,6 @@ pub enum Op {
     },
     #[tool_op(description = "Name the ownership group whose members alone order model's accounts (Order): the validators' vote or the holder of model's name. Refused unless ownership holds the group.", example = crate::examples::set_owners)]
     SetOwners { group: u64 },
+    #[tool_op(description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
+    Rejoin { delivery: Delivery },
 }

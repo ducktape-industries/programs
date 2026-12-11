@@ -207,6 +207,8 @@ pub enum Op {
         agent: AccountNumber,
         reach: Option<Reach>,
     } = 10,
+    #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
+    Rejoin { delivery: Delivery },
 }
 
 #[derive(

@@ -100,6 +100,7 @@ impl Awaiting for Workspace {
                 Ok(())
             }
             Op::Reach { node, agent, reach } => set_reach(&ctx, node, agent, reach),
+            Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
         }
     }
 }
@@ -249,6 +250,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 vec![field("reach", Value::text(said))],
             )
         }
+        Op::Rejoin { .. } => (
+            "Wait again on the call delivered as named".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

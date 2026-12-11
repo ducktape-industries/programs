@@ -358,3 +358,53 @@ fn a_routed_call_not_made_through_harness_is_refused() {
     let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
     assert_eq!(unqueued.code, code::NOT_FOUND);
 }
+
+#[test]
+fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    let delivery = Delivery::Events {
+        deliver: b"heard".to_vec(),
+    };
+    let routed = Op::Route {
+        want: Want { labels: Vec::new() },
+        call: Call {
+            tool: read(),
+            every: None,
+        },
+        delivery: delivery.clone(),
+        wait: None,
+    };
+    through_harness(&chain, scout, routed);
+    claimed(&chain, &NODE_B, 1).unwrap();
+    through_harness(&chain, scout, Op::Rejoin { delivery });
+    let [waited_before]: [_; 1] = chain
+        .query::<_, Answers>(HARNESS, &())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    assert_eq!(
+        waited_before.unwrap_err().code.as_str(),
+        halo_queue::REJOINED,
+        "the run that waited before hears it was rejoined"
+    );
+    chain.at(2, 0);
+    let lost = Op::Answer {
+        id: 1,
+        answer: Answer::Lost("the node restarted".into()),
+    };
+    chain
+        .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &lost)
+        .unwrap();
+    let [_, ended]: [_; 2] = chain
+        .query::<_, Answers>(HARNESS, &())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    assert_eq!(
+        ended.unwrap_err().code.as_str(),
+        halo_queue::NODE_LOST,
+        "the rejoining run hears the call end with no reply"
+    );
+    assert!(pending(&chain, &NODE_B).is_empty());
+}

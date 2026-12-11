@@ -334,6 +334,11 @@
               10,
               "Reach",
               "Op__Reach"
+            ],
+            [
+              11,
+              "Rejoin",
+              "Op__Rejoin"
             ]
           ]
         }
@@ -440,6 +445,21 @@
               [
                 "reach",
                 "Option<Reach>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Rejoin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }

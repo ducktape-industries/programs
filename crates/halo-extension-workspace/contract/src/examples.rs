@@ -92,3 +92,9 @@ pub(crate) fn reached() -> Query {
         agent: 66,
     }
 }
+
+pub(crate) fn rejoin() -> Op {
+    Op::Rejoin {
+        delivery: Delivery::Events { deliver: vec![4] },
+    }
+}

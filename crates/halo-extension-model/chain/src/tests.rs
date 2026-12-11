@@ -1023,6 +1023,46 @@ fn only_the_program_that_asked_a_call_withdraws_it_by_the_delivery_it_named() {
     assert!(pending(&chain, NODE).is_empty());
 }
 
+#[test]
+fn the_program_that_asked_a_call_waits_on_it_again_and_hears_how_it_ends() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask_delivered(&chain, HARNESS, Some("a"), streamed());
+    let rejoining = |from: &str, delivery| {
+        let op = Fake::Call(Op::Rejoin { delivery });
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), from, &op)
+            .unwrap();
+    };
+    rejoining(STRANGER, streamed());
+    rejoining(STRANGER, Delivery::Whole);
+    let refused: Vec<_> = (answers(&chain, STRANGER).into_iter())
+        .map(|answer| answer.unwrap_err().code)
+        .collect();
+    assert_eq!(refused, [code::NOT_FOUND, code::INVALID_INPUT]);
+    rejoining(HARNESS, streamed());
+    let [waited_before] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(
+        waited_before.unwrap_err().code.as_str(),
+        halo_queue::REJOINED,
+        "the run that waited before hears it was rejoined"
+    );
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    chain.at(2, 0);
+    let lost = Op::Answer {
+        id: 1,
+        answer: Answer::Lost("the node restarted".into()),
+    };
+    node_says(&chain, NODE, &lost).unwrap();
+    let [_, ended] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(
+        ended.unwrap_err().code.as_str(),
+        halo_queue::NODE_LOST,
+        "the rejoining run hears the call end with no reply"
+    );
+    assert!(pending(&chain, NODE).is_empty());
+}
+
 fn unplaced(chain: &MockChain, node: [u8; 32]) {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let placed = halo_queue::placed_on(&ctx, &node).unwrap().unwrap();
@@ -1251,6 +1291,7 @@ fn op_variants_only_append() {
             "Opener",
             "Order",
             "SetOwners",
+            "Rejoin",
         ]
     );
 }

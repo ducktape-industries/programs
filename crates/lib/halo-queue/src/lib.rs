@@ -8,7 +8,7 @@ mod tests;
 
 use ::program::kernel::error_from;
 use ::program::{
-    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, invalid, not_found,
+    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, invalid, not_found,
     unauthorized, wrong_state,
 };
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding};
@@ -30,6 +30,7 @@ pub const EXPIRED: &str = "queue_expired";
 pub const CUT: &str = "queue_stream_cut";
 pub const WITHDRAWN: &str = "queue_withdrawn";
 pub const NODE_LOST: &str = "queue_node_lost";
+pub const REJOINED: &str = "queue_rejoined";
 pub const DEFAULT_WAIT: u64 = 64;
 
 pub use egress_contract::{Delivery, Event};
@@ -942,6 +943,51 @@ pub fn delivering_calls(
     DELIVERING
         .range_of(ctx, &key, &page)?
         .try_map(|(_, id)| Ok(id))
+}
+
+pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
+    let requester = called(ctx)?;
+    let open = delivering_calls(ctx, &requester, delivery, &PageRequest::first(2))?.items;
+    let id = match open.as_slice() {
+        [id] => *id,
+        [] => {
+            return Err(not_found(format!(
+                "{requester} has no open call delivered as it names"
+            )));
+        }
+        _ => {
+            return Err(wrong_state(format!(
+                "{requester} has more than one open call delivered as it names"
+            )));
+        }
+    };
+    let ticket = ctx.defer()?;
+    let waited_before = waited_on_by(ctx, id, ticket)?;
+    let rejoined = Error::new(
+        REJOINED,
+        format!("{requester} waits on call {id} from a later run"),
+    );
+    ctx.resolve(waited_before, Err(rejoined))?;
+    Ok(id)
+}
+
+fn waited_on_by(ctx: &ExecCtx, id: u64, ticket: Ticket) -> Result<Ticket, Error> {
+    if let Some(mut stored) = REQUESTS.get(ctx, &id)? {
+        let waited_before = std::mem::replace(&mut stored.ticket, ticket);
+        REQUESTS.put(ctx, &id, &stored);
+        return Ok(waited_before);
+    }
+    if let Some(mut held) = CALLS.get(ctx, &id)? {
+        let waited_before = std::mem::replace(&mut held.ticket, ticket);
+        CALLS.put(ctx, &id, &held);
+        return Ok(waited_before);
+    }
+    let Some(mut waiting) = QUEUED.get(ctx, &id)? else {
+        return Err(not_found(format!("no open request {id}")));
+    };
+    let waited_before = std::mem::replace(&mut waiting.ticket, ticket);
+    QUEUED.put(ctx, &id, &waiting);
+    Ok(waited_before)
 }
 
 fn called(ctx: &QueryCtx) -> Result<ProgramId, Error> {
