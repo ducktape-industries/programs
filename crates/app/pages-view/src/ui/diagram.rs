@@ -1,22 +1,33 @@
-//! A mermaid code block: its drawing framed from the mermaid view first, a switch to its source,
-//! its source while the reader edits it, and the source with why where a drawing failed or stopped.
+//! A mermaid code block: its drawing first, laid out by `diagrams.rs` and scrolled sideways when
+//! wider than the block, a switch to its source, its source while edited, and why a source drew nothing.
+use rusty_mermaid_core::TextAnchor;
 use view::design::{self, space};
 use view::prelude::*;
-use view::{Div, FrameAsked, FrameStopped};
 
+use crate::diagrams::{Drawing, Label, Piece, Shown};
 use crate::doc::Row;
 use crate::{Cx, Kit, Pages, words};
 
-pub(crate) fn block(view: &Pages, row: &Row, lang: &str, source: Div, cx: Cx, k: &Kit) -> Div {
+pub(crate) fn block(
+    view: &Pages,
+    row: &Row,
+    lang: &str,
+    source: view::Div,
+    cx: Cx,
+    k: &Kit,
+) -> view::Div {
     let theme = k.theme;
     let id = row.id;
-    let diagram = view.diagram(id);
-    let text = row.field.text();
-    let failure = diagram.failure_of(&text).map(str::to_owned);
+    let diagram = view.diagram(id, &row.field.text());
     let editing = view.focus == Some(id);
-    let link = match (&failure, diagram.source_chosen || editing) {
-        (None, false) => view.diagram_link(),
+    let failure = match &diagram.shown {
+        Some(Shown::Failed(why)) => Some(why.clone()),
         _ => None,
+    };
+    let body = match (&diagram.shown, diagram.source_chosen || editing) {
+        (Some(Shown::Drawn(drawing)), false) => drawn(id, drawing).into_any_element(),
+        (Some(Shown::Measuring), false) => div().into_any_element(),
+        _ => source.into_any_element(),
     };
     let toggle = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
         view.toggle_diagram_source(id, cx)
@@ -39,10 +50,6 @@ pub(crate) fn block(view: &Pages, row: &Row, lang: &str, source: Div, cx: Cx, k:
         toggle,
     );
     let head = div().flex().items_center().child(caption).child(switch);
-    let body = match link {
-        Some(link) => framed(id, link, text, diagram.height, cx).into_any_element(),
-        None => source.into_any_element(),
-    };
     let why = failure.map(|why| {
         div()
             .id(ElementId::Name(format!("pages-diagram-{id}-failed").into()))
@@ -64,18 +71,57 @@ pub(crate) fn block(view: &Pages, row: &Row, lang: &str, source: Div, cx: Cx, k:
         .children(why)
 }
 
-fn framed(id: u64, link: String, given: String, height: Option<f32>, cx: Cx) -> impl IntoElement {
-    let told = cx.listener(move |view: &mut Pages, asked: &FrameAsked, _, cx| {
-        view.diagram_told(id, asked, cx)
-    });
-    let bytes = given.as_bytes().to_vec();
-    let stopped = cx.listener(move |view: &mut Pages, stopped: &FrameStopped, _, cx| {
-        view.diagram_stopped(id, given.clone(), stopped, cx)
-    });
-    view::embed(format!("pages-diagram-{id}"), link)
-        .given(bytes)
-        .on_ask(told)
-        .on_stopped(stopped)
+fn drawn(id: u64, drawing: &Drawing) -> impl IntoElement {
+    let at_true_size = div()
+        .relative()
+        .flex_none()
+        .w(px(drawing.width))
+        .h(px(drawing.height))
+        .children(drawing.pieces.iter().map(piece));
+    div()
+        .id(ElementId::Name(format!("pages-diagram-{id}").into()))
         .w_full()
-        .min_h(px(height.unwrap_or_default()))
+        .flex()
+        .overflow_x_scroll()
+        .child(at_true_size)
+}
+
+fn piece(piece: &Piece) -> AnyElement {
+    match piece {
+        Piece::Shape(boxed) => canvas()
+            .draw(boxed.commands.clone())
+            .absolute()
+            .left(px(boxed.origin[0]))
+            .top(px(boxed.origin[1]))
+            .w(px(boxed.size[0]))
+            .h(px(boxed.size[1]))
+            .into_any_element(),
+        Piece::Label(label) => label_at(label),
+    }
+}
+
+fn label_at(label: &Label) -> AnyElement {
+    let lines = div()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .whitespace_nowrap()
+        .text_size(px(label.size))
+        .font_weight(view::FontWeight(label.weight))
+        .text_color(label.color)
+        .children(label.lines.iter().map(|line| div().child(line.clone())));
+    let anchored = div()
+        .absolute()
+        .left(px(label.at[0]))
+        .top(px(label.at[1]))
+        .w(px(0.))
+        .h(px(0.))
+        .flex()
+        .items_center();
+    let anchored = match label.anchor {
+        TextAnchor::Start => anchored.justify_start().child(lines.items_start()),
+        TextAnchor::Middle => anchored.justify_center().child(lines.items_center()),
+        TextAnchor::End => anchored.justify_end().child(lines.items_end()),
+    };
+    anchored.into_any_element()
 }

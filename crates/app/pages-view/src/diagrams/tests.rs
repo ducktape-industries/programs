@@ -1,15 +1,14 @@
-use mermaid_view_contract::{self as frame, Told};
 use view::prelude::*;
 use view::testing::TestAppContext;
-use view::wire::Node;
 
 use crate::Pages;
 use crate::doc::Doc;
 use crate::sync::{Sync, Tree};
 
 const CHAIN: &str = "dognet#b5b6ea90";
-const FLOW: &str = "flowchart LR\n  A --> B";
-const EDITED: &str = "flowchart LR\n  A --> C";
+const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
+const OTHER: &str = "flowchart LR\n  C[Here] --> D[There]";
+const EDITED: &str = "flowchart LR\n  A[Start] --> B[End] --> C[Later]";
 
 fn page() -> pages::Page {
     pages::Page {
@@ -38,7 +37,7 @@ fn blocks(lang: &str, first: &str) -> Tree {
     Tree::of(vec![
         block(pages::TITLE, pages::Kind::Title, "T", 1),
         block(6, code(), first, 2),
-        block(7, code(), FLOW, 3),
+        block(7, code(), OTHER, 3),
     ])
 }
 
@@ -60,45 +59,71 @@ fn focused(cx: &mut TestAppContext, pages: &Entity<Pages>, row: Option<u64>) {
     cx.run_until_parked();
 }
 
-fn opened(lang: &str) -> (TestAppContext, Entity<Pages>) {
+fn measures(cx: &TestAppContext) {
+    cx.host().handle::<MeasureText>(|runs| {
+        Ok((runs.iter())
+            .map(|run| TextSize {
+                width: run.text.len() as f32 * run.size * 0.6,
+                height: run.size * 1.6,
+            })
+            .collect())
+    });
+}
+
+fn refuses(cx: &TestAppContext) {
+    cx.host()
+        .refuse::<MeasureText>("unknown_request", "a host before level 60");
+}
+
+fn opened_with(
+    lang: &str,
+    first: &str,
+    host: fn(&TestAppContext),
+) -> (TestAppContext, Entity<Pages>) {
     let mut cx = TestAppContext::new();
-    let host = cx.host();
-    host.never::<Query<pages::Pages>>();
-    host.never::<Query<identity::Identity>>();
-    host.never::<Query<chat::Chat>>();
+    cx.host().never::<Query<pages::Pages>>();
+    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<Query<chat::Chat>>();
+    host(&cx);
     let pages = cx.open::<Pages>();
-    shown(&mut cx, &pages, blocks(lang, FLOW), 1);
+    shown(&mut cx, &pages, blocks(lang, first), 1);
     (cx, pages)
 }
 
-fn framed(cx: &TestAppContext, block: u64) -> Option<(String, Vec<u8>)> {
-    match cx.find(&format!("pages-diagram-{block}"))? {
-        Node::Embed { link, given, .. } => Some((link.clone(), given.clone())),
-        _ => None,
-    }
+fn opened(lang: &str) -> (TestAppContext, Entity<Pages>) {
+    opened_with(lang, FLOW, measures)
 }
 
-fn told_failed(cx: &mut TestAppContext, source: &str) {
-    let failed = frame::encode(&Told::Failed {
-        source: source.into(),
-        error: "no such diagram".into(),
-    });
-    cx.simulate_frame_ask("pages-diagram-6", None, frame::KIND, failed);
-    cx.run_until_parked();
+fn drawn(cx: &TestAppContext, block: u64) -> bool {
+    cx.find(&format!("pages-diagram-{block}")).is_some()
+}
+
+fn failed(cx: &TestAppContext, block: u64) -> bool {
+    cx.find(&format!("pages-diagram-{block}-failed")).is_some()
+}
+
+fn asked(cx: &TestAppContext) -> Vec<Vec<String>> {
+    (cx.host().requests::<MeasureText>().iter())
+        .map(|runs| runs.iter().map(|run| run.text.clone()).collect())
+        .collect()
 }
 
 #[test]
-fn a_mermaid_block_shows_its_drawing_framed_first() {
+fn every_mermaid_block_draws_in_place_after_one_measure_of_its_labels() {
     let (cx, _) = opened("mermaid");
-    let (link, given) = framed(&cx, 6).expect("the drawing is framed");
-    assert!(link.ends_with("/@ducktape-industries/mermaid"), "{link}");
-    assert_eq!(given, FLOW.as_bytes());
+    assert!(drawn(&cx, 6) && drawn(&cx, 7));
+    for label in ["Start", "End", "Here", "There"] {
+        assert!(cx.has_text(label), "{label}: {:?}", cx.texts());
+    }
+    assert_eq!(asked(&cx), [["End", "Here", "Start", "There"]]);
 }
 
 #[test]
-fn a_block_in_another_language_stays_code() {
+fn a_block_in_another_language_stays_code_and_asks_nothing() {
     let (cx, _) = opened("rust");
-    assert_eq!(framed(&cx, 6), None);
+    assert!(!drawn(&cx, 6));
+    assert!(cx.find("pages-diagram-6-switch").is_none());
+    assert!(asked(&cx).is_empty());
 }
 
 #[test]
@@ -106,79 +131,52 @@ fn the_switch_shows_the_source_and_the_drawing_again() {
     let (mut cx, _) = opened("mermaid");
     cx.simulate_click("pages-diagram-6-switch");
     cx.run_until_parked();
-    assert_eq!(framed(&cx, 6), None, "the source shows");
-    assert!(framed(&cx, 7).is_some(), "only the block switched");
+    assert!(!drawn(&cx, 6), "the source shows");
+    assert!(drawn(&cx, 7), "only the block switched");
     cx.simulate_click("pages-diagram-6-switch");
     cx.run_until_parked();
-    assert!(framed(&cx, 6).is_some());
+    assert!(drawn(&cx, 6));
+    assert_eq!(asked(&cx).len(), 1, "the drawing was kept");
 }
 
 #[test]
-fn a_told_height_holds_its_frame_open() {
-    let (mut cx, _) = opened("mermaid");
-    let told = frame::encode(&Told::Drawn {
-        source: FLOW.into(),
-        width: 300.,
-        height: 120.,
-    });
-    cx.simulate_frame_ask("pages-diagram-6", None, frame::KIND, told);
-    cx.run_until_parked();
-    let least = cx.style("pages-diagram-6").min_size.height;
-    assert_eq!(least, Some(px(120.).into()));
-}
-
-#[test]
-fn a_stopped_drawing_shows_its_source_and_why_and_no_other_block_changes() {
-    let (mut cx, _) = opened("mermaid");
-    cx.simulate_frame_stopped("pages-diagram-6", "out of fuel");
-    cx.run_until_parked();
-    assert_eq!(framed(&cx, 6), None, "the source shows");
-    assert!(cx.find("pages-diagram-6-failed").is_some());
-    assert!(
-        cx.texts().iter().any(|text| text.contains("out of fuel")),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(framed(&cx, 7).is_some(), "the next diagram still draws");
-}
-
-#[test]
-fn a_failed_block_keeps_its_switch() {
-    let (mut cx, _) = opened("mermaid");
-    told_failed(&mut cx, FLOW);
-    assert_eq!(framed(&cx, 6), None);
+fn a_source_it_cannot_read_shows_its_source_and_why_and_no_other_block_changes() {
+    let (cx, _) = opened_with("mermaid", "not a diagram", measures);
+    assert!(!drawn(&cx, 6));
+    assert!(failed(&cx, 6));
     assert!(cx.find("pages-diagram-6-switch").is_some());
+    assert!(drawn(&cx, 7), "the next diagram still draws");
 }
 
 #[test]
-fn a_source_that_failed_is_drawn_again_once_edited() {
-    let (mut cx, pages) = opened("mermaid");
-    told_failed(&mut cx, FLOW);
-    assert_eq!(framed(&cx, 6), None);
-    shown(&mut cx, &pages, blocks("mermaid", EDITED), 2);
-    let (_, given) = framed(&cx, 6).expect("an edited source is drawn again");
-    assert_eq!(given, EDITED.as_bytes());
+fn a_refused_measure_shows_each_source_and_why() {
+    let (cx, _) = opened_with("mermaid", FLOW, refuses);
+    assert!(!drawn(&cx, 6) && !drawn(&cx, 7));
+    assert!(failed(&cx, 6) && failed(&cx, 7));
+    assert!(!cx.has_text("Start"), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_block_the_reader_edits_stays_on_its_source_until_they_leave_it() {
+fn a_block_the_reader_edits_stays_on_its_source_and_only_new_labels_are_measured_after() {
     let (mut cx, pages) = opened("mermaid");
-    told_failed(&mut cx, FLOW);
     focused(&mut cx, &pages, Some(6));
     shown(&mut cx, &pages, blocks("mermaid", EDITED), 2);
-    assert_eq!(framed(&cx, 6), None, "the field stays while it is edited");
-    assert!(framed(&cx, 7).is_some(), "only the edited block");
+    assert!(!drawn(&cx, 6), "the field stays while it is edited");
+    assert!(drawn(&cx, 7), "only the edited block");
+    assert_eq!(asked(&cx).len(), 1, "nothing is laid out while edited");
     focused(&mut cx, &pages, None);
-    let (_, given) = framed(&cx, 6).expect("left, the edit is drawn");
-    assert_eq!(given, EDITED.as_bytes());
+    assert!(drawn(&cx, 6), "left, the edit is drawn");
+    assert!(cx.has_text("Later"), "{:?}", cx.texts());
+    assert_eq!(asked(&cx)[1], ["Later"]);
 }
 
 #[test]
-fn a_tell_about_a_source_the_block_no_longer_holds_is_ignored() {
-    let (mut cx, pages) = opened("mermaid");
-    shown(&mut cx, &pages, blocks("mermaid", EDITED), 2);
-    told_failed(&mut cx, FLOW);
-    let (_, given) = framed(&cx, 6).expect("the block's own source is still drawn");
-    assert_eq!(given, EDITED.as_bytes());
-    assert!(cx.find("pages-diagram-6-failed").is_none());
+fn the_block_menu_offers_a_mermaid_style_that_draws() {
+    let (_, _, make) = (crate::keys::KINDS.iter())
+        .find(|(label, _, _)| *label == "Mermaid")
+        .expect("a Mermaid style");
+    let pages::Kind::Code { lang } = make() else {
+        panic!("a mermaid block is a code block");
+    };
+    assert!(super::draws(&lang));
 }

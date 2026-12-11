@@ -201,7 +201,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages::PageId, u64), bool>,
     #[serde(skip)]
-    pub(crate) diagrams: BTreeMap<(pages::PageId, u64), crate::diagrams::Diagram>,
+    pub(crate) diagrams: crate::diagrams::Diagrams,
     #[serde(skip)]
     pub(crate) find: Option<find::PageFind>,
     #[serde(skip)]
@@ -263,7 +263,7 @@ impl Default for Pages {
             showing: None,
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
-            diagrams: BTreeMap::new(),
+            diagrams: Default::default(),
             find: None,
             host_draws_found: false,
         }
@@ -288,6 +288,7 @@ impl View for Pages {
         Capability::Link,
         Capability::Store,
         Capability::Blob,
+        Capability::Text,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 
@@ -309,6 +310,7 @@ impl Render for Pages {
         self.touch = window.touch();
         self.settle_since();
         self.settle_pictures(cx);
+        self.settle_diagrams(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
         for command in std::mem::take(&mut self.pending) {

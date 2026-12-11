@@ -4902,25 +4902,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mermaid-view"
-version = "0.1.0"
-dependencies = [
- "mermaid-view-contract",
- "rusty-mermaid-core",
- "rusty-mermaid-diagrams",
- "serde",
- "view",
- "view-gpui",
-]
-
-[[package]]
-name = "mermaid-view-contract"
-version = "0.1.0"
-dependencies = [
- "borsh",
-]
-
-[[package]]
 name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5701,12 +5682,14 @@ dependencies = [
  "harness",
  "identity",
  "mention-view",
- "mermaid-view-contract",
  "pages",
+ "rusty-mermaid-core",
+ "rusty-mermaid-diagrams",
  "serde",
  "serde_json",
  "unicode-width",
  "view",
+ "view-gpui",
  "words",
  "working-view",
 ]

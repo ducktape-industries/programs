@@ -144,7 +144,3 @@ code = "explorer_view.wasm"
 [[views]]
 name = "ducktape-industries/apps"
 code = "apps_view.wasm"
-
-[[views]]
-name = "ducktape-industries/mermaid"
-code = "mermaid_view.wasm"

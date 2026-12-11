@@ -1,6 +1,6 @@
 //! A mermaid source laid out with the label sizes the host measured, and turned into what the view
 //! draws: a canvas per primitive, boxed to what it paints, and each label at its anchor.
-use crate::shapes::{self, Affine, Boxed, Shape, Stroke};
+use super::shapes::{self, Affine, Boxed, Shape, Stroke};
 use gpui::Hsla;
 use rusty_mermaid_core::{self as mermaid, FontWeight, Primitive, TextAnchor, TextMeasure};
 use std::cell::RefCell;
@@ -242,5 +242,5 @@ fn weight(bold: bool) -> f32 {
 }
 
 #[cfg(test)]
-#[path = "diagram/tests.rs"]
+#[path = "layout/tests.rs"]
 mod tests;

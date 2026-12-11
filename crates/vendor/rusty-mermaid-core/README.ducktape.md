@@ -1,4 +1,4 @@
-# rusty-mermaid-core for the mermaid view
+# rusty-mermaid-core for Pages' mermaid blocks
 
 Taken whole from crates.io, rusty-mermaid-core 0.2.0 (MIT), with the delta below. The workspace's
 `[patch.crates-io]` names this path, so rusty-mermaid-diagrams' dependency on it resolves here.
@@ -8,7 +8,7 @@ Archive SHA-256: `f5f52a4bbcf5e0a71cb3196ba21d3aeafee381a49d8d861e2af56a4f54cb04
 Published sources and license file retained.
 
 The published crate measures unstripped text only through the inherent
-`SimpleTextMeasure::measure_raw`, a monospace guess. The mermaid view measures text with the faces
+`SimpleTextMeasure::measure_raw`, a monospace guess. pages-view measures text with the faces
 the app host draws (`text.measure`), so raw measuring goes through the `TextMeasure` trait:
 
 - `src/text.rs`: `TextMeasure` gains `fn measure_raw(&self, text, style) -> TextSize`; the

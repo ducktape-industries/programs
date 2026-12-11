@@ -700,7 +700,7 @@ fn diagram_seen(view: &Pages, row: &Row) -> Option<crate::diagrams::Diagram> {
     let Kind::Code { lang } = &row.block.kind else {
         return None;
     };
-    crate::diagrams::draws(lang).then(|| view.diagram(row.id))
+    crate::diagrams::draws(lang).then(|| view.diagram(row.id, &row.field.text()))
 }
 
 fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
