@@ -521,6 +521,12 @@ A network's id is a field of a frame's body, never a namespace. A host from
 before it refuses `unknown_request`: a view reads that as "this app can't
 sign yet".
 
+A view of a program that keeps MLS groups asks the device's member of them through the host, under
+the same `key` capability: `key.mls` carries one `mls_keys::Call` for a program and answers the
+call's answer, and `key.mls_turn` is a turn on that member, exclusive across every view and process
+of the device. The host holds one member per program for that program's own view and the views it
+frames, and refuses any other view. `mls_keys::Asked` is the view's side of it (crates/sdk/mls-keys).
+
 A value is the view's own borsh bytes (`view::store` has the same calls
 over a `Host`). The host keeps them on this device and never on the
 network, apart per program (its panes and its notifier share them, and

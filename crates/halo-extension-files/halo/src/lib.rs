@@ -109,7 +109,7 @@ async fn searched(
         )));
     }
     let held = mls_view::ready(node, slot, me).await?;
-    let secret = held.agreement.secret;
+    let secret = held.kept.agreement.secret;
     let asking: Asking = asking::opened(&secret, QUERY, folder, asker, &request.query)?;
     let Some(opened) = opened(node, &held, &sealed).await? else {
         return Err(wrong_state(format!(

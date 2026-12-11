@@ -1,4 +1,5 @@
 use super::*;
+use mls_member::Member;
 
 fn group_of(chain: &[u8], place: &str) -> Vec<u8> {
     [chain, place.as_bytes()].concat()
@@ -16,6 +17,14 @@ fn seeded() {
 }
 
 const DEVICES: &str = "devices/chat/1/0";
+
+fn archive_of(member: &Member) -> [u8; KEY] {
+    as_key(member.export(DEVICES, ARCHIVE_LABEL, KEY).unwrap()).unwrap()
+}
+
+fn next_archive_of(member: &Member) -> [u8; KEY] {
+    as_key(member.export_pending(DEVICES, ARCHIVE_LABEL, KEY).unwrap()).unwrap()
+}
 const ROOM: &str = "dm-1-2";
 
 #[test]
@@ -59,7 +68,7 @@ fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_it
     ada.found(DEVICES).unwrap();
 
     let entered = ada.snapshot(ROOM).unwrap();
-    let key = archive_key(&ada, DEVICES).unwrap();
+    let key = archive_of(&ada);
     let resource = Resource::new("chat", "channel", ROOM);
     let label = row_label(&resource, 1, 1);
     let archived = seal(&key, &label, &entered).unwrap();
@@ -69,12 +78,12 @@ fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_it
 
     let package = ada_phone.key_package(false).unwrap();
     let (_, welcome) = ada.propose(DEVICES, &[package], &[]).unwrap();
-    let next = next_archive_key(&ada, DEVICES).unwrap();
+    let next = next_archive_of(&ada);
     let link = seal(&next, &chain_label(DEVICES, 1), &key).unwrap();
     ada.settle(DEVICES, true).unwrap();
     ada_phone.join(DEVICES, &welcome.unwrap()).unwrap();
 
-    let top = archive_key(&ada_phone, DEVICES).unwrap();
+    let top = archive_of(&ada_phone);
     assert_eq!(top, next, "both devices export one archive key");
     let links = BTreeMap::from([(1, link)]);
     let reached = walk(DEVICES, top, 1, 0, &links).unwrap();

@@ -6,9 +6,8 @@ use std::ops::Deref;
 
 use files::{BlobId, Change, Content, FileObj, Layout, Node, Op, SealedState};
 use files_sealed::crypt::{SEGMENT, Secret};
-use files_sealed::{
-    FilesHost, Opened, PAGE, crypt_secret, fault, folder_of, nonce, readers, refused,
-};
+use files_sealed::{FilesHost, Opened, PAGE, crypt_secret, fault, folder_of, nonce, readers};
+use mls_view::mls_keys::{Ending, Keys};
 use mls_view::{Plan, Target, mine_live, plan, targets_of};
 use view::methods::{BlobBody, BlobGet, FileRead, HostRandom, NewBlob, PutBlobs, ReadFile};
 use view::prelude::*;
@@ -87,26 +86,16 @@ pub(crate) async fn commit(host: &Host, held: &Held, folder: &str) -> Result<(),
     if sealed.behind.is_none() && plan.is_empty() {
         return Ok(());
     }
-    if !mine_live(held, &targets) {
+    if !mine_live(host, held, &targets).await? {
         return Err(fault("this device holds no live files entry of a reader"));
     }
     let epoch = sealed.group.epoch;
     let op = {
-        let _turn = held.turn(host).await?;
-        let (commit, welcome, left, opened) = {
-            let mut member = held.member.borrow_mut();
-            let (commit, welcome) = member
-                .propose(folder, &plan.key_packages(), &plan.removes)
-                .map_err(refused)?;
-            let left = member
-                .export(folder, crypt::FOLDER_KEY, 32)
-                .map_err(refused)?;
-            let opened = member
-                .export_pending(folder, crypt::FOLDER_KEY, 32)
-                .map_err(refused)?;
-            (commit, welcome, left, opened)
-        };
-        held.keep(host).await?;
+        let keys = held.keys(host);
+        let turn = keys.turn().await?;
+        let proposed = proposed(&keys, folder, &plan).await;
+        turn.end().await?;
+        let (commit, welcome, left, opened) = proposed?;
         let (left, opened) = (crypt_secret(left)?, crypt_secret(opened)?);
         let chain = folder_of(held, folder)
             .chain(&opened, nonce()?, epoch, &left)
@@ -130,6 +119,20 @@ pub(crate) async fn commit(host: &Host, held: &Held, folder: &str) -> Result<(),
     };
     mls_view::follow(host, held, folder, &now.group).await?;
     result.map(|_| ())
+}
+
+async fn proposed(
+    keys: &impl Keys,
+    folder: &str,
+    plan: &Plan,
+) -> Result<(Vec<u8>, Option<Vec<u8>>, Vec<u8>, Vec<u8>), Error> {
+    let place = folder.to_owned();
+    let (adds, removes) = (plan.key_packages(), plan.removes.clone());
+    let (commit, welcome) = keys.propose(place.clone(), adds, removes).await?;
+    let label = crypt::FOLDER_KEY.to_owned();
+    let left = keys.export(place.clone(), label.clone(), 32).await?;
+    let opened = keys.export_pending(place, label, 32).await?;
+    Ok((commit, welcome, left, opened))
 }
 
 pub(crate) async fn seal(

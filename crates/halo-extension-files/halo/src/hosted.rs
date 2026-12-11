@@ -5,7 +5,7 @@ use abi::role::halo::{HOLD, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBM
 use borsh::BorshDeserialize;
 use error::Error;
 use files_sealed::FilesHost;
-use mls_view::{Device, Status, fault};
+use mls_view::{Device, Status, Store, fault};
 use program::kernel::error_from;
 use program::{Ask, Ctx, Interface};
 use sha2::{Digest, Sha256};
@@ -43,26 +43,11 @@ impl Node {
     }
 }
 
-impl Device for Node {
-    const KIND: identity::DeviceKind = identity::DeviceKind::Node;
+impl Store for Node {
     type Turn = ();
 
-    async fn shares_turns(&self) -> bool {
-        false
-    }
-
-    async fn turn(&self, _name: &str) -> Result<(), Error> {
-        Ok(())
-    }
-
-    async fn status(&self) -> Result<Status, Error> {
-        let env = self.ctx.env();
-        let chain_id = String::from_utf8(env.chain_id.clone())
-            .map_err(|_| fault("this network's id is not text"))?;
-        Ok(Status {
-            time: env.time,
-            chain_id,
-        })
+    async fn time(&self) -> Result<u64, Error> {
+        Ok(self.ctx.env().time)
     }
 
     async fn random32(&self) -> Result<[u8; 32], Error> {
@@ -93,6 +78,32 @@ impl Device for Node {
             .map(drop)
     }
 
+    async fn shares_turns(&self) -> bool {
+        false
+    }
+
+    async fn turn(&self, _name: &str) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn log(&self, line: &str) {
+        self.ctx.event(line.as_bytes().to_vec());
+    }
+}
+
+impl Device for Node {
+    const KIND: identity::DeviceKind = identity::DeviceKind::Node;
+
+    async fn status(&self) -> Result<Status, Error> {
+        let env = self.ctx.env();
+        let chain_id = String::from_utf8(env.chain_id.clone())
+            .map_err(|_| fault("this network's id is not text"))?;
+        Ok(Status {
+            time: env.time,
+            chain_id,
+        })
+    }
+
     async fn sign(&self, purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {
         let purpose = purpose.to_owned();
         self.secrets(SecretAsk::Sign { purpose, message }).await
@@ -115,10 +126,6 @@ impl Device for Node {
         let reply: <A::Program as Interface>::Reply = decoded(&answer)?;
         A::answer(reply)
             .ok_or_else(|| program::wrong_state(format!("{program} answered another query")))
-    }
-
-    fn log(&self, line: &str) {
-        self.ctx.event(line.as_bytes().to_vec());
     }
 }
 

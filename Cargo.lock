@@ -1682,6 +1682,7 @@ dependencies = [
  "conversations",
  "error",
  "identity",
+ "mls-keys",
  "mls-member",
  "mls-view",
 ]
@@ -5043,6 +5044,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mls-keys"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "error",
+ "futures",
+ "mls-member",
+ "seal",
+ "view",
+]
+
+[[package]]
 name = "mls-member"
 version = "0.1.0"
 dependencies = [
@@ -5069,9 +5083,9 @@ dependencies = [
  "futures",
  "identity",
  "mls-groups",
+ "mls-keys",
  "mls-member",
  "program",
- "seal",
  "view",
 ]
 

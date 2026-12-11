@@ -78,7 +78,7 @@ async fn asked_node(
     text: String,
 ) -> Result<Vec<Hit>, Error> {
     let me = held.account;
-    let to = held.agreement.public;
+    let to = held.kept.agreement.public;
     let mut hits = Vec::new();
     let mut after = None;
     loop {
@@ -108,7 +108,7 @@ async fn asked_node(
         };
         let answer = host.ask::<CallLane>(call).await.map_err(unreached)?;
         let sealed = answered(&answer)?;
-        let page: Page = asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?;
+        let page: Page = asking::opened(&held.kept.agreement.secret, HITS, folder, me, &sealed)?;
         hits.extend(page.hits);
         match page.next {
             Some(next) => after = Some(next),

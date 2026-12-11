@@ -1,0 +1,215 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use futures::executor::block_on;
+
+use super::*;
+
+const NAMES: Names = Names {
+    device_secret: "seal/device",
+    state_key: "mls/key",
+    state: "mls/state",
+};
+const ROOM: &str = "dm-1-2";
+
+#[derive(Clone, Default)]
+struct Memory {
+    secrets: Rc<RefCell<BTreeMap<String, [u8; 32]>>>,
+    kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    shares: bool,
+    seed: u8,
+}
+
+impl Store for Memory {
+    type Turn = ();
+
+    async fn time(&self) -> Result<u64, Error> {
+        Ok(1_800_000_000_000)
+    }
+
+    async fn random32(&self) -> Result<[u8; 32], Error> {
+        Ok([9; 32])
+    }
+
+    async fn secret(&self, name: &str) -> Result<[u8; 32], Error> {
+        let mut secrets = self.secrets.borrow_mut();
+        let made = [self.seed.wrapping_add(secrets.len() as u8 + 1); 32];
+        Ok(*secrets.entry(name.to_owned()).or_insert(made))
+    }
+
+    async fn kept(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
+        Ok(self.kept.borrow().get(name).cloned())
+    }
+
+    async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error> {
+        self.kept.borrow_mut().insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    async fn shares_turns(&self) -> bool {
+        self.shares
+    }
+
+    async fn turn(&self, _name: &str) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn log(&self, _line: &str) {}
+}
+
+struct Here<'a, K>(&'a K);
+
+impl<'a, K: Keys> Transport for Here<'a, K> {
+    type Turn = K::Turn<'a>;
+
+    async fn ask(&self, call: Vec<u8>) -> Result<Vec<u8>, Error> {
+        answer(self.0, read(&call)?).await
+    }
+
+    async fn turn(&self) -> Result<K::Turn<'a>, Error> {
+        self.0.turn().await
+    }
+}
+
+fn kept(store: &Memory, account: u64) -> Kept {
+    block_on(Kept::open(store, NAMES, b"net".to_vec(), account, group_id)).unwrap()
+}
+
+fn room() -> String {
+    ROOM.to_owned()
+}
+
+#[test]
+fn a_room_founded_and_joined_through_calls_carries_a_message_once() {
+    let (ada_store, bo_store) = (
+        Memory::default(),
+        Memory {
+            seed: 50,
+            ..Memory::default()
+        },
+    );
+    let (ada, bo) = (kept(&ada_store, 1), kept(&bo_store, 2));
+    let (ada, bo) = (ada.at(&ada_store), bo.at(&bo_store));
+    let (ada, bo) = (Asked(Here(&ada)), Asked(Here(&bo)));
+    block_on(async {
+        let ada_turn = ada.turn().await.unwrap();
+        let bo_turn = bo.turn().await.unwrap();
+        ada.found(room()).await.unwrap();
+        let (packages, last_resort) = bo.key_packages(1).await.unwrap();
+        assert_eq!(bo.last_resort(last_resort).await.unwrap(), Some(true));
+        let (commit, welcome) = ada.propose(room(), packages, vec![]).await.unwrap();
+        assert_eq!(ada.pending(room()).await.unwrap(), Some(commit));
+        ada.settle(room(), true).await.unwrap();
+        bo.join(room(), welcome.expect("an add carries a Welcome"))
+            .await
+            .unwrap();
+        assert_eq!(bo.epoch(room()).await.unwrap(), Some(1));
+        assert_eq!(bo.leaf(room()).await.unwrap(), Some(1));
+        let hello = ada.say(room(), b"hello".to_vec()).await.unwrap();
+        let heard = bo.hear(room(), hello.clone()).await.unwrap();
+        assert!(matches!(heard, Heard::Said { plain, .. } if plain == b"hello"));
+        assert!(
+            bo.hear(room(), hello).await.is_err(),
+            "a message key opens once"
+        );
+        ada_turn.end().await.unwrap();
+        bo_turn.end().await.unwrap();
+    });
+}
+
+#[test]
+fn a_change_outside_a_turn_is_refused_and_changes_nothing() {
+    let store = Memory::default();
+    let ada = kept(&store, 1);
+    let ada = ada.at(&store);
+    block_on(async {
+        let refused = ada.found(room()).await.unwrap_err();
+        assert_eq!(refused.code, "wrong_state");
+        assert_eq!(ada.epoch(room()).await.unwrap(), None);
+    });
+}
+
+#[test]
+fn a_turn_ended_saves_what_it_changed_and_the_member_opens_again_with_it() {
+    let store = Memory::default();
+    let first = kept(&store, 1);
+    let agreement = first.agreement.public;
+    let first = first.at(&store);
+    let key = block_on(async {
+        let turn = first.turn().await.unwrap();
+        first.found(room()).await.unwrap();
+        turn.end().await.unwrap();
+        first.signature_key().await.unwrap()
+    });
+    let again = kept(&store, 1);
+    let again = again.at(&store);
+    block_on(async {
+        assert_eq!(again.signature_key().await.unwrap(), key);
+        assert_eq!(again.epoch(room()).await.unwrap(), Some(0));
+        assert_eq!(again.agreement().await.unwrap(), agreement);
+    });
+}
+
+#[test]
+fn a_turn_reloads_the_state_another_instance_kept() {
+    let store = Memory {
+        shares: true,
+        ..Memory::default()
+    };
+    let (one, two) = (kept(&store, 1), kept(&store, 1));
+    let (one, two) = (one.at(&store), two.at(&store));
+    block_on(async {
+        let turn = one.turn().await.unwrap();
+        one.found(room()).await.unwrap();
+        turn.end().await.unwrap();
+        assert_eq!(two.epoch(room()).await.unwrap(), None);
+        let _turn = two.turn().await.unwrap();
+        assert_eq!(two.epoch(room()).await.unwrap(), Some(0));
+    });
+}
+
+#[test]
+fn a_label_opens_only_what_was_sealed_under_it() {
+    let store = Memory::default();
+    let ada = kept(&store, 1);
+    let ada = ada.at(&store);
+    let asked = Asked(Here(&ada));
+    block_on(async {
+        let sealed = asked
+            .seal("mls/post/a/1".into(), b"hi".to_vec())
+            .await
+            .unwrap();
+        let opened = asked.open("mls/post/a/1".into(), sealed.clone()).await;
+        assert_eq!(opened.unwrap(), Some(b"hi".to_vec()));
+        assert_eq!(
+            asked.open("mls/post/a/2".into(), sealed).await.unwrap(),
+            None
+        );
+    });
+}
+
+#[test]
+fn a_call_the_keeper_does_not_know_is_refused_as_unknown() {
+    assert_eq!(read(&[255]).unwrap_err().code, "unknown_request");
+}
+
+#[test]
+fn only_the_calls_that_change_the_member_are_marked_so() {
+    assert!(Call::Found { place: room() }.changes());
+    assert!(
+        Call::ReadTo {
+            place: room(),
+            seq: 1
+        }
+        .changes()
+    );
+    assert!(!Call::Epoch { place: room() }.changes());
+    assert!(
+        !Call::Seal {
+            label: room(),
+            plain: vec![]
+        }
+        .changes()
+    );
+}

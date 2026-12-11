@@ -145,7 +145,7 @@ impl Chat {
 }
 
 async fn open(host: Host, slot: crate::member::Slot, text: String) -> Result<Opened, Error> {
-    let device = mls_view::agreement(&host, &slot).await?;
+    let device = crate::member::agreement(&host, &slot).await?;
     let Ok(file) = armor::dearmor(&text) else {
         return Ok(Opened::Unread);
     };

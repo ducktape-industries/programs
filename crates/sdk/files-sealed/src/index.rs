@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
 use files::{BlobId, Node};
+use mls_view::mls_keys::Keys;
 
 use crate::{FilesHost, Held, Named, Opened, SEGMENT, fault};
 
@@ -60,7 +61,7 @@ pub async fn load<H: FilesHost>(host: &H, held: &Held<H>, folder: &str) -> Resul
     let Some(kept) = host.kept(&label).await? else {
         return Ok(Index::default());
     };
-    let opened = held.opened(&label, &kept);
+    let opened = held.keys(host).open(label.clone(), kept).await?;
     Ok(opened
         .and_then(|plain| borsh::from_slice(&plain).ok())
         .unwrap_or_default())
@@ -74,7 +75,8 @@ pub async fn keep<H: FilesHost>(
 ) -> Result<(), Error> {
     let label = label(folder);
     let plain = borsh::to_vec(index).map_err(fault)?;
-    host.keep(&label, held.sealed(&label, &plain)?).await
+    let sealed = held.keys(host).seal(label.clone(), plain).await?;
+    host.keep(&label, sealed).await
 }
 
 fn text_of(bytes: &[u8], whole: bool) -> bool {

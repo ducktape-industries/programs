@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 
 use error::Error;
 use files::{BlobId, EntryInfo, Node, Op, SealedState, ask};
-use mls_member::Refused;
+use mls_view::mls_keys::{self, KeptAt, Keys, Names};
 use mls_view::{Device, Program};
 
 use crypt::Folder;
@@ -28,16 +28,32 @@ pub trait FilesHost: Device + 'static {
 
 pub struct Folders<H>(PhantomData<H>);
 
+const NAMES: Names = Names {
+    device_secret: "files-seal/device",
+    state_key: "files-mls/key",
+    state: "files-mls/state",
+};
+
 impl<H: FilesHost> Program for Folders<H> {
     const PROGRAM: &'static str = files::PROGRAM;
-    const DEVICE_SECRET: &'static str = "files-seal/device";
-    const STATE_KEY: &'static str = "files-mls/key";
-    const STATE: &'static str = "files-mls/state";
     type Local = RefCell<BTreeMap<(String, u64), Secret>>;
     type Host = H;
+    type Kept = mls_keys::Kept;
+    type Keys<'a>
+        = KeptAt<'a, H>
+    where
+        Self: 'a;
 
     fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
         files::group_id(chain, place)
+    }
+
+    async fn open(host: &H, chain: Vec<u8>, account: u64) -> Result<mls_keys::Kept, Error> {
+        mls_keys::Kept::open(host, NAMES, chain, account, Self::group_id).await
+    }
+
+    fn keys<'a>(host: &'a H, kept: &'a mls_keys::Kept) -> KeptAt<'a, H> {
+        kept.at(host)
     }
 
     async fn group(host: &H, place: &str) -> Result<Option<mls_groups::Group>, Error> {
@@ -108,10 +124,6 @@ pub fn fault(what: impl std::fmt::Display) -> Error {
     Error::new("wrong_state", format!("sealed folder: {what}"))
 }
 
-pub fn refused(refusal: Refused) -> Error {
-    fault(refusal.0)
-}
-
 pub fn nonce() -> Result<[u8; NONCE], Error> {
     mls_member::random::bytes::<NONCE>().ok_or_else(|| fault("no randomness seeded"))
 }
@@ -159,22 +171,16 @@ pub async fn folder_key<H: FilesHost>(
     if let Some(key) = held.local.borrow().get(&(folder.to_owned(), epoch)) {
         return Ok(*key);
     }
-    let now = held
-        .member
-        .borrow()
-        .epoch(folder)
+    let keys = held.keys(host);
+    let now = (keys.epoch(folder.to_owned()).await?)
         .ok_or_else(|| fault(format!("this device holds no group for {folder}")))?;
     if epoch > now {
         return Err(fault(format!(
             "{folder} is at epoch {now} on this device, not yet {epoch}"
         )));
     }
-    let mut key = crypt_secret(
-        held.member
-            .borrow()
-            .export(folder, crypt::FOLDER_KEY, 32)
-            .map_err(refused)?,
-    )?;
+    let label = crypt::FOLDER_KEY.to_owned();
+    let mut key = crypt_secret(keys.export(folder.to_owned(), label, 32).await?)?;
     held.local
         .borrow_mut()
         .insert((folder.to_owned(), now), key);

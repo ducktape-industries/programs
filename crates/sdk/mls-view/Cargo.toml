@@ -5,10 +5,10 @@ version.workspace = true
 publish = false
 
 # The device side of a program's MLS groups, for every view or node that seals with one (chat-view,
-# files-view, the files node device): the member kept by its host, its device entry and KeyPackages,
+# files-view, the files node device): the member behind mls-keys, its device entry and KeyPackages,
 # and each group founded, joined and followed. `view` makes a view's host a device.
 [features]
-view = ["dep:view"]
+view = ["dep:view", "mls-keys/view"]
 
 [dependencies]
 view = { path = "../view", optional = true }
@@ -16,7 +16,7 @@ error = { path = "../error" }
 program = { path = "../program" }
 identity = { path = "../../system/identity" }
 ducklink = { path = "../ducklink" }
+mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }
-seal = { path = "../../lib/seal" }
 futures.workspace = true

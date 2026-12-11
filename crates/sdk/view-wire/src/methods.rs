@@ -2263,6 +2263,18 @@ methods! {
     MeasureText, "text.measure", Vec<TextRun>, Vec<TextSize>;
     /// `op.held`: a subscription to the writes the host holds for this view's program, network and key ([`Held`]). `unknown_request` before.
     OpHeld, "op.held", (), Held;
+    /// `key.mls`: one `mls_keys::Call` on this device's MLS member of a program's groups, which the host holds for that program's view and the views it frames; answered with the call's answer. A call that changes the member is refused `wrong_state` unless this view holds `key.mls_turn`. `unknown_request` before.
+    KeyMls, "key.mls", KeysAsk, Vec<u8>;
+    /// `key.mls_turn`: a subscription that IS this view's turn on a program's MLS member, exclusive across every view and process of this device: its one item says the turn is held, and the host saves the member as it ends. `unknown_request` before.
+    KeyMlsTurn, "key.mls_turn", String, ();
+}
+
+/// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct KeysAsk {
+    pub program: String,
+    pub call: Vec<u8>,
 }
 
 /// An item of `op.held`.

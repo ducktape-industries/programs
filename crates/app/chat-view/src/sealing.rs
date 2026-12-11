@@ -9,7 +9,7 @@ use chat::Principal;
 use conversations::{Block, MsgRow};
 use conversations::{Group, Op};
 use conversations::{SealedRow, WrapRow};
-use mls_member::Refused;
+use mls_view::mls_keys::{Ending, Keys};
 use mls_view::{Agreement, is_live, mine_live, publish, ready, targets_of};
 use view::prelude::*;
 
@@ -188,10 +188,6 @@ fn said(refusal: Error) -> Option<String> {
     design::failure(&Err(refusal))
 }
 
-fn refused(refusal: Refused) -> Error {
-    fault(refusal.0)
-}
-
 fn unhex(text: &str) -> Option<Vec<u8>> {
     let digits = text.as_bytes();
     if !digits.len().is_multiple_of(2) {
@@ -282,10 +278,8 @@ async fn read_room(
             Some(readers) => people(host, &readers, known_people).await?,
             None => false,
         };
-        let sealable = all_people
-            && accounts.contains(&me)
-            && mine_live(&held, &targets)
-            && (peer_live || !direct);
+        let mine = mine_live(host, &held, &targets).await?;
+        let sealable = all_people && accounts.contains(&me) && mine && (peer_live || !direct);
         return Ok(Read::Open {
             sealable,
             peer_live,
@@ -296,10 +290,10 @@ async fn read_room(
             let wraps = host
                 .query(conversations::ask::Wraps {
                     resource: crate::place::resource(channel),
-                    devices: vec![held.agreement.public],
+                    devices: vec![held.kept.agreement.public],
                 })
                 .await?;
-            keys_of(&held.agreement, channel, &wraps)
+            keys_of(&held.kept.agreement, channel, &wraps)
         }
         None => BTreeMap::new(),
     };
@@ -375,25 +369,11 @@ async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result
         return Err(Error::new("wrong_state", words::DEVICE_NOT_LIVE));
     }
     let (commit, welcome) = {
-        let _turn = held.turn(host).await?;
-        let emulation = conversations_sealed::emulation::<Rooms>(held);
-        let made = {
-            let mut member = held.member.borrow_mut();
-            match (member.shared(channel), emulation) {
-                (false, _) => member.propose(channel, &plan.key_packages(), &plan.removes),
-                (true, Some(emulation)) => member.propose_emulated(
-                    channel,
-                    &emulation,
-                    rotate,
-                    &plan.key_packages(),
-                    &plan.removes,
-                ),
-                (true, None) => return Err(Error::new("wrong_state", words::SEAL_WAITING)),
-            }
-        };
-        let made = made.map_err(refused)?;
-        held.keep(host).await?;
-        made
+        let keys = held.keys(host);
+        let turn = keys.turn().await?;
+        let made = proposed(&keys, held, channel, &plan, rotate).await;
+        turn.end().await?;
+        made?
     };
     let epoch = group.epoch;
     let op = conversations::Op::Commit {
@@ -409,6 +389,28 @@ async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result
             }
             Err(refusal)
         }
+    }
+}
+
+async fn proposed(
+    keys: &impl Keys,
+    held: &Held,
+    channel: &str,
+    plan: &mls_view::Plan,
+    rotate: Option<[u8; 32]>,
+) -> Result<mls_view::mls_keys::Committed, Error> {
+    let emulation = conversations_sealed::emulation::<Rooms>(held);
+    let (place, adds, removes) = (
+        channel.to_owned(),
+        plan.key_packages(),
+        plan.removes.clone(),
+    );
+    match (keys.shared(place.clone()).await?, emulation) {
+        (false, _) => keys.propose(place, adds, removes).await,
+        (true, Some(emulation)) => {
+            (keys.propose_emulated(place, emulation, rotate, adds, removes)).await
+        }
+        (true, None) => Err(Error::new("wrong_state", words::SEAL_WAITING)),
     }
 }
 
@@ -524,7 +526,7 @@ async fn post_mls(
             commit(host, &held, &channel, me).await?;
         }
     }
-    if conversations_sealed::unbound::<Rooms>(&held, &channel) {
+    if conversations_sealed::unbound::<Rooms>(host, &held, &channel).await? {
         commit(host, &held, &channel, me).await?;
     }
     let said = Said {
@@ -532,20 +534,18 @@ async fn post_mls(
         blocks,
     };
     let plain = borsh::to_vec(&said).map_err(fault)?;
-    if held.member.borrow().shared(&channel) {
-        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks)?;
+    if held.keys(host).shared(channel.clone()).await? {
+        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks).await?;
         let post = (channel, message_id, plain, thread, in_channel);
         return post_as_account(host, &held, post, handing).await;
     }
     let message = {
-        let _turn = held.turn(host).await?;
-        let message = held
-            .member
-            .borrow_mut()
-            .say(&channel, &plain)
-            .map_err(refused)?;
-        held.keep(host).await?;
-        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks)?;
+        let keys = held.keys(host);
+        let turn = keys.turn().await?;
+        let said_now = keys.say(channel.clone(), plain).await;
+        turn.end().await?;
+        let message = said_now?;
+        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks).await?;
         message
     };
     let op = Op::PostMls {
@@ -585,13 +585,12 @@ async fn send_as_account(
     handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
     let (channel, message_id, plain, thread, in_channel) = post;
+    let keys = held.keys(host);
     let sent = {
-        let _turn = held.turn(host).await?;
-        let sent = (held.member.borrow_mut())
-            .say_unconfirmed(channel, plain)
-            .map_err(refused)?;
-        held.keep(host).await?;
-        sent
+        let turn = keys.turn().await?;
+        let sent = keys.say_unconfirmed(channel.clone(), plain.clone()).await;
+        turn.end().await?;
+        sent?
     };
     let generation_id =
         (sent.generation_id).ok_or_else(|| fault("an account leaf's post names no generation"))?;
@@ -609,11 +608,12 @@ async fn send_as_account(
     if let Submitted::Refused { .. } = posted {
         return Ok(posted);
     }
-    let _turn = held.turn(host).await?;
-    (held.member.borrow_mut())
-        .confirm(channel, sent.epoch, sent.generation)
-        .map_err(refused)?;
-    held.keep(host).await?;
+    let turn = keys.turn().await?;
+    let confirmed = keys
+        .confirm(channel.clone(), sent.epoch, sent.generation)
+        .await;
+    turn.end().await?;
+    confirmed?;
     Ok(posted)
 }
 
@@ -986,7 +986,7 @@ async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, 
             seqs: unkept.clone(),
         })
         .await?;
-    let cursor = held.member.borrow().cursor(&channel);
+    let cursor = held.keys(host).cursor(channel.clone()).await?;
     let recovered = recover(host, &held, &channel, cursor, &unkept, &old).await?;
     let mut behind = false;
     for seq in unkept {
@@ -1042,7 +1042,7 @@ async fn recover(
         let Some(blocks) = blocks else {
             continue;
         };
-        keep_blocks(host, held, &post_key(channel, row.seq), &blocks)?;
+        keep_blocks(host, held, &post_key(channel, row.seq), &blocks).await?;
         recovered.insert(row.seq, blocks);
     }
     Ok(recovered)

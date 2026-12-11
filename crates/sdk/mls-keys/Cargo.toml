@@ -1,0 +1,20 @@
+[package]
+name = "mls-keys"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A device's MLS member behind one interface, whoever holds it: kept by the one who asks it, or by
+# a host asked over the wire (an app holding one member per program for every view that may use it).
+# `view` makes a view's host the store a member is kept in.
+[features]
+view = ["dep:view"]
+
+[dependencies]
+view = { path = "../view", optional = true }
+abi.workspace = true
+borsh.workspace = true
+error = { path = "../error" }
+futures.workspace = true
+mls-member = { path = "../../lib/mls-member" }
+seal = { path = "../../lib/seal" }

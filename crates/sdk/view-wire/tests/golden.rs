@@ -1385,6 +1385,14 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 answer: Err(view_wire::Error::new("session_locked", "locked")),
             }),
         ),
+        exchange::<KeyMls>(
+            KeysAsk {
+                program: "chat".into(),
+                call: vec![9, 1],
+            },
+            vec![2, 3],
+        ),
+        exchange::<KeyMlsTurn>("chat".into(), ()),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

@@ -126,7 +126,7 @@ account's rows of a room from an epoch to the room's readers. Another device of 
 that epoch's posts from the row, its own account's posts included (openmls's virtual-clients-draft
 feature decrypts a post from the snapshot's own leaf), and processes the commit that leaves it.
 
-The client side is one library, `crates/sdk/conversations-sealed`, over mls-view's `Device`, so any
+The client side is one library, `crates/sdk/conversations-sealed`, over mls-view's `Device` and mls-keys' `Keys`, so any
 client that signs keeps the same rows (chat-view is one). Its keys and seals:
 
 - The archive key of device-group epoch d is the group's RFC 9420 exporter at d,
@@ -173,7 +173,8 @@ device group, kept beside it in mls-groups rather than in identity.
 
 ## In the app
 
-chat-view keeps one MLS store per device (mls-view), sealed under a secret only that view holds, and
+chat-view keeps one MLS member per device (mls-keys' `Kept`, through mls-view), sealed under a secret
+only that view holds and saved as each turn on it ends, and
 publishes its chat entry at a press (`key.sign` needs one). Before each post it sweeps if chat is
 behind, commits when the room is Behind or owes its first commit, and only then posts. A direct
 room with a peer who has no chat entry yet stays open and says so.

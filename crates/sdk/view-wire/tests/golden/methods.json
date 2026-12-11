@@ -3262,6 +3262,25 @@
     "request": null
   },
   {
+    "kind": "key.mls",
+    "reply": [
+      2,
+      3
+    ],
+    "request": {
+      "call": [
+        9,
+        1
+      ],
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "key.mls_turn",
+    "reply": null,
+    "request": "chat"
+  },
+  {
     "kind": "slot.close",
     "reply": null,
     "request": {
