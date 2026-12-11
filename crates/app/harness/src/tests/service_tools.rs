@@ -1244,6 +1244,43 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
 }
 
+#[test]
+fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
+    let world = workspaced(super::stranded::listed_world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(
+        chain,
+        3,
+        &[("b1", "bash", json!({ "command": "cargo test" }))],
+    );
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let row = claimed_row(chain);
+    super::stranded::updated(chain, 8);
+    chain.cancel_parked(PROGRAM);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    assert!(
+        told(chain, thread).is_empty(),
+        "workspace still holds the call"
+    );
+    chain.at(9, 0);
+    let lost = workspace::Op::Answer {
+        id: row.id,
+        answer: workspace::Answer::Lost("the node restarted".into()),
+    };
+    as_workspace(chain, &lost);
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    assert!(
+        woke.starts_with("harness call tool=bash call=b1 about=\"workspace bash\""),
+        "{woke}"
+    );
+    assert!(woke.contains("the node restarted"), "{woke}");
+}
+
 const COMPUTE_NODE: [u8; 32] = [6; 32];
 
 pub(super) fn computed(mut world: World) -> World {

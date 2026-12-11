@@ -300,9 +300,12 @@ the conversation answers its next input. A refusal after the turn's tool calls s
 turn's whole blocks for their results, with the same notice, and goes on from them.
 A call a harness update or a node restart cut off stays where it was.
 A model call has no deadline: it waits until model answers it, which ends it with the
-provider's answer, as withdrawn, or as lost with its node once halo no longer places model there,
-each told to the conversation as it ended. Only a harness update ends a turn whose model call
-model no longer holds. `Close` withdraws the call a conversation waits on. A retry whose
+provider's answer, as failed, cut, withdrawn, or as lost with its node once halo no longer places
+model there, each told to the conversation as it ended. A harness update cuts the run that waits on
+the call; the update's first run for that conversation waits on the same call again with model's
+`Rejoin`, so its end, however it comes, still reaches the conversation. A turn whose reply streamed
+whole is recorded as it is, and one whose call model no longer holds ends with the cut, asked
+again. `Close` withdraws the call a conversation waits on. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
 the next answer for its provider books it, or `Op::Sweep`, a standing run every
 `DEFAULT_WAIT` (64) blocks that anyone may start, does. The conversation keeps its model
@@ -708,9 +711,11 @@ model call is told to the thread as a notice and not repeated until new input ar
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
 will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
 a streamed tool call, a booked run); none means nothing will. A compute run or a workspace
-call is judged by its own program alone: harness sets it no deadline and never ends it,
+call is judged by its own program alone: harness sets it no deadline and never ends it, and
 the run that awaits it hears how it ended (passed, failed, cancelled, expired or its node
-lost), and once a harness update cut that run off its events still bring its end. An egress
+lost). Once a harness update cut that run off, a compute run's events still bring its end, since
+compute tells every end on them; a workspace call is waited on again with workspace's `Rejoin`,
+so its end reaches the call however it comes, and one workspace no longer holds is told cut. An egress
 stream whose listening run a harness update cut off is still heard through its events; once
 egress no longer holds its stream (checked on new code's first run and at the stream's
 deadline, never by the deadline alone), harness ends it with a notice that its end went

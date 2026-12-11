@@ -147,14 +147,15 @@ fn a_call_the_model_refused_is_not_asked_again_and_held_input_asks_next() {
     assert!(sent.contains("and this"), "{sent}");
 }
 
-#[test]
-fn a_swap_that_cut_off_an_unanswered_call_waits_for_model_to_answer_it() {
-    let world = listed_world();
+fn swapped_while_asking(world: &World) -> (u64, Called) {
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let (request, _) = open_request(chain);
     updated(chain, request.made + 1);
     chain.cancel_parked(PROGRAM);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
     chain.at(request.made + 3, 0);
     assert!(
         notices(chain, thread).is_empty(),
@@ -162,12 +163,40 @@ fn a_swap_that_cut_off_an_unanswered_call_waits_for_model_to_answer_it() {
     );
     let asking = thread_row(chain, thread).asking;
     assert!(matches!(asking, Asking::Asked { .. }), "{asking:?}");
+    (thread, request)
+}
+
+#[test]
+fn a_swap_that_cut_off_an_unanswered_call_waits_on_it_again_until_model_answers_it() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let (thread, _) = swapped_while_asking(&world);
     model_says(chain, hello(), "end_turn");
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
-        .unwrap();
-    assert_eq!(turns(chain, thread), 1);
+    assert_eq!(
+        turns(chain, thread),
+        1,
+        "the run that waits on it again records it"
+    );
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+}
+
+#[test]
+fn a_call_a_swap_cut_off_that_ends_with_no_reply_moves_its_conversation_on() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let (thread, request) = swapped_while_asking(&world);
+    answer(chain, &request, Answer::Lost("the node restarted".into()));
+    assert_eq!(
+        thread_row(chain, thread).asking,
+        Asking::Idle,
+        "the call's end reaches the run that waits on it again"
+    );
+    let told = notices(chain, thread);
+    let lost = "the model call was lost with its node";
+    assert!(told.iter().any(|text| text.contains(lost)), "{told:?}");
+    chain.at(request.made + 5, 0);
+    let (asked, _) = open_request(chain);
+    assert_ne!(asked.id, request.id, "the model is asked again");
 }
 
 fn read_tool() -> Vec<Vec<u8>> {

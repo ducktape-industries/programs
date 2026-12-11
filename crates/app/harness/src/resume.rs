@@ -1,6 +1,7 @@
 //! Turns and tool calls a node restart or a harness update cut off. A tool call's egress write and
 //! a watched egress stream keep their deadline, a model call none, and new code's first run wakes
-//! each turn under way before it: harness records what streamed whole, reruns, fails or asks again.
+//! each turn under way before it: harness records what streamed whole, waits again on a model call
+//! model still holds, and reruns, fails or asks again.
 use ::program::{BlobId, Cause, Ctx, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
 use egress_contract::{self as egress, DEFAULT_WAIT, http};
@@ -310,9 +311,10 @@ pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) {
     STREAMING.remove(ctx, &(id, watch));
 }
 
-async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Error> {
+async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
     let env = ctx.env();
     let height = env.height;
+    let mut rejoins = Vec::new();
     for ((_, watch), flight) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
         let key = (id, watch);
         let Some(row) = WATCHES.get(ctx, &watch)? else {
@@ -330,11 +332,17 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
             }
             continue;
         };
-        let its_own_program_ends_it = !matches!(row.request, Streamed::Egress(_));
-        if its_own_program_ends_it {
-            continue;
-        }
         let cut = since.is_some_and(|since| flight.made < since);
+        match row.request {
+            Streamed::Compute { .. } => continue,
+            Streamed::Routed { .. } => {
+                if cut {
+                    rejoins.push(Rejoin::Watch { watch });
+                }
+                continue;
+            }
+            Streamed::Egress(_) => {}
+        }
         let end = deadline(&flight);
         if !cut && height <= end {
             continue;
@@ -376,7 +384,7 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
         };
         unheard(ctx, id, height, row.agent, row.thread, notice).await?;
     }
-    Ok(())
+    Ok(rejoins)
 }
 
 async fn unheard(
@@ -675,20 +683,6 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     Ok(Some(since))
 }
 
-fn still_streaming(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    if matches!(row.asking, Asking::Compacting { .. }) {
-        return held_by_model(ctx, row.id);
-    }
-    let asked = matches!(row.asking, Asking::Asked { .. });
-    let whole = PARTIALS
-        .get(ctx, &row.id)?
-        .is_some_and(|partial| streamed(&partial));
-    if row.closed || !asked || whole {
-        return Ok(false);
-    }
-    held_by_model(ctx, row.id)
-}
-
 pub(crate) fn deliveries(id: u64) -> [model::Delivery; 2] {
     [
         model::Delivery::Events {
@@ -698,21 +692,6 @@ pub(crate) fn deliveries(id: u64) -> [model::Delivery; 2] {
             deliver: crate::streamed_batch_as(id),
         },
     ]
-}
-
-fn held_by_model(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    for delivery in deliveries(id) {
-        let asked = model::Query::Delivering {
-            requester: ctx.env().program.clone(),
-            delivery,
-        };
-        match ctx.query(model::PROGRAM, &asked)? {
-            model::Reply::Delivering(true) => return Ok(true),
-            model::Reply::Delivering(false) => {}
-            other => return Err(unexpected_reply(model::PROGRAM, "Delivering", &other)),
-        }
-    }
-    Ok(false)
 }
 
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
@@ -726,6 +705,29 @@ pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
         }
     }
     Ok(withdrew)
+}
+
+pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<Vec<u8>, Error>> {
+    asking(ctx, id, config);
+    for delivery in deliveries(id) {
+        let op = model::Op::Rejoin { delivery };
+        let answer = ctx.call_raw(model::PROGRAM, abi::encode(&op)).await;
+        let held_by_model = !matches!(&answer, Err(error) if error.code == code::NOT_FOUND);
+        if held_by_model {
+            return Some(answer);
+        }
+    }
+    None
+}
+
+pub(crate) fn summary_cut(ctx: &ExecCtx, id: u64, cut: String) -> Result<(), Error> {
+    let mut row = thread(ctx, id)?;
+    crate::summaries::clear(ctx, id);
+    crate::summaries::failed(ctx, &mut row, cut)?;
+    settle(ctx, &mut row)?;
+    THREADS.put(ctx, &id, &row);
+    answered(ctx, id);
+    Ok(())
 }
 
 fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
@@ -760,25 +762,54 @@ fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Er
     Ok(false)
 }
 
-pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, Error> {
+pub(crate) enum Rejoin {
+    Turn {
+        upto: u64,
+        config: BlobId,
+        cut: String,
+    },
+    Summary {
+        through: u64,
+        config: BlobId,
+        cut: String,
+    },
+    Watch {
+        watch: u64,
+    },
+}
+
+fn asked_config(
+    ctx: &QueryCtx,
+    asked: Option<(u64, Option<BlobId>)>,
+    row: &ThreadRow,
+) -> Result<BlobId, Error> {
+    match asked.and_then(|(_, config)| config) {
+        Some(config) => Ok(config),
+        None => configured_now(ctx, row),
+    }
+}
+
+pub(crate) async fn recover(
+    ctx: &Ctx,
+    id: u64,
+) -> Result<(crate::turns::Calls, Vec<Rejoin>), Error> {
     let since = switched(ctx).await?;
     lost_writes(ctx, id).await?;
-    lost_streams(ctx, id, since).await?;
+    let mut rejoins = lost_streams(ctx, id, since).await?;
     let mut calls = crate::calls::unrelayed(ctx, id, since)?;
     let row = thread(ctx, id)?;
     if row.asking == Asking::Idle {
-        return Ok(calls);
+        return Ok((calls, rejoins));
     }
     let asked = asked_at(ctx, id)?;
     let made = asked.map(|(made, _)| made);
     let Some(since) = since.filter(|since| made.is_none_or(|made| made < *since)) else {
-        return Ok(calls);
+        return Ok((calls, rejoins));
     };
-    if still_streaming(ctx, &row)? {
-        return Ok(calls);
-    }
-    withdraw(ctx, id).await?;
-    let text = match made {
+    let streamed_whole = PARTIALS
+        .get(ctx, &id)?
+        .is_some_and(|partial| streamed(&partial));
+    let cut = match made {
         Some(made) => format!(
             "the model call made at block {made} was cut off: harness's code changed by block {since}"
         ),
@@ -786,30 +817,33 @@ pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, E
     };
     match row.asking {
         Asking::Idle => {}
-        Asking::Compacting { .. } => {
-            let mut row = row;
-            crate::summaries::clear(ctx, id);
-            crate::summaries::failed(ctx, &mut row, text)?;
-            settle(ctx, &mut row)?;
-            THREADS.put(ctx, &id, &row);
-            answered(ctx, id);
+        Asking::Compacting { through } => {
+            let config = asked_config(ctx, asked, &row)?;
+            rejoins.push(Rejoin::Summary {
+                through,
+                config,
+                cut,
+            });
         }
-        Asking::Learning => {
-            let mut row = row;
-            settle(ctx, &mut row)?;
-            THREADS.put(ctx, &id, &row);
-            again(ctx, id, Failure::lost(text)).await?;
+        Asking::Asked { upto } if !streamed_whole => {
+            let config = asked_config(ctx, asked, &row)?;
+            rejoins.push(Rejoin::Turn { upto, config, cut });
         }
         Asking::Asked { upto } => {
-            let config = match asked.and_then(|(_, config)| config) {
-                Some(config) => config,
-                None => configured_now(ctx, &row)?,
-            };
+            withdraw(ctx, id).await?;
+            let config = asked_config(ctx, asked, &row)?;
             let read = move |partial: Option<Partial>| match partial.filter(streamed) {
                 Some(partial) => Ok(wire::folded(partial)),
-                None => Err(Failure::lost(text)),
+                None => Err(Failure::lost(cut)),
             };
             calls.extend(conclude(ctx, id, upto, config, read).await?);
+        }
+        Asking::Learning => {
+            withdraw(ctx, id).await?;
+            let mut row = row;
+            settle(ctx, &mut row)?;
+            THREADS.put(ctx, &id, &row);
+            again(ctx, id, Failure::lost(cut)).await?;
         }
         Asking::Running => {
             let mut row = row;
@@ -817,7 +851,7 @@ pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, E
             THREADS.put(ctx, &id, &row);
         }
     }
-    Ok(calls)
+    Ok((calls, rejoins))
 }
 
 pub(crate) fn streamed(partial: &Partial) -> bool {

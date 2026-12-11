@@ -1,7 +1,7 @@
 //! Tool calls that wake their conversation later: a tool file whose last step streams (`Run::Paced`)
 //! is answered at once, harness's own scheduled run (`Op::Watch`) sends the stream's request at a
 //! heartbeat it measures, each event is `Op::Heard`, and the conversation hears each note and the end.
-use ::program::{Cause, Ctx, Error, ExecCtx, HashKind, unauthorized};
+use ::program::{Cause, Ctx, Error, ExecCtx, HashKind, code, unauthorized};
 use egress_contract::{self as egress, DEFAULT_WAIT, http};
 use model::Event;
 use scheduler_contract::Schedule as _;
@@ -245,14 +245,37 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
     if let Streamed::Egress(request) = &row.request {
         crate::usage::egress::called(&ctx, row.thread, &row.call, request, started, &answered)?;
     }
-    crate::resume::unlistened(&ctx, row.thread, watch);
-    if !WATCHES.has(&ctx, &watch) {
+    let said = unheard(answered, row.request.place());
+    ended(&ctx, watch, &row, said).await
+}
+
+pub(crate) async fn rejoined(ctx: &Ctx, watch: u64) -> Result<(), Error> {
+    let Some(row) = WATCHES.get(ctx, &watch)? else {
+        return Ok(());
+    };
+    crate::resume::listening(ctx, row.thread, watch, &row.request).await;
+    let delivery = workspace::Delivery::Events {
+        deliver: heard_as(watch),
+    };
+    let op = workspace::Op::Rejoin { delivery };
+    let target = workspace::PROGRAM.to_owned();
+    let answered = ctx.call_raw_as(row.agent, target, abi::encode(&op)).await;
+    let running_on = row.request.place();
+    let said = match answered {
+        Err(error) if error.code == code::NOT_FOUND => CallSaid::Cut { running_on },
+        answered => unheard(answered, running_on),
+    };
+    ended(ctx, watch, &row, said).await
+}
+
+async fn ended(ctx: &Ctx, watch: u64, row: &Watching, said: CallSaid) -> Result<(), Error> {
+    crate::resume::unlistened(ctx, row.thread, watch);
+    if !WATCHES.has(ctx, &watch) {
         return Ok(());
     }
-    WATCHES.remove(&ctx, &watch);
+    WATCHES.remove(ctx, &watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-    let said = unheard(answered, row.request.place());
-    woken(&ctx, &row, said).await
+    woken(ctx, row, said).await
 }
 
 async fn next_block(ctx: &Ctx, thread: u64, watch: u64) -> Result<(), Error> {

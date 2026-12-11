@@ -355,13 +355,23 @@ async fn call_model(
             .map_err(|error| Failure::unreached(&error))?;
         }
     }
+    heard_answer(ctx, asked.thread, &asked.service, prompted, answer).await
+}
+
+async fn heard_answer(
+    ctx: &Ctx,
+    thread: u64,
+    service: &str,
+    prompted: bool,
+    answer: Result<Vec<u8>, Error>,
+) -> Result<http::Response, Failure> {
     let bytes = answer.map_err(|error| Failure::unreached(&error))?;
     let response: http::Response = abi::decode(&bytes)
         .map_err(|_| Failure::last("the model answer is not an HTTP response"))?;
-    routes::heard(ctx, asked.thread, &response);
+    routes::heard(ctx, thread, &response);
     let answered_a_prompt = prompted && response.status == 200;
     if answered_a_prompt {
-        resume::answered_on(ctx, &asked.service, asked.thread).await;
+        resume::answered_on(ctx, service, thread).await;
     }
     Ok(response)
 }
@@ -998,7 +1008,7 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
         return;
     }
     let driven = match resume::recover(ctx, id).await {
-        Ok(calls) => drive(ctx, id, calls).await,
+        Ok((calls, rejoins)) => drive(ctx, id, calls, rejoins).await,
         Err(error) => Err(error),
     };
     if let Err(error) = driven {
@@ -1027,6 +1037,7 @@ pub(crate) type Calls = Vec<(u64, String)>;
 enum Work {
     Step(Step),
     Call(u64, String),
+    Rejoin(resume::Rejoin),
 }
 
 async fn work(ctx: &Ctx, id: u64, work: Work) -> Result<Calls, Error> {
@@ -1036,7 +1047,46 @@ async fn work(ctx: &Ctx, id: u64, work: Work) -> Result<Calls, Error> {
             run_call(ctx, id, index, call).await?;
             Ok(Vec::new())
         }
+        Work::Rejoin(rejoin) => rejoined(ctx, id, rejoin).await,
     }
+}
+
+async fn rejoined(ctx: &Ctx, id: u64, rejoin: resume::Rejoin) -> Result<Calls, Error> {
+    match rejoin {
+        resume::Rejoin::Turn { upto, config, cut } => {
+            let heard = heard_again(ctx, id, config).await?;
+            let answer = heard.unwrap_or_else(|| Err(Failure::lost(cut)));
+            answered_turn(ctx, id, upto, config, Wire::Harness, answer).await
+        }
+        resume::Rejoin::Summary {
+            through,
+            config,
+            cut,
+        } => {
+            match heard_again(ctx, id, config).await? {
+                Some(answer) => compacted(ctx, id, Wire::Harness, through, answer).await?,
+                None => resume::summary_cut(ctx, id, cut)?,
+            }
+            Ok(Vec::new())
+        }
+        resume::Rejoin::Watch { watch } => {
+            crate::watches::rejoined(ctx, watch).await?;
+            Ok(Vec::new())
+        }
+    }
+}
+
+async fn heard_again(
+    ctx: &Ctx,
+    id: u64,
+    config: BlobId,
+) -> Result<Option<Result<http::Response, Failure>>, Error> {
+    let Some(answer) = resume::rejoin(ctx, id, config).await else {
+        return Ok(None);
+    };
+    let service = ASKED.get(ctx, &id)?.map(|lane| lane.provider);
+    let service = service.unwrap_or_default();
+    Ok(Some(heard_answer(ctx, id, &service, true, answer).await))
 }
 
 async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
@@ -1057,10 +1107,17 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
     Ok(Vec::new())
 }
 
-async fn drive(ctx: &Ctx, id: u64, calls: Calls) -> Result<(), Error> {
+async fn drive(
+    ctx: &Ctx,
+    id: u64,
+    calls: Calls,
+    rejoins: Vec<resume::Rejoin>,
+) -> Result<(), Error> {
     let mut pending: Vec<_> = calls
         .into_iter()
-        .map(|(index, call)| Box::pin(work(ctx, id, Work::Call(index, call))))
+        .map(|(index, call)| Work::Call(index, call))
+        .chain(rejoins.into_iter().map(Work::Rejoin))
+        .map(|started| Box::pin(work(ctx, id, started)))
         .collect();
     let mut tried = Tried::new();
     loop {
@@ -1467,15 +1524,25 @@ async fn compact(
         deliver: streamed_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
+    compacted(ctx, id, asked.wire, through, answer).await
+}
+
+async fn compacted(
+    ctx: &Ctx,
+    id: u64,
+    wire: Wire,
+    through: u64,
+    answer: Result<http::Response, Failure>,
+) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     let read = answer.map(|response| {
-        let read = crate::summaries::read(ctx, id, asked.wire, &response);
+        let read = crate::summaries::read(ctx, id, wire, &response);
         (read, response)
     });
     let mut again = None;
     match read {
         Ok((Summarized::Summary(summary), _)) => {
-            summarize(ctx, &mut thread, asked.wire, through, summary)?;
+            summarize(ctx, &mut thread, wire, through, summary)?;
         }
         Ok((Summarized::Overflow, _)) => {
             thread.compact_before = Some(through);
@@ -1565,11 +1632,21 @@ async fn ask(
         deliver: crate::streamed_batch_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;
-    let wire = asked.wire;
+    answered_turn(ctx, id, upto, asked.config, asked.wire, answer).await
+}
+
+async fn answered_turn(
+    ctx: &Ctx,
+    id: u64,
+    upto: u64,
+    config: BlobId,
+    wire: Wire,
+    answer: Result<http::Response, Failure>,
+) -> Result<Calls, Error> {
     let read = |partial: Option<Partial>| {
         answer.and_then(|response| read_answer(wire, &response, partial))
     };
-    conclude(ctx, id, upto, asked.config, read).await
+    conclude(ctx, id, upto, config, read).await
 }
 
 pub(crate) async fn conclude(
