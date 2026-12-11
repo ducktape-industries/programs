@@ -389,6 +389,22 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_a_scenario_records_is_one_this_wire_declares() {
+        for scenario in all().expect("every scenario reads") {
+            for (seat, kinds) in &scenario.methods {
+                let undeclared: Vec<&String> = (kinds.iter())
+                    .filter(|kind| !methods::ALL.contains(&kind.as_str()))
+                    .collect();
+                assert!(
+                    undeclared.is_empty(),
+                    "{}: `methods {seat:?}` records {undeclared:?}, which this wire does not declare",
+                    scenario.name
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_scenario_holds_until_its_successor_level_and_records_each_seats_host() {
         let text = "level 3 until 5\nmethods slot [\"slot.close\"]\ninput open window 1 pane 0 a\n";
         let read = parse("t", text).expect("it reads");
