@@ -245,7 +245,6 @@ pub fn describe(op: &Op) -> Description {
         Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
         Op::Register { .. } => ("Make resources discussable", vec![]),
         Op::RegisterHearing { .. } => ("Say who hears its resources", vec![]),
-        Op::RegisterHearingAt { .. } => ("Say who hears its resources", vec![]),
         Op::RegisterPartLabel { .. } => ("Say what the parts of its resources are called", vec![]),
         Op::RegisterPlaceOf { .. } => ("Say where its objects are discussed", vec![]),
         Op::Switch { switch, on } => (
@@ -289,8 +288,8 @@ pub fn describe(op: &Op) -> Description {
             "Migrate (refused: renames are followed as they land)",
             vec![field("height", Value::text(height.to_string()))],
         ),
-        Op::FillResponders { limit, .. } => (
-            "Note last responders",
+        Op::FillDiscussions { limit, .. } => (
+            "Note discussions",
             vec![field("limit", Value::text(limit.to_string()))],
         ),
     };

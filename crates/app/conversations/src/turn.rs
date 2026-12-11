@@ -38,6 +38,8 @@ pub struct Said<'a> {
     pub by_person: bool,
     /// Whether it is said at its place's top level rather than in a thread.
     pub top_level: bool,
+    /// Whether it is said at the top level of a place that uses threads, where listeners hear.
+    pub in_room: bool,
     /// The accounts it tags in order, or a notice's concerns.
     pub tags: &'a [AccountNumber],
     /// Whether it is a notice, told to every account it concerns.
@@ -61,13 +63,11 @@ pub trait Place {
     fn who(&self, account: AccountNumber) -> Result<Who, Error>;
     /// Who listens there, the earliest to choose first, the owner's default before any choice.
     fn listening(&self) -> Result<Vec<AccountNumber>, Error>;
-    /// The agent holding the message's part (its thread, or its place's top level): the last agent
-    /// to write there, or in a thread the agent a person's tag there last passed the turn to.
+    /// The agent holding the message's discussion, or a room's top level for a message said there:
+    /// the last agent to write there, or the agent a person's tag there last passed the turn to.
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error>;
     /// The place's agents a person's `@agents` calls.
     fn agents(&self) -> Result<Vec<AccountNumber>, Error>;
-    /// Whether its program says its top level goes on as a thread does, the last to answer hearing next.
-    fn top_level_as_thread(&self) -> Result<bool, Error>;
     fn answering(&self) -> Result<Answering, Error>;
 }
 
@@ -120,25 +120,30 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         return Ok(Turn::Nobody);
     }
     let answering = place.answering()?;
-    if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
-        return Ok(Turn::One(answerer));
-    }
     let last = place.last_responder()?.filter(not_author);
-    let listeners_come_first = said.top_level && !place.top_level_as_thread()?;
-    if listeners_come_first {
+    let last_takes_it = match last {
+        Some(last) => takes_untagged(place.who(last)?),
+        None => false,
+    };
+    let last_taking_it = last.filter(|_| last_takes_it);
+    if said.in_room {
+        if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
+            return Ok(Turn::One(answerer));
+        }
         let listening = listening_agents(place)?;
         if let Some(&earliest) = listening.first() {
             let answered_last = last.filter(|account| listening.contains(account));
             return Ok(Turn::One(answered_last.unwrap_or(earliest)));
         }
-    }
-    if let Some(last) = last {
-        let takes_untagged = matches!(
-            place.who(last)?,
-            Who::Agent(Hears::Listens | Hears::Whole | Hears::Unchosen)
-        );
-        if takes_untagged {
+        if let Some(last) = last_taking_it {
             return Ok(Turn::One(last));
+        }
+    } else {
+        if let Some(last) = last_taking_it {
+            return Ok(Turn::One(last));
+        }
+        if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
+            return Ok(Turn::One(answerer));
         }
     }
     for around in answering.around_it_nearest_first {
@@ -150,6 +155,13 @@ pub fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         Some(owner) => Turn::One(owner),
         None => Turn::Nobody,
     })
+}
+
+fn takes_untagged(who: Who) -> bool {
+    matches!(
+        who,
+        Who::Agent(Hears::Listens | Hears::Whole | Hears::Unchosen)
+    )
 }
 
 fn takes_a_call(who: Who) -> bool {

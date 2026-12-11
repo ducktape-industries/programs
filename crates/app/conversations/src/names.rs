@@ -155,8 +155,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Switch { .. }
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
-        | Op::FillResponders { .. }
-        | Op::RegisterHearingAt { .. }
+        | Op::FillDiscussions { .. }
         | Op::RegisterPlaceOf { .. } => Ok(()),
     }
 }

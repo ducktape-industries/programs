@@ -6,8 +6,9 @@ use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
 use crate::attributed::{mentioned, room_mentions};
-use crate::state::{FOLLOWING, HEADS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between};
-use crate::{AccountNumber, MsgRow, Principal};
+use crate::discussion::{Discussion, participants_before, uses_threads};
+use crate::state::{FOLLOWING, HEADS, Stored, stored_between};
+use crate::{AccountNumber, MsgRow};
 
 pub(crate) fn concerned(
     ctx: &QueryCtx,
@@ -39,7 +40,8 @@ fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<Accou
         .into_iter()
         .map(Stored::row)
         .collect();
-    let mut roots = BTreeSet::new();
+    let place_uses_threads = uses_threads(ctx, root_key)?;
+    let mut discussions = BTreeSet::new();
     let mut calls_the_room = false;
     for row in &rows {
         if let Some(notice) = row.notice() {
@@ -47,22 +49,13 @@ fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<Accou
         }
         accounts.extend(mentioned(&row.blocks));
         calls_the_room |= room_mentions(&row.blocks).any(|mention| mention.reaches_people(true));
-        if let Some(root) = row.thread {
-            roots.insert(root);
+        let opens_a_thread_in_a_room = row.thread.is_none() && place_uses_threads;
+        if !opens_a_thread_in_a_room {
+            discussions.insert(Discussion::of_row(row, place_uses_threads));
         }
     }
-    for root in roots {
-        if let Some(row) = stored(ctx, &(id.clone(), root))?.map(Stored::row) {
-            accounts.extend(account_of(&row.author));
-            accounts.extend(mentioned(&row.blocks));
-        }
-        let thread = (id.clone(), root);
-        for ((_, _, who), _) in PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&thread))? {
-            accounts.extend(account_of(&who));
-        }
-        for ((_, _, who), _) in MENTIONED.scan(ctx, MENTIONED.prefix_of(&thread))? {
-            accounts.extend(account_of(&who));
-        }
+    for discussion in discussions {
+        accounts.extend(participants_before(ctx, &discussion, u64::MAX)?);
     }
     let resource_key = crate::address::resource_key(root_key).to_owned();
     accounts.extend(crate::hearing::hearing_all(ctx, root_key, u64::MAX)?);
@@ -72,11 +65,4 @@ fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<Accou
         }
     }
     Ok(accounts)
-}
-
-fn account_of(principal: &Principal) -> Option<AccountNumber> {
-    match principal {
-        Principal::Account(number) => Some(*number),
-        _ => None,
-    }
 }

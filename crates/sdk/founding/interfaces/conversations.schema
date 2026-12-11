@@ -1662,11 +1662,6 @@
               "Op__RegisterPartLabel"
             ],
             [
-              34,
-              "FillResponders",
-              "Op__FillResponders"
-            ],
-            [
               35,
               "SealDevices",
               "Op__SealDevices"
@@ -1697,11 +1692,6 @@
               "Op__PostAccountMls"
             ],
             [
-              41,
-              "RegisterHearingAt",
-              "Op__RegisterHearingAt"
-            ],
-            [
               42,
               "RegisterPlaceOf",
               "Op__RegisterPlaceOf"
@@ -1715,6 +1705,11 @@
               44,
               "AnswerFor",
               "Op__AnswerFor"
+            ],
+            [
+              45,
+              "FillDiscussions",
+              "Op__FillDiscussions"
             ]
           ]
         }
@@ -1994,7 +1989,7 @@
       }
     ],
     [
-      "Op__FillResponders",
+      "Op__FillDiscussions",
       {
         "struct": {
           "fields": {
@@ -2351,25 +2346,6 @@
               [
                 "hearing",
                 "Tags"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RegisterHearingAt",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "hearing",
-                "Tags"
-              ],
-              [
-                "top_level",
-                "TopLevel"
               ]
             ]
           }
@@ -6299,7 +6275,7 @@
                 "bool"
               ],
               [
-                "FillResponders",
+                "FillDiscussions",
                 "Option<(String, u64)>"
               ]
             ]
@@ -6755,6 +6731,10 @@
               [
                 "turn/",
                 "Vec<u64>"
+              ],
+              [
+                "taking-part/",
+                "u64"
               ],
               [
                 "mentioned/",

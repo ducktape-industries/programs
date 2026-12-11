@@ -7,7 +7,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{HEARING, HEARING_TOP_LEVEL, LISTENERS, LISTENING, NOTICES};
+use crate::state::{HEARING, LISTENERS, LISTENING, NOTICES};
 use crate::turn::Hears;
 use crate::{Notices, Resource, Tags};
 
@@ -60,13 +60,11 @@ pub struct Hearing {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum TopLevel {
-    /// A person's untagged message goes first to an agent that listens there, as in a room.
     Listeners = 0,
-    /// It goes on as a thread does: to the agent that answered last there, else the owner.
     AsThread = 1,
 }
 
-pub(crate) fn register(ctx: &ExecCtx, hearing: Tags, top_level: TopLevel) -> Result<(), Error> {
+pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
     let Some(program) = crate::opened::program_of(ctx)? else {
         return Err(unauthorized(
             "RegisterHearing comes from a program, as itself",
@@ -74,25 +72,7 @@ pub(crate) fn register(ctx: &ExecCtx, hearing: Tags, top_level: TopLevel) -> Res
     };
     let program = program.to_string();
     HEARING.put(ctx, &program, &hearing);
-    match top_level {
-        TopLevel::Listeners => {
-            HEARING_TOP_LEVEL.remove(ctx, &program);
-        }
-        TopLevel::AsThread => {
-            HEARING_TOP_LEVEL.put(ctx, &program, &top_level);
-        }
-    }
     Ok(())
-}
-
-pub(crate) fn top_level(ctx: &QueryCtx, root_key: &str) -> Result<TopLevel, Error> {
-    let resource_key = crate::address::resource_key(root_key);
-    let Some(resource) = Resource::of_key(resource_key) else {
-        return Ok(TopLevel::Listeners);
-    };
-    Ok(HEARING_TOP_LEVEL
-        .get(ctx, &resource.program)?
-        .unwrap_or(TopLevel::Listeners))
 }
 
 pub(crate) fn stated(ctx: &QueryCtx, root_key: &str) -> Result<Option<Hearing>, Error> {

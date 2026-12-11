@@ -8,9 +8,9 @@ use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{PageRequest, PageResponse};
 
-use crate::hearing::{Hearing, TopLevel};
+use crate::hearing::Hearing;
 use crate::listen::{InRoom, in_room, listeners, manager, watchers};
-use crate::state::{MENTIONED, MESSAGE_IDS, PARTICIPANTS, TURNS, message};
+use crate::state::{MESSAGE_IDS, TURNS, message};
 use crate::turn::{Hears, Said, Who};
 use crate::{AccountNumber, Block, Kind, Mark, MsgRow, Principal, RoomMention};
 
@@ -86,28 +86,9 @@ pub fn calls_people(row: &MsgRow) -> Option<&'static str> {
     }
 }
 
-fn thread_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
-    let Some(root) = row.thread else {
-        return Ok(Vec::new());
-    };
-    let opened = message(ctx, &row.root_key, root)?;
-    let thread = (crate::state::seq_key(&row.root_key), root);
-    let repliers = PARTICIPANTS
-        .scan(ctx, PARTICIPANTS.prefix_of(&thread))?
-        .into_iter()
-        .filter(|(_, first)| *first < row.seq)
-        .map(|((_, _, author), _)| author);
-    let named = MENTIONED
-        .scan(ctx, MENTIONED.prefix_of(&thread))?
-        .into_iter()
-        .filter(|(_, first)| *first < row.seq)
-        .map(|((_, _, named), _)| named);
-    Ok(std::iter::once(opened.author)
-        .chain(repliers)
-        .chain(named)
-        .filter_map(|principal| principal.account())
-        .chain(mentioned(&opened.blocks))
-        .collect())
+fn taking_part_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
+    let discussion = crate::discussion::of(ctx, row)?;
+    crate::discussion::participants_before(ctx, &discussion, row.seq)
 }
 
 pub(crate) fn relations(
@@ -224,7 +205,7 @@ fn reached(
     row: &MsgRow,
     turn: Vec<AccountNumber>,
 ) -> Result<Vec<Relation>, Error> {
-    let thread = thread_before(ctx, row)?;
+    let thread = taking_part_before(ctx, row)?;
     let listening = listeners(ctx, row)?;
     let watching = watchers(ctx, row)?;
     let calls = |row: &MsgRow| calls_agents(row) || calls_people(row).is_some();
@@ -308,6 +289,7 @@ pub(crate) fn pass_turn(ctx: &ExecCtx, row: &MsgRow, author: Option<&Kind>) -> R
         author: row.author.account(),
         by_person: matches!(author, Some(Kind::User)),
         top_level: row.thread.is_none(),
+        in_room: crate::discussion::in_room(ctx, row)?,
         tags: &tags,
         notice: row.notice().is_some(),
         calls_agents: room_mentions(&row.blocks).any(RoomMention::wakes_agents),
@@ -361,11 +343,6 @@ impl crate::turn::Place for Gathered<'_> {
 
     fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
         Ok(in_room(self.ctx, self.row)?.agents)
-    }
-
-    fn top_level_as_thread(&self) -> Result<bool, Error> {
-        let top_level = crate::hearing::top_level(self.ctx, &self.row.root_key)?;
-        Ok(top_level == TopLevel::AsThread)
     }
 
     fn answering(&self) -> Result<crate::turn::Answering, Error> {

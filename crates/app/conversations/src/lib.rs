@@ -15,6 +15,7 @@ pub use conversations_contract::citations;
 mod concerned;
 mod custom_emoji;
 mod description;
+mod discussion;
 #[cfg(feature = "document")]
 pub mod document;
 mod emoji;
@@ -23,7 +24,7 @@ pub use foreign::{foreign_handle, foreign_of, is_foreign};
 mod examples;
 mod gate;
 pub mod hearing;
-pub use hearing::{Hearing, Level, TopLevel};
+pub use hearing::{Hearing, Level};
 pub mod frame;
 mod index;
 mod leases;
@@ -90,7 +91,8 @@ pub mod tables {
         ACCESS, ANSWERED, COMMITS, EMOJIS, FOLLOWED, FOLLOWING, GROUPS, HEADS, HOOKS, KEY_PACKAGES,
         LEASES, LISTENERS, LISTENING, MENTIONED, MESSAGE_IDS, MESSAGES, MLS_BODIES, NOTICES,
         PARTICIPANTS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS,
-        ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, WELCOMES, WORDS, WRAPS,
+        ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, TAKING_PART, WELCOMES, WORDS,
+        WRAPS,
     };
     pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, PART_HEADS};
 }
@@ -251,17 +253,12 @@ pub enum Op {
     Move { program: String, limit: u32 } = 29,
     #[tool_op(description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
-    #[tool_op(description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused.", example = examples::switch)]
+    #[tool_op(description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused, and the conversation at each place is one discussion, its last responder taking a person's untagged word.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
     #[tool_op(description = "From a program: be told every post at any resource, delivered as deliver followed by the borsh of Posted (the resource, the message's seq and id, its author, the first seq of its thread, its mentions, and whether it is a notice; not its blocks). An empty deliver stops it.", example = examples::watch_posts)]
     WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
-    #[tool_op(description = "Note each part's last responder (the agent that wrote last in a thread or at a place's top level, or that a person's tag in a thread passed the turn to, which an untagged message's turn reads) from the agents' messages kept before conversations noted it: up to limit messages from the key from, in (place, seq) order; a newer one noted already stays. Returns the key to send next, none once every message is read. Anyone may.", returns = Option<(String, u64)>, example = examples::fill_responders)]
-    FillResponders {
-        from: Option<(String, u64)>,
-        limit: u32,
-    } = 34,
     #[tool_op(description = "Start generation of your device group for program's sealed conversations, an MLS group of your own devices, from a device of yours, which becomes its first leaf: generation 0 first, and the next one only once no leaf of the current one is a live device of yours.", example = examples::seal_devices)]
     SealDevices { program: String, generation: u64 } = 35,
     #[tool_op(description = "Commit an MLS change to your device group for program, with its welcome for added devices of yours and chain: the archive key of the epoch it leaves, sealed under the archive key of the epoch it makes.", example = examples::commit_devices)]
@@ -302,11 +299,9 @@ pub enum Op {
         in_timeline: bool,
         generation_id: Vec<u8>,
     } = 40,
-    #[tool_op(description = "From a program, as itself: RegisterHearing, also naming how a person's untagged message at its resources' top level passes the turn. Listeners: as in a room, an agent that listens there takes it first. AsThread: as in a thread, the agent that answered last there takes it, else the owner who hears it whole. It replaces the program's whole registration; RegisterHearing alone means Listeners.", example = examples::register_hearing_at)]
-    RegisterHearingAt { hearing: Tags, top_level: TopLevel } = 41,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
     RegisterPlaceOf { place_of: Tags } = 42,
-    #[tool_op(description = "Say whether you answer at a place: a resource's conversation, or one thread of it (thread its root seq). A person's untagged message said right there then passes its turn to the first to say so, before its listeners and its last responder. One said in a thread or part inside that place passes to you only when no one answers at that thread or part and the agent it answers doesn't take it. answering false takes it back.", example = examples::answer)]
+    #[tool_op(description = "Say whether you answer at a place: a resource's conversation, or one thread of it (thread its root seq). A person's untagged message said right there then passes its turn to the first to say so: at a room's top level before its listeners and its last responder, in a discussion (a thread, or a place that uses no threads) only where no agent that takes it wrote there. One said in a thread or part inside that place passes to you only when no one answers at that thread or part and the agent it answers doesn't take it. answering false takes it back.", example = examples::answer)]
     Answer {
         resource: Resource,
         thread: Option<u64>,
@@ -319,6 +314,11 @@ pub enum Op {
         thread: Option<u64>,
         answering: bool,
     } = 44,
+    #[tool_op(description = "Note the discussion facts of the messages kept before conversations noted them: who takes part in each discussion (everyone who wrote or was tagged there, with the first seq), each discussion's last responder, and the rows those facts were kept in before. Up to limit messages from the key from, in (place, seq) order; the first page (from none) also clears the top-level registrations threads replaced. Returns the key to send next, none once every message is read. Anyone may.", returns = Option<(String, u64)>, example = examples::fill_discussions)]
+    FillDiscussions {
+        from: Option<(String, u64)>,
+        limit: u32,
+    } = 45,
 }
 
 #[derive(
@@ -424,13 +424,7 @@ pub enum Query {
         page: PageRequest,
     } = 8,
     #[ask(Reply::Followed(Followed))]
-    #[reads(
-        state::ACCESS,
-        state::FOLLOWING,
-        state::MESSAGES,
-        state::PARTICIPANTS,
-        state::MENTIONED
-    )]
+    #[reads(state::ACCESS, state::FOLLOWING, state::TAKING_PART)]
     #[tool_query(description = "Where account is in a resource's conversation: following it, and which of roots' threads it follows.", example = examples::followed)]
     #[reads(state::NAMES)]
     Followed {
@@ -484,8 +478,8 @@ pub enum Query {
         state::MESSAGES,
         state::ACCESS,
         state::FOLLOWING,
-        state::PARTICIPANTS,
-        state::MENTIONED,
+        state::TAKING_PART,
+        state::SWITCHES,
         state::LISTENERS
     )]
     #[tool_query(description = "Who a resource's messages after a seq may be meant for.", example = examples::concerned)]
@@ -761,8 +755,8 @@ pub enum Query {
         state::TURNS,
         state::ACCESS,
         state::FOLLOWING,
-        state::PARTICIPANTS,
-        state::MENTIONED,
+        state::TAKING_PART,
+        state::SWITCHES,
         state::LISTENERS,
         state::LISTENING,
         state::NOTICES
@@ -1240,17 +1234,18 @@ fn op_variants_only_append() {
             "Switch",
             "WatchPosts",
             "RegisterPartLabel",
-            "FillResponders",
+            "-",
             "SealDevices",
             "CommitDevices",
             "Archive",
             "AccountKey",
             "PublishAccountKeyPackages",
             "PostAccountMls",
-            "RegisterHearingAt",
+            "-",
             "RegisterPlaceOf",
             "Answer",
             "AnswerFor",
+            "FillDiscussions",
         ]
     );
 }

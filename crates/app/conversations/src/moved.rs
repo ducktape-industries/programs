@@ -8,8 +8,8 @@ use mls_groups::{COMMITS, DEVICE_GROUPS, GROUPS, WELCOMES};
 
 use crate::state::{
     ANSWERED, Body, CLIENTS, EMOJIS, HANDING, HEADS, HOOKS, LISTENERS, LISTENING, MESSAGE_IDS,
-    MLS_BODIES, NOTICES, PARTICIPANTS, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS, SAVED, SAVED_AT,
-    SEALED_BODIES, SEALED_READERS, WATCHERS, WATCHING, WRAPS, Wrapping, newest_first, put_message,
+    MLS_BODIES, NOTICES, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES,
+    SEALED_READERS, WATCHERS, WATCHING, WRAPS, Wrapping, newest_first, put_message,
 };
 use crate::{Emoji, MsgRow, Notices, Resource};
 
@@ -325,11 +325,7 @@ fn message(
     match row.thread {
         Some(root) => {
             let thread_key = crate::state::seq_key(&root_key);
-            REPLIES.insert(ctx, &(thread_key.clone(), root, seq));
-            let taking_part = (thread_key, root, row.author.clone());
-            if !PARTICIPANTS.has(ctx, &taking_part) {
-                PARTICIPANTS.put(ctx, &taking_part, &seq);
-            }
+            REPLIES.insert(ctx, &(thread_key, root, seq));
         }
         None => {
             if let Some(last) = row.last_reply_seq {
@@ -358,7 +354,7 @@ fn message(
         HEADS.put(ctx, &head, &seq);
     }
     if !row.deleted {
-        crate::listen::note(ctx, &row);
+        crate::listen::note(ctx, &row)?;
     }
     let author = crate::listen::author_kind(ctx, &row)?;
     crate::listen::responded(ctx, &row, author.as_ref())?;

@@ -15,7 +15,7 @@ use identity_contract::{Kind, Profile};
 use crate::attributed::{
     AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, TURN, WATCH,
 };
-use crate::state::LAST_RESPONDERS;
+use crate::state::{LAST_RESPONDERS, PARTICIPANTS, TAKING_PART};
 use crate::{Followed, Notices};
 
 const ADA: &[u8] = b"ada-key";
@@ -1211,7 +1211,7 @@ fn reached_answers_the_people_a_post_relates_whom_it_tags_and_the_agent_its_turn
 }
 
 #[test]
-fn fill_responders_notes_the_last_agent_of_each_part_kept_before_it_was_noted() {
+fn fill_discussions_notes_who_takes_part_and_the_last_agent_of_each_discussion_kept_before() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";
     agent_on(&chain, scout, 4);
@@ -1220,12 +1220,13 @@ fn fill_responders_notes_the_last_agent_of_each_part_kept_before_it_was_noted() 
     post_in(&chain, scout, "general", "answer", "an answer", Some(1));
     {
         let mut host = chain.host(crate::PROGRAM).borrow_mut();
-        host.state.retain(|key, _| !LAST_RESPONDERS.owns(key));
+        host.state
+            .retain(|key, _| !LAST_RESPONDERS.owns(key) && !TAKING_PART.owns(key));
     }
     let mut from = None;
     let mut sent = 0;
     loop {
-        let fill = Op::FillResponders { from, limit: 1 };
+        let fill = Op::FillDiscussions { from, limit: 1 };
         let returned = chain.submit(signed(BO), crate::PROGRAM, &fill).unwrap();
         sent += 1;
         from = abi::decode::<Option<(String, u64)>>(&returned).unwrap();
@@ -1235,7 +1236,9 @@ fn fill_responders_notes_the_last_agent_of_each_part_kept_before_it_was_noted() 
     }
     assert_eq!(sent, 2);
     post_in(&chain, BO, "general", "follow", "and then?", Some(1));
-    assert!(held(&chain, chat_source("follow")).contains(&(4, turn())));
+    let follow = held(&chain, chat_source("follow"));
+    assert!(follow.contains(&(4, turn())));
+    assert!(follow.contains(&(1, in_thread())));
 }
 
 #[test]
@@ -1263,7 +1266,7 @@ fn an_untagged_reply_after_an_agents_reply_that_tagged_another_agent_passes_to_i
 }
 
 #[test]
-fn a_persons_untagged_reply_passes_to_the_agent_answering_at_its_thread_over_its_last_responder() {
+fn a_persons_untagged_reply_passes_to_the_agent_that_wrote_last_in_its_thread_over_one_answering() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";
     let quiet: &[u8] = b"quiet-key";
@@ -1271,7 +1274,6 @@ fn a_persons_untagged_reply_passes_to_the_agent_answering_at_its_thread_over_its
     agent_on(&chain, quiet, 5);
     open_general(&chain);
     post(&chain, ADA, "general", "root", "a question");
-    post_in(&chain, quiet, "general", "aside", "an aside", Some(1));
     let answer = |answering: bool| Op::Answer {
         resource: room("general"),
         thread: Some(1),
@@ -1304,18 +1306,23 @@ fn a_persons_untagged_reply_passes_to_the_agent_answering_at_its_thread_over_its
             other => panic!("{other:?}"),
         }
     };
+    post_in(&chain, BO, "general", "first", "anyone?", Some(1));
+    assert_eq!(
+        reached("first"),
+        [1, 4],
+        "no agent wrote there yet: the agent answering there"
+    );
+    post_in(&chain, quiet, "general", "aside", "an aside", Some(1));
     post_in(&chain, BO, "general", "follow", "and then?", Some(1));
     assert_eq!(
         reached("follow"),
-        [1, 4],
-        "the agent answering there, not the last responder"
+        [1, 5],
+        "the agent that wrote last there, over the one answering there"
     );
     chain
         .submit(signed(scout), crate::PROGRAM, &answer(false))
         .unwrap();
     assert!(answering().is_empty());
-    post_in(&chain, BO, "general", "again", "still there?", Some(1));
-    assert_eq!(reached("again"), [1, 5]);
 }
 
 #[test]
@@ -1359,4 +1366,86 @@ fn a_persons_tag_hands_the_thread_to_the_agent_it_tags_before_that_agent_answers
     let more = held(&chain, chat_source("more"));
     assert!(more.contains(&(4, turn())));
     assert!(!more.contains(&(5, turn())));
+}
+
+fn uses_no_threads(chain: &MockChain) {
+    let switch = Op::Switch {
+        switch: crate::Switch::Threads,
+        on: false,
+    };
+    let rooms = Origin::Program(super::rooms::ROOMS.into());
+    chain.submit(rooms, crate::PROGRAM, &switch).unwrap();
+}
+
+#[test]
+fn a_place_that_uses_no_threads_is_one_discussion_told_to_who_wrote_there_before() {
+    let chain = chain();
+    open_general(&chain);
+    uses_no_threads(&chain);
+    post(&chain, BO, "general", "first", "a thought");
+    post(&chain, CY, "general", "second", "another");
+    post(&chain, BO, "general", "third", "and more");
+    assert!(held(&chain, chat_source("second")).contains(&(2, in_thread())));
+    let third = held(&chain, chat_source("third"));
+    assert!(third.contains(&(3, in_thread())));
+    assert!(
+        !third.iter().any(|(account, _)| *account == 2),
+        "never its own author"
+    );
+}
+
+#[test]
+fn a_rooms_top_level_is_not_told_to_who_wrote_there() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, BO, "general", "first", "a thought");
+    post(&chain, CY, "general", "second", "another");
+    assert!(!held(&chain, chat_source("second")).contains(&(2, in_thread())));
+}
+
+#[test]
+fn in_a_place_that_uses_no_threads_the_agent_that_wrote_last_takes_an_untagged_word() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    let quiet: &[u8] = b"quiet-key";
+    agent_on(&chain, scout, 4);
+    agent_on(&chain, quiet, 5);
+    open_general(&chain);
+    uses_no_threads(&chain);
+    let answer = Op::Answer {
+        resource: room("general"),
+        thread: None,
+        answering: true,
+    };
+    chain
+        .submit(signed(scout), crate::PROGRAM, &answer)
+        .unwrap();
+    post(&chain, ADA, "general", "question", "a question");
+    assert!(held(&chain, chat_source("question")).contains(&(4, turn())));
+    post(&chain, quiet, "general", "answer", "an answer");
+    post(&chain, ADA, "general", "follow", "and then?");
+    let follow = held(&chain, chat_source("follow"));
+    assert!(follow.contains(&(5, turn())));
+    assert!(!follow.contains(&(4, turn())));
+}
+
+#[test]
+fn a_thread_kept_in_the_rows_before_takes_its_people_along_on_its_next_reply() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post_in(&chain, CY, "general", "reply", "an answer", Some(1));
+    let kept_before =
+        PARTICIPANTS.key(&(room("general").key(), 1u64, crate::Principal::Account(3)));
+    {
+        let mut host = chain.host(crate::PROGRAM).borrow_mut();
+        host.state.retain(|key, _| !TAKING_PART.owns(key));
+        host.state.insert(kept_before.clone(), abi::encode(&2u64));
+    }
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    let follow = held(&chain, chat_source("follow"));
+    assert!(follow.contains(&(3, in_thread())));
+    assert!(follow.contains(&(1, in_thread())));
+    let host = chain.host(crate::PROGRAM).borrow();
+    assert!(!host.state.contains_key(&kept_before));
 }

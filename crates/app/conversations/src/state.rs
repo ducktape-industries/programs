@@ -18,7 +18,7 @@ type Seq = u64;
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
-pub const HEARING_TOP_LEVEL: Map<String, crate::TopLevel> = Map::new("hearing-top-level/");
+pub const HEARING_TOP_LEVEL: Map<String, crate::hearing::TopLevel> = Map::new("hearing-top-level/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const HANDING: Set<String> = Set::new("handing/");
@@ -42,6 +42,7 @@ pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
 pub const LAST_RESPONDERS: Map<(RootKey, Option<Seq>), (AccountNumber, Seq)> =
     Map::new("last-responder/");
 pub const TURNS: Map<(RootKey, Seq), Vec<AccountNumber>> = Map::new("turn/");
+pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("taking-part/");
 
 pub const MENTIONED: Map<(RootKey, Seq, Principal), Seq> = Map::new("mentioned/");
 pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
@@ -91,6 +92,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     POSTED.table(),
     LAST_RESPONDERS.table(),
     TURNS.table(),
+    TAKING_PART.table(),
     MENTIONED.table(),
     NOTICES.table(),
     WATCHERS.table(),

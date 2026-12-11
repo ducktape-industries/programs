@@ -83,23 +83,27 @@ fn pages_registers_where_it_goes_live_and_hands_only_while_it_holds_notes() {
 }
 
 #[test]
-fn a_page_is_heard_by_default_by_whoever_made_it_and_its_top_level_goes_on_as_a_thread() {
+fn a_page_is_heard_by_default_by_whoever_made_it_and_its_conversation_uses_no_threads() {
     let fresh = MockHost::default();
     Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
     let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let hearing_registered = (fresh.take_emitted().into_iter())
+    let sent: Vec<conversations::Op> = (fresh.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == to)
         .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
-        .any(|op| {
-            matches!(
-                op,
-                conversations::Op::RegisterHearingAt {
-                    top_level: conversations::TopLevel::AsThread,
-                    ..
-                }
-            )
-        });
+        .collect();
+    let hearing_registered =
+        (sent.iter()).any(|op| matches!(op, conversations::Op::RegisterHearing { .. }));
+    let threads_off = sent.iter().any(|op| {
+        matches!(
+            op,
+            conversations::Op::Switch {
+                switch: conversations::Switch::Threads,
+                on: false,
+            }
+        )
+    });
     assert!(hearing_registered);
+    assert!(threads_off);
     let host = seeded();
     let hearing = |id: String| match ask(
         &host,

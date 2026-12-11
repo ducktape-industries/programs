@@ -6,10 +6,8 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
 use identity_contract as role;
 
-use crate::attributed::mentioned;
 use crate::state::{
-    FOLLOWING, LAST_RESPONDERS, LISTENERS, LISTENING, MENTIONED, NOTICES, PARTICIPANTS, Stored,
-    WATCHERS, WATCHING, stored,
+    FOLLOWING, LAST_RESPONDERS, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING,
 };
 use crate::{
     AccountChoice, AccountNumber, Followed, MsgRow, Notices, PageRequest, PageResponse, Principal,
@@ -211,23 +209,15 @@ pub(crate) fn notices_cut(
         .map(|(resource, (_, notices))| (resource, notices)))
 }
 
-pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) {
-    let Some(root) = row.thread else {
-        if let Principal::Account(account) = row.author {
-            crate::order::note_posted_in(ctx, account, &crate::state::seq_key(&row.root_key));
-        }
-        return;
+pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
+    let top_level_author = match (row.thread, &row.author) {
+        (None, Principal::Account(account)) => Some(*account),
+        _ => None,
     };
-    for number in mentioned(&row.blocks) {
-        let key = (
-            crate::state::seq_key(&row.root_key),
-            root,
-            Principal::Account(number),
-        );
-        if !MENTIONED.has(ctx, &key) {
-            MENTIONED.put(ctx, &key, &row.seq);
-        }
+    if let Some(account) = top_level_author {
+        crate::order::note_posted_in(ctx, account, &crate::state::seq_key(&row.root_key));
     }
+    crate::discussion::note(ctx, row)
 }
 
 pub(crate) fn author_kind(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<role::Kind>, Error> {
@@ -249,16 +239,17 @@ pub(crate) fn responded(
     if !by_agent {
         return Ok(());
     }
-    let own_thread = row.thread.is_none().then_some(row.seq);
-    let parts = [Some(row.thread), own_thread.map(Some)];
-    for thread in parts.into_iter().flatten() {
-        hold(ctx, row, thread, agent)?;
+    let discussion = crate::discussion::of(ctx, row)?;
+    hold(ctx, row, discussion.thread, agent)?;
+    if crate::discussion::in_room(ctx, row)? {
+        hold(ctx, row, None, agent)?;
     }
     Ok(())
 }
 
 pub(crate) fn tagged(ctx: &ExecCtx, row: &MsgRow, agent: AccountNumber) -> Result<(), Error> {
-    hold(ctx, row, Some(row.thread.unwrap_or(row.seq)), agent)
+    let discussion = crate::discussion::of(ctx, row)?;
+    hold(ctx, row, discussion.thread, agent)
 }
 
 fn hold(
@@ -280,39 +271,6 @@ pub(crate) fn last_responder(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Acco
     Ok(LAST_RESPONDERS.get(ctx, &part)?.map(|(agent, _)| agent))
 }
 
-pub(crate) fn fill_responders(
-    ctx: &ExecCtx,
-    from: Option<(String, u64)>,
-    limit: u32,
-) -> Result<(), Error> {
-    let mut range = crate::state::MESSAGES.prefix_of(&());
-    if let Some(from) = &from {
-        range.start = crate::state::MESSAGES.key(from);
-    }
-    let read = crate::state::MESSAGES.scan(ctx, range.limit(u64::from(limit) + 1))?;
-    let mut rows = read.into_iter();
-    let mut kinds = std::collections::BTreeMap::new();
-    for (_, kept) in rows.by_ref().take(limit as usize) {
-        let row = kept.row();
-        let Principal::Account(author) = row.author else {
-            continue;
-        };
-        let known = kinds.get(&author).cloned();
-        let author_kind = match known {
-            Some(kind) => kind,
-            None => {
-                let read = kind(ctx, author)?;
-                kinds.insert(author, read.clone());
-                read
-            }
-        };
-        responded(ctx, &row, author_kind.as_ref())?;
-    }
-    let next = rows.next().map(|(key, _)| key);
-    ctx.set_return_data(abi::encode(&next));
-    Ok(())
-}
-
 pub(crate) fn followed(
     ctx: &QueryCtx,
     root_key: String,
@@ -323,17 +281,8 @@ pub(crate) fn followed(
     let room = crate::opened::follows(ctx, &root_key, account).then_some(0);
     let mut threads = Vec::new();
     for &root in roots {
-        let Some(row) = stored(ctx, &(root_key.clone(), root))?.map(Stored::row) else {
-            continue;
-        };
-        let rooted = row.author == me || mentioned(&row.blocks).any(|number| number == account);
-        let thread = (root_key.clone(), root, me.clone());
-        let replied = PARTICIPANTS.get(ctx, &thread)?;
-        let mentioned = MENTIONED.get(ctx, &thread)?;
-        let since = [rooted.then_some(root), replied, mentioned]
-            .into_iter()
-            .flatten()
-            .min();
+        let taking_part = (root_key.clone(), Some(root), me.clone());
+        let since = TAKING_PART.get(ctx, &taking_part)?;
         threads.extend(since.map(|since| (root, since)));
     }
     let direct =

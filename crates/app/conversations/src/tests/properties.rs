@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::MsgRow;
 use crate::index::{entries, place};
-use crate::state::{HEADS, MESSAGES, PARTICIPANTS, REACTIONS, WORDS};
+use crate::state::{HEADS, MESSAGES, REACTIONS, TAKING_PART, WORDS};
 
 struct Rng(u64);
 
@@ -90,25 +90,31 @@ fn in_step(chat: &Talk, seed: u64) {
         }
     }
     let row = |seq: u64| rows.iter().find(|row| row.seq == seq).unwrap();
-    let participants = PARTICIPANTS.all(&chat.reads()).unwrap();
-    for ((_, root, author), first) in &participants {
-        let first_reply = row(*first);
-        let opens_their_part = first_reply.thread == Some(*root) && first_reply.author == *author;
-        assert!(opens_their_part, "seed {seed}: a participant with no reply");
-    }
-    for reply in rows.iter().filter(|row| row.thread.is_some()) {
-        let key = (
-            reply.root_key.clone(),
-            reply.thread.unwrap(),
-            reply.author.clone(),
+    let taking_part = TAKING_PART.all(&chat.reads()).unwrap();
+    for ((_, thread, who), first) in &taking_part {
+        let first_said = row(*first);
+        let in_its_discussion = Some(first_said.thread.unwrap_or(first_said.seq)) == *thread;
+        let named = crate::attributed::mentioned(&first_said.blocks)
+            .any(|number| crate::Principal::Account(number) == *who);
+        let wrote_or_named = first_said.author == *who || named;
+        assert!(
+            in_its_discussion && wrote_or_named,
+            "seed {seed}: one takes part with nothing said there"
         );
-        let first = participants
+    }
+    for said in &rows {
+        let key = (
+            said.root_key.clone(),
+            Some(said.thread.unwrap_or(said.seq)),
+            said.author.clone(),
+        );
+        let first = taking_part
             .iter()
             .find(|(at, _)| *at == key)
             .map(|(_, first)| *first);
         assert!(
-            first.is_some_and(|first| first <= reply.seq),
-            "seed {seed}: a reply whose author takes no part"
+            first.is_some_and(|first| first <= said.seq),
+            "seed {seed}: a message whose author takes no part"
         );
     }
     let newest_first = |held: &dyn Fn(&MsgRow) -> bool| -> Vec<u64> {

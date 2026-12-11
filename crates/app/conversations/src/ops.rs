@@ -10,8 +10,8 @@ use crate::listen::note;
 use crate::mentions::resolve_typed;
 use crate::rules;
 use crate::state::{
-    ANSWERED, HEADS, MESSAGE_IDS, PARTICIPANTS, REACTIONS, REPLIES, ROOTS, message, newest_first,
-    put_message, rooted, toggle,
+    ANSWERED, HEADS, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, message, newest_first, put_message,
+    rooted, toggle,
 };
 use crate::{Block, Carried, Event, MsgRow, Notice, Principal, Reaction, Resource, Told};
 
@@ -96,12 +96,9 @@ pub(crate) fn notify_with(
     let Some((_, seq)) = MESSAGE_IDS.get(ctx, &message_id)? else {
         return Err(wrong_state(format!("notice {message_id} was not written")));
     };
-    let root = message(ctx, &root_key, seq)?.thread.unwrap_or(seq);
-    let following = (crate::state::seq_key(&root_key), root, by);
-    if !PARTICIPANTS.has(ctx, &following) {
-        PARTICIPANTS.put(ctx, &following, &seq);
-    }
-    Ok(())
+    let row = message(ctx, &root_key, seq)?;
+    let discussion = crate::discussion::of(ctx, &row)?;
+    crate::discussion::take_part(ctx, &discussion, by, seq)
 }
 
 pub(crate) fn write_placed(
@@ -160,7 +157,7 @@ fn store_placed(
         thread,
         in_timeline,
     )?;
-    note(ctx, &row);
+    note(ctx, &row)?;
     let author = crate::listen::author_kind(ctx, &row)?;
     crate::attributed::pass_turn(ctx, &row, author.as_ref())?;
     report(ctx, sender, None, &row)?;
@@ -336,7 +333,7 @@ pub(crate) fn placed(
         ..MsgRow::by(author.clone())
     };
     if let Some(root) = thread {
-        answer(ctx, &root_key, root, seq, author)?;
+        answer(ctx, &root_key, root, seq)?;
     }
     if thread.is_none() || in_timeline {
         ROOTS.insert(ctx, &(root_key.clone(), newest_first(seq)));
@@ -351,23 +348,13 @@ pub(crate) fn placed(
     Ok(row)
 }
 
-fn answer(
-    ctx: &ExecCtx,
-    root_key: &str,
-    root: u64,
-    seq: u64,
-    sender: &Principal,
-) -> Result<(), Error> {
+fn answer(ctx: &ExecCtx, root_key: &str, root: u64, seq: u64) -> Result<(), Error> {
     let mut row = message(ctx, root_key, root)?;
     forget_answer(ctx, &row);
     let root_key = crate::state::seq_key(root_key);
     let answered = (root_key.clone(), row.author.clone(), newest_first(seq));
     ANSWERED.put(ctx, &answered, &root);
     REPLIES.insert(ctx, &(root_key.clone(), root, seq));
-    let taking_part = (root_key.clone(), root, sender.clone());
-    if !PARTICIPANTS.has(ctx, &taking_part) {
-        PARTICIPANTS.put(ctx, &taking_part, &seq);
-    }
     row.reply_count += 1;
     row.last_reply_seq = Some(seq);
     put_message(ctx, &row)?;
@@ -418,7 +405,7 @@ pub(crate) fn edit(
     };
     put_message(ctx, &row)?;
     touch_message_for_author_policy(ctx, &old)?;
-    note(ctx, &row);
+    note(ctx, &row)?;
     report(ctx, sender, Some(&old), &row)?;
     tell(
         ctx,

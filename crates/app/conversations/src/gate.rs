@@ -52,14 +52,13 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::PrepareLive { .. }
         | Op::Register { .. }
         | Op::RegisterHearing { .. }
-        | Op::RegisterHearingAt { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Relay { .. }
         | Op::Migrate { .. }
-        | Op::FillResponders { .. }
+        | Op::FillDiscussions { .. }
         | Op::Move { .. }
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. }

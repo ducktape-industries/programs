@@ -46,10 +46,7 @@ conversations asks it on each post and on each unread count, and reads none: a p
 registered no hearing states no default (pages answers a page's maker at All; chat registers
 none). `Query::Hearing { resource }` brokers that hook for readers such as harness, which tells
 an agent's manager when its turn ends with nothing pending on an open place the agent owns.
-`RegisterHearingAt { hearing, top_level }` registers the same and also how its top level
-passes a person's untagged message: `Listeners` (what `RegisterHearing` alone means), as a
-room's does, or `AsThread`, as a thread's does (pages registers `AsThread`). Each registration
-replaces the program's whole one.
+Each registration replaces the program's whole one.
 
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
@@ -61,8 +58,8 @@ as `block:5`) also leaves an activity row, written as the message's author with 
 `activity` with no subject, whose link is the message's path on this network in conversations'
 own form (`ducklink::path`). A notice with no subject is its link, and readers draw it as that
 link, a message's link drawn as its place and the message. It concerns no one and goes no higher. `Threads` (on by default): off, a
-thread reply in any of its resources' conversations is refused `invalid_input`, and replies
-written before stay as they are. `Query::Switches { program }` answers each switch and whether it
+thread reply in any of its resources' conversations is refused `invalid_input`, replies written
+before stay as they are, and the conversation at each place is one discussion (below). `Query::Switches { program }` answers each switch and whether it
 is on. pages turns `NotifyParent` on and `Threads` off; chat turns none.
 
 ## Moving a program's old messages
@@ -417,47 +414,47 @@ The first branch that matches decides:
 - A message that tags anyone passes it to the first tagged agent other than its author that
   didn't turn the place `Off`. Tagging only people passes it to nobody: they get the mention.
 - An untagged message a person didn't write passes it to nobody.
-- A person's untagged message passes it to an agent that answers at the message's own part
-  (`Answer`: its thread, or the top level it is said at): the first to say so, whoever wrote last
-  there, so a builder bound to a place keeps it when a reviewer binds there later. One that turned
-  the place `Off` is skipped, and a cut to `Mentions` does not stop it, since answering there is
-  its own word that the place is its to take. Where no agent answers at its own part, the
-  branches below decide. An agent answering at a part around it (a thread's place, a part's
-  resource) is not the one a reply answers: it takes the message only after the agent the
-  message answers, as the next branch says.
-- A person's untagged top-level message passes it to an agent that listens there, by its choice
-  or as the owner the resource's program has hear everything: of them, the top level's last
-  responder (below), else the one that chose first, the owner before anyone. With none listening, and
-  in a thread, it goes to that part's last responder (the thread, its root included, or the
-  place's top level) unless that agent cut the place to `Mentions` or turned it `Off`;
-  else to the first agent answering at a part around it, the nearest part first; else to the
-  owner the resource's program has hear everything, which hears its threads too;
-  else to nobody. An agent that chose Listen hears only the top level: a thread no agent
-  answered there reaches it by a tag.
-- A program whose top level goes on as a thread (`RegisterHearingAt` with `AsThread`; pages,
-  whose page conversation has no threads) skips the listeners: its top level passes an untagged
-  message as a thread does, to its last responder, else to the owner it has hear
-  everything, else to nobody.
+- Every message is said in one discussion, and the resource program's `Threads` switch alone
+  says which. Where the program uses threads (the default), a thread is a discussion: a reply is
+  said in its thread and a top-level message opens the thread it roots, while the top level
+  itself is a room its listeners hear. Where the program turned `Threads` off (pages, task,
+  quickchat), the conversation at each place (the resource's own, or one part's such as
+  `block:5`) is one discussion, and every message there is said in it.
+- A person's untagged message said in a discussion passes it to that discussion's last
+  responder (below) unless that agent cut the place to `Mentions` or turned it `Off`; where no
+  such agent wrote there, to the first agent to say it answers there (`Answer`). One answering
+  there that turned the place `Off` is skipped, and a cut to `Mentions` does not stop it, since
+  answering there is its own word that the place is its to take.
+- A person's untagged message at a room's top level passes it to the first agent answering
+  there, else to an agent that listens there, by its choice or as the owner the resource's
+  program has hear everything: of them, the room's last responder (below), else the one that
+  chose first, the owner before anyone. With none listening, it goes to the room's last
+  responder unless that agent cut the place to `Mentions` or turned it `Off`. An agent that chose
+  Listen hears only a room's top level: a thread no agent answered there reaches it by a tag.
+- Where those find no one, it goes to the first agent answering at a part around it (a thread's
+  room, a part's resource), the nearest part first; else to the owner the resource's program has
+  hear everything, which hears its threads too; else to nobody.
 
 `Answer { resource, thread, answering }` is its sender's word that it answers at a resource's
 conversation or one thread of it (`thread` its root seq), kept in `ANSWERING` with the height it
 said so until it says `answering: false`; `Query::Answering { resource, thread, page }` pages who
 answers there, in account order. harness says it for each place an agent's conversation is bound
-to, so a person writing where a builder is bound reaches that builder, not whoever answered there
-before, while a reply in a thread of a place bound whole still goes to the agent it answers;
-where several are bound, the first bound holds the place (the builder that opened a
+to, so a person writing at a room's top level where a builder is bound reaches that builder
+before any listener, and one writing in a discussion no agent wrote in yet reaches it, while a
+reply in a thread of a place bound whole still goes to the agent it answers; where several are
+bound, the first bound holds the place (the builder that opened a
 change, before the reviewer bound to review it). `AnswerFor { account, resource, thread,
 answering }` is the same word said by the program identity names as the account's script, as
 itself and whatever the account's standing: the program that binds an agent to a place is the
 one that takes its word back when it lets the place go, also once the agent is suspended or
 revoked and can say nothing of its own.
 
-An agent's post makes it its part's last responder (`LAST_RESPONDERS`), a newer post only, and a
-top-level post the last responder of the thread it roots too. A person's message whose tag
-passes the turn to an agent makes that agent the last responder of the thread it is said in, or
-of the thread it roots when it is said at the top level, so a person's untagged reply after a
-tag goes to the agent tagged, also before it has answered. A tag never moves the top level's
-last responder: an untagged top-level message still goes to listeners and posts alone. A post
+An agent's post makes it its discussion's last responder (`LAST_RESPONDERS`), a newer post only,
+and a top-level post in a room the room's last responder too. A person's message whose tag
+passes the turn to an agent makes that agent the last responder of the discussion it is said in,
+so a person's untagged message after a tag goes to the agent tagged, also before it has
+answered. A tag never moves a room's last responder: an untagged top-level message there still
+goes to listeners and posts alone. A post
 keeps whom its turn went to (`TURNS`), and its edit relates the same accounts again, so
 attribution sees nothing new and nobody wakes twice; deleting it takes the turn back.
 `Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by
@@ -465,9 +462,17 @@ itself: each person it relates to, each account it tags and each agent its turn 
 same relations and muting `report` tells attribution; an agent it relates only by a thread,
 listening or watching is not among them, since that relation wakes no one. A program told of a
 post (`WatchPosts`) leaves them out of a notice of it, so nobody is told one post twice.
-`FillResponders { from, limit }` (anyone) notes the last responders of the messages kept before
-conversations noted them: `limit` messages from the key `from`, in (place, seq) order, answering
-the key to send next, none once every message is read; a newer responder noted already stays.
+Who takes part in each discussion is one table, `TAKING_PART`: (place, the thread's root seq or
+none for a place that uses no threads, account) to the first seq they wrote or were tagged at
+there, noted as each message lands. attribution is told them as a message's thread people
+(`thread`), `Query::Concerned` answers them to a notifier, and `Query::Followed` reads a
+thread's from it. `FillDiscussions { from, limit }` (anyone) notes the discussion facts of the
+messages kept before conversations noted them, each discussion's people and last responder, and
+moves the rows those people were kept in before (`PARTICIPANTS`, `MENTIONED`) into
+`TAKING_PART`: `limit` messages from the key `from`, in (place, seq) order, answering the key to
+send next, none once every message is read; a newer responder noted already stays. Its first
+page also clears the top-level registrations (`HEARING_TOP_LEVEL`) the `Threads` switch
+replaced. A reply in a thread whose people are still in the old rows moves them as it lands.
 
 ## Notices
 

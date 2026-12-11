@@ -270,16 +270,6 @@ pub(crate) fn register_hearing() -> Op {
     }
 }
 
-pub(crate) fn register_hearing_at() -> Op {
-    Op::RegisterHearingAt {
-        hearing: Tags {
-            query: 62,
-            reply: 52,
-        },
-        top_level: crate::TopLevel::AsThread,
-    }
-}
-
 pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }
@@ -374,8 +364,8 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
-pub(crate) fn fill_responders() -> Op {
-    Op::FillResponders {
+pub(crate) fn fill_discussions() -> Op {
+    Op::FillDiscussions {
         from: None,
         limit: 500,
     }

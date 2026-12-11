@@ -462,9 +462,11 @@ however it is written: a chat channel or thread given as its room's resource add
 and what is heard there meet. Each place a conversation is bound to is its agent's word to
 conversations that it answers there (`Answer`), said as `OpenThread`, `OpenWork`, `Bind` or
 `BindFor` binds it and taken back as `Close` lets it go (`Renew` keeps it), so a person's
-untagged message there passes its turn to the agent bound there first, not to whoever wrote
-last; a reply in a thread of a channel bound whole still goes to the agent it answers, as
-conversations' turn rule says. An agent a forge change names as its reviewer says none at that change: the review
+untagged message at a room's top level there passes its turn to the agent bound there first,
+and one said in a discussion (a thread, or a place that uses no threads) reaches it when no
+agent that takes it wrote there, the last agent that wrote there taking it otherwise; a reply in
+a thread of a channel bound whole still goes to the agent it answers, as conversations' turn
+rule says. An agent a forge change names as its reviewer says none at that change: the review
 request is where it hears the change, and the change's questions stay its author's. A place in a part of a resource (a page's block) is not one `Answer` names, so harness
 says none for it. harness says the word for the agent as itself (conversations' `AnswerFor`, which
 takes it from the program identity names as the account's script): only for an agent that acts,

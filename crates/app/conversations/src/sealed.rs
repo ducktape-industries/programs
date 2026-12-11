@@ -70,13 +70,12 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::RemoveEmoji { .. }
         | Op::Register { .. }
         | Op::RegisterHearing { .. }
-        | Op::RegisterHearingAt { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }
-        | Op::FillResponders { .. }
+        | Op::FillDiscussions { .. }
         | Op::Move { .. }
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. } => return None,
