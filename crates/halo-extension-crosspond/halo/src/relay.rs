@@ -436,13 +436,7 @@ pub(crate) async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
             })
             .collect(),
     };
-    let (again, reproved) = hosted::prove(ctx, &paged).await?;
-    let moved = again != height;
-    if moved {
-        return Err(program::wrong_state(
-            "the newest close moved while its rows were paged back; the next head tries again",
-        ));
-    }
+    let (_, reproved) = hosted::prove(ctx, &paged).await?;
     for ((at, _), row) in back.iter().zip(reproved.rows) {
         found[*at] = row.found;
     }
