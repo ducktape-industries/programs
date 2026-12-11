@@ -378,6 +378,10 @@ fn a_keyed_request_names_its_key_in_each_header_the_codex_cli_sends_for_its_sess
         named(codex::headers(&keyed), "openai-beta").as_deref(),
         Some("responses=experimental")
     );
+    assert_eq!(
+        named(codex::headers(&unkeyed), "version").as_deref(),
+        Some(codex::CLIENT_VERSION)
+    );
 }
 
 #[test]

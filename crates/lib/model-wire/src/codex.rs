@@ -14,13 +14,18 @@ use crate::{
 pub const PROVIDER: &str = "openai";
 pub const INSTRUCTIONS: &str = "The developer message that opens this conversation, when there is one, carries your instructions.";
 pub const RESPONSES: &str = "/responses";
-pub const CLIENT_VERSION: &str = "0.165.0";
+pub const CLIENT_VERSION: &str = "0.177.1";
+const CLIENT_VERSION_HEADER: &str = "version";
 const RETRY_AFTER: &str = "retry-after";
 const FORMAT_UNASKED: &str = "png";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];
 
 pub fn listed() -> String {
     format!("/models?client_version={CLIENT_VERSION}")
+}
+
+pub fn client_version_headers() -> Vec<(String, String)> {
+    vec![(CLIENT_VERSION_HEADER.to_owned(), CLIENT_VERSION.to_owned())]
 }
 
 pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
@@ -67,7 +72,10 @@ pub fn headers(request: &Request) -> Vec<(String, String)> {
             .iter()
             .map(move |name| ((*name).to_owned(), key.clone()))
     });
-    fixed.chain(session).collect()
+    fixed
+        .chain(client_version_headers())
+        .chain(session)
+        .collect()
 }
 
 fn effort(thinking: Thinking) -> &'static str {

@@ -8,6 +8,11 @@ adapters. A provider's field names appear only in its adapter's module: `anthrop
 a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
 `https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
 prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
+Every request the `codex` adapter sends names the Codex release whose wire it speaks,
+`codex::CLIENT_VERSION`: the model list as `/models?client_version=` and the `version` header,
+each turn and summary as the `version` header, as the Codex CLI does. The Codex surface lists only
+the models that release may use, so the number moves when this adapter is brought to a newer Codex
+release, and only then.
 
 ## Asks the model extension answers
 

@@ -1,5 +1,5 @@
 use model_wire::adapt::{self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Provider, Summarizing};
-use model_wire::{Message, Request, Target, UserBlock};
+use model_wire::{Message, Request, Target, UserBlock, codex};
 
 fn request(target: Target) -> Request {
     Request {
@@ -133,7 +133,14 @@ fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
     let spelled = (anthropic.method.as_str(), anthropic.target.as_str());
     assert_eq!(spelled, ("GET", "/v1/models?limit=1000"));
     let openai = adapt::head(Provider::Codex, &Ask::Models, &asked, false).unwrap();
-    assert_eq!(openai.target, "/models?client_version=0.165.0");
+    let claimed = codex::CLIENT_VERSION;
+    assert_eq!(openai.target, format!("/models?client_version={claimed}"));
+    let version = ("version".to_owned(), claimed.to_owned());
+    assert_eq!(openai.headers, vec![version.clone()]);
+    let turn = adapt::head(Provider::Codex, &Ask::Turn, &asked, false).unwrap();
+    assert!(turn.headers.contains(&version));
+    let summary = adapt::head(Provider::Codex, &Ask::Summary, &asked, false).unwrap();
+    assert!(summary.headers.contains(&version));
     let read = |provider: Provider, body: &str| {
         let read = adapt::read(provider, &Ask::Models, 200, &[], body.as_bytes(), 0);
         let listed: serde_json::Value = serde_json::from_slice(&read.body).unwrap();

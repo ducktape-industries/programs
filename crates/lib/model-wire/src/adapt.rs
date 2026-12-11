@@ -190,7 +190,7 @@ pub fn head(
         (Provider::Codex, Ask::Models) => Head {
             method: "GET".to_owned(),
             target: codex::listed(),
-            headers: Vec::new(),
+            headers: codex::client_version_headers(),
             streams: false,
         },
     };
