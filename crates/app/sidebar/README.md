@@ -89,24 +89,26 @@ name), else in Open. A group named by a title's prefix (`tf/`) so holds those ro
 its own. Removing a row drops its `in/` key in the same write; removing a group drops its `group/`
 key and every `in/` key naming it, so its rows go to Open, and its groups move up a level.
 
-The view shows one of three ways, picked at its top and kept with the view's state on the device:
+Starred sits at the top, above the mode picker, the same in every mode: the user's starred rows in
+the order they put them, a starred row dragged onto another taking its place. Below the picker the
+view shows one of three ways, picked there and kept with the view's state on the device:
 
-- Group: Starred, then each group as a folding head with its rows and its groups one step in, then
-  Open. A folded head that holds a marked row, or a group under it that does, shows the mark. A row
-  dragged onto another row takes that row's place in its section (into that row's group, or into
-  Open); one dragged onto a group's head goes last in that group.
-- Linear: Starred, then Open, every row in the order the user put it, as one list; a row dragged
-  onto another of its section takes its place.
-- Resources: Starred, then every program `slot.rail` names in its order (the programs of one group,
-  their view's `GROUP`, under one folder; a group named `Settings` is left to the app's Settings).
-  A program whose notifier lists (`slot.listed` or `slot.folder_listed`) shows a chevron and stacks
-  its list when pressed; any other opens its own view. A stacked level follows `slot.folder_list`
-  where its notifier answers by level, else `slot.list`, for as many rows as the column fits, and
-  More follows that many more; a folder stacks its own level, with the folder's own row first where
-  it has one. Each level under the top one stays as a narrow band at the left, and pressing a band
-  goes back to that level. Each level is a page of its depth (`page_depth`), so the host slides it
-  in as it stacks and out as it goes. Only the level on top is followed, and Search offers its rows beside the
-  user's rows. A list that fails or whose notifier stops says so at the level's end.
+- Group: each group as a folding head with its rows and its groups one step in, then Open. A
+  folded head that holds a marked row, or a group under it that does, shows the mark. A row dragged
+  onto another row takes that row's place in its section (into that row's group, or into Open); one
+  dragged onto a group's head goes last in that group.
+- Linear: Open, every row that is not starred in the order the user put it, as one list; a row
+  dragged onto another of its section takes its place.
+- Resources: every program `slot.rail` names in its order (the programs of one group, their view's
+  `GROUP`, under one folder; a group named `Settings` is left to the app's Settings). A program
+  whose notifier lists (`slot.listed` or `slot.folder_listed`) shows a fold, and pressing it unfolds
+  its list under it in place, every line above and below staying as it was; any other opens its
+  own view. An unfolded list follows `slot.folder_list` where its notifier answers by level, else
+  `slot.list`, for as many rows as the column fits, and More follows that many more; a folder
+  unfolds its own level under it the same way, with the folder's own row first where it has one,
+  and pressing an unfolded line folds it. Any number of lists stay unfolded at once; the view keeps
+  which ones with its state, follows each while it shows, and Search offers their rows beside the
+  user's rows. A list that fails or whose notifier stops says so at its end.
 
 The + at the top offers New group and a New for each row `slot.creatables` names (New chat, New
 page); a group's head, by a right press or the Menu key, offers the same, made inside it, then
@@ -114,11 +116,12 @@ Rename and Delete. A new group is named in place. A thing made from a group's me
 group: when `slot.create` answers `Made`, the view writes the item's `in/` key at the group's end at
 once, so its row lands there whether it came before or comes after, across a reload too.
 
-The list is one keyboard stop: ↑ ↓ pick a row, and Enter presses it. In Group, → unfolds a folded
-group and, on an unfolded one, picks its first row; ← on a row in a group picks the group's head,
-on an unfolded head folds it, on a folded one picks the group above. In Resources, → on a program
-with a list or a folder stacks its level, picking its first row; ← and Escape take the top level
-away, picking again the row it was entered by; a phone's Back does the same. Linear has no levels.
+Starred and the list are each one keyboard stop: ↑ ↓ pick a row, and Enter presses it. In Group, →
+unfolds a folded group and, on an unfolded one, picks its first row; ← on a row in a group picks
+the group's head, on an unfolded head folds it, on a folded one picks the group above. Resources
+walks its lines the same way: → unfolds a program's list or a folder and, on an unfolded one, picks
+its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
+Linear has no levels.
 
 A row shows its program's icon, as that program's view manifest names it (its code from the
 programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network

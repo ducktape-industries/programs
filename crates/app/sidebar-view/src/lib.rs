@@ -30,7 +30,7 @@ use view::store::Store;
 use view::{Point, Task, TextField};
 
 use model::{GROUP, Group, IN, Kept, OPEN, Onto, OpenItem, PUSHED, Placed, Rows, Section, Writes};
-use resources::{Band, Glyph, Line, Stage};
+use resources::Line;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Sidebar {
@@ -41,7 +41,7 @@ pub struct Sidebar {
     #[serde(default)]
     folded: BTreeSet<u64>,
     #[serde(default)]
-    stack: Vec<Stacked>,
+    unfolded: BTreeSet<Node>,
     #[serde(skip)]
     picked: Option<Spot>,
     #[serde(skip)]
@@ -73,7 +73,7 @@ pub struct Sidebar {
     #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(skip)]
-    followed: Option<(Level, Fold)>,
+    followed: BTreeMap<Level, Fold>,
     #[serde(skip)]
     fits: u32,
     #[serde(skip)]
@@ -93,10 +93,10 @@ const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
 const MORE: &str = "More";
 const SETTINGS_GROUP: &str = "Settings";
-const RESOURCES: &str = "Resources";
 const NEW_GROUP: &str = "New group";
 const NAMING: &str = "group-naming";
 const LIST: &str = "sidebar-list";
+const STARRED: &str = "sidebar-starred";
 const MENU: &str = "sidebar-menu";
 
 /// Which of its three ways the sidebar shows.
@@ -112,26 +112,25 @@ impl Mode {
     const ALL: [Mode; 3] = [Mode::Group, Mode::Linear, Mode::Resources];
 }
 
-/// A level stacked in Resources and the row picked under it as it was entered, picked again as it
-/// goes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Stacked {
-    stage: Stage,
-    left: Option<Spot>,
+/// What unfolds in Resources: a rail group, or a program's list at its top or in one of its folders.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Node {
+    Shelf(String),
+    Level(Level),
 }
 
 /// A row the sidebar can pick, whichever way it shows: an item's row, a group's head, or a line of
 /// Resources.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
     Row(String),
     Group(u64),
     Shelf(String),
     Program(String),
-    Own,
-    Folder(String),
-    Entry(String),
-    End,
+    Own(String, String),
+    Folder(String, String),
+    Entry(String, String),
+    End(Level),
 }
 
 /// The open menu: the group it was opened on (none for the + menu), where it shows once that is
@@ -272,7 +271,7 @@ impl View for Sidebar {
         cx.follow::<WatchSlotListed>((), |view, listed, cx| match listed {
             Ok(listed) => {
                 view.listed = listed.programs.into_iter().collect();
-                view.follow_stage(cx);
+                view.follow_unfolded(cx);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the slot's listed programs", &refusal),
@@ -281,7 +280,7 @@ impl View for Sidebar {
         cx.follow::<WatchSlotFolderListed>((), |view, listed, cx| match listed {
             Ok(listed) => {
                 view.folder_listed = listed.programs.into_iter().collect();
-                view.follow_stage(cx);
+                view.follow_unfolded(cx);
                 cx.notify();
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -301,7 +300,7 @@ impl View for Sidebar {
             Ok(rail) => {
                 view.rail = rail;
                 view.ask_icons(cx);
-                view.follow_stage(cx);
+                view.follow_unfolded(cx);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the slot's rail", &refusal),
@@ -444,7 +443,7 @@ impl Sidebar {
                 });
             }
         }
-        if let Some(((program, _), fold)) = &self.followed {
+        for ((program, _), fold) in &self.followed {
             for row in &fold.rows {
                 let FolderRow::Item(listed) = row else {
                     continue;
@@ -642,7 +641,7 @@ impl Sidebar {
             return;
         }
         (self.mode, self.picked, self.menu, self.drag) = (mode, None, None, None);
-        self.follow_stage(cx);
+        self.follow_unfolded(cx);
         cx.notify();
     }
 
@@ -671,20 +670,16 @@ impl Sidebar {
                 let link = self.link(program, &[]);
                 self.open(link, cx);
             }
-            Spot::Shelf(_) | Spot::Program(_) | Spot::Folder(_) => self.step_in(spot, cx),
-            Spot::Own => {
-                let own = self
-                    .top_level()
-                    .and_then(|(program, own)| Some((program, own?)));
-                let link = own.and_then(|(program, own)| self.listed_link(&program, &own));
+            Spot::Shelf(_) | Spot::Program(_) | Spot::Folder(..) => {
+                if let Some(node) = self.node_of(spot) {
+                    self.toggle(node, cx);
+                }
+            }
+            Spot::Own(program, item) | Spot::Entry(program, item) => {
+                let link = self.listed_link(program, item);
                 self.open(link, cx);
             }
-            Spot::Entry(item) => {
-                let program = self.top_level().map(|(program, _)| program);
-                let link = program.and_then(|program| self.listed_link(&program, item));
-                self.open(link, cx);
-            }
-            Spot::End => self.more(cx),
+            Spot::End(level) => self.more(level, cx),
         }
         cx.notify();
     }
@@ -696,7 +691,7 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let at = self.picked_at(spots);
+        let at = self.picked_at(spots).unwrap_or(0);
         let Some(spot) = spots.get(at).cloned() else {
             return;
         };
@@ -717,11 +712,9 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn picked_at(&self, spots: &[Spot]) -> usize {
-        let picked = self.picked.as_ref();
-        (spots.iter())
-            .position(|spot| Some(spot) == picked)
-            .unwrap_or(0)
+    fn picked_at(&self, spots: &[Spot]) -> Option<usize> {
+        let picked = self.picked.as_ref()?;
+        spots.iter().position(|spot| spot == picked)
     }
 
     fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
@@ -735,9 +728,20 @@ impl Sidebar {
                     }
                 }
             },
-            (Mode::Resources, Spot::Shelf(_) | Spot::Folder(_)) => self.step_in(spot, cx),
-            (Mode::Resources, Spot::Program(program)) if self.by_level(program).is_some() => {
-                self.step_in(spot, cx)
+            (Mode::Resources, _) => {
+                let Some(node) = self.node_of(spot) else {
+                    return;
+                };
+                match self.unfolded.insert(node) {
+                    true => self.follow_unfolded(cx),
+                    false => {
+                        let inside =
+                            next.filter(|next| self.resource_parent(next).as_ref() == Some(spot));
+                        if let Some(inside) = inside {
+                            self.picked = Some(inside.clone());
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -762,8 +766,18 @@ impl Sidebar {
                 }
             },
             (Mode::Resources, _) => {
-                let depth = self.stack.len().saturating_sub(1);
-                self.back_to(depth, cx);
+                let unfolded = (self.node_of(spot)).filter(|node| self.unfolded.contains(node));
+                match unfolded {
+                    Some(node) => {
+                        self.unfolded.remove(&node);
+                        self.follow_unfolded(cx);
+                    }
+                    None => {
+                        if let Some(parent) = self.resource_parent(spot) {
+                            self.picked = Some(parent);
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -1023,111 +1037,101 @@ impl Sidebar {
         }
     }
 
-    fn top_level(&self) -> Option<(String, Option<String>)> {
-        match &self.stack.last()?.stage {
-            Stage::Level { program, own, .. } => Some((program.clone(), own.clone())),
-            Stage::Shelf(_) => None,
-        }
-    }
-
-    fn step_in(&mut self, spot: &Spot, cx: &mut Context<Self>) {
-        let stage = match spot {
-            Spot::Shelf(name) => Some(Stage::Shelf(name.clone())),
+    fn node_of(&self, spot: &Spot) -> Option<Node> {
+        match spot {
+            Spot::Shelf(name) => Some(Node::Shelf(name.clone())),
             Spot::Program(program) => {
-                let row = self.rail.rows.iter().find(|row| row.program == *program);
-                let title = row.map_or_else(|| program.clone(), |row| row.label.clone());
-                Some(Stage::Level {
-                    program: program.clone(),
-                    folder: None,
-                    title,
-                    own: None,
-                })
+                let lists = self.by_level(program).is_some();
+                lists.then(|| Node::Level((program.clone(), None)))
             }
-            Spot::Folder(path) => self.folder_stage(path),
+            Spot::Folder(program, path) => Some(Node::Level((program.clone(), Some(path.clone())))),
             _ => None,
-        };
-        let Some(stage) = stage else {
-            return;
-        };
-        let left = self.picked.take().or_else(|| Some(spot.clone()));
-        self.stack.push(Stacked { stage, left });
-        self.follow_stage(cx);
+        }
+    }
+
+    fn toggle(&mut self, node: Node, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(&node) {
+            self.unfolded.insert(node);
+        }
+        self.follow_unfolded(cx);
         cx.notify();
     }
 
-    fn folder_stage(&self, wanted: &str) -> Option<Stage> {
-        let ((program, _), fold) = self.followed.as_ref()?;
-        fold.rows.iter().find_map(|row| match row {
-            FolderRow::Folder { path, title, own } if path == wanted => Some(Stage::Level {
-                program: program.clone(),
-                folder: Some(path.clone()),
-                title: title.clone(),
-                own: own.clone(),
-            }),
-            _ => None,
-        })
+    fn resource_parent(&self, spot: &Spot) -> Option<Spot> {
+        let lines = self.resource_lines();
+        let at = lines.iter().position(|(_, line)| spot_of(line) == *spot)?;
+        let depth = lines[at].0;
+        (lines[..at].iter().rev())
+            .find(|(above, _)| *above < depth)
+            .map(|(_, line)| spot_of(line))
     }
 
-    fn back_to(&mut self, depth: usize, cx: &mut Context<Self>) {
-        let Some(left) = self.stack.get(depth).map(|stacked| stacked.left.clone()) else {
-            return;
+    fn follow_unfolded(&mut self, cx: &mut Context<Self>) {
+        let wanted: BTreeMap<Level, bool> = match self.mode {
+            Mode::Resources => (self.resource_lines().into_iter())
+                .filter_map(|(_, line)| self.followed_by(line))
+                .collect(),
+            _ => BTreeMap::new(),
         };
-        self.stack.truncate(depth);
-        self.picked = left;
-        self.follow_stage(cx);
-        cx.notify();
-    }
-
-    fn follow_stage(&mut self, cx: &mut Context<Self>) {
-        let wanted = match (self.mode, self.stack.last().map(|stacked| &stacked.stage)) {
-            (
-                Mode::Resources,
-                Some(Stage::Level {
-                    program, folder, ..
-                }),
-            ) => {
-                let by_level = match folder {
-                    Some(_) => self.folder_listed.contains(program).then_some(true),
-                    None => self.by_level(program),
-                };
-                by_level.map(|by_level| ((program.clone(), folder.clone()), by_level))
-            }
-            _ => None,
-        };
-        let same = |level: &Level| (self.followed.as_ref()).is_some_and(|(at, _)| at == level);
-        let kept = wanted.as_ref().is_some_and(|(level, _)| same(level));
-        if !kept {
-            let let_go = self.followed.take().is_some();
-            if let_go {
-                self.offer_findable(cx);
+        let held = self.followed.len();
+        self.followed.retain(|level, _| wanted.contains_key(level));
+        if self.followed.len() != held {
+            self.offer_findable(cx);
+        }
+        for (level, by_level) in wanted {
+            let kept = (self.followed.get(&level))
+                .is_some_and(|fold| !fold.ended() & (fold.by_level == by_level));
+            if !kept {
+                self.follow_level(level, by_level, self.fits.max(1), cx);
             }
         }
-        let Some((level, by_level)) = wanted else {
-            return;
-        };
-        let followed = (self.followed.as_ref())
-            .is_some_and(|(_, fold)| !fold.ended() & (fold.by_level == by_level));
-        if !followed {
-            self.follow_level(level, by_level, self.fits.max(1), cx);
+    }
+
+    fn followed_by(&self, line: Line) -> Option<(Level, bool)> {
+        match line {
+            Line::Program {
+                program,
+                unfolded: true,
+                ..
+            } => {
+                let by_level = self.by_level(&program)?;
+                Some(((program, None), by_level))
+            }
+            Line::Folder {
+                program,
+                path,
+                unfolded: true,
+                ..
+            } => {
+                let by_level = self.folder_listed.contains(&program);
+                by_level.then_some(((program, Some(path)), true))
+            }
+            _ => None,
         }
     }
 
     fn refit(&mut self, cx: &mut Context<Self>) {
-        let wider = (self.followed.as_ref())
+        let wider: Vec<(Level, bool)> = (self.followed.iter())
             .filter(|(_, fold)| fold.limit < self.fits)
-            .map(|(level, fold)| (level.clone(), fold.by_level));
-        match wider {
-            Some((level, by_level)) => self.follow_level(level, by_level, self.fits, cx),
-            None => self.follow_stage(cx),
+            .map(|(level, fold)| (level.clone(), fold.by_level))
+            .collect();
+        for (level, by_level) in wider {
+            self.follow_level(level, by_level, self.fits, cx);
         }
+        self.follow_unfolded(cx);
     }
 
-    fn more(&mut self, cx: &mut Context<Self>) {
-        let Some((level, fold)) = &self.followed else {
+    fn more(&mut self, level: &Level, cx: &mut Context<Self>) {
+        let Some(fold) = self.followed.get(level) else {
             return;
         };
-        let (level, limit, by_level) = (level.clone(), fold.limit, fold.by_level);
-        self.follow_level(level, by_level, limit.saturating_add(self.fits.max(1)), cx);
+        let (limit, by_level) = (fold.limit, fold.by_level);
+        self.follow_level(
+            level.clone(),
+            by_level,
+            limit.saturating_add(self.fits.max(1)),
+            cx,
+        );
     }
 
     fn follow_level(&mut self, level: Level, by_level: bool, limit: u32, cx: &mut Context<Self>) {
@@ -1153,13 +1157,7 @@ impl Sidebar {
                 })
             }
         };
-        let another = (self.followed.as_ref()).is_none_or(|(at, _)| *at != level);
-        if another {
-            self.followed = Some((level, Fold::default()));
-        }
-        let Some((_, fold)) = self.followed.as_mut() else {
-            return;
-        };
+        let fold = self.followed.entry(level).or_default();
         if fold.by_level != by_level {
             fold.rows.clear();
         }
@@ -1177,7 +1175,7 @@ impl Sidebar {
         listing: Result<FolderListing, Error>,
         cx: &mut Context<Self>,
     ) {
-        let Some((_, fold)) = self.followed.as_mut().filter(|(at, _)| at == level) else {
+        let Some(fold) = self.followed.get_mut(level) else {
             return;
         };
         fold.state = match listing {
@@ -1194,133 +1192,136 @@ impl Sidebar {
             fold.rows.clear();
         }
         self.offer_findable(cx);
+        self.follow_unfolded(cx);
         cx.notify();
     }
 
-    fn resource_lines(&self) -> Vec<Line> {
-        let stage = self.stack.last().map(|stacked| &stacked.stage);
-        match stage {
-            None => {
-                let rows: Vec<&SlotRow> =
-                    (self.rail.rows.iter()).filter(|row| shelved(row)).collect();
-                let mut lines: Vec<Line> = Vec::new();
-                for row in rows {
-                    let line = match row.group.as_deref() {
-                        Some(name) => Line::Shelf {
-                            name: name.to_owned(),
-                        },
-                        None => self.program_line(row),
-                    };
-                    if !lines.contains(&line) {
-                        lines.push(line);
-                    }
-                }
-                lines
+    fn resource_lines(&self) -> Vec<(usize, Line)> {
+        let mut lines = Vec::new();
+        let mut shelves: Vec<&str> = Vec::new();
+        for row in (self.rail.rows.iter()).filter(|row| shelved(row)) {
+            let Some(name) = row.group.as_deref() else {
+                self.program_lines(row, 0, &mut lines);
+                continue;
+            };
+            if shelves.contains(&name) {
+                continue;
             }
-            Some(Stage::Shelf(name)) => (self.rail.rows.iter())
-                .filter(|row| shelved(row) & (row.group.as_deref() == Some(name.as_str())))
-                .map(|row| self.program_line(row))
-                .collect(),
-            Some(Stage::Level { title, own, .. }) => {
-                let mut lines: Vec<Line> = Vec::new();
-                if own.is_some() {
-                    lines.push(Line::Own {
-                        title: title.clone(),
-                    });
-                }
-                let Some((_, fold)) = &self.followed else {
-                    lines.push(Line::End {
-                        words: UNLISTED.to_owned(),
-                        more: false,
-                    });
-                    return lines;
-                };
-                for row in &fold.rows {
-                    lines.push(match row {
-                        FolderRow::Item(listed) => Line::Entry {
-                            item: listed.item.clone(),
-                            title: listed.title.clone(),
-                        },
-                        FolderRow::Folder { path, title, .. } => Line::Folder {
+            shelves.push(name);
+            let unfolded = self.unfolded.contains(&Node::Shelf(name.to_owned()));
+            lines.push((
+                0,
+                Line::Shelf {
+                    name: name.to_owned(),
+                    unfolded,
+                },
+            ));
+            if !unfolded {
+                continue;
+            }
+            let shelf = (self.rail.rows.iter())
+                .filter(|row| shelved(row) & (row.group.as_deref() == Some(name)));
+            for row in shelf {
+                self.program_lines(row, 1, &mut lines);
+            }
+        }
+        lines
+    }
+
+    fn program_lines(&self, row: &SlotRow, depth: usize, lines: &mut Vec<(usize, Line)>) {
+        let program = row.program.clone();
+        let lists = self.by_level(&program).is_some();
+        let level: Level = (program.clone(), None);
+        let unfolded = lists & self.unfolded.contains(&Node::Level(level.clone()));
+        lines.push((
+            depth,
+            Line::Program {
+                program: program.clone(),
+                label: row.label.clone(),
+                icon: self.icon(&program),
+                lists,
+                unfolded,
+            },
+        ));
+        if unfolded {
+            self.level_lines(&level, depth + 1, lines);
+        }
+    }
+
+    fn level_lines(&self, level: &Level, depth: usize, lines: &mut Vec<(usize, Line)>) {
+        let (program, folder) = level;
+        let icon = self.icon(program);
+        let end = |words: String, more: bool| Line::End {
+            program: program.clone(),
+            folder: folder.clone(),
+            words,
+            more,
+        };
+        let Some(fold) = self.followed.get(level) else {
+            lines.push((depth, end(UNLISTED.to_owned(), false)));
+            return;
+        };
+        for row in &fold.rows {
+            match row {
+                FolderRow::Item(listed) => lines.push((
+                    depth,
+                    Line::Entry {
+                        program: program.clone(),
+                        item: listed.item.clone(),
+                        title: listed.title.clone(),
+                        icon: icon.clone(),
+                    },
+                )),
+                FolderRow::Folder { path, title, own } => {
+                    let inner: Level = (program.clone(), Some(path.clone()));
+                    let unfolded = self.unfolded.contains(&Node::Level(inner.clone()));
+                    lines.push((
+                        depth,
+                        Line::Folder {
+                            program: program.clone(),
                             path: path.clone(),
                             title: title.clone(),
+                            unfolded,
                         },
-                    });
+                    ));
+                    if !unfolded {
+                        continue;
+                    }
+                    if let Some(own) = own {
+                        lines.push((
+                            depth + 1,
+                            Line::Own {
+                                program: program.clone(),
+                                item: own.clone(),
+                                title: title.clone(),
+                                icon: icon.clone(),
+                            },
+                        ));
+                    }
+                    self.level_lines(&inner, depth + 1, lines);
                 }
-                let end = match &fold.state {
-                    FoldState::Asking => Some((LOADING.to_owned(), false)),
-                    FoldState::Failed(why) | FoldState::Ended(why) => Some((why.clone(), false)),
-                    FoldState::Shown if fold.more => Some((MORE.to_owned(), true)),
-                    FoldState::Shown => None,
-                };
-                lines.extend(end.map(|(words, more)| Line::End { words, more }));
-                lines
             }
         }
-    }
-
-    fn program_line(&self, row: &SlotRow) -> Line {
-        Line::Program {
-            program: row.program.clone(),
-            label: row.label.clone(),
-            icon: self.icon(&row.program),
-            lists: self.by_level(&row.program).is_some(),
-        }
-    }
-
-    fn bands(&self) -> Vec<Band> {
-        let Some((_, under)) = self.stack.split_last() else {
-            return Vec::new();
+        let shown = match &fold.state {
+            FoldState::Asking => Some((LOADING.to_owned(), false)),
+            FoldState::Failed(why) | FoldState::Ended(why) => Some((why.clone(), false)),
+            FoldState::Shown if fold.more => Some((MORE.to_owned(), true)),
+            FoldState::Shown => None,
         };
-        let mut bands = vec![Band {
-            title: RESOURCES.to_owned(),
-            glyph: Glyph::Named("layers"),
-        }];
-        for stacked in under {
-            bands.push(match &stacked.stage {
-                Stage::Shelf(name) => Band {
-                    title: name.clone(),
-                    glyph: Glyph::Named("folder"),
-                },
-                Stage::Level {
-                    program,
-                    folder,
-                    title,
-                    ..
-                } => {
-                    let icon = folder.is_none().then(|| self.icon(program)).flatten();
-                    Band {
-                        title: title.clone(),
-                        glyph: icon.map_or(Glyph::Named("folder"), Glyph::Drawn),
-                    }
-                }
-            });
-        }
-        bands
-    }
-
-    fn level_id(&self) -> String {
-        match self.stack.last().map(|stacked| &stacked.stage) {
-            None => RESOURCES.to_lowercase(),
-            Some(Stage::Shelf(name)) => format!("shelf-{name}"),
-            Some(Stage::Level {
-                program, folder, ..
-            }) => match folder {
-                None => program.clone(),
-                Some(path) => format!("{program}/{path}"),
-            },
-        }
+        lines.extend(shown.map(|(words, more)| (depth, end(words, more))));
     }
 }
 
 fn spot_of(line: &Line) -> Spot {
     match line {
-        Line::Shelf { name } => Spot::Shelf(name.clone()),
+        Line::Shelf { name, .. } => Spot::Shelf(name.clone()),
         Line::Program { program, .. } => Spot::Program(program.clone()),
-        Line::Own { .. } => Spot::Own,
-        Line::Folder { path, .. } => Spot::Folder(path.clone()),
-        Line::Entry { item, .. } => Spot::Entry(item.clone()),
-        Line::End { .. } => Spot::End,
+        Line::Own { program, item, .. } => Spot::Own(program.clone(), item.clone()),
+        Line::Folder { program, path, .. } => Spot::Folder(program.clone(), path.clone()),
+        Line::Entry { program, item, .. } => Spot::Entry(program.clone(), item.clone()),
+        Line::End {
+            program, folder, ..
+        } => Spot::End((program.clone(), folder.clone())),
     }
 }
 

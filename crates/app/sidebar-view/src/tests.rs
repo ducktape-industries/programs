@@ -897,7 +897,7 @@ fn a_removed_group_sends_its_rows_to_open_and_its_groups_up_a_level() {
 }
 
 #[test]
-fn resources_stacks_a_programs_levels_and_a_band_or_left_takes_one_away() {
+fn resources_unfolds_a_list_and_its_folders_in_place_and_left_folds_them() {
     use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let rail = cx.host().stream::<WatchSlotRail>();
@@ -921,7 +921,7 @@ fn resources_stacks_a_programs_levels_and_a_band_or_left_takes_one_away() {
     );
     assert!(
         levels_asked(&cx).is_empty(),
-        "nothing is followed before a level is stacked"
+        "nothing is followed before a list unfolds"
     );
 
     cx.simulate_click("program-chat");
@@ -930,50 +930,106 @@ fn resources_stacks_a_programs_levels_and_a_band_or_left_takes_one_away() {
     levels.send(chat_top());
     cx.run_until_parked();
     assert!(cx.find("folder-chat/jobs").is_some());
-    assert!(cx.find("entry-chat-2").is_some());
+    assert!(cx.find("entry-chat/general").is_some());
     assert!(
         cx.find("fold-end-chat").is_some(),
-        "the level ends in its own More"
+        "the list ends in its own More"
     );
     assert!(
-        cx.find("band-0").is_some(),
-        "the first level stays as a band"
+        cx.find("program-forge").is_some(),
+        "the lines after the unfolded list stay"
     );
-    assert!(cx.find("program-forge").is_none());
 
     cx.simulate_click("folder-chat/jobs");
     cx.run_until_parked();
     assert_eq!(
         levels_asked(&cx).last(),
         Some(&("chat".to_owned(), Some("jobs".to_owned()))),
-        "a folder stacks its own level"
+        "a folder unfolds its own level"
     );
-    assert!(cx.find("band-1").is_some());
-    view.read(|sidebar| {
-        let followed = sidebar.followed.as_ref().map(|(level, _)| level.clone());
-        assert_eq!(followed, Some(("chat".to_owned(), Some("jobs".to_owned()))));
-    });
-
-    cx.simulate_click("band-1");
-    cx.run_until_parked();
-    assert_eq!(levels_asked(&cx).last(), Some(&("chat".to_owned(), None)));
+    assert!(
+        cx.find("fold-end-chat/jobs").is_some(),
+        "the folder's level shows under it"
+    );
+    assert!(
+        cx.find("entry-chat/general").is_some(),
+        "the list the folder sits in stays"
+    );
+    let followed = |sidebar: &Sidebar| -> Vec<(String, Option<String>)> {
+        sidebar.followed.keys().cloned().collect()
+    };
     assert_eq!(
-        view.read(|sidebar| sidebar.picked.clone()),
-        Some(Spot::Folder("jobs".into())),
-        "going back picks the folder it went in by"
+        view.read(followed),
+        [
+            ("chat".to_owned(), None),
+            ("chat".to_owned(), Some("jobs".to_owned()))
+        ],
+        "every unfolded list that shows is followed"
     );
+
     cx.simulate_focus("sidebar-list");
     cx.simulate_key_down("sidebar-list", "left");
     cx.run_until_parked();
-    assert!(view.read(|sidebar| sidebar.stack.is_empty()));
     assert!(
-        view.read(|sidebar| sidebar.followed.is_none()),
-        "a level gone is let go"
+        cx.find("fold-end-chat/jobs").is_none(),
+        "left folds the folder it is on"
     );
     assert_eq!(
-        view.read(|sidebar| sidebar.picked.clone()),
-        Some(Spot::Program("chat".into()))
+        view.read(followed),
+        [("chat".to_owned(), None)],
+        "a folded list is let go"
     );
+    cx.simulate_key_down("sidebar-list", "left");
+    cx.run_until_parked();
+    assert_eq!(
+        view.read(|sidebar| sidebar.picked.clone()),
+        Some(Spot::Program("chat".into())),
+        "left on a folded line picks the line it sits under"
+    );
+    cx.simulate_key_down("sidebar-list", "left");
+    cx.run_until_parked();
+    assert!(cx.find("folder-chat/jobs").is_none());
+    assert!(view.read(followed).is_empty());
+    cx.simulate_key_down("sidebar-list", "right");
+    cx.run_until_parked();
+    assert_eq!(
+        levels_asked(&cx).last(),
+        Some(&("chat".to_owned(), None)),
+        "right unfolds it again"
+    );
+}
+
+#[test]
+fn a_starred_row_sits_in_starred_above_the_mode_picker_in_every_mode() {
+    use view::methods::{HostSession, Session};
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    openings.send(opened(0, "programs", "a", "Roster"));
+    cx.run_until_parked();
+    assert!(
+        cx.find("sidebar-starred").is_none(),
+        "nothing starred draws no Starred"
+    );
+    let key = open_key("programs", "a");
+    cx.simulate_click(&format!("star-{key}"));
+    cx.run_until_parked();
+    for mode in ["mode-linear", "mode-resources", "mode-group"] {
+        cx.simulate_click(mode);
+        cx.run_until_parked();
+        assert!(cx.find("sidebar-starred").is_some(), "{mode} draws Starred");
+        assert!(
+            cx.find(&format!("row-{key}")).is_some(),
+            "{mode} draws the starred row"
+        );
+    }
 }
 
 #[test]

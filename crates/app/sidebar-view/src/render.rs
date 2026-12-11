@@ -1,15 +1,17 @@
-//! What the sidebar draws: the mode picker and the + button over the list of the way it shows, the
-//! group heads and item rows of Group and Linear, Resources with its bands, and the menu.
+//! What the sidebar draws: Starred, then the mode picker and the + button over the list of the way
+//! it shows, the group heads and item rows of Group and Linear, the lines of Resources, and the menu.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::preview::PreviewBody;
-use view::{Anchor, AnchoredPositionMode, AnyElement, BackEvent, Div, Edges, FontWeight, Stateful};
+use view::{Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Stateful};
 
 use crate::model::{self, OpenItem, Sections};
 use crate::resources::{self, Raise, Raised};
-use crate::{LIST, LOADING, MENU, Menu, Mode, NAMING, Offer, Shown, Sidebar, Spot, spot_of};
+use crate::{
+    LIST, LOADING, MENU, Menu, Mode, NAMING, Offer, STARRED, Shown, Sidebar, Spot, spot_of,
+};
 
 /// One entry of a list: a section's head, a group's head, or an item's row, `depth` groups in.
 enum Entry<'a> {
@@ -53,6 +55,7 @@ impl Render for Sidebar {
             self.fits = fits;
             self.refit(cx);
         }
+        let starred = self.starred(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let body = match self.mode {
             Mode::Resources => self.resources(&ladder, &theme, cx).into_any_element(),
@@ -72,20 +75,15 @@ impl Render for Sidebar {
                     view.close_preview(cx);
                 }
             }))
+            .children(starred)
             .child(head)
             .child(body);
         let popup = (self.menu.as_ref()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
         let close = cx.listener(|view, _: &(), window, cx| view.close_menu(window, cx));
         let overlay = modal_overlay("sidebar-menu-overlay", "New", column, popup).on_dismiss(close);
-        let goes_back = (self.mode == Mode::Resources) & !self.stack.is_empty();
-        let back = cx.listener(|view, _: &BackEvent, _, cx| {
-            let depth = view.stack.len().saturating_sub(1);
-            view.back_to(depth, cx)
-        });
         div()
             .id("sidebar-root")
             .size_full()
-            .when(goes_back, |root| root.on_back(back))
             .child(overlay)
             .children(self.preview_card(&theme))
     }
@@ -147,14 +145,21 @@ impl Sidebar {
             .on_bounds(placed)
     }
 
-    fn list(&self, spots: Vec<Spot>, at: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn list(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        spots: Vec<Spot>,
+        at: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let spots: Rc<[Spot]> = spots.into();
         let (moved, pressed, keyed) = (spots.clone(), spots.clone(), spots.clone());
         let keys = cx.listener(move |view, event: &KeyDownEvent, window, cx| {
             view.key_down(event, &keyed, window, cx)
         });
-        design::composite(LIST, view::Role::ListBox, "Sidebar")
-            .active(at, spots.len())
+        design::composite(id, view::Role::ListBox, label)
+            .active(at.unwrap_or(0), spots.len())
             .on_move(cx.processor(move |view, index: usize, _, cx| {
                 if let Some(spot) = moved.get(index) {
                     view.pick(spot.clone(), cx);
@@ -176,19 +181,12 @@ impl Sidebar {
 
     fn entries<'a>(&'a self, sections: &Sections<'a>) -> Vec<Entry<'a>> {
         let mut entries = Vec::new();
-        let (starred, open): (Vec<_>, Vec<_>) = match self.mode {
-            Mode::Linear => (self.rows.shown().into_iter()).partition(|(_, item)| item.favourite),
-            _ => (sections.starred.clone(), sections.open.clone()),
+        let open: Vec<_> = match self.mode {
+            Mode::Linear => (self.rows.shown().into_iter())
+                .filter(|(_, item)| !item.favourite)
+                .collect(),
+            _ => sections.open.clone(),
         };
-        if !starred.is_empty() {
-            entries.push(Entry::Head("starred", "Starred"));
-            let rows = starred.into_iter().map(|(key, item)| Entry::Row {
-                key,
-                item,
-                depth: 0,
-            });
-            entries.extend(rows);
-        }
         if self.mode == Mode::Group {
             self.groups_under(None, 0, sections, &mut entries);
         }
@@ -234,6 +232,65 @@ impl Sidebar {
         let spots: Vec<Spot> = entries.iter().filter_map(Entry::spot).collect();
         let at = self.picked_at(&spots);
         let drawn: Rc<[String]> = entries.iter().filter_map(Entry::drawn).collect();
+        let mut index = 0;
+        let mut children: Vec<AnyElement> = Vec::new();
+        for entry in &entries {
+            let child = match entry {
+                Entry::Head(id, label) => {
+                    design::section_head(*id, *label, ladder, theme).into_any_element()
+                }
+                Entry::Group { id, depth } => {
+                    index += 1;
+                    let active = Some(index - 1) == at;
+                    self.group_head(*id, *depth, active, &sections, ladder, theme, cx)
+                }
+                Entry::Row { key, item, depth } => {
+                    index += 1;
+                    let active = Some(index - 1) == at;
+                    let row = self.item_row(key, item, front.as_deref(), *depth, active, cx);
+                    row.into_any_element()
+                }
+            };
+            children.push(child);
+        }
+        let list = self.list(LIST, "Sidebar", spots, at, cx);
+        self.dragged(list, drawn, cx).children(children)
+    }
+
+    fn starred(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let starred: Vec<(&String, &OpenItem)> = (self.rows.shown().into_iter())
+            .filter(|(_, item)| item.favourite)
+            .collect();
+        if starred.is_empty() {
+            return None;
+        }
+        let front = model::front(&self.windows);
+        let spots: Vec<Spot> = (starred.iter())
+            .map(|(key, _)| Spot::Row((*key).clone()))
+            .collect();
+        let at = self.picked_at(&spots);
+        let drawn: Rc<[String]> = starred.iter().map(|(key, _)| (*key).clone()).collect();
+        let mut children =
+            vec![design::section_head("starred", "Starred", ladder, theme).into_any_element()];
+        for (index, (key, item)) in starred.iter().enumerate() {
+            let row = self.item_row(key, item, front.as_deref(), 0, Some(index) == at, cx);
+            children.push(row.into_any_element());
+        }
+        let list = self.list(STARRED, "Starred", spots, at, cx);
+        Some(self.dragged(list, drawn, cx).flex_none().children(children))
+    }
+
+    fn dragged(
+        &self,
+        list: Stateful<Div>,
+        drawn: Rc<[String]>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let (held, over) = (drawn.clone(), drawn);
         let hold = cx.listener(move |view, event: &MouseDownEvent, _, _| {
             view.hold_row(event.position, &held)
@@ -246,32 +303,9 @@ impl Sidebar {
                 },
             );
         let land = cx.listener(|view, _: &MouseUpEvent, _, cx| view.drop_row(cx));
-        let mut index = 0;
-        let mut children: Vec<AnyElement> = Vec::new();
-        for entry in &entries {
-            let child = match entry {
-                Entry::Head(id, label) => {
-                    design::section_head(*id, *label, ladder, theme).into_any_element()
-                }
-                Entry::Group { id, depth } => {
-                    index += 1;
-                    let active = index - 1 == at;
-                    self.group_head(*id, *depth, active, &sections, ladder, theme, cx)
-                }
-                Entry::Row { key, item, depth } => {
-                    index += 1;
-                    let active = index - 1 == at;
-                    let row = self.item_row(key, item, front.as_deref(), *depth, active, cx);
-                    row.into_any_element()
-                }
-            };
-            children.push(child);
-        }
-        self.list(spots, at, cx)
-            .on_mouse_down(MouseButton::Left, hold)
+        list.on_mouse_down(MouseButton::Left, hold)
             .on_mouse_move(drag)
             .on_mouse_up(MouseButton::Left, land)
-            .children(children)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -443,19 +477,11 @@ impl Sidebar {
         design::item(row, view::Role::ListBoxOption, active)
     }
 
-    fn resources(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let front = model::front(&self.windows);
-        let starred: Vec<(&String, &OpenItem)> = (self.rows.shown().into_iter())
-            .filter(|(_, item)| item.favourite)
-            .collect();
+    fn resources(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let lines = self.resource_lines();
-        let line_spots: Rc<[Spot]> = lines.iter().map(spot_of).collect();
-        let spots: Vec<Spot> = (starred.iter())
-            .map(|(key, _)| Spot::Row((*key).clone()))
-            .chain(line_spots.iter().cloned())
-            .collect();
+        let spots: Rc<[Spot]> = lines.iter().map(|(_, line)| spot_of(line)).collect();
         let at = self.picked_at(&spots);
-        let raised = line_spots.clone();
+        let raised = spots.clone();
         let raise: Raise = Rc::new(cx.listener(move |view, raise: &Raised, _, cx| match raise {
             Raised::Pressed(at) => {
                 if let Some(spot) = raised.get(*at) {
@@ -467,37 +493,20 @@ impl Sidebar {
                     view.pick(spot.clone(), cx);
                 }
             }
-            Raised::Band(depth) => view.back_to(*depth, cx),
         }));
-        let mut children: Vec<AnyElement> = Vec::new();
-        if !starred.is_empty() {
-            children
-                .push(design::section_head("starred", "Starred", ladder, theme).into_any_element());
-        }
-        for (index, (key, item)) in starred.iter().enumerate() {
-            let row = self.item_row(key, item, front.as_deref(), 0, index == at, cx);
-            children.push(row.into_any_element());
-        }
-        let level = self.level_id();
-        for (index, line) in lines.iter().enumerate() {
-            let active = starred.len() + index == at;
-            children.push(resources::line(
-                &level, index, line, active, ladder, theme, &raise,
-            ));
-        }
-        let list = self.list(spots, at, cx).children(children);
-        let depth = u32::try_from(self.stack.len()).unwrap_or(u32::MAX);
-        let page = div()
-            .id(SharedString::from(format!("level-{level}")))
-            .page_depth(depth)
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .child(list);
-        let bands = resources::bands(&self.bands(), ladder, theme, &raise);
-        div().flex().flex_1().min_h_0().child(bands).child(page)
+        let children = (lines.iter().enumerate()).map(|(index, (depth, line))| {
+            resources::line(
+                index,
+                *depth,
+                line,
+                Some(index) == at,
+                ladder,
+                theme,
+                &raise,
+            )
+        });
+        self.list(LIST, "Sidebar", spots.to_vec(), at, cx)
+            .children(children)
     }
 
     fn preview_card(&self, theme: &Theme) -> Option<AnyElement> {
