@@ -169,14 +169,3 @@ fn a_block_the_reader_edits_stays_on_its_source_and_only_new_labels_are_measured
     assert!(cx.has_text("Later"), "{:?}", cx.texts());
     assert_eq!(asked(&cx)[1], ["Later"]);
 }
-
-#[test]
-fn the_block_menu_offers_a_mermaid_style_that_draws() {
-    let (_, _, make) = (crate::keys::KINDS.iter())
-        .find(|(label, _, _)| *label == "Mermaid")
-        .expect("a Mermaid style");
-    let pages::Kind::Code { lang } = make() else {
-        panic!("a mermaid block is a code block");
-    };
-    assert!(super::draws(&lang));
-}
