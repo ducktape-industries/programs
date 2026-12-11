@@ -412,6 +412,12 @@ members, thread), `details`, `menu`, `search`, `create`, `dm_pick`, `layout`,
 list's closed folders, kept in the view store under `folders`), `order` (the
 reader's order of the lists, kept under `reads/<signer>/order`), `drafts` (the
 composers).
+A send names the call it handed the host (`Draft::calls`). After a Set, `attach` adopts each
+send a former instance handed the host (`Draft::adopt_in_flight`) and parks the rest for
+Restore; `op.held` (`Chat::follow_held`) then says which ones the host still holds
+(`Draft::adopted`), which ended (settled by its answer) and, from a host without it, that it
+holds none (parked as before). A later `op.held` end settles an adopted send once; a send of the
+live instance is settled by its own `op.submit` answer.
 The session keeps each room it opened and left in `visited` (`Visited`): its
 newest page of rows (`Chat::screenful`: the tallest pane placed this session,
 or before any the window's viewport, over the shortest row), each thread open in it with its newest page of

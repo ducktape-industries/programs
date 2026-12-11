@@ -120,14 +120,13 @@ impl View for Chat {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // in hand from the first tick: a room read before any frame is sized by it
         self.take_viewport(window);
-        // a send in flight when the snapshot was taken never came back:
-        // park its body as a failed send the composer can restore
         for draft in self.drafts.values_mut() {
-            draft.retire_device_requests();
+            draft.adopt_in_flight();
         }
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.follow_held(cx);
         cx.follow::<view::methods::WatchCreateAsks>((), |chat, ask, cx| match ask {
             Ok(ask) => chat.create_asked(ask, cx),
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}

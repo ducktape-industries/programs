@@ -1332,6 +1332,59 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 height: 16.,
             }],
         ),
+        exchange::<OpHeld>(
+            (),
+            Held::Now {
+                holding: vec![Call {
+                    target: "chat".into(),
+                    body: vec![1, 2],
+                }],
+                ended: vec![
+                    HeldEnd {
+                        call: Call {
+                            target: "chat".into(),
+                            body: vec![3],
+                        },
+                        answer: Ok(Submitted::Applied {
+                            frame: [5; 32],
+                            until: 300,
+                            output: vec![6],
+                        }),
+                    },
+                    HeldEnd {
+                        call: Call {
+                            target: "chat".into(),
+                            body: vec![7],
+                        },
+                        answer: Ok(Submitted::Refused {
+                            frame: [8; 32],
+                            until: 301,
+                            refusal: view_wire::Error::new("not_member", "not a member"),
+                        }),
+                    },
+                    HeldEnd {
+                        call: Call {
+                            target: "chat".into(),
+                            body: vec![9],
+                        },
+                        answer: Ok(Submitted::InDoubt {
+                            frame: [10; 32],
+                            until: 302,
+                        }),
+                    },
+                ],
+            },
+        ),
+        exchange::<OpHeld>(
+            (),
+            Held::Ended(HeldEnd {
+                call: Call {
+                    target: "chat".into(),
+                    body: vec![4],
+                },
+                answer: Err(view_wire::Error::new("session_locked", "locked")),
+            }),
+        ),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

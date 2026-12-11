@@ -544,7 +544,9 @@ impl Chat {
             if let conversations::Op::Post { blocks, .. } = &mut op {
                 blocks.extend(tag);
             }
-            Ok::<_, Error>(crate::compose::deliver(&host, &route, op).await)
+            let mut unrecorded = |_: view::methods::Call| {};
+            let mut handing = crate::compose::Handing(&mut unrecorded);
+            Ok::<_, Error>(crate::compose::deliver(&host, &route, op, &mut handing).await)
         };
         cx.land(post, move |chat, sent, cx| {
             let mine = match sent {

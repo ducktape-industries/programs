@@ -3069,6 +3069,199 @@
     ]
   },
   {
+    "kind": "op.held",
+    "reply": {
+      "Now": {
+        "ended": [
+          {
+            "answer": {
+              "Ok": {
+                "Applied": {
+                  "frame": [
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5,
+                    5
+                  ],
+                  "output": [
+                    6
+                  ],
+                  "until": 300
+                }
+              }
+            },
+            "call": {
+              "body": [
+                3
+              ],
+              "target": "chat"
+            }
+          },
+          {
+            "answer": {
+              "Ok": {
+                "Refused": {
+                  "frame": [
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8,
+                    8
+                  ],
+                  "refusal": {
+                    "code": "not_member",
+                    "message": "not a member"
+                  },
+                  "until": 301
+                }
+              }
+            },
+            "call": {
+              "body": [
+                7
+              ],
+              "target": "chat"
+            }
+          },
+          {
+            "answer": {
+              "Ok": {
+                "InDoubt": {
+                  "frame": [
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10,
+                    10
+                  ],
+                  "until": 302
+                }
+              }
+            },
+            "call": {
+              "body": [
+                9
+              ],
+              "target": "chat"
+            }
+          }
+        ],
+        "holding": [
+          {
+            "body": [
+              1,
+              2
+            ],
+            "target": "chat"
+          }
+        ]
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "op.held",
+    "reply": {
+      "Ended": {
+        "answer": {
+          "Err": {
+            "code": "session_locked",
+            "message": "locked"
+          }
+        },
+        "call": {
+          "body": [
+            4
+          ],
+          "target": "chat"
+        }
+      }
+    },
+    "request": null
+  },
+  {
     "kind": "slot.close",
     "reply": null,
     "request": {

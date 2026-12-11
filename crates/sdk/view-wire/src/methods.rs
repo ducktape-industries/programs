@@ -161,51 +161,27 @@ impl<P: program::Interface> Method for Query<P> {
     }
 }
 
-/// `op.submit`: one operation to `P`, signed with the seated key, asked of
-/// the node as a preconfirm (node contract 6: the app's `submitted()` in
-/// `src/runtime/kernel/node.rs` sends every frame with `Preconfirm::On`).
-/// The reply is a [`Submitted`]: what the node predicts, and the frame's
-/// identity for the view to settle it by. `Err` means nothing was pooled:
-/// the bytes never left (`RPC_CLIENT`), the node refused the frame
-/// outright (a bad signature, a stale anchor), or the host refused the
-/// ask. This method never answers [`NODE_FAILED`]: an answer that went
-/// missing after the send is [`Submitted::InDoubt`].
+/// `op.submit`: one operation to `P`, signed with the seated key; a host answering `op.held` holds
+/// it until a block carries it, one without asks the node once. Never [`NODE_FAILED`].
 pub struct Submit<P>(std::marker::PhantomData<P>);
 
-/// What `op.submit` answers. Every arm carries the frame's identity:
-/// `frame` is the id a block carries it under (`chain.tx` looks it up by
-/// hash), and `until` is the last height a block may carry it, the anchor
-/// the host signed it against plus the node's anchor window (256 on core
-/// `main`: `crates/kernel/host/src/lib.rs`). Past `until` with the frame in
-/// no block, the write lapsed and a resend is safe.
+/// What `op.submit` answers: the frame's id (`chain.tx` finds it by hash) and `until`, the last height a block may carry it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum Submitted {
-    /// The node pooled the frame and ran it over the preconfirmed layer:
-    /// `output` is the program's own bytes from that run, and a `Query`
-    /// reads the write as landed from now on. A prediction, not finality:
-    /// the node re-runs the frame after each block until one carries it,
-    /// and can still drop it (a block that lands first and makes it fail,
-    /// a node restart) with no word to the view.
+    /// The program ran it: in the block that carried it under `op.held`, else as the node's preconfirm predicts.
     Applied {
         frame: [u8; 32],
         until: u64,
         output: Vec<u8>,
     },
-    /// The node pooled the frame and predicts the program refuses it
-    /// (`refusal` is the program's own). Not final either: the pool admits
-    /// a frame whatever the prediction says (core `crates/kernel/node`), so
-    /// a block may still carry it and run it to another outcome; a manual
-    /// resend before `until` could land it twice.
+    /// The program refused it: in the block that carried it under `op.held`, else as the node's preconfirm predicts.
     Refused {
         frame: [u8; 32],
         until: u64,
         refusal: crate::Error,
     },
-    /// The bytes were sent and no answer came back: the node may hold the
-    /// frame, and may have preconfirmed it. The view judges by
-    /// `chain.tx(frame)` per block until `until`, and words the doubt
-    /// itself.
+    /// Sent with no outcome known: a guest write its home network took, or, without `op.held`, a lost answer.
     InDoubt { frame: [u8; 32], until: u64 },
 }
 impl<P: Program> sealed::Sealed for Submit<P> {}
@@ -2285,6 +2261,29 @@ methods! {
     AnswerCreated, "host.created", CreateAnswer, ();
     /// `text.measure`: how big each run draws on this host, in the view's style units before the host's text scale, in the order asked. `unknown_request` before.
     MeasureText, "text.measure", Vec<TextRun>, Vec<TextSize>;
+    /// `op.held`: a subscription to the writes the host holds for this view's program, network and key ([`Held`]). `unknown_request` before.
+    OpHeld, "op.held", (), Held;
+}
+
+/// An item of `op.held`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Held {
+    /// The first item: each write held, oldest first, and each end no subscriber of this view heard.
+    Now {
+        holding: Vec<Call>,
+        ended: Vec<HeldEnd>,
+    },
+    /// A held write that ended, told once to a subscriber of this view.
+    Ended(HeldEnd),
+}
+
+/// A held write that ended: the call it was, and what `op.submit` answers for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct HeldEnd {
+    pub call: Call,
+    pub answer: Result<Submitted, crate::Error>,
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.

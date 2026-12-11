@@ -5,6 +5,7 @@ use crate::names::mention_token;
 use crate::{Chat, Mode, words};
 use conversations::MsgRow;
 use conversations::message::Attachment;
+use futures::StreamExt;
 use std::cmp::Reverse;
 use view::Host;
 use view::prelude::*;
@@ -328,7 +329,19 @@ impl Chat {
             // how the message went: landed, held until the room can seal, or
             // refused, each in every view's words
             let sent = match minted {
-                Ok((_, op)) => deliver(&host, &route, op).await,
+                Ok((_, op)) => {
+                    let mut last = None;
+                    let mut record = |call: view::methods::Call| {
+                        let replaced = last.replace(call.clone());
+                        let (key, send) = (key.clone(), send.clone());
+                        let _ = this.update(cx, |chat, cx| {
+                            let draft = chat.drafts.entry(key).or_default();
+                            draft.sent_call(call, &send, replaced.as_ref());
+                            cx.notify();
+                        });
+                    };
+                    deliver(&host, &route, op, &mut Handing(&mut record)).await
+                }
                 Err(refusal) => Sent::of(design::failure(&Err(refusal))),
             };
             let _ = this.update(cx, |chat, cx| {
@@ -444,6 +457,48 @@ impl Chat {
         cx.notify();
     }
 
+    pub(crate) fn follow_held(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut held = cx.host().subscribe::<view::methods::OpHeld>(());
+            while let Some(item) = held.next().await {
+                let heard = this.update(cx, |chat, cx| chat.heard_held(item, cx));
+                if heard.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn heard_held(
+        &mut self,
+        item: Result<view::methods::Held, view::host::Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let settled = match item {
+            Ok(view::methods::Held::Now { holding, ended }) => {
+                for draft in self.drafts.values_mut() {
+                    draft.held(&holding, &ended);
+                }
+                !ended.is_empty()
+            }
+            Ok(view::methods::Held::Ended(end)) => {
+                let mut drafts = self.drafts.values_mut();
+                drafts.any(|draft| draft.ended(&end))
+            }
+            Err(_) => {
+                for draft in self.drafts.values_mut() {
+                    draft.holds_nothing();
+                }
+                false
+            }
+        };
+        if settled {
+            self.refresh(cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn unhold(&mut self, message_id: &str) {
         let Some(room) = self.room.as_mut() else {
             return;
@@ -528,7 +583,12 @@ impl Chat {
     }
 }
 
-pub(crate) async fn deliver(host: &Host, route: &Route, op: conversations::Op) -> Sent {
+pub(crate) async fn deliver(
+    host: &Host,
+    route: &Route,
+    op: conversations::Op,
+    handing: &mut Handing<'_>,
+) -> Sent {
     if let Some(open) = &route.open_dm {
         let opened = host.ask::<Submit<::chat::Chat>>(open.clone()).await;
         if let Some(said) = design::failure(&opened) {
@@ -539,7 +599,7 @@ pub(crate) async fn deliver(host: &Host, route: &Route, op: conversations::Op) -
         return Sent::Refused(words::SEALED_NO_EDIT.to_owned());
     }
     if let Some((seal, me)) = &route.sealer {
-        return Sent::of(crate::sealing::post(host, seal.clone(), *me, op).await);
+        return Sent::of(crate::sealing::post(host, seal.clone(), *me, op, handing).await);
     }
     if let Some((channel, me, peer, known)) = &route.direct {
         let person = match crate::sealing::person(host, *peer, *known).await {
@@ -550,19 +610,33 @@ pub(crate) async fn deliver(host: &Host, route: &Route, op: conversations::Op) -
             true if route.unsigned => return Sent::Refused(words::CANT_SEAL_YET.to_owned()),
             true => crate::sealing::sealed_for_post(host, &route.slot, channel, *me).await,
             false => {
+                handing.post(&op);
                 let posted = host.ask::<Submit<::conversations::Conversations>>(op).await;
                 return Sent::of(design::failure(&posted));
             }
         };
         return match sealed {
-            Ok(seal) => Sent::of(crate::sealing::post(host, seal, *me, op).await),
+            Ok(seal) => Sent::of(crate::sealing::post(host, seal, *me, op, handing).await),
             Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said.to_owned()),
             Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
         };
     }
+    handing.post(&op);
     Sent::of(design::failure(
         &host.ask::<Submit<::conversations::Conversations>>(op).await,
     ))
+}
+
+pub(crate) struct Handing<'a>(pub(crate) &'a mut dyn FnMut(view::methods::Call));
+
+impl Handing<'_> {
+    pub(crate) fn post(&mut self, op: &conversations::Op) {
+        let handed =
+            <Submit<::conversations::Conversations> as view::methods::Method>::encode_request(op);
+        if let Ok(call) = view::methods::decode(&handed) {
+            (self.0)(call);
+        }
+    }
 }
 
 pub(crate) enum Sent {
@@ -593,6 +667,8 @@ fn spent(key: &str, draft: &Draft) -> bool {
         && draft.held_sends.is_empty()
         && draft.submitted.is_none()
         && draft.in_flight.is_empty()
+        && draft.adopted.is_empty()
+        && draft.unsettled.is_empty()
         && draft.queued.is_none()
         && draft.waiting.is_empty()
 }

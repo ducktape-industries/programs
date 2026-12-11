@@ -501,6 +501,7 @@ async fn post_mls(
     seal: &Shared,
     me: u64,
     post: (String, String, Vec<Block>, Option<u64>, bool),
+    handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
     let (channel, message_id, blocks, thread, in_channel) = post;
     let slot = seal.borrow().slot.clone();
@@ -534,7 +535,7 @@ async fn post_mls(
     if held.member.borrow().shared(&channel) {
         keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks)?;
         let post = (channel, message_id, plain, thread, in_channel);
-        return post_as_account(host, &held, post).await;
+        return post_as_account(host, &held, post, handing).await;
     }
     let message = {
         let _turn = held.turn(host).await?;
@@ -553,6 +554,7 @@ async fn post_mls(
         message,
         in_timeline: in_channel,
     };
+    handing.post(&op);
     host.ask::<Submit<::conversations::Conversations>>(op).await
 }
 
@@ -560,39 +562,29 @@ async fn post_as_account(
     host: &Host,
     held: &Held,
     post: (String, String, Vec<u8>, Option<u64>, bool),
+    handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
-    let (channel, message_id, plain, thread, in_channel) = post;
     loop {
-        let sent = send_as_account(
-            host,
-            held,
-            &channel,
-            &message_id,
-            &plain,
-            thread,
-            in_channel,
-        )
-        .await?;
+        let sent = send_as_account(host, held, &post, handing).await?;
         let taken = matches!(&sent, Submitted::Refused { refusal, .. }
             if refusal.message == conversations::GENERATION_TAKEN);
         if !taken {
             return Ok(sent);
         }
-        let group = (host.query(asked_group(&channel)).await?)
+        let channel = &post.0;
+        let group = (host.query(asked_group(channel)).await?)
             .ok_or_else(|| fault("the room has no group"))?;
-        read_on(host, held, &channel, &group).await?;
+        read_on(host, held, channel, &group).await?;
     }
 }
 
 async fn send_as_account(
     host: &Host,
     held: &Held,
-    channel: &str,
-    message_id: &str,
-    plain: &[u8],
-    thread: Option<u64>,
-    in_channel: bool,
+    post: &(String, String, Vec<u8>, Option<u64>, bool),
+    handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
+    let (channel, message_id, plain, thread, in_channel) = post;
     let sent = {
         let _turn = held.turn(host).await?;
         let sent = (held.member.borrow_mut())
@@ -604,12 +596,13 @@ async fn send_as_account(
     let generation_id =
         (sent.generation_id).ok_or_else(|| fault("an account leaf's post names no generation"))?;
     let op = Op::PostAccountMls {
-        at: crate::place::in_thread(channel, thread),
-        message_id: message_id.to_owned(),
+        at: crate::place::in_thread(channel, *thread),
+        message_id: message_id.clone(),
         message: sent.message,
-        in_timeline: in_channel,
+        in_timeline: *in_channel,
         generation_id,
     };
+    handing.post(&op);
     let posted = host
         .ask::<Submit<::conversations::Conversations>>(op)
         .await?;
@@ -624,7 +617,13 @@ async fn send_as_account(
     Ok(posted)
 }
 
-pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<String> {
+pub(crate) async fn post(
+    host: &Host,
+    seal: Shared,
+    me: u64,
+    op: Op,
+    handing: &mut crate::compose::Handing<'_>,
+) -> Option<String> {
     let (channel_id, message_id, blocks, thread, in_channel) = match op {
         Op::Post {
             at,
@@ -636,6 +635,7 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
             (at.resource.id, message_id, blocks, thread, in_timeline)
         }
         op => {
+            handing.post(&op);
             return design::failure(&host.ask::<Submit<::conversations::Conversations>>(op).await);
         }
     };
@@ -646,7 +646,7 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
         return Some(words::SEALED_NO_FILES.to_owned());
     }
     let post = (channel_id, message_id, blocks, thread, in_channel);
-    design::failure(&post_mls(host, &seal, me, post).await)
+    design::failure(&post_mls(host, &seal, me, post, handing).await)
 }
 
 pub(crate) fn header_line(chat: &Chat) -> Option<String> {
