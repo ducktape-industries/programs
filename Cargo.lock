@@ -3038,6 +3038,7 @@ dependencies = [
  "borsh-json",
  "chat",
  "conversations",
+ "crosspond-contract",
  "files",
  "futures",
  "halo-contract",

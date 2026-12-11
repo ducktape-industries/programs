@@ -276,15 +276,17 @@ fn a_node_claims_a_want_only_when_its_terms_carry_every_label_it_names() {
     claimed(&chain, &NODE_B, 1).unwrap();
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
     through_harness(&chain, scout, wanting(&["host=b", "linux"], read()));
-    for node in [NODE_A, NODE_B] {
-        refused(&chain, &node, 2);
-    }
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    let unoffered = answers.last().unwrap().clone().unwrap_err();
+    assert_eq!(unoffered.code, code::WRONG_STATE, "{}", unoffered.message);
+    assert!(unoffered.message.contains("linux"), "{}", unoffered.message);
+    assert!(claimed(&chain, &NODE_B, 2).is_err());
     assert!(pending(&chain, &NODE_A).is_empty());
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
 }
 
 #[test]
-fn a_node_claims_a_tool_only_when_its_machine_grants_it() {
+fn a_node_claims_a_tool_only_when_its_machine_grants_it_and_one_no_machine_grants_is_refused() {
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");
     let shot = Tool::Screenshot { longest: None };
@@ -300,10 +302,11 @@ fn a_node_claims_a_tool_only_when_its_machine_grants_it() {
     let Calling { call, .. } = abi::decode(&row.ask).unwrap();
     assert_eq!(call.tool, shot);
     through_harness(&chain, scout, wanting(&[], click()));
-    for node in [NODE_A, NODE_B] {
-        let input = refused(&chain, &node, 2);
-        assert!(input.message.contains("input"), "{}", input.message);
-    }
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    let input = answers.last().unwrap().clone().unwrap_err();
+    assert_eq!(input.code, code::WRONG_STATE, "{}", input.message);
+    assert!(input.message.contains("input"), "{}", input.message);
+    assert!(claimed(&chain, &NODE_B, 2).is_err());
     assert!(pending(&chain, &NODE_A).is_empty());
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
 }
@@ -317,8 +320,13 @@ fn terms_that_name_callers_let_a_node_claim_only_their_agents_calls() {
         terms(&chain, id, &[], Some(vec![rover]));
     }
     through_harness(&chain, scout, wanting(&[], read()));
-    refused(&chain, &NODE_A, 1);
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    let untaken = answers.last().unwrap().clone().unwrap_err();
+    let named = format!("account {scout}");
+    assert!(untaken.message.contains(&named), "{}", untaken.message);
     terms(&chain, placed[1], &[], Some(vec![scout]));
+    through_harness(&chain, scout, wanting(&[], read()));
+    refused(&chain, &NODE_A, 1);
     claimed(&chain, &NODE_B, 1).unwrap();
     through_harness(&chain, rover, wanting(&[], read()));
     claimed(&chain, &NODE_A, 2).unwrap();

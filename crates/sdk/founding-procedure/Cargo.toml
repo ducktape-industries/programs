@@ -16,6 +16,7 @@ awaits-contract = { path = "../../system/awaits/contract" }
 borsh = { workspace = true }
 chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
 files = { path = "../../app/files" }
 halo-contract = { path = "../../system/halo/contract" }
 harness = { path = "../../app/harness" }

@@ -192,7 +192,7 @@ pub enum Op {
     End { id: u64, events: u64, end: End },
     #[tool_op(description = "workspace's own scheduled run alone: a call unanswered for its whole wait expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "From harness only: one tool call for the agent, queued until a placed node claims it whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Unclaimed for its whole wait, it expires; claimed, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait.", example = crate::examples::route)]
+    #[tool_op(description = "From harness only: one tool call for the agent, queued until a placed node claims it whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. Unclaimed for its whole wait, it expires; claimed, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait.", example = crate::examples::route)]
     Route {
         want: Want,
         call: Call,

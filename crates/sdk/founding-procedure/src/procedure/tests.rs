@@ -12,6 +12,7 @@ use abi::{BlobId, Outcome};
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::Interface;
+use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract as identity;
 use ownership_contract as ownership;
@@ -50,6 +51,7 @@ struct Chain {
     listing: Vec<String>,
     listed: Vec<String>,
     policies: Vec<ownership::Policy>,
+    halos: Vec<crosspond::Relay>,
 }
 
 #[derive(Default)]
@@ -238,6 +240,12 @@ impl Fake {
                 abi::encode(&harness::Reply::ProviderModels(page(listed.collect())))
             }
             "awaits" => abi::encode(&awaits_contract::Reply::Tickets(chain.tickets.clone())),
+            "crosspond" => {
+                let crosspond::Query::Halos = decoded(query) else {
+                    panic!("crosspond is asked another query than Halos");
+                };
+                abi::encode(&crosspond::Reply::Halos(chain.halos.clone()))
+            }
             "ownership" => abi::encode(&ownership::Reply::Policies(page(chain.policies.clone()))),
             "programs" => {
                 let programs_contract::Query::Program(id) = decoded(query) else {
@@ -302,13 +310,23 @@ impl Fake {
                 _ => Vec::new(),
             },
             "valset" => {
-                let valset::Op::Vote(valset::Motion::Role { op, .. }) = decoded(op) else {
+                let valset::Op::Vote(valset::Motion::Role { role, op }) = decoded(op) else {
                     panic!("valset is sent another op than a role vote");
                 };
-                let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
-                    panic!("the vote carries another op than PlaceOn");
-                };
-                chain.placed.push(program);
+                match role.as_str() {
+                    abi::role::CROSSPOND => {
+                        let crosspond::Op::Halos { halos } = decoded(&op) else {
+                            panic!("the crosspond vote carries another op than Halos");
+                        };
+                        chain.halos = halos;
+                    }
+                    _ => {
+                        let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
+                            panic!("the vote carries another op than PlaceOn");
+                        };
+                        chain.placed.push(program);
+                    }
+                }
                 abi::encode(&valset::Voted::Enacted)
             }
             "model" => {
@@ -488,6 +506,12 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         Some("ducktape-industries/conversations Notify")
     );
     assert!(fake.chain.borrow().placed.contains(&"model".to_owned()));
+    assert!(fake.chain.borrow().placed.contains(&"crosspond".to_owned()));
+    let own = crosspond::Relay {
+        key: HALO.to_vec(),
+        at: "203.0.113.7:7000".into(),
+    };
+    assert_eq!(fake.chain.borrow().halos, [own]);
     assert!(fake.chain.borrow().attached);
     let agents = fake
         .chain

@@ -56,9 +56,20 @@ impl Awaiting for Workspace {
                 wait,
             } => {
                 from_harness(&ctx)?;
-                let agent = ctx.sender_account()?;
+                let calling = Calling {
+                    agent: ctx.sender_account()?,
+                    call,
+                };
+                if !some_slot_takes(&ctx, &want, &calling)? {
+                    return Err(wrong_state(format!(
+                        "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
+                        want.labels.join(", "),
+                        calling.agent,
+                        calling.call.tool.grant().as_str()
+                    )));
+                }
                 let queue = halo_queue::Queue {
-                    ask: abi::encode(&Calling { agent, call }),
+                    ask: abi::encode(&calling),
                     delivery,
                     wait,
                     unclaimed: Some(wait.unwrap_or(halo_queue::DEFAULT_WAIT)),
@@ -112,6 +123,23 @@ pub fn takes(
     let carried = terms.takes(&want.labels, Some(calling.agent));
     let granted = grants.contains(&calling.call.tool.grant());
     carried & granted
+}
+
+fn some_slot_takes(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<bool, Error> {
+    let mut after = None;
+    loop {
+        let (slots, next) = halo_queue::slots(ctx, after)?;
+        for slot in slots {
+            let terms = halo_queue::terms_of(ctx, slot.id)?;
+            if takes(&terms, &slot.grants, want, calling) {
+                return Ok(true);
+            }
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return Ok(false),
+        }
+    }
 }
 
 async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Error> {

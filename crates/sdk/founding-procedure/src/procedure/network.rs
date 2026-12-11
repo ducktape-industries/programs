@@ -3,6 +3,7 @@
 //! founder lets the network place on and allows the grants they need.
 
 use abi::founding::{InputKind, Reply};
+use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract::{self as identity, PageRequest};
 use valset_contract as valset;
@@ -156,6 +157,37 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
                 "The validators' vote passed, but halo refused to place {program} on this node."
             )),
         },
+    }
+}
+
+pub async fn linked(port: &impl Port, node: &[u8], at: &str) -> Result<(), Refused> {
+    place(port, node, crosspond::PROGRAM).await?;
+    let own = crosspond::Relay {
+        key: node.to_vec(),
+        at: at.to_owned(),
+    };
+    let listed: crosspond::Reply =
+        call::query(port, crosspond::PROGRAM, &crosspond::Query::Halos).await?;
+    let crosspond::Reply::Halos(listed) = listed else {
+        return Err("crosspond answered another question than its halos".to_owned());
+    };
+    if listed.contains(&own) {
+        return Ok(());
+    }
+    let others = listed.into_iter().filter(|relay| relay.key != own.key);
+    let mut halos: Vec<crosspond::Relay> = others.collect();
+    halos.push(own);
+    halos.sort_by(|one, other| one.key.cmp(&other.key));
+    let named = crosspond::Op::Halos { halos };
+    let motion = valset::Motion::Role {
+        role: abi::role::CROSSPOND.to_owned(),
+        op: abi::encode(&named),
+    };
+    match call::made(port, VALSET, &valset::Op::Vote(motion)).await? {
+        valset::Voted::Counted { votes, needed } => Err(format!(
+            "Your vote to name this node where other networks reach this one is counted, {votes} of the {needed} it needs: it holds once the other validators vote for it."
+        )),
+        valset::Voted::Enacted => Ok(()),
     }
 }
 

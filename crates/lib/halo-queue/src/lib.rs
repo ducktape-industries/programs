@@ -289,6 +289,26 @@ pub async fn request<O: BorshSerialize>(
     Ok(id)
 }
 
+pub fn slots(
+    ctx: &QueryCtx,
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<Placement>, Option<Vec<u8>>), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = HaloQuery::SlotsOf {
+        program: ctx.env().program.clone(),
+        after,
+        limit: Some(MAX_PAGE),
+    };
+    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
+    let HaloReply::SlotsOf {
+        placements, next, ..
+    } = abi::decode(&answer).map_err(error_from)?
+    else {
+        return Err(wrong_state("halo answered SlotsOf with another reply"));
+    };
+    Ok((placements, next))
+}
+
 pub fn call(ctx: &Ctx, asked: Called) -> Result<u64, Error> {
     let requester = called(ctx)?;
     let id = next_id(ctx)?;

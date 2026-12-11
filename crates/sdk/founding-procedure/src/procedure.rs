@@ -95,7 +95,7 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
     let link = link_runs.then(|| {
         steps.add(
             "Links to other networks",
-            "Placing them on this node, which carries the links you approve",
+            "Placing them on this node, which other networks reach this one at",
         )
     });
     steps.mark(port, founded, Progress::Done);
@@ -108,9 +108,8 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
             .await?;
     }
     if let Some(link) = link {
-        steps
-            .run(port, link, network::place(port, &genesis.halo, CROSSPOND))
-            .await?;
+        let linked = network::linked(port, &genesis.halo, &found.halo);
+        steps.run(port, link, linked).await?;
     }
     if !team_runs {
         return Ok(());
