@@ -201,7 +201,10 @@ impl Conversation {
             Control::Approve => self.approve_proposal(pane, seq, cx),
             Control::Decline => self.decline_proposal(pane, seq, cx),
             Control::PostOutcome => self.post_proposal_outcome(pane, seq, cx),
-            Control::Work(conversation) => self.open_work(conversation, cx),
+            Control::Work {
+                agent,
+                conversation,
+            } => self.open_work(agent, conversation, cx),
         }
     }
 

@@ -1033,7 +1033,10 @@ pub enum Control {
     /// a long message's Show more or Show less, by the message's id
     Fold(String),
     /// an agent's working mark: opens that agent's conversation
-    Work(u64),
+    Work {
+        agent: u64,
+        conversation: u64,
+    },
 }
 
 impl Chat {

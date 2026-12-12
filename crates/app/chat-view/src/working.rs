@@ -156,7 +156,7 @@ impl Chat {
             return;
         };
         room.working.reading = None;
-        let rows = match read {
+        let mut rows = match read {
             Ok(rows) => rows,
             Err(refusal) => {
                 room.working.moved.extend(asked);
@@ -168,48 +168,41 @@ impl Chat {
         };
         let page = &mut work.0;
         let more = page.next.is_some();
-        let last = page.items.last().map(|row| row.conversation);
         let (mut moved, mut lost) = (false, false);
-        for conversation in asked {
-            let fresh = rows.iter().find(|row| row.conversation == conversation);
-            let at = (page.items.iter()).position(|row| row.conversation == conversation);
-            let reaches = !more || last.is_some_and(|last| conversation < last);
-            match (at, fresh) {
-                (Some(at), Some(fresh)) if page.items[at] == *fresh => {}
-                (Some(at), Some(fresh)) => {
-                    page.items[at] = fresh.clone();
-                    moved = true;
-                }
-                (Some(at), None) => {
-                    page.items.remove(at);
-                    (moved, lost) = (true, true);
-                }
-                (None, Some(fresh)) if reaches => {
-                    let at = (page.items).partition_point(|row| row.conversation < conversation);
-                    page.items.insert(at, fresh.clone());
-                    moved = true;
-                }
-                (None, _) => {}
+        page.items.retain_mut(|row| {
+            if !asked.contains(&row.conversation) {
+                return true;
             }
+            let key = working_view::mark_key(row);
+            let again = (rows.iter()).position(|fresh| working_view::mark_key(fresh) == key);
+            let Some(again) = again else {
+                (moved, lost) = (true, true);
+                return false;
+            };
+            let fresh = rows.remove(again);
+            if *row != fresh {
+                *row = fresh;
+                moved = true;
+            }
+            true
+        });
+        let gained = !rows.is_empty();
+        if !more {
+            moved |= gained;
+            page.items.extend(rows);
         }
         if moved {
             cx.notify();
             self.follow_turns(cx);
         }
-        let lost_while_the_list_goes_on = lost && more;
-        if lost_while_the_list_goes_on {
+        let the_page_may_no_longer_be_harness_s_first_rows = more && (lost || gained);
+        if the_page_may_no_longer_be_harness_s_first_rows {
             self.read_working(cx);
         }
         self.read_working_of(cx);
     }
 
-    pub(crate) fn open_work(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        let working = works(self)
-            .iter()
-            .find(|work| work.conversation == conversation);
-        let Some(agent) = working.map(|work| work.agent) else {
-            return;
-        };
+    pub(crate) fn open_work(&mut self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
         let Some(link) = working_view::work_link(&self.session.chain_id, agent, conversation)
         else {
             return cx.host().log("no link to open: the session names no chain");
@@ -267,9 +260,9 @@ pub(crate) fn pressable(
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::Stateful<view::Div> {
-    let conversation = shown.conversation;
+    let (agent, conversation) = (shown.agent, shown.conversation);
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.open_work(conversation, cx);
+        chat.open_work(agent, conversation, cx);
     });
     working_view::mark(id, shown, theme, ladder)
         .role(Role::Button)
@@ -290,7 +283,7 @@ pub(crate) fn draw_end(
     let more = more(chat);
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
-            let id = format!("chat-working-{}", shown.conversation);
+            let id = format!("chat-working-{}", shown.key);
             pressable(id, shown, cx, theme, ladder)
         })
         .collect();

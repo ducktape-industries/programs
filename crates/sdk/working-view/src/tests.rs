@@ -117,3 +117,15 @@ fn a_held_message_reads_as_received_and_waiting_its_turn() {
     assert_eq!(Doing::of(&ActivityState::Held, None), Doing::Held);
     assert_eq!(Doing::Held.words(), "received, waiting its turn");
 }
+
+#[test]
+fn one_conversation_in_two_places_is_two_marks_and_in_one_place_is_one() {
+    let working = work(4, None, ActivityState::Preparing);
+    let held = work(4, Some(7), ActivityState::Held);
+    let moved_on = work(4, None, ActivityState::Answering);
+    let another = work(5, None, ActivityState::Preparing);
+    assert_ne!(mark_key(&working), mark_key(&held));
+    assert_eq!(mark_key(&working), mark_key(&moved_on));
+    assert_ne!(mark_key(&working), mark_key(&another));
+    assert_eq!(Shown::of(&held, None, "tech".into()).key, mark_key(&held));
+}

@@ -98,13 +98,7 @@ impl Conversation {
         working_view::read(self, |chat| &mut crate::room::room_of(chat).turns, cx);
     }
 
-    pub(crate) fn open_work(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        let working = works(self)
-            .iter()
-            .find(|work| work.conversation == conversation);
-        let Some(agent) = working.map(|work| work.agent) else {
-            return;
-        };
+    pub(crate) fn open_work(&mut self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
         let Some(link) = working_view::work_link(&self.session.chain_id, agent, conversation)
         else {
             return cx.host().log("no link to open: the session names no chain");
@@ -162,9 +156,9 @@ pub(crate) fn pressable(
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::Stateful<view::Div> {
-    let conversation = shown.conversation;
+    let (agent, conversation) = (shown.agent, shown.conversation);
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.open_work(conversation, cx);
+        chat.open_work(agent, conversation, cx);
     });
     working_view::mark(id, shown, theme, ladder)
         .role(Role::Button)
@@ -185,7 +179,7 @@ pub(crate) fn draw_end(
     let more = more(chat);
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
-            let id = format!("chat-working-{}", shown.conversation);
+            let id = format!("chat-working-{}", shown.key);
             pressable(id, shown, cx, theme, ladder)
         })
         .collect();

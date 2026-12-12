@@ -544,7 +544,7 @@ fn working_marks(id: u64, marks: &Marks, k: &Kit) -> Vec<Stateful<Div>> {
     let shown = marks.working.get(&id).map_or(&[][..], Vec::as_slice);
     (shown.iter())
         .map(|shown| {
-            let key = format!("pages-row-{id}-working-{}", shown.conversation);
+            let key = format!("pages-row-{id}-working-{}", shown.key);
             working_view::mark(ElementId::Name(key.into()), shown, &k.theme, &k.ladder)
                 .role(Role::Status)
         })
@@ -2645,22 +2645,48 @@ mod row_tests {
         view.working = view::Reread::from(Loadable::Ready(vec![at_work(5, 17)]));
     }
 
+    fn mark_on(block: u64, work: &harness::Working) -> String {
+        format!("pages-row-{block}-working-{}", working_view::mark_key(work))
+    }
+
     #[test]
     fn an_agent_a_blocks_mention_woke_stands_beside_that_block_and_under_it_on_a_phone() {
+        let mark = mark_on(5, &at_work(5, 17));
         let cx = discussed(2000., working);
         assert!(cx.find("pages-row-5-lane").is_some());
-        assert!(
-            cx.find("pages-row-5-working-170").is_some(),
-            "in block 5's lane"
-        );
+        assert!(cx.find(&mark).is_some(), "in block 5's lane");
         assert!(cx.find("pages-row-5-working").is_none(), "nothing under it");
         assert!(cx.has_text("17 · thinking…"), "{:?}", cx.texts());
         let cx = discussed_on(390., true, working);
         assert!(cx.find("pages-row-5-lane").is_none());
         assert!(cx.find("pages-row-5-working").is_some(), "under block 5");
-        assert!(cx.find("pages-row-5-working-170").is_some());
+        assert!(cx.find(&mark).is_some());
         let cx = discussed(2000., |_| {});
-        assert!(cx.find("pages-row-5-working-170").is_none(), "no one works");
+        assert!(cx.find(&mark).is_none(), "no one works");
+    }
+
+    #[test]
+    fn one_agent_working_in_one_thread_of_a_block_and_held_in_another_stands_there_twice() {
+        let in_thread = |root, state| harness::Working {
+            place: harness::Place::Part {
+                at: pages::discussed::block_address(1, 5),
+                root: Some(root),
+            },
+            state,
+            ..at_work(5, 17)
+        };
+        let both = vec![
+            in_thread(3, harness::ActivityState::Preparing),
+            in_thread(7, harness::ActivityState::Held),
+        ];
+        let marks: Vec<String> = (both.iter()).map(|work| mark_on(5, work)).collect();
+        let cx = discussed(2000., move |view| {
+            view.working = view::Reread::from(Loadable::Ready(both));
+        });
+        for mark in &marks {
+            assert!(cx.find(mark).is_some(), "{mark}: {:?}", cx.texts());
+        }
+        assert!(cx.has_text("17 · received, waiting its turn"));
     }
 
     #[test]

@@ -513,7 +513,11 @@ again.
 - The rooms the reader listens to and wrote in: a posted-in key adds its room,
   and a listening key reads that room's `Chosen`.
 - Who is answering: the room's working page once, then each conversation a
-  harness block wrote (harness `WorkingOf`, `harness::working_written`).
+  harness block wrote (harness `WorkingOf`, `harness::working_written`). Its
+  rows replace that conversation's marks one for one by conversation and place
+  (`working_view::mark_key`); a page that goes on past its limit is read again
+  when a mark joins or leaves, since only harness knows which rows its first
+  page holds.
 - Names: identity's accounts and narrowings once, then each account a block
   wrote (`Get`) and each narrowing (`Answers`), from `identity::written`.
 - The inbox's saved list: the reader's saves a block wrote (`Saved`) and the

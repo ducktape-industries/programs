@@ -416,8 +416,11 @@ fn marks(
     }
     let mut faces = Vec::new();
     for shown in &marks {
-        let id = format!("chat-message-{}-mark-{}", message.id, shown.conversation);
-        let control = Control::Work(shown.conversation);
+        let id = format!("chat-message-{}-mark-{}", message.id, shown.key);
+        let control = Control::Work {
+            agent: shown.agent,
+            conversation: shown.conversation,
+        };
         let active = cells.push(control.clone());
         let open = acts(pane, message.seq, message.rev, control, cx);
         let face = working_view::mark(id.clone(), shown, theme, ladder)

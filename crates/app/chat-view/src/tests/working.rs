@@ -30,6 +30,17 @@ fn work(
     }
 }
 
+fn beside(message: &str, work: &harness::Working) -> String {
+    format!(
+        "chat-message-{message}-mark-{}",
+        working_view::mark_key(work)
+    )
+}
+
+fn at_end(work: &harness::Working) -> String {
+    format!("chat-working-{}", working_view::mark_key(work))
+}
+
 struct Room {
     cx: TestAppContext,
     works: Rc<RefCell<Vec<harness::Working>>>,
@@ -95,12 +106,12 @@ fn pages_read(cx: &TestAppContext) -> usize {
 #[test]
 fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
     for phone in [false, true] {
-        let works = vec![work(41, Some(2), ActivityState::Preparing, "")];
-        let Room { mut cx, works } = general(phone, works, vec![]);
+        let thinking = work(41, Some(2), ActivityState::Preparing, "");
+        let Room { mut cx, works } = general(phone, vec![thinking.clone()], vec![]);
         let pages = pages_read(&cx);
         let changes = cx.host().stream::<Changes<harness::Harness>>();
         assert!(
-            cx.find("chat-message-m2-mark-41").is_some(),
+            cx.find(&beside("m2", &thinking)).is_some(),
             "phone={phone} texts={:?}",
             cx.texts()
         );
@@ -118,8 +129,8 @@ fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
                 "on a wide pane the marks stand under the message's text, covering none of it"
             ),
         }
-        assert!(cx.find("chat-message-m1-mark-41").is_none());
-        assert!(cx.find("chat-working-41").is_none());
+        assert!(cx.find(&beside("m1", &thinking)).is_none());
+        assert!(cx.find(&at_end(&thinking)).is_none());
 
         *works.borrow_mut() = vec![work(41, Some(2), ActivityState::Answering, "half")];
         changes.send(block(10, vec![harness::Written::Partial(41).key()]));
@@ -134,26 +145,71 @@ fn a_mark_stands_beside_the_message_it_answers_and_follows_the_work() {
             pages,
             "each block read conversation 41 alone"
         );
-        assert!(
-            cx.find("chat-message-m2-mark-41").is_none(),
-            "phone={phone}"
-        );
+        assert!(cx.find(&beside("m2", &thinking)).is_none(), "phone={phone}");
         assert!(!cx.has_text("reviewer · writing…"));
+    }
+}
+
+#[test]
+fn one_conversation_working_in_the_room_and_held_in_a_thread_stands_twice_at_the_end() {
+    for phone in [false, true] {
+        let thinking = work(41, None, ActivityState::Preparing, "");
+        let held = work(41, Some(99), ActivityState::Held, "");
+        let both = vec![thinking.clone(), held.clone()];
+        let Room { mut cx, works } = general(phone, both, vec![]);
+        let changes = cx.host().stream::<Changes<harness::Harness>>();
+        for mark in [at_end(&thinking), at_end(&held)] {
+            assert!(cx.find(&mark).is_some(), "phone={phone} {mark}");
+        }
+        assert!(cx.has_text("reviewer · received, waiting its turn"));
+
+        let writing = work(41, None, ActivityState::Answering, "");
+        *works.borrow_mut() = vec![writing, held.clone()];
+        changes.send(block(10, vec![harness::Written::Partial(41).key()]));
+        cx.run_until_parked();
+        assert!(cx.has_text("reviewer · writing…"), "phone={phone}");
+        assert!(cx.find(&at_end(&held)).is_some(), "phone={phone}");
+
+        *works.borrow_mut() = vec![held.clone()];
+        changes.send(block(11, vec![harness::Written::Thread(41).key()]));
+        cx.run_until_parked();
+        assert!(cx.find(&at_end(&thinking)).is_none(), "phone={phone}");
+        assert!(cx.find(&at_end(&held)).is_some(), "phone={phone}");
+    }
+}
+
+#[test]
+fn one_conversation_s_marks_beside_two_messages_each_follow_their_own_place() {
+    for phone in [false, true] {
+        let thinking = work(41, Some(1), ActivityState::Preparing, "");
+        let held = work(41, Some(2), ActivityState::Held, "");
+        let both = vec![thinking.clone(), held.clone()];
+        let Room { mut cx, works } = general(phone, both, vec![]);
+        let changes = cx.host().stream::<Changes<harness::Harness>>();
+        assert!(cx.find(&beside("m1", &thinking)).is_some(), "phone={phone}");
+        assert!(cx.find(&beside("m2", &held)).is_some(), "phone={phone}");
+
+        *works.borrow_mut() = vec![held.clone()];
+        changes.send(block(10, vec![harness::Written::Thread(41).key()]));
+        cx.run_until_parked();
+        assert!(cx.find(&beside("m1", &thinking)).is_none(), "phone={phone}");
+        assert!(cx.find(&beside("m2", &held)).is_some(), "phone={phone}");
+        assert!(cx.has_text("reviewer · received, waiting its turn"));
     }
 }
 
 #[test]
 fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     for phone in [false, true] {
-        let works = vec![work(42, None, ActivityState::Tools, "")];
+        let running = work(42, None, ActivityState::Tools, "");
         let turns = vec![WorkingTurn {
             conversation: 42,
             tools: 2,
             latest: "forge_grep".into(),
         }];
-        let Room { cx, .. } = general(phone, works, turns);
+        let Room { cx, .. } = general(phone, vec![running.clone()], turns);
         assert!(
-            cx.find("chat-working-42").is_some(),
+            cx.find(&at_end(&running)).is_some(),
             "phone={phone} texts={:?}",
             cx.texts()
         );
@@ -167,9 +223,9 @@ fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
 
 #[test]
 fn pressing_a_mark_opens_the_agent_s_conversation_beside_the_room() {
-    let works = vec![work(41, Some(2), ActivityState::Answering, "half a post")];
-    let Room { mut cx, .. } = general(false, works, vec![]);
-    cx.simulate_click("chat-message-m2-mark-41");
+    let writing = work(41, Some(2), ActivityState::Answering, "half a post");
+    let Room { mut cx, .. } = general(false, vec![writing.clone()], vec![]);
+    cx.simulate_click(&beside("m2", &writing));
     cx.run_until_parked();
     let opened = cx.host().requests::<view::methods::LinkPane>();
     assert_eq!(opened.len(), 1, "{opened:?}");

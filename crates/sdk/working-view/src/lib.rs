@@ -197,9 +197,14 @@ pub fn spot(work: &Working, thread_pane: Option<u64>, drawn: impl Fn(u64) -> boo
     }
 }
 
-/// One mark as a pane draws it: whose, and what it is doing.
+pub fn mark_key(work: &Working) -> String {
+    format!("{}-{}", work.conversation, work.place.key())
+}
+
+/// One mark as a pane draws it: which row of harness's Working, whose, and what it is doing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
+    pub key: String,
     pub conversation: u64,
     pub agent: u64,
     pub name: String,
@@ -209,6 +214,7 @@ pub struct Shown {
 impl Shown {
     pub fn of(work: &Working, turn: Option<&WorkingTurn>, name: String) -> Shown {
         Shown {
+            key: mark_key(work),
             conversation: work.conversation,
             agent: work.agent,
             name,

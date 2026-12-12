@@ -153,7 +153,7 @@ fn marks(
     }
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
-            let id = format!("chat-message-{}-mark-{}", message.id, shown.conversation);
+            let id = format!("chat-message-{}-mark-{}", message.id, shown.key);
             crate::working::pressable(id, shown, cx, theme, ladder)
         })
         .collect();

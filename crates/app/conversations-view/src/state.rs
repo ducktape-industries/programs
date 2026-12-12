@@ -590,7 +590,10 @@ pub enum Control {
     /// a sent proposal's outcome, posted in its thread again
     PostOutcome,
     /// an agent's working mark: opens that agent's conversation
-    Work(u64),
+    Work {
+        agent: u64,
+        conversation: u64,
+    },
 }
 
 impl Conversation {

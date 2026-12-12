@@ -215,7 +215,10 @@ impl Chat {
                 self.reply_in_thread(root, cx)
             }
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
-            Control::Work(conversation) => self.open_work(conversation, cx),
+            Control::Work {
+                agent,
+                conversation,
+            } => self.open_work(agent, conversation, cx),
         }
     }
 

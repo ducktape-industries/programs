@@ -16,10 +16,14 @@ What an agent is doing in a conversation, and beside which message: what every c
   while it runs tools; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
   conversation busy elsewhere holds a message said here. `tool_words` holds the
   words for the tools agents use most, and any other tool reads as its name.
-- `Shown` and `mark`: the mark's words and face on the agent tint. The view gives the mark its
+- `mark_key`: one mark's identity, its conversation and its place's key, since harness's
+  `Working` holds one row for each conversation and place: a conversation working in one place
+  while it holds a message said in another has two marks. A view names each mark's element by it
+  and finds a row again by it, never by the conversation alone.
+- `Shown` and `mark`: the mark's key, words and face on the agent tint. The view gives the mark its
   role, and pressing it opens the agent's conversation at `work_link`, harness's link naming the
   conversation by its number, which the agents view opens.
 - `under`: the row a message's marks stand in, under its text, on every pane width, so a mark
   takes no width from the text and covers none of it.
 
-Tests (`src/tests.rs`) hold `spot`, `Doing` and `work_link`.
+Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key` and `work_link`.
