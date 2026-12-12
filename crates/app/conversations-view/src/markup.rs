@@ -94,20 +94,13 @@ pub(crate) fn pieces<'a>(
     host_draws_embeds: bool,
 ) -> Vec<(usize, Piece<'a>)> {
     let pages = embeds_links(author, host_draws_embeds);
-    let images: Vec<_> = blocks
-        .iter()
-        .filter_map(|block| match block {
-            Block::Attachment(file) if file.content_type.starts_with("image/") => Some(file),
-            _ => None,
-        })
-        .collect();
+    let images: Vec<_> = blocks.iter().filter_map(picture).collect();
     let grouped = images.len() > 1;
     let mut gallery_drawn = false;
     let mut out = Vec::new();
     let mut at = 0;
     while at < blocks.len() {
-        let image = matches!(&blocks[at], Block::Attachment(file) if file.content_type.starts_with("image/"));
-        let in_gallery = grouped && image;
+        let in_gallery = grouped && picture(&blocks[at]).is_some();
         if in_gallery {
             if !gallery_drawn {
                 out.push((at, Piece::Gallery(images.clone())));
@@ -193,6 +186,14 @@ fn embedded_links(block: &Block, chain: &str) -> Vec<String> {
         links.extend(embeddable(target, chain).filter(|_| fresh));
     }
     links
+}
+
+// A file a message carries that draws as a picture, and so joins its gallery.
+fn picture(block: &Block) -> Option<&Attachment> {
+    match block {
+        Block::Attachment(file) if view::picture::draws(&file.content_type) => Some(file),
+        _ => None,
+    }
 }
 
 fn embeddable(url: &str, chain: &str) -> Option<String> {
@@ -458,5 +459,35 @@ mod tests {
         let cell = &rows[0][0];
         assert_eq!(cell.text, Names::empty().mention(&Principal::Account(8)));
         assert_eq!(cell.runs[0].1.link.as_deref(), Some("8"));
+    }
+
+    fn attached(name: &str, content_type: &str) -> Block {
+        Block::Attachment(Attachment {
+            path: format!("/chat/general/m4/{name}"),
+            snapshot: [0; 32],
+            name: name.into(),
+            size: 1,
+            content_type: content_type.into(),
+        })
+    }
+
+    #[test]
+    fn only_files_the_app_draws_as_pictures_join_a_gallery() {
+        let blocks = vec![
+            attached("a.png", "image/png"),
+            attached("H.svg", "image/svg+xml"),
+            attached("c.jpg", "image/jpeg"),
+        ];
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let [
+            (0, Piece::Gallery(pictures)),
+            (1, Piece::Conversation(Block::Attachment(svg))),
+        ] = &pieces[..]
+        else {
+            panic!("a gallery of the two pictures, then the SVG as a file");
+        };
+        let names: Vec<&str> = pictures.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, ["a.png", "c.jpg"]);
+        assert_eq!(svg.name, "H.svg");
     }
 }

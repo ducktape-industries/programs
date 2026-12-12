@@ -3,8 +3,7 @@
 //! and the size it draws at in the room it has.
 use crate::ImageFormat;
 
-// PNG, JPEG, GIF, WebP and BMP; `None` for anything else. An SVG is text,
-// and shows as its text.
+// PNG, JPEG, GIF, WebP and BMP; `None` for anything else, an SVG included.
 pub fn picture_format(bytes: &[u8]) -> Option<ImageFormat> {
     match bytes {
         [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => Some(ImageFormat::Png),
@@ -28,6 +27,22 @@ pub fn picture_format(bytes: &[u8]) -> Option<ImageFormat> {
         [b'B', b'M', _, _, _, _, 0, 0, 0, 0, ..] => Some(ImageFormat::Bmp),
         _ => None,
     }
+}
+
+// Whether a file whose declared media type is `content_type` is a picture
+// the app draws: the types of the formats `picture_format` tells, their
+// parameters and case aside.
+pub fn draws(content_type: &str) -> bool {
+    let essence = content_type.split(';').next().unwrap_or_default().trim();
+    [
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+    ]
+    .iter()
+    .any(|drawn| essence.eq_ignore_ascii_case(drawn))
 }
 
 // A picture's width and height in pixels, as its header names them: a
@@ -179,6 +194,31 @@ mod tests {
         assert_eq!(picture_size(&png(0, 480)), None);
         assert_eq!(picture_size(&[0xff, 0xd8, 0xff, 0xd9]), None);
         assert_eq!(picture_size(b"<svg width=\"640\"/>"), None);
+    }
+
+    #[test]
+    fn a_declared_type_draws_only_where_its_format_is_one_the_app_decodes() {
+        let drawn = [
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/webp",
+            "image/bmp",
+            "IMAGE/PNG",
+            "image/png; name=a",
+        ];
+        for kind in drawn {
+            assert!(draws(kind), "{kind}");
+        }
+        for kind in [
+            "image/svg+xml",
+            "image/heic",
+            "image/tiff",
+            "text/plain",
+            "",
+        ] {
+            assert!(!draws(kind), "{kind}");
+        }
     }
 
     #[test]

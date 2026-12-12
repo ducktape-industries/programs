@@ -1,4 +1,5 @@
 //! Shared message thumbnails and image-gallery overlay.
+use crate::attach::Tile;
 use crate::attach::gallery::{Gallery, Step};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
@@ -35,33 +36,25 @@ pub(crate) fn view(
                 .map(|(column, file)| {
                     let selected = row * 2 + column;
                     let key = format!("{id}/{selected}");
-                    let picture = chat
-                        .shown_files
-                        .get(&(file.path.clone(), file.snapshot))
-                        .and_then(|shown| shown.picture.as_ref());
-                    let content = match picture {
-                        Some(picture) => {
+                    let named = |status: String| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(file.name.clone())
+                            .child(status)
+                            .into_any_element()
+                    };
+                    let content = match chat.tile(file) {
+                        Tile::Picture(picture) => {
                             super::drawn(picture, thumbnail(), file.name.clone(), theme)
                                 .max_w_full()
                                 .id(format!("{key}/picture"))
                                 .into_any_element()
                         }
-                        None => {
-                            let unread = chat.unread_files.get(&(file.path.clone(), file.snapshot));
-                            let status = match unread.map(|(_, state)| state) {
-                                Some(crate::attach::Unread::Absent) => words::FILE_MISSING,
-                                Some(
-                                    crate::attach::Unread::Failed | crate::attach::Unread::Refused,
-                                ) => words::FILE_FAILED,
-                                _ => words::OPENING,
-                            };
-                            div()
-                                .flex()
-                                .flex_col()
-                                .child(file.name.clone())
-                                .child(status)
-                                .into_any_element()
-                        }
+                        Tile::Opening => named(words::OPENING.to_owned()),
+                        Tile::Missing => named(words::FILE_MISSING.to_owned()),
+                        Tile::Failed => named(words::FILE_FAILED.to_owned()),
+                        Tile::NoPicture => named(words::size(file.size)),
                     };
                     let files = all.clone();
                     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| match touch {

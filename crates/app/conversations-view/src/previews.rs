@@ -234,7 +234,7 @@ async fn read_content(host: &view::Host, link: String) -> Result<LinkShown, view
 fn probed(content: LinkContent) -> Probed {
     let answered = (200..300).contains(&content.status);
     let kind = content.content_type.as_deref().unwrap_or_default();
-    let picture = answered && kind.starts_with("image/");
+    let picture = answered && view::picture::draws(kind);
     let fits = content.total.filter(|total| *total <= READ_MOST);
     match (answered, picture && content.next.is_some(), fits) {
         (false, _, _) => Probed::Shown(sized(&content)),

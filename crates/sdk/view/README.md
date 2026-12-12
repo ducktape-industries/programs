@@ -451,7 +451,11 @@ picture and draws it at no more than the window's pixels. Until it lands
 the image draws its `with_loading` child, and its `with_fallback` child
 where the read or the decode fails. The view's memory holds the ids
 alone, whatever the picture's size; its width and height for layout come
-from the first blob's header (`picture::picture_size`).
+from the first blob's header (`picture::picture_size`). Which files a view
+draws as pictures is `picture`'s one judgement: `picture_format` tells a
+picture by its bytes (PNG, JPEG, GIF, WebP and BMP), and `draws` tells it by
+a file's declared media type, naming the same formats. Any other file, an
+SVG included, is no picture a view draws.
 
 `Session` (`methods.rs`, `cx.follow::<HostSession>`) is what every view is handed:
 `connected`, `chain_id`, `signer` (the seated key, hex), `account` (its

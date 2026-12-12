@@ -60,14 +60,26 @@ fn files_host(cx: &mut TestAppContext) {
     cx.host().handle::<BlobGet>(|id| Ok(stored(&id)));
 }
 
-fn with_a_picture() -> Vec<MsgRow> {
-    let picture = conversations::Block::Attachment(conversations::message::Attachment {
+fn tape() -> conversations::message::Attachment {
+    conversations::message::Attachment {
         path: TAPE.into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
-    });
+    }
+}
+
+fn holding_text(id: &str) -> Option<Vec<u8>> {
+    let named = format!("sha256:{}", abi::hex(&OBJECT[..]));
+    match id == named {
+        true => stored(id),
+        false => Some(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec()),
+    }
+}
+
+fn with_a_picture() -> Vec<MsgRow> {
+    let picture = conversations::Block::Attachment(tape());
     let mut held = rows();
     held.push(MsgRow {
         blocks: vec![picture],
@@ -109,6 +121,18 @@ fn opened_with_a_picture() -> (TestAppContext, Entity<Conversation>, Talk) {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = with_a_picture();
     open_on(talk, files_host)
+}
+
+#[test]
+fn a_file_said_to_be_a_picture_that_holds_none_ends_its_read_as_no_picture() {
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = with_a_picture();
+    let (_cx, view, _talk) = open_on(talk, |cx| {
+        cx.host()
+            .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
+        cx.host().handle::<BlobGet>(|id| Ok(holding_text(&id)));
+    });
+    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::NoPicture));
 }
 
 #[test]

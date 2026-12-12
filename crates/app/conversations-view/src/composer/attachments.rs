@@ -62,7 +62,7 @@ pub struct Attaching {
 
 impl Attaching {
     pub fn is_picture(&self) -> bool {
-        self.content_type.starts_with("image/")
+        view::picture::draws(&self.content_type)
     }
 
     pub fn landed(&self) -> Option<&Attachment> {

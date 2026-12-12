@@ -70,6 +70,17 @@ pub(crate) enum Unread {
     Refused,
 }
 
+// What a picture's tile in a message shows: the picture once read, else where
+// its file's read stands, a file read whole that holds no picture included.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Tile<'a> {
+    Picture(&'a Picture),
+    Opening,
+    Missing,
+    Failed,
+    NoPicture,
+}
+
 enum Found {
     Shown(Shown),
     Absent(Option<BlobId>),
@@ -551,6 +562,22 @@ impl Conversation {
     pub(crate) fn shown_picture(&self, file: &Attachment) -> Option<Picture> {
         let key = (file.path.clone(), file.snapshot);
         self.shown_files.get(&key)?.picture.clone()
+    }
+
+    pub(crate) fn tile(&self, file: &Attachment) -> Tile<'_> {
+        let key = (file.path.clone(), file.snapshot);
+        let shown = self.shown_files.get(&key);
+        if let Some(picture) = shown.and_then(|shown| shown.picture.as_ref()) {
+            return Tile::Picture(picture);
+        }
+        let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
+        match (unread, shown) {
+            (Some(Unread::Absent), _) => Tile::Missing,
+            (Some(Unread::Failed | Unread::Refused), _) => Tile::Failed,
+            (Some(Unread::Reading | Unread::ReadingAgain | Unread::Retrying), _) => Tile::Opening,
+            (None, None) => Tile::Opening,
+            (None, Some(_)) => Tile::NoPicture,
+        }
     }
 
     fn drop_unread_files(&mut self, keep: impl Fn(&FileKey) -> bool) {
@@ -1047,7 +1074,7 @@ async fn read_attachment(
             BlobId::Sha1(_) => None,
         })
         .collect();
-    let drawn = file.content_type.starts_with("image/");
+    let drawn = view::picture::draws(&file.content_type);
     if drawn {
         metadata(chunks.clone());
     }
