@@ -650,7 +650,7 @@ fn bare_path_reads_otherwise(path: &[String]) -> bool {
 
 fn change_of(route: &str) -> Option<(String, u64)> {
     let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-    let taken = view::wire::manifest::Taken::of_route(route);
+    let taken = view::wire::manifest::Taken::of_taken(route, forge::CHANGE_KIND);
     let taken = taken.and_then(|taken| forge::change_named(forge::CHANGE_KIND, &taken.id));
     taken.or_else(|| forge::change_link(&segments))
 }
@@ -662,6 +662,8 @@ mod taken_routes {
         let change = Some(("app".to_owned(), 851));
         assert_eq!(super::change_of("app:851/12"), change);
         assert_eq!(super::change_of("app:851"), change);
+        let marked = format!("{}:app:851/12", forge::CHANGE_KIND);
+        assert_eq!(super::change_of(&marked), change);
         assert_eq!(super::change_of("app/change/851"), change);
         assert_eq!(super::change_of("app/851"), change);
         assert_eq!(super::change_of("app/src/lib.rs"), None);

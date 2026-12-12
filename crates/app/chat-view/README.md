@@ -586,7 +586,7 @@ timeline, a thread root names that thread.
 
 Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a conversations link to a chat
 room here rather than in conversations' view. It arrives as `manifest::Taken`'s route, which
-`links::route_target` reads: the room's id, then any anchor parts as `kind:id`, then the message's
+`links::route_target` reads (`Taken::of_taken`): from a level-71 app the kind `room:`, then the room's id, then any anchor parts as `kind:id`, then the message's
 seq. A room opens at that message, and a reply's seq opens the thread it is in, on it.
 
 The asks waiting on the reader are answered in the Inbox (`inbox/`), the row heading the room list:

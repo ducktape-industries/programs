@@ -836,7 +836,8 @@ with no comma each, or the build fails); then `TAKES`, the resource types whose
 conversations the view opens, each `program/kind` (`chat/room`) followed by a comma, or empty
 for none (`manifest::takes`, since level 59: the app's router opens a conversations link of a
 resource of one of those types in this view, handed the route `host.route`'s doc spells and
-`manifest::Taken` writes and reads, and in conversations' own view where no view takes it;
+`manifest::Taken` writes and reads (from level 71 its kind first, `room:<id>`, so it never reads as
+a route of the view's own; `Taken::of_taken` also reads an older app's unmarked form), and in conversations' own view where no view takes it;
 no comma or space each, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 

@@ -276,6 +276,25 @@ impl Taken {
             .collect::<Option<Vec<_>>>()?;
         Some(Self { id, anchor, seq })
     }
+
+    pub fn marked_route(&self, kind: &str) -> String {
+        format!("{kind}:{}", self.route())
+    }
+
+    pub fn route_for(&self, kind: &str, level: u32) -> String {
+        match level >= crate::MARKED_TAKEN_LEVEL {
+            true => self.marked_route(kind),
+            false => self.route(),
+        }
+    }
+
+    pub fn of_marked(route: &str, kind: &str) -> Option<Self> {
+        Self::of_route(route.strip_prefix(kind)?.strip_prefix(':')?)
+    }
+
+    pub fn of_taken(route: &str, kind: &str) -> Option<Self> {
+        Self::of_marked(route, kind).or_else(|| Self::of_route(route))
+    }
 }
 
 pub const fn is_taken_type(taken: &str) -> bool {
@@ -932,6 +951,31 @@ mod tests {
         ] {
             assert_eq!(Taken::of_route(unreadable), None, "{unreadable}");
         }
+    }
+
+    #[test]
+    fn a_marked_route_names_its_kind_first_and_reads_back_only_for_that_kind() {
+        let threaded = Taken {
+            id: "channel-1".into(),
+            anchor: vec![("thread".into(), "7".into())],
+            seq: Some(9),
+        };
+        let marked = "room:channel-1/thread:7/9";
+        assert_eq!(threaded.marked_route("room"), marked);
+        assert_eq!(
+            threaded.route_for("room", crate::MARKED_TAKEN_LEVEL),
+            marked
+        );
+        let older = crate::MARKED_TAKEN_LEVEL - 1;
+        assert_eq!(threaded.route_for("room", older), "channel-1/thread:7/9");
+        assert_eq!(Taken::of_marked(marked, "room"), Some(threaded.clone()));
+        assert_eq!(Taken::of_taken(marked, "room"), Some(threaded.clone()));
+        let plain = "channel-1/thread:7/9";
+        assert_eq!(Taken::of_taken(plain, "room"), Some(threaded));
+        for unmarked in [plain, "page:12/9", "room/12", "roomy:12", "room:"] {
+            assert_eq!(Taken::of_marked(unmarked, "room"), None, "{unmarked}");
+        }
+        assert_eq!(Taken::of_marked("1421000001/61", "page"), None);
     }
 
     #[test]

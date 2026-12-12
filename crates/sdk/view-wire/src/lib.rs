@@ -97,13 +97,15 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 69: `host.shows` and a `resource` on `SlotShowing` (with `was`), `SlotPane`,
 // `SlotUnreadItem`, `SlotItem` and `NoticeOfChange`, which no host carried.
 // Level 70: level 69's additions withdrawn.
-pub const WIRE_LEVEL: u32 = 70;
+// Level 71: a taken conversation's route handed as `manifest::Taken::marked_route`, its kind first.
+pub const WIRE_LEVEL: u32 = 71;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;
 pub const FRAME_ASK_LEVEL: u32 = 50;
 pub const FRAME_STOPPED_LEVEL: u32 = 61;
 pub const FOUND_MARK_LEVEL: u32 = 62;
+pub const MARKED_TAKEN_LEVEL: u32 = 71;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

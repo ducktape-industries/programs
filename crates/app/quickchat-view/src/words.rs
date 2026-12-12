@@ -21,7 +21,8 @@ pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 
 pub fn route_of(route: &str) -> Option<u64> {
-    let taken = view::wire::manifest::Taken::of_route(route.trim_matches('/'))?;
+    let taken =
+        view::wire::manifest::Taken::of_taken(route.trim_matches('/'), quickchat::QUICKCHAT)?;
     taken.id.parse().ok()
 }
 
@@ -53,6 +54,7 @@ mod tests {
         assert_eq!(route_of("/7"), Some(7));
         assert_eq!(route_of("7"), Some(7));
         assert_eq!(route_of("7/12"), Some(7));
+        assert_eq!(route_of("quickchat:7/12"), Some(7));
         assert_eq!(route_of(""), None);
         assert_eq!(route_of("room/7"), None);
     }

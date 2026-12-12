@@ -50,7 +50,7 @@ pub fn route_target(route: &str) -> Option<(String, u64)> {
     if let Some((at, seq)) = conversations::link::of_chat(conversations::link::CHAT_AT, &path) {
         return Some((crate::place::of_root_key(&at.root_key()), seq));
     }
-    let taken = view::wire::manifest::Taken::of_route(route)?;
+    let taken = view::wire::manifest::Taken::of_taken(route, ::chat::ROOM)?;
     let seq = taken.seq.unwrap_or(0);
     if taken.anchor.is_empty() {
         return Some((taken.id, seq));
@@ -479,6 +479,17 @@ mod tests {
             Some((::chat::place(&at), 9))
         );
         assert_eq!(route_target("forge:web:3/x"), None);
+        let marked = |anchor: Vec<(String, String)>, seq: Option<u64>| {
+            let id = "forge:web:3".to_owned();
+            view::wire::manifest::Taken { id, anchor, seq }.marked_route(::chat::ROOM)
+        };
+        let room = ("forge:web:3".to_owned(), 9);
+        assert_eq!(route_target(&marked(Vec::new(), Some(9))), Some(room));
+        let thread = vec![(message.to_owned(), "7".to_owned())];
+        assert_eq!(
+            route_target(&marked(thread, Some(9))),
+            Some((::chat::place(&at), 9))
+        );
         assert_eq!(
             <crate::Chat as view::View>::TAKES,
             [view::wire::manifest::taken_type(

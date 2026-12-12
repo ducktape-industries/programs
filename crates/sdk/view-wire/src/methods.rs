@@ -1906,10 +1906,13 @@ methods! {
     ///
     /// A conversations link to a resource whose type the view's manifest
     /// takes ([`crate::manifest::takes`]) has no segment of the view's own: it
-    /// arrives as [`crate::manifest::Taken::route`], the resource's id, then
+    /// arrives as [`crate::manifest::Taken::route_for`] the view's level, the
+    /// resource's kind and `:` (from [`crate::MARKED_TAKEN_LEVEL`]), its id, then
     /// each anchor part as `kind:id`, then the message's seq in decimal where
-    /// the link names one (`channel-1/thread:7/9`, `channel-1/9`, `channel-1`),
-    /// which [`crate::manifest::Taken::of_route`] reads back.
+    /// the link names one (`room:channel-1/thread:7/9`, `room:channel-1/9`,
+    /// `room:channel-1`), which [`crate::manifest::Taken::of_marked`] reads back;
+    /// an older app hands it without the kind, and
+    /// [`crate::manifest::Taken::of_taken`] reads either.
     ///
     /// The view that declares [`Capability::Browse`] gets, besides, each http(s)
     /// link the app opens into it, as the WHOLE address

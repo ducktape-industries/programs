@@ -21,7 +21,7 @@ fn mark(status: Word) -> &'static str {
 }
 
 pub fn route_of(route: &str) -> Option<u32> {
-    let taken = view::wire::manifest::Taken::of_route(route.trim_matches('/'))?;
+    let taken = view::wire::manifest::Taken::of_taken(route.trim_matches('/'), ::task::TASK)?;
     taken.id.parse().ok()
 }
 
@@ -37,6 +37,8 @@ mod tests {
         assert_eq!(route_of(""), None);
         assert_eq!(route_of("tasks"), None);
         assert_eq!(route_of("1169/620"), Some(1169));
+        assert_eq!(route_of("task:1169/620"), Some(1169));
+        assert_eq!(route_of("room:1169/620"), None);
     }
 
     #[test]
