@@ -1087,18 +1087,94 @@ fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
     );
 }
 
+/// A question the fake hierarchy can be held back on, answering it as the tree stood then.
+#[derive(Clone, Debug, PartialEq)]
+enum Question {
+    Level(Parent),
+    Where,
+    Holds,
+}
+
+/// The tree as it stood when a question was held back, and the addresses asked of it by then.
+struct Shot {
+    question: Question,
+    rows: Vec<(Parent, Placed)>,
+    height: u64,
+    asked: std::collections::BTreeSet<String>,
+}
+
 #[derive(Default)]
 struct Tree {
     rows: std::cell::RefCell<Vec<(Parent, Placed)>>,
+    height: std::cell::Cell<u64>,
+    asked_where: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    asked_holds: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    held: std::cell::RefCell<Vec<Shot>>,
 }
 
 impl Tree {
     fn put(&self, parent: Parent, placed: Placed) {
         self.rows.borrow_mut().push((parent, placed));
+        self.height.set(self.height.get() + 1);
+    }
+
+    fn refile(&self, address: &str, parent: Parent) {
+        let elsewhere = |(_, placed): &(Parent, Placed)| match placed {
+            Placed::Entry(entry) => entry.address != address,
+            Placed::Folder(_) => true,
+        };
+        let mut rows = self.rows.borrow_mut();
+        rows.retain(elsewhere);
+        rows.push((parent.clone(), filed(address, parent)));
+        self.height.set(self.height.get() + 1);
+    }
+
+    fn hold(&self, question: Question) {
+        let asked = match &question {
+            Question::Where => self.asked_where.borrow().clone(),
+            Question::Holds => self.asked_holds.borrow().clone(),
+            Question::Level(_) => Default::default(),
+        };
+        let shot = Shot {
+            question,
+            rows: self.rows.borrow().clone(),
+            height: self.height.get(),
+            asked,
+        };
+        self.held.borrow_mut().push(shot);
+    }
+
+    fn let_go(&self, question: &Question) {
+        self.held
+            .borrow_mut()
+            .retain(|shot| shot.question != *question);
     }
 
     fn answer(&self, asked: hierarchy::Query) -> hierarchy::Reply {
-        let rows = self.rows.borrow();
+        let question = match &asked {
+            hierarchy::Query::Level { parent, .. } => Some(Question::Level(parent.clone())),
+            hierarchy::Query::Where { addresses } => {
+                self.asked_where
+                    .borrow_mut()
+                    .extend(addresses.iter().cloned());
+                Some(Question::Where)
+            }
+            hierarchy::Query::Holds { addresses } => {
+                self.asked_holds
+                    .borrow_mut()
+                    .extend(addresses.iter().cloned());
+                Some(Question::Holds)
+            }
+            hierarchy::Query::Folder { .. } => None,
+        };
+        let held = self.held.borrow();
+        let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
+        let now = self.rows.borrow();
+        let (rows, height) = match shot {
+            Some(shot) => (&shot.rows, shot.height),
+            None => (&*now, self.height.get()),
+        };
+        let answered_then = |address: &String| shot.is_none_or(|shot| shot.asked.contains(address));
         match asked {
             hierarchy::Query::Level { parent, .. } => {
                 let mut items: Vec<Placed> = (rows.iter())
@@ -1109,11 +1185,12 @@ impl Tree {
                 hierarchy::Reply::Level(hierarchy::PageResponse {
                     items,
                     next: None,
-                    height: 1,
+                    height,
                 })
             }
             hierarchy::Query::Where { addresses } => hierarchy::Reply::Where(
                 (addresses.into_iter())
+                    .filter(answered_then)
                     .map(|address| {
                         let under = rows.iter().find_map(|(under, placed)| match placed {
                             Placed::Entry(entry) if entry.address == address => Some(under.clone()),
@@ -1131,6 +1208,7 @@ impl Tree {
             }
             hierarchy::Query::Holds { addresses } => hierarchy::Reply::Holds(
                 (addresses.into_iter())
+                    .filter(answered_then)
                     .map(|address| {
                         let holds = (rows.iter())
                             .any(|(under, _)| *under == Parent::Entry(address.clone()));
@@ -1463,4 +1541,186 @@ fn a_filing_the_hierarchy_refuses_shows_its_refusal_until_pressed() {
         cx.find("workspace-refused").is_none(),
         "pressing it puts it away"
     );
+}
+
+fn drawn_after(cx: &TestAppContext, earlier: &str, later: &str) -> bool {
+    let texts = cx.texts();
+    let at = |text: &str| texts.iter().position(|drawn| drawn == text);
+    matches!((at(earlier), at(later)), (Some(earlier), Some(later)) if earlier < later)
+}
+
+fn a_listing_grows_by_a_room_the_top_holds_while(held: &[Question]) {
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+    let notes = "chat/notes";
+    let under_notes = Parent::Entry(notes.to_owned());
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed(notes, Parent::Top));
+    tree.put(under_notes.clone(), filed("chat/minutes", under_notes));
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general"]));
+    cx.run_until_parked();
+    assert!(cx.find("entry-chat/general").is_some());
+    assert!(cx.find("filed-chat/notes").is_some());
+
+    for question in held {
+        tree.hold(question.clone());
+    }
+    levels.send(chat_rooms(&["general", "notes"]));
+    cx.run_until_parked();
+    assert!(
+        cx.find("filed-chat/notes").is_some(),
+        "the top draws the room it holds"
+    );
+    assert!(
+        !cx.has_text("#notes"),
+        "Ungrouped draws no second copy while its answers are behind"
+    );
+
+    for question in held {
+        tree.let_go(question);
+    }
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.find("filed-chat/notes").is_some());
+    assert!(!cx.has_text("#notes"), "nor once they land");
+    assert!(cx.find("entry-chat/general").is_some());
+}
+
+#[test]
+fn a_room_listed_before_where_names_it_is_drawn_once() {
+    a_listing_grows_by_a_room_the_top_holds_while(&[Question::Where]);
+}
+
+#[test]
+fn a_room_listed_before_holds_names_it_is_drawn_once() {
+    a_listing_grows_by_a_room_the_top_holds_while(&[Question::Holds]);
+}
+
+#[test]
+fn a_room_listed_before_either_answer_lands_is_drawn_once() {
+    a_listing_grows_by_a_room_the_top_holds_while(&[Question::Where, Question::Holds]);
+}
+
+fn a_room_filed_out_of_ungrouped_while(held: Question, drawn_while_held: bool) {
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+    let general = "chat/general";
+    let under_general = Parent::Entry(general.to_owned());
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(
+        under_general.clone(),
+        filed("@ducktape-industries/pages/8", under_general),
+    );
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general"]));
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("#general"),
+        "Ungrouped draws the room nothing files"
+    );
+
+    tree.hold(held.clone());
+    tree.refile(general, Parent::Top);
+    node.moved();
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text("#general"),
+        "Ungrouped lets go of a room a level holds or where files"
+    );
+    assert_eq!(
+        cx.find("filed-chat/general").is_some(),
+        drawn_while_held,
+        "the top draws it once its own read holds it"
+    );
+
+    tree.let_go(&held);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.find("filed-chat/general").is_some());
+    assert!(!cx.has_text("#general"));
+}
+
+#[test]
+fn a_room_filed_at_the_top_before_where_says_so_is_drawn_once() {
+    a_room_filed_out_of_ungrouped_while(Question::Where, true);
+}
+
+#[test]
+fn a_room_filed_at_the_top_before_the_top_reads_it_is_drawn_once() {
+    a_room_filed_out_of_ungrouped_while(Question::Level(Parent::Top), false);
+}
+
+fn an_entry_moved_between_two_open_folders_while(held: Parent, drawn_while_held: bool) {
+    let room = "chat/moved-room";
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "first-folder"));
+    tree.put(Parent::Top, folder(2, "second-folder"));
+    tree.put(Parent::Folder(1), filed(room, Parent::Folder(1)));
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    cx.simulate_click("folder-2");
+    cx.run_until_parked();
+    assert!(drawn_after(&cx, "first-folder", "moved-room"));
+    assert!(drawn_after(&cx, "moved-room", "second-folder"));
+
+    let question = Question::Level(held);
+    tree.hold(question.clone());
+    tree.refile(room, Parent::Folder(2));
+    node.moved();
+    cx.run_until_parked();
+    assert_eq!(
+        cx.find("filed-chat/moved-room").is_some(),
+        drawn_while_held,
+        "a moved entry is drawn at most once, under the level read latest"
+    );
+    if drawn_while_held {
+        assert!(drawn_after(&cx, "second-folder", "moved-room"));
+    }
+
+    tree.let_go(&question);
+    node.moved();
+    cx.run_until_parked();
+    assert!(drawn_after(&cx, "second-folder", "moved-room"));
+    assert!(!drawn_after(&cx, "moved-room", "second-folder"));
+}
+
+#[test]
+fn an_entry_moved_while_its_old_folder_is_behind_is_drawn_in_the_new_one() {
+    an_entry_moved_between_two_open_folders_while(Parent::Folder(1), true);
+}
+
+#[test]
+fn an_entry_moved_while_its_new_folder_is_behind_waits_for_it() {
+    an_entry_moved_between_two_open_folders_while(Parent::Folder(2), false);
 }

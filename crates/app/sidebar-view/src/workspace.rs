@@ -3,7 +3,7 @@
 //! fold shows where hierarchy says entries sit under it, and Ungrouped lists each program's top
 //! level less what hierarchy has filed, each folding as a filed entry does. Dropping a row files it;
 //! folders are made and kept here, and what hierarchy refuses shows until it is pressed.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use hierarchy::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
@@ -32,17 +32,20 @@ impl Holder {
     }
 }
 
-/// One level as hierarchy answered it: its rows in order and whether more sit past them.
+/// One level as hierarchy answered it: its rows in order, whether more sit past them, and the
+/// block hierarchy read it at.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Rows {
     pub(crate) placed: Vec<Placed>,
     pub(crate) more: bool,
+    pub(crate) height: u64,
 }
 
 impl Rows {
     fn of(page: hierarchy::PageResponse<Placed>) -> Rows {
         Rows {
             more: page.next.is_some(),
+            height: page.height,
             placed: page.items,
         }
     }
@@ -56,6 +59,10 @@ impl Rows {
             .collect()
     }
 }
+
+/// Each folder and entry the shown levels hold, by the one level it is drawn under: the level
+/// hierarchy read at the latest block, since levels read at one block agree.
+type DrawnUnder = BTreeMap<Holder, Holder>;
 
 /// A level the sidebar reads: its rows, how many it asked for, and which of its entries hold
 /// entries under them.
@@ -118,7 +125,8 @@ impl Sidebar {
         }
         let mut wanted = BTreeSet::new();
         self.wanted_under(&Holder::Top, &mut wanted);
-        for holder in self.unfolded_ungrouped() {
+        let drawn_under = self.drawn_under();
+        for holder in self.unfolded_ungrouped(&drawn_under) {
             self.wanted_under(&holder, &mut wanted);
         }
         self.levels.retain(|holder, _| wanted.contains(holder));
@@ -133,14 +141,32 @@ impl Sidebar {
             return;
         };
         for row in &rows.placed {
-            let inner = match row {
-                Placed::Folder(folder) => Holder::Folder(folder.id),
-                Placed::Entry(entry) => Holder::Entry(entry.address.clone()),
-            };
+            let inner = as_holder(row);
             if self.opened.contains(&inner) {
                 self.wanted_under(&inner, wanted);
             }
         }
+    }
+
+    fn drawn_under(&self) -> DrawnUnder {
+        let mut latest: BTreeMap<Holder, (u64, &Holder)> = BTreeMap::new();
+        for (holder, level) in &self.levels {
+            let Some(rows) = level.shown() else {
+                continue;
+            };
+            for row in &rows.placed {
+                let read = latest
+                    .entry(as_holder(row))
+                    .or_insert((rows.height, holder));
+                let read_later_here = read.0 < rows.height;
+                if read_later_here {
+                    *read = (rows.height, holder);
+                }
+            }
+        }
+        (latest.into_iter())
+            .map(|(child, (_, holder))| (child, holder.clone()))
+            .collect()
     }
 
     fn limit_of(&self, holder: &Holder) -> u32 {
@@ -296,13 +322,31 @@ impl Sidebar {
 
     fn unfiled_landed(&mut self, program: &str, cx: &mut Context<Self>) {
         let level = (program.to_owned(), None);
-        let all_filed = self.ungrouped_rows(program).is_empty();
+        let all_filed = self.every_listed_row_filed(program);
         let more = self.followed.get(&level).is_some_and(|fold| fold.more);
         if all_filed & more {
             self.more(&level, cx);
         }
         self.follow_workspace(cx);
         cx.notify();
+    }
+
+    fn filed_by_where(&self, program: &str) -> Option<BTreeMap<&str, bool>> {
+        let answers = self.unfiled.get(program)?.ready()?;
+        let filed = (answers.iter()).map(|(address, under)| (address.as_str(), under.is_some()));
+        Some(filed.collect())
+    }
+
+    fn every_listed_row_filed(&self, program: &str) -> bool {
+        let Some(fold) = self.followed.get(&(program.to_owned(), None)) else {
+            return false;
+        };
+        let Some(filed) = self.filed_by_where(program) else {
+            return false;
+        };
+        (fold.rows.iter())
+            .filter_map(|row| listed_address(program, row))
+            .all(|at| filed.get(at.as_str()) == Some(&true))
     }
 
     fn unfiled_holds_ask(&self, program: &str) -> Option<hierarchy::ask::Holds> {
@@ -348,10 +392,10 @@ impl Sidebar {
         (held.into_iter().flatten()).any(|(at, holds)| (at == address) & *holds)
     }
 
-    fn unfolded_ungrouped(&self) -> Vec<Holder> {
+    fn unfolded_ungrouped(&self, drawn_under: &DrawnUnder) -> Vec<Holder> {
         let mut unfolded = Vec::new();
         for program in self.unfiled_holds.keys() {
-            for (item, _) in self.ungrouped_rows(program) {
+            for (item, _) in self.ungrouped_rows(program, drawn_under) {
                 let Some(at) = address(program, &item) else {
                     continue;
                 };
@@ -364,22 +408,20 @@ impl Sidebar {
         unfolded
     }
 
-    fn ungrouped_rows(&self, program: &str) -> Vec<(String, String)> {
+    fn ungrouped_rows(&self, program: &str, drawn_under: &DrawnUnder) -> Vec<(String, String)> {
         let Some(fold) = self.followed.get(&(program.to_owned(), None)) else {
             return Vec::new();
         };
-        let Some(answers) = self.unfiled.get(program).and_then(|live| live.ready()) else {
+        let Some(filed) = self.filed_by_where(program) else {
             return Vec::new();
         };
-        let filed: BTreeSet<&String> = (answers.iter())
-            .filter(|(_, under)| under.is_some())
-            .map(|(address, _)| address)
-            .collect();
         (fold.rows.iter())
             .filter_map(|row| {
                 let (item, title) = listed_item(row);
-                let address = address(program, &item)?;
-                (!filed.contains(&address)).then_some((item, title))
+                let at = address(program, &item)?;
+                let where_names_it_unfiled = filed.get(at.as_str()) == Some(&false);
+                let a_level_draws_it = drawn_under.contains_key(&Holder::Entry(at));
+                (where_names_it_unfiled & !a_level_draws_it).then_some((item, title))
             })
             .collect()
     }
@@ -389,21 +431,27 @@ impl Sidebar {
         if let Some(refused) = &self.refused {
             lines.push((0, Line::Refused(refused.clone())));
         }
-        self.held_lines(&Holder::Top, 0, &mut lines);
+        let drawn_under = self.drawn_under();
+        self.held_lines(&Holder::Top, 0, &drawn_under, &mut lines);
         lines.push((0, Line::Head("ungrouped", "Ungrouped")));
         for row in (self.rail.rows.iter()).filter(|row| crate::shelved(row)) {
-            self.ungrouped_lines(&row.program, &mut lines);
+            self.ungrouped_lines(&row.program, &drawn_under, &mut lines);
         }
         lines
     }
 
-    fn ungrouped_lines(&self, program: &str, lines: &mut Vec<(usize, Line)>) {
+    fn ungrouped_lines(
+        &self,
+        program: &str,
+        drawn_under: &DrawnUnder,
+        lines: &mut Vec<(usize, Line)>,
+    ) {
         let level = (program.to_owned(), None);
         let Some(fold) = self.followed.get(&level) else {
             return;
         };
         let icon = self.icon(program);
-        for (item, title) in self.ungrouped_rows(program) {
+        for (item, title) in self.ungrouped_rows(program, drawn_under) {
             let held = address(program, &item).filter(|at| self.unfiled_holds(program, at));
             let Some(at) = held else {
                 let entry = Line::Entry {
@@ -428,7 +476,7 @@ impl Sidebar {
             };
             lines.push((0, holder));
             if unfolded {
-                self.held_lines(&inner, 1, lines);
+                self.held_lines(&inner, 1, drawn_under, lines);
             }
         }
         let end = match &fold.state {
@@ -449,7 +497,13 @@ impl Sidebar {
         }
     }
 
-    fn held_lines(&self, holder: &Holder, depth: usize, lines: &mut Vec<(usize, Line)>) {
+    fn held_lines(
+        &self,
+        holder: &Holder,
+        depth: usize,
+        drawn_under: &DrawnUnder,
+        lines: &mut Vec<(usize, Line)>,
+    ) {
         let level = self.levels.get(holder);
         let shown = level.and_then(Held::shown);
         let Some((level, rows)) = level.zip(shown) else {
@@ -467,6 +521,10 @@ impl Sidebar {
             if at == folders_end {
                 self.naming_line(holder, depth, lines);
             }
+            let drawn_here = drawn_under.get(&as_holder(row)) == Some(holder);
+            if !drawn_here {
+                continue;
+            }
             match row {
                 Placed::Folder(folder) => {
                     let inner = Holder::Folder(folder.id);
@@ -478,10 +536,12 @@ impl Sidebar {
                     };
                     lines.push((depth, folder_line));
                     if unfolded {
-                        self.held_lines(&inner, depth + 1, lines);
+                        self.held_lines(&inner, depth + 1, drawn_under, lines);
                     }
                 }
-                Placed::Entry(entry) => self.entry_line(level, &entry.address, depth, lines),
+                Placed::Entry(entry) => {
+                    self.entry_line(level, &entry.address, depth, drawn_under, lines)
+                }
             }
         }
         if folders_end == rows.placed.len() {
@@ -504,6 +564,7 @@ impl Sidebar {
         level: &Held,
         address: &str,
         depth: usize,
+        drawn_under: &DrawnUnder,
         lines: &mut Vec<(usize, Line)>,
     ) {
         let Some((program, item)) = resource(address) else {
@@ -530,7 +591,7 @@ impl Sidebar {
             },
         ));
         if unfolded {
-            self.held_lines(&inner, depth + 1, lines);
+            self.held_lines(&inner, depth + 1, drawn_under, lines);
         }
     }
 
@@ -582,13 +643,15 @@ impl Sidebar {
     }
 
     pub(crate) fn holder_of(&self, address: &str) -> Option<Holder> {
-        (self.levels.iter()).find_map(|(holder, level)| {
-            let rows = level.shown()?;
-            rows.entries()
-                .iter()
-                .any(|held| held == address)
-                .then(|| holder.clone())
-        })
+        self.drawn_under()
+            .remove(&Holder::Entry(address.to_owned()))
+    }
+}
+
+fn as_holder(row: &Placed) -> Holder {
+    match row {
+        Placed::Folder(folder) => Holder::Folder(folder.id),
+        Placed::Entry(entry) => Holder::Entry(entry.address.clone()),
     }
 }
 

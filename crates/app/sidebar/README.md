@@ -94,11 +94,12 @@ view shows one of three ways, picked there and kept with the view's state on the
   every line above and below staying. An entry shows its program's icon and the title its program's
   notifier tells, and opens its item; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
-  `Level` read for as many lines as the column fits, More reading that many more; folders and
+  `Level` read for as many lines as the column fits, More reading that many more, and a row two
+  shown levels both hold is drawn only under the one hierarchy read at the later block; folders and
   entries start folded, and which ones the user unfolded is kept per device. Ungrouped follows:
-  each program's own first level (`slot.folder_list`, as Resources reads it) with what the
-  hierarchy files anywhere left out (one standing `Where` over the addresses listed), so a new
-  network is never empty; an Ungrouped entry something is filed under folds as a filed one does
+  each program's own first level (`slot.folder_list`, as Resources reads it), a row showing there
+  only once the standing `Where` over the addresses listed names it unfiled and no shown level
+  holds it, so a new network is never empty and no row shows twice; an Ungrouped entry something is filed under folds as a filed one does
   (one standing `Holds` over the same addresses). A line dragged onto a folder's head is filed last in it (`File`), onto an
   entry under that entry, onto Ungrouped's head taken out (`Unfile`). The + offers New folder, made
   at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
