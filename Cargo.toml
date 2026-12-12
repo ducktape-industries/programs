@@ -191,6 +191,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.huddle-view]
 opt-level = 3
+[profile.release.package.crosspond-view]
+opt-level = 3
 [profile.release.package.view]
 opt-level = 3
 [profile.release.package.view-wire]

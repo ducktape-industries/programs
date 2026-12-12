@@ -1,0 +1,18 @@
+[package]
+name = "crosspond-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+identity = { path = "../../system/identity" }
+crosspond = { path = "../../system/crosspond" }
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "crosspond"
