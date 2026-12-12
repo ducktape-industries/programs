@@ -2,14 +2,14 @@
 //! Private invitations and explicit public rooms share lifecycle cleanup.
 use ::program::live::{grant, revoke};
 use ::program::{
-    Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
+    Cause, Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
 
-use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, SEEN, WAITS, spot};
+use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, SEEN, WAITS, spot};
 use crate::{
-    Answer, Call, Invitee, Knock, Knocker, MAX_CALL_ID, MAX_PEOPLE, Place, Standing, WAIT_SECONDS,
-    seat,
+    Answer, Ask, Asking, Call, Invitee, KNOCK_BLOCKS, Knock, Knocker, LET_IN_BLOCKS, MAX_CALL_ID,
+    MAX_PEOPLE, Op, Place, RING_BLOCKS, Standing, WAIT_SECONDS, seat,
 };
 
 pub(crate) fn start(
@@ -31,13 +31,16 @@ pub(crate) fn start(
         started: now,
         ended: None,
     };
-    ask_in(&mut call, invited, now)?;
+    let rung = ask_in(&mut call, invited, now)?;
     CALLS.put(ctx, &id, &call);
     SEEN.put(ctx, &(id.clone(), me), &now);
     // alone or not, the call waits for knocks from its start
     WAITS.put(ctx, &id, &(now + WAIT_SECONDS));
     for account in call.people() {
         sit(ctx, &id, &call, account);
+    }
+    for account in rung {
+        ask(ctx, &id, account, Asking::Ring)?;
     }
     Ok(())
 }
@@ -104,6 +107,7 @@ pub(crate) fn invite(
     CALLS.put(ctx, &id, &call);
     for account in asked {
         sit(ctx, &id, &call, account);
+        ask(ctx, &id, account, Asking::Ring)?;
     }
     Ok(())
 }
@@ -143,6 +147,7 @@ pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), E
     sit(ctx, &id, &call, me);
     // someone is in it: it waits for knocks from now
     WAITS.put(ctx, &id, &(now + WAIT_SECONDS));
+    ask_ends(ctx, &id, me);
     // in: the knock that let them in has done its work
     KNOCKS.remove(ctx, &(id, me));
     Ok(())
@@ -161,6 +166,7 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         if knock.answer == Some(Answer::Admitted) {
             decline(ctx, me, id.clone())?;
         }
+        ask_ends(ctx, &id, me);
         KNOCKS.remove(ctx, &(id, me));
         return Ok(());
     }
@@ -179,7 +185,8 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
 
 pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
     let mut call = open(ctx, &id)?;
-    if call.ring_until(me).is_none() {
+    let invited = call.invited.iter().any(|invitee| invitee.account == me);
+    if !invited {
         return Err(unauthorized(format!("you were not invited to call {id}")));
     }
     not_ended(&call, &id)?;
@@ -191,6 +198,7 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
     }
     CALLS.put(ctx, &id, &call);
     stand(ctx, &id, &call, me);
+    ask_ends(ctx, &id, me);
     Ok(())
 }
 
@@ -216,9 +224,9 @@ pub(crate) fn knock(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
     drop_unheard(ctx, &id, &mut call, me, now)?;
     // the door holds as many as the call has room for: a knock past that
     // could never be let in
-    let waiting = knocks(ctx, &id)?
+    let waiting = waiting(ctx, &id)?
         .into_iter()
-        .filter(|knocker| knocker.account != me && knocker.waits(now))
+        .filter(|knocker| knocker.account != me)
         .count();
     if call.people().count() + waiting >= MAX_PEOPLE {
         return Err(capacity(format!(
@@ -234,7 +242,7 @@ pub(crate) fn knock(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         },
     );
     WAITS.put(ctx, &id, &(now + WAIT_SECONDS));
-    Ok(())
+    ask(ctx, &id, me, Asking::Knock)
 }
 
 pub(crate) fn admit(
@@ -248,28 +256,42 @@ pub(crate) fn admit(
     in_the_call(&call, me, "lets people into it")?;
     not_ended(&call, &id)?;
     drop_unheard(ctx, &id, &mut call, me, now)?;
-    let mut knock = knocking(ctx, &id, account, now)?;
+    let mut knock = knocking(ctx, &id, account)?;
     ask_in(&mut call, vec![account], now)?;
     knock.answer = Some(Answer::Admitted);
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, account);
-    KNOCKS.put(ctx, &(id, account), &knock);
-    Ok(())
+    KNOCKS.put(ctx, &(id.clone(), account), &knock);
+    ask(ctx, &id, account, Asking::LetIn)
 }
 
-pub(crate) fn turn_away(
-    ctx: &ExecCtx,
-    me: u64,
-    id: String,
-    account: u64,
-    now: u64,
-) -> Result<(), Error> {
+pub(crate) fn turn_away(ctx: &ExecCtx, me: u64, id: String, account: u64) -> Result<(), Error> {
     let call = open(ctx, &id)?;
     in_the_call(&call, me, "turns people away from it")?;
     not_ended(&call, &id)?;
-    let mut knock = knocking(ctx, &id, account, now)?;
+    let mut knock = knocking(ctx, &id, account)?;
     knock.answer = Some(Answer::TurnedAway);
-    KNOCKS.put(ctx, &(id, account), &knock);
+    KNOCKS.put(ctx, &(id.clone(), account), &knock);
+    ask_ends(ctx, &id, account);
+    Ok(())
+}
+
+pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> Result<(), Error> {
+    let env = ctx.env();
+    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
+    let sent_by_this_program = env.sending_program().ok() == Some(env.program.clone());
+    let by_its_own_scheduled_run = scheduled && sent_by_this_program;
+    if !by_its_own_scheduled_run {
+        return Err(unauthorized(
+            "what was asked at a call runs out in this program's own scheduled run alone",
+        ));
+    }
+    let asked_then = ASKS
+        .get(ctx, &(id.clone(), account))?
+        .is_some_and(|ask| ask == booked);
+    if asked_then {
+        ask_ends(ctx, &id, account);
+    }
     Ok(())
 }
 
@@ -315,7 +337,7 @@ pub(crate) fn over(ctx: &QueryCtx, id: &str, call: &Call, now: u64) -> Result<bo
     let waits_until = WAITS.get(ctx, &id.to_owned())?;
     Ok(!call.active(
         PUBLIC.has(ctx, &id.to_owned()),
-        &knocks(ctx, id)?,
+        rung_or_knocking(ctx, id)?,
         waits_until,
         present(ctx, id, call, now)?,
         now,
@@ -388,13 +410,11 @@ pub(crate) fn knocks(ctx: &::program::QueryCtx, id: &str) -> Result<Vec<Knocker>
         .collect())
 }
 
-/// `account`'s knock at `id`'s door, waiting for an answer at `now`: one
-/// that ran out asks no more, so no one lets them in unasked.
-fn knocking(ctx: &ExecCtx, id: &str, account: u64, now: u64) -> Result<Knock, Error> {
+fn knocking(ctx: &ExecCtx, id: &str, account: u64) -> Result<Knock, Error> {
     let knock = KNOCKS
         .get(ctx, &(id.to_owned(), account))?
         .ok_or_else(|| not_found(format!("account {account} is not knocking at call {id}")))?;
-    match (Knocker { account, knock }).standing(now) {
+    match standing(ctx, id, &Knocker { account, knock })? {
         Standing::Waiting => Ok(knock),
         Standing::RanOut => Err(wrong_state(format!(
             "account {account}'s knock at call {id} ran out"
@@ -443,6 +463,9 @@ fn close(ctx: &ExecCtx, id: &str, mut call: Call, now: u64) -> Result<(), Error>
     }
     for knocker in knocks(ctx, id)? {
         KNOCKS.remove(ctx, &(id.to_owned(), knocker.account));
+    }
+    for ((_, account), _) in ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))? {
+        ask_ends(ctx, id, account);
     }
     PUBLIC.remove(ctx, &id.to_owned());
     WAITS.remove(ctx, &id.to_owned());
@@ -496,4 +519,64 @@ fn sit(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
 fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     revoke(ctx, id, Some(account));
     MINE.remove(ctx, &(account, call.started, id.to_owned()));
+}
+
+fn ask(ctx: &ExecCtx, id: &str, account: u64, asking: Asking) -> Result<(), Error> {
+    ask_ends(ctx, id, account);
+    let env = ctx.env();
+    let height = env.height;
+    ASKS.put(ctx, &(id.to_owned(), account), &Ask { asking, height });
+    let blocks = match asking {
+        Asking::Ring => RING_BLOCKS,
+        Asking::Knock => KNOCK_BLOCKS,
+        Asking::LetIn => LET_IN_BLOCKS,
+    };
+    let run_out = Op::RunOut {
+        call: id.to_owned(),
+        account,
+        asking,
+        height,
+    };
+    let booking = scheduler_contract::Op::Schedule {
+        height: height + blocks,
+        target: env.program.clone(),
+        payload: abi::encode(&run_out),
+    };
+    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
+    ctx.emit(scheduler, &booking, ::program::Reply::None);
+    Ok(())
+}
+
+fn ask_ends(ctx: &ExecCtx, id: &str, account: u64) {
+    ASKS.remove(ctx, &(id.to_owned(), account));
+}
+
+pub(crate) fn asking(ctx: &QueryCtx, id: &str, account: u64) -> Result<Option<Asking>, Error> {
+    let ask = ASKS.get(ctx, &(id.to_owned(), account))?;
+    Ok(ask.map(|ask| ask.asking))
+}
+
+fn rung_or_knocking(ctx: &QueryCtx, id: &str) -> Result<bool, Error> {
+    let asks = ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))?;
+    Ok(asks.iter().any(|(_, ask)| ask.asking != Asking::LetIn))
+}
+
+pub(crate) fn standing(ctx: &QueryCtx, id: &str, knocker: &Knocker) -> Result<Standing, Error> {
+    let knocking = asking(ctx, id, knocker.account)? == Some(Asking::Knock);
+    Ok(match (knocker.knock.answer, knocking) {
+        (Some(Answer::Admitted), _) => Standing::Admitted,
+        (Some(Answer::TurnedAway), _) => Standing::TurnedAway,
+        (None, true) => Standing::Waiting,
+        (None, false) => Standing::RanOut,
+    })
+}
+
+pub(crate) fn waiting(ctx: &QueryCtx, id: &str) -> Result<Vec<Knocker>, Error> {
+    let mut waiting = Vec::new();
+    for knocker in knocks(ctx, id)? {
+        if standing(ctx, id, &knocker)? == Standing::Waiting {
+            waiting.push(knocker);
+        }
+    }
+    Ok(waiting)
 }

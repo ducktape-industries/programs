@@ -165,7 +165,7 @@ fn a_public_host_alone_stays_discoverable_and_joinable_past_private_waits() {
     line.ok(ADA, Op::Join { call: CALL.into() });
     line.now = WAIT_SECONDS;
     line.ok(ADA, Op::Join { call: CALL.into() });
-    line.now = WAIT_SECONDS + RING_SECONDS + 1;
+    line.now = WAIT_SECONDS + RING_BLOCKS + 1;
     assert!(
         room(&line, CALL).is_some(),
         "public hosting must not expire like an unanswered private call"

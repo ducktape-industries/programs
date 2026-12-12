@@ -3,9 +3,9 @@
 //! chain's time `now` (seconds).
 use ::program::{Error, QueryCtx, corrupt};
 
-use crate::rules::{knocks, over, present};
-use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
-use crate::{Answer, Call, Door, Knocker, Knocking, Listed, Place, Placed, WAIT_SECONDS};
+use crate::rules::{asking, knocks, over, present, standing, waiting};
+use crate::state::{CALLS, HERE, MINE, PLACES, PUBLIC, spot};
+use crate::{Asking, Call, Door, Knocking, Listed, Place, Placed};
 
 /// The most of an account's calls, newest first, a list reads.
 // ponytail: a call that went over with no write (no one answered, or
@@ -23,45 +23,33 @@ pub(crate) fn mine(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Listed>
     listed(ctx, account, |id, call| Ok(!over(ctx, id, call, now)?))
 }
 
-pub(crate) fn ringing(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Listed>, Error> {
-    listed(ctx, account, |id, call| {
-        if !call.rings(account, now) {
-            return Ok(false);
-        }
-        // let in at the door, not called: nothing rings them
-        let knock = KNOCKS.get(ctx, &(id.to_owned(), account))?;
-        Ok(!knock.is_some_and(|knock| knock.answer == Some(Answer::Admitted)))
+pub(crate) fn ringing(ctx: &QueryCtx, account: u64) -> Result<Vec<Listed>, Error> {
+    listed(ctx, account, |id, _| {
+        Ok(asking(ctx, id, account)? == Some(Asking::Ring))
     })
 }
 
-pub(crate) fn knocks_at(
-    ctx: &QueryCtx,
-    id: &str,
-    now: u64,
-) -> Result<Option<Vec<Knocking>>, Error> {
+pub(crate) fn knocks_at(ctx: &QueryCtx, id: &str) -> Result<Option<Vec<Knocking>>, Error> {
     if !CALLS.has(ctx, &id.to_owned()) {
         return Ok(None);
     }
-    let knocking = knocks(ctx, id)?
-        .into_iter()
-        .map(|knocker| Knocking {
+    let mut knocking = Vec::new();
+    for knocker in knocks(ctx, id)? {
+        knocking.push(Knocking {
             account: knocker.account,
-            standing: knocker.standing(now),
-        })
-        .collect();
+            standing: standing(ctx, id, &knocker)?,
+        });
+    }
     Ok(Some(knocking))
 }
 
-pub(crate) fn doors(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Door>, Error> {
+pub(crate) fn doors(ctx: &QueryCtx, account: u64) -> Result<Vec<Door>, Error> {
     let mut doors = Vec::new();
     for Listed { id, call } in listed(ctx, account, |_, call| Ok(call.joined.contains(&account)))? {
         if call.ended.is_some() {
             continue;
         }
-        let waiting: Vec<Knocker> = knocks(ctx, &id)?
-            .into_iter()
-            .filter(|knocker| knocker.waits(now))
-            .collect();
+        let waiting = waiting(ctx, &id)?;
         if !waiting.is_empty() {
             doors.push(Door { call: id, waiting });
         }
@@ -71,20 +59,7 @@ pub(crate) fn doors(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Door>,
 
 pub(crate) fn let_in(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Listed>, Error> {
     listed(ctx, account, |id, call| {
-        // let in is asked in, from when they were let in
-        let Some(invitee) = call
-            .invited
-            .iter()
-            .find(|invitee| invitee.account == account)
-        else {
-            return Ok(false);
-        };
-        let out = call.joined.contains(&account) || call.declined.contains(&account);
-        if out || now >= invitee.at + WAIT_SECONDS {
-            return Ok(false);
-        }
-        let knock = KNOCKS.get(ctx, &(id.to_owned(), account))?;
-        if !knock.is_some_and(|knock| knock.answer == Some(Answer::Admitted)) {
+        if asking(ctx, id, account)? != Some(Asking::LetIn) {
             return Ok(false);
         }
         Ok(!over(ctx, id, call, now)?)

@@ -2,7 +2,7 @@
 //! rules write through `::program::live`.
 use store::{Map, Set};
 
-use crate::{Call, Knock, Place};
+use crate::{Ask, Call, Knock, Place};
 
 /// Each call, by its id.
 pub const CALLS: Map<String, Call> = Map::new("call/");
@@ -37,6 +37,8 @@ pub const HERE: Map<(String, Option<u64>), String> = Map::new("here/");
 
 pub const SEEN: Map<(String, u64), u64> = Map::new("seen/");
 
+pub const ASKS: Map<(String, u64), Ask> = Map::new("ask/");
+
 pub fn spot(place: &Place) -> (String, Option<u64>) {
     (place.channel.clone(), place.thread)
 }
@@ -50,4 +52,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PLACES.table(),
     HERE.table(),
     SEEN.table(),
+    ASKS.table(),
 ];

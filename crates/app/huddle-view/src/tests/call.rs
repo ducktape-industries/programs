@@ -6,7 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use ::program::{Env, MockHost, Program};
+use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
     Change, Changes, HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode,
@@ -40,10 +40,12 @@ struct Line {
     changes: StreamSender<Changes<Calls>>,
     route: StreamSender<HostRoute>,
     ticks: StreamSender<view::methods::ClockTicks>,
+    booked: Vec<(u64, Vec<u8>)>,
 }
 
 fn env(now: u64) -> Env {
     Env {
+        height: now + 1,
         time: now * 1000,
         ..MockHost::env(huddle::PROGRAM)
     }
@@ -215,6 +217,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         changes,
         route,
         ticks,
+        booked: Vec::new(),
     }
 }
 
@@ -310,6 +313,52 @@ impl Line {
     fn second(&mut self) {
         self.ticks.send(());
         self.cx.run_until_parked();
+    }
+
+    /// The chain at `now`: each run-out huddle booked for a block up to it
+    /// run in its block, and a block that ran one reaching the view.
+    fn pass(&mut self, now: u64) {
+        self.now.set(now);
+        let height = env(now).height;
+        let mut ran = false;
+        loop {
+            self.book();
+            let booked = &self.booked;
+            let next = (0..booked.len())
+                .filter(|at| booked[*at].0 <= height)
+                .min_by_key(|at| booked[*at].0);
+            let Some(next) = next else {
+                break;
+            };
+            let (at, payload) = self.booked.remove(next);
+            let op: Op = abi::decode(&payload).expect("a run-out");
+            let scheduled = Env {
+                height: at,
+                cause: Cause::Scheduled { entry: 0 },
+                ..env(now)
+            }
+            .from_program(huddle::PROGRAM, None);
+            let ctx = self.chain.exec(scheduled);
+            if let Err(refusal) = self.chain.attempt(|| Calls::execute(&ctx, op)) {
+                panic!("a run-out refused: {refusal}");
+            }
+            ran = true;
+        }
+        if ran {
+            self.wrote();
+        }
+    }
+
+    fn book(&mut self) {
+        for message in self.chain.take_emissions() {
+            let Ok(scheduler_contract::Op::Schedule {
+                height, payload, ..
+            }) = abi::decode(&message.payload)
+            else {
+                panic!("huddle emits only the bookings of its run-outs");
+            };
+            self.booked.push((height, payload));
+        }
     }
 }
 
@@ -1017,10 +1066,7 @@ fn a_ring_that_ran_out_is_no_card() {
     line.block(BO, Op::Join { call: ADAS.into() });
     let card = format!("huddle-ring-{ADAS}");
     assert!(line.cx.find(&card).is_some(), "ringing");
-    line.now.set(1_000 + 105);
-    for _ in 0..5 {
-        line.second();
-    }
+    line.pass(1_000 + 105);
     assert!(line.cx.find(&card).is_none(), "{:?}", line.cx.texts());
 }
 
@@ -1037,7 +1083,7 @@ fn on_a_phone_the_room_says_why_a_call_did_not_go_on() {
             invited: vec![ME],
         },
     );
-    line.now.set(1_000 + huddle::WAIT_SECONDS);
+    line.pass(1_000 + huddle::WAIT_SECONDS);
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-leave").is_some(), "in the room");
@@ -1164,7 +1210,7 @@ fn a_note_in_the_room_gives_way_to_reconnecting_and_goes() {
             invited: vec![ME],
         },
     );
-    line.now.set(1_000 + huddle::WAIT_SECONDS);
+    line.pass(1_000 + huddle::WAIT_SECONDS);
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
     let note = "The call did not go through: call call-ada is over";
@@ -1311,9 +1357,7 @@ fn turned_away_or_unanswered_the_door_says_so_and_asks_again() {
         line.cx
             .has_text("Waiting for someone to let you in\u{2026}")
     );
-    for _ in 0..huddle::KNOCK_SECONDS {
-        line.second();
-    }
+    line.pass(line.now.get() + huddle::KNOCK_BLOCKS);
     assert!(
         line.cx.has_text("No one answered."),
         "{:?}",
@@ -1458,7 +1502,6 @@ fn start_a_call_alone_and_answer_the_knocks_at_its_door() {
         "{:?}",
         line.cx.texts()
     );
-    // a third knock runs out by the chain's clock: the next read drops it
     line.block(
         5,
         Op::Knock {
@@ -1466,10 +1509,7 @@ fn start_a_call_alone_and_answer_the_knocks_at_its_door() {
         },
     );
     assert!(line.cx.has_text("account 5 is asking to join"));
-    line.now.set(1_000 + huddle::KNOCK_SECONDS);
-    for _ in 0..5 {
-        line.second();
-    }
+    line.pass(1_000 + huddle::KNOCK_BLOCKS);
     assert!(
         line.cx.find("huddle-knocks").is_none(),
         "{:?}",
@@ -1732,7 +1772,7 @@ fn public_directory_join_uses_check_without_a_private_knock() {
         line.now.set(start + huddle::WAIT_SECONDS / 2);
         line.block(ADA, Op::Join { call: ADAS.into() });
         line.now
-            .set(start + huddle::WAIT_SECONDS + huddle::RING_SECONDS + 1);
+            .set(start + huddle::WAIT_SECONDS + huddle::RING_BLOCKS + 1);
         line.cx
             .update(&line.view, |view, _, cx| view.leave_room(cx));
         line.cx.run_until_parked();

@@ -8,10 +8,10 @@
 //! reading order:
 //!
 //! - `lib.rs` (here): the types on the wire, all borsh, a call's clock
-//!   ([`Call::rings`], [`Call::over`]), and [`describe()`]
+//!   ([`Call::over`]), and [`describe()`]
 //! - `state.rs`: the tables, among them the door's: who knocks at a call
-//!   (an account with its link that was not asked in), and how long a call
-//!   waits for knocks
+//!   (an account with its link that was not asked in), how long a call
+//!   waits for knocks, and what stands asked of each person until it ends
 //! - `program.rs`: [`Huddle`], the program (its name and types, which a
 //!   view names it by) and its dispatch: one match over every op and one
 //!   over every query
@@ -35,11 +35,11 @@ use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "huddle";
 
-/// How long a person is rung, in seconds, from when they were invited.
-pub const RING_SECONDS: u64 = 45;
+pub const RING_BLOCKS: u64 = 45;
 
-/// How long a knock waits for an answer, in seconds: a minute.
-pub const KNOCK_SECONDS: u64 = 60;
+pub const KNOCK_BLOCKS: u64 = 60;
+
+pub const LET_IN_BLOCKS: u64 = 600;
 
 /// How long a call with fewer than two in it waits for knocks, in seconds,
 /// from its start, its last knock, its last Join and a Leave that leaves
@@ -117,8 +117,6 @@ pub fn seconds(env: &Env) -> u64 {
 pub struct Call {
     /// Who started it.
     pub caller: u64,
-    /// Everyone asked in, the caller aside, each with when they were last
-    /// asked: their ring runs [`RING_SECONDS`] from then.
     pub invited: Vec<Invitee>,
     /// Who is in it, as the program heard: in by `Join` (the caller by
     /// `Start`), out by `Leave`. The room's live tracks say who is there
@@ -161,28 +159,10 @@ impl Call {
             .any(|invitee| invitee.account == account)
     }
 
-    /// When `account`'s ring stops; `None` for one never invited.
-    pub fn ring_until(&self, account: u64) -> Option<u64> {
-        self.invited
-            .iter()
-            .find(|invitee| invitee.account == account)
-            .map(|invitee| invitee.at + RING_SECONDS)
-    }
-
-    /// Whether `account` is being rung at `now`: invited, not in the call,
-    /// not declined, the call not ended, and less than [`RING_SECONDS`]
-    /// since they were asked.
-    pub fn rings(&self, account: u64, now: u64) -> bool {
-        self.ended.is_none()
-            && !self.joined.contains(&account)
-            && !self.declined.contains(&account)
-            && self.ring_until(account).is_some_and(|until| now < until)
-    }
-
     pub fn active(
         &self,
         public: bool,
-        knocks: &[Knocker],
+        rung_or_knocking: bool,
         waits_until: Option<u64>,
         present: usize,
         now: u64,
@@ -190,24 +170,19 @@ impl Call {
         if public {
             return self.ended.is_none() && present > 0;
         }
-        !self.over(knocks, waits_until, present, now)
+        !self.over(rung_or_knocking, waits_until, present, now)
     }
 
     pub fn over(
         &self,
-        knocks: &[Knocker],
+        rung_or_knocking: bool,
         waits_until: Option<u64>,
         present: usize,
         now: u64,
     ) -> bool {
-        self.ended.is_some()
-            || (present < 2
-                && !self
-                    .invited
-                    .iter()
-                    .any(|invitee| self.rings(invitee.account, now))
-                && !knocks.iter().any(|knocker| knocker.waits(now))
-                && waits_until.is_none_or(|until| now >= until))
+        let waited_out = waits_until.is_none_or(|until| now >= until);
+        let left_alone = present < 2 && !rung_or_knocking && waited_out;
+        self.ended.is_some() || left_alone
     }
 }
 
@@ -238,28 +213,30 @@ pub struct Knocker {
 /// reader needs the chain's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Standing {
-    /// Unanswered, inside its [`KNOCK_SECONDS`].
+    /// Unanswered, and standing.
     Waiting,
-    /// Unanswered past them: the knocker may knock again.
+    /// Unanswered, and run out: the knocker may knock again.
     RanOut,
     Admitted,
     TurnedAway,
 }
 
-impl Knocker {
-    /// Whether the knock waits for an answer at `now`.
-    pub fn waits(&self, now: u64) -> bool {
-        self.knock.answer.is_none() && now < self.knock.at + KNOCK_SECONDS
-    }
+/// What stands asked between a person and a call until something ends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Asking {
+    /// Rung: asked in by Start or Invite.
+    Ring,
+    /// Knocking at the door, unanswered.
+    Knock,
+    /// Let in at the door, not joined yet.
+    LetIn,
+}
 
-    pub fn standing(&self, now: u64) -> Standing {
-        match self.knock.answer {
-            Some(Answer::Admitted) => Standing::Admitted,
-            Some(Answer::TurnedAway) => Standing::TurnedAway,
-            None if self.waits(now) => Standing::Waiting,
-            None => Standing::RanOut,
-        }
-    }
+/// An ask as `ask/<call>/<account>` keeps it: what, and the block it was asked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Ask {
+    pub asking: Asking,
+    pub height: u64,
 }
 
 /// A knock as a reader gets it: whose, and where it stands at the chain's
@@ -313,7 +290,7 @@ pub type Labels = ::store::labels::Labels;
     "Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person asked in, so only they publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
 )]
 pub enum Op {
-    #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` from now. Each of them and the sender gets their row in the room. With no one invited the call waits for knocks (WAIT_SECONDS): its caller shares its link.", example = examples::start)]
+    #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for RING_BLOCKS blocks. Each of them and the sender gets their row in the room. With no one invited the call waits for knocks (WAIT_SECONDS): its caller shares its link.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
     #[tool_op(description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are. A call that is over but not ended (the sender alone, no one rung) rings again.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
@@ -325,9 +302,9 @@ pub enum Op {
     Decline { call: String },
     #[tool_op(description = "The caller ends the call for everyone: every row goes.", example = examples::end)]
     End { call: String },
-    #[tool_op(description = "The sender, not asked into a call that is not over, asks to join it: their knock waits KNOCK_SECONDS for someone in the call to answer. Knocked again, it waits anew.", example = examples::knock)]
+    #[tool_op(description = "The sender, not asked into a call that is not over, asks to join it: their knock waits KNOCK_BLOCKS blocks for someone in the call to answer. Knocked again, it waits anew.", example = examples::knock)]
     Knock { call: String },
-    #[tool_op(description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, their row written, but not rung (they asked).", example = examples::admit)]
+    #[tool_op(description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, their row written, but not rung (they asked), and have LET_IN_BLOCKS blocks to join.", example = examples::admit)]
     Admit { call: String, account: u64 },
     #[tool_op(description = "Someone in the call turns `account`'s waiting knock away.", example = examples::turn_away)]
     TurnAway { call: String, account: u64 },
@@ -338,6 +315,13 @@ pub enum Op {
         call: String,
         place: Place,
         invited: Vec<u64>,
+    },
+    #[tool_op(description = "End what was asked of `account` at call `call` at block `height`, `asking` (a ring, a knock or a let in), when its RING_BLOCKS, KNOCK_BLOCKS or LET_IN_BLOCKS are out, unless something ended it first. This program's own scheduled run alone, which the op that asked books.", example = examples::run_out)]
+    RunOut {
+        call: String,
+        account: u64,
+        asking: Asking,
+        height: u64,
     },
 }
 
@@ -368,20 +352,21 @@ pub enum Query {
         state::KNOCKS,
         state::WAITS,
         state::PUBLIC,
-        state::SEEN
+        state::SEEN,
+        state::ASKS
     )]
     #[tool_query(description = "The calls `account` is in, or asked into and has not declined, that are not over at the chain's time; newest first.", example = examples::mine)]
     Mine { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[reads(state::CALLS, state::MINE, state::KNOCKS)]
-    #[tool_query(description = "The calls ringing `account` at the chain's time, newest first. A ring that ran out is not here, nor is a call that admitted `account`'s knock: they asked, so nothing rings them.", example = examples::ringing)]
+    #[reads(state::CALLS, state::MINE, state::ASKS)]
+    #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its RING_BLOCKS run out. A call that let `account` in at its door does not ring them: they asked.", example = examples::ringing)]
     Ringing { account: u64 },
     #[ask(Reply::Knocks(Option<Vec<Knocking>>))]
-    #[reads(state::CALLS, state::KNOCKS)]
-    #[tool_query(description = "Everyone who knocked at call `call` and has not knocked again, withdrawn or joined since, each where their knock stands at the chain's time; null for no such call.", example = examples::knocks)]
+    #[reads(state::CALLS, state::KNOCKS, state::ASKS)]
+    #[tool_query(description = "Everyone who knocked at call `call` and has not knocked again, withdrawn or joined since, each where their knock stands; null for no such call.", example = examples::knocks)]
     Knocks { call: String },
     #[ask(Reply::Doors(Vec<Door>))]
-    #[reads(state::CALLS, state::MINE, state::KNOCKS)]
+    #[reads(state::CALLS, state::MINE, state::KNOCKS, state::ASKS)]
     #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers; newest call first.", example = examples::doors)]
     Doors { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
@@ -391,16 +376,31 @@ pub enum Query {
         state::KNOCKS,
         state::WAITS,
         state::PUBLIC,
-        state::SEEN
+        state::SEEN,
+        state::ASKS
     )]
-    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen go over since, inside WAIT_SECONDS of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
+    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen go over since, inside LET_IN_BLOCKS of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
     LetIn { account: u64 },
     #[ask(Reply::PublicRooms(PageResponse<PublicRoom>))]
-    #[reads(state::PUBLIC, state::CALLS, state::WAITS, state::KNOCKS, state::SEEN)]
+    #[reads(
+        state::PUBLIC,
+        state::CALLS,
+        state::WAITS,
+        state::KNOCKS,
+        state::SEEN,
+        state::ASKS
+    )]
     #[tool_query(description = "The public rooms someone in is heard in, with their title, creator and how many are heard, a page at a time.", example = examples::public_rooms)]
     PublicRooms { page: PageRequest },
     #[ask(Reply::PublicRoom(Option<PublicRoom>))]
-    #[reads(state::PUBLIC, state::CALLS, state::WAITS, state::KNOCKS, state::SEEN)]
+    #[reads(
+        state::PUBLIC,
+        state::CALLS,
+        state::WAITS,
+        state::KNOCKS,
+        state::SEEN,
+        state::ASKS
+    )]
     #[tool_query(description = "Public room `id` while someone in it is heard; null otherwise.", example = examples::public_room)]
     PublicRoom { id: String },
     #[ask(Reply::Placed(Option<Placed>))]
@@ -410,7 +410,8 @@ pub enum Query {
         state::KNOCKS,
         state::WAITS,
         state::PUBLIC,
-        state::SEEN
+        state::SEEN,
+        state::ASKS
     )]
     #[tool_query(description = "The call live at `place` (a chat channel, or a thread there) at the chain's time: its id, caller, how many are heard in it and when it started; null for none.", example = examples::in_place)]
     InPlace { place: Place },
@@ -421,7 +422,8 @@ pub enum Query {
         state::KNOCKS,
         state::WAITS,
         state::PUBLIC,
-        state::SEEN
+        state::SEEN,
+        state::ASKS
     )]
     #[tool_query(description = "Which of `channels` hold a live call in the channel itself, not in a thread, in the order asked.", example = examples::in_channels)]
     InChannels { channels: Vec<String> },
@@ -430,7 +432,14 @@ pub enum Query {
     #[tool_query(description = "Where call `call` is held; null for one held at no place.", example = examples::held_at)]
     HeldAt { call: String },
     #[ask(Reply::LinkPreviews(Labels))]
-    #[reads(state::CALLS, state::KNOCKS, state::WAITS, state::PUBLIC, state::SEEN)]
+    #[reads(
+        state::CALLS,
+        state::KNOCKS,
+        state::WAITS,
+        state::PUBLIC,
+        state::SEEN,
+        state::ASKS
+    )]
     #[tool_query(description = "A label for each link path [\"call\", id], as chat shows a link: live with how many are heard in it, or ended with how long it ran.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
 }
@@ -449,8 +458,7 @@ pub enum Reply {
     LinkPreviews(Labels),
 }
 
-/// A call's door as someone in it reads it: the call, and the knocks
-/// waiting at it (each inside its [`KNOCK_SECONDS`]).
+/// A call's door as someone in it reads it: the call, and the knocks waiting at it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Door {
     pub call: String,
@@ -537,6 +545,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("turning away", Value::Account(*account)),
             ],
         ),
+        Op::RunOut { call, account, .. } => (
+            "Run out what was asked at a call".to_owned(),
+            vec![
+                field("call", Value::text(call)),
+                field("of", Value::Account(*account)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -558,7 +573,8 @@ fn op_variants_only_append() {
             "Admit",
             "TurnAway",
             "StartPublic",
-            "StartIn"
+            "StartIn",
+            "RunOut"
         ]
     );
 }

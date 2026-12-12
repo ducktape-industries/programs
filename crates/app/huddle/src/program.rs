@@ -5,9 +5,10 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::queries;
 use crate::rules::{
-    admit, decline, end, invite, join, knock, leave, start, start_in, start_public, turn_away,
+    admit, decline, end, invite, join, knock, leave, run_out, start, start_in, start_public,
+    turn_away,
 };
-use crate::{Op, PROGRAM, Query, Reply, seconds};
+use crate::{Ask, Op, PROGRAM, Query, Reply, seconds};
 
 pub struct Huddle;
 
@@ -24,24 +25,30 @@ impl Program for Huddle {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         // a call is between accounts: a key that holds none calls no one
-        let me = ctx.sender_account()?;
+        let me = || ctx.sender_account();
         let now = seconds(&ctx.env());
         match op {
-            Op::Start { call, invited } => start(ctx, me, call, invited, now),
-            Op::StartPublic { call, title } => start_public(ctx, me, call, title, now),
-            Op::Invite { call, accounts } => invite(ctx, me, call, accounts, now),
-            Op::Join { call } => join(ctx, me, call, now),
-            Op::Leave { call } => leave(ctx, me, call, now),
-            Op::Decline { call } => decline(ctx, me, call),
-            Op::End { call } => end(ctx, me, call, now),
-            Op::Knock { call } => knock(ctx, me, call, now),
-            Op::Admit { call, account } => admit(ctx, me, call, account, now),
-            Op::TurnAway { call, account } => turn_away(ctx, me, call, account, now),
+            Op::Start { call, invited } => start(ctx, me()?, call, invited, now),
+            Op::StartPublic { call, title } => start_public(ctx, me()?, call, title, now),
+            Op::Invite { call, accounts } => invite(ctx, me()?, call, accounts, now),
+            Op::Join { call } => join(ctx, me()?, call, now),
+            Op::Leave { call } => leave(ctx, me()?, call, now),
+            Op::Decline { call } => decline(ctx, me()?, call),
+            Op::End { call } => end(ctx, me()?, call, now),
+            Op::Knock { call } => knock(ctx, me()?, call, now),
+            Op::Admit { call, account } => admit(ctx, me()?, call, account, now),
+            Op::TurnAway { call, account } => turn_away(ctx, me()?, call, account),
             Op::StartIn {
                 call,
                 place,
                 invited,
-            } => start_in(ctx, me, call, place, invited, now),
+            } => start_in(ctx, me()?, call, place, invited, now),
+            Op::RunOut {
+                call,
+                account,
+                asking,
+                height,
+            } => run_out(ctx, call, account, Ask { asking, height }),
         }
     }
 
@@ -54,9 +61,9 @@ impl Program for Huddle {
             Query::PublicRoom { id } => Reply::PublicRoom(queries::public_room(ctx, &id, now)?),
             Query::Call { id } => Reply::Call(queries::call(ctx, &id)?),
             Query::Mine { account } => Reply::Calls(queries::mine(ctx, account, now)?),
-            Query::Ringing { account } => Reply::Calls(queries::ringing(ctx, account, now)?),
-            Query::Knocks { call } => Reply::Knocks(queries::knocks_at(ctx, &call, now)?),
-            Query::Doors { account } => Reply::Doors(queries::doors(ctx, account, now)?),
+            Query::Ringing { account } => Reply::Calls(queries::ringing(ctx, account)?),
+            Query::Knocks { call } => Reply::Knocks(queries::knocks_at(ctx, &call)?),
+            Query::Doors { account } => Reply::Doors(queries::doors(ctx, account)?),
             Query::LetIn { account } => Reply::Calls(queries::let_in(ctx, account, now)?),
             Query::InPlace { place } => Reply::Placed(queries::in_place(ctx, &place, now)?),
             Query::InChannels { channels } => {

@@ -38,3 +38,17 @@ anyone the call's place lets post. InPlace, InChannels and HeldAt read
 what is live where; LinkPreviews labels `call/<id>` links for chat. Each
 seat also publishes `voice/{account}`, the voice its holder called in, and
 `words/{account}`, that voice's transcript, which everyone seated reads.
+
+## What is asked, and how it runs out
+
+A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each
+stand as one row, ask/<call>/<account>, from the op that asks until
+something ends it: a Join, a Decline, a Leave, an answer at the door, the
+call's end, or its run-out. The op that asks books a RunOut with the
+scheduler RING_BLOCKS, KNOCK_BLOCKS or LET_IN_BLOCKS blocks on, and that
+run takes the row away if it is still the same ask, so every end of a
+ring, a knock or a let in is a write its readers hear; none of them reads
+the clock. Ringing, Knocks, Doors and LetIn read these rows, and a call is
+not over while a ring or a knock stands in it. RunOut is this program's own
+scheduled run alone. A call's own wait for knocks (WAIT_SECONDS) and a seat
+unheard for as long still go by the chain's time.

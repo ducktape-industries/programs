@@ -55,6 +55,74 @@
       }
     ],
     [
+      "Ask",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asking",
+                "Asking"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asking",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ring",
+              "Asking__Ring"
+            ],
+            [
+              1,
+              "Knock",
+              "Asking__Knock"
+            ],
+            [
+              2,
+              "LetIn",
+              "Asking__LetIn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Asking__Knock",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asking__LetIn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asking__Ring",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Call",
       {
         "struct": {
@@ -282,6 +350,11 @@
               10,
               "StartIn",
               "Op__StartIn"
+            ],
+            [
+              11,
+              "RunOut",
+              "Op__RunOut"
             ]
           ]
         }
@@ -394,6 +467,33 @@
               [
                 "call",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RunOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "asking",
+                "Asking"
+              ],
+              [
+                "height",
+                "u64"
               ]
             ]
           }
@@ -1378,6 +1478,10 @@
               [
                 "seen/",
                 "u64"
+              ],
+              [
+                "ask/",
+                "Ask"
               ]
             ]
           }

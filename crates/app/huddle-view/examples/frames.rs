@@ -9,12 +9,12 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use ::program::{Env, MockHost, Program};
+use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
     AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, Change, Changes,
-    ClipboardWrite, ClockTicks, Facing, HostFloat, HostId, HostRoute, HostSession,
-    MicrophoneDevices, Placement, Query as Ask, Session, Submit,
+    ClipboardWrite, Facing, HostFloat, HostId, HostRoute, HostSession, MicrophoneDevices,
+    Placement, Query as Ask, Session, Submit,
 };
 use view::testing::{StreamSender, TestAppContext};
 
@@ -36,7 +36,6 @@ struct Line {
     now: Rc<Cell<u64>>,
     changes: StreamSender<Changes<Calls>>,
     route: StreamSender<HostRoute>,
-    ticks: StreamSender<ClockTicks>,
 }
 
 fn env(now: u64) -> Env {
@@ -132,7 +131,6 @@ fn line(touch: bool, dark: bool) -> Line {
             query => panic!("unexpected identity query: {query:?}"),
         })
     });
-    let ticks = cx.host().stream::<ClockTicks>();
     let sessions = cx.host().stream::<HostSession>();
     let changes = cx.host().stream::<Changes<Calls>>();
     let route = cx.host().stream::<HostRoute>();
@@ -157,7 +155,6 @@ fn line(touch: bool, dark: bool) -> Line {
         now,
         changes,
         route,
-        ticks,
     }
 }
 
@@ -202,11 +199,26 @@ impl Line {
         self.click("huddle-ask");
     }
 
-    fn seconds(&mut self, n: u64) {
-        for _ in 0..n {
-            self.ticks.send(());
-            self.cx.run_until_parked();
+    fn knock_ran_out(&mut self) {
+        let scheduled = Env {
+            cause: Cause::Scheduled { entry: 0 },
+            ..env(self.now.get())
         }
+        .from_program(huddle::PROGRAM, None);
+        let ctx = self.chain.exec(scheduled);
+        let asked_at = env(self.now.get()).height;
+        let run_out = Op::RunOut {
+            call: ADAS.into(),
+            account: ME,
+            asking: huddle::Asking::Knock,
+            height: asked_at,
+        };
+        if let Err(refusal) = self.chain.attempt(|| Calls::execute(&ctx, run_out)) {
+            panic!("a run-out refused: {refusal}");
+        }
+        let keys = vec![huddle::state::CALLS.key(&String::new())];
+        self.changes.send(Some(Change { height: 3, keys }));
+        self.cx.run_until_parked();
     }
 }
 
@@ -265,7 +277,7 @@ fn screens() -> Vec<Screen> {
             }),
             screen("door-no-answer", false, |line| {
                 line.knocked();
-                line.seconds(huddle::KNOCK_SECONDS);
+                line.knock_ran_out();
             }),
         ]);
     }

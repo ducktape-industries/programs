@@ -140,3 +140,12 @@ pub(crate) fn link_previews() -> Query {
         },
     })
 }
+
+pub(crate) fn run_out() -> Op {
+    Op::RunOut {
+        call: call(),
+        account: 18,
+        asking: crate::Asking::Ring,
+        height: 4_200_000,
+    }
+}

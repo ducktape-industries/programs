@@ -30,6 +30,9 @@ identity = { path = "../../system/identity" }
 ducklink = { path = "../../sdk/ducklink" }
 
 [dev-dependencies]
+# the run-outs huddle books, read off the mock chain's emissions and run in their block
+abi.workspace = true
+scheduler-contract = { path = "../../system/scheduler/contract" }
 # `examples/live.rs`: the view in the real app over the fake node
 view = { path = "../../sdk/view", features = ["rig"] }
 # `examples/frames.rs`: the frames the view draws as the JSON the app's

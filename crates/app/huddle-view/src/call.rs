@@ -1,7 +1,7 @@
 //! Call membership, private admission and owned asynchronous starts.
 use std::collections::{BTreeMap, BTreeSet};
 
-use huddle::{KNOCK_SECONDS, Listed, Op, Place, Standing};
+use huddle::{Listed, Op, Place, Standing};
 use identity::{Identity, Kind as Account, Profile};
 use speech::words::Fragment;
 use view::live::{Received, subscribe};
@@ -73,9 +73,6 @@ const SPEAKER_HOLD: u64 = 2;
 /// is reconnecting, in the view's seconds.
 const SLOW_START: u64 = 2;
 
-/// How often a shown ring is asked again, in the view's seconds.
-const RING_CHECK: u64 = 5;
-
 /// How often a call you are in hears you are still there, in the view's
 /// seconds: half the time huddle keeps one unheard, so a slow block never
 /// lets it run out under you.
@@ -139,13 +136,11 @@ pub(crate) struct Person {
     starting_since: Option<u64>,
 }
 
-/// You at the door of a call you were not asked into: which, whose, and
-/// where you stand, since when by the view's clock.
+/// You at the door of a call you were not asked into: which, whose, and where you stand.
 pub(crate) struct AtTheDoor {
     pub(crate) id: String,
     pub(crate) caller: u64,
     pub(crate) stage: DoorStage,
-    since: u64,
 }
 
 /// Which of a person's pieces told.
@@ -412,7 +407,6 @@ impl Huddle {
                         id,
                         caller: call.caller,
                         stage: DoorStage::Asking,
-                        since: view.ticks,
                     });
                     cx.notify();
                 }
@@ -653,7 +647,6 @@ impl Huddle {
     pub(crate) fn ask_to_join(&mut self, cx: &mut Context<Self>) {
         let Some(door) = &mut self.door else { return };
         door.stage = DoorStage::Waiting;
-        door.since = self.ticks;
         self.call_note = None;
         let id = door.id.clone();
         let knocked = cx
@@ -723,7 +716,6 @@ impl Huddle {
                             .flatten()
                             .find(|knocking| knocking.account == me)
                             .map(|knocking| knocking.standing);
-                        let now = view.ticks;
                         // not asked yet on this visit: a knock from before
                         // is not this one's answer
                         let Some(door) = view
@@ -736,12 +728,8 @@ impl Huddle {
                         door.stage = match standing {
                             Some(Standing::TurnedAway) => DoorStage::TurnedAway,
                             Some(Standing::RanOut) => DoorStage::NoAnswer,
-                            // a read from before the knock landed said
-                            // otherwise: it waits, the view's minute not out
-                            Some(Standing::Waiting) if now < door.since + KNOCK_SECONDS => {
-                                DoorStage::Waiting
-                            }
-                            _ => door.stage,
+                            Some(Standing::Waiting) => DoorStage::Waiting,
+                            Some(Standing::Admitted) | None => door.stage,
                         };
                     }
                 }
@@ -828,10 +816,6 @@ impl Huddle {
             .collect()
     }
 
-    /// One second of the view's clock in a call: the main tile handed on,
-    /// a shown ring and a waiting knock asked again every [`RING_CHECK`],
-    /// in it, a Join every [`STAY`], your own knock unanswered a minute
-    /// said so, Copy link's word back.
     pub(crate) fn call_tick(&mut self, cx: &mut Context<Self>) {
         let now = self.ticks;
         if let Some(call) = &mut self.call {
@@ -850,24 +834,6 @@ impl Huddle {
         }
         if self.copied.is_some_and(|at| now >= at + NOTE_SECONDS) {
             self.copied = None;
-            cx.notify();
-        }
-        if !self.rings().is_empty() && now.is_multiple_of(RING_CHECK) {
-            self.read_calls(cx);
-        }
-        if self
-            .call
-            .as_ref()
-            .is_some_and(|call| !call.knocks.is_empty())
-            && now.is_multiple_of(RING_CHECK)
-        {
-            self.read_knocks(cx);
-        }
-        if let Some(door) = &mut self.door
-            && door.stage == DoorStage::Waiting
-            && now >= door.since + KNOCK_SECONDS
-        {
-            door.stage = DoorStage::NoAnswer;
             cx.notify();
         }
     }

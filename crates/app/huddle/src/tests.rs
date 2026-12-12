@@ -3,11 +3,12 @@
 //! [`MockHost`] with a clock the test moves; the accounts sign the env of
 //! their own ops.
 use ::program::live::Grant;
-use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
+use ::program::{Cause, Env, Error, MockHost, Program, QueryCtx, code};
+use std::cell::RefCell;
 
 use crate::{
-    Call, Door, Huddle, KNOCK_SECONDS, Knock, Knocker, Knocking, Listed, MAX_PEOPLE, Op, PROGRAM,
-    Query, RING_SECONDS, Reply, Standing, WAIT_SECONDS, seat,
+    Call, Door, Huddle, KNOCK_BLOCKS, Knock, Knocker, Knocking, Listed, MAX_PEOPLE, Op, PROGRAM,
+    Query, RING_BLOCKS, Reply, Standing, WAIT_SECONDS, seat,
 };
 
 mod places;
@@ -25,28 +26,74 @@ struct Line {
     store: MockHost,
     /// The chain's time, in seconds.
     now: u64,
+    booked: RefCell<Vec<(u64, Vec<u8>)>>,
 }
 
 impl Line {
     /// The env at the chain's time: the kernel's is in milliseconds.
     fn env(&self) -> Env {
         Env {
+            height: self.now + 1,
             time: self.now * 1000,
             ..MockHost::env(PROGRAM)
         }
     }
 
     fn reads(&self) -> QueryCtx {
+        self.run_due();
         self.store.query(self.env())
+    }
+
+    fn book(&self) {
+        for message in self.store.take_emissions() {
+            let Ok(scheduler_contract::Op::Schedule {
+                height, payload, ..
+            }) = abi::decode(&message.payload)
+            else {
+                panic!("huddle emits only the bookings of its run-outs");
+            };
+            self.booked.borrow_mut().push((height, payload));
+        }
+    }
+
+    fn run_due(&self) {
+        let height = self.env().height;
+        loop {
+            let due = {
+                let mut booked = self.booked.borrow_mut();
+                let next = (0..booked.len())
+                    .filter(|at| booked[*at].0 <= height)
+                    .min_by_key(|at| booked[*at].0);
+                next.map(|at| booked.remove(at))
+            };
+            let Some((at, payload)) = due else {
+                return;
+            };
+            let env = Env {
+                height: at,
+                cause: Cause::Scheduled { entry: 0 },
+                ..self.env()
+            }
+            .from_program(PROGRAM, None);
+            let ctx = self.store.exec(env);
+            let op: Op = abi::decode(&payload).expect("a run-out");
+            if let Err(refusal) = self.store.attempt(|| Huddle::execute(&ctx, op)) {
+                panic!("a run-out refused: {refusal}");
+            }
+            self.book();
+        }
     }
 
     /// Sends `op` as `who`. A refusal has left the store as it found it,
     /// or this panics.
     #[track_caller]
     fn send(&mut self, who: u64, op: Op) -> Result<(), Error> {
+        self.run_due();
         let signed = self.env().signed(who.to_be_bytes(), Some(who));
         let ctx = self.store.exec(signed);
-        self.store.attempt(|| Huddle::execute(&ctx, op))
+        let sent = self.store.attempt(|| Huddle::execute(&ctx, op));
+        self.book();
+        sent
     }
 
     #[track_caller]
@@ -165,6 +212,7 @@ impl Line {
     }
 
     fn state(&self) -> std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
+        self.run_due();
         self.store.borrow().state.clone()
     }
 }
@@ -368,11 +416,10 @@ fn ringing_is_the_invited_not_in_not_declined_inside_their_ring_by_the_chains_cl
     assert_eq!(line.ringing(DEE), [CALL]);
     // the last second of the ring, then past it: the env's time is
     // milliseconds, the ring's seconds
-    line.now = 1_000 + RING_SECONDS - 1;
+    line.now = 1_000 + RING_BLOCKS - 1;
     assert_eq!(line.ringing(DEE), [CALL]);
-    line.now = 1_000 + RING_SECONDS;
+    line.now = 1_000 + RING_BLOCKS;
     assert_eq!(line.ringing(DEE), Vec::<String>::new(), "rung out");
-    assert_eq!(line.call().ring_until(DEE), Some(1_000 + RING_SECONDS));
     // the call goes on: Ada and Bo are in it, so it is no one's to ring
     // but still Dee's to join
     assert_eq!(line.mine(DEE), [CALL]);
@@ -400,8 +447,7 @@ fn a_later_invitee_rings_on_their_own_clock() {
         },
     );
     assert_eq!(line.row(CALL, Some(CY)), Some(seat()));
-    assert_eq!(line.call().ring_until(CY), Some(30 + RING_SECONDS));
-    line.now = RING_SECONDS;
+    line.now = RING_BLOCKS;
     assert_eq!(line.ringing(BO), Vec::<String>::new(), "Bo's ring ran out");
     assert_eq!(line.ringing(CY), [CALL], "Cy's runs on");
     // no one answered Bo, and Cy still rings: the call is not over
@@ -458,7 +504,7 @@ fn a_later_invitee_rings_on_their_own_clock() {
 fn a_call_no_one_answered_is_over_once_its_wait_runs_out_and_still_closes() {
     let mut line = Line::default();
     line.start(ADA, &[BO]);
-    line.now = RING_SECONDS;
+    line.now = RING_BLOCKS;
     assert!(!line.over(), "rung out, but waiting for knocks");
     line.now = WAIT_SECONDS - 1;
     assert!(!line.over());
@@ -485,7 +531,7 @@ fn an_old_shape_call_is_over_as_before() {
     let ctx = line.store.exec(line.env());
     ctx.delete(crate::state::WAITS.key(&CALL.to_owned()));
     assert!(!line.over());
-    line.now = RING_SECONDS;
+    line.now = RING_BLOCKS;
     assert!(line.over(), "rung out, no wait");
     assert_eq!(
         line.refused(DEE, Op::Knock { call: CALL.into() }),
@@ -500,7 +546,7 @@ fn an_old_shape_call_is_over_as_before() {
         },
     );
     assert!(!line.over());
-    line.now = RING_SECONDS * 3;
+    line.now = RING_BLOCKS * 3;
     assert!(line.over(), "Cy's ring ran out too");
     // its caller, still in it, keeps it by Join: it waits as a call of now
     line.ok(ADA, Op::Join { call: CALL.into() });
@@ -553,7 +599,7 @@ fn a_call_starts_alone_and_waits_for_knocks() {
     line.knock(BO).expect("a knock");
     line.now = 100 + WAIT_SECONDS;
     assert!(!line.over(), "someone is knocking");
-    line.now = 100 + WAIT_SECONDS + KNOCK_SECONDS;
+    line.now = 100 + WAIT_SECONDS + KNOCK_BLOCKS;
     assert!(!line.over(), "the knock ran out, the wait from it runs");
     line.now = 100 + WAIT_SECONDS - 1 + WAIT_SECONDS;
     assert!(line.over());
@@ -717,9 +763,9 @@ fn a_knock_waits_a_minute_and_can_be_knocked_again() {
     assert_eq!(line.doors(BO), Vec::<Door>::new(), "rung, not in it");
     assert_eq!(line.row(CALL, Some(CY)), None, "no row for knocking");
     assert_eq!(line.mine(CY), Vec::<String>::new());
-    line.now = 1_000 + KNOCK_SECONDS - 1;
+    line.now = 1_000 + KNOCK_BLOCKS - 1;
     assert_eq!(line.knocks(), [waiting(CY)]);
-    line.now = 1_000 + KNOCK_SECONDS;
+    line.now = 1_000 + KNOCK_BLOCKS;
     assert_eq!(
         line.knocks(),
         [Knocking {
@@ -827,7 +873,7 @@ fn a_knock_that_ran_out_is_not_answered() {
     let mut line = Line::default();
     line.start(ADA, &[]);
     line.knock(CY).expect("a knock");
-    line.now = KNOCK_SECONDS;
+    line.now = KNOCK_BLOCKS;
     let ran_out = line.state();
     assert_eq!(
         line.admit(ADA, CY).expect_err("ran out").code,
@@ -915,7 +961,7 @@ fn the_door_holds_as_many_as_the_call_has_room_for() {
     }
     assert_eq!(line.knock(99).expect_err("full").code, code::CAPACITY);
     line.knock(10).expect("one knocking already knocks again");
-    line.now = KNOCK_SECONDS;
+    line.now = KNOCK_BLOCKS;
     line.knock(99).expect("the others ran out");
 }
 
@@ -997,5 +1043,62 @@ fn an_op_reads_as_a_person_would_say_it() {
             field("call", Value::text(CALL)),
             field("letting in", Value::Account(DEE)),
         ]
+    );
+}
+
+#[test]
+fn a_run_out_is_the_programs_own_scheduled_run_alone() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO]);
+    let run_out = Op::RunOut {
+        call: CALL.into(),
+        account: BO,
+        asking: crate::Asking::Ring,
+        height: 1,
+    };
+    assert_eq!(line.refused(ADA, run_out), code::UNAUTHORIZED);
+    assert_eq!(line.ringing(BO), [CALL]);
+}
+
+#[test]
+fn a_ring_asked_again_runs_out_from_its_own_ask() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO]);
+    line.now = RING_BLOCKS - 1;
+    line.ok(
+        ADA,
+        Op::Invite {
+            call: CALL.into(),
+            accounts: vec![BO],
+        },
+    );
+    line.now = RING_BLOCKS;
+    assert_eq!(
+        line.ringing(BO),
+        [CALL],
+        "the first ask's run-out ends nothing"
+    );
+    line.now = 2 * RING_BLOCKS - 2;
+    assert_eq!(line.ringing(BO), [CALL]);
+    line.now = 2 * RING_BLOCKS - 1;
+    assert_eq!(line.ringing(BO), Vec::<String>::new(), "rung out");
+}
+
+#[test]
+fn a_let_in_runs_out_and_the_knocker_is_still_asked_in() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    line.knock(CY).expect("a knock");
+    line.admit(ADA, CY).expect("let in");
+    assert_eq!(line.let_in(CY), [CALL]);
+    assert_eq!(line.ringing(CY), Vec::<String>::new(), "they asked");
+    line.now = crate::LET_IN_BLOCKS;
+    assert_eq!(line.let_in(CY), Vec::<String>::new(), "run out");
+    assert_eq!(
+        line.knocks(),
+        [Knocking {
+            account: CY,
+            standing: Standing::Admitted
+        }]
     );
 }

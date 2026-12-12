@@ -4039,6 +4039,7 @@ dependencies = [
  "conformance",
  "describe",
  "program",
+ "scheduler-contract",
  "store",
 ]
 
@@ -4062,6 +4063,7 @@ dependencies = [
 name = "huddle-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "chat",
  "conversations",
@@ -4069,6 +4071,7 @@ dependencies = [
  "huddle",
  "identity",
  "program",
+ "scheduler-contract",
  "serde",
  "serde_json",
  "speech",
