@@ -46,6 +46,7 @@ pub struct Embed {
     on_ask: Option<EventListener<FrameAsked>>,
     on_stopped: Option<EventListener<FrameStopped>>,
     flows: bool,
+    lend: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -57,6 +58,7 @@ pub fn embed(id: impl Into<ElementId>, link: impl Into<String>) -> Embed {
         on_ask: None,
         on_stopped: None,
         flows: false,
+        lend: false,
         style: Box::default(),
     }
 }
@@ -85,6 +87,11 @@ impl Embed {
 
     pub fn flows(mut self) -> Self {
         self.flows = true;
+        self
+    }
+
+    pub fn lend(mut self) -> Self {
+        self.lend = true;
         self
     }
 }
@@ -117,6 +124,7 @@ impl Element for Embed {
             on_ask,
             on_stopped,
             flows: self.flows,
+            lend: self.lend,
         }
     }
 }

@@ -821,7 +821,8 @@
               ],
               "on_ask": 24,
               "on_stopped": 25,
-              "flows": true
+              "flows": true,
+              "lend": true
             }
           },
           {

@@ -461,6 +461,7 @@ fn first_nodes() -> Vec<Node> {
             on_ask: Some(24),
             on_stopped: Some(25),
             flows: true,
+            lend: true,
         },
         text("plain"),
         Node::Text(TextNode {
