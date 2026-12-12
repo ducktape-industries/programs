@@ -94,6 +94,7 @@ struct World {
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     messages: Rc<RefCell<BTreeMap<String, conversations::MsgRow>>>,
     down: Rc<Cell<bool>>,
+    fanned: bool,
 }
 
 impl World {
@@ -110,7 +111,9 @@ impl World {
             };
             Ok(())
         });
-        host.refuse::<RecipientList>(refusal::UNKNOWN_REQUEST, "no recipients here");
+        if !self.fanned {
+            host.refuse::<RecipientList>(refusal::UNKNOWN_REQUEST, "no recipients here");
+        }
         let world = self.clone();
         host.handle::<Ask<Attribution>>(move |query| match query {
             attribution::Query::LiveTo { .. } => {
@@ -222,6 +225,30 @@ fn started(world: &World) -> TestNotifier<SidebarNotices> {
     sessions.send(session());
     cx.run_until_parked();
     cx
+}
+
+#[test]
+fn a_reader_for_a_recipient_keeps_and_reads_its_place_in_that_accounts_own_store() {
+    let world = World {
+        fanned: true,
+        ..World::default()
+    };
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = world.notifier();
+    let recipients = cx.host().stream::<RecipientList>();
+    cx.start();
+    recipients.send(vec![session()]);
+    cx.run_until_parked();
+    let read = cx.host().addressed::<StoreGet>();
+    assert_eq!(read, [(READER, since_key(READER))]);
+    let kept = cx.host().addressed::<StoreSet>();
+    let keys: Vec<(u64, String)> = kept.into_iter().map(|(to, (key, _))| (to, key)).collect();
+    assert_eq!(keys, [(READER, since_key(READER))]);
+    assert_eq!(
+        cx.host().requests::<StoreSet>().len(),
+        1,
+        "the place is kept in the recipient's store alone"
+    );
 }
 
 #[test]

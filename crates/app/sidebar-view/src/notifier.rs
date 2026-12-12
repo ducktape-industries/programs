@@ -158,8 +158,8 @@ impl SidebarNotices {
         match read {
             Ok(read) => {
                 reader.since = Some(read.since);
-                store::set(&cx.host(), &since_key(account), Some(&read.since));
                 let host = self.host_of(account, cx);
+                store::set(&host, &since_key(account), Some(&read.since));
                 for notice in read.notices {
                     host.notify::<NotifyChange>(notice);
                 }
