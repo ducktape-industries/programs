@@ -231,6 +231,7 @@ impl View for Tasks {
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
+    const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

@@ -21,7 +21,8 @@ pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 
 pub fn route_of(route: &str) -> Option<u64> {
-    route.trim_matches('/').parse().ok()
+    let taken = view::wire::manifest::Taken::of_route(route.trim_matches('/'))?;
+    taken.id.parse().ok()
 }
 
 pub fn agent(account: u64, name: Option<&str>) -> String {
@@ -51,7 +52,17 @@ mod tests {
     fn a_route_is_a_quickchat_number_and_anything_else_opens_none() {
         assert_eq!(route_of("/7"), Some(7));
         assert_eq!(route_of("7"), Some(7));
+        assert_eq!(route_of("7/12"), Some(7));
         assert_eq!(route_of(""), None);
         assert_eq!(route_of("room/7"), None);
+    }
+}
+
+#[cfg(test)]
+mod taken_routes {
+    #[test]
+    fn quickchat_takes_its_quickchat_conversations() {
+        let taken = view::wire::manifest::taken_type(quickchat::PROGRAM, quickchat::QUICKCHAT);
+        assert_eq!(<crate::Quickchats as view::View>::TAKES, [taken.as_str()]);
     }
 }

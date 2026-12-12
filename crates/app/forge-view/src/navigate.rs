@@ -97,8 +97,7 @@ impl Forge {
     }
 
     pub(crate) fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
-        let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-        if let Some((name, n)) = forge::change_link(&segments) {
+        if let Some((name, n)) = change_of(route) {
             self.open_repo(name, cx);
             self.open_change(Some(n), cx);
             return;
@@ -646,5 +645,31 @@ fn bare_path_reads_otherwise(path: &[String]) -> bool {
         [one] => ducklink::number(one).is_some(),
         [first, _, ..] => first == "blob" || first == "tree",
         [] => false,
+    }
+}
+
+fn change_of(route: &str) -> Option<(String, u64)> {
+    let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
+    let taken = view::wire::manifest::Taken::of_route(route);
+    let taken = taken.and_then(|taken| forge::change_named(forge::CHANGE_KIND, &taken.id));
+    taken.or_else(|| forge::change_link(&segments))
+}
+
+#[cfg(test)]
+mod taken_routes {
+    #[test]
+    fn a_change_conversation_route_opens_the_change() {
+        let change = Some(("app".to_owned(), 851));
+        assert_eq!(super::change_of("app:851/12"), change);
+        assert_eq!(super::change_of("app:851"), change);
+        assert_eq!(super::change_of("app/change/851"), change);
+        assert_eq!(super::change_of("app/851"), change);
+        assert_eq!(super::change_of("app/src/lib.rs"), None);
+    }
+
+    #[test]
+    fn forge_takes_its_change_conversations() {
+        let taken = view::wire::manifest::taken_type(forge::PROGRAM, forge::CHANGE_KIND);
+        assert_eq!(<crate::Forge as view::View>::TAKES, [taken.as_str()]);
     }
 }
