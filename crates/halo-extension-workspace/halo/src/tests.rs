@@ -4,7 +4,9 @@ use regex::RegexBuilder;
 use serde_json::json;
 
 use crate::answer::{self, Refused, Whole};
+use crate::ask::{self, Asked};
 use crate::files;
+use crate::hosted::Shell;
 use crate::runs;
 use crate::search::{self, Around, Mode};
 
@@ -274,4 +276,48 @@ fn every_bash_command_is_taken_up_by_new_code_and_no_other_tool() {
     assert_eq!(resumes(&bash(false)), Some(false));
     assert_eq!(resumes(&bash(true)), Some(true));
     assert_eq!(resumes(&Tool::Stop { id: 1 }), None);
+}
+
+#[test]
+fn an_ask_reads_as_a_call_a_query_or_a_put_and_is_answered_or_refused() {
+    let call = ask::read(br#"{"call":{"program":"chat","op":{"join":{}}}}"#).unwrap();
+    let join = Asked::Call {
+        program: "chat".to_owned(),
+        op: json!({ "join": {} }),
+    };
+    assert_eq!(call, join);
+    let put = ask::read(br#"{"blob_put":{"kind":"web"}}"#).unwrap();
+    assert_eq!(
+        put,
+        Asked::BlobPut {
+            kind: "web".to_owned()
+        }
+    );
+    assert!(ask::read(b"{}").is_err());
+    assert_eq!(ask::answer_of(Ok(json!(7))), json!({ "answered": 7 }));
+    let refused = ask::answer_of(Err("no".to_owned()));
+    assert_eq!(refused, json!({ "refused": "no" }));
+    let blob = abi::BlobId::Sha1([1; 20]);
+    assert_eq!(ask::blob_id(&blob), json!({ "sha1": "01".repeat(20) }));
+}
+
+#[test]
+fn a_command_that_takes_asks_starts_in_its_agents_reach() {
+    let start = Shell::of(9, None).asking("4-1".to_owned(), vec!["bash".to_owned()]);
+    let abi::role::halo::ProcessAsk::StartAsking { name, scope, argv } = start else {
+        panic!("a command that takes asks starts as StartAsking");
+    };
+    let folder = scope.map(|scope| scope.folder);
+    assert_eq!(
+        (name.as_str(), folder, argv.len()),
+        ("4-1", Some("9".to_owned()), 1)
+    );
+    let unconfined = Shell::Unconfined.answer(3, "ab".to_owned(), Vec::new());
+    let answer = abi::role::halo::ProcessAsk::Answer {
+        scope: None,
+        id: 3,
+        ask: "ab".to_owned(),
+        answer: Vec::new(),
+    };
+    assert_eq!(unconfined, answer);
 }

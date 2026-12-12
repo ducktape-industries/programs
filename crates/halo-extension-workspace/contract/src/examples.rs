@@ -1,7 +1,8 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{
-    Answer, Call, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach, Tool, Want,
+    Answer, Call, CarriedRequest, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach,
+    Tool, Want,
 };
 
 const NODE: [u8; 32] = [0xab; 32];
@@ -25,6 +26,33 @@ pub(crate) fn route() -> Op {
         call: read_readme(),
         delivery: Delivery::Whole,
         wait: None,
+    }
+}
+
+pub(crate) fn route_carrying() -> Op {
+    Op::RouteCarrying {
+        want: Want {
+            labels: vec!["host=jess-air".into()],
+        },
+        call: Call {
+            tool: Tool::Bash {
+                command: "ducktape blob put dist/app.wasm program".into(),
+                background: false,
+            },
+            every: None,
+        },
+        delivery: Delivery::Whole,
+        wait: None,
+        carry: vec![60],
+    }
+}
+
+pub(crate) fn act() -> Op {
+    Op::Act {
+        id: CALL,
+        program: "files".into(),
+        request: CarriedRequest::Query(r#""head""#.into()),
+        ask: "5f3a9c0d1e2b4a6f8c7d9e0f1a2b3c4d".into(),
     }
 }
 

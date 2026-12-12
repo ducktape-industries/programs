@@ -168,7 +168,7 @@ fn shown(ctx: &ExecCtx, id: u64, call: &str) -> Result<Option<Value>, Error> {
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-async fn written(
+pub(crate) async fn written(
     ctx: &Ctx,
     agent: u64,
     thread: u64,
@@ -224,6 +224,9 @@ pub(crate) fn answered_whole(
         return matches!(
             abi::decode::<workspace::Op>(payload),
             Ok(workspace::Op::Route {
+                delivery: workspace::Delivery::Whole,
+                ..
+            } | workspace::Op::RouteCarrying {
                 delivery: workspace::Delivery::Whole,
                 ..
             })

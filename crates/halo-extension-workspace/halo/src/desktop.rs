@@ -201,21 +201,25 @@ async fn opener(ctx: &Ctx) -> Result<[u8; 32], Refused> {
 }
 
 pub(crate) async fn let_go(ctx: &Ctx, bundle: u64) -> Result<(), Error> {
-    released(ctx, bundle, bundle + 1).await
+    released(ctx, bundle, bundle + 1, KIND).await
+}
+
+pub(crate) async fn let_go_of(ctx: &Ctx, bundle: u64, kind: &str) -> Result<(), Error> {
+    released(ctx, bundle, bundle + 1, kind).await
 }
 
 pub(crate) async fn let_go_every(ctx: &Ctx) -> Result<(), Error> {
-    released(ctx, 0, u64::MAX).await
+    released(ctx, 0, u64::MAX, KIND).await
 }
 
-async fn released(ctx: &Ctx, from: u64, to: u64) -> Result<(), Error> {
+async fn released(ctx: &Ctx, from: u64, to: u64, kind: &str) -> Result<(), Error> {
     let blobs = blobs_program(ctx).await?;
     let mut from = Some(from);
     while let Some(at) = from {
         let release = Blobs::Release {
             from: at,
             to,
-            kind: KIND.to_owned(),
+            kind: kind.to_owned(),
         };
         let asked = (blobs.clone(), abi::encode(&release));
         let answer = ctx.call_raw(LAND, abi::encode(&asked)).await?;
@@ -225,7 +229,7 @@ async fn released(ctx: &Ctx, from: u64, to: u64) -> Result<(), Error> {
     Ok(())
 }
 
-async fn blobs_program(ctx: &Ctx) -> Result<String, Error> {
+pub(crate) async fn blobs_program(ctx: &Ctx) -> Result<String, Error> {
     let roles = QueryAsk {
         program: programs_contract::PROGRAM.to_owned(),
         query: abi::encode(&programs_contract::Query::Roles),

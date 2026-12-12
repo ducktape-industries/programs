@@ -152,9 +152,9 @@ fn paced(ctx: &ExecCtx, row: &Watching, beat: &Heartbeat) -> Result<Option<Strea
     })))
 }
 
-fn streamed_op(ctx: &ExecCtx, request: &Streamed, watch: u64) -> Result<(String, Vec<u8>), Error> {
+fn streamed_op(ctx: &ExecCtx, row: &Watching, watch: u64) -> Result<(String, Vec<u8>), Error> {
     let deliver = heard_as(watch);
-    match request {
+    match &row.request {
         Streamed::Egress(request) => {
             let op = egress::Op::Request {
                 request: request.clone(),
@@ -164,12 +164,9 @@ fn streamed_op(ctx: &ExecCtx, request: &Streamed, watch: u64) -> Result<(String,
             Ok((bound(ctx)?, abi::encode(&op)))
         }
         Streamed::Routed { want, call } => {
-            let op = workspace::Op::Route {
-                want: want.clone(),
-                call: call.clone(),
-                delivery: workspace::Delivery::Events { deliver },
-                wait: None,
-            };
+            let delivery = workspace::Delivery::Events { deliver };
+            let op =
+                crate::carried::routed(want.clone(), call.clone(), delivery, row.thread, &row.call);
             Ok((workspace::PROGRAM.to_owned(), abi::encode(&op)))
         }
         Streamed::Compute {
@@ -238,7 +235,7 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
             }
         }
     };
-    let (target, op) = streamed_op(&ctx, &row.request, watch)?;
+    let (target, op) = streamed_op(&ctx, &row, watch)?;
     crate::resume::listening(&ctx, row.thread, watch, &row.request).await;
     let started = ctx.env().time;
     let answered = ctx.call_raw_as(row.agent, target, op).await;

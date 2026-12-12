@@ -428,7 +428,14 @@ pub fn written(key: &[u8]) -> Option<Written> {
 
 pub(crate) const INHERITED_THROUGH: Map<u64, u64> = Map::new("inherited-through/");
 
+pub(crate) const CARRIED: Map<(u64, String, u64), crate::CarriedOp> = Map::new("carried/");
+pub(crate) const CARRIED_COUNT: Map<(u64, String), u64> = Map::new("carried-count/");
+pub(crate) const CARRIED_ASKS: Map<(u64, String, String), u64> = Map::new("carried-asks/");
+
 pub(crate) const TABLES: &[::program::schema::Table] = &[
+    CARRIED.table(),
+    CARRIED_COUNT.table(),
+    CARRIED_ASKS.table(),
     POST_ORIGINS.table(),
     POST_TURNS.table(),
     ACTIVITY_POSTS.table(),

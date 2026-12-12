@@ -1155,12 +1155,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     });
                 }
                 let delivery = workspace::Delivery::Whole;
-                let op = workspace::Op::Route {
-                    want,
-                    call,
-                    delivery,
-                    wait: None,
-                };
+                let op = crate::carried::routed(want, call, delivery, walk.thread, &walk.call);
                 let writes = vec![Write {
                     target: workspace::PROGRAM.into(),
                     payload: abi::encode(&op),

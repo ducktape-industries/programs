@@ -148,6 +148,50 @@
       }
     ],
     [
+      "CarriedRequest",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Op",
+              "CarriedRequest__Op"
+            ],
+            [
+              1,
+              "Query",
+              "CarriedRequest__Query"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CarriedRequest__Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedRequest__Query",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Delivery",
       {
         "enum": {
@@ -339,8 +383,45 @@
               11,
               "Rejoin",
               "Op__Rejoin"
+            ],
+            [
+              12,
+              "RouteCarrying",
+              "Op__RouteCarrying"
+            ],
+            [
+              13,
+              "Act",
+              "Op__Act"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Act",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "request",
+                "CarriedRequest"
+              ],
+              [
+                "ask",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -487,6 +568,37 @@
               [
                 "wait",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RouteCarrying",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "call",
+                "Call"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ],
+              [
+                "carry",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1018,6 +1130,10 @@
               [
                 "routed/",
                 "Want"
+              ],
+              [
+                "carries/",
+                "Vec<u8>"
               ],
               [
                 "reaches/",

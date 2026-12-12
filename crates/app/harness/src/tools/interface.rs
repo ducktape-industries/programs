@@ -127,12 +127,20 @@ impl ReadTool for Query {
     }
 
     fn read(ctx: &QueryCtx, seat: &Seat, args: QueryArgs) -> Result<Value, Error> {
-        let interface = schema_of(ctx, &args.program)?;
-        let query = spoken(&args.query);
-        let asked = interface.encode_query(&query).map_err(refused)?;
-        let answer = crate::reading::raw_for(ctx, seat.agent, args.program, asked)?;
-        Ok(discover::replied(&interface, &answer))
+        read_as(ctx, seat.agent, args.program, &args.query)
     }
+}
+
+pub(crate) fn read_as(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    program: String,
+    query: &Value,
+) -> Result<Value, Error> {
+    let interface = schema_of(ctx, &program)?;
+    let asked = interface.encode_query(&spoken(query)).map_err(refused)?;
+    let answer = crate::reading::raw_for(ctx, agent, program, asked)?;
+    Ok(discover::replied(&interface, &answer))
 }
 
 pub(crate) fn queried(ctx: &QueryCtx, tool: &str, input: &str) -> Option<QueryArgs> {

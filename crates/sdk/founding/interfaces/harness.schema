@@ -1618,6 +1618,156 @@
       }
     ],
     [
+      "Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "request",
+                "CarriedRequest"
+              ],
+              [
+                "ask",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedAnswer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answered",
+              "CarriedAnswer__Answered"
+            ],
+            [
+              1,
+              "Refused",
+              "CarriedAnswer__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CarriedAnswer__Answered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedAnswer__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "String"
+              ],
+              [
+                "answer",
+                "Option<CarriedAnswer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedRequest",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Op",
+              "CarriedRequest__Op"
+            ],
+            [
+              1,
+              "Query",
+              "CarriedRequest__Query"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CarriedRequest__Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedRequest__Query",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Cause",
       {
         "enum": {
@@ -4816,6 +4966,11 @@
               83,
               "DrainOwed",
               "Op__DrainOwed"
+            ],
+            [
+              84,
+              "Carried",
+              "Op__Carried"
             ]
           ]
         }
@@ -4995,6 +5150,29 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "carried",
+                "Carried"
               ]
             ]
           }
@@ -6118,6 +6296,26 @@
       }
     ],
     [
+      "Option<CarriedAnswer>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "CarriedAnswer"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ChildOutcome>",
       {
         "enum": {
@@ -7178,6 +7376,29 @@
               [
                 "items",
                 "Vec<CallRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<CarriedOp>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<CarriedOp>"
               ],
               [
                 "next",
@@ -8884,6 +9105,11 @@
               89,
               "Askable",
               "Query__Askable"
+            ],
+            [
+              90,
+              "Carried",
+              "Query__Carried"
             ]
           ]
         }
@@ -9179,6 +9405,29 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -10753,6 +11002,11 @@
               75,
               "Askable",
               "Reply__Askable"
+            ],
+            [
+              76,
+              "Carried",
+              "Reply__Carried"
             ]
           ]
         }
@@ -10909,6 +11163,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AgentCard>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Carried",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<CarriedOp>"
             ]
           }
         }
@@ -12631,6 +12897,18 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "carried/",
+                "CarriedOp"
+              ],
+              [
+                "carried-count/",
+                "u64"
+              ],
+              [
+                "carried-asks/",
+                "u64"
+              ],
               [
                 "post-origin/",
                 "(u64, String)"
@@ -15266,6 +15544,19 @@
       {
         "sequence": {
           "elements": "CallRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<CarriedOp>",
+      {
+        "sequence": {
+          "elements": "CarriedOp",
           "length_range": {
             "end": 4294967295,
             "start": 0

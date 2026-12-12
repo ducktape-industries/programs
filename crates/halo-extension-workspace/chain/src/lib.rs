@@ -18,6 +18,7 @@ use store::Map;
 pub use contract::*;
 
 pub const ROUTED: Map<u64, Want> = Map::new("routed/");
+pub const CARRIES: Map<u64, Vec<u8>> = Map::new("carries/");
 pub const REACHES: Map<(Vec<u8>, AccountNumber), Reach> = Map::new("reaches/");
 
 pub struct Workspace;
@@ -28,7 +29,8 @@ impl Program for Workspace {
     type Query = Query;
     type Reply = Reply;
 
-    const TABLES: &'static [::program::schema::Table] = &[ROUTED.table(), REACHES.table()];
+    const TABLES: &'static [::program::schema::Table] =
+        &[ROUTED.table(), CARRIES.table(), REACHES.table()];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -55,34 +57,42 @@ impl Awaiting for Workspace {
                 delivery,
                 wait,
             } => {
-                from_harness(&ctx)?;
-                let calling = Calling {
-                    agent: ctx.sender_account()?,
+                let routing = Routing {
+                    want,
                     call,
-                };
-                if !some_slot_takes(&ctx, &want, &calling)? {
-                    return Err(wrong_state(format!(
-                        "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
-                        want.labels.join(", "),
-                        calling.agent,
-                        calling.call.tool.grant().as_str()
-                    )));
-                }
-                let queue = halo_queue::Queue {
-                    ask: abi::encode(&calling),
                     delivery,
                     wait,
-                    unclaimed: Some(wait.unwrap_or(halo_queue::DEFAULT_WAIT)),
                 };
-                let id = halo_queue::queue(&ctx, queue, expiring).await?;
-                ROUTED.put(&ctx, &id, &want);
+                routed(&ctx, routing, expiring).await.map(drop)
+            }
+            Op::RouteCarrying {
+                want,
+                call,
+                delivery,
+                wait,
+                carry,
+            } => {
+                let routing = Routing {
+                    want,
+                    call,
+                    delivery,
+                    wait,
+                };
+                let id = routed(&ctx, routing, expiring).await?;
+                CARRIES.put(&ctx, &id, &carry);
                 Ok(())
             }
+            Op::Act {
+                id,
+                program,
+                request,
+                ask,
+            } => act(&ctx, id, program, request, ask).await,
             Op::Claim { id } => claim(&ctx, id, expiring).await,
             Op::Answer { id, answer } => {
                 let answer = naming_its_node(&ctx, id, answer)?;
                 halo_queue::answer(&ctx, id, answer).await?;
-                ROUTED.remove(&ctx, &id);
+                forget(&ctx, id);
                 Ok(())
             }
             Op::Events(events) => {
@@ -96,13 +106,94 @@ impl Awaiting for Workspace {
             }
             Op::Expire { id } => {
                 halo_queue::expire(&ctx, id)?;
-                ROUTED.remove(&ctx, &id);
+                forget(&ctx, id);
                 Ok(())
             }
             Op::Reach { node, agent, reach } => set_reach(&ctx, node, agent, reach),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
         }
     }
+}
+
+struct Routing {
+    want: Want,
+    call: Call,
+    delivery: Delivery,
+    wait: Option<u64>,
+}
+
+async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Result<u64, Error> {
+    from_harness(ctx)?;
+    let Routing {
+        want,
+        call,
+        delivery,
+        wait,
+    } = routing;
+    let calling = Calling {
+        agent: ctx.sender_account()?,
+        call,
+    };
+    if !some_slot_takes(ctx, &want, &calling)? {
+        return Err(wrong_state(format!(
+            "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
+            want.labels.join(", "),
+            calling.agent,
+            calling.call.tool.grant().as_str()
+        )));
+    }
+    let queue = halo_queue::Queue {
+        ask: abi::encode(&calling),
+        delivery,
+        wait,
+        unclaimed: Some(wait.unwrap_or(halo_queue::DEFAULT_WAIT)),
+    };
+    let id = halo_queue::queue(ctx, queue, expire).await?;
+    ROUTED.put(ctx, &id, &want);
+    Ok(id)
+}
+
+async fn act(
+    ctx: &Ctx,
+    id: u64,
+    program: String,
+    request: CarriedRequest,
+    ask: String,
+) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    let row =
+        (halo_queue::row(ctx, id)?).ok_or_else(|| not_found(format!("call {id} is not open")))?;
+    let claimed_by_the_sender = row.node == node;
+    if !claimed_by_the_sender {
+        return Err(unauthorized(format!(
+            "call {id} is node {}'s, so node {} sends no op under it",
+            abi::hex(&row.node),
+            abi::hex(&node)
+        )));
+    }
+    let carry = (CARRIES.get(ctx, &id)?).ok_or_else(|| {
+        wrong_state(format!(
+            "call {id} was routed without a carry, so its command sends no op as its agent"
+        ))
+    })?;
+    let calling: Calling = abi::decode(&row.ask).map_err(error_from)?;
+    let carried = Carried {
+        call: id,
+        agent: calling.agent,
+        program,
+        request,
+        ask,
+    };
+    let mut payload = carry;
+    payload.extend(abi::encode(&carried));
+    let answer = ctx.call_raw(row.requester, payload).await?;
+    ctx.set_return_data(answer);
+    Ok(())
+}
+
+fn forget(ctx: &ExecCtx, id: u64) {
+    ROUTED.remove(ctx, &id);
+    CARRIES.remove(ctx, &id);
 }
 
 fn from_harness(ctx: &QueryCtx) -> Result<(), Error> {
@@ -214,7 +305,7 @@ fn naming_its_node(ctx: &QueryCtx, id: u64, answer: Answer) -> Result<Answer, Er
 fn settled(ctx: &ExecCtx, ids: BTreeSet<u64>) -> Result<(), Error> {
     for id in ids {
         if halo_queue::row(ctx, id)?.is_none() {
-            ROUTED.remove(ctx, &id);
+            forget(ctx, id);
         }
     }
     Ok(())
@@ -227,6 +318,18 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Route { want, .. } => (
             "Make a tool call on a machine that takes it".to_owned(),
             vec![field("labels", Value::text(want.labels.join(", ")))],
+        ),
+        Op::RouteCarrying { want, .. } => (
+            "Make a tool call that may send ops as its agent, on a machine that takes it"
+                .to_owned(),
+            vec![field("labels", Value::text(want.labels.join(", ")))],
+        ),
+        Op::Act { id, program, .. } => (
+            format!("Send an op to {program} as call {id}'s agent"),
+            vec![
+                field("call", Value::count(*id)),
+                field("program", Value::text(program.clone())),
+            ],
         ),
         Op::Answer { id, .. } => call(format!("Answer call {id}"), *id),
         Op::Claim { id } => call(format!("Claim call {id}"), *id),

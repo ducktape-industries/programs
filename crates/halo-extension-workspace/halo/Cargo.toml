@@ -17,6 +17,7 @@ model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 regex = "1"
+serde = { workspace = true }
 serde_json = { workspace = true }
 # routed/ and the take predicate, beside the program that keeps them
 workspace = { path = "../chain" }

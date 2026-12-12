@@ -396,6 +396,16 @@ that is asking holds it until its turn settles. It is refused for another agent'
 `from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
 conversation by its number, not through a place.
+A workspace `bash` call is routed with `RouteCarrying`, whose carry is `carried_as(thread, call)`:
+while the call is open, an op its command sends or a query it asks (`ducktape call`, `ducktape
+query`, `ducktape blob put` on the node) reaches harness from workspace as `Carried { thread,
+call, carried }`, never from anyone else, and only while that conversation is the call's agent's
+and that tool call is open. A query is read as the call's agent the way
+`network_query` reads one. An op to harness or identity, which keep who an agent is, is refused;
+any other is sent as the call's agent the way `network_call` sends one, once per ask: the command's
+ask heard again is answered what it answered the first time (or refused while that is still
+coming), never sent twice. Each op is kept, with what it answered or why it was refused, under that
+tool call (`Carried` query), and the answer goes back to the command.
 Each message reaches one conversation of the agent. One said to it (its turn, a tag, a notice)
 goes to the conversation bound to its place where there is one, and ends a message wait of
 that conversation alone: a wait another conversation keeps there stays. Elsewhere, and for a

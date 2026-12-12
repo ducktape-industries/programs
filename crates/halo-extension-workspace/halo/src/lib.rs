@@ -2,6 +2,7 @@
 //! runs each request made for or claimed by this node here (shell tools as far as the agent reaches,
 //! the screen, mouse and keyboard), answering as the node; a load takes up the commands left to it.
 mod answer;
+mod ask;
 mod desktop;
 mod files;
 mod hosted;
@@ -64,13 +65,13 @@ async fn routed(
     tool: Tool,
     beats: bool,
     bound: Vec<u8>,
-    name: String,
+    kept: runs::Kept,
 ) -> Result<Outcome, Refused> {
     let whole = match tool {
         Tool::Bash {
             command,
             background,
-        } => return runs::bash(ctx, shell, name, &command, background, beats).await,
+        } => return runs::bash(ctx, shell, kept, &command, background, beats).await,
         Tool::Stop { id } => runs::stop(ctx, shell, id).await?,
         Tool::Read {
             path,
@@ -142,11 +143,14 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
         Ok(called) => called,
         Err(refused) => return answering.whole(ctx, &Whole::refused(&refused)).await,
     };
-    let name = runs::named(&row);
-    match routed(ctx, &shell, tool, streamed & every.is_some(), bound, name).await {
+    let kept = match runs::kept(ctx, &row) {
+        Ok(kept) => kept,
+        Err(refused) => return answering.whole(ctx, &Whole::refused(&refused)).await,
+    };
+    match routed(ctx, &shell, tool, streamed & every.is_some(), bound, kept).await {
         Ok(Outcome::Whole(whole)) => answering.whole(ctx, &whole).await,
         Ok(Outcome::Streamed(command)) => {
-            runs::streamed(ctx, &shell, answering, command, every).await
+            runs::streamed(ctx, &shell, answering, row.id, command, every).await
         }
         Ok(Outcome::Shown(shown)) => {
             let answered = answering.whole(ctx, &shown.whole).await;
@@ -177,9 +181,9 @@ async fn resumed(ctx: &Ctx, row: Row) -> Result<(), Error> {
     let answering = Answering::resumed(ctx, row.id, streamed, at.next, command).await?;
     match (background, streamed & every.is_some()) {
         (true, _) => answering.whole(ctx, &runs::in_background(&started)).await,
-        (false, true) => runs::streamed(ctx, &shell, answering, command, every).await,
+        (false, true) => runs::streamed(ctx, &shell, answering, row.id, command, every).await,
         (false, false) => {
-            let answered = runs::answered(ctx, &shell, command).await;
+            let answered = runs::answered(ctx, &shell, row.id, command).await;
             let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
             answering.whole(ctx, &whole).await
         }

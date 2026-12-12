@@ -186,7 +186,7 @@ fn through_harness(chain: &MockChain, agent: AccountNumber, op: Op) {
         .submit(
             Origin::Signed(OTHER_KEY.to_vec()),
             HARNESS,
-            &Fake::CallAs(agent, op),
+            &Fake::CallAs(agent, Box::new(op)),
         )
         .unwrap();
 }
@@ -407,4 +407,61 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
         "the rejoining run hears the call end with no reply"
     );
     assert!(pending(&chain, &NODE_B).is_empty());
+}
+
+fn carrying(tool: Tool) -> Op {
+    Op::RouteCarrying {
+        want: Want { labels: Vec::new() },
+        call: Call { tool, every: None },
+        delivery: Delivery::Whole,
+        wait: None,
+        carry: vec![super::CARRIED],
+    }
+}
+
+fn head() -> CarriedRequest {
+    CarriedRequest::Query("\"head\"".into())
+}
+
+fn acted(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
+    let act = Op::Act {
+        id,
+        program: "files".into(),
+        request: head(),
+        ask: "00112233445566778899aabbccddeeff".into(),
+    };
+    chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &act)
+}
+
+#[test]
+fn a_call_routed_with_a_carry_hands_its_claiming_nodes_acts_to_harness_until_it_ends() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, carrying(read()));
+    claimed(&chain, &NODE_B, 1).unwrap();
+    let other = acted(&chain, &NODE_A, 1).unwrap_err();
+    assert_eq!(other.code, code::UNAUTHORIZED, "{}", other.message);
+    let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
+    let said = format!("1 {scout} files {:?}", head());
+    assert_eq!(answer, CarriedAnswer::Answered(said));
+    let done = Op::Answer {
+        id: 1,
+        answer: Answer::Output(Vec::new()),
+    };
+    chain.at(2, 0);
+    chain
+        .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
+        .unwrap();
+    let ended = acted(&chain, &NODE_B, 1).unwrap_err();
+    assert_eq!(ended.code, code::NOT_FOUND, "{}", ended.message);
+}
+
+#[test]
+fn a_call_routed_without_a_carry_takes_no_act() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, wanting(&[], read()));
+    claimed(&chain, &NODE_B, 1).unwrap();
+    let refused = acted(&chain, &NODE_B, 1).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE, "{}", refused.message);
 }

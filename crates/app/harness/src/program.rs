@@ -202,6 +202,9 @@ impl Program for Harness {
             } => Ok(Reply::PartialSince(crate::replies::since(
                 ctx, thread, after, &page,
             )?)),
+            Query::Carried { thread, call, page } => Ok(Reply::Carried(
+                crate::carried::carried_by(ctx, thread, call, &page)?,
+            )),
             Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),
@@ -327,6 +330,11 @@ impl Awaiting for Harness {
                 handoff,
             } => crate::conversations::open_work(&ctx, thread, place, handoff),
             Op::Hand { from, to, text } => crate::conversations::hand(&ctx, from, to, text),
+            Op::Carried {
+                thread,
+                call,
+                carried,
+            } => crate::carried::carried(&ctx, thread, call, carried).await,
             Op::RetireRoutes { limit } => crate::retired::retire(&ctx, limit),
             Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
             Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),

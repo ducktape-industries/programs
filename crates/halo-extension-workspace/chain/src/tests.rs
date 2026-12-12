@@ -17,8 +17,11 @@ const OTHER_KEY: &[u8] = b"other-key";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Fake {
-    CallAs(AccountNumber, Op),
+    CallAs(AccountNumber, Box<Op>),
+    Carried(Carried),
 }
+
+const CARRIED: u8 = 1;
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
 
@@ -39,13 +42,30 @@ impl Program for Harness {
 
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
-        let Fake::CallAs(agent, op) = fake;
-        let answer = ctx.call_raw_as(agent, PROGRAM, abi::encode(&op)).await;
-        let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
-        answers.push(answer);
-        ANSWERS.put(&ctx, &answers);
-        Ok(())
+        match fake {
+            Fake::CallAs(agent, op) => called_as(ctx, agent, *op).await,
+            Fake::Carried(carried) => {
+                let Carried {
+                    call,
+                    agent,
+                    program,
+                    request,
+                    ..
+                } = carried;
+                let said = format!("{call} {agent} {program} {request:?}");
+                ctx.set_return_data(abi::encode(&CarriedAnswer::Answered(said)));
+                Ok(())
+            }
+        }
     }
+}
+
+async fn called_as(ctx: Ctx, agent: AccountNumber, op: Op) -> Result<(), Error> {
+    let answer = ctx.call_raw_as(agent, PROGRAM, abi::encode(&op)).await;
+    let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+    answers.push(answer);
+    ANSWERS.put(&ctx, &answers);
+    Ok(())
 }
 
 struct Blobs;

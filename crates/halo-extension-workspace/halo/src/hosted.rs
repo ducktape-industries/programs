@@ -57,6 +57,39 @@ impl Shell {
         }
     }
 
+    fn scope(&self) -> Option<Scope> {
+        match self {
+            Shell::Within(scope) => Some(scope.clone()),
+            Shell::Unconfined => None,
+        }
+    }
+
+    pub(crate) fn asking(&self, name: String, argv: Vec<String>) -> ProcessAsk {
+        ProcessAsk::StartAsking {
+            name,
+            scope: self.scope(),
+            argv,
+        }
+    }
+
+    pub(crate) fn answer(&self, id: u64, ask: String, answer: Vec<u8>) -> ProcessAsk {
+        ProcessAsk::Answer {
+            scope: self.scope(),
+            id,
+            ask,
+            answer,
+        }
+    }
+
+    pub(crate) fn put_asked(&self, id: u64, ask: String, kind: String) -> ProcessAsk {
+        ProcessAsk::PutAsked {
+            scope: self.scope(),
+            id,
+            ask,
+            kind,
+        }
+    }
+
     pub(crate) fn next(&self, id: u64, every_ms: Option<u64>) -> ProcessAsk {
         match self {
             Shell::Within(scope) => ProcessAsk::NextWithin {

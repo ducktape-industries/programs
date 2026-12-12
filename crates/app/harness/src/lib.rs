@@ -8,6 +8,7 @@ mod askable;
 mod bookings;
 mod calls;
 mod cards;
+mod carried;
 mod channels;
 pub use channels::{InChannel, ThreadPlace};
 mod codec;
@@ -384,6 +385,14 @@ mod op {
             after: Option<Vec<u8>>,
             limit: u64,
         } = 83,
+        #[tool_op(
+            description = "From workspace only: an op the command of a workspace call harness routed sends as the call's agent, under the carry harness gave the call. Sent as network_call sends one, it is refused for harness and identity, which keep who an agent is, and kept under the conversation's tool call that routed the call (Carried). Answers what it answered, or why it was refused."
+        )]
+        Carried {
+            thread: u64,
+            call: String,
+            carried: workspace::Carried,
+        } = 84,
     }
 }
 pub use op::Op;
@@ -2031,6 +2040,16 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Carried(PageResponse<CarriedOp>))]
+    #[reads(state::CARRIED)]
+    #[tool_query(
+        description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may."
+    )]
+    Carried {
+        thread: u64,
+        call: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2098,10 +2117,38 @@ pub enum Reply {
     MarksOf(Vec<Mark>),
     PartialSince(Option<PartialDelta>),
     Askable(PageResponse<AskableAgent>),
+    Carried(PageResponse<CarriedOp>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
     vec![1]
+}
+
+pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
+    let carried = workspace::Carried {
+        call: 0,
+        agent: 0,
+        program: String::new(),
+        request: workspace::CarriedRequest::Op(String::new()),
+        ask: String::new(),
+    };
+    let tail = abi::encode(&carried).len();
+    let mut carry = abi::encode(&Op::Carried {
+        thread,
+        call: call.to_owned(),
+        carried,
+    });
+    carry.truncate(carry.len() - tail);
+    carry
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CarriedOp {
+    pub height: u64,
+    pub call: u64,
+    pub program: String,
+    pub op: String,
+    pub answer: Option<workspace::CarriedAnswer>,
 }
 
 pub fn streamed_batch_as(thread: u64) -> Vec<u8> {
@@ -2425,6 +2472,16 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("limit", Value::count(*limit)),
             ],
         ),
+        Op::Carried { carried, .. } => (
+            format!(
+                "Send an op to {} as account {} from workspace call {}",
+                carried.program, carried.agent, carried.call
+            ),
+            vec![
+                field("program", Value::text(carried.program.clone())),
+                field("call", Value::count(carried.call)),
+            ],
+        ),
         Op::CloseBound { resource } => (
             format!("Close the conversations bound to {}", resource.key()),
             Vec::new(),
@@ -2560,6 +2617,7 @@ fn op_variants_only_append() {
             "Hand",
             "RetireUnanswered",
             "DrainOwed",
+            "Carried",
         ]
     );
 }
@@ -2659,6 +2717,7 @@ fn query_variants_only_append() {
             "MarksInParts",
             "PartialSince",
             "Askable",
+            "Carried",
         ]
     );
 }

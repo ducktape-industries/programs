@@ -181,6 +181,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::FillWaitsNotOver { .. }
         | Op::OpenWork { .. }
         | Op::Hand { .. }
+        | Op::Carried { .. }
         | Op::IndexChannels { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed

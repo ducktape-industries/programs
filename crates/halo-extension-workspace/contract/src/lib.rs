@@ -164,6 +164,27 @@ pub struct Calling {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Carried {
+    pub call: u64,
+    pub agent: AccountNumber,
+    pub program: String,
+    pub request: CarriedRequest,
+    pub ask: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CarriedRequest {
+    Op(String),
+    Query(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CarriedAnswer {
+    Answered(String),
+    Refused(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Opened {
     pub path: String,
     pub writable: bool,
@@ -209,6 +230,21 @@ pub enum Op {
     } = 10,
     #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
+    #[tool_op(description = "From harness only: Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", example = crate::examples::route_carrying)]
+    RouteCarrying {
+        want: Want,
+        call: Call,
+        delivery: Delivery,
+        wait: Option<u64>,
+        carry: Vec<u8>,
+    } = 12,
+    #[tool_op(description = "The node that claimed a call routed with a carry, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers.", example = crate::examples::act)]
+    Act {
+        id: u64,
+        program: String,
+        request: CarriedRequest,
+        ask: String,
+    } = 13,
 }
 
 #[derive(
