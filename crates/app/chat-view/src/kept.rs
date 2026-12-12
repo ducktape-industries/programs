@@ -1,6 +1,6 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
 //! reader by the key: the heads each room was seen at (the unread dots), the recent
-//! reactions and skin tone, the folders the reader closed, the rooms opened here, the spec ops
+//! reactions and skin tone, the workspace folders the reader closed in the room list, the rooms opened here, the spec ops
 //! settled, whether long messages fold and where threads open.
 use std::collections::BTreeSet;
 
@@ -8,12 +8,15 @@ use view::prelude::*;
 use view::store;
 
 use crate::Chat;
-use crate::room_list::Entry;
 
 const EMOJI: &str = "emoji";
 const TONE: &str = "tone";
 const OPENED: &str = "opened";
-const FOLDERS: &str = "folders";
+const FOLDED: &str = "folded";
+// the room list's own folders and order, cut from names and kept per device before the workspace
+// held where each room sits: removed as chat loads
+const RETIRED_FOLDERS: &str = "folders";
+const RETIRED_ORDER: &str = "order";
 const SETTLED: &str = "settled";
 const FOLDING: &str = "fold";
 const THREADS_BELOW: &str = "threads-below";
@@ -24,10 +27,11 @@ impl Chat {
     }
 
     pub(crate) fn load_kept(&mut self, cx: &mut Context<Self>) {
-        self.load_order(cx);
-        if self.reads_key().is_none() {
+        store::remove(&cx.host(), RETIRED_FOLDERS);
+        let Some(reads) = self.reads_key() else {
             return;
-        }
+        };
+        store::remove(&cx.host(), &format!("{reads}/{RETIRED_ORDER}"));
         let emoji = store::get::<Vec<String>>(&cx.host(), EMOJI);
         cx.land(emoji, move |chat, emoji, cx| {
             cx.notify();
@@ -52,10 +56,10 @@ impl Chat {
             Err(refusal) => cx.log_refused("the kept skin tone", &refusal),
         })
         .detach();
-        let folders = store::get::<BTreeSet<String>>(&cx.host(), FOLDERS);
-        cx.land(folders, |chat, folders, cx| match folders {
-            Ok(closed) => {
-                chat.closed_folders = closed.unwrap_or_default();
+        let folded = store::get::<BTreeSet<u64>>(&cx.host(), FOLDED);
+        cx.land(folded, |chat, folded, cx| match folded {
+            Ok(folded) => {
+                chat.folded = folded.unwrap_or_default();
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the closed folders", &refusal),
@@ -85,39 +89,6 @@ impl Chat {
         self.load_opened(cx);
         self.load_settled(cx);
         self.follow_reads(cx);
-    }
-
-    pub(crate) fn order_key(&self) -> Option<String> {
-        (!self.session.signer.is_empty()).then(|| crate::notifier::order_key(&self.session.signer))
-    }
-
-    fn load_order(&mut self, cx: &mut Context<Self>) {
-        self.order.clear();
-        self.order_kept = None;
-        let Some(key) = self.order_key() else {
-            return;
-        };
-        let order = store::get::<Vec<Entry>>(&cx.host(), &key);
-        cx.land(order, move |chat, order, cx| {
-            if chat.order_key().as_ref() != Some(&key) {
-                return;
-            }
-            match order {
-                Ok(order) => {
-                    chat.order = order.unwrap_or_default();
-                    chat.order_kept = Some(key);
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("the order of the rooms", &refusal),
-            }
-        })
-        .detach();
-    }
-
-    pub(crate) fn save_order(&self, cx: &mut Context<Self>) {
-        if let Some(key) = &self.order_kept {
-            store::set(&cx.host(), key, Some(&self.order));
-        }
     }
 
     fn opened_key(&self) -> Option<String> {
@@ -178,7 +149,7 @@ impl Chat {
     }
 
     pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), FOLDERS, Some(&self.closed_folders));
+        store::set(&cx.host(), FOLDED, Some(&self.folded));
     }
 
     pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {

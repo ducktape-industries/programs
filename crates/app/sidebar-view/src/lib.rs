@@ -1,12 +1,13 @@
-//! The sidebar, three ways: Group, the user's opened and pushed items under the groups they made;
-//! Linear, the same items as one list; Resources, every program on the rail and its list a level at
-//! a time. Starred items lead each way. A row opens its item through the host.
+//! The sidebar, three ways: Workspace, the network's one hierarchy of folders and resources with
+//! Ungrouped below; Linear, the user's opened and pushed items as one list; Resources, every program
+//! on the rail and its list unfolding flat. Starred items lead each way. A row opens its item.
 mod model;
 mod notifier;
 mod render;
 mod resources;
 #[cfg(test)]
 mod tests;
+mod workspace;
 
 pub use notifier::SidebarNotices;
 view::export_notifier!(SidebarNotices);
@@ -29,8 +30,9 @@ use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
-use model::{GROUP, Group, IN, Kept, OPEN, Onto, OpenItem, PUSHED, Placed, Rows, Section, Writes};
+use model::{Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
 use resources::Line;
+use workspace::{Held, Holder, Landing};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Sidebar {
@@ -39,7 +41,7 @@ pub struct Sidebar {
     #[serde(default)]
     mode: Mode,
     #[serde(default)]
-    folded: BTreeSet<u64>,
+    opened: BTreeSet<Holder>,
     #[serde(default)]
     unfolded: BTreeSet<Node>,
     #[serde(skip)]
@@ -47,7 +49,7 @@ pub struct Sidebar {
     #[serde(skip)]
     menu: Option<Menu>,
     #[serde(skip)]
-    naming: Option<Naming>,
+    naming: Option<Writing>,
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
@@ -86,15 +88,28 @@ pub struct Sidebar {
     creatables: Creatables,
     #[serde(skip)]
     previewing: Option<Previewing>,
+    #[serde(skip)]
+    levels: BTreeMap<Holder, Held>,
+    #[serde(skip)]
+    unfiled: BTreeMap<String, Live<Placings>>,
+    #[serde(skip)]
+    unfiled_holds: BTreeMap<String, Live<Vec<(String, bool)>>>,
+    #[serde(skip)]
+    refused: Option<String>,
+    #[serde(skip)]
+    entry_titles: BTreeMap<(String, String), String>,
+    #[serde(skip)]
+    ended: BTreeSet<(String, String)>,
 }
+
+type Placings = Vec<(String, Option<hierarchy::Parent>)>;
 
 const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
 const MORE: &str = "More";
 const SETTINGS_GROUP: &str = "Settings";
-const NEW_GROUP: &str = "New group";
-const NAMING: &str = "group-naming";
+const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
 const STARRED: &str = "sidebar-starred";
 const MENU: &str = "sidebar-menu";
@@ -103,40 +118,41 @@ const MENU: &str = "sidebar-menu";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Mode {
     #[default]
-    Group,
+    Workspace,
     Linear,
     Resources,
 }
 
 impl Mode {
-    const ALL: [Mode; 3] = [Mode::Group, Mode::Linear, Mode::Resources];
+    const ALL: [Mode; 3] = [Mode::Workspace, Mode::Linear, Mode::Resources];
 }
 
-/// What unfolds in Resources: a rail group, or a program's list at its top or in one of its folders.
+/// What unfolds in Resources: a rail group, or a program's list.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Node {
     Shelf(String),
     Level(Level),
 }
 
-/// A row the sidebar can pick, whichever way it shows: an item's row, a group's head, or a line of
+/// A row the sidebar can pick, whichever way it shows: an item's row, or a line of Workspace or
 /// Resources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
     Row(String),
-    Group(u64),
     Shelf(String),
     Program(String),
-    Own(String, String),
-    Folder(String, String),
+    Folder(u64),
+    Filed(String),
     Entry(String, String),
+    Held(Holder),
     End(Level),
+    Refused,
 }
 
-/// The open menu: the group it was opened on (none for the + menu), where it shows once that is
-/// known, and its active item.
+/// The open menu: the workspace folder it was opened on (none for the + menu), where it shows
+/// once that is known, and its active item.
 pub(crate) struct Menu {
-    group: Option<u64>,
+    folder: Option<u64>,
     at: Option<Point<Pixels>>,
     active: usize,
 }
@@ -144,16 +160,36 @@ pub(crate) struct Menu {
 /// What a menu offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Offer {
-    NewGroup,
+    NewFolder,
     New(usize),
     Rename,
+    Describe,
     Delete,
 }
 
-/// The group whose name is being written, and the field it is written in.
-pub(crate) struct Naming {
-    group: u64,
+/// What a name being written is for: a new folder under a folder or the top, or a folder's new
+/// name or description.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Naming {
+    NewFolder(Option<u64>),
+    Rename(u64),
+    Describe(u64),
+}
+
+/// The name being written and the field it is written in.
+pub(crate) struct Writing {
+    naming: Naming,
     field: TextField,
+}
+
+impl Writing {
+    fn new_in(&self, holder: &Holder) -> bool {
+        match (self.naming, holder) {
+            (Naming::NewFolder(None), Holder::Top) => true,
+            (Naming::NewFolder(Some(parent)), Holder::Folder(folder)) => parent == *folder,
+            _ => false,
+        }
+    }
 }
 
 /// The row whose preview shows beside it, and what the preview shows.
@@ -209,10 +245,25 @@ enum Icon {
     Refused,
 }
 
+/// What the pointer holds: one of the user's rows, or a resource to file in the workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Holding {
+    Row(String),
+    Resource(String),
+}
+
+/// Where a held row would land if let go now: onto another row of its section, or in the
+/// workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Onto {
+    Row(String),
+    Land(Landing),
+}
+
 /// A row held by the pointer, and where it would land if let go now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Drag {
-    key: String,
+    held: Holding,
     onto: Option<Onto>,
 }
 
@@ -226,6 +277,7 @@ impl View for Sidebar {
         Capability::Program,
         Capability::Blob,
         Capability::Slot,
+        Capability::Op,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
 
@@ -316,6 +368,7 @@ impl View for Sidebar {
         })
         .detach();
         self.read_store(cx);
+        self.follow_workspace(cx);
     }
 }
 
@@ -336,20 +389,17 @@ impl Sidebar {
         cx.spawn(async move |this, cx| {
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
-            let groups = kept_under::<Group>(&store, GROUP).await;
-            let placed = kept_under::<Placed>(&store, IN).await;
+            for retired in RETIRED {
+                for key in store.list(retired).await.unwrap_or_default() {
+                    store.remove(&key);
+                }
+            }
             let _ = this.update(cx, |view, cx| {
                 if view.reads != read {
                     return;
                 }
                 view.rows.open = open;
                 view.rows.handled = handled;
-                for (key, group) in groups {
-                    view.rows.kept(&key, Kept::Group(Some(group)));
-                }
-                for (key, placed) in placed {
-                    view.rows.kept(&key, Kept::Placed(Some(placed)));
-                }
                 view.loaded = true;
                 view.settle(cx);
                 view.ask_titles(cx);
@@ -366,8 +416,6 @@ impl Sidebar {
                 key if key.starts_with(PUSHED) => {
                     Kept::Handled(store.get(key).await.ok().flatten())
                 }
-                key if key.starts_with(GROUP) => Kept::Group(store.get(key).await.ok().flatten()),
-                key if key.starts_with(IN) => Kept::Placed(store.get(key).await.ok().flatten()),
                 _ => return,
             };
             let _ = this.update(cx, |view, cx| {
@@ -402,12 +450,6 @@ impl Sidebar {
         }
         for (key, posted) in &writes.handled {
             store.set(key, posted);
-        }
-        for (id, group) in &writes.groups {
-            store.set(&model::group_key(*id), group);
-        }
-        for (key, placed) in &writes.placed {
-            store.set(&model::in_key(key), placed);
         }
         for key in &writes.dropped {
             store.remove(key);
@@ -528,12 +570,17 @@ impl Sidebar {
     }
 
     fn ask_titles(&mut self, cx: &mut Context<Self>) {
-        let mut wanted: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for item in self.rows.open.values() {
-            if self.titled.contains(&item.program) {
-                (wanted.entry(item.program.clone()).or_default()).push(item.item.clone());
+        let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let opened =
+            (self.rows.open.values()).map(|item| (item.program.clone(), item.item.clone()));
+        for (program, item) in opened.chain(self.workspace_entries()) {
+            if self.titled.contains(&program) {
+                wanted.entry(program).or_default().insert(item);
             }
         }
+        let wanted: BTreeMap<String, Vec<String>> = (wanted.into_iter())
+            .map(|(program, items)| (program, items.into_iter().collect()))
+            .collect();
         (self.item_asks).retain(|program, (items, _)| wanted.get(program) == Some(&*items));
         for (program, items) in wanted {
             if self.item_asks.contains_key(&program) {
@@ -563,8 +610,13 @@ impl Sidebar {
     ) {
         match endings {
             Ok(endings) => {
+                self.ended.retain(|(ended, _)| ended != program);
+                for item in &endings.items {
+                    self.ended.insert((program.to_owned(), item.clone()));
+                }
                 let writes = self.rows.ended(program, &endings.items);
                 self.write(writes, cx);
+                cx.notify();
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("a program's endings", &refused),
@@ -579,8 +631,13 @@ impl Sidebar {
     ) {
         match titles {
             Ok(titles) => {
+                for row in &titles.rows {
+                    let named = (program.to_owned(), row.item.clone());
+                    self.entry_titles.insert(named, row.title.clone());
+                }
                 let writes = self.rows.titled(program, &titles.rows);
                 self.write(writes, cx);
+                cx.notify();
             }
             Err(refused) => cx.log_refused("a program's titles", &refused),
         }
@@ -642,6 +699,7 @@ impl Sidebar {
         }
         (self.mode, self.picked, self.menu, self.drag) = (mode, None, None, None);
         self.follow_unfolded(cx);
+        self.follow_workspace(cx);
         cx.notify();
     }
 
@@ -665,21 +723,27 @@ impl Sidebar {
                 let link = (self.rows.open.get(key)).and_then(|item| self.item_link(item));
                 self.open(link, cx);
             }
-            Spot::Group(id) => self.fold_group(*id, cx),
+            Spot::Folder(folder) => self.toggle_held(Holder::Folder(*folder), cx),
+            Spot::Filed(address) => {
+                let link = ducklink::on_chain(&self.chain, address);
+                self.open(link, cx);
+            }
+            Spot::Held(holder) => self.more_in(holder, cx),
             Spot::Program(program) if self.by_level(program).is_none() => {
                 let link = self.link(program, &[]);
                 self.open(link, cx);
             }
-            Spot::Shelf(_) | Spot::Program(_) | Spot::Folder(..) => {
+            Spot::Shelf(_) | Spot::Program(_) => {
                 if let Some(node) = self.node_of(spot) {
                     self.toggle(node, cx);
                 }
             }
-            Spot::Own(program, item) | Spot::Entry(program, item) => {
+            Spot::Entry(program, item) => {
                 let link = self.listed_link(program, item);
                 self.open(link, cx);
             }
             Spot::End(level) => self.more(level, cx),
+            Spot::Refused => self.refused = None,
         }
         cx.notify();
     }
@@ -696,8 +760,10 @@ impl Sidebar {
             return;
         };
         if design::asks_for_menu(&event.keystroke) {
-            if let Spot::Group(id) = &spot {
-                self.open_menu(Some(*id), None, window, cx);
+            if let Spot::Folder(folder) = &spot {
+                let drawn = self.drawn_rows.get(&format!("folder-{folder}"));
+                let at = drawn.map(|bounds| bounds.bottom_left());
+                self.open_menu(Some(*folder), at, window, cx);
             }
             return;
         }
@@ -718,99 +784,77 @@ impl Sidebar {
     }
 
     fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
-        match (self.mode, spot) {
-            (Mode::Group, Spot::Group(id)) => match self.folded.remove(id) {
-                true => {}
-                false => {
-                    let inside = next.filter(|next| self.within(next, *id));
-                    if let Some(inside) = inside {
-                        self.picked = Some(inside.clone());
-                    }
+        let opened = match self.mode {
+            Mode::Workspace => self.held_of(spot).map(|holder| {
+                let opened = self.opened.insert(holder);
+                if opened {
+                    self.follow_workspace(cx);
                 }
-            },
-            (Mode::Resources, _) => {
-                let Some(node) = self.node_of(spot) else {
-                    return;
-                };
-                match self.unfolded.insert(node) {
-                    true => self.follow_unfolded(cx),
-                    false => {
-                        let inside =
-                            next.filter(|next| self.resource_parent(next).as_ref() == Some(spot));
-                        if let Some(inside) = inside {
-                            self.picked = Some(inside.clone());
-                        }
-                    }
+                opened
+            }),
+            Mode::Resources => self.node_of(spot).map(|node| {
+                let opened = self.unfolded.insert(node);
+                if opened {
+                    self.follow_unfolded(cx);
                 }
+                opened
+            }),
+            Mode::Linear => None,
+        };
+        if opened == Some(false) {
+            let inside = next.filter(|next| self.parent_spot(next).as_ref() == Some(spot));
+            if let Some(inside) = inside {
+                self.picked = Some(inside.clone());
             }
-            _ => {}
         }
     }
 
     fn step_left(&mut self, spot: &Spot, cx: &mut Context<Self>) {
-        match (self.mode, spot) {
-            (Mode::Group, Spot::Row(key)) => {
-                if let Some(Section::Group(id)) = self.rows.section(key) {
-                    self.picked = Some(Spot::Group(id));
-                }
-            }
-            (Mode::Group, Spot::Group(id)) => match self.folded.contains(id) {
-                false => {
-                    self.folded.insert(*id);
-                }
-                true => {
-                    let parent = (self.rows.groups.get(id)).and_then(|group| group.parent);
-                    if let Some(parent) = parent {
-                        self.picked = Some(Spot::Group(parent));
-                    }
-                }
-            },
-            (Mode::Resources, _) => {
-                let unfolded = (self.node_of(spot)).filter(|node| self.unfolded.contains(node));
-                match unfolded {
-                    Some(node) => {
-                        self.unfolded.remove(&node);
-                        self.follow_unfolded(cx);
-                    }
-                    None => {
-                        if let Some(parent) = self.resource_parent(spot) {
-                            self.picked = Some(parent);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn within(&self, spot: &Spot, id: u64) -> bool {
-        let mut group = match spot {
-            Spot::Row(key) => match self.rows.section(key) {
-                Some(Section::Group(group)) => Some(group),
-                _ => None,
-            },
-            Spot::Group(group) => (self.rows.groups.get(group)).and_then(|held| held.parent),
-            _ => None,
+        let closed = match self.mode {
+            Mode::Workspace => (self.held_of(spot))
+                .filter(|holder| self.opened.contains(holder))
+                .map(|holder| {
+                    self.opened.remove(&holder);
+                    self.follow_workspace(cx);
+                }),
+            Mode::Resources => (self.node_of(spot))
+                .filter(|node| self.unfolded.contains(node))
+                .map(|node| {
+                    self.unfolded.remove(&node);
+                    self.follow_unfolded(cx);
+                }),
+            Mode::Linear => None,
         };
-        while let Some(held) = group {
-            if held == id {
-                return true;
-            }
-            group = (self.rows.groups.get(&held)).and_then(|group| group.parent);
+        let parent = closed.is_none().then(|| self.parent_spot(spot)).flatten();
+        if let Some(parent) = parent {
+            self.picked = Some(parent);
         }
-        false
     }
 
-    fn fold_group(&mut self, id: u64, cx: &mut Context<Self>) {
-        if !self.folded.remove(&id) {
-            self.folded.insert(id);
+    fn held_of(&self, spot: &Spot) -> Option<Holder> {
+        match spot {
+            Spot::Folder(folder) => Some(Holder::Folder(*folder)),
+            Spot::Filed(address) => {
+                let holds = (self.workspace_lines().into_iter()).any(|(_, line)| {
+                    matches!(line, Line::Filed { address: held, holds: true, .. } if held == *address)
+                });
+                holds.then(|| Holder::Entry(address.clone()))
+            }
+            _ => None,
         }
-        cx.notify();
+    }
+
+    fn mode_lines(&self) -> Vec<(usize, Line)> {
+        match self.mode {
+            Mode::Workspace => self.workspace_lines(),
+            Mode::Resources => self.resource_lines(),
+            Mode::Linear => Vec::new(),
+        }
     }
 
     fn open_menu(
         &mut self,
-        group: Option<u64>,
+        folder: Option<u64>,
         at: Option<Point<Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -820,7 +864,7 @@ impl Sidebar {
         }
         self.naming = None;
         self.menu = Some(Menu {
-            group,
+            folder,
             at,
             active: 0,
         });
@@ -854,9 +898,9 @@ impl Sidebar {
 
     fn offers(&self, menu: &Menu) -> Vec<Offer> {
         let made = (0..self.creatables.rows.len()).map(Offer::New);
-        let mut offers: Vec<Offer> = std::iter::once(Offer::NewGroup).chain(made).collect();
-        if menu.group.is_some() {
-            offers.extend([Offer::Rename, Offer::Delete]);
+        let mut offers: Vec<Offer> = std::iter::once(Offer::NewFolder).chain(made).collect();
+        if menu.folder.is_some() {
+            offers.extend([Offer::Rename, Offer::Describe, Offer::Delete]);
         }
         offers
     }
@@ -865,78 +909,113 @@ impl Sidebar {
         let Some(menu) = self.menu.take() else {
             return;
         };
-        match (offer, menu.group) {
-            (Offer::NewGroup, parent) => self.new_group(parent, window, cx),
-            (Offer::New(at), group) => {
-                self.create(at, group, cx);
+        match (offer, menu.folder) {
+            (Offer::NewFolder, parent) => {
+                if let Some(parent) = parent {
+                    self.opened.insert(Holder::Folder(parent));
+                }
+                if self.mode != Mode::Workspace {
+                    self.pick_mode(0, cx);
+                }
+                self.follow_workspace(cx);
+                self.start_naming(Naming::NewFolder(parent), String::new(), window, cx);
+            }
+            (Offer::New(at), folder) => {
+                self.create(at, folder, cx);
                 window.focus(LIST);
             }
-            (Offer::Rename, Some(id)) => self.start_naming(id, window, cx),
-            (Offer::Delete, Some(id)) => {
-                let writes = self.rows.ungrouped(id);
-                self.folded.remove(&id);
-                self.write(writes, cx);
+            (Offer::Rename, Some(folder)) => {
+                let name = self.folder_row(folder).map(|row| row.name.clone());
+                let name = name.unwrap_or_default();
+                self.start_naming(Naming::Rename(folder), name, window, cx);
+            }
+            (Offer::Describe, Some(folder)) => {
+                let said = self.folder_row(folder).map(|row| row.description.clone());
+                let said = said.unwrap_or_default();
+                self.start_naming(Naming::Describe(folder), said, window, cx);
+            }
+            (Offer::Delete, Some(folder)) => {
+                self.opened.remove(&Holder::Folder(folder));
+                self.send_op(hierarchy::Op::DeleteFolder { folder }, cx);
                 window.focus(LIST);
             }
-            (Offer::Rename | Offer::Delete, None) => {}
+            (Offer::Rename | Offer::Describe | Offer::Delete, None) => {}
         }
         cx.notify();
     }
 
-    fn new_group(&mut self, parent: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
-        let id = self.rows.next_group();
-        let writes = self.rows.grouped(id, NEW_GROUP, parent);
-        self.write(writes, cx);
-        if let Some(parent) = &parent {
-            self.folded.remove(parent);
-        }
-        if self.mode != Mode::Group {
-            self.pick_mode(0, cx);
-        }
-        self.start_naming(id, window, cx);
+    fn folder_row(&self, folder: u64) -> Option<&hierarchy::Folder> {
+        let rows = self.levels.values().filter_map(|level| level.rows.ready());
+        rows.flat_map(|rows| rows.placed.iter())
+            .find_map(|row| match row {
+                hierarchy::Placed::Folder(row) if row.id == folder => Some(row),
+                _ => None,
+            })
     }
 
-    fn create(&mut self, at: usize, group: Option<u64>, cx: &mut Context<Self>) {
+    fn create(&mut self, at: usize, folder: Option<u64>, cx: &mut Context<Self>) {
         let Some(creatable) = self.creatables.rows.get(at).cloned() else {
             return;
         };
         let program = creatable.program.clone();
         let asked = cx.host().ask::<SlotCreate>(creatable);
         cx.land(asked, move |view, created, cx| match created {
-            Ok(Created::Made(item)) => view.made(model::open_key(&program, &item), group, cx),
+            Ok(Created::Made(item)) => view.made(&program, &item, folder, cx),
             Ok(Created::Cancelled) => {}
             Err(refused) => cx.log_refused("the slot's create", &refused),
         })
         .detach();
     }
 
-    fn made(&mut self, key: String, group: Option<u64>, cx: &mut Context<Self>) {
-        let Some(group) = group else {
+    fn made(&mut self, program: &str, item: &str, folder: Option<u64>, cx: &mut Context<Self>) {
+        let (Some(folder), Some(address)) = (folder, workspace::address(program, item)) else {
             return;
         };
-        let writes = self.rows.made(&key, group);
-        self.write(writes, cx);
+        let filing = hierarchy::Filing {
+            address,
+            parent: hierarchy::Parent::Folder(folder),
+            spot: hierarchy::Spot::Last,
+        };
+        self.file(vec![filing], cx);
     }
 
-    fn start_naming(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(group) = self.rows.groups.get(&id) else {
-            return;
-        };
-        self.naming = Some(Naming {
-            group: id,
-            field: TextField::new(group.name.clone()),
+    fn start_naming(
+        &mut self,
+        naming: Naming,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.naming = Some(Writing {
+            naming,
+            field: TextField::new(text),
         });
-        self.picked = Some(Spot::Group(id));
+        if let Naming::Rename(folder) | Naming::Describe(folder) = naming {
+            self.picked = Some(Spot::Folder(folder));
+        }
         window.focus(NAMING);
         cx.notify();
     }
 
-    fn name_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(naming) = self.naming.take() else {
+    fn named(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(writing) = self.naming.take() else {
             return;
         };
-        let writes = self.rows.renamed(naming.group, &naming.field.text());
-        self.write(writes, cx);
+        let text = writing.field.text();
+        let op = match writing.naming {
+            Naming::NewFolder(parent) => hierarchy::Op::CreateFolder {
+                name: text,
+                description: String::new(),
+                parent,
+                spot: hierarchy::Spot::Last,
+            },
+            Naming::Rename(folder) => hierarchy::Op::RenameFolder { folder, name: text },
+            Naming::Describe(folder) => hierarchy::Op::DescribeFolder {
+                folder,
+                description: text,
+            },
+        };
+        self.send_op(op, cx);
         window.focus(LIST);
         cx.notify();
     }
@@ -950,10 +1029,27 @@ impl Sidebar {
     }
 
     fn hold_row(&mut self, at: Point<Pixels>, drawn: &[String]) {
-        let held = self
-            .row_at(at, drawn)
-            .filter(|key| self.rows.open.contains_key(key));
-        self.drag = held.map(|key| Drag { key, onto: None });
+        let Some(key) = self.row_at(at, drawn) else {
+            self.drag = None;
+            return;
+        };
+        let held = match self.rows.open.contains_key(&key) {
+            true => Some(Holding::Row(key)),
+            false => self.line_of(&key).and_then(|line| match line {
+                Line::Filed { address, .. } => Some(Holding::Resource(address)),
+                Line::Entry { program, item, .. } => {
+                    workspace::address(&program, &item).map(Holding::Resource)
+                }
+                _ => None,
+            }),
+        };
+        self.drag = held.map(|held| Drag { held, onto: None });
+    }
+
+    fn line_of(&self, id: &str) -> Option<Line> {
+        (self.mode_lines().into_iter())
+            .map(|(_, line)| line)
+            .find(|line| line.id() == id)
     }
 
     fn drag_row(&mut self, at: Point<Pixels>, drawn: &[String], cx: &mut Context<Self>) {
@@ -963,22 +1059,29 @@ impl Sidebar {
         let Some(over) = self.row_at(at, drawn) else {
             return;
         };
-        let over = match over.strip_prefix(GROUP) {
-            Some(id) => match id.parse() {
-                Ok(id) => Onto::Group(id),
-                Err(_) => return,
-            },
-            None => Onto::Row(over),
+        let onto = match &drag.held {
+            Holding::Row(key) => {
+                let lands = self.rows.shares_a_section(key, &over);
+                lands.then_some(Onto::Row(over))
+            }
+            Holding::Resource(address) => self.landing_on(address, &over).map(Onto::Land),
         };
-        let lands = match (self.mode, &over) {
-            (Mode::Linear, Onto::Row(row)) => self.rows.shares_a_section(&drag.key, row),
-            (Mode::Linear, Onto::Group(_)) => false,
-            _ => self.rows.lands(&drag.key, &over),
-        };
-        let onto = lands.then_some(over);
         if let Some(drag) = self.drag.as_mut().filter(|drag| drag.onto != onto) {
             drag.onto = onto;
             cx.notify();
+        }
+    }
+
+    fn landing_on(&self, held: &str, over: &str) -> Option<Landing> {
+        match self.line_of(over)? {
+            Line::Folder { folder, .. } => Some(Landing::Into(Holder::Folder(folder))),
+            Line::Filed { address, .. } if address == held => None,
+            Line::Filed { address, .. } => Some(match self.holder_of(&address) {
+                Some(holder) => Landing::After(holder, address),
+                None => Landing::Ungrouped,
+            }),
+            Line::Head(..) | Line::Entry { .. } => Some(Landing::Ungrouped),
+            _ => None,
         }
     }
 
@@ -987,15 +1090,16 @@ impl Sidebar {
             return;
         };
         cx.notify();
-        let Some(onto) = drag.onto else {
-            return;
-        };
-        let writes = match (self.mode, &onto) {
-            (Mode::Linear, Onto::Row(row)) => self.rows.placed(&drag.key, row),
-            (Mode::Linear, Onto::Group(_)) => Writes::default(),
-            _ => self.rows.placed_onto(&drag.key, &onto),
-        };
-        self.write(writes, cx);
+        match (drag.held, drag.onto) {
+            (Holding::Row(key), Some(Onto::Row(row))) => {
+                let writes = self.rows.placed(&key, &row);
+                self.write(writes, cx);
+            }
+            (Holding::Resource(address), Some(Onto::Land(landing))) => {
+                self.landed_in(address, landing, cx)
+            }
+            _ => {}
+        }
     }
 
     fn put_down(&mut self, cx: &mut Context<Self>) {
@@ -1009,21 +1113,27 @@ impl Sidebar {
         if drag.onto != Some(Onto::Row(key.to_owned())) {
             return None;
         }
-        let order: Vec<&String> = match self.mode {
-            Mode::Linear => self.rows.shown().into_iter().map(|(key, _)| key).collect(),
-            _ => {
-                let sections = self.rows.sections();
-                let grouped = sections.grouped.values().flatten();
-                let rows = sections.starred.iter().chain(grouped).chain(&sections.open);
-                rows.map(|(key, _)| *key).collect()
-            }
+        let Holding::Row(held) = &drag.held else {
+            return None;
         };
-        let same_section = match self.mode {
-            Mode::Linear => true,
-            _ => self.rows.section(&drag.key) == self.rows.section(key),
-        };
+        let order: Vec<&String> = self.rows.shown().into_iter().map(|(key, _)| key).collect();
         let at = |wanted: &str| order.iter().position(|key| key.as_str() == wanted);
-        Some(same_section & (at(&drag.key)? < at(key)?))
+        Some(at(held)? < at(key)?)
+    }
+
+    fn lands_on_line(&self, id: &str) -> bool {
+        let onto = self.drag.as_ref().and_then(|drag| drag.onto.as_ref());
+        let Some(Onto::Land(landing)) = onto else {
+            return false;
+        };
+        match (landing, self.line_of(id)) {
+            (Landing::Into(Holder::Folder(into)), Some(Line::Folder { folder, .. })) => {
+                *into == folder
+            }
+            (Landing::After(_, after), Some(Line::Filed { address, .. })) => *after == address,
+            (Landing::Ungrouped, Some(Line::Head(..))) => true,
+            _ => false,
+        }
     }
 
     fn by_level(&self, program: &str) -> Option<bool> {
@@ -1044,7 +1154,6 @@ impl Sidebar {
                 let lists = self.by_level(program).is_some();
                 lists.then(|| Node::Level((program.clone(), None)))
             }
-            Spot::Folder(program, path) => Some(Node::Level((program.clone(), Some(path.clone())))),
             _ => None,
         }
     }
@@ -1057,13 +1166,13 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn resource_parent(&self, spot: &Spot) -> Option<Spot> {
-        let lines = self.resource_lines();
-        let at = lines.iter().position(|(_, line)| spot_of(line) == *spot)?;
+    fn parent_spot(&self, spot: &Spot) -> Option<Spot> {
+        let lines = self.mode_lines();
+        let at = (lines.iter()).position(|(_, line)| spot_of(line).as_ref() == Some(spot))?;
         let depth = lines[at].0;
         (lines[..at].iter().rev())
             .find(|(above, _)| *above < depth)
-            .map(|(_, line)| spot_of(line))
+            .and_then(|(_, line)| spot_of(line))
     }
 
     fn follow_unfolded(&mut self, cx: &mut Context<Self>) {
@@ -1071,7 +1180,14 @@ impl Sidebar {
             Mode::Resources => (self.resource_lines().into_iter())
                 .filter_map(|(_, line)| self.followed_by(line))
                 .collect(),
-            _ => BTreeMap::new(),
+            Mode::Workspace => (self.rail.rows.iter())
+                .filter(|row| shelved(row))
+                .filter_map(|row| {
+                    let by_level = self.by_level(&row.program)?;
+                    Some(((row.program.clone(), None), by_level))
+                })
+                .collect(),
+            Mode::Linear => BTreeMap::new(),
         };
         let held = self.followed.len();
         self.followed.retain(|level, _| wanted.contains_key(level));
@@ -1096,15 +1212,6 @@ impl Sidebar {
             } => {
                 let by_level = self.by_level(&program)?;
                 Some(((program, None), by_level))
-            }
-            Line::Folder {
-                program,
-                path,
-                unfolded: true,
-                ..
-            } => {
-                let by_level = self.folder_listed.contains(&program);
-                by_level.then_some(((program, Some(path)), true))
             }
             _ => None,
         }
@@ -1193,6 +1300,7 @@ impl Sidebar {
         }
         self.offer_findable(cx);
         self.follow_unfolded(cx);
+        self.stand_unfiled(&level.0, cx);
         cx.notify();
     }
 
@@ -1262,45 +1370,19 @@ impl Sidebar {
             return;
         };
         for row in &fold.rows {
-            match row {
-                FolderRow::Item(listed) => lines.push((
-                    depth,
-                    Line::Entry {
-                        program: program.clone(),
-                        item: listed.item.clone(),
-                        title: listed.title.clone(),
-                        icon: icon.clone(),
-                    },
-                )),
+            let (item, title) = match row {
+                FolderRow::Item(listed) => (listed.item.clone(), listed.title.clone()),
                 FolderRow::Folder { path, title, own } => {
-                    let inner: Level = (program.clone(), Some(path.clone()));
-                    let unfolded = self.unfolded.contains(&Node::Level(inner.clone()));
-                    lines.push((
-                        depth,
-                        Line::Folder {
-                            program: program.clone(),
-                            path: path.clone(),
-                            title: title.clone(),
-                            unfolded,
-                        },
-                    ));
-                    if !unfolded {
-                        continue;
-                    }
-                    if let Some(own) = own {
-                        lines.push((
-                            depth + 1,
-                            Line::Own {
-                                program: program.clone(),
-                                item: own.clone(),
-                                title: title.clone(),
-                                icon: icon.clone(),
-                            },
-                        ));
-                    }
-                    self.level_lines(&inner, depth + 1, lines);
+                    (own.clone().unwrap_or(path.clone()), title.clone())
                 }
-            }
+            };
+            let entry = Line::Entry {
+                program: program.clone(),
+                item,
+                title,
+                icon: icon.clone(),
+            };
+            lines.push((depth, entry));
         }
         let shown = match &fold.state {
             FoldState::Asking => Some((LOADING.to_owned(), false)),
@@ -1312,17 +1394,20 @@ impl Sidebar {
     }
 }
 
-fn spot_of(line: &Line) -> Spot {
-    match line {
+fn spot_of(line: &Line) -> Option<Spot> {
+    Some(match line {
         Line::Shelf { name, .. } => Spot::Shelf(name.clone()),
         Line::Program { program, .. } => Spot::Program(program.clone()),
-        Line::Own { program, item, .. } => Spot::Own(program.clone(), item.clone()),
-        Line::Folder { program, path, .. } => Spot::Folder(program.clone(), path.clone()),
+        Line::Folder { folder, .. } => Spot::Folder(*folder),
+        Line::Filed { address, .. } => Spot::Filed(address.clone()),
         Line::Entry { program, item, .. } => Spot::Entry(program.clone(), item.clone()),
+        Line::Held(holder, ..) => Spot::Held(holder.clone()),
+        Line::Refused(_) => Spot::Refused,
+        Line::Head(..) | Line::Naming => return None,
         Line::End {
             program, folder, ..
         } => Spot::End((program.clone(), folder.clone())),
-    }
+    })
 }
 
 async fn kept_under<T: BorshDeserialize>(store: &Store, prefix: &str) -> BTreeMap<String, T> {

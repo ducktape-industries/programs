@@ -146,13 +146,8 @@ pub(crate) fn unread_rooms(count: usize) -> String {
     }
 }
 
-pub(crate) fn folder_described(members_only: bool, unread: usize) -> Option<String> {
-    match (members_only, unread) {
-        (false, 0) => None,
-        (false, unread) => Some(unread_rooms(unread)),
-        (true, 0) => Some(MEMBERS_ONLY.to_owned()),
-        (true, unread) => Some(format!("{MEMBERS_ONLY}, {}", unread_rooms(unread))),
-    }
+pub(crate) fn folder_described(unread: usize) -> Option<String> {
+    (unread > 0).then(|| unread_rooms(unread))
 }
 
 pub(crate) fn account(number: u64) -> String {
@@ -239,8 +234,6 @@ pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
 pub(crate) const HIDE_THREAD: &str = "Hide thread";
 pub(crate) const LINK_PREVIEW: &str = "Link preview";
 pub(crate) const PREVIEW_READING: &str = "Reading the preview…";
-pub(crate) const MOVE_UP: &str = "Move up";
-pub(crate) const MOVE_DOWN: &str = "Move down";
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";
 pub(crate) const DELETE_MESSAGE: &str = "Delete message";
 pub(crate) const DELETE_QUESTION: &str = "Delete this message?";

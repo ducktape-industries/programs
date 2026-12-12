@@ -1,5 +1,5 @@
 //! Chat's answer to `notify.lists`, `notify.folder_lists`, `notify.titles` and `notify.endings`: the
-//! account's rooms in folders in its reader's order, then its direct rooms newest first, flat or a
+//! account's rooms in the program's order, then its direct rooms newest first, flat or a
 //! level at a time, each asked room's title, and which asked rooms are archived; each as it moves.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -11,12 +11,11 @@ use view::methods::{
     refusal,
 };
 use view::prelude::*;
-use view::store;
 
 use super::{ChatNotices, log_refused};
 use crate::ChannelInfo;
 use crate::names::{direct_peer_of, room_title};
-use crate::rooms::{DmHeads, Entry, Node, Tree, held, label, newest};
+use crate::rooms::{DmHeads, held, newest};
 use conversations::view::Names;
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
@@ -30,9 +29,6 @@ pub(super) struct Lists {
     seated: Option<BTreeSet<String>>,
     seated_for: Option<Rc<Vec<ChannelInfo>>>,
     seating: bool,
-    order: Option<Vec<Entry>>,
-    ordering: bool,
-    order_again: bool,
     heads: DmHeads,
     failed: BTreeMap<&'static str, String>,
 }
@@ -55,19 +51,19 @@ impl Lists {
     }
 }
 
-/// The list read whole: flat for `notify.lists`, and each level of it for `notify.folder_lists`.
+/// The list read whole: flat for `notify.lists`, and as its one level for `notify.folder_lists`,
+/// which holds no folders, since where a room sits is the workspace's.
 #[derive(Default)]
 struct Levels {
     flat: Vec<ListRow>,
     top: Vec<FolderRow>,
-    folders: BTreeMap<String, Vec<FolderRow>>,
 }
 
 impl Levels {
     fn level(&self, folder: Option<&str>) -> Vec<FolderRow> {
         match folder {
             None => self.top.clone(),
-            Some(path) => self.folders.get(path).cloned().unwrap_or_default(),
+            Some(_) => Vec::new(),
         }
     }
 }
@@ -127,21 +123,11 @@ impl ChatNotices {
         self.answer_lists(cx);
     }
 
-    pub(super) fn order_moved(&mut self, cx: &mut Context<Self>) {
-        match self.lists.asked() {
-            true => self.read_order(cx),
-            false => self.lists.order = None,
-        }
-    }
-
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
         self.answer_titles(cx);
         self.answer_endings(cx);
         if !self.lists.asked() {
             return;
-        }
-        if self.lists.order.is_none() {
-            self.read_order(cx);
         }
         self.read_seated(cx);
         self.read_dm_heads(cx);
@@ -229,80 +215,23 @@ impl ChatNotices {
             return Some(Ok(Levels::default()));
         };
         let lists = &self.lists;
-        let (Some(names), Some(rooms), Some(seated), Some(order)) =
-            (&self.names, &self.rooms, &lists.seated, &lists.order)
+        let (Some(names), Some(rooms), Some(seated)) = (&self.names, &self.rooms, &lists.seated)
         else {
             return lists.failed.values().next().cloned().map(Err);
         };
         let listed = |info: &ChannelInfo| seated.contains(&info.channel.id);
         let mut list = held(rooms.iter(), listed, Some(me), names);
         lists.heads.newest_first(&mut list.dms);
-        let mut tree = Tree::of(&list.channels);
-        tree.arrange(order);
-        let row = |info: &ChannelInfo, name: &str| ListRow {
+        let row = |info: &ChannelInfo| ListRow {
             item: info.channel.id.clone(),
-            title: tag(me, &info.channel.id, name, names),
+            title: tag(me, &info.channel.id, &info.channel.name, names),
         };
-        let dms: Vec<ListRow> = (list.dms.iter())
-            .map(|dm| row(dm.info, &dm.info.channel.name))
+        let flat: Vec<ListRow> = (list.channels.iter().copied())
+            .chain(list.dms.iter().map(|dm| dm.info))
+            .map(row)
             .collect();
-        let level = |nodes: &[Node]| -> Vec<FolderRow> {
-            (nodes.iter())
-                .map(|node| match *node {
-                    Node::Room(info) => FolderRow::Item(row(info, label(&info.channel.name))),
-                    Node::Folder(at) => {
-                        let folder = &tree.folders[at];
-                        FolderRow::Folder {
-                            path: folder.path.clone(),
-                            title: folder.name.to_owned(),
-                            own: folder.own.map(|info| info.channel.id.clone()),
-                        }
-                    }
-                })
-                .collect()
-        };
-        let flat = (tree.rooms(&tree.top).into_iter())
-            .map(|info| row(info, &info.channel.name))
-            .chain(dms.iter().cloned())
-            .collect();
-        let mut top = level(&tree.top);
-        top.extend(dms.into_iter().map(FolderRow::Item));
-        let folders = (tree.folders.iter())
-            .map(|folder| (folder.path.clone(), level(&folder.nodes)))
-            .collect();
-        Some(Ok(Levels { flat, top, folders }))
-    }
-
-    fn read_order(&mut self, cx: &mut Context<Self>) {
-        let signer = self.session.signer.clone();
-        if signer.is_empty() {
-            self.lists.order = Some(Vec::new());
-            return;
-        }
-        if self.lists.ordering {
-            self.lists.order_again = true;
-            return;
-        }
-        self.lists.ordering = true;
-        let host = cx.host();
-        let read = async move { store::get::<Vec<Entry>>(&host, &super::order_key(&signer)).await };
-        self.load_list(
-            read,
-            |notices, order, cx| {
-                notices.lists.ordering = false;
-                match order {
-                    Ok(order) => {
-                        notices.lists.order = Some(order.unwrap_or_default());
-                        notices.lists_landed("the room order", cx);
-                    }
-                    Err(refused) => notices.lists_refused("the room order", &refused, cx),
-                }
-                if std::mem::take(&mut notices.lists.order_again) {
-                    notices.read_order(cx);
-                }
-            },
-            cx,
-        );
+        let top = flat.iter().cloned().map(FolderRow::Item).collect();
+        Some(Ok(Levels { flat, top }))
     }
 
     // The seats of the account among the rooms as they last landed, read again once they move.

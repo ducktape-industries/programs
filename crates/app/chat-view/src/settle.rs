@@ -78,6 +78,7 @@ impl Chat {
         }
         if at(M::CHANNELS | M::SESSION) {
             self.settle_dm_heads(cx);
+            self.settle_filed(cx);
         }
         if at(M::PLACE | M::ROWS | M::FILES) {
             self.settle_files(cx);

@@ -85,8 +85,6 @@ impl Chat {
             self.typing = Default::default();
         }
         if reader_changed {
-            self.order.clear();
-            self.order_kept = None;
             self.accounts = Vec::new();
             self.load_names(cx);
             self.load_emojis(cx);
@@ -419,6 +417,7 @@ impl Chat {
                 let rooms = Some(rooms.into_iter().collect());
                 if rooms != chat.seated {
                     chat.seated = rooms;
+                    chat.settle_filed(cx);
                     cx.notify();
                 }
             }

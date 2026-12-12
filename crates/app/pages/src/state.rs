@@ -77,6 +77,7 @@ pub const RESOLVED: Set<(PageId, u64)> = Set::new("resolved/");
 pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
 pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("notes/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
+pub const ALONE: Set<PageId> = Set::new("alone/");
 pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
 pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
 pub const TREE: Map<(Place, Option<PageId>, Vec<u8>), PageId> = Map::new("tree/");
@@ -107,6 +108,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     ON_BLOCK.table(),
     NOTES.table(),
     REMOVED.table(),
+    ALONE.table(),
     BLOCK_RUNS.table(),
     AUTHORS.table(),
     TREE.table(),

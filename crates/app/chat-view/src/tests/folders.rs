@@ -1,34 +1,73 @@
-//! Channel folders, the one grouping: a `/` in a channel's name files it under a folder in both
-//! trees' room lists, a folder opens and closes and stays so, and a closed one counts its unread.
-use super::room::claims;
+//! Workspace folders in the room lists: a room sits under the workspace folder that files it
+//! directly and the rest below the folders, a folder opens and closes and stays so on the device, a
+//! closed one counts its unread, and a new room's typed folders file it once as it is made.
 use super::*;
+use crate::room_list::Line;
+use hierarchy::{Folder, Parent};
 use std::collections::{BTreeMap, BTreeSet};
 use view::methods::{self, StoreGet, StoreSet};
 
 fn rooms() -> Vec<ChannelInfo> {
     vec![
         channel("general", "general", 3),
-        channel("j-097", "jobs/j-097 · channel folders", 4),
-        channel("eng", "engineering", 2),
+        channel("infra", "infra", 4),
+        channel("lets-go", "lets-go", 2),
         channel("random", "random", 1),
-        channel("j-098", "jobs / j-098 · board", 5),
-        channel("ci", "engineering/ci", 6),
-        channel("deep", "a/b/c", 1),
+        channel("ci", "ci", 6),
         channel("dm-7-8", "dm", 1),
     ]
 }
 
-// The view over `rooms`, eddy's cursors `kept` on the device (j-097 unread
-// at 0 of 4) and the folders `closed`.
-fn desk(closed: &[&str]) -> (TestAppContext, Entity<Chat>) {
+fn folder(id: u64, name: &str, position: u8) -> Folder {
+    Folder {
+        id,
+        name: name.to_owned(),
+        description: String::new(),
+        parent: None,
+        position: vec![position],
+        changed: hierarchy::Stamp { by: 15, height: 1 },
+    }
+}
+
+// The workspace: tf (1) files infra and lets-go; engineering (2) files ci and stands first.
+fn workspace(cx: &TestAppContext) {
+    let filed = BTreeMap::from([
+        ("chat/infra".to_owned(), 1u64),
+        ("chat/lets-go".to_owned(), 1),
+        ("chat/ci".to_owned(), 2),
+    ]);
+    cx.host()
+        .handle::<Ask<hierarchy::Hierarchy>>(move |asked| match asked {
+            hierarchy::Query::Where { addresses } => Ok(hierarchy::Reply::Where(
+                (addresses.into_iter())
+                    .map(|address| {
+                        let parent = filed.get(&address).map(|folder| Parent::Folder(*folder));
+                        (address, parent)
+                    })
+                    .collect(),
+            )),
+            hierarchy::Query::Folder { folder: 1 } => {
+                Ok(hierarchy::Reply::Folder(Some(folder(1, "tf", 1))))
+            }
+            hierarchy::Query::Folder { folder: 2 } => {
+                Ok(hierarchy::Reply::Folder(Some(folder(2, "engineering", 0))))
+            }
+            _ => panic!("unexpected hierarchy question"),
+        });
+}
+
+// The view over `rooms` in `workspace`, eddy's cursors kept on the device (infra unread at 0 of
+// 4) and the folders `folded`.
+fn desk(folded: &[u64]) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    let reads = BTreeMap::from([("j-097".to_owned(), 0u64), ("ci".to_owned(), 6)]);
-    let closed: BTreeSet<String> = closed.iter().map(|path| path.to_string()).collect();
+    workspace(&cx);
+    let reads = BTreeMap::from([("infra".to_owned(), 0u64), ("ci".to_owned(), 6)]);
+    let folded: BTreeSet<u64> = folded.iter().copied().collect();
     cx.host().handle::<StoreGet>(move |key| {
         Ok(match key.as_str() {
             "reads/0102" => Some(methods::encode(&reads)),
-            "folders" => Some(methods::encode(&closed)),
+            "folded" => Some(methods::encode(&folded)),
             _ => None,
         })
     });
@@ -41,386 +80,159 @@ fn desk(closed: &[&str]) -> (TestAppContext, Entity<Chat>) {
             })
         }),
     );
-    let view = cx.open::<Chat>();
+    let pane = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
-    (cx, view)
+    (cx, pane)
 }
 
-// The folders last kept on the device.
-fn kept(cx: &TestAppContext) -> Option<BTreeSet<String>> {
+// The folders last kept closed on the device.
+fn kept(cx: &TestAppContext) -> Option<BTreeSet<u64>> {
     let sets = cx.host().requests::<StoreSet>();
-    let (_, value) = sets.into_iter().rfind(|(key, _)| key == "folders")?;
+    let (_, value) = sets.into_iter().rfind(|(key, _)| key == "folded")?;
     Some(methods::decode(&value.expect("a set, not a removal")).unwrap())
 }
 
-fn open_room(view: &Entity<Chat>) -> Option<String> {
-    view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()))
+fn lined(pane: &Entity<Chat>) -> Vec<String> {
+    pane.read(|chat| {
+        let list = chat.room_list();
+        (chat.lines(&list.channels).iter())
+            .map(|line| match line {
+                Line::Room { info, depth } => format!("{depth}:{}", info.channel.id),
+                Line::Folder(folder) => format!("folder {}", folder.name),
+            })
+            .collect()
+    })
 }
 
 #[test]
-fn a_slash_files_a_channel_under_its_folder_by_its_first_slash() {
-    let (mut cx, _) = desk(&[]);
-    for shown in [
-        "general",
-        "jobs",
-        "j-097",
-        "channel folders",
-        "j-098",
-        "board",
-        "b/c",
-    ] {
-        assert!(cx.has_text(shown), "{shown}: {:?}", cx.texts());
-    }
-    assert!(!cx.has_text("jobs/j-097 · channel folders"));
-    cx.simulate_focus("chat-sidebar-rooms-list");
-    assert!(claims(&cx, "chat-sidebar-channel-general"));
-    for row in [
-        "chat-sidebar-folder-jobs",
-        "chat-sidebar-channel-j-097",
-        "chat-sidebar-channel-j-098",
-        "chat-sidebar-folder-engineering",
-        "chat-sidebar-channel-ci",
-        "chat-sidebar-channel-random",
-        "chat-sidebar-folder-a",
-        "chat-sidebar-channel-deep",
-        "chat-sidebar-dm-8",
-    ] {
-        cx.simulate_key_down("chat-sidebar-rooms-list", "down");
-        assert!(claims(&cx, row), "{row}");
-    }
-    let folder = cx.interactivity("chat-sidebar-folder-jobs");
+fn a_room_sits_under_the_workspace_folder_filing_it_and_the_rest_below() {
+    let (cx, pane) = desk(&[]);
+    let lines = lined(&pane);
+    assert_eq!(
+        lines[..5],
+        [
+            "folder engineering",
+            "1:ci",
+            "folder tf",
+            "1:infra",
+            "1:lets-go"
+        ],
+        "{lines:?}"
+    );
+    let rest: BTreeSet<&str> = lines[5..].iter().map(String::as_str).collect();
+    assert_eq!(rest, BTreeSet::from(["0:general", "0:random"]));
+    assert!(cx.has_text("engineering"), "{:?}", cx.texts());
+    let folder = cx.interactivity("chat-sidebar-folder-1");
     assert_eq!(folder.role, Some(view::Role::ListBoxOption));
     assert_eq!(folder.aria.expanded, Some(true));
-    assert_eq!(folder.aria.selected, Some(false));
 }
 
 #[test]
-fn names_without_a_slash_keep_their_rows_and_order() {
-    let (cx, view) = desk(&[]);
-    assert!(cx.has_text("random"));
-    assert!(cx.find("chat-sidebar-folder-general").is_none());
-    view.read(|chat| {
-        let list = chat.room_list();
-        let lines = chat.lines(&list.channels);
-        let spots: Vec<String> = lines
-            .iter()
-            .map(|line| match line.spot() {
-                crate::room_list::Spot::Room(room) => room,
-                crate::room_list::Spot::Folder { path, .. } => format!("{path}/"),
-            })
-            .collect();
-        assert_eq!(
-            spots.join(" "),
-            "general jobs/ j-097 j-098 engineering/ ci random a/ deep"
-        );
-    });
-}
-
-#[test]
-fn a_closed_folder_hides_its_rooms_counts_the_unread_and_is_kept() {
+fn a_closed_folder_hides_its_rooms_counts_their_unread_and_is_kept_closed() {
     let (mut cx, _) = desk(&[]);
-    assert!(cx.find("chat-sidebar-channel-j-097-unread").is_some());
-    assert!(cx.find("chat-sidebar-folder-jobs-count").is_none(), "open");
-    cx.simulate_click("chat-sidebar-folder-jobs");
+    assert!(cx.find("chat-sidebar-channel-infra").is_some());
+    cx.simulate_click("chat-sidebar-folder-1");
     cx.run_until_parked();
-    assert!(cx.find("chat-sidebar-channel-j-097").is_none());
-    assert!(cx.find("chat-sidebar-channel-j-098").is_none());
-    assert!(cx.find("chat-sidebar-folder-jobs-count").is_some());
-    let folder = cx.interactivity("chat-sidebar-folder-jobs");
-    assert_eq!(folder.aria.expanded, Some(false));
-    assert_eq!(folder.aria.description.as_deref(), Some("1 unread room"));
-    assert_eq!(kept(&cx), Some(BTreeSet::from(["jobs".to_owned()])));
-
-    cx.simulate_click("chat-sidebar-folder-engineering-fold");
-    cx.run_until_parked();
-    assert!(cx.find("chat-sidebar-channel-ci").is_none());
+    assert!(cx.find("chat-sidebar-channel-infra").is_none());
     assert!(
-        cx.find("chat-sidebar-folder-engineering-count").is_none(),
-        "nothing unread inside: no count"
+        cx.find("chat-sidebar-folder-1-count").is_some(),
+        "infra is unread"
     );
-
-    cx.simulate_click("chat-sidebar-folder-jobs");
+    let folder = cx.interactivity("chat-sidebar-folder-1");
+    assert_eq!(folder.aria.expanded, Some(false));
+    assert_eq!(kept(&cx), Some(BTreeSet::from([1])));
+    cx.simulate_click("chat-sidebar-folder-1");
     cx.run_until_parked();
-    assert!(cx.find("chat-sidebar-channel-j-097").is_some());
-    assert!(cx.find("chat-sidebar-folder-jobs-count").is_none());
-    assert_eq!(kept(&cx), Some(BTreeSet::from(["engineering".to_owned()])));
+    assert!(cx.find("chat-sidebar-channel-infra").is_some());
+    assert_eq!(kept(&cx), Some(BTreeSet::new()));
 }
 
 #[test]
-fn folders_kept_closed_come_back_closed() {
-    let (cx, _) = desk(&["jobs", "a"]);
-    assert!(cx.find("chat-sidebar-channel-j-097").is_none());
-    assert!(cx.find("chat-sidebar-folder-jobs-count").is_some());
-    assert!(cx.find("chat-sidebar-folder-a").is_some());
-    assert!(cx.find("chat-sidebar-channel-deep").is_none());
+fn a_folder_kept_closed_on_the_device_starts_closed() {
+    let (cx, _) = desk(&[1]);
+    assert!(cx.find("chat-sidebar-folder-1").is_some());
+    assert!(cx.find("chat-sidebar-channel-infra").is_none());
     assert!(cx.find("chat-sidebar-channel-ci").is_some());
 }
 
 #[test]
-fn a_folder_named_as_a_channel_opens_it_and_its_chevron_folds() {
-    let (mut cx, view) = desk(&[]);
+fn the_per_device_folders_and_room_order_are_removed_on_load() {
+    let (cx, _) = desk(&[]);
+    let removed: Vec<String> = (cx.host().requests::<StoreSet>().into_iter())
+        .filter(|(_, value)| value.is_none())
+        .map(|(key, _)| key)
+        .collect();
+    assert!(removed.contains(&"folders".to_owned()), "{removed:?}");
     assert!(
-        cx.find("chat-sidebar-channel-eng").is_none(),
-        "the folder's own row"
+        removed.contains(&"reads/0102/order".to_owned()),
+        "{removed:?}"
     );
-    cx.simulate_click("chat-sidebar-folder-engineering");
-    cx.run_until_parked();
-    assert_eq!(open_room(&view).as_deref(), Some("eng"));
-    home(&mut cx, &view);
-    assert!(
-        cx.find("chat-sidebar-channel-ci").is_some(),
-        "a press opens, not folds"
-    );
-    let row = cx.interactivity("chat-sidebar-folder-engineering");
-    assert!(
-        row.consumes_click,
-        "its press is the row's, so the host starts no selection under a drag"
-    );
-    let fold = cx.interactivity("chat-sidebar-folder-engineering-fold");
-    assert_eq!(fold.role, Some(view::Role::Button));
-    assert_eq!(fold.aria.expanded, Some(true));
-    cx.simulate_click("chat-sidebar-folder-engineering-fold");
-    cx.run_until_parked();
-    assert!(cx.find("chat-sidebar-channel-ci").is_none());
-    assert_eq!(open_room(&view), None, "the chevron opens nothing");
 }
 
 #[test]
-fn the_phone_files_channels_under_folders_too() {
-    let (mut cx, view) = desk(&[]);
-    cx.simulate_touch(true);
-    assert!(cx.find("chat-rooms-folder-jobs").is_some());
-    assert!(cx.find("chat-rooms-channel-j-097").is_some());
-    assert!(cx.has_text("j-097 · channel folders"));
-    let inset = |row: &str| cx.style(row).padding.left;
-    assert_eq!(
-        inset("chat-rooms-channel-j-097"),
-        Some((design::space::BLOCK + design::space::SM).into()),
-        "a folder's room sits one SM step in, as on the desktop"
-    );
-    assert_eq!(
-        inset("chat-rooms-channel-general"),
-        Some(design::space::BLOCK.into())
-    );
-    cx.simulate_click("chat-rooms-folder-jobs");
-    cx.run_until_parked();
-    assert!(cx.find("chat-rooms-channel-j-097").is_none());
-    assert!(cx.find("chat-rooms-folder-jobs-count").is_some());
-    assert_eq!(
-        cx.interactivity("chat-rooms-folder-jobs").aria.expanded,
-        Some(false)
-    );
-    cx.simulate_click("chat-rooms-folder-engineering-fold");
-    cx.run_until_parked();
-    assert!(cx.find("chat-rooms-channel-ci").is_none());
-    cx.simulate_click("chat-rooms-folder-engineering-open");
-    cx.run_until_parked();
-    assert_eq!(open_room(&view).as_deref(), Some("eng"));
-}
-
-// `CHAT_SCREEN_EXPORT=1` writes the room lists' frames for the app's
-// node-less renderer: desktop and phone, each with every folder open and
-// with jobs and engineering closed, listed in `folders-manifest.json`.
-#[test]
-fn export_folder_screens() {
-    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
-        return;
-    };
-    let mut manifest = Vec::new();
-    for (touch, (width, height)) in [(false, (1000, 640)), (true, (390, 844))] {
-        for (state, closed) in [("open", &[][..]), ("closed", &["jobs", "engineering"][..])] {
-            let (mut cx, _) = desk(closed);
-            cx.simulate_touch(touch);
-            cx.run_until_parked();
-            let device = if touch { "phone" } else { "desktop" };
-            let name = format!("folders-{device}-{state}");
-            let frame = serde_json::to_vec(&cx.whole_frame()).unwrap();
-            std::fs::write(out.join(format!("{name}.json")), frame).unwrap();
-            let size = serde_json::json!({ "name": name, "width": width, "height": height });
-            manifest.push(size);
-        }
-    }
-    let listed = serde_json::to_vec_pretty(&manifest).unwrap();
-    std::fs::write(out.join("folders-manifest.json"), listed).unwrap();
-}
-
-// The `/` in names is the one grouping: a `category` meta files nothing, the
-// create form and the details have no category, and a block that writes a
-// channel's meta still reads the list again.
-#[test]
-fn a_category_files_nothing_and_new_channels_carry_none() {
-    let (mut cx, view) = desk(&[]);
-    let mut moved = rooms();
-    moved[0].channel.name = "teams/general".into();
-    moved[0].meta.insert("category".into(), "Ops".into());
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(moved.clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
-    let meta = chat::tables::CHANNEL_META.key(&"general".to_owned());
-    cx.host()
-        .stream::<Changes<::chat::Chat>>()
-        .send(block(5, vec![meta]));
-    cx.run_until_parked();
-    home(&mut cx, &view);
-    assert!(cx.find("chat-sidebar-folder-teams").is_some(), "read again");
-    assert!(cx.find("chat-sidebar-category-Ops").is_none());
-
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
-    cx.simulate_click("chat-room-details");
-    assert!(cx.find("chat-details-category").is_none());
-
+fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
+    let (mut cx, pane) = desk(&[]);
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    home(&mut cx, &view);
+    cx.host()
+        .handle::<Submit<hierarchy::Hierarchy>>(|_| Ok(view::testing::applied(Vec::new())));
+    home(&mut cx, &pane);
     cx.simulate_click("chat-sidebar-new-channel");
-    assert!(cx.find("chat-create-category").is_none());
-    cx.simulate_input("chat-create-name", "jobs/j-102");
+    cx.simulate_input("chat-create-name", "tf / infra-2");
     cx.simulate_submit("chat-create-name");
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<::chat::Chat>>().pop();
     assert!(
-        matches!(&sent, Some(Op::CreateChannel { name, .. }) if name == "jobs/j-102"),
+        matches!(&sent, Some(Op::CreateChannel { name, .. }) if name == "infra-2"),
+        "{sent:?}"
+    );
+    let filed = cx.host().requests::<Submit<hierarchy::Hierarchy>>();
+    assert!(
+        matches!(
+            filed.as_slice(),
+            [hierarchy::Op::FileByPath { address, folders }]
+                if address == "chat/channel-1" && folders == &["tf".to_owned()]
+        ),
+        "{} filings",
+        filed.len()
+    );
+}
+
+#[test]
+fn a_new_room_named_without_a_slash_is_filed_nowhere() {
+    let (mut cx, pane) = desk(&[]);
+    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    cx.host().never::<Submit<hierarchy::Hierarchy>>();
+    home(&mut cx, &pane);
+    cx.simulate_click("chat-sidebar-new-channel");
+    cx.simulate_input("chat-create-name", "infra-2");
+    cx.simulate_submit("chat-create-name");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<::chat::Chat>>().pop();
+    assert!(
+        matches!(&sent, Some(Op::CreateChannel { name, .. }) if name == "infra-2"),
         "{sent:?}"
     );
 }
 
 #[test]
-fn a_folders_header_is_its_name_then_its_chevron() {
-    let (cx, _) = desk(&[]);
-    assert!(cx.has_text("jobs"), "{:?}", cx.texts());
-    assert!(!cx.has_text("jobs/"), "the folder's name alone");
-    assert!(!cx.has_text("/"), "no slash leads a folder");
-    for row in [
-        "chat-sidebar-folder-jobs",
-        "chat-sidebar-folder-engineering",
-    ] {
-        let Some(wire::Node::Container(wire::ContainerNode { children, .. })) = cx.find(row) else {
-            panic!("{row} is a row");
-        };
-        let fold = format!("{row}-fold");
-        assert_eq!(
-            children.last(),
-            cx.find(&fold),
-            "{row}'s chevron is its last part"
-        );
-        let Some(wire::Node::Container(wire::ContainerNode { style, .. })) = children.first()
-        else {
-            panic!("{row}'s name is a container");
-        };
-        let grow = cx.styles()[*style].flex_grow;
-        assert_eq!(grow, Some(1.), "{row}'s name takes the slack before it");
-    }
-}
-
-#[test]
-fn a_folders_title_starts_its_row_and_its_rooms_sit_one_small_step_in() {
-    let (cx, _) = desk(&[]);
-    let name_at = |row: &str| {
-        let Some(wire::Node::Container(wire::ContainerNode { children, .. })) = cx.find(row) else {
-            panic!("{row} is a row");
-        };
-        children.iter().position(|child| {
-            matches!(child, wire::Node::Container(wire::ContainerNode { style, .. })
-                if cx.styles()[*style].flex_grow == Some(1.))
-        })
-    };
-    assert_eq!(name_at("chat-sidebar-channel-general"), Some(1));
-    assert_eq!(name_at("chat-sidebar-folder-jobs"), Some(0));
-    let inset = |row: &str| cx.style(row).padding.left;
-    assert_eq!(
-        inset("chat-sidebar-channel-general"),
-        Some(design::space::SM.into())
-    );
-    assert_eq!(
-        inset("chat-sidebar-folder-jobs"),
-        Some(design::space::SM.into())
-    );
-    for room in ["j-097", "ci", "deep"] {
-        let row = format!("chat-sidebar-channel-{room}");
-        assert_eq!(name_at(&row), Some(1), "{room}'s name follows its # alone");
-        assert_eq!(
-            inset(&row),
-            Some((design::space::SM * 2.).into()),
-            "{room} sits one SM step in"
-        );
-    }
-}
-
-fn field_of(cx: &TestAppContext, key: &str) -> (String, Vec<wire::TextToken>) {
-    let Some(wire::Node::Field { value, tokens, .. }) = cx.find(key) else {
-        panic!("{key} is a field");
-    };
-    (value.clone(), tokens.to_vec())
-}
-
-fn chip_of(folder: &str) -> wire::TextToken {
-    let end = folder.len() as u32 + 1;
-    wire::TextToken {
-        range: wire::TextRange { start: 0, end },
-        id: format!("{}{folder}", wire::CHIP),
-    }
-}
-
-// The new channel's name: the text before the first `/` typed becomes one chip at the field's
-// start, a later `/` is the name's, Backspace right after the chip makes it text again, and the
-// channel is created under the whole name.
-#[test]
-fn a_slash_in_a_new_channels_name_chips_its_folder_and_backspace_takes_it_back() {
-    let (mut cx, _) = desk(&[]);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.simulate_click("chat-sidebar-new-channel");
-    cx.simulate_input("chat-create-name", "/x");
-    cx.run_until_parked();
-    assert_eq!(
-        field_of(&cx, "chat-create-name").1,
-        [],
-        "no folder before it"
-    );
-    cx.simulate_input("chat-create-name", "jobs");
-    cx.simulate_input("chat-create-name", "jobs/");
-    cx.run_until_parked();
-    let (text, tokens) = field_of(&cx, "chat-create-name");
-    assert_eq!((text.as_str(), tokens), ("jobs/", vec![chip_of("jobs")]));
-
-    cx.simulate_input("chat-create-name", "");
-    cx.run_until_parked();
-    let (text, tokens) = field_of(&cx, "chat-create-name");
-    assert_eq!(
-        (text.as_str(), tokens.len()),
-        ("jobs", 0),
-        "the chip is text again"
-    );
-
-    cx.simulate_input("chat-create-name", "jobs/");
-    cx.run_until_parked();
-    cx.simulate_input("chat-create-name", "jobs/j-102/x");
-    cx.run_until_parked();
-    let (text, _) = field_of(&cx, "chat-create-name");
-    assert_eq!(text, "jobs/j-102/x", "a later slash is the name's");
-    cx.simulate_submit("chat-create-name");
-    cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<::chat::Chat>>().pop();
-    let named = matches!(&sent, Some(Op::CreateChannel { name, .. }) if name == "jobs/j-102/x");
-    assert!(named, "{sent:?}");
-}
-
-#[test]
-fn the_phones_new_channel_page_chips_a_pasted_folder_too() {
+fn the_phone_lists_the_same_workspace_folders() {
     let (mut cx, _) = desk(&[]);
     cx.simulate_touch(true);
-    cx.simulate_click("chat-rooms-new-channel");
-    cx.simulate_input("chat-new-name", "teams/ops/web");
-    cx.run_until_parked();
-    let (text, tokens) = field_of(&cx, "chat-new-name");
+    assert!(cx.find("chat-rooms-folder-1").is_some());
+    assert!(cx.find("chat-rooms-channel-infra").is_some());
+    let inset = |row: &str| cx.style(row).padding.left;
     assert_eq!(
-        (text.as_str(), tokens),
-        ("teams/ops/web", vec![chip_of("teams")])
+        inset("chat-rooms-channel-infra"),
+        Some((design::space::BLOCK + design::space::SM).into()),
+        "a folder's room sits one SM step in, as on the desktop"
+    );
+    cx.simulate_click("chat-rooms-folder-1");
+    cx.run_until_parked();
+    assert!(cx.find("chat-rooms-channel-infra").is_none());
+    assert!(cx.find("chat-rooms-folder-1-count").is_some());
+    assert_eq!(
+        cx.interactivity("chat-rooms-folder-1").aria.expanded,
+        Some(false)
     );
 }

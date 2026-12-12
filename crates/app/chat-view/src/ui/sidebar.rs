@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use crate::ChannelInfo;
 use chat::Principal;
 
-use crate::room_list::{FolderLine, Line, Spot, label};
+use crate::room_list::{FolderLine, Line, Spot};
 use crate::words;
 use crate::{ChannelCreate, Chat};
 use view::design::Ladder;
@@ -169,17 +169,13 @@ enum DrawnLine {
         room: DrawnRoom,
         depth: usize,
         active: bool,
-        landing: Option<bool>,
     },
     Folder {
-        path: String,
+        id: u64,
         name: String,
-        own: Option<DrawnRoom>,
-        depth: usize,
         open: bool,
         unread: usize,
         active: bool,
-        landing: Option<bool>,
     },
 }
 
@@ -216,23 +212,19 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
     let spots: Vec<Spot> = plain.iter().map(Line::spot).chain(dms).collect();
     let at = chat.rooms_at(&spots);
     let lines = plain.iter().enumerate().map(|(index, line)| {
-        let (active, landing) = (index == at, chat.landing(&line.entry()));
+        let active = index == at;
         match line {
             Line::Room { info, depth } => DrawnLine::Room {
                 room: drawn_room(chat, info, open),
                 depth: *depth,
                 active,
-                landing,
             },
             Line::Folder(folder) => DrawnLine::Folder {
-                path: folder.path.clone(),
-                name: folder.name.to_owned(),
-                own: folder.own.map(|own| drawn_room(chat, own, open)),
-                depth: folder.depth,
+                id: folder.id,
+                name: folder.name.clone(),
                 open: folder.open,
                 unread: folder.unread,
                 active,
-                landing,
             },
         }
     });
@@ -289,17 +281,6 @@ fn rooms_list(
         {
             return chat.open_room_menu(room.to_owned(), None, window, cx);
         }
-        // Alt+↑ and Alt+↓ move the active row up or down its level
-        let up = match event.keystroke.key.as_str() {
-            "up" => Some(true),
-            "down" => Some(false),
-            _ => None,
-        };
-        let alt = up.filter(|_| event.keystroke.modifiers.alt);
-        if let Some(up) = alt {
-            chat.rooms_cursor = Some(spot.clone());
-            return chat.step(&spot.entry(), up, cx);
-        }
         let open = match event.keystroke.key.as_str() {
             "right" => true,
             "left" => false,
@@ -309,24 +290,11 @@ fn rooms_list(
             return;
         }
         match spot {
-            Spot::Folder { path, .. } => chat.fold(path, open, cx),
+            Spot::Folder(folder) => chat.fold(*folder, open, cx),
             Spot::Room(_) => return,
         }
         cx.notify();
     });
-    // a left press on a channel or folder row holds it; dragged onto another row of its level and
-    // let go, it takes that row's place
-    let drawn: std::rc::Rc<[crate::room_list::Entry]> = plain.iter().map(Line::entry).collect();
-    let (held, over) = (drawn.clone(), drawn);
-    let hold =
-        cx.listener(move |chat, event: &MouseDownEvent, _, _| chat.hold_row(event.position, &held));
-    let drag = cx.listener(
-        move |chat, event: &MouseMoveEvent, _, cx| match event.pressed_button {
-            Some(MouseButton::Left) => chat.drag_row(event.position, &over, cx),
-            _ => chat.put_down(cx),
-        },
-    );
-    let land = cx.listener(|chat, _: &MouseUpEvent, _, cx| chat.drop_row(cx));
     let mut box_ = design::composite("chat-sidebar-rooms-list", Role::ListBox, "Rooms")
         .active(at, spots.len())
         .on_move(cx.processor(move |chat, index: usize, _, cx| {
@@ -339,9 +307,6 @@ fn rooms_list(
         }))
         .build()
         .on_key_down(keys)
-        .on_mouse_down(MouseButton::Left, hold)
-        .on_mouse_move(drag)
-        .on_mouse_up(MouseButton::Left, land)
         .flex()
         .flex_col()
         .gap_1();
@@ -510,104 +475,50 @@ fn line_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let landing = chat.landing(&line.entry());
     match line {
         Line::Room { info, depth } => {
             let selected = open == Some(info.channel.id.as_str());
-            channel_row(
-                chat, info, *depth, selected, active, landing, cx, theme, ladder,
-            )
+            channel_row(chat, info, *depth, selected, active, cx, theme, ladder)
         }
-        Line::Folder(folder) => folder_row(chat, folder, open, active, landing, cx, theme, ladder),
+        Line::Folder(folder) => folder_row(folder, active, cx, theme, ladder),
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn folder_row(
-    chat: &Chat,
     folder: &FolderLine,
-    open: Option<&str>,
     active: bool,
-    landing: Option<bool>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let id = format!("chat-sidebar-folder-{}", folder.path);
-    let path = folder.path.clone();
+    let id = format!("chat-sidebar-folder-{}", folder.id);
+    let held = folder.id;
     let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.toggle_folder(&path, cx);
+        chat.toggle_folder(held, cx);
         cx.notify();
     });
-    let own = folder.own;
-    let selected = own.is_some_and(|own| open == Some(own.channel.id.as_str()));
-    let unread = own.is_some_and(|own| chat.unread(own)) && !selected;
     let glyph = design::sidebar_fold(format!("{id}-fold"), folder.open, ladder, theme);
-    let raised = selected || active;
-    let row = design::sidebar_folder(id.clone(), raised, folder.depth, ladder, theme)
+    let row = design::sidebar_folder(id.clone(), active, 0, ladder, theme)
         .cursor_pointer()
-        .aria_selected(selected)
-        .when_some(landing, |row, after| lands(row, after, theme));
-    let (row, glyph) = match own {
-        // the chevron is a press of its own, which the row's leaves alone
-        Some(own) => {
-            let room = own.channel.id.clone();
-            let choose = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                cx.notify();
-                chat.choose(room.clone(), cx)
-            });
-            let fold = glyph
-                .role(Role::Button)
-                .aria_label(words::folder(folder.name))
-                .aria_expanded(folder.open)
-                .on_click(toggle)
-                .consumes_click();
-            (
-                row.aria_label(folder.name.to_owned())
-                    .on_click(choose)
-                    .consumes_click(),
-                fold,
-            )
-        }
-        None => {
-            let row = row
-                .aria_label(words::folder(folder.name))
-                .aria_expanded(folder.open)
-                .on_click(toggle)
-                .consumes_click();
-            (row, glyph)
-        }
-    };
-    let lit = unread || folder.unread > 0;
+        .aria_selected(false)
+        .aria_label(words::folder(&folder.name))
+        .aria_expanded(folder.open)
+        .on_click(toggle)
+        .consumes_click();
+    let lit = folder.unread > 0;
     let mut row = row.child(design::sidebar_folder_name(
         folder.name.to_owned(),
         lit,
         theme,
     ));
-    let members_only = own.is_some_and(|own| own.channel.members_only());
-    if let Some(described) = words::folder_described(members_only, folder.unread) {
+    if let Some(described) = words::folder_described(folder.unread) {
         row = row.aria_description(described);
-    }
-    if members_only {
-        row = row.child(design::icon("lock", ladder.icon_row).text_color(theme.sidebar_muted));
     }
     if folder.unread > 0 {
         let count = Some(folder.unread.to_string());
         row = row.child(design::sidebar_mark(format!("{id}-count"), count, theme));
     }
-    if unread {
-        row = row.child(design::sidebar_mark(format!("{id}-unread"), None, theme));
-    }
-    let row = placed(
-        row,
-        crate::room_list::Entry::Folder(folder.path.clone()),
-        cx,
-    );
     let row = row.child(glyph);
-    let row = match own {
-        Some(own) => super::room_menu::row(row, &own.channel.id, chat, cx),
-        None => row,
-    };
     design::item(row, Role::ListBoxOption, active).into_any_element()
 }
 
@@ -619,7 +530,6 @@ fn channel_row(
     depth: usize,
     selected: bool,
     active: bool,
-    landing: Option<bool>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -631,13 +541,11 @@ fn channel_row(
         super::room_menu::waits(chat, room),
         chat.huddles.live.contains(room),
     );
-    let deps = (info.clone(), depth, selected, active, landing, read);
+    let deps = (info.clone(), depth, selected, active, read);
     let (info, theme, ladder) = (info.clone(), *theme, *ladder);
     let id = format!("chat-sidebar-channel-{}", info.channel.id);
     cx.memo(id, deps, move |chat, _, cx| {
-        channel_button(
-            chat, &info, depth, selected, active, landing, cx, &theme, &ladder,
-        )
+        channel_button(chat, &info, depth, selected, active, cx, &theme, &ladder)
     })
     .into_any_element()
 }
@@ -675,7 +583,6 @@ fn channel_button(
     depth: usize,
     selected: bool,
     active: bool,
-    landing: Option<bool>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -687,7 +594,7 @@ fn channel_button(
     });
     let unread = chat.unread(info) && !selected;
     let strong = unread || selected;
-    let shown = label(&info.channel.name);
+    let shown = info.channel.name.as_str();
     let (name, about) = shown.split_once(" · ").unwrap_or((shown, ""));
     let named = div()
         .flex()
@@ -703,7 +610,6 @@ fn channel_button(
         .aria_selected(selected)
         .on_click(click)
         .consumes_click()
-        .when_some(landing, |row, after| lands(row, after, theme))
         .pl(design::sidebar_indent(depth))
         .child(design::sidebar_lead(
             design::icon("hash", ladder.icon_row),
@@ -733,11 +639,6 @@ fn channel_button(
         );
     }
     let row = super::room_menu::row(row, &info.channel.id, chat, cx);
-    let row = placed(
-        row,
-        crate::room_list::Entry::Room(info.channel.id.clone()),
-        cx,
-    );
     design::item(row, Role::ListBoxOption, active).into_any_element()
 }
 
@@ -817,34 +718,4 @@ pub fn avatar(
     face.id(id)
         .text_color(theme.foreground)
         .text_size(design::text::CAPTION)
-}
-
-// A row a held row lands on: an accent edge on the side it lands, below when it comes from above.
-pub(crate) fn lands(row: Stateful<Div>, after: bool, theme: &Theme) -> Stateful<Div> {
-    let row = match after {
-        true => row.border_b_2(),
-        false => row.border_t_2(),
-    };
-    row.border_color(theme.accent)
-}
-
-// `row` tells the view where layout put it, so a drag finds the row under the pointer.
-pub(crate) fn placed(
-    row: Stateful<Div>,
-    entry: crate::room_list::Entry,
-    cx: &mut Context<Chat>,
-) -> Stateful<Div> {
-    let id = match &entry {
-        crate::room_list::Entry::Room(room) => format!("chat-sidebar-bounds-{room}"),
-        crate::room_list::Entry::Folder(path) => format!("chat-sidebar-bounds-folder-{path}"),
-    };
-    let heard = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
-        chat.drawn_row(entry.clone(), *bounds)
-    });
-    row.relative().child(
-        sensor(id, div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(heard),
-    )
 }

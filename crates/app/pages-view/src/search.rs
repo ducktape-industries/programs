@@ -214,7 +214,7 @@ mod tests {
                     next,
                 }))
             }
-            Query::Spots { .. } => Ok(Reply::Spots(PageResponse {
+            Query::Placed { .. } => Ok(Reply::Pages(PageResponse {
                 height: 3,
                 items: Vec::new(),
                 next: None,

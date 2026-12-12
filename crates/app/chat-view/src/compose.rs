@@ -10,8 +10,6 @@ use std::cmp::Reverse;
 use view::Host;
 use view::prelude::*;
 
-const JOB_FOLDERS: [&str; 2] = ["jobs", "draft"];
-
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
     conversations::RoomMention::EVERY
         .into_iter()
@@ -90,7 +88,7 @@ impl Chat {
         let Some(link) = crate::links::channel_links(&self.session.chain_id) else {
             return Vec::new();
         };
-        let mut rooms: Vec<(bool, Option<u64>, MentionChoice)> = self
+        let mut rooms: Vec<(Option<String>, Option<u64>, MentionChoice)> = self
             .channels
             .ready()
             .into_iter()
@@ -104,14 +102,10 @@ impl Chat {
                     .filter(|c| !matches!(c, '[' | ']' | '\n' | '\r'))
                     .collect();
                 let made_by_people = ::chat::namespace::program(&info.channel.id).is_none();
-                let job = matches!(
-                    crate::room_list::segments(name).as_slice(),
-                    [folder, _] if JOB_FOLDERS.contains(folder)
-                );
-                let group = match job {
-                    true => "Jobs",
-                    false => "Channels",
-                };
+                let folder = (self.folder_of(&info.channel.id))
+                    .and_then(|folder| self.folder(folder))
+                    .map(|folder| folder.name.clone());
+                let group = folder.clone().unwrap_or_else(|| "Channels".to_owned());
                 let room = MentionChoice {
                     token: format!("[#{label}]({link})"),
                     label: name.clone(),
@@ -120,13 +114,13 @@ impl Chat {
                     offered: made_by_people && !info.channel.archived,
                     sigil: '#',
                     typed: true,
-                    group: Some(group.to_owned()),
+                    group: Some(group),
                 };
-                Some((job, self.active.get(&info.channel.id).copied(), room))
+                Some((folder, self.active.get(&info.channel.id).copied(), room))
             })
             .collect();
-        rooms.sort_by_cached_key(|(job, active, room)| {
-            (*job, Reverse(*active), room.label.to_lowercase())
+        rooms.sort_by_cached_key(|(folder, active, room)| {
+            (folder.clone(), Reverse(*active), room.label.to_lowercase())
         });
         rooms.into_iter().map(|(_, _, room)| room).collect()
     }

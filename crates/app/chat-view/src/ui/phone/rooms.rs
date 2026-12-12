@@ -1,23 +1,18 @@
 //! The rooms, the chat's first page (Expo `app/(tabs)/chat/index.tsx`, boards 10-12): the title
-//! row, every channel its room's rules list for the reader, in their folders, then their direct
-//! rooms newest first; a long press lifts a channel or folder row to move it.
+//! row, every channel its room's rules list for the reader, under the workspace folders filing them,
+//! then their direct rooms newest first.
 use view::prelude::*;
-use view::wire::{Action, ActionData};
 use view::{Div, Rems, Stateful};
 
 use super::parts::{face, quiet};
 use crate::ChannelInfo;
 use crate::Chat;
-use crate::room_list::{DmEntry, FolderLine, Line, label};
-use crate::ui::sidebar::{lands, placed};
+use crate::room_list::{DmEntry, FolderLine, Line};
 use crate::words;
 
-use crate::room_list::Entry;
 use view::design::Ladder;
 
 const DOT: Pixels = px(8.);
-const MOVE_UP: i32 = 1;
-const MOVE_DOWN: i32 = 2;
 
 pub(super) fn screen(
     chat: &Chat,
@@ -128,18 +123,6 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     let none = every.all(|info| chat::is_direct(&info.channel.id));
     let empty = (!loading && none).then(|| no_rooms(chat, cx, theme, ladder));
     let lines = chat.lines(&list.channels);
-    // a long press lifts the channel or folder row under it; the finger dragged onto another row
-    // of its level and lifted, it takes that row's place
-    let drawn: std::rc::Rc<[Entry]> = lines.iter().map(Line::entry).collect();
-    let (held, over) = (drawn.clone(), drawn);
-    let lift = cx.listener(move |chat, event: &ClickEvent, _, cx| {
-        chat.hold_row(event.position(), &held);
-        cx.notify();
-    });
-    let drag = cx.listener(move |chat, event: &MouseMoveEvent, _, cx| {
-        chat.drag_row(event.position, &over, cx)
-    });
-    let land = cx.listener(|chat, _: &MouseUpEvent, _, cx| chat.drop_row(cx));
     let mine = rows(chat, lines, cx, theme, ladder);
     let mut dms = Vec::new();
     for dm in &list.dms {
@@ -154,9 +137,6 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .flex_col()
         .role(Role::Group)
         .aria_label(words::ROOMS)
-        .on_aux_click(lift)
-        .on_mouse_move(drag)
-        .on_mouse_up(MouseButton::Left, land)
         .child(inbox_row(cx, theme, ladder))
         .child(
             design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme)
@@ -187,7 +167,7 @@ fn rows(
         .into_iter()
         .map(|line| match line {
             Line::Room { info, depth } => channel_row(chat, info, depth, cx, theme, ladder),
-            Line::Folder(folder) => folder_row(chat, &folder, cx, theme, ladder),
+            Line::Folder(folder) => folder_row(&folder, cx, theme, ladder),
         })
         .collect()
 }
@@ -250,11 +230,8 @@ fn channel_row(
             ))
         })
         .when(chat.unread(info), |tail| tail.child(dot(&id, theme)));
-    let name = label(&channel.name).to_owned();
-    let entry = Entry::Room(channel.id.clone());
-    let row = row(&id, name.clone(), channel.id.clone(), cx, theme, ladder);
-    let row = movable(row, entry.clone(), chat, cx, theme);
-    steps(row, entry, chat, cx)
+    let name = channel.name.clone();
+    row(&id, name.clone(), channel.id.clone(), cx, theme, ladder)
         .pl(indent(depth))
         .child(design::lead(hash.text_color(theme.muted)))
         .child(title(name, theme, ladder))
@@ -267,16 +244,15 @@ fn indent(depth: usize) -> Rems {
 }
 
 fn folder_row(
-    chat: &Chat,
     folder: &FolderLine,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let id = format!("chat-rooms-folder-{}", folder.path);
-    let path = folder.path.clone();
+    let id = format!("chat-rooms-folder-{}", folder.id);
+    let held = folder.id;
     let toggle = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.toggle_folder(&path, cx);
+        chat.toggle_folder(held, cx);
         cx.notify();
     });
     let shape = if folder.open {
@@ -285,7 +261,6 @@ fn folder_row(
         "chevron-right"
     };
     let chevron = design::lead(design::icon(shape, ladder.icon_row).text_color(theme.muted));
-    let unread = folder.own.is_some_and(|own| chat.unread(own));
     let tail = div()
         .flex()
         .flex_none()
@@ -299,94 +274,20 @@ fn folder_row(
                 theme.foreground,
                 theme.accent_soft,
             ))
-        })
-        .when(unread, |tail| tail.child(dot(&id, theme)));
+        });
     let counted = (folder.unread > 0).then(|| words::unread_rooms(folder.unread));
-    let entry = Entry::Folder(folder.path.clone());
-    let line = design::row(id.clone(), ladder, theme).pl(indent(folder.depth));
-    let line = movable(line, entry.clone(), chat, cx, theme);
-    let name = title(folder.name.to_owned(), theme, ladder);
-    let Some(own) = folder.own else {
-        return steps(line, entry, chat, cx)
-            .role(Role::Button)
-            .aria_label(words::folder(folder.name))
-            .aria_expanded(folder.open)
-            .when_some(counted, |line, counted| line.aria_description(counted))
-            .focusable()
-            .on_click(toggle)
-            .child(chevron)
-            .child(name)
-            .child(tail)
-            .into_any_element();
-    };
-    let room = own.channel.id.clone();
-    let choose = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.choose(room.clone(), cx)
-    });
-    let fold = chevron
-        .id(format!("{id}-fold"))
-        .min_h(ladder.hit)
-        .role(Role::Button)
-        .aria_label(words::folder(folder.name))
+    let line = design::row(id.clone(), ladder, theme).pl(indent(0));
+    let name = title(folder.name.clone(), theme, ladder);
+    line.role(Role::Button)
+        .aria_label(words::folder(&folder.name))
         .aria_expanded(folder.open)
+        .when_some(counted, |line, counted| line.aria_description(counted))
         .focusable()
-        .on_click(toggle);
-    let opens = div()
-        .id(format!("{id}-open"))
-        .flex_1()
-        .min_w(px(0.))
-        .min_h(ladder.hit)
-        .flex()
-        .items_center()
-        .gap(design::space::LG)
-        .role(Role::Button)
-        .aria_label(folder.name.to_owned())
-        .when_some(counted, |opens, counted| opens.aria_description(counted))
-        .focusable()
-        .on_click(choose)
+        .on_click(toggle)
+        .child(chevron)
         .child(name)
-        .child(tail);
-    let opens = steps(opens, entry, chat, cx);
-    line.child(fold).child(opens).into_any_element()
-}
-
-// A channel or folder row the reader moves: where layout put it, raised while lifted, and an accent
-// edge on the side a lifted row lands on it.
-fn movable(
-    row: Stateful<Div>,
-    entry: Entry,
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let lifted = chat.drag.as_ref().is_some_and(|drag| drag.entry == entry);
-    let landing = chat.landing(&entry);
-    placed(row, entry, cx)
-        .when(lifted, |row| row.bg(theme.accent_soft))
-        .when_some(landing, |row, after| lands(row, after, theme))
-}
-
-// A screen reader's way to move `entry`: Move up and Move down, where its level has room.
-fn steps(row: Stateful<Div>, entry: Entry, chat: &Chat, cx: &mut Context<Chat>) -> Stateful<Div> {
-    let (up, down) = chat.steps(&entry);
-    if !up && !down {
-        return row;
-    }
-    let chat = cx.weak_entity();
-    row.when(up, |row| row.custom_action(MOVE_UP, words::MOVE_UP))
-        .when(down, |row| row.custom_action(MOVE_DOWN, words::MOVE_DOWN))
-        .on_a11y_action(
-            Action::CustomAction,
-            move |data: Option<&ActionData>, _: &mut Window, app: &mut App| {
-                let up = match data {
-                    Some(ActionData::CustomAction(MOVE_UP)) => true,
-                    Some(ActionData::CustomAction(MOVE_DOWN)) => false,
-                    _ => return,
-                };
-                let _ = chat.update(app, |chat, cx| chat.step(&entry, up, cx));
-            },
-        )
+        .child(tail)
+        .into_any_element()
 }
 
 fn dm_row(

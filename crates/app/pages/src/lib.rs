@@ -451,7 +451,7 @@ pub struct Unread {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make a page with a client-chosen id, in a place (shared: any account edits it; home: only that account), under a page of the same place or at its top, titled by its block 0. A home page is made only by its account.", example = crate::examples::create_page)]
+    #[tool_op(description = "Make a page with a client-chosen id, in a place (shared: any account edits it; home: only that account), under a page of the same place or at its top, titled by its block 0. A parent is kept in pages' own rows for the readers of tree alone: which page sits under which is the workspace's (ducktape-industries/hierarchy), where a sub-page is filed under the entry @ducktape-industries/pages/<page>. A home page is made only by its account.", example = crate::examples::create_page)]
     CreatePage {
         page: PageId,
         place: Place,
@@ -472,11 +472,11 @@ pub enum Op {
     } = 2,
     #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 } = 3,
-    #[tool_op(description = "Remove a page with every page under it: it leaves placed and behind, page answers null for it, and edits, comments, replies, resolves and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
+    #[tool_op(description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, and edits, comments, replies, resolves and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
     #[tool_op(description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { list: PageRequest } = 8,
-    #[tool_op(description = "Move a page under parent (null: the top of its place), right after page after among parent's pages (null: first), with every page under it. The parent is a page of the same place, never the page itself or a page under it; after is another page under that parent. Links to the page in other pages stay as they are. Anyone who may edit the page.", example = crate::examples::move_page)]
+    #[tool_op(description = "Move a page under parent (null: the top of its place), right after page after among parent's pages (null: first), with every page under it. The parent is a page of the same place, never the page itself or a page under it; after is another page under that parent. The parent is kept in pages' own rows for the readers of tree alone: which page sits under which is the workspace's (ducktape-industries/hierarchy). Links to the page in other pages stay as they are. Anyone who may edit the page.", example = crate::examples::move_page)]
     MovePage {
         page: PageId,
         parent: Option<PageId>,
@@ -498,6 +498,8 @@ pub enum Op {
     } = 15,
     #[tool_op(description = "Index the words of the pages made before pages kept a word index: a walk over every page's blocks in page and block order, list.limit blocks a call (20 when null), each block's words written as its text stands now, so an edit landing between calls or a walk run twice leaves the index as the edits would have. Answers the cursor to pass as list.after for the next call, null once every block is indexed. Anyone: it writes only what the blocks already say.", returns = Option<Vec<u8>>, example = crate::examples::index_words)]
     IndexWords { list: PageRequest } = 16,
+    #[tool_op(description = "Give a removed row of its own to each page that a removed page above it hid before a page counted as removed by its own row alone: a walk over every page in id order, list.limit pages a call (20 when null), each live page with a removed page above it in pages' parent rows, removed while a removal still took the pages under it (a removal since then is kept in alone and counts for its page alone), marked removed with that removal's account and height. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it writes only what a removal already said.", returns = Option<Vec<u8>>, example = crate::examples::index_removed)]
+    IndexRemoved { list: PageRequest } = 17,
 }
 
 #[derive(
@@ -533,7 +535,7 @@ pub enum Query {
     } = 2,
     #[ask(Reply::Pages(PageResponse<Listed>))]
     #[reads(state::PLACED, state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
+    #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest } = 3,
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
     #[reads(state::LATEST, state::RUNS)]
@@ -605,7 +607,7 @@ pub enum Query {
     } = 15,
     #[ask(Reply::Pages(PageResponse<Listed>))]
     #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "A page of the pages of a place in tree order: grouped by the page they are under, and under each in the order they stand (a page made goes last, a moved one where it was put), each with its parent and title. A page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::tree)]
+    #[tool_query(description = "A page of the pages of a place in tree order: grouped by the page they are under, and under each in the order they stand (a page made goes last, a moved one where it was put), each with its parent and title. A removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::tree)]
     Tree { place: Place, list: PageRequest } = 16,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
@@ -656,7 +658,7 @@ pub enum Query {
         state::BLOCKS,
         state::REMOVED
     )]
-    #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one, a letter of a script written without spaces is found inside words, and each term must stand in the text as typed. A text with no word is refused. A removed page or one under it is left out.", example = crate::examples::search)]
+    #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one, a letter of a script written without spaces is found inside words, and each term must stand in the text as typed. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
     Search {
         place: Place,
         text: String,
@@ -672,7 +674,7 @@ pub enum Query {
     Spots { place: Place, list: PageRequest } = 29,
     #[ask(Reply::Spots(PageResponse<crate::Spot>))]
     #[reads(state::SPOT, state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "The pages of the numbers given that stand in a place's tree, in the order asked, each with its spot among its siblings, a page at a time; one removed, under a removed one, in another place, not yet placed or missing is left out. What a reader asks for the pages a block wrote.", example = crate::examples::spots_of)]
+    #[tool_query(description = "The pages of the numbers given that stand in a place's tree, in the order asked, each with its spot among its siblings, a page at a time; one removed, in another place, not yet placed or missing is left out. What a reader asks for the pages a block wrote.", example = crate::examples::spots_of)]
     SpotsOf {
         place: Place,
         pages: Vec<PageId>,
@@ -686,6 +688,14 @@ pub enum Query {
         blocks: Vec<BlockId>,
         list: PageRequest,
     } = 31,
+    #[ask(Reply::Pages(PageResponse<Listed>))]
+    #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
+    #[tool_query(description = "The live pages of the numbers given that stand in a place, in the order asked, each with its parent and title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
+    PagesOf {
+        place: Place,
+        pages: Vec<PageId>,
+        list: PageRequest,
+    } = 32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -758,6 +768,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::WriteMarkdown { page, .. } => ("Write markdown".to_owned(), vec![page_field(page)]),
         Op::IndexWords { .. } => ("Index each page's words".to_owned(), Vec::new()),
+        Op::IndexRemoved { .. } => (
+            "Mark removed the pages a removed page hid".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -783,7 +797,8 @@ fn op_variants_only_append() {
             "Discuss",
             "Handed",
             "WriteMarkdown",
-            "IndexWords"
+            "IndexWords",
+            "IndexRemoved"
         ]
     );
 }
@@ -824,7 +839,8 @@ fn query_variants_only_append() {
             "PlaceOf",
             "Spots",
             "SpotsOf",
-            "EditingOf"
+            "EditingOf",
+            "PagesOf"
         ]
     );
 }

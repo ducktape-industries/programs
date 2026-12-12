@@ -162,22 +162,18 @@ pub struct Chat {
     pub(crate) seated: Option<BTreeSet<String>>,
     #[serde(skip)]
     pub(crate) seated_asked: Vec<String>,
+    // where the workspace files each room of the list, and each folder that holds one
     #[serde(skip)]
-    pub(crate) order: Vec<crate::room_list::Entry>,
+    pub(crate) filed: Live<crate::filed::Placings>,
     #[serde(skip)]
-    pub(crate) order_kept: Option<String>,
-    // the sidebar's channel rows where layout last put them, and the row held down to drag
-    #[serde(skip)]
-    pub(crate) drawn_rows: crate::room_list::Drawn,
-    #[serde(skip)]
-    pub(crate) drag: Option<crate::room_list::Drag>,
+    pub(crate) folders: BTreeMap<u64, Live<Option<hierarchy::Folder>>>,
     // the block height each room's newest message last moved at, as this
     // session heard it: what `#` offers first
     #[serde(skip)]
     pub(crate) active: BTreeMap<String, u64>,
-    // the room list's folders the reader closed, by path; kept on the device
+    // the room list's workspace folders the reader closed; kept on the device
     #[serde(default)]
-    pub(crate) closed_folders: BTreeSet<String>,
+    pub(crate) folded: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) hovered: Option<Hovered>,
     #[serde(skip)]
@@ -702,9 +698,6 @@ pub struct ChannelCreate {
     pub(crate) error: String,
     #[serde(skip)]
     pub(crate) busy: bool,
-    // the name's folder chip as the field last held it (`room_list::chip`)
-    #[serde(skip)]
-    pub(crate) chip: Option<String>,
     #[serde(skip)]
     pub(crate) asked: Option<view::create::Asked>,
 }

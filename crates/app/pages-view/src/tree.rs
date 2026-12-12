@@ -1,15 +1,13 @@
 //! The pages down the side as a tree: which rows show while pages are folded, where a held page
-//! lands on the row it is let go over, and the move that puts it there.
+//! lands on the row it is let go over, and the filing that puts it there (`filed.rs`).
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages::PageId;
 use view::Point;
-use view::design;
-use view::methods::Submitted;
 use view::prelude::*;
 
-use crate::store::{self, Found};
-use crate::{Cx, Pages, words};
+use crate::store::Found;
+use crate::{Cx, Pages};
 
 /// Where a held page lands on the row it is let go over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +115,10 @@ pub(crate) fn destination(
             after: Some(onto),
         },
     };
+    let top_already = to.parent.is_none() & held.parent.is_none();
+    if top_already {
+        return None;
+    }
     let here = Destination {
         parent: held.parent,
         after: right_before(&under(found, held.parent), page)?,
@@ -130,6 +132,7 @@ impl Pages {
         if !was_open {
             self.unfolded.insert(page);
         }
+        self.settle_orders(cx);
         cx.notify();
     }
 
@@ -206,7 +209,7 @@ impl Pages {
             .place_of(drag.page)
             .and_then(|found| destination(found, drag.page, over, spot));
         if let Some(to) = to {
-            self.move_page(drag.page, to, cx);
+            self.file_at(drag.page, to, cx);
         }
     }
 
@@ -223,25 +226,6 @@ impl Pages {
 
     pub(crate) fn drawn_row(&mut self, page: PageId, bounds: Bounds<Pixels>) {
         self.drawn_rows.insert(page, bounds);
-    }
-
-    fn move_page(&mut self, page: PageId, to: Destination, cx: Cx) {
-        if let Some(parent) = to.parent {
-            self.unfolded.insert(parent);
-        }
-        let moved = store::move_page(cx.host(), page, to.parent, to.after);
-        cx.land(moved, |view, moved, cx| {
-            match moved {
-                Ok(Submitted::Applied { .. }) => {}
-                Ok(Submitted::Refused { refusal, .. }) => {
-                    view.note = Some(design::sentence(&refusal));
-                }
-                Ok(Submitted::InDoubt { .. }) => view.note = Some(words::MOVE_IN_DOUBT.into()),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
-            }
-            cx.notify();
-        })
-        .detach();
     }
 }
 
@@ -315,7 +299,6 @@ mod tests {
         assert_eq!(destination(&tree, 2, 1, Spot::After), to(None, Some(1)));
         assert_eq!(destination(&tree, 4, 1, Spot::Inside), to(Some(1), Some(2)));
         assert_eq!(destination(&tree, 4, 3, Spot::Before), to(Some(2), None));
-        assert_eq!(destination(&tree, 1, 4, Spot::After), to(None, Some(4)));
     }
 
     #[test]
@@ -327,28 +310,33 @@ mod tests {
         assert_eq!(destination(&tree, 4, 1, Spot::After), None);
         assert_eq!(destination(&tree, 2, 1, Spot::Inside), None);
         assert_eq!(destination(&tree, 4, 9, Spot::After), None);
+        assert_eq!(
+            destination(&tree, 1, 4, Spot::After),
+            None,
+            "the top stands in id order: a page there is filed under no page and moves nowhere"
+        );
     }
 
     #[test]
-    fn the_tree_read_names_each_page_s_parent_and_whether_pages_sit_under_it() {
-        let listed = |id, parent| pages::Listed {
+    fn the_tree_read_names_each_page_s_workspace_parent_and_order_and_whether_pages_sit_under_it() {
+        let listed = |id| pages::Listed {
             page: pages::Page {
                 id,
                 place: pages::Place::Shared,
-                parent,
+                parent: None,
                 by: 15,
                 made: 1,
                 seq: 0,
             },
             title: String::new(),
         };
-        let read = in_reading_order(vec![
-            listed(1, None),
-            listed(4, None),
-            listed(2, Some(1)),
-            listed(3, Some(2)),
-            listed(5, Some(99)),
-        ]);
+        let parents = std::collections::BTreeMap::from([(2, 1), (3, 2), (5, 99), (6, 1)]);
+        let listed: Vec<_> = [1, 2, 3, 4, 5, 6].into_iter().map(listed).collect();
+        let read = in_reading_order(
+            &listed,
+            |page| parents.get(&page).copied(),
+            |page| (page == 1).then(|| vec![6, 2]),
+        );
         let rows: Vec<(u64, Option<u64>, usize, bool)> = read
             .into_iter()
             .map(|row| (row.page, row.parent, row.depth, row.has_children))
@@ -357,6 +345,7 @@ mod tests {
             rows,
             [
                 (1, None, 0, true),
+                (6, Some(1), 1, false),
                 (2, Some(1), 1, true),
                 (3, Some(2), 2, false),
                 (4, None, 0, false),

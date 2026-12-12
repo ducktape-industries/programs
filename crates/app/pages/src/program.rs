@@ -12,7 +12,8 @@ use crate::history::{
     versions,
 };
 use crate::rules::{
-    blocks, create_page, edit, link_label, page, pages, remove_page, since, write_markdown,
+    blocks, create_page, edit, index_removed, link_label, page, pages, pages_of, remove_page,
+    since, write_markdown,
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
@@ -73,6 +74,7 @@ impl Program for Pages {
                 text,
             } => write_markdown(ctx, page, (parent, after), tag, &text),
             Op::IndexWords { list } => index_words(ctx, list),
+            Op::IndexRemoved { list } => index_removed(ctx, list),
         }
     }
 
@@ -130,6 +132,9 @@ impl Program for Pages {
             }
             Query::EditingOf { page, blocks, list } => {
                 Reply::Editing(editing_of(ctx, page, &blocks, &list)?)
+            }
+            Query::PagesOf { place, pages, list } => {
+                Reply::Pages(pages_of(ctx, &place, &pages, &list)?)
             }
         })
     }

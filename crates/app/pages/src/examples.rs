@@ -309,3 +309,17 @@ pub(crate) fn write_markdown() -> Op {
         text: "## Sources\n\n- [NSA advisory](https://www.nsa.gov/)\n- [x] read it".into(),
     }
 }
+
+pub(crate) fn index_removed() -> Op {
+    Op::IndexRemoved {
+        list: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn pages_of() -> Query {
+    Query::PagesOf {
+        place: Place::Shared,
+        pages: vec![7, 3],
+        list: PageRequest::first(20),
+    }
+}

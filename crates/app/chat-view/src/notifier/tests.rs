@@ -230,7 +230,7 @@ fn folder_answered(notifier: &TestNotifier<ChatNotices>) -> Vec<(u64, methods::F
 }
 
 #[test]
-fn a_level_ask_is_answered_from_the_tree_the_flat_list_is_read_from() {
+fn a_level_ask_is_answered_flat_as_the_list_holds_no_folders() {
     use methods::{FolderAsked, FolderListing, FolderPage, FolderRow, ListRow};
     let world = World::default();
     *world.rooms.borrow_mut() = vec![
@@ -277,7 +277,7 @@ fn a_level_ask_is_answered_from_the_tree_the_flat_list_is_read_from() {
             item("jobs-1", "#jobs/j-1"),
             item("jobs-2", "#jobs / j-2"),
         ],
-        "the flat list is the tree's rooms in order, as before"
+        "the flat list is the rooms in chat's order, each by its whole name"
     );
     let levels = folder_answered(&notifier);
     let last = |ask: u64| {
@@ -290,23 +290,21 @@ fn a_level_ask_is_answered_from_the_tree_the_flat_list_is_read_from() {
         Some(FolderListing::Page(FolderPage {
             rows: vec![
                 FolderRow::Item(item("general", "#General")),
-                FolderRow::Folder {
-                    path: "jobs".into(),
-                    title: "jobs".into(),
-                    own: Some("jobs".into()),
-                },
+                FolderRow::Item(item("jobs", "#jobs")),
+                FolderRow::Item(item("jobs-1", "#jobs/j-1")),
+                FolderRow::Item(item("jobs-2", "#jobs / j-2")),
             ],
             more: false,
         })),
-        "the top holds a folder where its first room stood, its own room as its row"
+        "the top holds every room: where a room sits is the workspace's, not a name's"
     );
     assert_eq!(
         last(3),
         Some(FolderListing::Page(FolderPage {
-            rows: vec![FolderRow::Item(item("jobs-1", "#j-1"))],
-            more: true,
+            rows: Vec::new(),
+            more: false,
         })),
-        "a folder's level holds its rooms by the name after the folder, up to its limit"
+        "a name's folder holds nothing"
     );
     level_asks.send(FolderAsked::Closed { ask: 2 });
     level_asks.send(FolderAsked::Closed { ask: 3 });

@@ -2568,6 +2568,11 @@
               16,
               "IndexWords",
               "Op__IndexWords"
+            ],
+            [
+              17,
+              "IndexRemoved",
+              "Op__IndexRemoved"
             ]
           ]
         }
@@ -2671,6 +2676,21 @@
     ],
     [
       "Op__IndexHistory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexRemoved",
       {
         "struct": {
           "fields": {
@@ -3799,6 +3819,11 @@
               31,
               "EditingOf",
               "Query__EditingOf"
+            ],
+            [
+              32,
+              "PagesOf",
+              "Query__PagesOf"
             ]
           ]
         }
@@ -4118,6 +4143,29 @@
               [
                 "page",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PagesOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "pages",
+                "Vec<u64>"
+              ],
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -4941,6 +4989,10 @@
               [
                 "IndexWords",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "IndexRemoved",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -5597,6 +5649,10 @@
               [
                 "removed/",
                 "Removed"
+              ],
+              [
+                "alone/",
+                "()"
               ],
               [
                 "blockrun/",

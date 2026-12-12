@@ -1,5 +1,5 @@
 //! What the sidebar draws: Starred, then the mode picker and the + button over the list of the way
-//! it shows, the group heads and item rows of Group and Linear, the lines of Resources, and the menu.
+//! it shows, the item rows of Linear, the lines of Workspace and Resources, and the menu.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
@@ -7,31 +7,24 @@ use view::prelude::*;
 use view::preview::PreviewBody;
 use view::{Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Stateful};
 
-use crate::model::{self, OpenItem, Sections};
-use crate::resources::{self, Raise, Raised};
+use crate::model::{self, OpenItem};
+use crate::resources::{self, Line, Raise, Raised};
+use crate::workspace::Holder;
 use crate::{
-    LIST, LOADING, MENU, Menu, Mode, NAMING, Offer, STARRED, Shown, Sidebar, Spot, spot_of,
+    LIST, LOADING, MENU, Menu, Mode, NAMING, Naming, Offer, STARRED, Shown, Sidebar, Spot, Writing,
+    spot_of,
 };
 
-/// One entry of a list: a section's head, a group's head, or an item's row, `depth` groups in.
+/// One entry of Linear's list: a section's head, or an item's row.
 enum Entry<'a> {
     Head(&'static str, &'static str),
-    Group {
-        id: u64,
-        depth: usize,
-    },
-    Row {
-        key: &'a String,
-        item: &'a OpenItem,
-        depth: usize,
-    },
+    Row { key: &'a String, item: &'a OpenItem },
 }
 
 impl Entry<'_> {
     fn spot(&self) -> Option<Spot> {
         match self {
             Entry::Head(..) => None,
-            Entry::Group { id, .. } => Some(Spot::Group(*id)),
             Entry::Row { key, .. } => Some(Spot::Row((*key).clone())),
         }
     }
@@ -39,7 +32,6 @@ impl Entry<'_> {
     fn drawn(&self) -> Option<String> {
         match self {
             Entry::Head(..) => None,
-            Entry::Group { id, .. } => Some(model::group_key(*id)),
             Entry::Row { key, .. } => Some((*key).clone()),
         }
     }
@@ -58,8 +50,15 @@ impl Render for Sidebar {
         let starred = self.starred(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let body = match self.mode {
-            Mode::Resources => self.resources(&ladder, &theme, cx).into_any_element(),
-            Mode::Group | Mode::Linear => self.items(&ladder, &theme, cx).into_any_element(),
+            Mode::Workspace => {
+                let lines = self.workspace_lines();
+                self.lines(lines, &ladder, &theme, cx).into_any_element()
+            }
+            Mode::Resources => {
+                let lines = self.resource_lines();
+                self.lines(lines, &ladder, &theme, cx).into_any_element()
+            }
+            Mode::Linear => self.items(&ladder, &theme, cx).into_any_element(),
         };
         let column = div()
             .id("sidebar")
@@ -93,7 +92,7 @@ impl Sidebar {
     fn head(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let picked = Mode::ALL.iter().position(|mode| *mode == self.mode);
         let choices = [
-            ("mode-group", "Group"),
+            ("mode-workspace", "Workspace"),
             ("mode-linear", "Linear"),
             ("mode-resources", "Resources"),
         ]
@@ -119,7 +118,7 @@ impl Sidebar {
             opens,
         );
         let waits =
-            (self.menu.as_ref()).is_some_and(|menu| menu.group.is_none() & menu.at.is_none());
+            (self.menu.as_ref()).is_some_and(|menu| menu.folder.is_none() & menu.at.is_none());
         let new = div()
             .relative()
             .child(new)
@@ -179,56 +178,21 @@ impl Sidebar {
             .overflow_y_scroll()
     }
 
-    fn entries<'a>(&'a self, sections: &Sections<'a>) -> Vec<Entry<'a>> {
+    fn entries(&self) -> Vec<Entry<'_>> {
         let mut entries = Vec::new();
-        let open: Vec<_> = match self.mode {
-            Mode::Linear => (self.rows.shown().into_iter())
-                .filter(|(_, item)| !item.favourite)
-                .collect(),
-            _ => sections.open.clone(),
-        };
-        if self.mode == Mode::Group {
-            self.groups_under(None, 0, sections, &mut entries);
-        }
+        let open: Vec<_> = (self.rows.shown().into_iter())
+            .filter(|(_, item)| !item.favourite)
+            .collect();
         if !open.is_empty() {
             entries.push(Entry::Head("open", "Open"));
-            let rows = open.into_iter().map(|(key, item)| Entry::Row {
-                key,
-                item,
-                depth: 0,
-            });
-            entries.extend(rows);
+            entries.extend(open.into_iter().map(|(key, item)| Entry::Row { key, item }));
         }
         entries
     }
 
-    fn groups_under<'a>(
-        &'a self,
-        parent: Option<u64>,
-        depth: usize,
-        sections: &Sections<'a>,
-        entries: &mut Vec<Entry<'a>>,
-    ) {
-        for (id, _) in self.rows.children(parent) {
-            entries.push(Entry::Group { id, depth });
-            if self.folded.contains(&id) {
-                continue;
-            }
-            for &(key, item) in sections.grouped.get(&id).into_iter().flatten() {
-                entries.push(Entry::Row {
-                    key,
-                    item,
-                    depth: depth + 1,
-                });
-            }
-            self.groups_under(Some(id), depth + 1, sections, entries);
-        }
-    }
-
     fn items(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let front = model::front(&self.windows);
-        let sections = self.rows.sections();
-        let entries = self.entries(&sections);
+        let entries = self.entries();
         let spots: Vec<Spot> = entries.iter().filter_map(Entry::spot).collect();
         let at = self.picked_at(&spots);
         let drawn: Rc<[String]> = entries.iter().filter_map(Entry::drawn).collect();
@@ -239,15 +203,10 @@ impl Sidebar {
                 Entry::Head(id, label) => {
                     design::section_head(*id, *label, ladder, theme).into_any_element()
                 }
-                Entry::Group { id, depth } => {
+                Entry::Row { key, item } => {
                     index += 1;
                     let active = Some(index - 1) == at;
-                    self.group_head(*id, *depth, active, &sections, ladder, theme, cx)
-                }
-                Entry::Row { key, item, depth } => {
-                    index += 1;
-                    let active = Some(index - 1) == at;
-                    let row = self.item_row(key, item, front.as_deref(), *depth, active, cx);
+                    let row = self.item_row(key, item, front.as_deref(), 0, active, cx);
                     row.into_any_element()
                 }
             };
@@ -308,81 +267,27 @@ impl Sidebar {
             .on_mouse_up(MouseButton::Left, land)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn group_head(
+    fn naming_row(
         &self,
-        id: u64,
+        writing: &Writing,
         depth: usize,
-        active: bool,
-        sections: &Sections,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(group) = self.rows.groups.get(&id) else {
-            return div().into_any_element();
+        let named = cx.listener(|view, _: &(), window, cx| view.named(window, cx));
+        let label = match writing.naming {
+            Naming::NewFolder(_) | Naming::Rename(_) => "Folder name",
+            Naming::Describe(_) => "What goes in this folder",
         };
-        let folded = self.folded.contains(&id);
-        let lit = sections.lit.contains(&id);
-        let toggle = cx.listener(move |view, _: &ClickEvent, _, cx| view.fold_group(id, cx));
-        let menu = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
-            view.open_menu(Some(id), Some(event.position), window, cx)
-        });
-        let hover = cx.listener(move |view, over: &bool, _, cx| {
-            if *over {
-                view.pick(Spot::Group(id), cx);
-            }
-        });
-        let drawn_key = model::group_key(id);
-        let heard = cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| {
-            view.drawn_rows.insert(drawn_key.clone(), *bounds);
-        });
-        let placed = sensor(format!("bounds-group-{id}"), div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(heard);
-        let mut row = design::sidebar_folder(format!("group-{id}"), active, depth, ladder, theme)
-            .relative()
-            .child(placed)
-            .cursor_pointer()
-            .aria_label(group.name.clone())
-            .aria_selected(active)
-            .aria_expanded(!folded)
-            .on_click(toggle)
-            .on_mouse_down(MouseButton::Right, menu)
-            .on_hover(hover);
-        let naming = self.naming.as_ref().filter(|naming| naming.group == id);
-        row = match naming {
-            Some(naming) => {
-                let named = cx.listener(|view, _: &(), window, cx| view.name_group(window, cx));
-                let field = view::Input::new(NAMING, &naming.field, "Group name")
-                    .on_submit(named)
-                    .flex_1();
-                row.child(field)
-            }
-            None => row.child(design::sidebar_folder_name(group.name.clone(), lit, theme)),
-        };
-        let lit_folded = lit & folded;
-        if lit_folded {
-            row = row.child(design::sidebar_mark(format!("group-lit-{id}"), None, theme));
-        }
-        row = row.child(design::sidebar_fold(
-            format!("group-fold-{id}"),
-            !folded,
-            ladder,
-            theme,
-        ));
-        let landing =
-            (self.drag.as_ref()).is_some_and(|drag| drag.onto == Some(model::Onto::Group(id)));
-        if landing {
-            row = row.border_b_2().border_color(theme.accent);
-        }
-        let waits =
-            (self.menu.as_ref()).is_some_and(|menu| (menu.group == Some(id)) & menu.at.is_none());
-        if waits {
-            row = row.child(self.anchor(cx));
-        }
-        design::item(row, view::Role::ListBoxOption, active).into_any_element()
+        let field = view::Input::new(NAMING, &writing.field, label)
+            .on_submit(named)
+            .flex_1();
+        let row = design::sidebar_folder("folder-naming-row", true, depth, ladder, theme)
+            .aria_label(label)
+            .aria_selected(true)
+            .child(field);
+        design::item(row, view::Role::ListBoxOption, true).into_any_element()
     }
 
     fn item_row(
@@ -477,36 +382,72 @@ impl Sidebar {
         design::item(row, view::Role::ListBoxOption, active)
     }
 
-    fn resources(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let lines = self.resource_lines();
-        let spots: Rc<[Spot]> = lines.iter().map(|(_, line)| spot_of(line)).collect();
+    fn lines(
+        &self,
+        lines: Vec<(usize, Line)>,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let line_spots: Rc<[Option<Spot>]> = lines.iter().map(|(_, line)| spot_of(line)).collect();
+        let spots: Vec<Spot> = line_spots.iter().flatten().cloned().collect();
+        let picked = self.picked.clone();
         let at = self.picked_at(&spots);
-        let raised = spots.clone();
-        let raise: Raise = Rc::new(cx.listener(move |view, raise: &Raised, _, cx| match raise {
-            Raised::Pressed(at) => {
-                if let Some(spot) = raised.get(*at) {
-                    view.press(spot, cx);
+        let ids: Rc<[String]> = lines.iter().map(|(_, line)| line.id()).collect();
+        let (raised, drawn) = (line_spots.clone(), ids.clone());
+        let raise: Raise = Rc::new(cx.listener(
+            move |view, raise: &Raised, window, cx| match raise {
+                Raised::Pressed(at) => {
+                    if let Some(Some(spot)) = raised.get(*at) {
+                        view.press(spot, cx);
+                    }
                 }
-            }
-            Raised::Hovered(at) => {
-                if let Some(spot) = raised.get(*at) {
-                    view.pick(spot.clone(), cx);
+                Raised::Hovered(at) => {
+                    if let Some(Some(spot)) = raised.get(*at) {
+                        view.pick(spot.clone(), cx);
+                    }
                 }
+                Raised::Folded(at) => {
+                    if let Some(Some(Spot::Filed(address))) = raised.get(*at) {
+                        view.toggle_held(Holder::Entry(address.clone()), cx);
+                    }
+                }
+                Raised::Menu(at, point) => {
+                    if let Some(Some(Spot::Folder(folder))) = raised.get(*at) {
+                        view.open_menu(Some(*folder), Some(*point), window, cx);
+                    }
+                }
+                Raised::Drawn(at, bounds) => {
+                    if let Some(id) = drawn.get(*at) {
+                        view.drawn_rows.insert(id.clone(), *bounds);
+                    }
+                }
+            },
+        ));
+        let mut children: Vec<AnyElement> = Vec::new();
+        for (index, (depth, line)) in lines.iter().enumerate() {
+            let renamed = match (line, self.naming.as_ref()) {
+                (Line::Naming, Some(writing)) => Some(writing),
+                (Line::Folder { folder, .. }, Some(writing)) => match writing.naming {
+                    Naming::Rename(named) | Naming::Describe(named) if named == *folder => {
+                        Some(writing)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(writing) = renamed {
+                children.push(self.naming_row(writing, *depth, ladder, theme, cx));
+                continue;
             }
-        }));
-        let children = (lines.iter().enumerate()).map(|(index, (depth, line))| {
-            resources::line(
-                index,
-                *depth,
-                line,
-                Some(index) == at,
-                ladder,
-                theme,
-                &raise,
-            )
-        });
-        self.list(LIST, "Sidebar", spots.to_vec(), at, cx)
-            .children(children)
+            let active = line_spots[index].is_some() & (line_spots[index] == picked);
+            let landing = self.lands_on_line(&ids[index]);
+            children.push(resources::line(
+                index, *depth, line, active, landing, ladder, theme, &raise,
+            ));
+        }
+        let list = self.list(LIST, "Sidebar", spots, at, cx);
+        self.dragged(list, ids, cx).children(children)
     }
 
     fn preview_card(&self, theme: &Theme) -> Option<AnyElement> {
@@ -571,8 +512,8 @@ impl Sidebar {
     ) -> Option<design::Menu> {
         let at = menu.at?;
         let moved = cx.processor(|view, index: usize, _, cx| view.move_in_menu(index, cx));
-        let label = match menu.group {
-            Some(_) => "Group",
+        let label = match menu.folder {
+            Some(_) => "Folder",
             None => "New",
         };
         let popup = design::menu(MENU, label, at, theme)
@@ -581,13 +522,14 @@ impl Sidebar {
         let offers = self.offers(menu).into_iter();
         Some(offers.fold(popup, |popup, offer| {
             let (slug, label, glyph) = match offer {
-                Offer::NewGroup => ("group".to_owned(), "New group".to_owned(), "folder"),
+                Offer::NewFolder => ("folder".to_owned(), "New folder".to_owned(), "folder"),
                 Offer::New(at) => {
                     let made = (self.creatables.rows.get(at))
                         .map_or_else(String::new, |row| row.label.to_lowercase());
                     (format!("new-{made}"), format!("New {made}"), "plus")
                 }
                 Offer::Rename => ("rename".to_owned(), "Rename".to_owned(), "pencil"),
+                Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
                 Offer::Delete => ("delete".to_owned(), "Delete".to_owned(), "trash-2"),
             };
             let run = cx.listener(move |view, _: &ClickEvent, window, cx| {
@@ -597,7 +539,7 @@ impl Sidebar {
                 design::menu_item(format!("{MENU}/{slug}"), label, ladder, theme, run).icon(glyph);
             popup.item(match offer {
                 Offer::Delete => item.danger(),
-                Offer::NewGroup | Offer::New(_) | Offer::Rename => item,
+                Offer::NewFolder | Offer::New(_) | Offer::Rename | Offer::Describe => item,
             })
         }))
     }

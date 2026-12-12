@@ -38,6 +38,8 @@ identity = { path = "../../system/identity" }
 crosspond = { path = "../../system/crosspond" }
 access = { path = "../../system/access" }
 harness = { path = "../harness" }
+# the workspace folder that files each room: the room list's folders and the create form's filing
+hierarchy = { path = "../hierarchy" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
 working-view = { path = "../../sdk/working-view" }
 program = { path = "../../sdk/program", features = ["serde"] }

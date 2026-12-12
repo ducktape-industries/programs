@@ -4,7 +4,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ::task::{Query, Reply, Stamp, Status, TaskRow};
-use view::methods::{Change, ListRow, TitleAnswer, TitleAsked};
+use view::methods::{
+    AnswerList, Change, ListAnswer, ListAsked, ListPage, ListRow, Listing, TitleAnswer, TitleAsked,
+};
 use view::prelude::Query as Asked;
 use view::testing::TestNotifier;
 
@@ -177,6 +179,128 @@ fn only_the_asked_tasks_a_block_writes_are_read_again() {
     notifier.run_until_parked();
     let read_before = reads.borrow().len();
     block(&mut notifier, Some(vec![1275, 1276]));
+    assert_eq!(
+        reads.borrow().len(),
+        read_before,
+        "a closed ask is read no more"
+    );
+}
+
+fn listing(tasks: &Tasks, reads: &Reads) -> TestNotifier<TaskTitles> {
+    let mut notifier = TestNotifier::new();
+    let (tasks, reads) = (tasks.clone(), reads.clone());
+    notifier
+        .host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::NewestInStatus { status, page } => {
+                reads.borrow_mut().push(0);
+                let mut found: Vec<TaskRow> = (tasks.borrow().iter())
+                    .filter(|row| row.status == status)
+                    .cloned()
+                    .collect();
+                found.sort_by_key(|row| std::cmp::Reverse(row.id));
+                found.truncate(page.limit.unwrap_or(20) as usize);
+                Ok(Reply::Tasks(::task::PageResponse {
+                    items: found,
+                    next: None,
+                    height: 1,
+                }))
+            }
+            other => panic!("unexpected task query: {other:?}"),
+        });
+    notifier.start();
+    notifier.run_until_parked();
+    notifier
+}
+
+fn listed(notifier: &TestNotifier<TaskTitles>) -> Option<ListAnswer> {
+    notifier.host().requests::<AnswerList>().last().cloned()
+}
+
+fn written(notifier: &mut TestNotifier<TaskTitles>, tasks: &[u32], counted: bool) {
+    let rows = tasks.iter().map(|task| ::task::tables::TASKS.key(task));
+    let counts = counted.then(|| ::task::tables::COUNTS.key(&0u8));
+    let change = Change {
+        height: 2,
+        keys: rows.chain(counts).collect(),
+    };
+    notifier
+        .host()
+        .stream::<Changes<::task::Task>>()
+        .send(Some(change));
+    notifier.run_until_parked();
+}
+
+#[test]
+fn the_open_tasks_are_listed_newest_first_and_read_again_as_one_changes_status() {
+    let tasks: Tasks = Rc::new(RefCell::new(vec![
+        task(10, "Ten", Status::Todo),
+        task(11, "Eleven", Status::Done),
+        task(12, "Twelve", Status::Active),
+        task(13, "Thirteen", Status::Waiting),
+        task(14, "Fourteen", Status::Cancelled),
+    ]));
+    let reads = Reads::default();
+    let mut notifier = listing(&tasks, &reads);
+    assert!(reads.borrow().is_empty(), "no ask, no read");
+    let asks = notifier.host().stream::<WatchListAsks>();
+    asks.send(ListAsked::Open { ask: 1, limit: 3 });
+    notifier.run_until_parked();
+    let page = |rows: Vec<ListRow>, more: bool| ListAnswer {
+        ask: 1,
+        listing: Listing::Page(ListPage { rows, more }),
+    };
+    assert_eq!(
+        listed(&notifier),
+        Some(page(
+            vec![
+                row("13", "⏳ T-13 · Thirteen"),
+                row("12", "🛠️ T-12 · Twelve"),
+                row("10", "📝 T-10 · Ten"),
+            ],
+            false,
+        )),
+        "active, waiting and to-do tasks are listed newest first, titled as their tabs are; done and cancelled ones are not"
+    );
+    let read_before = reads.borrow().len();
+    written(&mut notifier, &[11], false);
+    assert_eq!(
+        reads.borrow().len(),
+        read_before,
+        "a write to an unlisted task's row that moves no status reads nothing"
+    );
+    tasks.borrow_mut()[1].status = Status::Active;
+    written(&mut notifier, &[11], true);
+    assert_eq!(
+        listed(&notifier),
+        Some(page(
+            vec![
+                row("13", "⏳ T-13 · Thirteen"),
+                row("12", "🛠️ T-12 · Twelve"),
+                row("11", "🛠️ T-11 · Eleven"),
+            ],
+            true,
+        )),
+        "a task reopened joins the list, and the ask is told there are more than it shows"
+    );
+    tasks.borrow_mut()[2].title = "Twelve, renamed".into();
+    written(&mut notifier, &[12], false);
+    assert_eq!(
+        listed(&notifier).map(|answer| answer.listing),
+        Some(Listing::Page(ListPage {
+            rows: vec![
+                row("13", "⏳ T-13 · Thirteen"),
+                row("12", "🛠️ T-12 · Twelve, renamed"),
+                row("11", "🛠️ T-11 · Eleven"),
+            ],
+            more: true,
+        })),
+        "a listed task's row written is read again"
+    );
+    asks.send(ListAsked::Closed { ask: 1 });
+    notifier.run_until_parked();
+    let read_before = reads.borrow().len();
+    written(&mut notifier, &[12], true);
     assert_eq!(
         reads.borrow().len(),
         read_before,

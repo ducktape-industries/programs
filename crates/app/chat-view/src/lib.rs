@@ -21,6 +21,7 @@ mod composer;
 mod copy_picture;
 mod custom;
 mod emoji;
+mod filed;
 mod filters;
 mod find;
 mod folds;

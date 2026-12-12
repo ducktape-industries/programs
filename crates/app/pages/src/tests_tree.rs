@@ -1,11 +1,11 @@
 //! pages' tree natively over `program::MockHost`: a page made goes last among its siblings, a move
-//! puts it where it is asked with the pages under it or is refused, and IndexTree places the pages
-//! made before the tree.
+//! puts it where it is asked or is refused, a page counts as removed by its own row alone, and
+//! IndexTree and IndexRemoved settle the rows of the pages made before.
 use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
 
 use std::collections::BTreeSet;
 
-use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED, SPOT, TREE};
+use crate::state::{ALONE, BLOCKS, OPEN_BLOCK, PAGES, REMOVED, SPOT, TREE};
 use crate::*;
 
 const ADA: u64 = 1;
@@ -74,12 +74,12 @@ fn under(host: &MockHost, parent: Option<PageId>) -> Vec<PageId> {
         .collect()
 }
 
-fn parent_of(host: &MockHost, page: PageId) -> Option<PageId> {
+fn found(host: &MockHost, page: PageId) -> Option<Page> {
     let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
-    let Reply::Page(Some(row)) = Pages::query(&ctx, Query::Page { page }).unwrap() else {
+    let Reply::Page(found) = Pages::query(&ctx, Query::Page { page }).unwrap() else {
         panic!()
     };
-    row.parent
+    found
 }
 
 fn four_pages(host: &MockHost) {
@@ -99,22 +99,31 @@ fn forget_the_tree(host: &MockHost) {
     }
 }
 
-fn index_tree(host: &MockHost, after: Option<Vec<u8>>, limit: u64) -> Option<Vec<u8>> {
-    let op = Op::IndexTree {
-        list: PageRequest::resume(after, limit),
-    };
-    Pages::execute(&host.exec(env(BO, 60)), op).unwrap();
-    abi::decode(&host.take_output()).unwrap()
+fn walk(host: &MockHost, op: fn(PageRequest) -> Op, limit: u64) -> usize {
+    let mut calls = 0;
+    let mut after = None;
+    loop {
+        let asked = op(PageRequest::resume(after, limit));
+        Pages::execute(&host.exec(env(BO, 60)), asked).unwrap();
+        calls += 1;
+        after = abi::decode::<Option<Vec<u8>>>(&host.take_output()).unwrap();
+        if after.is_none() {
+            return calls;
+        }
+    }
 }
 
-fn index_every_page(host: &MockHost, limit: u64) -> usize {
-    let mut calls = 1;
-    let mut after = index_tree(host, None, limit);
-    while after.is_some() {
-        after = index_tree(host, after, limit);
-        calls += 1;
-    }
-    calls
+fn removed_before_the_cut(host: &MockHost, page: PageId) {
+    run(host, ADA, Op::RemovePage { page }).unwrap();
+    ALONE.remove(&host.exec(env(ADA, 10)), &page);
+}
+
+fn index_tree(list: PageRequest) -> Op {
+    Op::IndexTree { list }
+}
+
+fn index_removed(list: PageRequest) -> Op {
+    Op::IndexRemoved { list }
 }
 
 #[test]
@@ -136,15 +145,11 @@ fn a_move_puts_a_page_where_it_is_asked_with_the_pages_under_it() {
     move_page(&host, BO, 30, Some(10), Some(40)).unwrap();
     assert_eq!(under(&host, None), [20, 10]);
     assert_eq!(under(&host, Some(10)), [40, 30]);
-    assert_eq!(parent_of(&host, 30), Some(10));
+    assert_eq!(found(&host, 30).and_then(|row| row.parent), Some(10));
     move_page(&host, ADA, 10, Some(20), None).unwrap();
     assert_eq!(under(&host, None), [20]);
     assert_eq!(under(&host, Some(20)), [10]);
     assert_eq!(under(&host, Some(10)), [40, 30]);
-    move_page(&host, ADA, 40, Some(10), Some(30)).unwrap();
-    assert_eq!(under(&host, Some(10)), [30, 40]);
-    move_page(&host, ADA, 40, Some(10), Some(30)).unwrap();
-    assert_eq!(under(&host, Some(10)), [30, 40]);
 }
 
 #[test]
@@ -171,10 +176,6 @@ fn a_move_under_itself_into_another_place_or_after_a_page_elsewhere_is_refused()
         code::INVALID_INPUT
     );
     assert_eq!(
-        refused(move_page(&host, ADA, 30, None, Some(30))),
-        code::INVALID_INPUT
-    );
-    assert_eq!(
         refused(move_page(&host, ADA, 30, Some(99), None)),
         code::NOT_FOUND
     );
@@ -185,14 +186,69 @@ fn a_move_under_itself_into_another_place_or_after_a_page_elsewhere_is_refused()
     assert_eq!(tree(&host, Place::Shared), before);
     run(&host, ADA, Op::RemovePage { page: 10 }).unwrap();
     assert_eq!(
-        refused(move_page(&host, BO, 40, None, None)),
-        code::NOT_FOUND
-    );
-    assert_eq!(
         refused(move_page(&host, BO, 20, Some(10), None)),
         code::NOT_FOUND
     );
     assert_eq!(under(&host, None), [30, 20]);
+    assert_eq!(
+        under(&host, Some(10)),
+        [40],
+        "a page under a removed one stays: the removed page alone leaves"
+    );
+    move_page(&host, BO, 40, None, None).unwrap();
+    assert_eq!(under(&host, None), [40, 30, 20]);
+}
+
+#[test]
+fn index_removed_gives_each_page_a_removed_page_hid_its_own_removed_row() {
+    let host = MockHost::default();
+    four_pages(&host);
+    make(&host, ADA, 50, Place::Shared, Some(40));
+    removed_before_the_cut(&host, 10);
+    assert!(
+        found(&host, 40).is_some(),
+        "a page counts as removed by its own row alone"
+    );
+    assert!(found(&host, 50).is_some());
+    assert_eq!(walk(&host, index_removed, 2), 3);
+    assert!(
+        found(&host, 40).is_none(),
+        "the page the removal hid is removed"
+    );
+    assert!(found(&host, 50).is_none(), "and the page under that one");
+    assert!(found(&host, 20).is_some());
+    assert!(found(&host, 30).is_some());
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    let hid = REMOVED.get(&ctx, &50).unwrap().unwrap();
+    assert_eq!(
+        (hid.by, hid.height),
+        (ADA, 10),
+        "with the removal's own account and height"
+    );
+    walk(&host, index_removed, 10);
+    assert_eq!(
+        REMOVED.all(&ctx).unwrap().len(),
+        3,
+        "a second walk writes nothing"
+    );
+}
+
+#[test]
+fn index_removed_passes_over_a_removal_that_took_its_page_alone() {
+    let host = MockHost::default();
+    four_pages(&host);
+    removed_before_the_cut(&host, 10);
+    make(&host, BO, 60, Place::Shared, Some(20));
+    run(&host, BO, Op::RemovePage { page: 20 }).unwrap();
+    walk(&host, index_removed, 10);
+    assert!(
+        found(&host, 40).is_none(),
+        "a removal from before still takes the page under it"
+    );
+    assert!(
+        found(&host, 60).is_some(),
+        "a page made under one removed since stays, whenever the walk runs"
+    );
 }
 
 #[test]
@@ -202,13 +258,13 @@ fn index_tree_places_the_pages_made_before_the_tree_in_id_order_a_call_at_a_time
     make(&host, ADA, 60, Place::Home(ADA), None);
     forget_the_tree(&host);
     assert!(tree(&host, Place::Shared).is_empty());
-    assert_eq!(index_every_page(&host, 2), 3);
+    assert_eq!(walk(&host, index_tree, 2), 3);
     assert_eq!(under(&host, None), [10, 20, 30]);
     assert_eq!(under(&host, Some(10)), [40]);
     assert_eq!(tree(&host, Place::Home(ADA)), [(None, 60)]);
     move_page(&host, ADA, 30, None, None).unwrap();
     let placed = tree(&host, Place::Shared);
-    index_every_page(&host, 10);
+    walk(&host, index_tree, 10);
     assert_eq!(tree(&host, Place::Shared), placed);
     assert_eq!(under(&host, None), [30, 10, 20]);
 }
@@ -253,12 +309,44 @@ fn spots_read_the_tree_each_with_its_spot_and_spots_of_reads_the_pages_asked_alo
     let asked = spots_of(Place::Shared, vec![10, 40, 30]);
     assert_eq!(
         spots(&host, asked),
-        [(30, None)],
-        "a removed page and the pages under it are left out"
+        [(40, Some(10)), (30, None)],
+        "a removed page alone is left out"
     );
-    let elsewhere = spots_of(Place::Home(ADA), vec![30]);
+}
+
+fn pages_of(host: &MockHost, place: Place, pages: Vec<PageId>) -> Vec<PageId> {
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    let asked = Query::PagesOf {
+        place,
+        pages,
+        list: PageRequest::every(),
+    };
+    let Reply::Pages(listed) = Pages::query(&ctx, asked).unwrap() else {
+        panic!()
+    };
+    (listed.items.into_iter())
+        .map(|listed| listed.page.id)
+        .collect()
+}
+
+#[test]
+fn pages_of_reads_the_live_pages_asked_of_a_place_in_the_order_asked() {
+    let host = MockHost::default();
+    four_pages(&host);
+    make(&host, ADA, 60, Place::Home(ADA), None);
+    assert_eq!(
+        pages_of(&host, Place::Shared, vec![40, 99, 20]),
+        [40, 20],
+        "in the order asked; a page that is not there is left out"
+    );
+    run(&host, ADA, Op::RemovePage { page: 10 }).unwrap();
+    assert_eq!(
+        pages_of(&host, Place::Shared, vec![10, 40, 30]),
+        [40, 30],
+        "a removed page is left out"
+    );
     assert!(
-        spots(&host, elsewhere).is_empty(),
+        pages_of(&host, Place::Shared, vec![60]).is_empty(),
         "a page of another place is left out"
     );
 }

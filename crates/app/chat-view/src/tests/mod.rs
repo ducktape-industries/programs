@@ -53,7 +53,6 @@ mod measure;
 mod menus;
 mod message;
 mod notices;
-mod order;
 mod origins;
 mod peek;
 mod phone;
@@ -274,6 +273,16 @@ fn quiet_methods(cx: &mut TestAppContext) {
                 })
             }
             _ => Err(view::host::Error::new("unsupported", "No preview query")),
+        });
+    cx.host()
+        .handle::<view::methods::Query<hierarchy::Hierarchy>>(|asked| match asked {
+            hierarchy::Query::Where { addresses } => Ok(hierarchy::Reply::Where(
+                addresses
+                    .into_iter()
+                    .map(|address| (address, None))
+                    .collect(),
+            )),
+            _ => panic!("unexpected hierarchy question"),
         });
     let _ = cx.host().stand::<harness::Harness>();
     let _ = cx.host().stand::<Identity>();

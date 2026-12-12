@@ -15,10 +15,6 @@ pub(crate) fn reads_key(signer: &str) -> String {
     format!("reads/{signer}")
 }
 
-pub(crate) fn order_key(signer: &str) -> String {
-    format!("{}/order", reads_key(signer))
-}
-
 #[derive(Default)]
 pub struct ChatNotices {
     session: Session,
@@ -67,11 +63,6 @@ impl Notifier for ChatNotices {
             },
         )
         .detach();
-        cx.follow::<StoreChanges>((), |notices, key, cx| match key {
-            Ok(key) => notices.store_changed(&key, cx),
-            Err(refusal) => log_refused(cx, "the store's changes", &refusal),
-        })
-        .detach();
         Self::follow_list_asks(cx);
         Self::default()
     }
@@ -119,12 +110,6 @@ impl ChatNotices {
         self.load_rooms(cx);
         if self.names.is_none() {
             self.load_names(cx);
-        }
-    }
-
-    fn store_changed(&mut self, key: &str, cx: &mut Context<Self>) {
-        if key == order_key(&self.session.signer) {
-            self.order_moved(cx);
         }
     }
 

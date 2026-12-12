@@ -1122,9 +1122,31 @@ fn the_room_composer_floats_at_the_timeline_foot_and_its_last_row_scrolls_up_cle
 }
 
 #[test]
-fn hash_offers_channels_then_jobs_each_under_its_head() {
+fn hash_offers_channels_then_each_workspace_folder_under_its_head() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    cx.host()
+        .handle::<view::methods::Query<hierarchy::Hierarchy>>(|asked| match asked {
+            hierarchy::Query::Where { addresses } => Ok(hierarchy::Reply::Where(
+                (addresses.into_iter())
+                    .map(|address| {
+                        let filed = ["chat/j-7", "chat/draft-gift"].contains(&address.as_str());
+                        (address, filed.then_some(hierarchy::Parent::Folder(3)))
+                    })
+                    .collect(),
+            )),
+            hierarchy::Query::Folder { folder: 3 } => {
+                Ok(hierarchy::Reply::Folder(Some(hierarchy::Folder {
+                    id: 3,
+                    name: "jobs".into(),
+                    description: String::new(),
+                    parent: None,
+                    position: vec![1],
+                    changed: hierarchy::Stamp { by: 15, height: 1 },
+                })))
+            }
+            _ => panic!("unexpected hierarchy question"),
+        });
     answer_both(
         &cx.host(),
         rooms_alone(move |query| {
@@ -1164,12 +1186,12 @@ fn hash_offers_channels_then_jobs_each_under_its_head() {
     let groups: Vec<&str> = offered.iter().map(|(group, _)| group.as_str()).collect();
     assert_eq!(
         groups,
-        ["Channels", "Channels", "Jobs", "Jobs"],
+        ["Channels", "Channels", "jobs", "jobs"],
         "{offered:?}"
     );
     let mut jobs: Vec<&str> = offered[2..].iter().map(|(_, room)| room.as_str()).collect();
     jobs.sort();
     assert_eq!(jobs, ["draft/gift", "jobs/j-7 · glue"]);
     assert!(cx.find("draft-general/mention-group/Channels").is_some());
-    assert!(cx.find("draft-general/mention-group/Jobs").is_some());
+    assert!(cx.find("draft-general/mention-group/jobs").is_some());
 }

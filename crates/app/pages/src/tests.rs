@@ -576,16 +576,16 @@ fn an_edit_carried_into_a_mention_lands_at_its_end_and_the_mention_stays_whole()
 }
 
 #[test]
-fn a_removed_page_leaves_its_place_with_the_pages_under_it_and_takes_no_more_writes() {
+fn a_removed_page_alone_leaves_its_place_and_takes_no_more_writes() {
     let host = MockHost::default();
     shared_page(&host);
-    let under = Op::CreatePage {
+    let other = Op::CreatePage {
         page: 8,
         place: Place::Shared,
-        parent: Some(PAGE),
-        title: "Under".into(),
+        parent: None,
+        title: "Other".into(),
     };
-    run(&host, BO, 2, under).unwrap();
+    run(&host, BO, 2, other).unwrap();
     let by_another = run(&host, BO, 3, Op::RemovePage { page: PAGE }).unwrap_err();
     assert_eq!(by_another.code, code::UNAUTHORIZED);
     run(&host, ADA, 4, Op::RemovePage { page: PAGE }).unwrap();
@@ -598,29 +598,20 @@ fn a_removed_page_leaves_its_place_with_the_pages_under_it_and_takes_no_more_wri
     ) else {
         panic!()
     };
-    assert!(listed.items.is_empty());
-    let Reply::Page(found) = ask(&host, Query::Page { page: 8 }) else {
+    let left: Vec<PageId> = (listed.items.iter()).map(|listed| listed.page.id).collect();
+    assert_eq!(left, [8], "the removed page alone leaves its place");
+    let Reply::Page(found) = ask(&host, Query::Page { page: PAGE }) else {
         panic!()
     };
     assert!(found.is_none());
     let late = Op::Edit {
-        page: 8,
+        page: PAGE,
         tag: 0,
         edits: vec![paragraph(1, None, "late")],
     };
-    assert_eq!(run(&host, BO, 5, late).unwrap_err().code, code::NOT_FOUND);
+    assert_eq!(run(&host, ADA, 5, late).unwrap_err().code, code::NOT_FOUND);
     let again = run(&host, ADA, 6, Op::RemovePage { page: PAGE }).unwrap_err();
     assert_eq!(again.code, code::NOT_FOUND);
-    let beneath = Op::CreatePage {
-        page: 9,
-        place: Place::Shared,
-        parent: Some(8),
-        title: "Beneath".into(),
-    };
-    assert_eq!(
-        run(&host, BO, 7, beneath).unwrap_err().code,
-        code::NOT_FOUND
-    );
     assert_eq!(blocks(&host).len(), 1);
 }
 
@@ -634,15 +625,8 @@ fn only_its_account_removes_a_home_page() {
         title: "Mine".into(),
     };
     run(&host, BO, 1, home).unwrap();
-    let under = Op::CreatePage {
-        page: 8,
-        place: Place::Home(BO),
-        parent: Some(PAGE),
-        title: "Under".into(),
-    };
-    run(&host, BO, 2, under).unwrap();
     let written = Op::Edit {
-        page: 8,
+        page: PAGE,
         tag: 0,
         edits: vec![paragraph(1, None, "words")],
     };

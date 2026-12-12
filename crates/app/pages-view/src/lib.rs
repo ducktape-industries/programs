@@ -9,6 +9,7 @@ mod diagrams;
 mod discussion;
 mod doc;
 mod edit;
+mod filed;
 mod find;
 mod history;
 mod inline;
@@ -115,6 +116,11 @@ pub struct Pages {
     pub(crate) editing: Loadable<Vec<pages::Editor>>,
     #[serde(skip)]
     pub(crate) places: (places::Held, Option<places::Held>),
+    // where the workspace files the places' pages, and the order under each unfolded page
+    #[serde(skip)]
+    pub(crate) filed: Live<filed::Placings>,
+    #[serde(skip)]
+    pub(crate) orders: BTreeMap<pages::PageId, Live<Vec<pages::PageId>>>,
     #[serde(skip)]
     pub(crate) working: view::Reread<Vec<harness::Working>>,
     #[serde(skip)]
@@ -224,6 +230,8 @@ impl Default for Pages {
             roster: conversations::view::Names::empty(),
             editing: Loadable::Idle,
             places: (places::Held::new(pages::Place::Shared), None),
+            filed: Live::default(),
+            orders: BTreeMap::new(),
             working: Default::default(),
             turns: Default::default(),
             page_row: None,

@@ -12,8 +12,8 @@ use crate::sync::{Sync, Tree};
 
 pub(crate) use view::pictures::Picture;
 
-/// One page in a place's tree, in reading order: the page it is under, how deep it sits, its
-/// title and whether pages sit under it.
+/// One page in a place's tree, in reading order: the page the workspace files it under, how deep
+/// it sits, its title and whether pages sit under it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
     pub(crate) page: PageId,
@@ -23,12 +23,31 @@ pub(crate) struct Found {
     pub(crate) has_children: bool,
 }
 
-pub(crate) fn in_reading_order(listed: Vec<Listed>) -> Vec<Found> {
-    let mut under: BTreeMap<Option<PageId>, Vec<Listed>> = BTreeMap::new();
+/// `listed` (in id order) as a tree: each page under the page `parent_of` names when that page is
+/// listed too, else at the top in id order; the pages under one page in the order `order_of` gives
+/// once it is read, the rest after them in id order.
+pub(crate) fn in_reading_order(
+    listed: &[Listed],
+    parent_of: impl Fn(PageId) -> Option<PageId>,
+    order_of: impl Fn(PageId) -> Option<Vec<PageId>>,
+) -> Vec<Found> {
     let known: BTreeSet<PageId> = listed.iter().map(|listed| listed.page.id).collect();
+    let parent = |page: PageId| parent_of(page).filter(|parent| known.contains(parent));
+    let mut under: BTreeMap<Option<PageId>, Vec<Listed>> = BTreeMap::new();
     for listed in listed {
-        let parent = listed.page.parent.filter(|parent| known.contains(parent));
-        under.entry(parent).or_default().push(listed);
+        under
+            .entry(parent(listed.page.id))
+            .or_default()
+            .push(listed.clone());
+    }
+    for (above, pages) in under.iter_mut() {
+        let Some(order) = above.and_then(&order_of) else {
+            continue;
+        };
+        pages.sort_by_key(|listed| {
+            let at = order.iter().position(|page| *page == listed.page.id);
+            (at.unwrap_or(order.len()), listed.page.id)
+        });
     }
     let mut found = Vec::new();
     let mut stack: Vec<(Listed, usize)> = under
@@ -44,7 +63,7 @@ pub(crate) fn in_reading_order(listed: Vec<Listed>) -> Vec<Found> {
         stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
         found.push(Found {
             page: listed.page.id,
-            parent: listed.page.parent.filter(|parent| known.contains(parent)),
+            parent: parent(listed.page.id),
             depth,
             title: listed.title,
             has_children,
@@ -83,28 +102,13 @@ pub(crate) async fn make(
     host: Host,
     page: PageId,
     place: Place,
-    parent: Option<PageId>,
     title: String,
 ) -> Result<Submitted, Error> {
     let op = pages::Op::CreatePage {
         page,
         place,
-        parent,
+        parent: None,
         title,
-    };
-    host.ask::<Submit<pages::Pages>>(op).await
-}
-
-pub(crate) async fn move_page(
-    host: Host,
-    page: PageId,
-    parent: Option<PageId>,
-    after: Option<PageId>,
-) -> Result<Submitted, Error> {
-    let op = pages::Op::MovePage {
-        page,
-        parent,
-        after,
     };
     host.ask::<Submit<pages::Pages>>(op).await
 }

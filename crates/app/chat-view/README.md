@@ -24,8 +24,8 @@ exported from the same module.
   them in it (`host.notice_counts`: a mention, a reply in a thread they are in) or
   while it is open, then their direct rooms. Whether the reader opened, listens to or wrote in a
   room decides nothing there, and no "N more" row
-  holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
-  listed room its name files there. Archived rooms leave both lists. While
+  holds the rest: a workspace folder is drawn once, with every listed room
+  it files directly. Archived rooms leave both lists. While
   `Seated` is refused nothing is hidden. Browse channels (the compass on the
   room list and on the phone's Channels heading; `ui/browse.rs`, `joining.rs`) lists every channel open
   to every poster that is not archived, found by name, with how many joined it
@@ -38,24 +38,21 @@ exported from the same module.
   not seated waits on an ask over the composer: Invite and send (`SetMembership`
   for each, then the send) or Send without inviting. Search
   finds any room too: it lists the rooms whose names hold the words above the message hits
-  (`Chat::found_rooms`; archived and direct rooms never). In both lists, a `/`
-  in a channel's name files it under
-  folders (`Chat::lines`): `jobs/j-097` is listed as `j-097` under **jobs**,
-  each folder where its first channel would be, a channel named as a folder
-  is that folder's row, and a closed folder counts the unread rooms inside.
-  Only the first `/` makes a folder (`a/b/c` is `b/c` under **a/**). Each
-  level (the top, and inside a folder) lists what the reader's own order
-  (kept on this device under `reads/<signer>/order`, never on chain) leaves
-  out first, as chat lists it, then what it names, in its order. A row moves only within its level: Alt+↑/↓ on the active row,
-  Move up/down in a room's menu, a drag on the desktop, a long press then the
-  finger on the phone (the host relays the held finger's moves and lift), or a
-  phone row's Move up/down actions for a screen reader; each move writes the
-  whole order there, the level as drawn set among the places the order gives
-  rooms not listed yet, so a move made before every room landed drops none.
-  Rows move once the kept order has been read. In the
-  new-channel form, the text before the first `/` typed becomes one chip at
-  the field's start (a token whose id starts `wire::CHIP`); Backspace right
-  after it makes it text again, and the whole text is the channel's name.
+  (`Chat::found_rooms`; archived and direct rooms never). In both lists a room
+  sits under the workspace folder that files it directly (`filed.rs`: one
+  standing hierarchy `Where` over the listed rooms' `chat/<room>` addresses,
+  and a standing `Folder` for each folder it names), the folders first in
+  their workspace place, each folder's rooms by name; every other room (filed
+  at the top, under an entry, or nowhere) follows in chat's order
+  (`Chat::lines`). A closed folder counts the unread rooms inside, and which
+  folders are closed is kept on this device under `folded`, by folder id. A
+  room's name is shown whole: where it sits is the workspace's alone, and is
+  moved in the sidebar's Workspace, never here. The new-channel form files a
+  name typed with `/` once as the room is made: the parts before the last `/`
+  are the folders (`FileByPath`), the part after it is the name. The `folders`
+  and `reads/<signer>/order` keys of the per-device folders and order this list
+  once kept are removed as chat loads. The `#` menu groups rooms by the
+  workspace folder filing them, the rest under Channels.
 - Find (`find.rs`, `ui/find.rs`), on the view SDK's `view::find`: Cmd+F (Ctrl+F
   off macOS, as the host tells) in an open room opens the SDK's bar over its
   timeline. Each message is a place, newest first, laid again whenever the
@@ -413,10 +410,9 @@ The op+json attachment card that came before (J-990) is gone: a message proposed
 ## State
 One struct, `Chat` (`state.rs`), with a field per pane: `room` (its messages,
 members, thread), `details`, `menu`, `search`, `create`, `dm_pick`, `layout`,
-`reads` (read positions, kept by the host: Read places), `closed_folders` (the room
-list's closed folders, kept in the view store under `folders`), `order` (the
-reader's order of the lists, kept under `reads/<signer>/order`), `drafts` (the
-composers).
+`reads` (read positions, kept by the host: Read places), `filed` and `folders` (where the
+workspace files the listed rooms, and those folders), `folded` (the room list's closed
+workspace folders, kept in the view store under `folded`), `drafts` (the composers).
 A send names the call it handed the host (`Draft::calls`). After a Set, `attach` adopts each
 send a former instance handed the host (`Draft::adopt_in_flight`) and parks the rest for
 Restore; `op.held` (`Chat::follow_held`) then says which ones the host still holds
@@ -551,7 +547,8 @@ message with no readable text (a sealed one) shows the sender and why it reached
 notifier keeps the names and rooms, read once and
 again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
-rooms under their folders in its order, then its direct rooms newest first. It answers `notify.endings`
+rooms in chat's order, then its direct rooms newest first, as one level with no folders, since
+where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
 from the same rooms: an asked room whose channel row is archived, and each of its threads, is told
 ended once (`notify.ended`), so the sidebar lets its row go.
 

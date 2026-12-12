@@ -152,7 +152,7 @@ impl Pages {
     }
 
     fn read_spots(&mut self, place: Place, asked: Vec<PageId>, cx: &mut Context<Self>) {
-        let read = crate::places::spots_of(cx.host(), place.clone(), asked.clone());
+        let read = crate::places::listed_of(cx.host(), place.clone(), asked.clone());
         cx.land(read, move |view, read, cx| {
             if let Err(refusal) = &read {
                 cx.log_refused("the pages a block wrote", refusal);
@@ -171,20 +171,34 @@ impl Pages {
         .detach();
     }
 
-    fn place_moved(&mut self, place: &Place, cx: &mut Context<Self>) {
-        let Some(found) = self.place_mut(place).and_then(|held| held.found()) else {
-            return;
-        };
-        let found = match found {
-            Ok(found) => Loadable::Ready(found),
-            Err(refusal) => Loadable::Failed(refusal),
-        };
-        match place {
-            Place::Home(_) => self.mine = found,
-            Place::Shared => self.shared = found,
+    fn place_moved(&mut self, _place: &Place, cx: &mut Context<Self>) {
+        self.settle_filed(cx);
+        self.tree_moved(cx);
+    }
+
+    // Each place's tree drawn again from its pages and where the workspace files them.
+    pub(crate) fn tree_moved(&mut self, cx: &mut Context<Self>) {
+        if let Some(shared) = self.tree_of(&self.places.0) {
+            self.shared = shared;
+        }
+        let mine = self.places.1.as_ref().and_then(|held| self.tree_of(held));
+        if let Some(mine) = mine {
+            self.mine = mine;
         }
         self.unfold_pending();
+        self.settle_orders(cx);
         cx.notify();
+    }
+
+    fn tree_of(&self, held: &crate::places::Held) -> Option<Loadable<Vec<store::Found>>> {
+        Some(match held.listed()? {
+            Ok(listed) => Loadable::Ready(store::in_reading_order(
+                listed,
+                |page| self.parent_of(page),
+                |page| self.order_of(page),
+            )),
+            Err(refusal) => Loadable::Failed(refusal),
+        })
     }
 
     fn stand_page_row(&mut self, cx: &mut Context<Self>) {
@@ -474,7 +488,7 @@ impl Pages {
         let made = async move {
             let page = store::random(host.clone()).await? >> 1;
             let title = words::UNTITLED.to_owned();
-            let answer = store::make(host, page, place, parent, title).await?;
+            let answer = store::make(host, page, place, title).await?;
             Ok::<_, Error>((page, answer))
         };
         cx.land(made, move |view, made, cx| {
@@ -531,6 +545,7 @@ impl Pages {
                         asked.made(page.to_string());
                     }
                     if let Some((parent, after)) = link {
+                        view.file_under(page, parent, cx);
                         view.link_page(parent, after, page, cx);
                     }
                     match link.is_some() {
@@ -884,7 +899,7 @@ mod tests {
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
             Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
-            Query::Spots { .. } => Ok(Reply::Spots(answered(Vec::new()))),
+            Query::Placed { .. } => Ok(Reply::Pages(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));

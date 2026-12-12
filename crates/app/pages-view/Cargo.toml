@@ -33,6 +33,8 @@ words = { path = "../../lib/words" }
 # a table cell's characters, full or half width, for its columns' widths
 # who works now at the page's blocks, and the mark each agent shows beside one
 harness = { path = "../harness" }
+# which page sits under which: the workspace files a sub-page under its page
+hierarchy = { path = "../hierarchy" }
 working-view = { path = "../../sdk/working-view" }
 # a mermaid block's diagram: rusty-mermaid 0.2.0, vendored (crates/vendor/rusty-mermaid-*/README.ducktape.md),
 # parses and lays it out, and its colours and canvas commands are gpui's

@@ -8,7 +8,6 @@ use view::prelude::*;
 use crate::choices::Choice;
 use crate::composer::Target;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
-use crate::room_list::{Chip, chip, chipped};
 use crate::stamped::Stamped;
 use crate::state::RowStamps;
 use crate::{Chat, Control, CopyRange, Folded, Menu, Mode, Pane, links};
@@ -829,32 +828,6 @@ impl Chat {
         .detach();
     }
 
-    // The create form's name field `field` changed: its folder chip made, or taken back to text.
-    pub(crate) fn create_name_changed(
-        &mut self,
-        field: &'static str,
-        change: &view::wire::TextChange,
-        window: &mut Window,
-    ) {
-        let Some(create) = &mut self.create else {
-            return;
-        };
-        let had = std::mem::replace(&mut create.chip, chipped(change).map(str::to_owned));
-        let edit = match chip(change, had.as_deref()) {
-            Chip::Leave => return,
-            Chip::Make { end, id } => {
-                let text = change.text[..end].to_owned();
-                let caret = change.cursor.end as usize;
-                create.name.replace(field, 0..end, text, Some(id), caret)
-            }
-            Chip::Unmake { text } => {
-                let caret = text.len();
-                create.name.replace(field, 0..0, text, None, caret)
-            }
-        };
-        window.dispatch(edit);
-    }
-
     pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
         let asked = view::create::Asked::new(cx.host().clone(), ask.ask);
         if ask.label != crate::words::CHAT {
@@ -873,7 +846,7 @@ impl Chat {
         let Some(create) = self.create.as_mut().filter(|create| ready && !create.busy) else {
             return;
         };
-        let name = create.name.text().trim().to_string();
+        let (folders, name) = crate::filed::folders_named(create.name.text().trim());
         if name.is_empty() || name.contains('\0') {
             create.error = "Enter a channel name".to_string();
             return;
@@ -889,7 +862,7 @@ impl Chat {
             let submitted = host.ask::<Submit<::chat::Chat>>(op).await?;
             Ok::<_, Error>((channel_id, submitted))
         };
-        cx.land(created, |chat, result, cx| {
+        cx.land(created, move |chat, result, cx| {
             cx.notify();
             let problem = match result {
                 Ok((id, Submitted::Applied { .. })) => {
@@ -897,6 +870,7 @@ impl Chat {
                     if let Some(asked) = asked {
                         asked.made(id.clone());
                     }
+                    chat.file_made(&id, folders, cx);
                     chat.reread_channels(cx);
                     chat.choose(id, cx);
                     return;

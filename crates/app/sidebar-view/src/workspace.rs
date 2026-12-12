@@ -1,0 +1,606 @@
+//! Workspace: the network's one hierarchy as the sidebar shows it, the same for everyone. The top
+//! and each folder or entry unfolded on this device is a level hierarchy answers live, an entry's
+//! fold shows where hierarchy says entries sit under it, and Ungrouped lists each program's top
+//! level less what hierarchy has filed, each folding as a filed entry does. Dropping a row files it;
+//! folders are made and kept here, and what hierarchy refuses shows until it is pressed.
+use std::collections::BTreeSet;
+
+use hierarchy::{Child, Filing, Parent, Placed, Spot as Place};
+use serde::{Deserialize, Serialize};
+use view::methods::{FolderRow, Submit};
+use view::prelude::*;
+
+use crate::resources::Line;
+use crate::{FoldState, LOADING, MORE, Mode, Sidebar};
+
+/// What a level sits under: the top, a folder or an entry, as hierarchy's `Parent`, ordered so the
+/// sidebar keys its levels and unfolded rows by it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Holder {
+    Top,
+    Folder(u64),
+    Entry(String),
+}
+
+impl Holder {
+    pub(crate) fn parent(&self) -> Parent {
+        match self {
+            Holder::Top => Parent::Top,
+            Holder::Folder(folder) => Parent::Folder(*folder),
+            Holder::Entry(address) => Parent::Entry(address.clone()),
+        }
+    }
+}
+
+/// One level as hierarchy answered it: its rows in order and whether more sit past them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Rows {
+    pub(crate) placed: Vec<Placed>,
+    pub(crate) more: bool,
+}
+
+impl Rows {
+    fn of(page: hierarchy::PageResponse<Placed>) -> Rows {
+        Rows {
+            more: page.next.is_some(),
+            placed: page.items,
+        }
+    }
+
+    fn entries(&self) -> Vec<String> {
+        (self.placed.iter())
+            .filter_map(|row| match row {
+                Placed::Entry(entry) => Some(entry.address.clone()),
+                Placed::Folder(_) => None,
+            })
+            .collect()
+    }
+}
+
+/// A level the sidebar reads: its rows, how many it asked for, and which of its entries hold
+/// entries under them.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub(crate) rows: Live<Rows>,
+    pub(crate) limit: u32,
+    pub(crate) holds: Live<Vec<(String, bool)>>,
+}
+
+impl Held {
+    fn shown(&self) -> Option<&Rows> {
+        self.rows.ready()
+    }
+
+    fn holds(&self, address: &str) -> bool {
+        (self.holds.ready().into_iter().flatten()).any(|(held, holds)| (held == address) & *holds)
+    }
+}
+
+/// Where a dragged row lands in the workspace: under a folder, after an entry among its siblings,
+/// or back in Ungrouped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Landing {
+    Into(Holder),
+    After(Holder, String),
+    Ungrouped,
+}
+
+/// The address hierarchy files a program's item under: the chain-less duck:// path in ducklink's
+/// one spelling.
+pub(crate) fn address(program: &str, item: &str) -> Option<String> {
+    let tail: Vec<&str> = match item.is_empty() {
+        true => Vec::new(),
+        false => item.split('/').collect(),
+    };
+    ducklink::path(program, &tail)
+}
+
+/// The program and item an address names, as the sidebar opens and titles it.
+pub(crate) fn resource(address: &str) -> Option<(String, String)> {
+    let program = ducklink::program_of(address)?;
+    let written = ducklink::path(&program, &[])?;
+    let rest = address.strip_prefix(&written)?;
+    let item = match rest.strip_prefix('/') {
+        Some(rest) => ducklink::tail(rest).ok()?.join("/"),
+        None if rest.is_empty() => String::new(),
+        None => return None,
+    };
+    Some((program, item))
+}
+
+impl Sidebar {
+    pub(crate) fn follow_workspace(&mut self, cx: &mut Context<Self>) {
+        if self.mode != Mode::Workspace {
+            self.levels.clear();
+            self.unfiled.clear();
+            self.unfiled_holds.clear();
+            return;
+        }
+        let mut wanted = BTreeSet::new();
+        self.wanted_under(&Holder::Top, &mut wanted);
+        for holder in self.unfolded_ungrouped() {
+            self.wanted_under(&holder, &mut wanted);
+        }
+        self.levels.retain(|holder, _| wanted.contains(holder));
+        for holder in wanted {
+            self.stand_level(holder, cx);
+        }
+    }
+
+    fn wanted_under(&self, holder: &Holder, wanted: &mut BTreeSet<Holder>) {
+        wanted.insert(holder.clone());
+        let Some(rows) = self.levels.get(holder).and_then(Held::shown) else {
+            return;
+        };
+        for row in &rows.placed {
+            let inner = match row {
+                Placed::Folder(folder) => Holder::Folder(folder.id),
+                Placed::Entry(entry) => Holder::Entry(entry.address.clone()),
+            };
+            if self.opened.contains(&inner) {
+                self.wanted_under(&inner, wanted);
+            }
+        }
+    }
+
+    fn limit_of(&self, holder: &Holder) -> u32 {
+        let fits = self.fits.max(1);
+        self.levels
+            .get(holder)
+            .map_or(fits, |level| level.limit.max(fits))
+    }
+
+    fn level_ask(&self, holder: &Holder) -> hierarchy::ask::Level {
+        hierarchy::ask::Level {
+            parent: holder.parent(),
+            page: hierarchy::PageRequest {
+                after: None,
+                limit: Some(u64::from(self.limit_of(holder))),
+            },
+        }
+    }
+
+    fn stand_level(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let limit = self.limit_of(&holder);
+        self.levels.entry(holder.clone()).or_default().limit = limit;
+        let ask = self.level_ask(&holder);
+        let (at, read, landed) = (holder.clone(), holder.clone(), holder);
+        cx.live_then(
+            self,
+            move |view| &mut view.levels.entry(at.clone()).or_default().rows,
+            ask,
+            |page| Some(Rows::of(page)),
+            move |view, cx| view.read_level(read.clone(), cx),
+            move |view, cx| view.level_landed(&landed, cx),
+        );
+    }
+
+    fn read_level(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let ask = self.level_ask(&holder);
+        let (at, again, landed) = (holder.clone(), holder.clone(), holder);
+        cx.reread_then(
+            self,
+            move |view| &mut *view.levels.entry(at.clone()).or_default().rows,
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await.map(Rows::of) }
+            },
+            move |view, cx| view.read_level(again, cx),
+            move |view, cx| view.level_landed(&landed, cx),
+        );
+    }
+
+    fn level_landed(&mut self, holder: &Holder, cx: &mut Context<Self>) {
+        self.stand_holds(holder.clone(), cx);
+        self.follow_workspace(cx);
+        self.ask_titles(cx);
+        self.offer_findable(cx);
+        cx.notify();
+    }
+
+    fn holds_ask(&self, holder: &Holder) -> Option<hierarchy::ask::Holds> {
+        let addresses = self.levels.get(holder)?.shown()?.entries();
+        (!addresses.is_empty()).then_some(hierarchy::ask::Holds { addresses })
+    }
+
+    fn stand_holds(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let Some(ask) = self.holds_ask(&holder) else {
+            return;
+        };
+        let (at, read) = (holder.clone(), holder);
+        cx.live(
+            self,
+            move |view| &mut view.levels.entry(at.clone()).or_default().holds,
+            ask,
+            Some,
+            move |view, cx| view.read_holds(read.clone(), cx),
+        );
+    }
+
+    fn read_holds(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let Some(ask) = self.holds_ask(&holder) else {
+            return;
+        };
+        let (at, again) = (holder.clone(), holder);
+        cx.reread(
+            self,
+            move |view| &mut *view.levels.entry(at.clone()).or_default().holds,
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await }
+            },
+            move |view, cx| view.read_holds(again, cx),
+        );
+    }
+
+    pub(crate) fn more_in(&mut self, holder: &Holder, cx: &mut Context<Self>) {
+        let grown = self.limit_of(holder).saturating_add(self.fits.max(1));
+        self.levels.entry(holder.clone()).or_default().limit = grown;
+        self.stand_level(holder.clone(), cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_held(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        if !self.opened.remove(&holder) {
+            self.opened.insert(holder);
+        }
+        self.follow_workspace(cx);
+        cx.notify();
+    }
+
+    fn unfiled_ask(&self, program: &str) -> Option<hierarchy::ask::Where> {
+        let fold = self.followed.get(&(program.to_owned(), None))?;
+        let addresses: Vec<String> = (fold.rows.iter())
+            .filter_map(|row| listed_address(program, row))
+            .collect();
+        (!addresses.is_empty()).then_some(hierarchy::ask::Where { addresses })
+    }
+
+    pub(crate) fn stand_unfiled(&mut self, program: &str, cx: &mut Context<Self>) {
+        if self.mode != Mode::Workspace {
+            return;
+        }
+        let Some(ask) = self.unfiled_ask(program) else {
+            self.unfiled.remove(program);
+            self.unfiled_holds.remove(program);
+            return;
+        };
+        let (at, read, landed) = (program.to_owned(), program.to_owned(), program.to_owned());
+        cx.live_then(
+            self,
+            move |view| view.unfiled.entry(at.clone()).or_default(),
+            ask,
+            Some,
+            move |view, cx| view.read_unfiled(read.clone(), cx),
+            move |view, cx| view.unfiled_landed(&landed, cx),
+        );
+        self.stand_unfiled_holds(program, cx);
+    }
+
+    fn read_unfiled(&mut self, program: String, cx: &mut Context<Self>) {
+        let Some(ask) = self.unfiled_ask(&program) else {
+            return;
+        };
+        let (at, again, landed) = (program.clone(), program.clone(), program);
+        cx.reread_then(
+            self,
+            move |view| &mut **view.unfiled.entry(at.clone()).or_default(),
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await }
+            },
+            move |view, cx| view.read_unfiled(again, cx),
+            move |view, cx| view.unfiled_landed(&landed, cx),
+        );
+    }
+
+    fn unfiled_landed(&mut self, program: &str, cx: &mut Context<Self>) {
+        let level = (program.to_owned(), None);
+        let all_filed = self.ungrouped_rows(program).is_empty();
+        let more = self.followed.get(&level).is_some_and(|fold| fold.more);
+        if all_filed & more {
+            self.more(&level, cx);
+        }
+        self.follow_workspace(cx);
+        cx.notify();
+    }
+
+    fn unfiled_holds_ask(&self, program: &str) -> Option<hierarchy::ask::Holds> {
+        let addresses = self.unfiled_ask(program)?.addresses;
+        Some(hierarchy::ask::Holds { addresses })
+    }
+
+    fn stand_unfiled_holds(&mut self, program: &str, cx: &mut Context<Self>) {
+        let Some(ask) = self.unfiled_holds_ask(program) else {
+            return;
+        };
+        let (at, read) = (program.to_owned(), program.to_owned());
+        cx.live(
+            self,
+            move |view| view.unfiled_holds.entry(at.clone()).or_default(),
+            ask,
+            Some,
+            move |view, cx| view.read_unfiled_holds(read.clone(), cx),
+        );
+    }
+
+    fn read_unfiled_holds(&mut self, program: String, cx: &mut Context<Self>) {
+        let Some(ask) = self.unfiled_holds_ask(&program) else {
+            return;
+        };
+        let (at, again) = (program.clone(), program);
+        cx.reread(
+            self,
+            move |view| &mut **view.unfiled_holds.entry(at.clone()).or_default(),
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await }
+            },
+            move |view, cx| view.read_unfiled_holds(again, cx),
+        );
+    }
+
+    fn unfiled_holds(&self, program: &str, address: &str) -> bool {
+        let held = self
+            .unfiled_holds
+            .get(program)
+            .and_then(|live| live.ready());
+        (held.into_iter().flatten()).any(|(at, holds)| (at == address) & *holds)
+    }
+
+    fn unfolded_ungrouped(&self) -> Vec<Holder> {
+        let mut unfolded = Vec::new();
+        for program in self.unfiled_holds.keys() {
+            for (item, _) in self.ungrouped_rows(program) {
+                let Some(at) = address(program, &item) else {
+                    continue;
+                };
+                let holder = Holder::Entry(at);
+                if self.opened.contains(&holder) {
+                    unfolded.push(holder);
+                }
+            }
+        }
+        unfolded
+    }
+
+    fn ungrouped_rows(&self, program: &str) -> Vec<(String, String)> {
+        let Some(fold) = self.followed.get(&(program.to_owned(), None)) else {
+            return Vec::new();
+        };
+        let Some(answers) = self.unfiled.get(program).and_then(|live| live.ready()) else {
+            return Vec::new();
+        };
+        let filed: BTreeSet<&String> = (answers.iter())
+            .filter(|(_, under)| under.is_some())
+            .map(|(address, _)| address)
+            .collect();
+        (fold.rows.iter())
+            .filter_map(|row| {
+                let (item, title) = listed_item(row);
+                let address = address(program, &item)?;
+                (!filed.contains(&address)).then_some((item, title))
+            })
+            .collect()
+    }
+
+    pub(crate) fn workspace_lines(&self) -> Vec<(usize, Line)> {
+        let mut lines = Vec::new();
+        if let Some(refused) = &self.refused {
+            lines.push((0, Line::Refused(refused.clone())));
+        }
+        self.held_lines(&Holder::Top, 0, &mut lines);
+        lines.push((0, Line::Head("ungrouped", "Ungrouped")));
+        for row in (self.rail.rows.iter()).filter(|row| crate::shelved(row)) {
+            self.ungrouped_lines(&row.program, &mut lines);
+        }
+        lines
+    }
+
+    fn ungrouped_lines(&self, program: &str, lines: &mut Vec<(usize, Line)>) {
+        let level = (program.to_owned(), None);
+        let Some(fold) = self.followed.get(&level) else {
+            return;
+        };
+        let icon = self.icon(program);
+        for (item, title) in self.ungrouped_rows(program) {
+            let held = address(program, &item).filter(|at| self.unfiled_holds(program, at));
+            let Some(at) = held else {
+                let entry = Line::Entry {
+                    program: program.to_owned(),
+                    item,
+                    title,
+                    icon: icon.clone(),
+                };
+                lines.push((0, entry));
+                continue;
+            };
+            let inner = Holder::Entry(at.clone());
+            let unfolded = self.opened.contains(&inner);
+            let holder = Line::Filed {
+                address: at,
+                program: program.to_owned(),
+                item,
+                title,
+                icon: icon.clone(),
+                holds: true,
+                unfolded,
+            };
+            lines.push((0, holder));
+            if unfolded {
+                self.held_lines(&inner, 1, lines);
+            }
+        }
+        let end = match &fold.state {
+            FoldState::Shown if fold.more => Some((MORE.to_owned(), true)),
+            FoldState::Failed(why) => Some((why.clone(), false)),
+            _ => None,
+        };
+        if let Some((words, more)) = end {
+            lines.push((
+                0,
+                Line::End {
+                    program: program.to_owned(),
+                    folder: None,
+                    words,
+                    more,
+                },
+            ));
+        }
+    }
+
+    fn held_lines(&self, holder: &Holder, depth: usize, lines: &mut Vec<(usize, Line)>) {
+        let level = self.levels.get(holder);
+        let shown = level.and_then(Held::shown);
+        let Some((level, rows)) = level.zip(shown) else {
+            let words = match level.map(|level| &**level.rows) {
+                Some(Loadable::Failed(refusal)) => refusal.to_string(),
+                _ => LOADING.to_owned(),
+            };
+            lines.push((depth, Line::Held(holder.clone(), words, false)));
+            return;
+        };
+        let folders_end = (rows.placed.iter())
+            .rposition(|row| matches!(row, Placed::Folder(_)))
+            .map_or(0, |at| at + 1);
+        for (at, row) in rows.placed.iter().enumerate() {
+            if at == folders_end {
+                self.naming_line(holder, depth, lines);
+            }
+            match row {
+                Placed::Folder(folder) => {
+                    let inner = Holder::Folder(folder.id);
+                    let unfolded = self.opened.contains(&inner);
+                    let folder_line = Line::Folder {
+                        folder: folder.id,
+                        name: folder.name.clone(),
+                        unfolded,
+                    };
+                    lines.push((depth, folder_line));
+                    if unfolded {
+                        self.held_lines(&inner, depth + 1, lines);
+                    }
+                }
+                Placed::Entry(entry) => self.entry_line(level, &entry.address, depth, lines),
+            }
+        }
+        if folders_end == rows.placed.len() {
+            self.naming_line(holder, depth, lines);
+        }
+        if rows.more {
+            lines.push((depth, Line::Held(holder.clone(), MORE.to_owned(), true)));
+        }
+    }
+
+    fn naming_line(&self, holder: &Holder, depth: usize, lines: &mut Vec<(usize, Line)>) {
+        let names_here = (self.naming.as_ref()).is_some_and(|naming| naming.new_in(holder));
+        if names_here {
+            lines.push((depth, Line::Naming));
+        }
+    }
+
+    fn entry_line(
+        &self,
+        level: &Held,
+        address: &str,
+        depth: usize,
+        lines: &mut Vec<(usize, Line)>,
+    ) {
+        let Some((program, item)) = resource(address) else {
+            return;
+        };
+        let named = (program.clone(), item.clone());
+        if self.ended.contains(&named) {
+            return;
+        }
+        let title = (self.entry_titles.get(&named).cloned()).unwrap_or_else(|| item.clone());
+        let holds = level.holds(address);
+        let inner = Holder::Entry(address.to_owned());
+        let unfolded = holds & self.opened.contains(&inner);
+        lines.push((
+            depth,
+            Line::Filed {
+                address: address.to_owned(),
+                icon: self.icon(&program),
+                program,
+                item,
+                title,
+                holds,
+                unfolded,
+            },
+        ));
+        if unfolded {
+            self.held_lines(&inner, depth + 1, lines);
+        }
+    }
+
+    pub(crate) fn workspace_entries(&self) -> Vec<(String, String)> {
+        (self.levels.values())
+            .filter_map(Held::shown)
+            .flat_map(Rows::entries)
+            .filter_map(|address| resource(&address))
+            .collect()
+    }
+
+    pub(crate) fn file(&mut self, filings: Vec<Filing>, cx: &mut Context<Self>) {
+        if filings.is_empty() {
+            return;
+        }
+        self.send_op(hierarchy::Op::File { filings }, cx);
+    }
+
+    pub(crate) fn unfile(&mut self, address: String, cx: &mut Context<Self>) {
+        let addresses = vec![address];
+        self.send_op(hierarchy::Op::Unfile { addresses }, cx);
+    }
+
+    pub(crate) fn send_op(&mut self, op: hierarchy::Op, cx: &mut Context<Self>) {
+        self.refused = None;
+        let asked = cx.host().ask::<Submit<hierarchy::Hierarchy>>(op);
+        cx.land(asked, |view, sent, cx| {
+            view.refused = view::design::failure(&sent);
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn landed_in(&mut self, address: String, landing: Landing, cx: &mut Context<Self>) {
+        let filing = match landing {
+            Landing::Ungrouped => return self.unfile(address, cx),
+            Landing::Into(holder) => Filing {
+                address,
+                parent: holder.parent(),
+                spot: Place::Last,
+            },
+            Landing::After(holder, sibling) => Filing {
+                address,
+                parent: holder.parent(),
+                spot: Place::After(Child::Entry(sibling)),
+            },
+        };
+        self.file(vec![filing], cx);
+    }
+
+    pub(crate) fn holder_of(&self, address: &str) -> Option<Holder> {
+        (self.levels.iter()).find_map(|(holder, level)| {
+            let rows = level.shown()?;
+            rows.entries()
+                .iter()
+                .any(|held| held == address)
+                .then(|| holder.clone())
+        })
+    }
+}
+
+fn listed_item(row: &FolderRow) -> (String, String) {
+    match row {
+        FolderRow::Item(listed) => (listed.item.clone(), listed.title.clone()),
+        FolderRow::Folder { path, title, own } => {
+            (own.clone().unwrap_or(path.clone()), title.clone())
+        }
+    }
+}
+
+fn listed_address(program: &str, row: &FolderRow) -> Option<String> {
+    address(program, &listed_item(row).0)
+}

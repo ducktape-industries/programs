@@ -12,7 +12,8 @@ use crate::history;
 use crate::markdown::{self, Names, Node};
 use crate::search::Indexed;
 use crate::state::{
-    AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed,
+    ALONE, AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, ORDER, PAGES, PLACED, REMOVED,
+    Removed,
 };
 use crate::text::{self, Misfit};
 use crate::tree;
@@ -50,22 +51,40 @@ fn expired(landed_at: u64, height: u64) -> bool {
 }
 
 pub(crate) fn removed(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
-    let mut at = page.clone();
-    loop {
-        if REMOVED.has(ctx, &at.id) {
-            return Ok(true);
+    Ok(REMOVED.has(ctx, &page.id))
+}
+
+pub(crate) fn index_removed(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let walked = PAGES.range(ctx, &list)?;
+    for (page, row) in &walked.items {
+        if REMOVED.has(ctx, page) {
+            continue;
         }
-        let Some(parent) = at.parent else {
-            return Ok(false);
-        };
-        at = PAGES.get(ctx, &parent)?.ok_or_else(|| {
+        if let Some(removal) = removed_above(ctx, row)? {
+            REMOVED.put(ctx, page, &removal);
+        }
+    }
+    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(())
+}
+
+fn removed_above(ctx: &QueryCtx, page: &Page) -> Result<Option<Removed>, Error> {
+    let mut above = page.parent;
+    while let Some(parent) = above {
+        let cascaded = !ALONE.has(ctx, &parent);
+        if let Some(removal) = REMOVED.get(ctx, &parent)?.filter(|_| cascaded) {
+            return Ok(Some(removal));
+        }
+        let row = PAGES.get(ctx, &parent)?.ok_or_else(|| {
             corrupt(
                 PAGES.prefix(),
                 &parent.to_be_bytes(),
                 "a parent page with no row",
             )
         })?;
+        above = row.parent;
     }
+    Ok(None)
 }
 
 pub(crate) fn live(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> {
@@ -146,6 +165,7 @@ pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     }
     let height = ctx.env().height;
     REMOVED.put(ctx, &page, &Removed { by: sender, height });
+    ALONE.insert(ctx, &page);
     Ok(())
 }
 
@@ -753,5 +773,27 @@ pub(crate) fn pages(
         height: listed.height,
         items: listed.items.into_iter().flatten().collect(),
         next: listed.next,
+    })
+}
+
+pub(crate) fn pages_of(
+    ctx: &QueryCtx,
+    place: &Place,
+    pages: &[PageId],
+    list: &PageRequest,
+) -> Result<PageResponse<Listed>, Error> {
+    let scope = PageRequest::scope_of(&(place.clone(), pages.to_vec()));
+    let asked = list.listing(ctx, scope)?.slice(pages)?;
+    let mut items = Vec::new();
+    for page in asked.items {
+        let standing = live(ctx, page)?.is_some_and(|row| row.place == *place);
+        if standing {
+            items.extend(listed_page(ctx, page)?);
+        }
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items,
+        next: asked.next,
     })
 }

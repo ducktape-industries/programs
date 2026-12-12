@@ -1,6 +1,7 @@
 //! Pages' notifier: it posts no notices, and answers `notify.lists` and `notify.titles` with the
-//! pages each place holds, everyone's then the reader's own, in reading order: each place read whole
-//! while an ask is open, then the pages each block of pages wrote read alone.
+//! pages each place holds, everyone's then the reader's own, in id order: each place read whole
+//! while an ask is open, then the pages each block of pages wrote read alone. Which page sits under
+//! which is the workspace's, which the sidebar reads itself.
 use std::collections::BTreeMap;
 
 use pages::{PageId, Place};
@@ -155,7 +156,7 @@ impl PagesLists {
     }
 
     fn read_spots(&mut self, place: Place, asked: Vec<PageId>, cx: &mut Context<Self>) {
-        let read = places::spots_of(cx.host(), place.clone(), asked.clone());
+        let read = places::listed_of(cx.host(), place.clone(), asked.clone());
         cx.land(read, move |lists, read, cx| {
             if let Err(refused) = &read {
                 let refused = format!("Pages: the pages a block wrote refused: {refused}");
@@ -181,19 +182,18 @@ impl PagesLists {
     }
 
     fn rows_of(&self) -> Option<Result<Vec<ListRow>, String>> {
-        let shared = self.shared.as_ref()?.found()?;
+        let shared = self.shared.as_ref()?.listed()?;
         let home = match self.account {
-            Some(Some(_)) => self.home.as_ref()?.found()?,
-            _ => Ok(Vec::new()),
+            Some(Some(_)) => self.home.as_ref()?.listed()?,
+            _ => Ok(&[][..]),
         };
-        let (mut found, home) = match (shared, home) {
+        let (shared, home) = match (shared, home) {
             (Ok(shared), Ok(home)) => (shared, home),
             (Err(why), _) | (_, Err(why)) => return Some(Err(why.to_string())),
         };
-        found.extend(home);
-        let rows = found.into_iter().map(|found| ListRow {
-            item: found.page.to_string(),
-            title: words::shown_title(&found.title),
+        let rows = shared.iter().chain(home).map(|listed| ListRow {
+            item: listed.page.id.to_string(),
+            title: words::shown_title(&listed.title),
         });
         Some(Ok(rows.collect()))
     }
@@ -269,26 +269,32 @@ mod tests {
         let read = shared.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| {
             let held = read.borrow().clone();
-            let items = match query {
-                Query::Spots {
+            fn page<T>(items: Vec<T>) -> PageResponse<T> {
+                PageResponse {
+                    height: 3,
+                    items,
+                    next: None,
+                }
+            }
+            Ok(match query {
+                Query::Placed {
                     place: Place::Shared,
                     ..
-                } => held,
-                Query::SpotsOf {
+                } => Reply::Pages(page(held.into_iter().map(|spot| spot.listed).collect())),
+                Query::Placed { .. } => Reply::Pages(page(Vec::new())),
+                Query::PagesOf {
                     place: Place::Shared,
                     pages,
                     ..
-                } => (held.into_iter())
-                    .filter(|spot| pages.contains(&spot.listed.page.id))
-                    .collect(),
-                Query::Spots { .. } | Query::SpotsOf { .. } => Vec::new(),
+                } => Reply::Pages(page(
+                    (held.into_iter())
+                        .filter(|spot| pages.contains(&spot.listed.page.id))
+                        .map(|spot| spot.listed)
+                        .collect(),
+                )),
+                Query::PagesOf { .. } => Reply::Pages(page(Vec::new())),
                 _ => return Err(view::host::malformed("not asked in this test".to_owned())),
-            };
-            Ok(Reply::Spots(PageResponse {
-                height: 3,
-                items,
-                next: None,
-            }))
+            })
         });
         let node = host.stream::<Changes<pages::Pages>>();
         let list_asks = host.stream::<WatchListAsks>();
@@ -340,7 +346,7 @@ mod tests {
         let whole = |query: &&Query| {
             matches!(
                 query,
-                Query::Spots {
+                Query::Placed {
                     place: Place::Shared,
                     ..
                 }

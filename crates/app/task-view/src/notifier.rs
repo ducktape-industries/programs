@@ -1,13 +1,16 @@
 //! Tasks' notifier: the sidebar's `notify.titles`, each task asked titled as its tab names it, read
-//! once when asked and again when a block of task writes that task's row.
+//! once when asked and again when a block of task writes that task's row, and `notify.lists`.
 use std::collections::{BTreeMap, BTreeSet};
 
 use view::Notifier;
-use view::methods::{AnswerTitles, Change, TitleAsked, TitleAsks, WatchTitleAsks, refusal};
+use view::methods::{
+    AnswerTitles, Change, TitleAsked, TitleAsks, WatchListAsks, WatchTitleAsks, refusal,
+};
 use view::prelude::*;
 
 use crate::words::{route_of, tab_title};
 
+mod lists;
 #[cfg(test)]
 mod tests;
 
@@ -18,6 +21,7 @@ pub struct TaskTitles {
     titles: BTreeMap<String, String>,
     owed: BTreeSet<String>,
     reading: bool,
+    open: lists::OpenTasks,
 }
 
 impl Notifier for TaskTitles {
@@ -30,6 +34,12 @@ impl Notifier for TaskTitles {
             Ok(asked) => titles.asked(asked, cx),
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => log_refused(cx, "the title asks", &refused),
+        })
+        .detach();
+        cx.follow::<WatchListAsks>((), |titles, asked, cx| match asked {
+            Ok(asked) => titles.list_asked(asked, cx),
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the list asks", &refused),
         })
         .detach();
         cx.follow::<Changes<::task::Task>>((), |titles, change, cx| match change {
@@ -62,6 +72,7 @@ impl TaskTitles {
     }
 
     fn task_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
+        let open_moved = (change.as_ref()).is_none_or(|change| self.open.moved(change));
         let asked_now = self.asks.items();
         let moved: Vec<String> = match change {
             None => asked_now.into_iter().collect(),
@@ -76,6 +87,9 @@ impl TaskTitles {
         };
         self.owed.extend(moved);
         self.read(cx);
+        if open_moved {
+            self.read_open(cx);
+        }
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {

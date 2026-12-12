@@ -178,8 +178,7 @@ fn room_label(channel: &str, author: &Principal, names: &Names, rooms: &Rooms) -
     let Some(name) = rooms.name(channel) else {
         return channel.to_owned();
     };
-    let leaf = name.rsplit_once('/').map_or(name, |(_, leaf)| leaf);
-    leaf.split(" · ").next().unwrap_or(leaf).trim().to_owned()
+    name.split(" · ").next().unwrap_or(name).trim().to_owned()
 }
 
 pub(crate) fn draw(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
@@ -255,7 +254,7 @@ mod tests {
     }
 
     fn label(bound: Option<harness::Place>, current: bool) -> String {
-        let rooms = Rooms::new("chain", [("j-763".into(), "jobs/j-763 · Fix it".into())]);
+        let rooms = Rooms::new("chain", [("j-763".into(), "j-763 · Fix it".into())]);
         let author = Principal::Account(21);
         origin(
             &facts(bound, current, None),

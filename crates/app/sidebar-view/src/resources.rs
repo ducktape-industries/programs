@@ -1,13 +1,15 @@
-//! Resources: every program on the rail at the first level, a program's list unfolding under it in
-//! place and each of its folders the same, the lines above staying as they were. It holds nothing:
-//! the sidebar hands it the lines it draws and hears each press it raises.
+//! The lines the sidebar draws for Workspace and Resources: a folder head or an entry with its
+//! fold, a program and its list a level down, a section head and a level's end. It holds nothing:
+//! the sidebar hands it the lines it draws and hears each press, fold, menu and bounds it raises.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
 use view::prelude::*;
-use view::{AnyElement, Div, Stateful};
+use view::{AnyElement, Div, Point, Stateful};
 
-/// One line of Resources.
+use crate::workspace::Holder;
+
+/// One line of Workspace or Resources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
     Shelf {
@@ -21,16 +23,18 @@ pub(crate) enum Line {
         lists: bool,
         unfolded: bool,
     },
-    Own {
+    Folder {
+        folder: u64,
+        name: String,
+        unfolded: bool,
+    },
+    Filed {
+        address: String,
         program: String,
         item: String,
         title: String,
         icon: Option<String>,
-    },
-    Folder {
-        program: String,
-        path: String,
-        title: String,
+        holds: bool,
         unfolded: bool,
     },
     Entry {
@@ -39,6 +43,10 @@ pub(crate) enum Line {
         title: String,
         icon: Option<String>,
     },
+    Head(&'static str, &'static str),
+    Refused(String),
+    Held(Holder, String, bool),
+    Naming,
     End {
         program: String,
         folder: Option<String>,
@@ -47,41 +55,77 @@ pub(crate) enum Line {
     },
 }
 
-/// What Resources raises to the sidebar: a line pressed, a line under the pointer.
+impl Line {
+    pub(crate) fn id(&self) -> String {
+        match self {
+            Line::Shelf { name, .. } => format!("shelf-{name}"),
+            Line::Program { program, .. } => format!("program-{program}"),
+            Line::Folder { folder, .. } => format!("folder-{folder}"),
+            Line::Filed { address, .. } => format!("filed-{address}"),
+            Line::Entry { program, item, .. } => format!("entry-{program}/{item}"),
+            Line::Head(id, _) => format!("head-{id}"),
+            Line::Held(holder, ..) => format!("held-end-{holder:?}"),
+            Line::Naming => "folder-naming".to_owned(),
+            Line::Refused(_) => "workspace-refused".to_owned(),
+            Line::End { program, .. } => format!("fold-end-{program}"),
+        }
+    }
+}
+
+/// What a line raises to the sidebar: pressed, under the pointer, its fold pressed, its menu asked
+/// for at a point, or where it was drawn.
 pub(crate) enum Raised {
     Pressed(usize),
     Hovered(usize),
+    Folded(usize),
+    Menu(usize, Point<Pixels>),
+    Drawn(usize, Bounds<Pixels>),
 }
 
 pub(crate) type Raise = Rc<dyn Fn(&Raised, &mut Window, &mut App)>;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn line(
     at: usize,
     depth: usize,
     line: &Line,
     active: bool,
+    landing: bool,
     ladder: &Ladder,
     theme: &Theme,
     raise: &Raise,
 ) -> AnyElement {
-    let id = match line {
-        Line::Shelf { name, .. } => format!("shelf-{name}"),
-        Line::Program { program, .. } => format!("program-{program}"),
-        Line::Own { program, item, .. } => format!("own-{program}/{item}"),
-        Line::Folder { program, path, .. } => format!("folder-{program}/{path}"),
-        Line::Entry { program, item, .. } => format!("entry-{program}/{item}"),
-        Line::End {
-            program, folder, ..
-        } => match folder {
-            None => format!("fold-end-{program}"),
-            Some(path) => format!("fold-end-{program}/{path}"),
-        },
-    };
+    let id = line.id();
     let row = match line {
-        Line::Shelf { name, unfolded } => folder(id, name, *unfolded, depth, active, ladder, theme),
-        Line::Folder {
-            title, unfolded, ..
-        } => folder(id, title, *unfolded, depth, active, ladder, theme),
+        Line::Head(id, label) => {
+            let head = design::section_head(*id, *label, ladder, theme);
+            let drawn = raise.clone();
+            let placed = sensor(format!("bounds-head-{id}"), div().size_full())
+                .absolute()
+                .inset_0()
+                .on_bounds(
+                    move |bounds: &Bounds<Pixels>, window: &mut Window, app: &mut App| {
+                        drawn(&Raised::Drawn(at, *bounds), window, app)
+                    },
+                );
+            let head = div()
+                .id(SharedString::from(line.id()))
+                .relative()
+                .child(head)
+                .child(placed);
+            let head = match landing {
+                true => head.border_b_2().border_color(theme.accent),
+                false => head,
+            };
+            return head.into_any_element();
+        }
+        Line::Naming => return div().into_any_element(),
+        Line::Shelf { name, unfolded } => {
+            folder(id.clone(), name, *unfolded, depth, active, ladder, theme)
+        }
+        Line::Folder { name, unfolded, .. } => {
+            folder(id.clone(), name, *unfolded, depth, active, ladder, theme)
+        }
         Line::Program {
             label,
             icon,
@@ -100,30 +144,106 @@ pub(crate) fn line(
                 false => row,
             }
         }
-        Line::Own { title, icon, .. } => item(id, icon, title, true, depth, active, ladder, theme),
+        Line::Filed {
+            title,
+            icon,
+            holds,
+            unfolded,
+            ..
+        } => match holds {
+            true => {
+                let (opens, folds) = (raise.clone(), raise.clone());
+                let body = div()
+                    .id(SharedString::from(format!("{id}-opens")))
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(design::space::SM)
+                    .role(view::Role::Button)
+                    .aria_label(title.clone())
+                    .cursor_pointer()
+                    .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+                        opens(&Raised::Pressed(at), window, app)
+                    });
+                let fold = div()
+                    .id(SharedString::from(format!("{id}-folds")))
+                    .role(view::Role::Button)
+                    .aria_label(match unfolded {
+                        true => "Fold",
+                        false => "Unfold",
+                    })
+                    .cursor_pointer()
+                    .child(design::sidebar_fold(
+                        format!("{id}-fold"),
+                        *unfolded,
+                        ladder,
+                        theme,
+                    ))
+                    .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+                        folds(&Raised::Folded(at), window, app)
+                    });
+                let row = indented(
+                    design::sidebar_row(id.clone(), active, ladder, theme),
+                    depth,
+                );
+                row.aria_expanded(*unfolded)
+                    .child(lead_title(body, icon, title, false, ladder, theme))
+                    .child(fold)
+            }
+            false => item(id.clone(), icon, title, false, depth, active, ladder, theme),
+        },
         Line::Entry { title, icon, .. } => {
-            item(id, icon, title, false, depth, active, ladder, theme)
+            item(id.clone(), icon, title, false, depth, active, ladder, theme)
         }
-        Line::End { words, .. } => indented(design::sidebar_row(id, active, ladder, theme), depth)
-            .child(design::sidebar_caption(words.clone(), theme)),
+        Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => indented(
+            design::sidebar_row(id.clone(), active, ladder, theme),
+            depth,
+        )
+        .child(design::sidebar_caption(words.clone(), theme)),
     };
-    let presses = !matches!(line, Line::End { more: false, .. });
+    let presses = !matches!(
+        line,
+        Line::End { more: false, .. } | Line::Held(_, _, false) | Line::Filed { holds: true, .. }
+    );
     let name = match line {
-        Line::Shelf { name, .. } => name.clone(),
+        Line::Shelf { name, .. } | Line::Folder { name, .. } => name.clone(),
         Line::Program { label, .. } => label.clone(),
-        Line::Own { title, .. } | Line::Folder { title, .. } | Line::Entry { title, .. } => {
-            title.clone()
-        }
-        Line::End { words, .. } => words.clone(),
+        Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
+        Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => words.clone(),
+        Line::Head(_, label) => (*label).to_owned(),
+        Line::Naming => String::new(),
     };
-    let (pressed, hovered) = (raise.clone(), raise.clone());
-    let row = row.aria_label(name).aria_selected(active).on_hover(
-        move |over: &bool, window: &mut Window, app: &mut App| {
+    let (pressed, hovered, drawn, menu) =
+        (raise.clone(), raise.clone(), raise.clone(), raise.clone());
+    let placed = sensor(format!("bounds-{id}"), div().size_full())
+        .absolute()
+        .inset_0()
+        .on_bounds(
+            move |bounds: &Bounds<Pixels>, window: &mut Window, app: &mut App| {
+                drawn(&Raised::Drawn(at, *bounds), window, app)
+            },
+        );
+    let row = match landing {
+        true => row.border_b_2().border_color(theme.accent),
+        false => row,
+    };
+    let row = row
+        .relative()
+        .child(placed)
+        .aria_label(name)
+        .aria_selected(active)
+        .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
             if *over {
                 hovered(&Raised::Hovered(at), window, app)
             }
-        },
-    );
+        })
+        .on_mouse_down(
+            MouseButton::Right,
+            move |event: &MouseDownEvent, window: &mut Window, app: &mut App| {
+                menu(&Raised::Menu(at, event.position), window, app)
+            },
+        );
     let row = match presses {
         true => row.cursor_pointer().on_click(
             move |_: &ClickEvent, window: &mut Window, app: &mut App| {
@@ -167,17 +287,28 @@ fn item(
     theme: &Theme,
 ) -> Stateful<Div> {
     let row = indented(design::sidebar_row(id, active, ladder, theme), depth);
-    let row = match icon {
+    lead_title(row, icon, title, strong, ladder, theme)
+}
+
+fn lead_title<E: ParentElement>(
+    into: E,
+    icon: &Option<String>,
+    title: &str,
+    strong: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> E {
+    let into = match icon {
         Some(icon) => {
             let drawn = view::svg()
                 .path(icon.clone())
                 .size(ladder.icon_row)
                 .flex_none();
-            row.child(design::sidebar_lead(drawn, strong, theme))
+            into.child(design::sidebar_lead(drawn, strong, theme))
         }
-        None => row,
+        None => into,
     };
-    row.child(
+    into.child(
         design::sidebar_title(title.to_owned(), strong, theme)
             .flex_1()
             .min_w_0(),

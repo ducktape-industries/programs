@@ -65,7 +65,10 @@ fn both_lists_hold_every_room_the_rules_list_for_the_reader() {
         every,
         "opened or not, listened to or not"
     );
-    assert!(cx.find("chat-rooms-folder-jobs").is_some());
+    assert!(
+        cx.find("chat-rooms-folder-jobs").is_none(),
+        "a name's `/` makes no folder"
+    );
     assert!(
         cx.find("chat-rooms-category-Teams").is_none(),
         "a category meta files nothing"
@@ -401,7 +404,7 @@ fn foldered_network(cx: &TestAppContext) {
 }
 
 #[test]
-fn a_room_the_reader_never_opened_is_listed_once_in_its_folder() {
+fn a_room_the_reader_never_opened_is_listed_once_by_its_whole_name() {
     let (mut cx, view) = phone();
     foldered_network(&cx);
     cx.update(&view, |chat, _, cx| chat.load_channels(cx));
@@ -411,13 +414,13 @@ fn a_room_the_reader_never_opened_is_listed_once_in_its_folder() {
         let lines = chat.lines(&list.channels);
         let lines = lines.iter().map(|line| match line {
             crate::room_list::Line::Room { info, .. } => info.channel.id.clone(),
-            crate::room_list::Line::Folder(folder) => format!("{}/", folder.path),
+            crate::room_list::Line::Folder(folder) => format!("{}/", folder.name),
         });
         lines.collect::<Vec<_>>().join(" ")
     });
     assert_eq!(
-        drawn,
-        "jobs/ j-140 j-097 j-111 pr/ forge:programs:340 forge:programs:341 random"
+        drawn, "j-140 j-097 j-111 forge:programs:340 forge:programs:341 random",
+        "nothing the workspace files, so no folder: a name's `/` makes none"
     );
     let rooms = [
         "j-140",
@@ -441,10 +444,7 @@ fn a_room_the_reader_never_opened_is_listed_once_in_its_folder() {
             let row = format!("chat-{tree}-channel-{room}");
             assert!(cx.find(&row).is_some(), "{room} on the {tree}");
         }
-        assert!(cx.find(&format!("chat-{tree}-folder-jobs")).is_some());
-        assert!(cx.find(&format!("chat-{tree}-folder-pr")).is_some());
-        assert_eq!(said(&cx, "jobs"), 1, "jobs/ once on the {tree}");
-        assert_eq!(said(&cx, "pr"), 1, "pr/ once on the {tree}");
+        assert_eq!(said(&cx, "jobs"), 0, "no name folder on the {tree}");
         let more = cx.texts().iter().any(|text| text.contains("more channel"));
         assert!(!more, "no more row on the {tree}: {:?}", cx.texts());
     }
