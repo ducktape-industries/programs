@@ -2,6 +2,7 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use crate::Pages;
+use crate::diagrams::{Shown, Zoom};
 use crate::doc::Doc;
 use crate::sync::{Sync, Tree};
 
@@ -9,6 +10,7 @@ const CHAIN: &str = "dognet#b5b6ea90";
 const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
 const OTHER: &str = "flowchart LR\n  C[Here] --> D[There]";
 const EDITED: &str = "flowchart LR\n  A[Start] --> B[End] --> C[Later]";
+const ROOMY: f32 = 100_000.;
 
 fn page() -> pages::Page {
     pages::Page {
@@ -75,7 +77,24 @@ fn refuses(cx: &TestAppContext) {
         .refuse::<MeasureText>("unknown_request", "a host before level 60");
 }
 
-fn opened_with(
+fn room_of(block: u64) -> String {
+    format!("pages-diagram-{block}-room")
+}
+
+fn roomed(cx: &mut TestAppContext, block: u64, width: f32) {
+    cx.simulate_bounds(&room_of(block), (0., 0.), (width, 400.));
+    cx.run_until_parked();
+}
+
+fn every_room_heard(cx: &mut TestAppContext) {
+    for block in [6, 7] {
+        if cx.find(&room_of(block)).is_some() {
+            roomed(cx, block, ROOMY);
+        }
+    }
+}
+
+fn opened_unroomed(
     lang: &str,
     first: &str,
     host: fn(&TestAppContext),
@@ -87,6 +106,16 @@ fn opened_with(
     host(&cx);
     let pages = cx.open::<Pages>();
     shown(&mut cx, &pages, blocks(lang, first), 1);
+    (cx, pages)
+}
+
+fn opened_with(
+    lang: &str,
+    first: &str,
+    host: fn(&TestAppContext),
+) -> (TestAppContext, Entity<Pages>) {
+    let (mut cx, pages) = opened_unroomed(lang, first, host);
+    every_room_heard(&mut cx);
     (cx, pages)
 }
 
@@ -106,6 +135,35 @@ fn asked(cx: &TestAppContext) -> Vec<Vec<String>> {
     (cx.host().requests::<MeasureText>().iter())
         .map(|runs| runs.iter().map(|run| run.text.clone()).collect())
         .collect()
+}
+
+fn true_width(cx: &mut TestAppContext, pages: &Entity<Pages>) -> f32 {
+    cx.update(pages, |view, _, _| match view.diagram(6, FLOW).shown {
+        Some(Shown::Drawn(drawing)) => drawing.width,
+        shown => panic!("not drawn: {shown:?}"),
+    })
+}
+
+fn zoom(cx: &mut TestAppContext, pages: &Entity<Pages>) -> Option<Zoom> {
+    cx.update(pages, |view, _, _| view.diagram(6, FLOW).zoom)
+}
+
+fn drawn_width(cx: &TestAppContext) -> f32 {
+    view::testing::drawn_px(cx.style("pages-diagram-6-drawing").size.width)
+        .expect("the drawing draws its own width")
+}
+
+fn near(one: f32, other: f32) -> bool {
+    (one - other).abs() <= 1e-3 * other.abs().max(1.)
+}
+
+fn pinched(cx: &mut TestAppContext, delta: f32) {
+    let pinch = PinchEvent {
+        delta,
+        ..Default::default()
+    };
+    cx.simulate_pinch("pages-diagram-6", pinch);
+    cx.run_until_parked();
 }
 
 #[test]
@@ -136,6 +194,7 @@ fn the_switch_shows_the_source_and_the_drawing_again() {
     cx.simulate_click("pages-diagram-6-switch");
     cx.run_until_parked();
     assert!(drawn(&cx, 6));
+    assert!(cx.has_text("Start"), "its room is kept: {:?}", cx.texts());
     assert_eq!(asked(&cx).len(), 1, "the drawing was kept");
 }
 
@@ -168,4 +227,77 @@ fn a_block_the_reader_edits_stays_on_its_source_and_only_new_labels_are_measured
     assert!(drawn(&cx, 6), "left, the edit is drawn");
     assert!(cx.has_text("Later"), "{:?}", cx.texts());
     assert_eq!(asked(&cx)[1], ["Later"]);
+}
+
+#[test]
+fn a_drawing_waits_for_the_room_layout_gives_it_and_then_fills_that_width() {
+    let (mut cx, pages) = opened_unroomed("mermaid", FLOW, measures);
+    assert!(drawn(&cx, 6));
+    assert!(!cx.has_text("Start"), "nothing is drawn before layout");
+    let width = true_width(&mut cx, &pages);
+    roomed(&mut cx, 6, width / 4.);
+    assert!(cx.has_text("Start"), "{:?}", cx.texts());
+    assert!(near(drawn_width(&cx), width / 4.), "{}", drawn_width(&cx));
+    roomed(&mut cx, 6, width / 2.);
+    assert!(near(drawn_width(&cx), width / 2.), "a wider room refits it");
+}
+
+#[test]
+fn a_drawing_narrower_than_its_room_keeps_its_true_size_and_offers_no_zoom() {
+    let (mut cx, pages) = opened_unroomed("mermaid", FLOW, measures);
+    let width = true_width(&mut cx, &pages);
+    roomed(&mut cx, 6, width * 2.);
+    assert!(near(drawn_width(&cx), width));
+    assert!(cx.find("pages-diagram-6-grow").is_none());
+    assert!(cx.find("pages-diagram-6-shrink").is_none());
+}
+
+#[test]
+fn the_buttons_zoom_between_the_rooms_width_and_the_true_size() {
+    let (mut cx, pages) = opened_unroomed("mermaid", FLOW, measures);
+    let width = true_width(&mut cx, &pages);
+    roomed(&mut cx, 6, width / 4.);
+    let at = |zoom: Option<Zoom>| zoom.map(|zoom| zoom.scale).unwrap();
+    cx.simulate_click("pages-diagram-6-grow");
+    cx.run_until_parked();
+    assert!(near(at(zoom(&mut cx, &pages)), 0.5));
+    assert!(
+        near(drawn_width(&cx), width / 2.),
+        "wider than its room, it scrolls"
+    );
+    cx.simulate_click("pages-diagram-6-grow");
+    cx.run_until_parked();
+    assert!(
+        near(at(zoom(&mut cx, &pages)), 1.),
+        "no larger than its true size"
+    );
+    assert!(!zoom(&mut cx, &pages).unwrap().grows());
+    cx.simulate_click("pages-diagram-6-shrink");
+    cx.run_until_parked();
+    cx.simulate_click("pages-diagram-6-shrink");
+    cx.run_until_parked();
+    assert!(
+        near(at(zoom(&mut cx, &pages)), 0.25),
+        "no smaller than its room"
+    );
+    assert!(!zoom(&mut cx, &pages).unwrap().shrinks());
+    assert!(near(drawn_width(&cx), width / 4.));
+    roomed(&mut cx, 6, width / 8.);
+    assert!(
+        near(drawn_width(&cx), width / 8.),
+        "zoomed back to fit, it follows a narrower room"
+    );
+}
+
+#[test]
+fn a_pinch_zooms_by_its_delta_within_the_same_ends() {
+    let (mut cx, pages) = opened_unroomed("mermaid", FLOW, measures);
+    let width = true_width(&mut cx, &pages);
+    roomed(&mut cx, 6, width / 4.);
+    pinched(&mut cx, 1.);
+    assert!(near(zoom(&mut cx, &pages).unwrap().scale, 0.5));
+    pinched(&mut cx, 3.);
+    assert!(near(zoom(&mut cx, &pages).unwrap().scale, 1.));
+    pinched(&mut cx, -0.9);
+    assert!(near(zoom(&mut cx, &pages).unwrap().scale, 0.25));
 }

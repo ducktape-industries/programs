@@ -60,7 +60,7 @@ fn an_arrowhead_lies_inside_its_edges_box() {
         "{boxed:?}"
     );
     assert_eq!(
-        boxed.commands.len(),
+        boxed.commands(1.).len(),
         2,
         "the edge and its head share one canvas"
     );
@@ -97,7 +97,8 @@ fn a_rotated_rect_paints_as_its_turned_corners() {
     };
     shape.rect(&bbox, 0., turned, Some(black()), None);
     let boxed = shape.boxed().unwrap();
-    let CanvasCommand::Draw { shape, .. } = &boxed.commands[0] else {
+    let commands = boxed.commands(1.);
+    let CanvasCommand::Draw { shape, .. } = &commands[0] else {
         panic!("a draw")
     };
     assert!(matches!(shape, CanvasShape::Path(_)), "{shape:?}");
@@ -120,6 +121,37 @@ fn an_arc_ends_where_it_was_drawn_to() {
     assert!((end.x - 0.).abs() < 1e-9, "{end:?}");
     assert!((end.y - 10.).abs() < 1e-9, "{end:?}");
     assert_eq!(cubics.len(), 1, "a quarter turn is one cubic");
+}
+
+#[test]
+fn a_box_paints_its_marks_at_the_scale_its_block_is_shown_at() {
+    let mut shape = Shape::default();
+    let bbox = rusty_mermaid_core::BBox {
+        x: 50.,
+        y: 20.,
+        width: 40.,
+        height: 10.,
+    };
+    shape.rect(&bbox, 2., Affine::IDENTITY, Some(black()), stroke(2.));
+    let boxed = shape.boxed().unwrap();
+    assert_eq!((boxed.origin, boxed.size), ([29., 14.], [42., 12.]));
+    let commands = boxed.commands(0.5);
+    let [CanvasCommand::Draw { shape, stroke, .. }] = &commands[..] else {
+        panic!("one draw: {commands:?}")
+    };
+    let CanvasShape::Rectangle {
+        position,
+        size,
+        radius,
+    } = shape
+    else {
+        panic!("a rectangle: {shape:?}")
+    };
+    assert_eq!(
+        (*position, *size, *radius),
+        ([0.5, 0.5], [20., 5.], [1.; 4])
+    );
+    assert_eq!(stroke.as_ref().map(|stroke| stroke.width), Some(1.));
 }
 
 #[test]

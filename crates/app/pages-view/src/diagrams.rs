@@ -1,5 +1,6 @@
 //! Mermaid code blocks drawn in the page: each source laid out once for the theme with the label
-//! sizes the host measured, and each block's choice of its source or its drawing, while the page is open.
+//! sizes the host measured, and each block's choice of its source or its drawing and the scale it is
+//! shown at (its room's width unless zoomed, between that and its true size), while the page is open.
 mod layout;
 mod palette;
 mod shapes;
@@ -17,6 +18,7 @@ pub(crate) use layout::{Drawing, Label, Piece};
 use layout::{Laid, Run, Sizes};
 
 const UNMEASURED: &str = "the host measured fewer labels than were asked";
+pub(crate) const STEP: f32 = 2.;
 
 pub(crate) fn draws(lang: &str) -> bool {
     lang.trim().eq_ignore_ascii_case("mermaid")
@@ -40,18 +42,49 @@ impl PartialEq for Shown {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Zoom {
+    pub(crate) scale: f32,
+    pub(crate) fit: f32,
+}
+
+impl Zoom {
+    fn of(room: f32, width: f32, chosen: Option<f32>) -> Self {
+        let fit = (room / width).min(1.);
+        let scale = chosen.map_or(fit, |chosen| chosen.clamp(fit, 1.));
+        Self { scale, fit }
+    }
+
+    pub(crate) fn zooms(&self) -> bool {
+        self.fit < 1.
+    }
+
+    pub(crate) fn shrinks(&self) -> bool {
+        self.scale > self.fit
+    }
+
+    pub(crate) fn grows(&self) -> bool {
+        self.scale < 1.
+    }
+}
+
+type Place = (pages::PageId, u64);
+
 #[derive(Default)]
 pub(crate) struct Diagrams {
     laid_for: Option<Theme>,
     sizes: Sizes,
     shown: HashMap<String, Shown>,
-    sources_chosen: BTreeSet<(pages::PageId, u64)>,
+    sources_chosen: BTreeSet<Place>,
+    rooms: HashMap<Place, f32>,
+    scales: HashMap<Place, f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Diagram {
     pub(crate) source_chosen: bool,
     pub(crate) shown: Option<Shown>,
+    pub(crate) zoom: Option<Zoom>,
 }
 
 fn shown_of(laid: Laid) -> Result<Shown, Vec<Run>> {
@@ -63,23 +96,66 @@ fn shown_of(laid: Laid) -> Result<Shown, Vec<Run>> {
 }
 
 impl Pages {
+    fn diagram_place(&self, row: u64) -> Option<Place> {
+        self.doc.as_ref().map(|doc| (doc.page.id, row))
+    }
+
     pub(crate) fn diagram(&self, row: u64, source: &str) -> Diagram {
-        let page = self.doc.as_ref().map(|doc| doc.page.id);
-        let chosen = &self.diagrams.sources_chosen;
+        let place = self.diagram_place(row);
+        let diagrams = &self.diagrams;
+        let shown = diagrams.shown.get(source).cloned();
+        let zoom = match (&shown, place) {
+            (Some(Shown::Drawn(drawing)), Some(place)) => {
+                let chosen = diagrams.scales.get(&place).copied();
+                let room = diagrams.rooms.get(&place);
+                room.map(|room| Zoom::of(*room, drawing.width, chosen))
+            }
+            _ => None,
+        };
         Diagram {
-            source_chosen: page.is_some_and(|page| chosen.contains(&(page, row))),
-            shown: self.diagrams.shown.get(source).cloned(),
+            source_chosen: place.is_some_and(|place| diagrams.sources_chosen.contains(&place)),
+            shown,
+            zoom,
         }
     }
 
     pub(crate) fn toggle_diagram_source(&mut self, row: u64, cx: &mut Context<Self>) {
-        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+        let Some(place) = self.diagram_place(row) else {
             return;
         };
         let chosen = &mut self.diagrams.sources_chosen;
-        if !chosen.remove(&(page, row)) {
-            chosen.insert((page, row));
+        if !chosen.remove(&place) {
+            chosen.insert(place);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn heard_diagram_room(&mut self, row: u64, room: f32, cx: &mut Context<Self>) {
+        let Some(place) = self.diagram_place(row) else {
+            return;
+        };
+        if self.diagrams.rooms.insert(place, room) != Some(room) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn zoom_diagram(&mut self, row: u64, by: f32, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else {
+            return;
+        };
+        let place = (doc.page.id, row);
+        let Some(source) = doc.row(row).map(|row| row.field.text()) else {
+            return;
+        };
+        let Some(zoom) = self.diagram(row, &source).zoom else {
+            return;
+        };
+        let scale = (zoom.scale * by).clamp(zoom.fit, 1.);
+        let scales = &mut self.diagrams.scales;
+        match scale > zoom.fit {
+            true => scales.insert(place, scale),
+            false => scales.remove(&place),
+        };
         cx.notify();
     }
 

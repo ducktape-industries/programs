@@ -1,5 +1,6 @@
 //! Scene geometry as canvas commands: each primitive with its group's transform applied, painted in
-//! a box of its own that holds every point it draws, widened by half its widest stroke.
+//! a box of its own that holds every point it draws, widened by half its widest stroke, and drawn at
+//! the scale its block is shown at.
 use gpui::{Hsla, Rgba};
 use rusty_mermaid_core::{self as mermaid, MarkerPath, PathSegment, Point};
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -82,7 +83,7 @@ impl Affine {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Seg {
     Move(Point),
     Line(Point),
@@ -96,7 +97,7 @@ enum Seg {
     Close,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Geometry {
     Rect {
         at: Point,
@@ -110,14 +111,14 @@ enum Geometry {
     Path(Vec<Seg>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stroke {
     pub color: Hsla,
     pub width: f64,
     pub dash: Vec<f64>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Mark {
     geometry: Geometry,
     fill: Option<Hsla>,
@@ -133,7 +134,17 @@ pub struct Shape {
 pub struct Boxed {
     pub origin: [f32; 2],
     pub size: [f32; 2],
-    pub commands: Vec<CanvasCommand>,
+    marks: Vec<Mark>,
+}
+
+impl Boxed {
+    pub fn commands(&self, scale: f32) -> Vec<CanvasCommand> {
+        let origin = Point::new(f64::from(self.origin[0]), f64::from(self.origin[1]));
+        let scale = f64::from(scale);
+        (self.marks.iter())
+            .map(|mark| mark.command(origin, scale))
+            .collect()
+    }
 }
 
 impl Shape {
@@ -277,7 +288,7 @@ impl Shape {
         });
     }
 
-    pub fn boxed(&self) -> Option<Boxed> {
+    pub fn boxed(self) -> Option<Boxed> {
         let points: Vec<Point> = self.marks.iter().flat_map(Mark::reach).collect();
         let half_stroke = (self.marks.iter())
             .filter_map(|mark| mark.stroke.as_ref())
@@ -298,11 +309,10 @@ impl Shape {
         if paints_nothing {
             return None;
         }
-        let commands = self.marks.iter().map(|mark| mark.command(origin)).collect();
         Some(Boxed {
             origin: [origin.x as f32, origin.y as f32],
             size: [size[0] as f32, size[1] as f32],
-            commands,
+            marks: self.marks,
         })
     }
 }
@@ -318,8 +328,13 @@ impl Mark {
         }
     }
 
-    fn command(&self, origin: Point) -> CanvasCommand {
-        let at = |p: Point| [(p.x - origin.x) as f32, (p.y - origin.y) as f32];
+    fn command(&self, origin: Point, scale: f64) -> CanvasCommand {
+        let at = |p: Point| {
+            [
+                ((p.x - origin.x) * scale) as f32,
+                ((p.y - origin.y) * scale) as f32,
+            ]
+        };
         let shape = match &self.geometry {
             Geometry::Rect {
                 at: corner,
@@ -327,23 +342,25 @@ impl Mark {
                 radius,
             } => CanvasShape::Rectangle {
                 position: at(*corner),
-                size: [size[0] as f32, size[1] as f32],
-                radius: [*radius as f32; 4],
+                size: [(size[0] * scale) as f32, (size[1] * scale) as f32],
+                radius: [(radius * scale) as f32; 4],
             },
             Geometry::Circle { center, radius } => CanvasShape::Circle {
                 center: at(*center),
-                radius: *radius as f32,
+                radius: (radius * scale) as f32,
             },
             Geometry::Path(segments) => {
-                CanvasShape::Path(segments.iter().map(|seg| seg.canvas(&at)).collect())
+                CanvasShape::Path(segments.iter().map(|seg| seg.canvas(&at, scale)).collect())
             }
         };
         let stroke = self.stroke.as_ref().map(|stroke| CanvasStroke {
             color: stroke.color,
-            width: stroke.width as f32,
+            width: (stroke.width * scale) as f32,
             cap: CanvasLineCap::Butt,
             join: CanvasLineJoin::Round,
-            dash: stroke.dash.iter().map(|dash| *dash as f32).collect(),
+            dash: (stroke.dash.iter())
+                .map(|dash| (dash * scale) as f32)
+                .collect(),
             dash_offset: 0,
         });
         CanvasCommand::Draw {
@@ -369,7 +386,7 @@ impl Seg {
         }
     }
 
-    fn canvas(&self, at: &impl Fn(Point) -> [f32; 2]) -> CanvasSegment {
+    fn canvas(&self, at: &impl Fn(Point) -> [f32; 2], scale: f64) -> CanvasSegment {
         match self {
             Seg::Move(p) => CanvasSegment::Move(at(*p)),
             Seg::Line(p) => CanvasSegment::Line(at(*p)),
@@ -388,7 +405,7 @@ impl Seg {
                 rotation,
             } => CanvasSegment::Ellipse {
                 center: at(*center),
-                radius: [radius[0] as f32, radius[1] as f32],
+                radius: [(radius[0] * scale) as f32, (radius[1] * scale) as f32],
                 rotation: *rotation as f32,
                 start: 0.,
                 end: TAU as f32,
