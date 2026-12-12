@@ -42,6 +42,12 @@ mod tests {
     }
 
     #[test]
+    fn tasks_takes_its_task_conversations() {
+        let taken = view::wire::manifest::taken_type(task::PROGRAM, task::TASK);
+        assert_eq!(<crate::Tasks as view::View>::TAKES, [taken.as_str()]);
+    }
+
+    #[test]
     fn a_tab_title_leads_with_its_status() {
         assert_eq!(
             tab_title(Word::Active, 1111, "Op cards"),

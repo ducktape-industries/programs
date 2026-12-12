@@ -668,4 +668,10 @@ mod taken_routes {
         assert_eq!(super::change_of("app/851"), change);
         assert_eq!(super::change_of("app/src/lib.rs"), None);
     }
+
+    #[test]
+    fn forge_takes_its_change_conversations() {
+        let taken = view::wire::manifest::taken_type(forge::PROGRAM, forge::CHANGE_KIND);
+        assert_eq!(<crate::Forge as view::View>::TAKES, [taken.as_str()]);
+    }
 }

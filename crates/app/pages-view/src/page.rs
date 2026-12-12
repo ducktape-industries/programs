@@ -795,8 +795,24 @@ impl Making {
 }
 
 fn target_of_route(route: &str) -> Option<crate::edit::Target> {
-    let tail: Vec<&str> = route.trim_matches('/').split('/').collect();
-    crate::edit::target_of(&tail)
+    let route = route.trim_matches('/');
+    let tail: Vec<&str> = route.split('/').collect();
+    taken_target(route).or_else(|| crate::edit::target_of(&tail))
+}
+
+fn taken_target(route: &str) -> Option<crate::edit::Target> {
+    use crate::edit::Target;
+    let taken = view::wire::manifest::Taken::of_marked(route, pages::discussed::PAGE)?;
+    let page = ducklink::number(&taken.id)?;
+    match taken.anchor.first() {
+        Some((kind, block)) if kind == pages::discussed::BLOCK => {
+            Some(Target::Comments(page, ducklink::number(block)?))
+        }
+        Some((kind, run)) if kind == pages::discussed::RUN => {
+            Some(Target::Run(page, ducklink::number(run)?))
+        }
+        _ => Some(Target::Page(page)),
+    }
 }
 
 fn item_of(route: &str) -> String {
@@ -1552,5 +1568,58 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
         assert_eq!(back_to(&cx), to_list());
+    }
+}
+
+#[cfg(test)]
+mod taken_routes {
+    use super::target_of_route;
+    use crate::edit::Target;
+
+    #[test]
+    fn pages_takes_its_page_conversations() {
+        let taken = view::wire::manifest::taken_type(pages::PROGRAM, pages::discussed::PAGE);
+        assert_eq!(<crate::Pages as view::View>::TAKES, [taken.as_str()]);
+    }
+
+    #[test]
+    fn a_marked_route_opens_its_page_its_block_comments_or_its_run_and_a_page_link_keeps_its_meaning()
+     {
+        let marked = |id: &str, anchor: Vec<(String, String)>, seq: Option<u64>| {
+            let taken = view::wire::manifest::Taken {
+                id: id.to_owned(),
+                anchor,
+                seq,
+            };
+            taken.marked_route(pages::discussed::PAGE)
+        };
+        let block = || vec![(pages::discussed::BLOCK.to_owned(), "7".to_owned())];
+        assert_eq!(
+            target_of_route(&marked("42", block(), Some(3))),
+            Some(Target::Comments(42, 7))
+        );
+        assert_eq!(
+            target_of_route(&marked("42", block(), None)),
+            Some(Target::Comments(42, 7))
+        );
+        let run = vec![(pages::discussed::RUN.to_owned(), "2".to_owned())];
+        assert_eq!(
+            target_of_route(&marked("42", run, None)),
+            Some(Target::Run(42, 2))
+        );
+        assert_eq!(
+            target_of_route(&marked("42", Vec::new(), Some(7))),
+            Some(Target::Page(42))
+        );
+        assert_eq!(
+            target_of_route(&marked("42", Vec::new(), None)),
+            Some(Target::Page(42))
+        );
+        assert_eq!(target_of_route("42"), Some(Target::Page(42)));
+        assert_eq!(target_of_route("42/7"), Some(Target::Block(42, 7)));
+        assert_eq!(
+            target_of_route("42/7/comments"),
+            Some(Target::Comments(42, 7))
+        );
     }
 }

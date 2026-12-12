@@ -89,7 +89,9 @@ has since moved, as forge's merge gate then refuses it.
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge::change_link`,
 the same reading forge's link previews make), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
-conversation as `manifest::Taken`'s route, read by `Taken::of_taken`, which opens that change), `<repo>/<path>` on the default branch, or
+conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
+conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and
+it opens that change), `<repo>/<path>` on the default branch, or
 `<repo>/blob/<ref>/<path>` and `<repo>/tree/<ref>/<path>` on a branch, a tag or a
 commit. A ref with `/` in it is read against the refs the repository page reads
 whole: the longest run of whole segments that names a branch (else a tag) wins,
