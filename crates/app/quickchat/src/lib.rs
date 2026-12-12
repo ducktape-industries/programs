@@ -8,6 +8,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+pub mod view;
 
 pub use ::program::{AccountNumber, Principal};
 pub use discussed::{QUICKCHAT, UNTITLED, resource};

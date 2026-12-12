@@ -6338,11 +6338,13 @@ dependencies = [
 name = "quickchat-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "conversations",
  "ducklink",
  "identity",
  "quickchat",
  "serde",
+ "store",
  "view",
 ]
 

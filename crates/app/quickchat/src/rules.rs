@@ -9,7 +9,7 @@ use crate::{
     AccountNumber, PageRequest, PageResponse, QuickchatId, QuickchatRow, Stamp, Title, Titler,
 };
 
-fn newest_first(quickchat: QuickchatId) -> QuickchatId {
+pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
     QuickchatId::MAX - quickchat
 }
 

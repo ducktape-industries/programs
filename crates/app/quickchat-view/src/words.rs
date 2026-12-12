@@ -1,12 +1,24 @@
 //! How a quickchat is named on screen, the route that opens one, and the view's other words.
 
-pub const NONE_OPEN: &str = "No quickchat open";
-pub const NONE_OPEN_HINT: &str = "Open one from the Quickchat list in the sidebar.";
+pub const LIST: &str = "Quickchats";
+pub const NEW: &str = "New quickchat";
+pub const NONE_YET: &str = "No quickchats yet";
+pub const NONE_YET_HINT: &str = "Write below to start one.";
 pub const GONE: &str = "No such quickchat";
 pub const GONE_HINT: &str = "This network holds no quickchat by that number.";
 pub const READING: &str = "Reading…";
 pub const RENAME: &str = "Rename this quickchat";
 pub const CANCEL: &str = "Cancel";
+pub const BACK: &str = "Back to quickchats";
+pub const SEND: &str = "Send";
+pub const DRAFT: &str = "Ask…";
+pub const CHOOSE: &str = "Choose an agent";
+pub const CHOOSING: &str = "The agent new quickchats open with";
+pub const NO_AGENTS: &str = "No agent answers you on this network.";
+pub const UNSERVED: &str =
+    "This app can't start a quickchat here yet. Update the app, or ask from Spotlight.";
+pub const IN_DOUBT: &str =
+    "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 
 pub fn route_of(route: &str) -> Option<u64> {
     route.trim_matches('/').parse().ok()
@@ -17,6 +29,18 @@ pub fn agent(account: u64, name: Option<&str>) -> String {
         Some(name) => format!("with {name}"),
         None => format!("with account {account}"),
     }
+}
+
+pub fn ask(name: &str) -> String {
+    format!("Ask {name}…")
+}
+
+pub fn opens_with(name: &str) -> String {
+    format!("Opens a new quickchat with {name}, this app's quickchat agent on this network.")
+}
+
+pub fn account(number: u64) -> String {
+    format!("account {number}")
 }
 
 #[cfg(test)]

@@ -1,12 +1,15 @@
-//! The quickchat view and its notifier against a fake host: a routed quickchat's header and
-//! conversation, renaming it in place, and the reader's list and titles read again on each write.
+//! The quickchat view and its notifier against a fake host: the reader's quickchats beside the
+//! open one, read again only where a block wrote; the composer asking the app's quickchat agent;
+//! a routed quickchat's header, renamed in place; and the notifier's list and titles.
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
+use store::KeyCodec;
 use view::methods::{
-    AnswerList, AnswerTitles, HostRoute, HostSession, HostTitle, ListAsked, ListRow, Listing,
-    Session, TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks,
+    AnswerList, AnswerTitles, Change, HostChooseQuickchatAgent, HostQuickchatAgents, HostRandom,
+    HostRoute, HostSession, HostShowing, HostTitle, ListAsked, ListRow, Listing, QuickchatAgent,
+    QuickchatAgents, Session, Submitted, TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks,
 };
 use view::prelude::{Changes, Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
@@ -14,6 +17,7 @@ use view::testing::{TestAppContext, TestNotifier};
 use super::*;
 
 const ORTHORY: u64 = 15;
+const EDDY: u64 = 18;
 const TECH: u64 = 21;
 
 fn quickchat(id: u64, title: Option<&str>) -> QuickchatRow {
@@ -76,6 +80,22 @@ fn named(cx: &TestAppContext) {
         });
 }
 
+fn agents(chosen: Option<u64>) -> QuickchatAgents {
+    QuickchatAgents {
+        chosen,
+        answering: vec![
+            QuickchatAgent {
+                number: TECH,
+                name: "tech".into(),
+            },
+            QuickchatAgent {
+                number: 17,
+                name: "chief".into(),
+            },
+        ],
+    }
+}
+
 fn routed(held: &Held, route: &str) -> TestAppContext {
     let mut cx = TestAppContext::new();
     named(&cx);
@@ -88,22 +108,258 @@ fn routed(held: &Held, route: &str) -> TestAppContext {
         chain_id: "duckpond-725bcad1".into(),
         ..Session::default()
     });
+    cx.host()
+        .stream::<HostQuickchatAgents>()
+        .send(agents(Some(TECH)));
     cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
     cx
+}
+
+fn asked(cx: &TestAppContext) -> Vec<Query> {
+    cx.host().requests::<Asked<quickchat::Quickchat>>()
+}
+
+fn row_key(quickchat: u64) -> Vec<u8> {
+    let mut key = b"q/".to_vec();
+    quickchat.encode_key(&mut key);
+    key
+}
+
+fn listed_key(account: u64, quickchat: u64) -> Vec<u8> {
+    let mut key = b"m/".to_vec();
+    (account, u64::MAX - quickchat).encode_key(&mut key);
+    key
+}
+
+fn block(cx: &mut TestAppContext, keys: Vec<Vec<u8>>) {
+    cx.host()
+        .stream::<Changes<quickchat::Quickchat>>()
+        .send(Some(Change { height: 9, keys }));
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_reader_s_quickchats_list_newest_first_and_a_press_opens_one() {
+    let held: Held = Rc::new(RefCell::new(vec![
+        quickchat(7, Some("Slow release build")),
+        quickchat(8, None),
+    ]));
+    let mut cx = routed(&held, "");
+    let texts = cx.texts();
+    let at = |text: &str| texts.iter().position(|said| said == text);
+    let (newest, older) = (at(quickchat::UNTITLED), at("Slow release build"));
+    assert!(newest.is_some() && newest < older, "{texts:?}");
+    let mine = asked(&cx);
+    assert!(
+        mine.iter().any(|query| matches!(
+            query,
+            Query::Mine { account: ORTHORY, page } if page.after.is_none() && page.limit.is_none()
+        )),
+        "one page, as long as quickchat pages it: {mine:?}"
+    );
+    cx.simulate_click("quickchat-row-7");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host()
+            .requests::<HostShowing>()
+            .last()
+            .map(String::as_str),
+        Some("7")
+    );
+    assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_block_reads_again_only_the_quickchats_it_wrote_for_this_reader() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
+    let mut cx = routed(&held, "");
+    let before = asked(&cx).len();
+    held.borrow_mut().push(quickchat(8, Some("Build cache")));
+    held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
+    block(
+        &mut cx,
+        vec![
+            row_key(8),
+            listed_key(ORTHORY, 8),
+            listed_key(TECH, 8),
+            row_key(7),
+        ],
+    );
+    assert!(cx.has_text("Build cache"), "{:?}", cx.texts());
+    assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
+    let read: Vec<Query> = asked(&cx).split_off(before);
+    let rows: Vec<u64> = (read.iter())
+        .filter_map(|query| match query {
+            Query::Quickchat { quickchat } => Some(*quickchat),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows, [7, 8], "each row the block wrote, once: {read:?}");
+    let listings = read
+        .iter()
+        .filter(|query| matches!(query, Query::Mine { .. }));
+    assert_eq!(listings.count(), 0, "the list held is not read again");
+    let other = asked(&cx).len();
+    block(&mut cx, vec![row_key(40), listed_key(EDDY, 40)]);
+    assert_eq!(
+        asked(&cx).len(),
+        other,
+        "another reader's quickchat reads nothing"
+    );
+}
+
+#[test]
+fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = routed(&held, "");
+    assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.simulate_input("quickchat-draft", "  why is it slow?  ");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
+    assert_eq!(
+        sent,
+        [quickchat::Op::Ask {
+            agent: TECH,
+            message_id: format!("ask-{}", "01".repeat(16)),
+            blocks: conversations::parse_message("why is it slow?"),
+        }]
+    );
+    assert_eq!(
+        cx.host()
+            .requests::<HostShowing>()
+            .last()
+            .map(String::as_str),
+        Some("9")
+    );
+}
+
+#[test]
+fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = routed(&held, "");
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![2; bytes as usize]));
+    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [0; 32],
+            until: 1,
+        })
+    });
+    cx.simulate_input("quickchat-draft", "hello");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    cx.host().refuse::<Submit<quickchat::Quickchat>>(
+        "already_exists",
+        "a message by that id is already posted",
+    );
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    let ids: Vec<String> = (cx
+        .host()
+        .requests::<Submit<quickchat::Quickchat>>()
+        .into_iter())
+    .filter_map(|op| match op {
+        quickchat::Op::Ask { message_id, .. } => Some(message_id),
+        _ => None,
+    })
+    .collect();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(ids[0], ids[1], "the resend goes under the first message id");
+    assert_eq!(cx.host().requests::<HostRandom>().len(), 1);
+}
+
+#[test]
+fn the_agent_chip_changes_the_app_s_one_choice() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = routed(&held, "");
+    cx.host().handle::<HostChooseQuickchatAgent>(|_| Ok(()));
+    cx.simulate_click("quickchat-agent");
+    cx.run_until_parked();
+    assert!(cx.has_text("chief"), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-agent-17");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<HostChooseQuickchatAgent>(), [17]);
+    cx.host()
+        .stream::<HostQuickchatAgents>()
+        .send(agents(Some(17)));
+    cx.run_until_parked();
+    assert!(cx.has_text(&words::opens_with("chief")), "{:?}", cx.texts());
+}
+
+#[test]
+fn with_no_agent_chosen_or_an_app_that_serves_none_nothing_is_sent() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = routed(&held, "");
+    cx.host().stream::<HostQuickchatAgents>().send(agents(None));
+    cx.run_until_parked();
+    assert!(cx.has_text(words::CHOOSE), "{:?}", cx.texts());
+    cx.simulate_input("quickchat-draft", "hello");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert!(
+        cx.host()
+            .requests::<Submit<quickchat::Quickchat>>()
+            .is_empty()
+    );
+
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<HostQuickchatAgents>(view::methods::refusal::UNKNOWN_REQUEST, "unknown");
+    let read = held.clone();
+    cx.host()
+        .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
+    cx.open::<Quickchats>();
+    cx.host().stream::<HostRoute>().send(String::new());
+    cx.run_until_parked();
+    assert!(cx.has_text(words::UNSERVED), "{:?}", cx.texts());
+    cx.simulate_input("quickchat-draft", "hello");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert!(
+        cx.host()
+            .requests::<Submit<quickchat::Quickchat>>()
+            .is_empty()
+    );
+}
+
+#[test]
+fn under_a_finger_the_list_holds_the_composer_and_an_open_quickchat_goes_back_to_it() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed(&held, "");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-row-7");
+    cx.run_until_parked();
+    assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-back");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host()
+            .requests::<HostShowing>()
+            .last()
+            .map(String::as_str),
+        Some("")
+    );
 }
 
 #[test]
 fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "7");
-    assert!(cx.has_text(quickchat::UNTITLED), "{:?}", cx.texts());
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
-    cx.host()
-        .stream::<Changes<quickchat::Quickchat>>()
-        .send(None);
-    cx.run_until_parked();
+    block(&mut cx, vec![row_key(7)]);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
@@ -178,10 +434,8 @@ fn a_refused_rename_says_why_where_it_was_typed() {
 }
 
 #[test]
-fn no_route_and_an_unknown_number_each_say_so() {
+fn an_unknown_number_says_so() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
-    let cx = routed(&held, "");
-    assert!(cx.has_text(words::NONE_OPEN), "{:?}", cx.texts());
     let cx = routed(&held, "9");
     assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
 }

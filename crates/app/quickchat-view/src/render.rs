@@ -1,0 +1,480 @@
+//! What the view draws: on a desk the quickchats beside the open quickchat or the composer; under
+//! a finger one at a time, the list with the composer under it, or the open quickchat.
+use std::ops::Range;
+
+use quickchat::QuickchatRow;
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
+
+use crate::asking::Asking;
+use crate::{Agents, Quickchats, Shown, words};
+
+impl Render for Quickchats {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        let touch = window.touch();
+        let ladder = &design::ladder(touch);
+        self.settle(cx);
+        let body = match (touch, self.opened) {
+            (false, _) => {
+                let list = (self.list(false, ladder, &theme, cx))
+                    .w(design::widths::SIDE)
+                    .flex_none()
+                    .border_r_1()
+                    .border_color(theme.border);
+                let right = match self.opened {
+                    Some(_) => self.opened_pane(false, ladder, &theme, cx),
+                    None => div()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .p(design::space::BLOCK)
+                        .child(self.composer(ladder, &theme, cx)),
+                };
+                div()
+                    .size_full()
+                    .min_h(px(0.))
+                    .flex()
+                    .child(list)
+                    .child(div().flex_1().min_w_0().h_full().child(right))
+            }
+            (true, Some(_)) => self.opened_pane(true, ladder, &theme, cx),
+            (true, None) => div()
+                .size_full()
+                .min_h(px(0.))
+                .flex()
+                .flex_col()
+                .child(self.list(true, ladder, &theme, cx).flex_1().min_h(px(0.)))
+                .child(
+                    div()
+                        .flex_none()
+                        .p(design::space::MD)
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .child(self.composer(ladder, &theme, cx)),
+                ),
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_size(design::text::BODY)
+            .child(body)
+    }
+}
+
+enum Listing {
+    Unseated,
+    Reading,
+    Refused(String),
+    Empty,
+    Rows(usize),
+}
+
+impl Quickchats {
+    fn listing(&self) -> Listing {
+        let Some(listed) = &self.listed else {
+            return Listing::Unseated;
+        };
+        if let Some(refused) = listed.failed() {
+            return Listing::Refused(design::sentence(refused));
+        }
+        match (listed.is_loading(), listed.count()) {
+            (true, _) => Listing::Reading,
+            (false, 0) => Listing::Empty,
+            (false, count) => Listing::Rows(count),
+        }
+    }
+
+    fn list(
+        &mut self,
+        touch: bool,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let new = (!touch).then(|| {
+            let open_none =
+                cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open(None, cx));
+            design::button("quickchat-new", words::NEW, ladder, theme, open_none)
+                .small()
+                .selected(self.opened.is_none())
+        });
+        let head = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(design::space::SM)
+            .px(design::space::MD)
+            .py(design::space::SM)
+            .child(div().font_weight(FontWeight::MEDIUM).child(words::LIST))
+            .children(new);
+        let rows = match self.listing() {
+            Listing::Unseated | Listing::Reading => div()
+                .p(design::space::MD)
+                .child(design::quiet(words::READING, theme))
+                .into_any_element(),
+            Listing::Refused(why) => {
+                let retry = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                    if let Some(listed) = view.listed.as_mut() {
+                        listed.reread(cx);
+                    }
+                });
+                design::refused("quickchat-list", why, ladder, theme, retry).into_any_element()
+            }
+            Listing::Empty => design::empty_state(
+                "no-quickchats",
+                "message-circle",
+                words::NONE_YET,
+                words::NONE_YET_HINT,
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+            Listing::Rows(count) => {
+                let (ladder, theme) = (*ladder, *theme);
+                let rows =
+                    cx.processor(move |view: &mut Quickchats, range: Range<usize>, _, cx| {
+                        let shown = view.shown_rows(range, cx);
+                        let opened = view.opened;
+                        (shown.into_iter())
+                            .map(|row| match row {
+                                Some(row) => {
+                                    let open = opened == Some(row.id);
+                                    quickchat_row(&row, open, &ladder, &theme, cx)
+                                        .into_any_element()
+                                }
+                                None => div()
+                                    .px(design::space::MD)
+                                    .child(design::quiet(words::READING, &theme))
+                                    .into_any_element(),
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                view::uniform_list("quickchat-list", count, rows)
+                    .flex_1()
+                    .into_any_element()
+            }
+        };
+        div()
+            .h_full()
+            .min_h(px(0.))
+            .flex()
+            .flex_col()
+            .bg(theme.surface)
+            .child(head)
+            .child(div().flex_1().min_h(px(0.)).flex().flex_col().child(rows))
+    }
+
+    fn shown_rows(
+        &mut self,
+        range: Range<usize>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<QuickchatRow>> {
+        let Some(listed) = self.listed.as_mut() else {
+            return Vec::new();
+        };
+        listed.show(range.clone(), cx);
+        range
+            .map(|index| listed.rows().get(index).cloned())
+            .collect()
+    }
+
+    fn composer(&mut self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let sending = self.asking.sending();
+        let chosen = self.chosen();
+        let named = chosen.map(|agent| self.agent_named(agent));
+        let label = named.as_deref().map_or(words::DRAFT.to_owned(), words::ask);
+        let input = Input::new("quickchat-draft", &self.draft, label.clone())
+            .placeholder(label)
+            .flex_1()
+            .h(design::size::CONTROL)
+            .px(design::space::SM)
+            .border_1()
+            .border_color(theme.border_strong)
+            .disabled(sending)
+            .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.send(cx)));
+        let send = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.send(cx));
+        let send = design::button("quickchat-send", words::SEND, ladder, theme, send)
+            .kind(design::Kind::Primary)
+            .enabled(chosen.is_some())
+            .busy(sending);
+        let chip = matches!(self.agents, Agents::Told(_)).then(|| {
+            let toggle = cx
+                .listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.toggle_choosing(cx));
+            let said = named.clone().unwrap_or_else(|| words::CHOOSE.to_owned());
+            design::button("quickchat-agent", said, ladder, theme, toggle)
+                .small()
+                .selected(self.choosing)
+        });
+        let field = div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .children(chip)
+            .child(input)
+            .child(send);
+        let choices = self.choosing.then(|| self.choices(ladder, theme, cx));
+        let said = self.composer_line(named.as_deref());
+        let line = said.map(|(said, alarm)| {
+            let line = div()
+                .id("quickchat-composer-said")
+                .text_size(design::text::SECONDARY)
+                .text_color(if alarm { theme.danger } else { theme.muted });
+            match alarm {
+                true => line
+                    .role(Role::Alert)
+                    .aria_live(view::accesskit::Live::Assertive)
+                    .child(said),
+                false => line.child(said),
+            }
+        });
+        div()
+            .w_full()
+            .max_w(design::widths::DETAIL)
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .child(field)
+            .children(choices)
+            .children(line)
+    }
+
+    fn composer_line(&self, named: Option<&str>) -> Option<(String, bool)> {
+        let asked = match &self.asking {
+            Asking::InDoubt(_) => Some((words::IN_DOUBT.to_owned(), true)),
+            Asking::Refused(why) => Some((why.clone(), true)),
+            Asking::Idle | Asking::Sending { .. } => None,
+        };
+        let picked = self.pick_failed.clone().map(|why| (why, true));
+        let agents = match &self.agents {
+            Agents::Unheard => None,
+            Agents::Unserved => Some((words::UNSERVED.to_owned(), false)),
+            Agents::Refused(why) => Some((why.clone(), true)),
+            Agents::Told(_) => named.map(|name| (words::opens_with(name), false)),
+        };
+        asked.or(picked).or(agents)
+    }
+
+    fn choices(&mut self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let chosen = self.chosen();
+        let answering = self
+            .told()
+            .map(|told| told.answering.clone())
+            .unwrap_or_default();
+        let list = div()
+            .id("quickchat-agents")
+            .role(Role::Group)
+            .aria_label(words::CHOOSING)
+            .flex()
+            .flex_wrap()
+            .gap(design::space::XS);
+        if answering.is_empty() {
+            return div().child(list.child(design::quiet(words::NO_AGENTS, theme)));
+        }
+        let buttons: Vec<_> = (answering.into_iter())
+            .map(|agent| {
+                let number = agent.number;
+                let pick = cx.listener(move |view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                    view.choose(number, cx)
+                });
+                design::button(
+                    format!("quickchat-agent-{number}"),
+                    agent.name,
+                    ladder,
+                    theme,
+                    pick,
+                )
+                .small()
+                .selected(chosen == Some(number))
+            })
+            .collect();
+        div().child(list.children(buttons))
+    }
+
+    fn opened_pane(
+        &mut self,
+        touch: bool,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let back = touch.then(|| {
+            let back =
+                cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open(None, cx));
+            design::icon_button(
+                "quickchat-back",
+                design::icon("chevron-left", ladder.icon_row),
+                words::BACK,
+                ladder,
+                theme,
+                back,
+            )
+        });
+        if let Some(shown) = self.shown().cloned() {
+            return self.quickchat_pane(shown, back, ladder, theme, cx);
+        }
+        let body = match &*self.quickchat {
+            Loadable::Failed(refusal) => {
+                let retry =
+                    cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.reread(cx));
+                design::refused("quickchat", design::sentence(refusal), ladder, theme, retry)
+                    .into_any_element()
+            }
+            Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
+                "no-such-quickchat",
+                "message-circle",
+                words::GONE,
+                words::GONE_HINT,
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+            _ => design::quiet(words::READING, theme).into_any_element(),
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(back.map(|back| div().flex_none().p(design::space::XS).child(back)))
+            .child(div().flex_1().min_h(px(0.)).child(body))
+    }
+
+    fn quickchat_pane(
+        &mut self,
+        shown: Shown,
+        back: Option<impl IntoElement>,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let agent = self.agent(shown.agent, cx);
+        let title = match self.renaming {
+            true => {
+                let submitting = self.submitting.is_some();
+                let input = Input::new("quickchat-name", &self.name, words::RENAME)
+                    .flex_1()
+                    .h(design::size::CONTROL)
+                    .px(design::space::SM)
+                    .border_1()
+                    .border_color(theme.border_strong)
+                    .disabled(submitting)
+                    .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.rename(cx)));
+                let cancel = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                    view.stop_renaming(cx)
+                });
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .gap(design::space::XS)
+                    .child(input)
+                    .child(design::icon_button(
+                        "quickchat-rename-cancel",
+                        design::icon("x", ladder.icon_row),
+                        words::CANCEL,
+                        ladder,
+                        theme,
+                        cancel,
+                    ))
+                    .into_any_element()
+            }
+            false => {
+                let start = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                    view.start_renaming(cx)
+                });
+                div()
+                    .id("quickchat-title")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::MEDIUM)
+                    .role(Role::Button)
+                    .aria_label(words::RENAME)
+                    .focusable()
+                    .cursor_pointer()
+                    .on_click(start)
+                    .child(shown.title().to_owned())
+                    .into_any_element()
+            }
+        };
+        let head = div()
+            .flex_none()
+            .px(design::space::MD)
+            .py(design::space::SM)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .border_b_1()
+            .border_color(theme.border)
+            .children(back)
+            .child(title)
+            .child(
+                div()
+                    .id("quickchat-agent-name")
+                    .flex_none()
+                    .text_size(design::text::SECONDARY)
+                    .text_color(theme.muted)
+                    .child(agent),
+            );
+        let failed = self.failed.clone().map(|why| {
+            div()
+                .id("quickchat-refused")
+                .px(design::space::MD)
+                .py(design::space::XS)
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.danger)
+                .role(Role::Alert)
+                .aria_live(view::accesskit::Live::Assertive)
+                .child(why)
+        });
+        let frame = self.talk_link().map(|link| {
+            view::embed("quickchat-talk", link)
+                .given(conversations::frame::encode(
+                    &conversations::frame::Given::default(),
+                ))
+                .flex_1()
+                .min_h_0()
+                .w_full()
+        });
+        div()
+            .size_full()
+            .min_h(px(0.))
+            .flex()
+            .flex_col()
+            .child(head)
+            .children(failed)
+            .children(frame)
+    }
+}
+
+fn quickchat_row(
+    row: &QuickchatRow,
+    open: bool,
+    ladder: &design::Ladder,
+    theme: &Theme,
+    cx: &mut Context<Quickchats>,
+) -> Stateful<Div> {
+    let quickchat = row.id;
+    let click = cx.listener(move |view: &mut Quickchats, _: &ClickEvent, _, cx| {
+        view.open(Some(quickchat), cx)
+    });
+    let title = row.shown_title().to_owned();
+    let drawn = design::row(format!("quickchat-row-{quickchat}"), ladder, theme)
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .focusable()
+        .cursor_pointer()
+        .on_click(click)
+        .child(design::row_words(design::row_title(title, ladder, theme)));
+    match open {
+        true => drawn.bg(theme.accent_soft),
+        false => drawn,
+    }
+}

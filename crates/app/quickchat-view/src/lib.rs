@@ -1,15 +1,25 @@
-//! Quickchat: one quickchat, its header (its title, which its opener renames in place, and its
-//! agent) over its conversation drawn by conversations-view; and the notifier that lists the
-//! reader's quickchats newest first and tells their titles to the sidebar.
+//! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
+//! which its opener renames in place, and its agent) sits over its conversation drawn by
+//! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
+mod asking;
 mod lists;
+mod render;
 #[cfg(test)]
 mod tests;
 mod words;
 
+use std::collections::BTreeSet;
+
+use quickchat::QuickchatRow;
 use serde::{Deserialize, Serialize};
-use view::methods::{HostRoute, HostShowing, HostTitle};
+use view::Paged;
+use view::methods::{
+    Change, HostChooseQuickchatAgent, HostQuickchatAgents, HostRoute, HostShowing, HostTitle,
+    QuickchatAgents, refusal,
+};
 use view::prelude::*;
-use view::{Div, FontWeight};
+
+use asking::{Asked, Asking};
 
 pub use lists::QuickchatLists;
 view::export_notifier!(QuickchatLists);
@@ -28,17 +38,47 @@ impl Shown {
     }
 }
 
+/// What the host says of the agent new quickchats open with.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum Agents {
+    #[default]
+    Unheard,
+    Unserved,
+    Refused(String),
+    Told(QuickchatAgents),
+}
+
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Quickchats {
     opened: Option<u64>,
     quickchat: Reread<Option<Shown>>,
     renaming: bool,
     name: TextField,
     failed: Option<String>,
+    draft: TextField,
     #[serde(skip)]
     submitting: Option<Task<()>>,
     #[serde(skip)]
     chain: Option<String>,
+    #[serde(skip)]
+    account: Option<u64>,
+    #[serde(skip)]
+    listed: Option<Paged<QuickchatRow, Quickchats>>,
+    #[serde(skip)]
+    due: BTreeSet<u64>,
+    #[serde(skip)]
+    refreshing: Option<Task<()>>,
+    #[serde(skip)]
+    agents: Agents,
+    #[serde(skip)]
+    choosing: bool,
+    #[serde(skip)]
+    picking: Option<Task<()>>,
+    #[serde(skip)]
+    pick_failed: Option<String>,
+    #[serde(skip)]
+    asking: Asking,
     #[serde(skip)]
     agent_name: Option<(u64, Option<String>)>,
     #[serde(skip)]
@@ -60,7 +100,7 @@ impl View for Quickchats {
         Capability::Op,
         Capability::Link,
     ];
-    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(620.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -69,19 +109,26 @@ impl View for Quickchats {
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => {
-                view.chain = Some(session.chain_id);
-                cx.notify();
-            }
+            Ok(session) => view.seated(session.chain_id, session.account, cx),
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
         cx.follow::<Changes<quickchat::Quickchat>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
+            Ok(change) => view.heard(change, cx),
             Err(refused) => cx.log_refused("quickchat's changes", &refused),
         })
         .detach();
+        cx.follow::<HostQuickchatAgents>((), |view, told, cx| {
+            view.agents = match told {
+                Ok(told) => Agents::Told(told),
+                Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => Agents::Unserved,
+                Err(refused) => Agents::Refused(refused.message),
+            };
+            cx.notify();
+        })
+        .detach();
         self.reread(cx);
+        self.read_list(cx);
     }
 }
 
@@ -97,11 +144,95 @@ impl Quickchats {
         );
     }
 
+    fn seated(&mut self, chain: String, account: Option<u64>, cx: &mut Context<Self>) {
+        self.chain = Some(chain);
+        if self.account != account {
+            self.account = account;
+            self.read_list(cx);
+        }
+        cx.notify();
+    }
+
+    fn read_list(&mut self, cx: &mut Context<Self>) {
+        self.due.clear();
+        self.refreshing = None;
+        let Some(account) = self.account else {
+            self.listed = None;
+            return;
+        };
+        let host = cx.host();
+        let page = move |after| {
+            let host = host.clone();
+            async move {
+                let page = quickchat::PageRequest { after, limit: None };
+                let mine = host.query(quickchat::ask::Mine { account, page }).await?;
+                Ok((mine.items, mine.next))
+            }
+        };
+        let by_number = |row: &QuickchatRow| row.id;
+        let listed =
+            Paged::newest_first(page, by_number, |view: &mut Self| view.listed.as_mut(), cx);
+        self.listed = Some(listed);
+    }
+
+    fn heard(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
+        let Some(change) = change else {
+            self.reread(cx);
+            return self.read_list(cx);
+        };
+        let written = quickchat::view::written(&change.keys, self.account);
+        if self
+            .opened
+            .is_some_and(|opened| written.rows.contains(&opened))
+        {
+            self.reread(cx);
+        }
+        let held: BTreeSet<u64> = (self.listed.iter())
+            .flat_map(|listed| listed.rows().iter().map(|row| row.id))
+            .collect();
+        self.due.extend(written.listed);
+        self.due.extend(written.rows.intersection(&held));
+        self.refresh(cx);
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let idle = self.refreshing.is_none() & !self.due.is_empty();
+        if !idle {
+            return;
+        }
+        let due = std::mem::take(&mut self.due);
+        let host = cx.host();
+        let read = async move {
+            let mut rows = Vec::new();
+            for quickchat in due {
+                let row = host.query(quickchat::ask::Quickchat { quickchat }).await;
+                rows.push((quickchat, row));
+            }
+            Ok::<_, Error>(rows)
+        };
+        self.refreshing = Some(cx.land(read, |view, read, cx| view.refreshed(read, cx)));
+    }
+
+    fn refreshed(&mut self, read: Result<Refreshed, Error>, cx: &mut Context<Self>) {
+        self.refreshing = None;
+        for (quickchat, row) in read.unwrap_or_default() {
+            match (row, self.listed.as_mut()) {
+                (Ok(row), Some(listed)) => {
+                    listed.put(|held| held.id == quickchat, row, cx);
+                }
+                (Ok(_), None) => {}
+                (Err(refused), _) => cx.log_refused("a quickchat's row", &refused),
+            }
+        }
+        self.refresh(cx);
+    }
+
     fn open(&mut self, quickchat: Option<u64>, cx: &mut Context<Self>) {
         if self.opened != quickchat {
             self.opened = quickchat;
             self.renaming = false;
             self.failed = None;
+            self.choosing = false;
             *self.quickchat = Loadable::Idle;
             self.reread(cx);
         }
@@ -113,6 +244,76 @@ impl Quickchats {
             Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),
             _ => None,
         }
+    }
+
+    fn told(&self) -> Option<&QuickchatAgents> {
+        match &self.agents {
+            Agents::Told(told) => Some(told),
+            Agents::Unheard | Agents::Unserved | Agents::Refused(_) => None,
+        }
+    }
+
+    fn chosen(&self) -> Option<u64> {
+        self.told()?.chosen
+    }
+
+    fn agent_named(&self, agent: u64) -> String {
+        let answering = self.told().map(|told| told.answering.as_slice());
+        let named = (answering.unwrap_or_default().iter()).find(|answers| answers.number == agent);
+        match named {
+            Some(answers) => answers.name.clone(),
+            None => words::account(agent),
+        }
+    }
+
+    fn toggle_choosing(&mut self, cx: &mut Context<Self>) {
+        self.choosing = !self.choosing;
+        self.pick_failed = None;
+        cx.notify();
+    }
+
+    fn choose(&mut self, agent: u64, cx: &mut Context<Self>) {
+        self.choosing = false;
+        self.pick_failed = None;
+        let chosen = cx.host().ask::<HostChooseQuickchatAgent>(agent);
+        self.picking = Some(cx.land(chosen, |view, answer, cx| {
+            view.picking = None;
+            if let Err(refused) = answer {
+                view.pick_failed = Some(refused.message);
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+
+    fn send(&mut self, cx: &mut Context<Self>) {
+        let text = self.draft.text().trim().to_owned();
+        let Some(agent) = self.chosen() else {
+            return;
+        };
+        let nothing_to_send = text.is_empty() | self.asking.sending();
+        if nothing_to_send {
+            return;
+        }
+        let asked = asking::ask(cx.host(), agent, self.asking.kept_id(), text);
+        let asked = async move { Ok::<_, Error>(asked.await) };
+        let landing = cx.land(asked, |view, asked, cx| view.asked(asked, cx));
+        self.asking = Asking::Sending { _landing: landing };
+        cx.notify();
+    }
+
+    fn asked(&mut self, asked: Result<Asked, Error>, cx: &mut Context<Self>) {
+        let asked = asked.unwrap_or_else(|refused| Asked::Refused(refused.message));
+        self.asking = match asked {
+            Asked::Opened(quickchat) => {
+                self.draft.reset("");
+                self.open(Some(quickchat), cx);
+                Asking::Idle
+            }
+            Asked::InDoubt(message_id) => Asking::InDoubt(message_id),
+            Asked::Refused(why) => Asking::Refused(why),
+        };
+        cx.notify();
     }
 
     fn start_renaming(&mut self, cx: &mut Context<Self>) {
@@ -211,6 +412,8 @@ impl Quickchats {
     }
 }
 
+type Refreshed = Vec<(u64, Result<Option<QuickchatRow>, Error>)>;
+
 async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>, Error> {
     let Some(quickchat) = opened else {
         return Ok(None);
@@ -221,167 +424,4 @@ async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>
         agent: row.agent,
         named: row.title.map(|title| title.text),
     }))
-}
-
-impl Render for Quickchats {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::ladder(window.touch());
-        self.settle(cx);
-        let body = match (self.opened, &*self.quickchat) {
-            (None, _) => design::empty_state(
-                "no-quickchat",
-                "message-circle",
-                words::NONE_OPEN,
-                words::NONE_OPEN_HINT,
-                ladder,
-                &theme,
-            )
-            .into_any_element(),
-            (Some(_), Loadable::Idle | Loadable::Loading(_)) => {
-                design::quiet(words::READING, &theme).into_any_element()
-            }
-            (Some(_), Loadable::Failed(refusal)) => {
-                let retry =
-                    cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.reread(cx));
-                design::refused(
-                    "quickchat",
-                    design::sentence(refusal),
-                    ladder,
-                    &theme,
-                    retry,
-                )
-                .into_any_element()
-            }
-            (Some(_), Loadable::Ready(None) | Loadable::Reloading(None, _)) => design::empty_state(
-                "no-such-quickchat",
-                "message-circle",
-                words::GONE,
-                words::GONE_HINT,
-                ladder,
-                &theme,
-            )
-            .into_any_element(),
-            (Some(_), Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _)) => {
-                let shown = shown.clone();
-                self.quickchat_pane(shown, ladder, &theme, cx)
-                    .into_any_element()
-            }
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .text_size(design::text::BODY)
-            .child(body)
-    }
-}
-
-impl Quickchats {
-    fn quickchat_pane(
-        &mut self,
-        shown: Shown,
-        ladder: &design::Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let agent = self.agent(shown.agent, cx);
-        let title = match self.renaming {
-            true => {
-                let submitting = self.submitting.is_some();
-                let input = Input::new("quickchat-name", &self.name, words::RENAME)
-                    .flex_1()
-                    .h(design::size::CONTROL)
-                    .px(design::space::SM)
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .disabled(submitting)
-                    .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.rename(cx)));
-                let cancel = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
-                    view.stop_renaming(cx)
-                });
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .gap(design::space::XS)
-                    .child(input)
-                    .child(design::icon_button(
-                        "quickchat-rename-cancel",
-                        design::icon("x", ladder.icon_row),
-                        words::CANCEL,
-                        ladder,
-                        theme,
-                        cancel,
-                    ))
-                    .into_any_element()
-            }
-            false => {
-                let start = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
-                    view.start_renaming(cx)
-                });
-                div()
-                    .id("quickchat-title")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::MEDIUM)
-                    .role(Role::Button)
-                    .aria_label(words::RENAME)
-                    .focusable()
-                    .cursor_pointer()
-                    .on_click(start)
-                    .child(shown.title().to_owned())
-                    .into_any_element()
-            }
-        };
-        let head = div()
-            .flex_none()
-            .px(design::space::MD)
-            .py(design::space::SM)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .border_b_1()
-            .border_color(theme.border)
-            .child(title)
-            .child(
-                div()
-                    .id("quickchat-agent")
-                    .flex_none()
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.muted)
-                    .child(agent),
-            );
-        let failed = self.failed.clone().map(|why| {
-            div()
-                .id("quickchat-refused")
-                .px(design::space::MD)
-                .py(design::space::XS)
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.danger)
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
-                .child(why)
-        });
-        let frame = self.talk_link().map(|link| {
-            view::embed("quickchat-talk", link)
-                .given(conversations::frame::encode(
-                    &conversations::frame::Given::default(),
-                ))
-                .flex_1()
-                .min_h_0()
-                .w_full()
-        });
-        div()
-            .size_full()
-            .min_h(px(0.))
-            .flex()
-            .flex_col()
-            .child(head)
-            .children(failed)
-            .children(frame)
-    }
 }

@@ -35,3 +35,7 @@ At init quickchat sends conversations `Register` with three hooks for kind `quic
 - `Label` answers the title, `New quickchat` until it has one, and the path `[n]`.
 
 The agent is woken by conversations handing a Peers conversation's turn to the other peer; quickchat adds nothing to who wakes.
+
+## Its view
+
+quickchat-view draws the reader's quickchats newest first (`Mine`, read a page at a time by its cursor as the list scrolls) beside the open one, whose header holds its title, renamed in place, and its agent over its conversation. A block's writes reach the view as the keys it wrote: the view reads again only the rows that block wrote among those it holds and the quickchats the block listed for the reader (`quickchat::view::written`), never the whole list. With no quickchat open, or after New quickchat, a composer sends `Ask` to the app's quickchat agent on the view's network, which the host hands it over `host.quickchat_agents`; its agent chip changes that one choice over `host.choose_quickchat_agent`, so Spotlight and Settings follow. A host that serves neither shows the list and says to update the app. Under a finger the view shows one thing at a time: the list with the composer under it, or the open quickchat with a way back to the list.
