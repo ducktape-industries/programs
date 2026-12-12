@@ -683,6 +683,19 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .find(|(id, _)| *id == thread)
                     .map(|(_, report)| report.clone()),
             ),
+            harness::Query::PartialSince { thread, .. } => {
+                harness::Reply::PartialSince(net.partials.iter().find(|(id, _)| *id == thread).map(
+                    |(_, partial)| harness::PartialDelta {
+                        reply: 1,
+                        head: partial.clone(),
+                        pieces: harness::PageResponse {
+                            height: 0,
+                            items: Vec::new(),
+                            next: None,
+                        },
+                    },
+                ))
+            }
             harness::Query::Partial { thread } => harness::Reply::Partial(
                 net.partials
                     .iter()

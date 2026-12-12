@@ -372,3 +372,30 @@ fn a_light_input_is_not_recorded() {
     assert!(record(&world, ADA, thread, 0, vec![light], None).is_err());
     assert!(frames(&world, thread).is_empty());
 }
+
+#[test]
+fn a_recorded_draft_files_its_posts_place_and_a_new_draft_drops_it_unrun() {
+    let world = world();
+    let claude = keeper(&world);
+    let thread = opened_outside(&world, ADA, claude);
+    let post = Said::ToolUse {
+        id: "p1".into(),
+        name: "post".into(),
+        input: r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hel"#
+            .into(),
+    };
+    let forming = Partial {
+        said: vec![post],
+        ..Partial::new(Wire::Harness)
+    };
+    record(&world, ADA, thread, 0, Vec::new(), Some(forming)).unwrap();
+    let filed = |world: &World| {
+        let host = world.chain.host(PROGRAM);
+        let ctx = host.exec(world.chain.env(PROGRAM));
+        (crate::state::POST_PLACES.get(&ctx, &(thread, "p1".to_owned()))).unwrap()
+    };
+    let general = ::conversations::Address::of(chat::room("general"));
+    assert_eq!(filed(&world), Some(Some(Place::of(general, None))));
+    record(&world, ADA, thread, 0, Vec::new(), Some(running_bash())).unwrap();
+    assert_eq!(filed(&world), None);
+}

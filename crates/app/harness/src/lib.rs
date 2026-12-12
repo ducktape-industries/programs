@@ -105,9 +105,11 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use public_activity::{
-    Activity, ActivityState, ActivityTool, PartsWritten, PostedWork, TurnSoFar, Working,
-    WorkingTurn, WorkingWritten, working_in_parts_written, working_written,
+    Activity, ActivityState, ActivityTool, Mark, PartsWritten, PostedWork, TurnSoFar, Working,
+    WorkingTurn, WorkingWritten, marks_in_parts_written, marks_written, working_in_parts_written,
+    working_written,
 };
+pub use replies::{PartialDelta, Piece, PieceAt, grown_partial};
 pub use state::{Written, written};
 
 // The owned tables: the keys ownership records an agent's conversations under.
@@ -1609,7 +1611,7 @@ pub enum Query {
         state::CALLS,
         state::ACTIVITY_CALLS,
         state::CALL_POSITIONS,
-        state::FRAMES
+        state::POST_PLACES
     )]
     #[tool_query(description = "Public activity of conversations in a chat channel: preparation, outgoing public answer, tool outcomes and actual waits, without model reasoning, tool inputs or results. Page and tool_limit bound the returned slice; continuations retrieve more.", example = examples::activity)]
     Activity {
@@ -1638,7 +1640,7 @@ pub enum Query {
         state::CALLS,
         state::ACTIVITY_CALLS,
         state::CALL_POSITIONS,
-        state::FRAMES
+        state::POST_PLACES
     )]
     #[tool_query(description = "Current public work in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::current_work)]
     CurrentWork {
@@ -1660,7 +1662,7 @@ pub enum Query {
         state::CALLS,
         state::ACTIVITY_CALLS,
         state::CALL_POSITIONS,
-        state::FRAMES,
+        state::POST_PLACES,
         state::ACTIVITY_POSTS
     )]
     #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
@@ -1874,7 +1876,7 @@ pub enum Query {
         state::CALLS,
         state::ACTIVITY_CALLS,
         state::CALL_POSITIONS,
-        state::FRAMES
+        state::POST_PLACES
     )]
     #[tool_query(description = "Who is working now at one conversation, in it or in any thread under it: each active conversation's agent, the place it answers (its root is the message it answers; none answers the conversation itself), whether it is preparing, running a tool or writing a post, and that post's text so far. Waiting, retrying and stopped conversations are left out before paging; no private model text, tool inputs or results.", example = examples::working)]
     Working {
@@ -1897,7 +1899,7 @@ pub enum Query {
         state::CALLS,
         state::ACTIVITY_CALLS,
         state::CALL_POSITIONS,
-        state::FRAMES
+        state::POST_PLACES
     )]
     #[tool_query(description = "Who is working now at the parts of one resource (a page's blocks, say), every part at once: the rows Working answers at each part of it, in part order. The resource's own conversation is Working's to answer.", example = examples::working_in_parts)]
     WorkingInParts {
@@ -1928,7 +1930,7 @@ pub enum Query {
         state::CALLS,
         state::ACTIVITY_CALLS,
         state::CALL_POSITIONS,
-        state::FRAMES
+        state::POST_PLACES
     )]
     #[tool_query(description = "Working for the conversations asked alone, in conversation order: each one placed at the conversation at that is working there now, as Working shows it. A reader holding Working puts these in place of the rows it holds of them, and drops the ones asked that are not answered.", example = examples::working_of)]
     WorkingOf {
@@ -1946,6 +1948,75 @@ pub enum Query {
     #[reads(state::ACTIVITY_TURNS)]
     #[tool_query(description = "How far each conversation asked has got in its current turn, in conversation order: how many tools it has called and the name of the last one. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::working_turns)]
     WorkingTurns { conversations: Vec<u64> },
+    #[ask(Reply::Marks(PageResponse<Mark>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
+        state::BOUND,
+        state::ALSO,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::CALL_POSITIONS,
+        state::POST_PLACES
+    )]
+    #[tool_query(description = "Working's rows without the post's text: who is working now at one conversation, in it or in any thread under it, each active conversation's agent, the place it answers and whether it is preparing, running a tool or writing a post. marks_written names what a block moved of them; a block that only grows a post's text moves none.", example = examples::marks)]
+    Marks {
+        at: ::conversations::Address,
+        page: PageRequest,
+    },
+    #[ask(Reply::MarksOf(Vec<Mark>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
+        state::BOUND,
+        state::ALSO,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::CALL_POSITIONS,
+        state::POST_PLACES
+    )]
+    #[tool_query(description = "WorkingOf's rows without the post's text: the conversations asked alone, in conversation order, each placed at the conversation at that is working there now.", example = examples::marks_of)]
+    MarksOf {
+        at: ::conversations::Address,
+        conversations: Vec<u64>,
+    },
+    #[ask(Reply::Marks(PageResponse<Mark>))]
+    #[reads(
+        state::ACTIVITY_PARTS,
+        state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
+        state::BOUND,
+        state::ALSO,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::CALL_POSITIONS,
+        state::POST_PLACES
+    )]
+    #[tool_query(description = "WorkingInParts's rows without the post's text: who is working now at the parts of one resource, every part at once, in part order.", example = examples::marks_in_parts)]
+    MarksInParts {
+        resource: ::conversations::Resource,
+        page: PageRequest,
+    },
+    #[ask(Reply::PartialSince(Option<PartialDelta>))]
+    #[reads(state::PARTIALS, state::PIECES, state::REPLIES)]
+    #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams.", example = examples::partial_since)]
+    PartialSince {
+        thread: u64,
+        after: Option<PieceAt>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2009,6 +2080,9 @@ pub enum Reply {
     WorkingOf(Vec<Working>),
     BoundPlaces(Option<BoundPlaces>),
     WorkingTurns(Vec<WorkingTurn>),
+    Marks(PageResponse<Mark>),
+    MarksOf(Vec<Mark>),
+    PartialSince(Option<PartialDelta>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2565,6 +2639,10 @@ fn query_variants_only_append() {
             "WorkingOf",
             "BoundPlaces",
             "WorkingTurns",
+            "Marks",
+            "MarksOf",
+            "MarksInParts",
+            "PartialSince",
         ]
     );
 }

@@ -186,6 +186,22 @@ impl Program for Harness {
             Query::WorkingTurns { conversations } => Ok(Reply::WorkingTurns(
                 crate::public_activity::working_turns(ctx, &conversations)?,
             )),
+            Query::Marks { at, page } => Ok(Reply::Marks(crate::public_activity::marks(
+                ctx, &at, &page,
+            )?)),
+            Query::MarksInParts { resource, page } => Ok(Reply::Marks(
+                crate::public_activity::marks_in_parts(ctx, &resource, &page)?,
+            )),
+            Query::MarksOf { at, conversations } => Ok(Reply::MarksOf(
+                crate::public_activity::marks_of(ctx, &at, &conversations)?,
+            )),
+            Query::PartialSince {
+                thread,
+                after,
+                page,
+            } => Ok(Reply::PartialSince(crate::replies::since(
+                ctx, thread, after, &page,
+            )?)),
             Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),

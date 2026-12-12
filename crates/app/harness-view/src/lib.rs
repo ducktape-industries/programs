@@ -742,7 +742,7 @@ impl Agents {
         if !touched.any() {
             return;
         }
-        let read = read::delta(cx.host(), thread, touched);
+        let read = read::delta(cx.host(), thread, touched, shown.seen());
         self.following = Some(cx.land(read, |view, delta, cx| {
             view.following = None;
             match delta {

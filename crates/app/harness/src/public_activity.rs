@@ -1,10 +1,11 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
     ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED, CALL_POSITIONS,
-    CALLS, FINAL_ERRORS, FRAMES, RETRIES, THREADS,
+    CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, THREADS,
 };
+use crate::tools::Destination;
 use crate::{
-    Asking, Body, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
+    Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, QueryCtx, corrupt};
@@ -68,6 +69,38 @@ pub struct Working {
     pub place: Place,
     pub state: ActivityState,
     pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Mark {
+    pub conversation: u64,
+    pub agent: u64,
+    pub place: Place,
+    pub state: ActivityState,
+}
+
+impl From<Working> for Mark {
+    fn from(working: Working) -> Mark {
+        let Working {
+            conversation,
+            agent,
+            place,
+            state,
+            text: _,
+        } = working;
+        Mark {
+            conversation,
+            agent,
+            place,
+            state,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Text {
+    Read,
+    Left,
 }
 
 pub(crate) fn posted(
@@ -182,6 +215,7 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
     for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
         ACTIVITY_CALLS.remove(ctx, &(conversation, call));
     }
+    forget_posts(ctx, conversation, true)?;
     ACTIVITY_TURNS.remove(ctx, &conversation);
     Ok(())
 }
@@ -226,10 +260,52 @@ pub(crate) fn working_turns(
     Ok(turns)
 }
 
-pub(crate) fn wrote(ctx: &ExecCtx, conversation: u64, partial: &Partial) {
-    if let Some((place, _, _)) = forming_post(partial) {
-        posting(ctx, conversation, &place);
+pub(crate) fn wrote(
+    ctx: &ExecCtx,
+    conversation: u64,
+    partial: &Partial,
+    blocks: &[u64],
+) -> Result<(), Error> {
+    let forming = matches!(partial.forming, Forming::Kept { .. })
+        .then(|| partial.said.len().checked_sub(1))
+        .flatten();
+    for &block in blocks {
+        let said = usize::try_from(block)
+            .ok()
+            .and_then(|at| partial.said.get(at));
+        let Some(Said::ToolUse { id, name, .. }) = said else {
+            continue;
+        };
+        let key = (conversation, id.clone());
+        if !crate::tools::posts(name) || POST_PLACES.has(ctx, &key) {
+            continue;
+        }
+        let input = crate::replies::block_text(ctx, conversation, block)?;
+        let still_forming = forming.is_some_and(|at| at as u64 == block);
+        match crate::tools::destination(&input) {
+            Destination::Unsaid if still_forming => {}
+            Destination::Unsaid | Destination::Nowhere => POST_PLACES.put(ctx, &key, &None),
+            Destination::At(place) => {
+                POST_PLACES.put(ctx, &key, &Some(place.clone()));
+                filed(ctx, conversation, &place);
+            }
+        }
     }
+    Ok(())
+}
+
+pub(crate) fn unformed(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
+    forget_posts(ctx, conversation, false)
+}
+
+fn forget_posts(ctx: &ExecCtx, conversation: u64, all: bool) -> Result<(), Error> {
+    for ((_, call), _) in POST_PLACES.scan(ctx, POST_PLACES.prefix_of(&conversation))? {
+        let ran = CALLS.has(ctx, &(conversation, call.clone()));
+        if all || !ran {
+            POST_PLACES.remove(ctx, &(conversation, call));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
@@ -287,9 +363,8 @@ fn held_shown(
         return Ok(None);
     };
     let works_there = match ACTIVITY_PLACES.get(ctx, &(room.to_owned(), conversation))? {
-        Some(at) => {
-            working_now(ctx, conversation, at)?.is_some_and(|(work, _)| work.place == place)
-        }
+        Some(at) => working_now(ctx, conversation, at, Text::Left)?
+            .is_some_and(|(work, _)| work.place == place),
         None => false,
     };
     Ok((!works_there).then(|| Working {
@@ -403,6 +478,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
         for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&row.id))? {
             ACTIVITY_CALLS.remove(ctx, &(row.id, call));
         }
+        forget_posts(ctx, row.id, true)?;
         ACTIVITY_TURNS.remove(ctx, &row.id);
     }
     Ok(())
@@ -440,7 +516,7 @@ pub(crate) fn in_channel(
     let result = ACTIVITY_PLACES
         .range_of(ctx, &channel.to_owned(), &page(asked))?
         .try_map(|((_, conversation), place)| {
-            let projected = projected(ctx, conversation, place, tool_limit, false)?;
+            let projected = projected(ctx, conversation, place, tool_limit, false, Text::Read)?;
             Ok(projected.map(|(activity, _)| activity))
         })?;
     Ok(PageResponse {
@@ -467,7 +543,7 @@ fn in_place(
 ) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
     let scope = PageRequest::scope_of(&("current-work", channel, thread));
     let place = Place::at(channel, thread)?;
-    current(ctx, channel, scope, |at| *at == place, asked)
+    current(ctx, channel, scope, |at| *at == place, asked, Text::Read)
 }
 
 fn current(
@@ -476,6 +552,7 @@ fn current(
     scope: Vec<u8>,
     within: impl Fn(&Place) -> bool,
     asked: &PageRequest,
+    read: Text,
 ) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
     let channel = room.to_owned();
     let cursor = asked.open(&scope)?;
@@ -495,7 +572,7 @@ fn current(
             &PageRequest::resume(after, listing.limit().saturating_add(1)),
         )?;
         for ((_, conversation), at) in slice.items {
-            let Some((activity, posting)) = working_now(ctx, conversation, at)? else {
+            let Some((activity, posting)) = working_now(ctx, conversation, at, read)? else {
                 continue;
             };
             if within(&activity.place) {
@@ -523,23 +600,6 @@ fn at_work(activity: &Activity) -> bool {
     ) || activity.state == ActivityState::Tools && !activity.tools.items.is_empty()
 }
 
-fn forming_post(partial: &Partial) -> Option<(Place, String, String)> {
-    let Forming::Kept { .. } = partial.forming else {
-        return None;
-    };
-    partial_post(partial)
-}
-
-fn partial_post(partial: &Partial) -> Option<(Place, String, String)> {
-    partial.said.iter().rev().find_map(|said| {
-        let Said::ToolUse { id, name, input } = said else {
-            return None;
-        };
-        let (place, text) = crate::tools::posting(name, input)?;
-        Some((place, text, id.clone()))
-    })
-}
-
 pub(crate) fn posted_work(
     ctx: &QueryCtx,
     channel: &str,
@@ -561,8 +621,9 @@ fn working_now(
     ctx: &QueryCtx,
     conversation: u64,
     at: Place,
+    read: Text,
 ) -> Result<Option<(Activity, Option<String>)>, Error> {
-    let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true)? else {
+    let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true, read)? else {
         return Ok(None);
     };
     Ok(at_work(&activity).then_some((activity, posting)))
@@ -596,6 +657,23 @@ pub(crate) fn working(
     at: &::conversations::Address,
     asked: &PageRequest,
 ) -> Result<PageResponse<Working>, Error> {
+    rows(ctx, at, asked, Text::Read)
+}
+
+pub(crate) fn marks(
+    ctx: &QueryCtx,
+    at: &::conversations::Address,
+    asked: &PageRequest,
+) -> Result<PageResponse<Mark>, Error> {
+    rows(ctx, at, asked, Text::Left)?.try_map(|working| Ok(Mark::from(working)))
+}
+
+fn rows(
+    ctx: &QueryCtx,
+    at: &::conversations::Address,
+    asked: &PageRequest,
+    read: Text,
+) -> Result<PageResponse<Working>, Error> {
     let room = working_room(at);
     let scope = PageRequest::scope_of(&("working", &room));
     let cursor = asked.open(&scope)?;
@@ -604,7 +682,7 @@ pub(crate) fn working(
     let listing = page(asked).listing(ctx, scope.clone())?;
     let mut rows = Vec::new();
     if !resumes_held {
-        let working = current(ctx, &room, scope, |_| true, asked)?;
+        let working = current(ctx, &room, scope, |_| true, asked, read)?;
         if working.next.is_some() {
             return working.try_map(|(activity, _)| Ok(shown(activity)));
         }
@@ -624,12 +702,30 @@ pub(crate) fn working_of(
     at: &::conversations::Address,
     conversations: &[u64],
 ) -> Result<Vec<Working>, Error> {
+    of_rows(ctx, at, conversations, Text::Read)
+}
+
+pub(crate) fn marks_of(
+    ctx: &QueryCtx,
+    at: &::conversations::Address,
+    conversations: &[u64],
+) -> Result<Vec<Mark>, Error> {
+    let rows = of_rows(ctx, at, conversations, Text::Left)?;
+    Ok(rows.into_iter().map(Mark::from).collect())
+}
+
+fn of_rows(
+    ctx: &QueryCtx,
+    at: &::conversations::Address,
+    conversations: &[u64],
+    read: Text,
+) -> Result<Vec<Working>, Error> {
     let room = working_room(at);
     let asked: BTreeSet<u64> = conversations.iter().copied().collect();
     let mut rows = Vec::new();
     for conversation in asked {
         if let Some(place) = ACTIVITY_PLACES.get(ctx, &(room.clone(), conversation))?
-            && let Some((activity, _)) = working_now(ctx, conversation, place)?
+            && let Some((activity, _)) = working_now(ctx, conversation, place, read)?
         {
             rows.push(shown(activity));
         }
@@ -654,6 +750,21 @@ pub fn working_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     at: &::conversations::Address,
 ) -> WorkingWritten {
+    written_at(keys, at, own_row)
+}
+
+pub fn marks_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    at: &::conversations::Address,
+) -> WorkingWritten {
+    written_at(keys, at, marked_row)
+}
+
+fn written_at<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    at: &::conversations::Address,
+    row: fn(&[u8]) -> Option<u64>,
+) -> WorkingWritten {
     let placed = ACTIVITY_PLACES.key(&working_room(at));
     let held = crate::state::HELD_MARKS.key(&working_room(at));
     let bound = crate::state::BOUND.key(&());
@@ -663,7 +774,7 @@ pub fn working_written<'a>(
             (key.strip_prefix(placed.as_slice())).or_else(|| key.strip_prefix(held.as_slice()));
         if let Some(mut rest) = at_place {
             written.placed.extend(u64::decode_key(&mut rest));
-        } else if let Some(conversation) = own_row(key) {
+        } else if let Some(conversation) = row(key) {
             written.own.insert(conversation);
         } else if key.starts_with(&bound) {
             written.bound = true;
@@ -683,6 +794,21 @@ pub fn working_in_parts_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     resource: &::conversations::Resource,
 ) -> PartsWritten {
+    parts_written(keys, resource, own_row)
+}
+
+pub fn marks_in_parts_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    resource: &::conversations::Resource,
+) -> PartsWritten {
+    parts_written(keys, resource, marked_row)
+}
+
+fn parts_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    resource: &::conversations::Resource,
+    row: fn(&[u8]) -> Option<u64>,
+) -> PartsWritten {
     let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
     let placed = crate::state::ACTIVITY_PARTS.key(&whole);
     let held = crate::state::HELD_PARTS.key(&whole);
@@ -697,7 +823,7 @@ pub fn working_in_parts_written<'a>(
                 Some((crate::rooms::address_of(&part).ok()?, conversation))
             });
             written.placed.extend(at);
-        } else if let Some(conversation) = own_row(key) {
+        } else if let Some(conversation) = row(key) {
             written.own.insert(conversation);
         } else if key.starts_with(&bound) {
             written.bound = true;
@@ -719,6 +845,30 @@ fn own_row(key: &[u8]) -> Option<u64> {
         RETRIES.key(&()),
         crate::state::PIECES.key(&()),
         crate::state::ALSO.key(&()),
+        POST_PLACES.key(&()),
+    ];
+    let mut rest = (own.iter()).find_map(|table| key.strip_prefix(table.as_slice()))?;
+    u64::decode_key(&mut rest)
+}
+
+fn marked_row(key: &[u8]) -> Option<u64> {
+    let moved = crate::state::written(key).filter(|written| {
+        !matches!(
+            written,
+            crate::state::Written::Partial(_) | crate::state::Written::Frame { .. }
+        )
+    });
+    if let Some(thread) = moved.and_then(|written| written.thread()) {
+        return Some(thread);
+    }
+    let own = [
+        crate::state::ACTIVITY_ORIGINS.key(&()),
+        crate::state::HELD_ROOMS.key(&()),
+        ACTIVITY_CALLS.key(&()),
+        CALL_POSITIONS.key(&()),
+        RETRIES.key(&()),
+        crate::state::ALSO.key(&()),
+        POST_PLACES.key(&()),
     ];
     let mut rest = (own.iter()).find_map(|table| key.strip_prefix(table.as_slice()))?;
     u64::decode_key(&mut rest)
@@ -728,6 +878,23 @@ pub(crate) fn working_in_parts(
     ctx: &QueryCtx,
     resource: &::conversations::Resource,
     asked: &PageRequest,
+) -> Result<PageResponse<Working>, Error> {
+    parts_rows(ctx, resource, asked, Text::Read)
+}
+
+pub(crate) fn marks_in_parts(
+    ctx: &QueryCtx,
+    resource: &::conversations::Resource,
+    asked: &PageRequest,
+) -> Result<PageResponse<Mark>, Error> {
+    parts_rows(ctx, resource, asked, Text::Left)?.try_map(|working| Ok(Mark::from(working)))
+}
+
+fn parts_rows(
+    ctx: &QueryCtx,
+    resource: &::conversations::Resource,
+    asked: &PageRequest,
+    read: Text,
 ) -> Result<PageResponse<Working>, Error> {
     let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
     let scope = PageRequest::scope_of(&("working-in-parts", &whole));
@@ -756,7 +923,7 @@ pub(crate) fn working_in_parts(
             let Some(at) = ACTIVITY_PLACES.get(ctx, &(part.clone(), conversation))? else {
                 continue;
             };
-            let Some((activity, _)) = projected(ctx, conversation, at, Some(1), true)? else {
+            let Some((activity, _)) = projected(ctx, conversation, at, Some(1), true, read)? else {
                 continue;
             };
             if !at_work(&activity) {
@@ -782,6 +949,7 @@ fn projected(
     place: Place,
     tool_limit: Option<u64>,
     current: bool,
+    read: Text,
 ) -> Result<Option<(Activity, Option<String>)>, Error> {
     let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
         corrupt(
@@ -811,89 +979,13 @@ fn projected(
     } else {
         tools(ctx, conversation, &asked)?
     };
-    let mut posting =
-        crate::replies::read(ctx, conversation)?.and_then(|partial| partial_post(&partial));
-    let has_partial_post = posting.is_some();
-    let posted_call = match &posting {
-        Some((_, _, call)) => CALLS.get(ctx, &(conversation, call.clone()))?,
-        None => None,
-    };
-    if let Some(call) = posted_call {
-        let terminal = matches!(
-            call.state,
-            CallState::Done { .. } | CallState::Voided { .. }
-        );
-        if terminal {
-            posting = None;
-        }
-    }
-    if !has_partial_post {
-        let mut candidates = std::collections::BTreeMap::new();
-        for (_, id) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
-            let Some(call) = CALLS.get(ctx, &(conversation, id.clone()))? else {
-                continue;
-            };
-            if crate::tools::posts(&call.tool) {
-                candidates.insert(id, call.state);
-            }
-        }
-        let mut newest = None;
-        for id in candidates.keys() {
-            let position = CALL_POSITIONS.get(ctx, &(conversation, id.clone()))?;
-            let newer = position
-                .filter(|position| newest.as_ref().is_none_or(|(before, _)| position > before));
-            if let Some(position) = newer {
-                newest = Some((position, id.clone()));
-            }
-        }
-        if let Some((_, id)) = newest {
-            let call = CALLS.get(ctx, &(conversation, id.clone()))?;
-            let active = call.filter(|call| {
-                matches!(
-                    call.state,
-                    CallState::Showing | CallState::Relaying | CallState::Writing
-                )
-            });
-            let answer = active.and_then(|call| crate::tools::posting(&call.tool, &call.input));
-            if let Some((at, text)) = answer {
-                posting = Some((at, text, id));
-            }
-            candidates.clear();
-        }
-        let mut range = FRAMES.prefix_of(&conversation).reverse().limit(1);
-        while !candidates.is_empty() {
-            let Some(((_, seq), frame)) = FRAMES.scan(ctx, range.clone())?.pop() else {
-                break;
-            };
-            range.end = Some(FRAMES.key(&(conversation, seq)));
-            let Body::Turn { said, .. } = frame.body else {
-                continue;
-            };
-            for said in said.into_iter().rev() {
-                let Said::ToolUse { id, name, input } = said else {
-                    continue;
-                };
-                let Some(state) = candidates.remove(&id) else {
-                    continue;
-                };
-                let active = matches!(
-                    state,
-                    CallState::Showing | CallState::Relaying | CallState::Writing
-                );
-                let answer = active
-                    .then(|| crate::tools::posting(&name, &input))
-                    .flatten();
-                if let Some((at, text)) = answer {
-                    posting = Some((at, text, id));
-                }
-                candidates.clear();
-                break;
-            }
-        }
-    }
     let mut answering = None;
-    if let Some((_, answer, call)) = posting.filter(|(at, _, _)| *at == place) {
-        text = answer;
+    if let Some((at, call)) = post_place(ctx, &row)?
+        && at == place
+    {
+        if read == Text::Read {
+            text = posted_text(ctx, conversation, &call)?;
+        }
         state = ActivityState::Answering;
         answering = Some(call);
     }
@@ -980,4 +1072,40 @@ pub(crate) fn tools(
                 state: row.state,
             })
         })
+}
+
+fn post_place(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<(Place, String)>, Error> {
+    let mut newest = None;
+    for ((_, call), place) in POST_PLACES.scan(ctx, POST_PLACES.prefix_of(&row.id))? {
+        let (position, active) = match CALLS.get(ctx, &(row.id, call.clone()))? {
+            Some(ran) => (
+                CALL_POSITIONS.get(ctx, &(row.id, call.clone()))?,
+                matches!(
+                    ran.state,
+                    CallState::Showing | CallState::Relaying | CallState::Writing
+                ),
+            ),
+            None => (Some((u64::MAX, u64::MAX)), row.asking != Asking::Idle),
+        };
+        let newer = (newest.as_ref()).is_none_or(|(before, _)| position > *before);
+        if newer {
+            let live = place.filter(|_| active).map(|place| (place, call));
+            newest = Some((position, live));
+        }
+    }
+    Ok(newest.and_then(|(_, live)| live))
+}
+
+fn posted_text(ctx: &QueryCtx, conversation: u64, call: &str) -> Result<String, Error> {
+    let input = match CALLS.get(ctx, &(conversation, call.to_owned()))? {
+        Some(ran) => Some((ran.tool, ran.input)),
+        None => crate::replies::read(ctx, conversation)?.and_then(|partial| {
+            (partial.said.into_iter()).find_map(|said| match said {
+                Said::ToolUse { id, name, input } if id == call => Some((name, input)),
+                _ => None,
+            })
+        }),
+    };
+    let posted = input.and_then(|(tool, input)| crate::tools::posting(&tool, &input));
+    Ok(posted.map(|(_, text)| text).unwrap_or_default())
 }

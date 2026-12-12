@@ -529,7 +529,11 @@ an HTTP request to the model's service. A turn's request asks for a streamed rep
 egress hands harness the ready events from each delivered frame the elected node relays once and in `seq` order, in the block that
 carries it or the one that fills the gap before it, and harness folds it, in the model's
 wire, into the thread's partial reply (`Query::Partial`), which harness-view shows
-growing. Growth of the same forming block is folded and persisted together within
+growing: a view that holds the draft asks `PartialSince { thread, after, page }` for the
+head and the pieces written after the `PieceAt { reply, seq }` it holds, and grows its draft
+with them (`grown_partial`). The reply number rises with each new draft, a new turn, a
+recorded external one or a restart, and never repeats, so a piece of an older draft is never
+taken as one after what is held. Growth of the same forming block is folded and persisted together within
 the callback; completed tool calls, restarts and other state transitions remain
 separate boundaries. Existing per-event `Streamed` callbacks remain readable for
 in-flight requests. A repeated event is dropped, an event back at `seq` 0 starts the reply over,
@@ -581,7 +585,10 @@ Within a permanent binding, a heard notice supplies its display destination;
 held inputs change that destination only when consumed. The queries accept
 page limits and cursors and default to one row; `tool_limit` controls the nested
 first tool page, whose continuation is available through `ActivityTools`. These are
-page sizes, not total limits. Harness derives forming answers from partial reply pieces and the existing live-call lifecycle; it stores no separate draft row. Calls keep a private execution position under their existing identity so a completed or restarted newer call cannot revive an older answer; public CallRow bytes remain unchanged.
+page sizes, not total limits. Where a `post` goes is settled by the start of its input: once its
+`at` and `reply_to` are whole, or its text begins, harness files the call's place once in
+`post-place/` (none when text came first), and keeps it until the call ends; the draft's text
+is read only for the answer `Activity` shows, never to find its place. Calls keep a private execution position under their existing identity so a completed or restarted newer call cannot revive an older answer; public CallRow bytes remain unchanged.
 A conversation with a permanent binding publishes activity within that binding, and every
 conversation, bound or not, also publishes it at the exact input place that starts its turn,
 where its answer goes: a direct room, a place its bound resource covers or a page's block as
@@ -933,6 +940,12 @@ working conversations under their resource as `activity-place/` keeps them under
 `WorkingInParts`: each part a conversation was placed at or taken from, as the part's address
 with the conversation, the conversations whose own rows it wrote, and whether it wrote a binding.
 A reader holding `WorkingInParts` asks `WorkingOf` at each part for those conversations alone.
+
+`Marks { at, page }`, `MarksOf { at, conversations }` and `MarksInParts { resource, page }`
+answer the same rows as `Working`, `WorkingOf` and `WorkingInParts` without the post's text, for
+a view that shows only who works where. `marks_written(keys, at)` and
+`marks_in_parts_written(keys, resource)` name what a block's keys may have moved of them: the
+same as their `working_` kin, except that a draft growing (partial and piece keys) moves no mark.
 
 ## Interval usage evidence
 

@@ -285,7 +285,7 @@ fn transcript_queries_do_not_wait_for_service_metadata() {
     assert!(
         asked
             .iter()
-            .any(|q| matches!(q, harness::Query::Partial { thread: 7 }))
+            .any(|q| matches!(q, harness::Query::PartialSince { thread: 7, .. }))
     );
 }
 

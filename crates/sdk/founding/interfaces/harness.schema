@@ -4111,6 +4111,33 @@
       }
     ],
     [
+      "Mark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "state",
+                "ActivityState"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MessageId",
       {
         "struct": {
@@ -6272,6 +6299,46 @@
       }
     ],
     [
+      "Option<PartialDelta>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PartialDelta"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PieceAt>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PieceAt"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Place>",
       {
         "enum": {
@@ -7218,6 +7285,29 @@
       }
     ],
     [
+      "PageResponse<Mark>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Mark>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<MeterRow>",
       {
         "struct": {
@@ -7230,6 +7320,29 @@
               [
                 "items",
                 "Vec<MeterRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Piece>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Piece>"
               ],
               [
                 "next",
@@ -7648,6 +7761,29 @@
       }
     ],
     [
+      "PartialDelta",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reply",
+                "u64"
+              ],
+              [
+                "head",
+                "Partial"
+              ],
+              [
+                "pieces",
+                "PageResponse<Piece>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -7909,6 +8045,52 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Piece",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "starts",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PieceAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reply",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
               ]
             ]
           }
@@ -8635,6 +8817,26 @@
               84,
               "WorkingTurns",
               "Query__WorkingTurns"
+            ],
+            [
+              85,
+              "Marks",
+              "Query__Marks"
+            ],
+            [
+              86,
+              "MarksOf",
+              "Query__MarksOf"
+            ],
+            [
+              87,
+              "MarksInParts",
+              "Query__MarksInParts"
+            ],
+            [
+              88,
+              "PartialSince",
+              "Query__PartialSince"
             ]
           ]
         }
@@ -9203,6 +9405,63 @@
       }
     ],
     [
+      "Query__Marks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MarksInParts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MarksOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "conversations",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Meter",
       {
         "struct": {
@@ -9257,6 +9516,29 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PartialSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<PieceAt>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -10385,6 +10667,21 @@
               71,
               "WorkingTurns",
               "Reply__WorkingTurns"
+            ],
+            [
+              72,
+              "Marks",
+              "Reply__Marks"
+            ],
+            [
+              73,
+              "MarksOf",
+              "Reply__MarksOf"
+            ],
+            [
+              74,
+              "PartialSince",
+              "Reply__PartialSince"
             ]
           ]
         }
@@ -10691,6 +10988,30 @@
       }
     ],
     [
+      "Reply__Marks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Mark>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MarksOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Mark>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Meter",
       {
         "struct": {
@@ -10733,6 +11054,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Partial>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PartialSince",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<PartialDelta>"
             ]
           }
         }
@@ -12388,6 +12721,10 @@
                 "(u64, u64)"
               ],
               [
+                "post-place/",
+                "Option<Place>"
+              ],
+              [
                 "call/",
                 "CallRow"
               ],
@@ -12402,6 +12739,10 @@
               [
                 "piece/",
                 "String"
+              ],
+              [
+                "reply-number/",
+                "u64"
               ],
               [
                 "live-blob/",
@@ -15033,6 +15374,19 @@
       }
     ],
     [
+      "Vec<Mark>",
+      {
+        "sequence": {
+          "elements": "Mark",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<MeterRow>",
       {
         "sequence": {
@@ -15102,6 +15456,19 @@
       {
         "sequence": {
           "elements": "PictureWords",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Piece>",
+      {
+        "sequence": {
+          "elements": "Piece",
           "length_range": {
             "end": 4294967295,
             "start": 0

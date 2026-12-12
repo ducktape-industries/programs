@@ -1226,3 +1226,132 @@ fn a_read_whose_reply_starts_over_while_it_reads_is_held_on_no_line() {
 }
 
 mod frame;
+
+#[test]
+fn a_posts_place_is_decided_from_the_start_of_its_input_alone() {
+    use crate::tools::{Destination, destination};
+    let general = ::conversations::Address::of(chat::room("general"));
+    let foot = r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Done"}"#;
+    let text_at = foot.find(r#""text""#).unwrap();
+    for cut in 0..text_at {
+        assert_eq!(
+            destination(&foot[..cut]),
+            Destination::Unsaid,
+            "{}",
+            &foot[..cut]
+        );
+    }
+    let foot_place = Destination::At(Place::of(general.clone(), None));
+    let begun = text_at + r#""text":"D"#.len();
+    assert_eq!(destination(&foot[..begun]), foot_place);
+    assert_eq!(destination(foot), foot_place);
+    let thread = r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"reply_to":42,"text":"x"}"#;
+    let reply_whole = thread.find(r#","text""#).unwrap() + 1;
+    assert_eq!(
+        destination(&thread[..reply_whole]),
+        Destination::At(Place::of(general, Some(42)))
+    );
+    let text_first =
+        r#"{"text":"hi","at":{"resource":{"program":"chat","kind":"room","id":"general"}}}"#;
+    assert_eq!(destination(&text_first[..10]), Destination::Nowhere);
+}
+
+fn since(chain: &MockChain, thread: u64, held: &Option<(u64, Partial)>) -> crate::PartialDelta {
+    let after = held.as_ref().and_then(|(reply, partial)| {
+        Some(crate::PieceAt {
+            reply: *reply,
+            seq: partial.next_seq.checked_sub(1)?,
+        })
+    });
+    let asked = Query::PartialSince {
+        thread,
+        after,
+        page: PageRequest::every(),
+    };
+    let Reply::PartialSince(Some(delta)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    assert!(delta.pieces.next.is_none());
+    delta
+}
+
+#[test]
+fn a_reader_holding_a_draft_grows_it_from_the_pieces_after_what_it_holds() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let posting = post_events(
+        "toolu_p",
+        &[
+            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#""text":"Do"#,
+            r#"ne"}"#,
+        ],
+    );
+    let mut held: Option<(u64, Partial)> = None;
+    for seq in 0..7 {
+        stream(chain, &request, &posting, &[seq]);
+        let delta = since(chain, thread, &held);
+        let kept = (held.as_ref())
+            .filter(|(reply, _)| *reply == delta.reply)
+            .map(|(_, partial)| partial);
+        let grown = crate::grown_partial(kept, &delta.head, &delta.pieces.items);
+        assert_eq!(Some(&grown), partial(chain, thread).as_ref(), "event {seq}");
+        held = Some((delta.reply, grown));
+    }
+    let again = [began(), writes(0, "Starting over.")];
+    stream(chain, &request, &again, &[0, 1]);
+    let delta = since(chain, thread, &held);
+    let before = held.as_ref().map(|(reply, _)| *reply);
+    assert_ne!(Some(delta.reply), before, "a restart is a new reply");
+    let grown = crate::grown_partial(None, &delta.head, &delta.pieces.items);
+    assert_eq!(Some(grown), partial(chain, thread));
+}
+
+#[test]
+fn a_mark_shows_a_post_being_written_and_its_text_alone_moves_no_mark() {
+    let world = world();
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let posting = post_events(
+        "toolu_p",
+        &[
+            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#""text":"Do"#,
+            r#"ne"}"#,
+        ],
+    );
+    through(chain, &request, &posting, 6);
+    let general = ::conversations::Address::of(chat::room("general"));
+    let asked = Query::Marks {
+        at: general.clone(),
+        page: PageRequest::every(),
+    };
+    let Reply::Marks(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    let states: Vec<_> = (page.items.iter())
+        .map(|mark| (mark.conversation, mark.state.clone()))
+        .collect();
+    assert_eq!(states, [(thread, ActivityState::Answering)]);
+    let grew = [
+        crate::state::PIECES.key(&(thread, 1u64, 6u64)),
+        crate::state::PARTIALS.key(&thread),
+    ];
+    assert_eq!(
+        crate::marks_written(&grew, &general),
+        crate::WorkingWritten::default()
+    );
+    assert!(
+        crate::working_written(&grew, &general)
+            .own
+            .contains(&thread)
+    );
+    let placed = [crate::state::POST_PLACES.key(&(thread, "toolu_p".to_owned()))];
+    assert!(
+        crate::marks_written(&placed, &general)
+            .own
+            .contains(&thread)
+    );
+}

@@ -479,6 +479,35 @@ pub(crate) fn working_in_parts() -> Query {
     }
 }
 
+pub(crate) fn marks() -> Query {
+    Query::Marks {
+        at: ::conversations::Address::of(chat::room("general")),
+        page: page(),
+    }
+}
+
+pub(crate) fn marks_of() -> Query {
+    Query::MarksOf {
+        at: ::conversations::Address::of(chat::room("general")),
+        conversations: vec![11],
+    }
+}
+
+pub(crate) fn marks_in_parts() -> Query {
+    Query::MarksInParts {
+        resource: ::conversations::Resource::new("ducktape-industries/pages", "page", "7"),
+        page: page(),
+    }
+}
+
+pub(crate) fn partial_since() -> Query {
+    Query::PartialSince {
+        thread: 144,
+        after: Some(crate::PieceAt { reply: 2, seq: 17 }),
+        page: page(),
+    }
+}
+
 pub(crate) fn post_facts() -> Query {
     Query::PostFacts {
         messages: vec!["harness-11-post".into()],

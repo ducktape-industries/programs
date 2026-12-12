@@ -7,7 +7,7 @@ use store::Set;
 
 use crate::agents::{Agent, profile, thread};
 use crate::conversations::{Opening, open};
-use crate::state::{PARTIALS, TALLIES, THREADS, TOPICS};
+use crate::state::{TALLIES, THREADS, TOPICS};
 use crate::{AgentSetup, Asking, Body, Configured, Partial, Tally, ThreadRow};
 
 pub(crate) const EXTERNAL: Set<u64> = Set::new("external/");
@@ -139,13 +139,15 @@ pub(crate) fn record(
         }
         crate::turns::append(ctx, &mut row, body)?;
     }
-    crate::replies::clear(ctx, id)?;
     row.asking = match forming {
         Some(partial) => {
-            PARTIALS.put(ctx, &id, &partial);
+            crate::replies::fresh(ctx, id, &partial)?;
             Asking::Running
         }
-        None => Asking::Idle,
+        None => {
+            crate::replies::clear(ctx, id)?;
+            Asking::Idle
+        }
     };
     THREADS.put(ctx, &id, &row);
     Ok(())

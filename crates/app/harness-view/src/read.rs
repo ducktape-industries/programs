@@ -710,6 +710,7 @@ pub(crate) struct Transcript {
     pub withheld: Vec<WithheldFrame>,
     pub setup: Option<AgentSetup>,
     pub partial: Option<Partial>,
+    pub reply: u64,
     pub topic: Option<String>,
     pub tally: Tally,
     // harness's model calls still open that the conversation waits on
@@ -783,6 +784,29 @@ impl Transcript {
         self.opened();
     }
 
+    pub fn seen(&self) -> Option<harness::PieceAt> {
+        let partial = self.partial.as_ref()?;
+        let seq = partial.next_seq.checked_sub(1)?;
+        Some(harness::PieceAt {
+            reply: self.reply,
+            seq,
+        })
+    }
+
+    fn drafted(&mut self, drafted: Option<Drafted>) {
+        let Some(drafted) = drafted else {
+            self.partial = None;
+            return;
+        };
+        let held = self
+            .partial
+            .as_ref()
+            .filter(|_| self.reply == drafted.reply);
+        let grown = harness::grown_partial(held, &drafted.head, &drafted.pieces);
+        self.partial = Some(grown);
+        self.reply = drafted.reply;
+    }
+
     pub fn moved(&mut self, delta: Delta) {
         if let Some(thread) = delta.thread {
             self.thread = thread;
@@ -793,8 +817,8 @@ impl Transcript {
         if let Some(withheld) = delta.withheld {
             self.withheld = withheld;
         }
-        if let Some(partial) = delta.partial {
-            self.partial = partial;
+        if let Some(drafted) = delta.partial {
+            self.drafted(drafted);
         }
         if let Some(topic) = delta.topic {
             self.topic = topic;
@@ -853,12 +877,12 @@ pub(crate) async fn transcript(
     let Some(thread) = host.query(harness::ask::Thread { thread: id }).await? else {
         return Ok(None);
     };
-    let (first, _, held, withheld, partial, topic, tally, setup, waits, armed, failing) = futures::try_join!(
+    let (first, _, held, withheld, drafted, topic, tally, setup, waits, armed, failing) = futures::try_join!(
         opened_at(&host, id),
         name_rooms(&host, &rooms, room_of(&thread.place).into_iter().collect()),
         host.query(harness::ask::Held { thread: id }),
         host.query(harness::ask::Withheld { thread: id }),
-        host.query(harness::ask::Partial { thread: id }),
+        partial_since(&host, id, None),
         topic(&host, id),
         tally(&host, id),
         card(&host, id),
@@ -866,6 +890,9 @@ pub(crate) async fn transcript(
         armed(&host, id),
         failing_of(&host, &thread),
     )?;
+    let reply = drafted.as_ref().map_or(0, |drafted| drafted.reply);
+    let partial =
+        drafted.map(|drafted| harness::grown_partial(None, &drafted.head, &drafted.pieces));
     Ok(Some(Transcript {
         frames: Vec::new(),
         from: thread.frames + 1,
@@ -875,6 +902,7 @@ pub(crate) async fn transcript(
         withheld,
         setup,
         partial,
+        reply,
         topic,
         tally,
         waits,
@@ -943,7 +971,7 @@ pub(crate) struct Delta {
     pub thread: Option<ThreadRow>,
     pub held: Option<Vec<Body>>,
     pub withheld: Option<Vec<WithheldFrame>>,
-    pub partial: Option<Option<Partial>>,
+    pub partial: Option<Option<Drafted>>,
     pub topic: Option<Option<String>>,
     pub tally: Option<Tally>,
     pub setup: Option<Option<AgentSetup>>,
@@ -952,7 +980,12 @@ pub(crate) struct Delta {
     pub failing: Option<Option<FinalError>>,
 }
 
-pub(crate) async fn delta(host: Host, id: u64, touched: Touched) -> Result<Delta, Error> {
+pub(crate) async fn delta(
+    host: Host,
+    id: u64,
+    touched: Touched,
+    seen: Option<harness::PieceAt>,
+) -> Result<Delta, Error> {
     let thread = host.query(harness::ask::Thread { thread: id }).await?;
     // a wait starts or ends only with a write to the row or to a call: model's writes alone
     // move none
@@ -970,7 +1003,7 @@ pub(crate) async fn delta(host: Host, id: u64, touched: Touched) -> Result<Delta
         false => None,
     };
     let partial = match touched.partial {
-        true => Some(host.query(harness::ask::Partial { thread: id }).await?),
+        true => Some(partial_since(&host, id, seen).await?),
         false => None,
     };
     let topic = match touched.topic {
@@ -1175,4 +1208,57 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
         }
     }
     Ok(waits)
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Drafted {
+    pub reply: u64,
+    pub head: Partial,
+    pub pieces: Vec<harness::Piece>,
+}
+
+async fn partial_since(
+    host: &Host,
+    thread: u64,
+    seen: Option<harness::PieceAt>,
+) -> Result<Option<Drafted>, Error> {
+    let mut after = seen;
+    loop {
+        let mut pages: Vec<harness::PartialDelta> = Vec::new();
+        let mut cursor = None;
+        loop {
+            let asked = harness::ask::PartialSince {
+                thread,
+                after: after.clone(),
+                page: page(cursor),
+            };
+            let Some(delta) = host.query(asked).await? else {
+                return Ok(None);
+            };
+            cursor = delta.pieces.next.clone();
+            pages.push(delta);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        let reply = pages[0].reply;
+        if pages.iter().any(|delta| delta.reply != reply) {
+            after = None;
+            continue;
+        }
+        let mut pieces = Vec::new();
+        let mut head = None;
+        for delta in pages {
+            pieces.extend(delta.pieces.items);
+            head = Some(delta.head);
+        }
+        let Some(head) = head else {
+            return Ok(None);
+        };
+        return Ok(Some(Drafted {
+            reply,
+            head,
+            pieces,
+        }));
+    }
 }

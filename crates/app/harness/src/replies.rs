@@ -2,9 +2,11 @@
 //! without its text, and the text each event adds is a piece of its own, written once. An event
 //! folds into that head alone unless it changes more than the forming block's text.
 use ::program::{Error, ExecCtx, QueryCtx};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::KeyCodec;
 
-use crate::state::{PARTIALS, PIECES};
-use crate::{Event, Flow, Forming, Partial, Said};
+use crate::state::{PARTIALS, PIECES, REPLIES};
+use crate::{Event, Flow, Forming, PageRequest, PageResponse, Partial, Said};
 
 pub(crate) fn text(said: &Said) -> &str {
     match said {
@@ -144,22 +146,32 @@ pub(crate) fn keep(
     seq: u64,
     before: &Partial,
     after: &Partial,
+    restarted: bool,
 ) -> Result<(), Error> {
+    if restarted {
+        crate::public_activity::unformed(ctx, thread)?;
+        begun(ctx, thread)?;
+    }
     let whole = PARTIALS
         .get(ctx, &thread)?
         .is_some_and(|head| head.said.iter().any(|said| !text(said).is_empty()));
     let mut head = after.clone();
+    let mut changed = Vec::new();
     for (at, said) in head.said.iter_mut().enumerate() {
         let now = std::mem::take(text_mut(said));
         let block = at as u64;
         let was = before.said.get(at).map(text).filter(|_| !whole);
         match was.and_then(|was| now.strip_prefix(was)) {
             Some("") => {}
-            Some(grown) => PIECES.put(ctx, &(thread, block, seq), &grown.to_owned()),
+            Some(grown) => {
+                PIECES.put(ctx, &(thread, block, seq), &grown.to_owned());
+                changed.push(block);
+            }
             None => {
                 forget(ctx, thread, block)?;
                 if !now.is_empty() {
                     PIECES.put(ctx, &(thread, block, seq), &now);
+                    changed.push(block);
                 }
             }
         }
@@ -168,7 +180,7 @@ pub(crate) fn keep(
         forget(ctx, thread, at as u64)?;
     }
     PARTIALS.put(ctx, &thread, &head);
-    Ok(())
+    crate::public_activity::wrote(ctx, thread, after, &changed)
 }
 
 fn forget(ctx: &ExecCtx, thread: u64, block: u64) -> Result<(), Error> {
@@ -184,4 +196,150 @@ pub(crate) fn clear(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
         PIECES.remove(ctx, &key);
     }
     Ok(())
+}
+
+pub(crate) fn fresh(ctx: &ExecCtx, thread: u64, partial: &Partial) -> Result<(), Error> {
+    clear(ctx, thread)?;
+    crate::public_activity::unformed(ctx, thread)?;
+    begun(ctx, thread)?;
+    let empty = Partial {
+        said: Vec::new(),
+        ..partial.clone()
+    };
+    keep(
+        ctx,
+        thread,
+        partial.next_seq.saturating_sub(1),
+        &empty,
+        partial,
+        false,
+    )
+}
+
+fn begun(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
+    let number = REPLIES.get(ctx, &thread)?.unwrap_or(0);
+    REPLIES.put(ctx, &thread, &(number + 1));
+    Ok(())
+}
+
+pub(crate) fn block_text(ctx: &QueryCtx, thread: u64, block: u64) -> Result<String, Error> {
+    let mut text = String::new();
+    for (_, piece) in PIECES.scan(ctx, PIECES.prefix_of(&(thread, block)))? {
+        text.push_str(&piece);
+    }
+    Ok(text)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PieceAt {
+    pub reply: u64,
+    pub seq: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Piece {
+    pub block: u64,
+    pub seq: u64,
+    pub text: String,
+    pub starts: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PartialDelta {
+    pub reply: u64,
+    pub head: Partial,
+    pub pieces: PageResponse<Piece>,
+}
+
+pub(crate) fn since(
+    ctx: &QueryCtx,
+    thread: u64,
+    after: Option<PieceAt>,
+    asked: &PageRequest,
+) -> Result<Option<PartialDelta>, Error> {
+    let Some(head) = PARTIALS.get(ctx, &thread)? else {
+        return Ok(None);
+    };
+    let reply = REPLIES.get(ctx, &thread)?.unwrap_or(0);
+    let seen = after.filter(|at| at.reply == reply).map(|at| at.seq);
+    let scope = PageRequest::scope_of(&("partial-since", thread, reply, seen));
+    let resumed = asked
+        .open(&scope)?
+        .and_then(|cursor| piece_of(&cursor.after));
+    let listing = asked.listing(ctx, scope)?;
+    let want = listing.limit().saturating_add(1);
+    let mut rows = Vec::new();
+    for block in 0..head.said.len() as u64 {
+        let whole = PIECES.prefix_of(&(thread, block));
+        let first = (PIECES.scan(ctx, whole.clone().limit(1))?.into_iter())
+            .next()
+            .map(|((_, _, seq), _)| seq);
+        let from = match resumed {
+            Some((at, _)) if block < at => continue,
+            Some((at, seq)) if block == at => Some(seq),
+            _ => seen,
+        };
+        let range = match from {
+            Some(seq) => whole.after(PIECES.key(&(thread, block, seq))),
+            None => whole,
+        };
+        let left = want.saturating_sub(rows.len() as u64);
+        for ((_, _, seq), text) in PIECES.scan(ctx, range.limit(left))? {
+            let starts = Some(seq) == first;
+            let piece = Piece {
+                block,
+                seq,
+                text,
+                starts,
+            };
+            rows.push((PIECES.key(&(thread, block, seq)), piece));
+        }
+        if rows.len() as u64 >= want {
+            break;
+        }
+    }
+    Ok(Some(PartialDelta {
+        reply,
+        head,
+        pieces: listing.reply(rows),
+    }))
+}
+
+fn piece_of(key: &[u8]) -> Option<(u64, u64)> {
+    let mut rest = key.strip_prefix(PIECES.key(&()).as_slice())?;
+    let (_, block, seq) = <(u64, u64, u64)>::decode_key(&mut rest)?;
+    Some((block, seq))
+}
+
+pub fn grown_partial(held: Option<&Partial>, head: &Partial, pieces: &[Piece]) -> Partial {
+    let mut partial = head.clone();
+    if let Some(held) = held {
+        for (at, said) in partial.said.iter_mut().enumerate() {
+            let kept = held.said.get(at).filter(|before| same_block(before, said));
+            if let Some(before) = kept
+                && text(said).is_empty()
+            {
+                text_mut(said).push_str(text(before));
+            }
+        }
+    }
+    for piece in pieces {
+        let at = usize::try_from(piece.block).ok();
+        let Some(said) = at.and_then(|at| partial.said.get_mut(at)) else {
+            continue;
+        };
+        let kept = text_mut(said);
+        if piece.starts {
+            kept.clear();
+        }
+        kept.push_str(&piece.text);
+    }
+    partial
+}
+
+fn same_block(one: &Said, two: &Said) -> bool {
+    let (mut one, mut two) = (one.clone(), two.clone());
+    text_mut(&mut one).clear();
+    text_mut(&mut two).clear();
+    one == two
 }

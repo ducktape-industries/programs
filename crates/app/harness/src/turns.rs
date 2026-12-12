@@ -19,8 +19,8 @@ use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
     ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
-    PAIRED_WITH_SETTLED_RECEIPTS, PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS,
-    SHOWN, SPLICES_CHECKED, THREADS, WITHHELD,
+    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN,
+    SPLICES_CHECKED, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
@@ -1309,9 +1309,8 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
-    crate::replies::clear(ctx, thread.id)?;
+    crate::replies::fresh(ctx, thread.id, &Partial::new(turn.asked.wire))?;
     PASSES.remove(ctx, &thread.id);
-    PARTIALS.put(ctx, &thread.id, &Partial::new(turn.asked.wire));
     ASKED.put(ctx, &thread.id, &turn.lane);
     Ok(Some(Step::Ask {
         asked: turn.asked,

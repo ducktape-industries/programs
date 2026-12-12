@@ -24,6 +24,8 @@ pub(crate) fn posts(tool: &str) -> bool {
     tool == <chat::Post as Tool>::NAME
 }
 
+pub(crate) use chat::{Destination, destination};
+
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
 };

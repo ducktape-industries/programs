@@ -1278,7 +1278,10 @@ fn posted_work_invalidation_includes_post_identity_and_lifecycle() {
         PROGRAM,
         &[crate::state::CALL_POSITIONS.key(&(1u64, "read".to_owned()))]
     ));
-    assert!(query.touched_by(PROGRAM, &[crate::state::FRAMES.key(&(1u64, 1u64))]));
+    assert!(query.touched_by(
+        PROGRAM,
+        &[crate::state::POST_PLACES.key(&(1u64, "read".to_owned()))]
+    ));
 }
 
 #[test]

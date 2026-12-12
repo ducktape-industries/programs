@@ -93,8 +93,7 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
     if stopped_now {
         crate::refusals::stopped(ctx, thread, folded.wire, &event.data);
     }
-    crate::replies::keep(ctx, thread, event.seq, &partial, &folded)?;
-    crate::public_activity::wrote(ctx, thread, &folded);
+    crate::replies::keep(ctx, thread, event.seq, &partial, &folded, restarted)?;
     let stepped = step(&partial, &folded, restarted);
     Ok(Some(Segment {
         used,

@@ -63,6 +63,8 @@ pub const RELINED: Item<u64> = Item::new("relined/next");
 pub const LANES: Map<(u64, u64), Lane> = Map::new("lane/");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
 pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> = Map::new("call-position/");
+pub(crate) const POST_PLACES: Map<(u64, String), Option<Place>> = Map::new("post-place/");
+pub(crate) const REPLIES: Map<u64, u64> = Map::new("reply-number/");
 pub const CALLS: Map<(u64, String), CallRow> = Map::new("call/");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
 pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
@@ -470,10 +472,12 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LANES.table(),
     ASKED.table(),
     CALL_POSITIONS.table(),
+    POST_PLACES.table(),
     CALLS.table(),
     PARTIALS.table(),
     PASSES.table(),
     PIECES.table(),
+    REPLIES.table(),
     LIVE.blob_ids_table(),
     LIVE.inline_table(),
     SHOWN.table(),

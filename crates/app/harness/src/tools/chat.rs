@@ -643,6 +643,32 @@ pub(crate) fn posting_at(input: &str) -> Option<(crate::Place, String)> {
     Some((place, text.unwrap_or_default().to_owned()))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Destination {
+    Unsaid,
+    At(crate::Place),
+    Nowhere,
+}
+
+pub(crate) fn destination(input: &str) -> Destination {
+    let input = prefix(input);
+    let text_began = input.arriving("text").is_some();
+    let Some(at) = input.settled("at") else {
+        return match text_began {
+            true => Destination::Nowhere,
+            false => Destination::Unsaid,
+        };
+    };
+    let Ok(at) = serde_json::from_value::<At>(at.clone()) else {
+        return Destination::Nowhere;
+    };
+    let reply_to = input.settled("reply_to").and_then(Value::as_u64);
+    if reply_to.is_none() && !text_began {
+        return Destination::Unsaid;
+    }
+    Destination::At(crate::Place::of(at.address(), reply_to))
+}
+
 pub(crate) struct Post;
 
 impl Tool for Post {
@@ -650,7 +676,6 @@ impl Tool for Post {
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. Every post hands the turn on: it tags who answers next, or it sets ends to end the chain on purpose; a post with neither is refused. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
     const WRITES: bool = true;
-    const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
 
     fn schema() -> Value {
