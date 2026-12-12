@@ -57,12 +57,3 @@ mod tests {
         assert_eq!(route_of("room/7"), None);
     }
 }
-
-#[cfg(test)]
-mod taken_routes {
-    #[test]
-    fn quickchat_takes_its_quickchat_conversations() {
-        let taken = view::wire::manifest::taken_type(quickchat::PROGRAM, quickchat::QUICKCHAT);
-        assert_eq!(<crate::Quickchats as view::View>::TAKES, [taken.as_str()]);
-    }
-}

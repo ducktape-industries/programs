@@ -94,7 +94,6 @@ impl View for Quickchats {
     const DESCRIPTION: &'static str =
         "A light conversation with an agent, opened at once and named by the agent.";
     const ICON: &'static str = "icons/message-circle.svg";
-    const TAKES: &'static [&'static str] = &["ducktape-industries/quickchat/quickchat"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
