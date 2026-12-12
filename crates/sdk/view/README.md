@@ -209,9 +209,7 @@ piece's style names, draws no scroll box around it, and hands the framed view
 viewport of its own) and the page alone scrolls it. Only an embedder that knows the view it
 frames lays itself out whole says `.flows()`. A host before level 63 reads neither and draws
 it as any other frame, by the piece's style; an embedder keeps that style only while a
-published app is below level 63. `.lend()` lends the framed view the embedder's program's MLS
-member (`key.mls`, below): only an embedder that chose the view it frames, never one framing a
-link someone else wrote, says it. Pointer and scroll go to the view under the
+published app is below level 63. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
 nothing for it: `Hosted::draws_embeds` says which. The embedder may hand the framed view bytes
@@ -531,9 +529,9 @@ sign yet".
 A view of a program that keeps MLS groups asks the device's member of them through the host, under
 the same `key` capability: `key.mls` carries one `mls_keys::Call` for a program and answers the
 call's answer, and `key.mls_turn` is a turn on that member, exclusive across every view and process
-of the device. The host holds one member per program for that program's own view and for a view
-that program's view embeds with `.lend()`, and refuses any other view: the grant is the
-embedder's, on the one frame it names, and never passes to a frame that frame embeds. `mls_keys::Asked` is the view's side of it (crates/sdk/mls-keys).
+of the device. The host holds one member per program for that program's own view and refuses any other
+view, a view it embeds included: an embedded view that needs sealed text asks its embedder
+(`host.frame_ask`). `mls_keys::Asked` is the view's side of it (crates/sdk/mls-keys).
 
 A value is the view's own borsh bytes (`view::store` has the same calls
 over a `Host`). The host keeps them on this device and never on the

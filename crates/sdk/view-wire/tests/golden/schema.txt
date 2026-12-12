@@ -1535,7 +1535,7 @@ Node enum
     on_ask: Option(U32)
     on_stopped: Option(U32)
     flows: Bool
-    lend: Bool
+    retired_lend: Bool
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit
