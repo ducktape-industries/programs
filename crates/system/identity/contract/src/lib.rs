@@ -561,7 +561,18 @@ pub enum Reply {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Genesis {
-    pub founder: Option<Founder>,
+    pub founder: Founding,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Founding {
+    #[default]
+    Nobody,
+    Key(Founder),
+    Named {
+        founder: Founder,
+        name: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

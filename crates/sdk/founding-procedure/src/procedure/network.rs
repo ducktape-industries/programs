@@ -2,7 +2,6 @@
 //! every halo code the network approves held, and the halo programs placed on the node, which the
 //! founder lets the network place on and allows the grants they need.
 
-use abi::founding::{InputKind, Reply};
 use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract::{self as identity, PageRequest};
@@ -22,26 +21,9 @@ pub async fn account(port: &impl Port, founder: &[u8]) -> Result<u64, Refused> {
     let of_key = identity::ask::OfKey {
         key: founder.to_vec(),
     };
-    if let Some(number) = call::asked(port, IDENTITY, of_key).await? {
-        return Ok(number);
-    }
-    let name = loop {
-        let kind = InputKind::Text {
-            default: String::new(),
-        };
-        let caption = "How others on this network see you";
-        let Reply::Text(name) = call::ask(port, "Your name", caption, kind).await? else {
-            return Err("Your name: the answer was not text".to_owned());
-        };
-        if !name.trim().is_empty() {
-            break name.trim().to_owned();
-        }
-    };
-    let create = identity::Op::Create {
-        name,
-        scheme: abi::Scheme::Ed25519,
-    };
-    call::made(port, IDENTITY, &create).await
+    call::asked(port, IDENTITY, of_key)
+        .await?
+        .ok_or_else(|| "identity founded no account for this device's key".to_owned())
 }
 
 pub async fn vote(

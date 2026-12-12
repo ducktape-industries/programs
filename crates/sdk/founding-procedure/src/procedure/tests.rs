@@ -294,10 +294,6 @@ impl Fake {
         let mut chain = self.chain.borrow_mut();
         match program {
             "identity" => match decoded::<identity::Op>(op) {
-                identity::Op::Create { .. } => {
-                    chain.founder = Some(FOUNDER_ACCOUNT);
-                    abi::encode(&FOUNDER_ACCOUNT)
-                }
                 identity::Op::CreateAgent { name } => {
                     let number = 20 + chain.agents.len() as u64;
                     chain.agents.push((name, number, FOUNDER_ACCOUNT));
@@ -430,6 +426,7 @@ impl Port for Fake {
             }
             Request::Found(found) => {
                 *self.found.borrow_mut() = Some(found);
+                self.chain.borrow_mut().founder = Some(FOUNDER_ACCOUNT);
                 Answer::Genesis(Ok(Genesis {
                     node: NODE.to_vec(),
                     halo: HALO.to_vec(),
@@ -494,13 +491,13 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         ("pond", "203.0.113.7:7000")
     );
     let identity = decoded::<identity::Genesis>(&found.params[0].1);
-    assert_eq!(
-        identity.founder.map(|founder| founder.key),
-        Some(FOUNDER.to_vec())
-    );
+    let identity::Founding::Named { founder, name } = identity.founder else {
+        panic!("the founding names its founder as asked");
+    };
+    assert_eq!((founder.key, name.as_str()), (FOUNDER.to_vec(), "Ada"));
     let sent = fake.sent.borrow().clone();
-    let first = ["identity Create", "identity CreateAgent", "identity AddKey"];
-    assert_eq!(&sent[..3], first);
+    let first = ["identity CreateAgent", "identity AddKey"];
+    assert_eq!(&sent[..2], first);
     assert_eq!(
         sent.last().map(String::as_str),
         Some("ducktape-industries/conversations Notify")
@@ -610,7 +607,6 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
     run(&fake, again).unwrap();
     assert_eq!(*fake.asked.borrow(), ["Your team's model"]);
     for done in [
-        "identity Create",
         "identity CreateAgent",
         "identity AddKey",
         "valset Vote",

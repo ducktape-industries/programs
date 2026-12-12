@@ -221,12 +221,13 @@ pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         false => decoded(crate::PROGRAM, "Genesis", params)?,
     };
     match genesis.founder {
-        Some(founder) => found(ctx, founder),
-        None => Ok(()),
+        crate::Founding::Nobody => Ok(()),
+        crate::Founding::Key(founder) => found(ctx, founder, FOUNDER_NAME.to_owned()),
+        crate::Founding::Named { founder, name } => found(ctx, founder, name),
     }
 }
 
-fn found(ctx: &ExecCtx, founder: Founder) -> Result<(), Error> {
+fn found(ctx: &ExecCtx, founder: Founder, name: String) -> Result<(), Error> {
     let number = next_number(ctx)?;
     admit_key(ctx, &founder.key, number)?;
     let key = Key {
@@ -237,7 +238,7 @@ fn found(ctx: &ExecCtx, founder: Founder) -> Result<(), Error> {
     };
     let account = Account {
         number,
-        card: fresh_named_card(ctx, FOUNDER_NAME.to_owned())?,
+        card: fresh_named_card(ctx, name)?,
         control: Control::User { keys: vec![key] },
     };
     ACCOUNTS.put(ctx, &number, &account);

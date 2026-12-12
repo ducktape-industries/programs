@@ -1,8 +1,8 @@
-//! Before genesis: the network's name, where members reach this node, the founder's key for it,
+//! Before genesis: the network's name, where members reach this node, the founder's name and key,
 //! and the founding itself, of every program and view the pack founds.
 
 use abi::founding::{Choice, Found, Founded, InputKind, Reply, Start};
-use identity_contract::{Founder, Genesis};
+use identity_contract::{Founder, Founding, Genesis};
 
 use super::call;
 use super::pack::FOUNDED;
@@ -63,12 +63,13 @@ async fn halo(port: &impl Port, start: &Start) -> Result<String, Refused> {
     }
 }
 
-fn identity_params(founder: &[u8]) -> Vec<u8> {
+fn identity_params(founder: &[u8], name: String) -> Vec<u8> {
+    let founder = Founder {
+        scheme: abi::Scheme::Ed25519,
+        key: founder.to_vec(),
+    };
     let genesis = Genesis {
-        founder: Some(Founder {
-            scheme: abi::Scheme::Ed25519,
-            key: founder.to_vec(),
-        }),
+        founder: Founding::Named { founder, name },
     };
     abi::encode(&genesis)
 }
@@ -87,8 +88,9 @@ async fn named(port: &impl Port, start: &Start) -> Result<Found, Refused> {
     )
     .await?;
     let halo = halo(port, start).await?;
+    let name = text(port, "Your name", "How others on this network see you").await?;
     let key = call::founder_key(port, &network).await?;
-    let params = vec![(IDENTITY.to_owned(), identity_params(&key.founder))];
+    let params = vec![(IDENTITY.to_owned(), identity_params(&key.founder, name))];
     Ok(Found {
         network,
         founded: key.founded,

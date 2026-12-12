@@ -81,7 +81,7 @@ pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refus
     let team_runs = runs(port, HARNESS).await?;
     let mut steps = Steps::default();
     let founded = steps.add("Network founded", format!("Reached at {}", found.halo));
-    let account = steps.add("Your account", "Creating it for the key this device holds");
+    let account = steps.add("Your account", "Named as you asked, for this device's key");
     let vote = steps.add(
         "Your validator vote",
         "Giving your account this node's vote",
