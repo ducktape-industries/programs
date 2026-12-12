@@ -327,6 +327,7 @@ struct Net {
     // model's calls not answered yet, each named to its node
     pending: Vec<model::Call>,
     runs_no_model: bool,
+    model_runs_as: &'static str,
     halo: Vec<(Vec<u8>, Vec<&'static str>)>,
     halo_refuses: bool,
     here: Option<Vec<u8>>,
@@ -494,6 +495,7 @@ impl Default for Net {
             failing: Vec::new(),
             kept: Vec::new(),
             runs_no_model: false,
+            model_runs_as: model::PROGRAM,
             halo: Vec::new(),
             halo_refuses: false,
             here: None,
@@ -1033,11 +1035,21 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         };
         Ok(applied(output))
     });
-    cx.host().handle::<Query<programs::Programs>>(|query| {
+    let shared = net.clone();
+    cx.host().handle::<Query<programs::Programs>>(move |query| {
+        let net = shared.borrow();
         Ok(match query {
             programs::Query::Roles => {
                 programs::Reply::Roles(abi::Roles::from_iter([(abi::role::ACCESS, "access")]))
             }
+            programs::Query::Program(name) if name == model::PROGRAM => programs::Reply::Program {
+                height: 1,
+                entry: (!net.runs_no_model).then(|| programs::Entry {
+                    code: abi::BlobId::Sha256([9; 32]),
+                    program: net.model_runs_as.to_owned(),
+                    params: Vec::new(),
+                }),
+            },
             query => panic!("unexpected programs query: {query:?}"),
         })
     });

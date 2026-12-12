@@ -70,3 +70,26 @@ fn the_accounts_show_though_halo_refuses_the_node_read() {
     let says_no_node = |text: &String| text.starts_with("No node runs model");
     assert!(!shown.iter().any(says_no_node), "{shown:?}");
 }
+
+#[test]
+fn the_form_offers_each_node_running_model_under_the_id_model_runs_as() {
+    let net = Net {
+        models: Vec::new(),
+        halo: vec![
+            (key(0xa1), vec!["ducktape-industries/model"]),
+            (key(0xb2), vec!["compute"]),
+        ],
+        model_runs_as: "ducktape-industries/model",
+        here: None,
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_click("agents-accounts");
+    cx.run_until_parked();
+    cx.simulate_click("accounts-add");
+    cx.run_until_parked();
+    let shown = cx.texts();
+    let at = |text: &str| shown.iter().position(|shown| shown == text);
+    assert!(at("a1a1").is_some(), "{shown:?}");
+    assert_eq!(at("b2b2"), None, "a node without model: {shown:?}");
+}

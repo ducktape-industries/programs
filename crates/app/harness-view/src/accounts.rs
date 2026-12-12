@@ -368,9 +368,16 @@ pub(crate) fn moves(accounts: &[model::Account], orders: bool) -> Vec<[Option<u6
 
 pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     let here = here(&host).await?;
+    let asked = programs::ask::Program(model::PROGRAM.to_owned());
+    let Some(running) = host.query(asked).await?.1 else {
+        return Ok(ModelNodes {
+            nodes: Vec::new(),
+            here,
+        });
+    };
     let slots = all_pages(|after| {
         let asked = halo::ask::SlotsOf {
-            program: model::PROGRAM.to_owned(),
+            program: running.program.clone(),
             after,
             limit: None,
         };

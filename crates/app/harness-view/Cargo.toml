@@ -32,6 +32,8 @@ access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
+# the id model runs as, which its placements are keyed by
+programs = { path = "../../system/programs" }
 # `dm_peers`: a DM's place reads as the person it is with
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
@@ -40,10 +42,6 @@ ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
 # a tool call's input is JSON: the file a files_write names
 serde_json.workspace = true
-
-[dev-dependencies]
-# what a test answers for the roster's roles
-programs = { path = "../../system/programs" }
 
 [package.metadata.ducktape]
 ships = true
