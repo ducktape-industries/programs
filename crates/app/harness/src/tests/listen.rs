@@ -272,7 +272,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         .unwrap();
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = format!(
-        "heard from=chief@there/{chief} why=mention at=\"general\" post=chat:room:general seq=3\n<@{}> anyone here?",
+        "heard owed=2 from=chief@there/{chief} why=mention at=\"general\" post=chat:room:general seq=3\n<@{}> anyone here?",
         world.agent
     );
     assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));

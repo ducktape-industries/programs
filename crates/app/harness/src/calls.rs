@@ -1095,6 +1095,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         },
         Resolved::File(file) => tools::file::run(ctx, &seat, *file, input),
     };
+    let mut owed = Some(crate::owed::owed_in(&row.input)).filter(|owed| !owed.is_empty());
     loop {
         let (writes, after, step) = match next {
             Ok(Run::Gather(calls)) => {
@@ -1138,6 +1139,10 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         if let Err(error) = crate::conversations::in_place(ctx, &owner, &writes) {
             return Ok(Performed::Result((refusal(&error), true)));
         }
+        let answering = match crate::owed::answering(ctx, owner.agent, owed.take(), &writes) {
+            Ok(answering) => answering,
+            Err(error) => return Ok(Performed::Result((refusal(&error), true))),
+        };
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call, &writes).await;
         let arming = crate::woken::arming(&writes);
@@ -1152,6 +1157,9 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         let wrote = written(ctx, owner.agent, id, call, writes).await;
         if wrote.is_ok() {
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
+            if let Some(responded) = answering {
+                crate::owed::respond(ctx, owner.agent, id, responded).await?;
+            }
         }
         ctx.blob_release_lines(tools::held_for(id, call));
         let output = wrote.as_ref().ok().map(Vec::as_slice);

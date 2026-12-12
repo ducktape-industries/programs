@@ -474,7 +474,7 @@ fn new_code_ends_the_turn_a_closed_conversation_lost_to_an_older_switch() {
 fn a_closed_conversation_whose_call_was_cut_off_hands_what_it_never_answered_over() {
     let world = listed_world();
     let chain = &world.chain;
-    let stuck = world.opened("m1", "remember the deploy", Some(WINDOW));
+    let stuck = world.opened_owing("m1", "remember the deploy", Some(WINDOW));
     let close = Op::Close { thread: stuck };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
     chain.cancel_parked(PROGRAM);
@@ -490,7 +490,7 @@ fn a_closed_conversation_whose_call_was_cut_off_hands_what_it_never_answered_ove
         })
         .collect();
     let carried = format!(
-        "heard queued closed={stuck} by=\"account {}\" block=",
+        "heard owed=1 closed={stuck} by=\"account {}\" block=",
         world.ada
     );
     let handed = |text: &String| text.contains(&carried) && text.ends_with("remember the deploy");

@@ -177,6 +177,9 @@ pub(crate) fn ended_unanswered(ctx: &ExecCtx, sender: &Principal, id: u64) -> Re
         return Ok(());
     };
     close(ctx, account, id, &line);
+    if crate::opened::may_post(ctx, &line.root_key, sender).is_err() {
+        return Ok(());
+    }
     let notice = Notice {
         kind: ENDED_UNANSWERED.into(),
         group: line.message_id.clone(),
@@ -188,7 +191,7 @@ pub(crate) fn ended_unanswered(ctx: &ExecCtx, sender: &Principal, id: u64) -> Re
     };
     let blocks = crate::ops::noticed(ctx, notice, None)?;
     let name = format!("{ENDED_UNANSWERED}-{account}-{id}");
-    crate::ops::write_minted(ctx, sender, line.root_key, &name, blocks, line.discussion)
+    crate::ops::store_minted(ctx, sender, line.root_key, &name, blocks, line.discussion)
 }
 
 pub(crate) fn withdrawn(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {

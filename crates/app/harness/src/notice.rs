@@ -1,9 +1,10 @@
 //! What harness itself tells a conversation, kept as the facts of each kind: a wait or wake over, a
 //! booked run, a work conversation closed, a room's rules, the network's context, the system prompt,
 //! text another conversation of the same agent handed it.
+use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::{ContextPiece, ModelKept, Place};
+use crate::{ContextPiece, ModelKept, Place, Spot};
 
 /// One notice of harness's own, by kind.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -70,6 +71,18 @@ pub enum HarnessNotice {
         height: u64,
         text: String,
     },
+    /// The messages that gave the agent its turn and that its turn ended without answering.
+    Unanswered { calls: Vec<UnansweredCall> },
+}
+
+/// A message owed an answer where it was said: its line, who said it and where.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UnansweredCall {
+    pub owed: u64,
+    pub author: Principal,
+    pub name: String,
+    pub place: Spot,
+    pub seq: Option<u64>,
 }
 
 /// A room's rules: the meta's own text, or the file a path in it names.
@@ -136,6 +149,7 @@ impl HarnessNotice {
             HarnessNotice::Call { .. } => "call",
             HarnessNotice::LeftOut { .. } => "left-out",
             HarnessNotice::Handed { .. } => "handed",
+            HarnessNotice::Unanswered { .. } => "unanswered",
         }
     }
 

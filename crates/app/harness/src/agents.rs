@@ -326,7 +326,7 @@ async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::extensions::settled(ctx, thread.id)?;
     crate::routes::released(ctx, thread.id);
     crate::covers::released(ctx, thread.id)?;
-    crate::unanswered::closing(ctx, id)?;
+    crate::owed::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
     let asking = thread.asking != crate::Asking::Idle;
     if !asking {
@@ -912,7 +912,6 @@ pub(crate) fn own_posts(
         if let Ok(named) = ::conversations::names_an_account(ctx, &row.blocks) {
             crate::stalled::posted(ctx, writer, named);
         }
-        let _ = crate::unanswered::answered(ctx, agent, &crate::rooms::room(&row), row.thread);
     }
 }
 
@@ -950,6 +949,12 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     };
     let posted = posted(ctx, &change)?;
+    let owed = match &posted {
+        Some(row) => {
+            crate::owed::owed_for(ctx, agent.number, &row.message_id)?.map(|owed| (owed, row))
+        }
+        None => None,
+    };
     let takes_turn = why == Heard::Turn;
     let why = taken_as(why, posted.as_ref(), agent.number);
     let seen = (change.source.clone(), change.revision);
@@ -963,7 +968,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let its_place = at_its_place.as_ref().map(|(row, _, _)| row.id);
     if !wakes {
         let delivered_there = its_place.filter(|_| why.said_to_the_agent());
-        let woke = waited(ctx, &agent, &change, &actor, why, delivered_there)?;
+        let woke = waited(ctx, &agent, &change, &actor, why, delivered_there, owed)?;
         if woke.is_some() {
             LAST.put(ctx, &agent.number, &seen);
         }
@@ -973,7 +978,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         });
     }
     if !answers(ctx, &agent, &actor)? {
-        let woke = waited(ctx, &agent, &change, &actor, why, None)?;
+        let woke = waited(ctx, &agent, &change, &actor, why, None, owed)?;
         let (reported, undelivered) = match woke {
             Some(_) => {
                 LAST.put(ctx, &agent.number, &seen);
@@ -996,7 +1001,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         pictures,
         room,
     } = designation(ctx, &change, &actor, why)?;
-    let queued = posted.as_ref().filter(|_| why.addressed());
     let review = match &posted {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
@@ -1006,12 +1010,9 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         None => at_its_place,
     };
     let its_place = bound.as_ref().map(|(row, _, _)| row.id);
-    let woke = waited(ctx, &agent, &change, &actor, why, its_place)?;
-    if let Some(waiter) = woke {
-        if let Some(row) = queued {
-            crate::unanswered::kept(ctx, agent.number, change.seq, row, &envelope, waiter);
-        }
-        crate::unanswered::deliver(ctx, agent.number)?;
+    let woke = waited(ctx, &agent, &change, &actor, why, its_place, owed)?;
+    if woke.is_some() {
+        crate::owed::deliver(ctx, agent.number)?;
         return Ok(Hearing {
             woke,
             ..Hearing::default()
@@ -1024,22 +1025,27 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     }
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
-    if let Some(row) = queued {
-        crate::unanswered::kept(ctx, agent.number, change.seq, row, &envelope, thread.id);
-    }
+    let via = match owed {
+        Some((owed, row)) => {
+            crate::owed::hold(ctx, agent.number, owed, row, &envelope, thread.id)?;
+            Via::Owed {
+                owed,
+                wait: None,
+                closed: None,
+            }
+        }
+        None => Via::Heard,
+    };
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
     }
     let body = Body::Heard {
-        items: vec![HeardInput {
-            envelope,
-            via: Via::Heard,
-        }],
+        items: vec![HeardInput { envelope, via }],
     };
     crate::turns::say_from_activity(ctx, &mut thread, body, pictures, heard_at)?;
     THREADS.put(ctx, &thread.id, &thread);
     resume::heard(ctx, thread.id)?;
-    crate::unanswered::deliver(ctx, agent.number)?;
+    crate::owed::deliver(ctx, agent.number)?;
     Ok(Hearing {
         told: Some((thread.id, why)),
         woke,
@@ -1094,29 +1100,6 @@ fn taken_as(why: Heard, posted: Option<&conversations::MsgRow>, agent: AccountNu
     }
 }
 
-pub(crate) fn envelope_again(ctx: &QueryCtx, seq: u64) -> Result<Option<Envelope>, Error> {
-    let asked = attribution::Query::Change { seq };
-    let change = match ctx.query(attribution::PROGRAM, &asked)? {
-        attribution::Reply::Change(change) => change,
-        other => return Err(unexpected_reply(attribution::PROGRAM, "Change", &other)),
-    };
-    let Some(change) = change else {
-        return Ok(None);
-    };
-    let Actor::Account(number) = &change.actor else {
-        return Ok(None);
-    };
-    let Some(why) = heard_as(&change.source.program, &change.reason) else {
-        return Ok(None);
-    };
-    let Some(row) = posted(ctx, &change)? else {
-        return Ok(None);
-    };
-    let why = taken_as(why, Some(&row), change.recipient);
-    let actor = Principal::Account(*number);
-    Ok(Some(designation(ctx, &change, &actor, why)?.envelope))
-}
-
 fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
     Ok(posted(ctx, change)?.map(|row| crate::rooms::room(&row)))
 }
@@ -1132,6 +1115,7 @@ fn waited(
     actor: &Principal,
     why: Heard,
     its_place: Option<u64>,
+    owed: Option<(u64, &conversations::MsgRow)>,
 ) -> Result<Option<u64>, Error> {
     let waits = crate::waits::message_waits(ctx, agent.number)?;
     if waits.is_empty() {
@@ -1170,7 +1154,27 @@ fn waited(
             heard_at,
             ..
         } = designation(ctx, change, actor, quoted)?;
-        return crate::waits::end_seen(ctx, wait, envelope, pictures, &channel, heard_at);
+        let via = match owed {
+            Some((owed, _)) => Via::Owed {
+                owed,
+                wait: Some(wait),
+                closed: None,
+            },
+            None => Via::Wait { wait },
+        };
+        let told = crate::waits::end_seen(
+            ctx,
+            wait,
+            envelope.clone(),
+            via,
+            pictures,
+            &channel,
+            heard_at,
+        )?;
+        if let (Some(by), Some((owed, row))) = (told, owed) {
+            crate::owed::hold(ctx, agent.number, owed, row, &envelope, by)?;
+        }
+        return Ok(told);
     }
     Ok(None)
 }

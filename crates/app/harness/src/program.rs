@@ -311,7 +311,16 @@ impl Awaiting for Harness {
             Op::RetireRoutes { limit } => crate::retired::retire(&ctx, limit),
             Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
             Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),
-            Op::MoveQueued { limit } => crate::unanswered::move_queued(&ctx, limit),
+            Op::MoveQueued { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses MoveQueued: the notice queue it moved is retired, and RetireUnanswered lets its rows go",
+            )),
+            Op::RetireUnanswered { limit } => crate::retired::retire_unanswered(&ctx, limit),
+            Op::DrainOwed {
+                agent,
+                after,
+                limit,
+            } => crate::owed::drain(&ctx, agent, after, limit).await,
             Op::Covers {
                 resource,
                 place,

@@ -11,12 +11,16 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
         .chain(held(chain, thread))
         .filter_map(|body| match body {
             body @ Body::Harness { .. } => Some(body.text()),
-            body @ Body::Heard { .. } if body.text().starts_with("heard wait=") => {
+            body @ Body::Heard { .. } if heading(&body.text()).contains(" wait=") => {
                 Some(body.text())
             }
             _ => None,
         })
         .collect()
+}
+
+fn heading(text: &str) -> &str {
+    text.lines().next().unwrap_or_default()
 }
 
 fn asking(chain: &MockChain) -> usize {
@@ -381,7 +385,7 @@ fn a_wait_for_a_message_to_the_agent_is_ended_by_a_mention_heard_once() {
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     assert!(
         wake.starts_with(&format!(
-            "heard wait={wait} from=Ada/{} why=mention ",
+            "heard owed=2 wait={wait} from=Ada/{} why=mention ",
             world.ada
         )),
         "{wake}"
@@ -566,10 +570,13 @@ pub(super) fn renewed(world: &World) -> u64 {
 
 fn over(chain: &MockChain, thread: u64, wait: u64) -> usize {
     let words = format!("harness wait-over wait={wait}\n");
-    let heard = format!("heard wait={wait} ");
+    let heard = format!(" wait={wait} ");
     wakes(chain, thread)
         .iter()
-        .filter(|text| text.starts_with(&words) || text.starts_with(&heard))
+        .filter(|text| {
+            text.starts_with(&words)
+                || (text.starts_with("heard ") && heading(text).contains(&heard))
+        })
         .count()
 }
 
@@ -695,7 +702,6 @@ fn a_wait_the_replaced_conversation_arms_while_it_finishes_its_turn_moves_to_its
         "the wait's answer goes back to its model first"
     );
     ended_turn(chain, 5);
-    ended_turn(chain, 6);
     assert!(
         thread_row(chain, thread).closed,
         "it closes once its turn ends"

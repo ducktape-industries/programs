@@ -287,8 +287,16 @@ pub(crate) fn move_pictures() -> Op {
     Op::MovePictures { limit: 64 }
 }
 
-pub(crate) fn move_queued() -> Op {
-    Op::MoveQueued { limit: 64 }
+pub(crate) fn retire_unanswered() -> Op {
+    Op::RetireUnanswered { limit: 64 }
+}
+
+pub(crate) fn drain_owed() -> Op {
+    Op::DrainOwed {
+        agent: 21,
+        after: None,
+        limit: 64,
+    }
 }
 
 pub(crate) fn bound_places() -> Query {

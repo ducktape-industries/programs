@@ -246,11 +246,13 @@ pub(super) fn agent_on(world: &World, name: &str, model: &str, provider: &str) -
     let create = identity::Op::CreateAgent { name: name.into() };
     let agent = number(identity_op(&world.chain, ADA, create).unwrap());
     scripted(&world.chain, agent, &path);
+    keyed(&world.chain, agent);
     agent
 }
 
 pub(super) fn mention_of(world: &World, agent: AccountNumber, id: &str, text: &str) -> u64 {
     world.post(BO, "general", id, &format!("<@{agent}> {text}"));
+    answered_by(&world.chain, agent);
     let asked = Query::Threads {
         agent,
         page: PageRequest::every(),

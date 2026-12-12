@@ -714,7 +714,6 @@ fn a_booked_run_reports_past_a_closed_heir_to_the_conversation_open_now() {
     said(chain, 5, "Booked.");
     let second = super::wait::renewed(&world);
     let third = super::wait::renewed(&world);
-    said(chain, 7, "Noted.");
     assert!(
         thread_row(chain, second).closed,
         "the second closes once its turn ends"

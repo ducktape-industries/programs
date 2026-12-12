@@ -137,6 +137,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Ask { thread, .. } => thread_needs(ctx, *thread, true)?,
         Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
         Op::OpenExternal { agent, .. } => conversation_needs(ctx, *agent)?,
+        Op::DrainOwed { agent, .. } => conversation_needs(ctx, *agent)?,
         Op::NewThread { agent } | Op::ForkThread { agent } if sent_by_agent(ctx, *agent) => {
             Vec::new()
         }
@@ -192,6 +193,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RecodeComputeWatches { .. }
         | Op::MovePictures { .. }
         | Op::MoveQueued { .. }
+        | Op::RetireUnanswered { .. }
         | Op::Covers { .. }
         | Op::BindFor { .. } => Vec::new(),
     })

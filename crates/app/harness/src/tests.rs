@@ -54,6 +54,7 @@ mod node_activity;
 mod notices;
 mod opens_with;
 mod oversize;
+mod owed;
 mod owned;
 mod pairing;
 mod payloads;
@@ -87,7 +88,6 @@ mod summary_seal;
 mod tags;
 mod thinking;
 mod tool_continuation;
-mod unanswered;
 mod usage_index;
 mod wait;
 mod wait_file;
@@ -116,7 +116,6 @@ const ELSEWHERE: &str = "acme-harness";
 
 thread_local! {
     static SEATED: std::cell::RefCell<String> = std::cell::RefCell::new(PROGRAM.to_owned());
-    static UNLISTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PROMPTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -126,6 +125,9 @@ fn harness() -> String {
 const SERVICE: &str = PROVIDER;
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
+fn key_of(agent: AccountNumber) -> Vec<u8> {
+    format!("agent-key-{agent}").into_bytes()
+}
 const MODEL: &str = "claude-test";
 const CONFIG: &str = "/home/Ada/agents/scout.md";
 
@@ -138,6 +140,60 @@ struct World {
 
 fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
+}
+
+fn consent_proof(namespace: &[u8], message: &[u8]) -> Vec<u8> {
+    [namespace, message].concat()
+}
+
+fn keyed(chain: &MockChain, agent: AccountNumber) {
+    chain.host(identity::PROGRAM).borrow_mut().verifier =
+        Some(Box::new(|_, key, namespace, message, signature| {
+            signature == consent_proof(namespace, message) && !key.is_empty()
+        }));
+    let admission = identity::Admission {
+        network: b"net".to_vec(),
+        scheme: ::program::Scheme::Ed25519,
+        key: key_of(agent),
+        generation: 0,
+        account: agent,
+        expires_at: u64::MAX,
+    };
+    let add = identity::Op::AddKey {
+        scheme: ::program::Scheme::Ed25519,
+        label: None,
+        consent: identity::Consent {
+            key: key_of(agent),
+            account: agent,
+            expires_at: u64::MAX,
+            proof: consent_proof(identity::CONSENT_NAMESPACE, &admission.preimage()),
+        },
+    };
+    identity_op(chain, ADA, add).unwrap();
+}
+
+fn owed_lines(chain: &MockChain, agent: AccountNumber) -> Vec<u64> {
+    let asked = ::conversations::Query::OwedResponses {
+        account: agent,
+        page: store::PageRequest::every(),
+    };
+    let ::conversations::Reply::OwedResponses(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("conversations answers owed responses")
+    };
+    page.items.into_iter().map(|line| line.id).collect()
+}
+
+fn answered_by(chain: &MockChain, agent: AccountNumber) {
+    let owed = owed_lines(chain, agent);
+    if owed.is_empty() {
+        return;
+    }
+    let responded = ::conversations::Op::Responded { owed, at: None };
+    chain
+        .submit(signed(&key_of(agent)), ::conversations::PROGRAM, &responded)
+        .unwrap();
 }
 
 fn number(output: Vec<u8>) -> AccountNumber {
@@ -293,17 +349,6 @@ pub(crate) fn chat_params() -> Vec<u8> {
     abi::encode(&proxies)
 }
 
-fn unlist_harness_from_chat() {
-    UNLISTED.with(|unlisted| unlisted.set(true));
-}
-
-fn listed_chat_params() -> Vec<u8> {
-    match UNLISTED.with(|unlisted| unlisted.get()) {
-        true => abi::encode(&Vec::<String>::new()),
-        false => chat_params(),
-    }
-}
-
 pub(crate) const HALO_PLACED: [&str; 3] =
     [::model::PROGRAM, ::compute::PROGRAM, ::workspace::PROGRAM];
 
@@ -353,7 +398,7 @@ impl ::program::Program for Roster {
                     entry: Some(programs::Entry {
                         program,
                         code: ::program::BlobId::Sha256([0; 32]),
-                        params: listed_chat_params(),
+                        params: chat_params(),
                     }),
                 })
             }
@@ -375,7 +420,6 @@ fn world_as(id: &str) -> World {
 
 fn world_founded(id: &str, roles: ::program::Roles) -> World {
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
-    UNLISTED.with(|unlisted| unlisted.set(false));
     PROMPTS.with(|prompts| prompts.set(false));
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
@@ -467,6 +511,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     commit(&chain, ADA, CONFIG, &md(&scout()));
     list(&chain, ADA, CONFIG, ::program::Ownership::Owner);
     scripted(&chain, agent, CONFIG);
+    keyed(&chain, agent);
     chain
         .submit(signed(ADA), chat::PROGRAM, &chat::Op::Discuss)
         .unwrap();
@@ -486,6 +531,11 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
 
 impl World {
     fn post(&self, key: &[u8], channel: &str, id: &str, text: &str) {
+        self.post_owing(key, channel, id, text);
+        self.answered();
+    }
+
+    fn post_owing(&self, key: &[u8], channel: &str, id: &str, text: &str) {
         let op = ::conversations::Op::Post {
             at: ::conversations::Address::in_thread(chat::room(channel), None),
             message_id: id.into(),
@@ -503,10 +553,21 @@ impl World {
     }
 
     fn opened(&self, id: &str, text: &str, window: Option<u64>) -> u64 {
-        let thread = self.mention(id, text);
+        let thread = self.opened_owing(id, text, window);
+        self.answered();
+        thread
+    }
+
+    fn opened_owing(&self, id: &str, text: &str, window: Option<u64>) -> u64 {
+        self.post_owing(ADA, "general", id, &format!("<@{}> {text}", self.agent));
+        let thread = self.threads()[0].id;
         self.chain.at(2, 0);
         learn(&self.chain, window);
         thread
+    }
+
+    fn answered(&self) {
+        answered_by(&self.chain, self.agent);
     }
 
     fn threads(&self) -> Vec<ThreadRow> {
@@ -1026,7 +1087,7 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1074,7 +1135,7 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1132,7 +1193,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1218,12 +1279,13 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
         same.id, thread.id,
         "another person continues the one conversation"
     );
-    let bo = format!("heard from=Bo/{} why=mention at=\"general\"", world.bo);
+    let bo = format!(" from=Bo/{} why=mention at=\"general\"", world.bo);
+    let owed_from_bo = |text: String| text.starts_with("heard owed=") && text.contains(&bo);
     assert!(
         frames(chain, thread.id)
             .into_iter()
             .chain(held(chain, thread.id))
-            .any(|body| body.heard_input() && body.text().starts_with(&bo)),
+            .any(|body| body.heard_input() && owed_from_bo(body.text())),
         "{bo}"
     );
 }
@@ -1276,7 +1338,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     };
     assert!(
         heard.starts_with(&format!(
-            "heard from=Ada/{} why=thread at=\"general\" post=chat:room:general seq=3 thread=1\n",
+            "heard owed=2 from=Ada/{} why=thread at=\"general\" post=chat:room:general seq=3 thread=1\n",
             world.ada
         )),
         "{heard}"
@@ -1384,7 +1446,7 @@ fn an_agent_taken_back_from_harness_or_suspended_hears_nothing() {
         account: world.agent,
     };
     identity_op(chain, ADA, suspend).unwrap();
-    world.post(ADA, "general", "m1", &format!("<@{}> hello?", world.agent));
+    world.post_owing(ADA, "general", "m1", &format!("<@{}> hello?", world.agent));
     assert!(
         world.threads().is_empty(),
         "a suspended agent hears nothing"
@@ -1398,7 +1460,7 @@ fn an_agent_taken_back_from_harness_or_suspended_hears_nothing() {
         script: None,
     };
     identity_op(chain, ADA, taken_back).unwrap();
-    world.post(ADA, "general", "m2", &format!("<@{}> hello?", world.agent));
+    world.post_owing(ADA, "general", "m2", &format!("<@{}> hello?", world.agent));
     assert!(
         world.threads().is_empty(),
         "an agent with no script hears nothing"
@@ -2157,14 +2219,12 @@ fn an_idle_thread_closed_or_retired_holds_no_line() {
     );
 
     let retired = world.mention("m2", "a fresh start");
-    for height in [5, 6] {
-        chain.at(height, 0);
-        model_says(
-            chain,
-            json!([{ "type": "text", "text": "Noted." }]),
-            "end_turn",
-        );
-    }
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Noted." }]),
+        "end_turn",
+    );
     assert!(!lines_of(chain, retired).is_empty());
     let new = Op::NewThread { agent: world.agent };
     chain.submit(signed(ADA), PROGRAM, &new).unwrap();

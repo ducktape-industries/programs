@@ -2,6 +2,7 @@
 //! value, then what was said.
 use ::program::Principal;
 
+use crate::UnansweredCall;
 use crate::envelope::{Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 
 pub(crate) fn words(items: &[HeardInput]) -> String {
@@ -58,7 +59,27 @@ fn via_words(via: &Via) -> Vec<String> {
             format!("by={}", quoted(&closed.by)),
             format!("block={}", closed.height),
         ],
+        Via::Owed { owed, wait, closed } => {
+            let mut keys = vec![format!("owed={owed}")];
+            keys.extend(wait.iter().map(|wait| format!("wait={wait}")));
+            if let Some(closed) = closed {
+                keys.push(format!("closed={}", closed.thread));
+                keys.push(format!("by={}", quoted(&closed.by)));
+                keys.push(format!("block={}", closed.height));
+            }
+            keys
+        }
     }
+}
+
+pub(super) fn owed_words(call: &UnansweredCall) -> String {
+    let mut keys = vec![
+        format!("owed={}", call.owed),
+        format!("from={}", who(&call.author, &call.name)),
+    ];
+    keys.extend(spot_words(&call.place));
+    keys.extend(call.seq.iter().map(|seq| format!("seq={seq}")));
+    keys.join(" ")
 }
 
 fn named_words(named: &Named) -> String {

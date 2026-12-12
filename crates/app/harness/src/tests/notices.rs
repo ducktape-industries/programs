@@ -213,7 +213,7 @@ fn a_new_agent_answers_a_stranger_and_a_list_narrows_it() {
     let [from_bo] = &heard[..] else {
         panic!("{heard:?}")
     };
-    let bo = format!("heard from=Bo/{} why=mention ", world.bo);
+    let bo = format!("heard owed=1 from=Bo/{} why=mention ", world.bo);
     assert!(from_bo.starts_with(&bo), "{from_bo}");
     assert_eq!(
         called(chain).len(),

@@ -829,7 +829,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     unseal(ctx, thread)?;
     ctx.blob_release_lines(held_on(thread.id, b""));
     THREADS.put(ctx, &thread.id, thread);
-    crate::unanswered::returned(ctx, thread)
+    crate::owed::returned(ctx, thread)
 }
 
 // sealed parts written in another wire, or for another account than the call's, are written again:
@@ -1029,6 +1029,7 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     crate::public_activity::settled(ctx, &row)?;
+    crate::owed::rested(ctx, id).await?;
     crate::stalled::judge(ctx, id).await
 }
 

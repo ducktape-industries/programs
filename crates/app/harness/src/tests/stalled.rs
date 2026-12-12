@@ -187,6 +187,7 @@ impl Stalls {
         self.chain()
             .submit(signed(ADA), ::conversations::PROGRAM, &op)
             .unwrap();
+        self.world.answered();
     }
 
     fn reported(&self, thread: u64) -> Option<String> {

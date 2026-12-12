@@ -77,6 +77,13 @@ pub enum Via {
     Wait { wait: u64 },
     /// From the notice queue, unanswered, with the conversation that closed before answering it.
     Queue { closed: Option<Closed> },
+    /// It gave the agent its turn and is owed an answer where it was said, on line owed: heard
+    /// there, with the wait it ended, or from a conversation that closed before answering it.
+    Owed {
+        owed: u64,
+        wait: Option<u64>,
+        closed: Option<Closed>,
+    },
 }
 
 /// A conversation that closed before it answered what it held.

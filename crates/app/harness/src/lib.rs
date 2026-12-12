@@ -38,7 +38,7 @@ mod meter;
 pub use meter::MeterRow;
 mod model_change;
 mod notice;
-pub use notice::{CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules};
+pub use notice::{CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, UnansweredCall};
 mod models;
 mod moved_pictures;
 mod network_context;
@@ -85,7 +85,7 @@ pub use usage::{
     UsageFacets, UsageHour, UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats,
     UsageTool,
 };
-mod unanswered;
+mod owed;
 mod waits;
 mod wakes;
 mod watches;
@@ -367,10 +367,20 @@ mod op {
             description = "Name the network's owners group: an ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. Until one is named, no group does. The validators' vote, or an account holding the name harness runs under in programs (programs Owner). Refused as not_found for a group ownership does not hold."
         )]
         SetOwners { group: ::ownership::GroupId } = 78,
-        #[tool_op(description = "Move at most limit rows of the notice queue kept as text to rows that keep the heard envelope, each built again from the message its attribution change names; a row whose message is gone is let go. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_queued)]
+        #[tool_op(
+            description = "Refused: the notice queue it moved is retired, and RetireUnanswered lets its rows go."
+        )]
         MoveQueued { limit: u64 } = 79,
         #[tool_op(description = "As an agent harness runs, from an open conversation of yours (from): hand text to another conversation of yours (to), or to the one that took its place once it closed. It hears the text as a harness notice naming from and the place from was opened bound to, and wakes with it as with anything it hears; while it is asking, the text waits until its turn settles. Refused for a conversation of another agent, for from itself, for empty text, for a closed one no conversation took the place of, and for one kept outside harness.", example = examples::hand)]
         Hand { from: u64, to: u64, text: String } = 81,
+        #[tool_op(description = "Let go of at most limit rows of the notice queue harness kept before conversations owned the answers each account owes (each mention, direct message or thread reply a conversation held until its agent posted in its place). Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_unanswered)]
+        RetireUnanswered { limit: u64 } = 82,
+        #[tool_op(description = "Close, as agent, the answers conversations says it owes that no conversation of it holds: the lines written before harness held each call it heard. Reads one page of the agent's OwedResponses after the cursor, at most limit lines, and sends conversations one Responded with no at for the ones no conversation holds. The agent's manager, or the owners group. Refused for an account harness does not run. Returns the cursor to go on after, or null when done.", returns = Option<Vec<u8>>, example = examples::drain_owed)]
+        DrainOwed {
+            agent: AccountNumber,
+            after: Option<Vec<u8>>,
+            limit: u64,
+        } = 83,
     }
 }
 pub use op::Op;
@@ -2313,6 +2323,19 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("to", Value::count(*to)),
             ],
         ),
+        Op::RetireUnanswered { limit } => (
+            format!("Let go of at most {limit} rows of the retired notice queue"),
+            vec![field("limit", Value::count(*limit))],
+        ),
+        Op::DrainOwed { agent, limit, .. } => (
+            format!(
+                "Close at most {limit} answers agent {agent} owes that none of its conversations holds"
+            ),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("limit", Value::count(*limit)),
+            ],
+        ),
         Op::CloseBound { resource } => (
             format!("Close the conversations bound to {}", resource.key()),
             Vec::new(),
@@ -2446,6 +2469,8 @@ fn op_variants_only_append() {
             "MoveQueued",
             "-",
             "Hand",
+            "RetireUnanswered",
+            "DrainOwed",
         ]
     );
 }

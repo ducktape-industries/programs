@@ -1461,6 +1461,7 @@ fn canonical_new_turn_uses_its_exact_thread_and_direct_input_moves_it_there() {
         )
         .unwrap();
     assert!(posted_work(&world.chain).items.is_empty());
+    world.answered();
     let [work] = &work_in(&world.chain, "general", Some(root.seq)).items[..] else {
         panic!("the new exact thread owns the work")
     };

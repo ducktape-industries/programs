@@ -2980,6 +2980,11 @@
               13,
               "Handed",
               "HarnessNotice__Handed"
+            ],
+            [
+              14,
+              "Unanswered",
+              "HarnessNotice__Unanswered"
             ]
           ]
         }
@@ -3220,6 +3225,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Unanswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "calls",
+                "Vec<UnansweredCall>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3494,6 +3514,45 @@
               [
                 "body",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "root",
+                "Option<u64>"
+              ],
+              [
+                "envelope",
+                "Envelope"
+              ],
+              [
+                "held_by",
+                "Option<u64>"
+              ],
+              [
+                "closed",
+                "Option<Closed>"
+              ],
+              [
+                "asked",
+                "bool"
               ]
             ]
           }
@@ -4701,6 +4760,16 @@
               81,
               "Hand",
               "Op__Hand"
+            ],
+            [
+              82,
+              "RetireUnanswered",
+              "Op__RetireUnanswered"
+            ],
+            [
+              83,
+              "DrainOwed",
+              "Op__DrainOwed"
             ]
           ]
         }
@@ -4975,6 +5044,29 @@
               [
                 "covered",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DrainOwed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -5442,6 +5534,21 @@
     ],
     [
       "Op__RetireRoutes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RetireUnanswered",
       {
         "struct": {
           "fields": {
@@ -11188,6 +11295,10 @@
               [
                 "Release",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "DrainOwed",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -12723,6 +12834,10 @@
               [
                 "stall-told/",
                 "u64"
+              ],
+              [
+                "owed-held/",
+                "Held"
               ]
             ]
           }
@@ -13623,6 +13738,37 @@
               ],
               [
                 "held_by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnansweredCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owed",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "place",
+                "Spot"
+              ],
+              [
+                "seq",
                 "Option<u64>"
               ]
             ]
@@ -15186,6 +15332,19 @@
       }
     ],
     [
+      "Vec<UnansweredCall>",
+      {
+        "sequence": {
+          "elements": "UnansweredCall",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<UsageEgress>",
       {
         "sequence": {
@@ -15374,6 +15533,11 @@
               2,
               "Queue",
               "Via__Queue"
+            ],
+            [
+              3,
+              "Owed",
+              "Via__Owed"
             ]
           ]
         }
@@ -15384,6 +15548,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Via__Owed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owed",
+                "u64"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ],
+              [
+                "closed",
+                "Option<Closed>"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -147,35 +147,8 @@ pub const WATCHED: Set<u64> = Set::new("wait-watched/");
 pub const RULES_TOLD: Map<(u64, String), crate::room_rules::Told> = Map::new("rules-told/");
 pub const SEALED_FOR: Map<u64, (String, Option<String>)> = Map::new("sealed-for/");
 pub const FINAL_ERRORS: Map<(AccountNumber, u64), FinalError> = Map::new("final-error/");
-pub const UNANSWERED: Map<(AccountNumber, u64), Unanswered> = Map::new("unanswered/");
-pub const UNANSWERED_HELD: Set<(u64, AccountNumber, u64)> = Set::new("unanswered-held/");
-pub const UNANSWERED_UNHEARD: Set<(AccountNumber, u64)> = Set::new("unanswered-unheard/");
-pub const UNANSWERED_CLOSED: Map<(AccountNumber, u64), Closing> = Map::new("unanswered-closed/");
-pub const QUEUED: Map<(AccountNumber, u64), Queued> = Map::new("queued/");
 pub const MODEL_KEPT: Map<u64, crate::ModelKept> = Map::new("model-kept/");
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Unanswered {
-    pub channel: String,
-    pub thread: Option<u64>,
-    pub text: String,
-    pub held_by: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Closing {
-    pub thread: u64,
-    pub by: String,
-    pub height: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Queued {
-    pub channel: String,
-    pub thread: Option<u64>,
-    pub envelope: crate::Envelope,
-    pub held_by: Option<u64>,
-}
 pub const SECTIONS: Map<(String, String), SectionRow> = Map::new("code-section/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -555,9 +528,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     RULES_TOLD.table(),
     SEALED_FOR.table(),
     FINAL_ERRORS.table(),
-    UNANSWERED.table(),
-    UNANSWERED_CLOSED.table(),
-    QUEUED.table(),
+    crate::retired::UNANSWERED.table(),
+    crate::retired::UNANSWERED_CLOSED.table(),
+    crate::retired::QUEUED.table(),
     MODEL_KEPT.table(),
     SECTIONS.table(),
     crate::network_list::LIST.table(),
@@ -609,4 +582,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::channels::INHERITED.table(),
     crate::channels::INHERITING.table(),
     crate::stalled::STALL_TOLD.table(),
+    crate::owed::OWED_HELD.table(),
 ];

@@ -188,6 +188,7 @@ impl Tool for Call {
             "type": "boolean",
             "description": "an explicit rollback: a programs Set, direct or as the validators' vote, may run code built from an ancestor of the source live under its name; false if omitted, and then a Set must descend from it"
         });
+        input["properties"]["owed"] = crate::owed::schema();
         input
     }
 

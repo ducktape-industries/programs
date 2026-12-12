@@ -294,7 +294,7 @@ pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         crate::sessions::closed(ctx, &row);
         crate::extensions::settled(ctx, row.id)?;
         crate::routes::released(ctx, row.id);
-        crate::unanswered::closing(ctx, id)?;
+        crate::owed::closing(ctx, id)?;
         crate::turns::let_go(ctx, &mut row)?;
         THREADS.put(ctx, &id, &row);
     }
@@ -353,7 +353,7 @@ pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Er
     copied(ctx, &from, &mut row, 1)?;
     crate::tallies::kept(ctx, row.id)?;
     THREADS.put(ctx, &row.id, &row);
-    crate::unanswered::moved(ctx, from.id, row.id)?;
+    crate::owed::moved(ctx, from.id, row.id)?;
     retire(ctx, from.id)?;
     ctx.set_return_data(abi::encode(&row.id));
     Ok(())
@@ -530,7 +530,7 @@ pub(crate) fn rebound(ctx: &ExecCtx, old: &ThreadRow, place: Place) -> Result<Th
         BOUND.put(ctx, &at, &binding);
         PLACES.put(ctx, &at, &row.id);
     }
-    crate::unanswered::moved(ctx, old.id, row.id)?;
+    crate::owed::moved(ctx, old.id, row.id)?;
     if let Some(opener) = WORK.get(ctx, &old.id)? {
         WORK.remove(ctx, &old.id);
         WORK.put(ctx, &row.id, &opener);
@@ -549,7 +549,7 @@ pub(crate) fn renewed(ctx: &ExecCtx, old: &ThreadRow) -> Result<ThreadRow, Error
     let agent = agent_named(ctx, old.agent)?;
     let row = open(ctx, &agent, old.place.clone(), &Opening::Fresh)?;
     THREADS.put(ctx, &row.id, &row);
-    crate::unanswered::moved(ctx, old.id, row.id)?;
+    crate::owed::moved(ctx, old.id, row.id)?;
     Ok(row)
 }
 

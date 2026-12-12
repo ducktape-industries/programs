@@ -2,6 +2,7 @@
 //! the first line, each left out when it has no value, then what it carries.
 use crate::{
     CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, Place, PromptHunk, RoomRules,
+    UnansweredCall,
 };
 
 pub(crate) fn words(notice: &HarnessNotice) -> String {
@@ -120,7 +121,17 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             keys.push(format!("block={height}"));
             (keys, text.clone())
         }
+        HarnessNotice::Unanswered { calls } => (Vec::new(), unanswered(calls)),
     }
+}
+
+fn unanswered(calls: &[UnansweredCall]) -> String {
+    let mut said = UNANSWERED.to_owned();
+    for call in calls {
+        said.push('\n');
+        said.push_str(&super::heard::owed_words(call));
+    }
+    said
 }
 
 fn place_keys(place: Option<&Place>) -> Vec<String> {
@@ -182,6 +193,7 @@ fn call_said(said: &CallSaid) -> (Vec<String>, String) {
 const CALL_CLOSED_EARLY: &str =
     "The service that streamed it stopped before its end, as a restart there does.";
 const RENEWED: &str = "Its waits and unanswered messages are here now.";
+const UNANSWERED: &str = "Your turn ended without answering these messages, each of which gave you the turn. Answer each where it was said, with post (or network_call) naming its owed id. If this turn ends with one still unanswered, harness closes it as unanswered and marks it so where it was said.";
 const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";
 const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be running there, so check before running it again.";
 pub(crate) const SYSTEM_CHANGED: &str = "Until the next summary these changes apply in place of the system prompt this conversation was sent, and replace any earlier list of them:";

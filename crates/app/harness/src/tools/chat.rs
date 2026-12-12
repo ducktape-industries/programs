@@ -722,6 +722,7 @@ impl Tool for Post {
                     }
                 },
                 "ends": { "type": "boolean", "description": "true when this post tags no one on purpose and ends the chain; false if omitted, and then a post that tags no one is refused" },
+                "owed": crate::owed::schema(),
             }),
             &["at"],
         )
@@ -793,15 +794,7 @@ impl Tool for React {
         )
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: ReactArgs) -> Result<Run, Error> {
-        if let Err(refused) = crate::unanswered::reacted(ctx, seat.agent, &args.channel, args.seq) {
-            let why = crate::calls::refusal(&refused);
-            let (seq, channel) = (args.seq, &args.channel);
-            let text = format!(
-                "reacting to message {seq} in {channel} let go of nothing said there, as reading it failed: {why}"
-            );
-            crate::calls::notice(ctx, seat.thread, text)?;
-        }
+    fn run(_: &ExecCtx, seat: &Seat, args: ReactArgs) -> Result<Run, Error> {
         match record::<ReactArgs>(seat) {
             Some(shown) if shown == args => Ok(Run::Done(json!({ "ok": true }))),
             Some(shown) => Ok(Run::Write(vec![

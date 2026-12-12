@@ -41,10 +41,6 @@ pub(crate) enum Heard {
 }
 
 impl Heard {
-    pub(crate) fn addressed(self) -> bool {
-        matches!(self, Heard::Mention | Heard::Direct)
-    }
-
     pub(crate) fn said_to_the_agent(self) -> bool {
         matches!(
             self,

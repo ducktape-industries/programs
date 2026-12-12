@@ -59,7 +59,8 @@ fn stalled(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     let failed = crate::failures::unresolved(ctx, row)?;
     let will_wake = !crate::wakes::wakes(ctx, row.id)?.is_empty();
     let handed_on = HANDED_ON.has(ctx, &row.id);
-    let something_moves_it = failed || will_wake || handed_on;
+    let asked_again = row.due();
+    let something_moves_it = failed || will_wake || handed_on || asked_again;
     if something_moves_it {
         return Ok(false);
     }

@@ -137,7 +137,7 @@ pub(crate) fn store(
     store_placed(ctx, author, root_key, message_id, blocks, thread, false)
 }
 
-pub(crate) fn write_minted(
+pub(crate) fn store_minted(
     ctx: &ExecCtx,
     sender: &Principal,
     root_key: String,
@@ -147,7 +147,6 @@ pub(crate) fn write_minted(
 ) -> Result<(), Error> {
     let message_id = crate::namespace::id(crate::PROGRAM, name);
     rules::id("message_id", &message_id)?;
-    crate::opened::may_post(ctx, &root_key, sender)?;
     store_placed(ctx, sender, root_key, message_id, blocks, thread, false)
 }
 

@@ -488,9 +488,9 @@ A line closes in four ways, and in no other:
   that is no message of this program. `Misplaced { account, owed, at }` asks the same rule first
   and answers the ids `at` would not answer, so a client that answers for an agent checks the
   place before it writes and sends `Responded` once its answer applied.
-- `EndedUnanswered { owed }` from the account that owes it closes the line and writes a notice
-  (kind `ended-unanswered`) in the line's discussion, saying it ended its turn without
-  answering. Its message id is minted in conversations' own namespace, which no sender may
+- `EndedUnanswered { owed }` from the account that owes it closes the line, whatever its right
+  to post there, and writes a notice (kind `ended-unanswered`) in the line's discussion where
+  the place still admits its posts, saying it ended its turn without answering. Its message id is minted in conversations' own namespace, which no sender may
   write. The notice concerns no one, so it passes no turn, in a direct room too, and owes
   nothing.
 - Deleting the message closes the lines it left.

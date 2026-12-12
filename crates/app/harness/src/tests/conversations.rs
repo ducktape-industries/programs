@@ -164,14 +164,16 @@ fn every_person_and_every_place_continue_the_agents_canonical_conversation() {
             .unwrap(),
     );
     let ada = format!(
-        "heard from=Ada/{} why=direct at=\"scout\" post=chat:room:{room} ",
+        "heard owed=2 from=Ada/{} why=direct at=\"scout\" post=chat:room:{room} ",
         world.ada
     );
-    let bo = format!("heard from=Bo/{} why=mention at=\"general\"", world.bo);
+    let bo = format!(" from=Bo/{} why=mention at=\"general\"", world.bo);
     assert!(said.iter().any(|text| text.starts_with(&ada)), "{said:?}");
     let waiting: Vec<String> = held(chain, thread).iter().map(Body::text).collect();
     assert!(
-        waiting.iter().any(|text| text.starts_with(&bo)),
+        waiting
+            .iter()
+            .any(|text| text.starts_with("heard owed=") && text.contains(&bo)),
         "{waiting:?}"
     );
     let manual = provider_body(chain, &request)["system"][1]["text"]
@@ -219,13 +221,9 @@ fn a_list_leaves_a_new_conversation_to_its_manager_and_the_old_one_stays_readabl
         .into_iter()
         .chain(held(chain, second))
         .collect();
-    let [carried, said] = &heard[..] else {
+    let [said] = &heard[..] else {
         panic!("{heard:?}");
     };
-    assert!(
-        carried.text().starts_with("heard queued closed="),
-        "{carried:?}"
-    );
     assert!(said.text().ends_with("what plan?"), "{said:?}");
     assert_eq!(thread_row(chain, second).place, "");
 }

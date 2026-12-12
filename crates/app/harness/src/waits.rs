@@ -258,15 +258,13 @@ pub(crate) fn end_seen(
     ctx: &ExecCtx,
     wait: u64,
     envelope: Envelope,
+    via: Via,
     pictures: Vec<Picture>,
     room: &str,
     activity: Option<String>,
 ) -> Result<Option<u64>, Error> {
     let body = Body::Heard {
-        items: vec![HeardInput {
-            envelope,
-            via: Via::Wait { wait },
-        }],
+        items: vec![HeardInput { envelope, via }],
     };
     ended(ctx, wait, body.text(), body, pictures, Some(room), activity)
 }

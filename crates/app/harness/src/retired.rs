@@ -1,6 +1,6 @@
-//! Rows read only to let them go: RetireRoutes removes a bounded page of the routes, pool switches,
-//! preferred and passed-over services kept before the one network pool and the retired budget's
-//! paces and login facts.
+//! Rows read only to let them go, a bounded page a call: RetireRoutes the routes, pool switches,
+//! preferred and passed-over services and the retired budget's paces and login facts;
+//! RetireUnanswered the notice queue kept before conversations owned owed answers.
 use ::program::{Error, ExecCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -111,6 +111,76 @@ pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
             "no provider route, pool switch, preferred or passed service, budget fact or pace \
              is left",
         )),
+        _ => Ok(()),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Unanswered {
+    pub channel: String,
+    pub thread: Option<u64>,
+    pub text: String,
+    pub held_by: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Closing {
+    pub thread: u64,
+    pub by: String,
+    pub height: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Queued {
+    pub channel: String,
+    pub thread: Option<u64>,
+    pub envelope: crate::Envelope,
+    pub held_by: Option<u64>,
+}
+
+pub const UNANSWERED: Map<(AccountNumber, u64), Unanswered> = Map::new("unanswered/");
+pub const UNANSWERED_HELD: Set<(u64, AccountNumber, u64)> = Set::new("unanswered-held/");
+pub const UNANSWERED_UNHEARD: Set<(AccountNumber, u64)> = Set::new("unanswered-unheard/");
+pub const UNANSWERED_CLOSED: Map<(AccountNumber, u64), Closing> = Map::new("unanswered-closed/");
+pub const QUEUED: Map<(AccountNumber, u64), Queued> = Map::new("queued/");
+
+pub(crate) fn retire_unanswered(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let limit = limit.max(1);
+    let mut gone = 0;
+    for (key, _) in QUEUED.range(ctx, &first(limit))?.items {
+        QUEUED.remove(ctx, &key);
+        gone += 1;
+    }
+    let left = limit.saturating_sub(gone);
+    if left > 0 {
+        for (key, _) in UNANSWERED.range(ctx, &first(left))?.items {
+            UNANSWERED.remove(ctx, &key);
+            gone += 1;
+        }
+    }
+    let left = limit.saturating_sub(gone);
+    if left > 0 {
+        for (key, _) in UNANSWERED_CLOSED.range(ctx, &first(left))?.items {
+            UNANSWERED_CLOSED.remove(ctx, &key);
+            gone += 1;
+        }
+    }
+    let left = limit.saturating_sub(gone);
+    if left > 0 {
+        for key in UNANSWERED_HELD.range(ctx, &first(left))?.items {
+            UNANSWERED_HELD.remove(ctx, &key);
+            gone += 1;
+        }
+    }
+    let left = limit.saturating_sub(gone);
+    if left > 0 {
+        for key in UNANSWERED_UNHEARD.range(ctx, &first(left))?.items {
+            UNANSWERED_UNHEARD.remove(ctx, &key);
+            gone += 1;
+        }
+    }
+    match gone {
+        0 => Err(not_found("no row of the retired notice queue is left")),
         _ => Ok(()),
     }
 }

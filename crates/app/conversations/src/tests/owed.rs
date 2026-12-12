@@ -196,6 +196,25 @@ fn ending_a_line_unanswered_says_so_in_its_discussion_and_owes_nothing_new() {
 }
 
 #[test]
+fn a_line_ended_where_its_agent_may_no_longer_post_closes_without_a_notice() {
+    let chain = chain();
+    say(&chain, ADA, "m1", "look at this <@4>", None);
+    let line = only_line(&chain, 4);
+    open_general(&chain, Posting::Asked);
+    only_line(&chain, 4);
+
+    assert!(sends(&chain, SCOUT, &Op::EndedUnanswered { owed: line.id }));
+    assert!(owed(&chain, 4).is_empty());
+    let asked = Query::MessageById {
+        message_id: mark(line.id),
+    };
+    let Reply::Message(written) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("MessageById answers a message")
+    };
+    assert!(written.is_none(), "{written:?}");
+}
+
+#[test]
 fn a_notice_owes_nothing() {
     let chain = chain();
     let notify = Op::Notify {
