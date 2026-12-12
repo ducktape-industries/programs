@@ -38,7 +38,7 @@ use crate::doc::Doc;
 use crate::edit::Landing;
 use crate::history::History;
 use crate::inline::Names;
-use crate::pointer::{Pointer, Selection};
+use crate::pointer::{Over, Pointer, Selection};
 use crate::store::Found;
 
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
@@ -147,6 +147,8 @@ pub struct Pages {
     pub(crate) selected: Selection,
     #[serde(skip)]
     pub(crate) pointer: Pointer,
+    #[serde(skip)]
+    pub(crate) over: Option<Over>,
     #[serde(default)]
     pub(crate) wide: bool,
     pub(crate) removing: bool,
@@ -238,6 +240,7 @@ impl Default for Pages {
             focus: None,
             selected: Selection::default(),
             pointer: Pointer::Up,
+            over: None,
             wide: false,
             removing: false,
             unfolded: BTreeSet::new(),

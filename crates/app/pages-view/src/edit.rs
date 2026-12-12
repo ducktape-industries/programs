@@ -1,5 +1,6 @@
 //! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
-//! block runs, the blocks selected and moved, and the page's pictures and links.
+//! block runs, the block under the pointer, the blocks selected and moved, and the page's pictures
+//! and links.
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
@@ -8,7 +9,7 @@ use crate::block::Kind;
 use crate::columns::Sizing;
 use crate::doc::{Caret, field_id};
 use crate::inline::Inline;
-use crate::pointer::Pointer;
+use crate::pointer::{Over, Pointer};
 use crate::store;
 use crate::{Menu, MenuKind, Pages, Selection, Side, words};
 
@@ -498,8 +499,26 @@ impl Pages {
         let anchor = self.selected.anchor().or(self.focus);
         let (pointer, span) = self.pointer.press(row, shift, anchor);
         self.pointer = pointer;
+        if let Some(row) = row {
+            self.hovered(
+                Over {
+                    row,
+                    control: false,
+                },
+                true,
+                cx,
+            );
+        }
         if let Some((from, to)) = span {
             self.select_span(from, to, window, cx);
+        }
+    }
+
+    pub(crate) fn hovered(&mut self, at: Over, entered: bool, cx: &mut Context<Self>) {
+        let over = Over::hovered(self.over, at, entered);
+        if over != self.over {
+            self.over = over;
+            cx.notify();
         }
     }
 

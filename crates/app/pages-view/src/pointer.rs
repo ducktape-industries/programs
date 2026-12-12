@@ -1,5 +1,6 @@
-//! The pointer over a page's blocks and the run it selects: a press on a block, a drag that
-//! crosses into another block while a button is held, and a shift-press from the run's anchor.
+//! The pointer over a page's blocks: the block it is over or last pressed, and the run it selects
+//! by a press on a block, a drag that crosses into another block while a button is held, and a
+//! shift-press from the run's anchor.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Pointer {
@@ -41,6 +42,22 @@ impl Pointer {
 
     pub(crate) fn across(self) -> bool {
         matches!(self, Pointer::Across { .. })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Over {
+    pub(crate) row: u64,
+    pub(crate) control: bool,
+}
+
+impl Over {
+    pub(crate) fn hovered(now: Option<Over>, at: Over, entered: bool) -> Option<Over> {
+        match entered {
+            true => Some(at),
+            false if now == Some(at) => None,
+            false => now,
+        }
     }
 }
 
@@ -89,7 +106,40 @@ impl Selection {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pointer, Selection};
+    use super::{Over, Pointer, Selection};
+
+    #[test]
+    fn a_block_stays_under_the_pointer_while_it_moves_onto_the_blocks_own_control() {
+        let row = Over {
+            row: 5,
+            control: false,
+        };
+        let control = Over {
+            row: 5,
+            control: true,
+        };
+        let over = Over::hovered(None, row, true);
+        assert_eq!(over, Some(row));
+        let left_first = Over::hovered(Over::hovered(over, row, false), control, true);
+        assert_eq!(left_first, Some(control));
+        let entered_first = Over::hovered(Over::hovered(over, control, true), row, false);
+        assert_eq!(
+            entered_first,
+            Some(control),
+            "the row's leave keeps its control"
+        );
+        assert_eq!(Over::hovered(entered_first, control, false), None);
+        let next = Over {
+            row: 6,
+            control: false,
+        };
+        let moved_on = Over::hovered(Over::hovered(over, next, true), row, false);
+        assert_eq!(
+            moved_on,
+            Some(next),
+            "a late leave of the last block keeps the next"
+        );
+    }
 
     #[test]
     fn a_drag_selects_once_it_crosses_blocks_and_a_shift_press_selects_from_the_block_in_hand() {

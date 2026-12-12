@@ -1,6 +1,6 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
-//! field, its lead, its comments' count or card, who wrote, changed, commented on, is in or works
-//! for it, a heading's section's editors, its mark when changed since a version, menu and toolbar.
+//! field, its lead, its comments' count or card or, under the pointer, a comment to start, who
+//! wrote, changed, commented on, is in or works for it, its section's editors, marks and menus.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -17,6 +17,7 @@ use crate::columns::{self, Sizing};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::find::Place;
+use crate::pointer::Over;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
@@ -173,6 +174,13 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(up)
         .on_mouse_move(moved)
+        .on_hover(hovers(
+            Over {
+                row: id,
+                control: false,
+            },
+            cx,
+        ))
         .when(count > 0, |line| line.bg(theme.surface_raised))
         .when(selected, |line| line.bg(theme.accent_soft));
     if let Some(lead) = lead(view, row, cx, k) {
@@ -183,7 +191,9 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         true => line = line.children(lane(view, id, marks, cx, k)),
         false => {
             let drawn = section.and_then(|section| section_marks(view, id, section, k));
-            line = line.children(drawn).children(comments(id, count, cx, k));
+            line = line
+                .children(drawn)
+                .children(comments(view, id, count, cx, k));
         }
     }
     if view.history.changed.contains_key(&id) {
@@ -375,6 +385,7 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
             | view.menu.as_ref().is_some_and(|menu| menu.row == id)
             | view.link_under.as_ref().is_some_and(|(row, _)| *row == id)
             | (view.talk.open == Some(id))
+            | offers(view, id)
             | view.reveal.is_some_and(|(row, _)| row == id)
     };
     let whole_id = ElementId::Name(format!("pages-row-{}-whole", row.id).into());
@@ -548,7 +559,8 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElem
     let working = working_marks(id, marks, k);
     let live = live_editor(view, id, section);
     let section = section.and_then(|section| section_marks(view, id, section, k));
-    let empty = byline.is_none() & live.is_none() & (count == 0) & section.is_none();
+    let quiet = (count == 0) & !offers(view, id);
+    let empty = byline.is_none() & live.is_none() & quiet & section.is_none();
     if empty & working.is_empty() {
         return None;
     }
@@ -562,7 +574,7 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElem
             .aria_label(words::editing(&name))
             .child(design::avatar(&name, k.ladder.avatar, &theme))
     });
-    let bubble = comments(id, count, cx, k);
+    let bubble = comments(view, id, count, cx, k);
     Some(
         div()
             .id(ElementId::Name(format!("pages-row-{id}-lane").into()))
@@ -582,25 +594,50 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElem
     )
 }
 
-fn comments(id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
+fn offers(view: &Pages, id: u64) -> bool {
+    view.over.is_some_and(|over| over.row == id)
+}
+
+fn hovers(at: Over, cx: Cx) -> impl Fn(&bool, &mut Window, &mut view::App) + 'static {
+    cx.listener(move |view: &mut Pages, entered: &bool, _, cx| view.hovered(at, *entered, cx))
+}
+
+fn comments(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
-    (count > 0).then(|| {
+    let control = move |key: String, label: &'static str| {
         div()
-            .id(ElementId::Name(format!("pages-row-{id}-comments").into()))
+            .id(ElementId::Name(key.into()))
             .flex_none()
             .cursor_pointer()
             .on_click(open)
             .role(Role::Button)
             .focusable()
-            .aria_label(words::COMMENTS)
+            .aria_label(label)
             .flex()
             .items_center()
             .gap(space::XXS)
             .text_color(k.theme.muted)
-            .child(design::icon("message-square", k.ladder.icon_row))
-            .child(words::count(count))
-    })
+    };
+    match count {
+        0 if offers(view, id) => Some(
+            control(format!("pages-row-{id}-comment"), words::COMMENT)
+                .on_hover(hovers(
+                    Over {
+                        row: id,
+                        control: true,
+                    },
+                    cx,
+                ))
+                .child(design::icon("message-square-plus", k.ladder.icon_row)),
+        ),
+        0 => None,
+        count => Some(
+            control(format!("pages-row-{id}-comments"), words::COMMENTS)
+                .child(design::icon("message-square", k.ladder.icon_row))
+                .child(words::count(count)),
+        ),
+    }
 }
 
 fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -2422,6 +2459,85 @@ mod row_tests {
             }
             _ => None,
         }
+    }
+
+    fn embed_and_table(width: f32, touch: bool) -> TestAppContext {
+        let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
+            id,
+            parent,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let embed = pages::Kind::Embed {
+            link: "duck://catnet-b5b6ea90/files/shared/design/x.grida/frame-1".into(),
+            show: pages::Show::Picture,
+        };
+        let table = pages::Kind::Table {
+            aligns: vec![String::new(); 2],
+        };
+        let tree = Tree::of(vec![
+            block(pages::TITLE, None, pages::Kind::Title, "T", 1),
+            block(5, None, embed, "", 2),
+            block(6, None, table, "", 3),
+            block(7, Some(6), pages::Kind::Row, "", 1),
+            block(8, Some(7), pages::Kind::Cell, "When", 1),
+            block(9, Some(7), pages::Kind::Cell, "What", 2),
+        ]);
+        discussed_on(width, touch, |view| {
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
+            view.editing = Loadable::Ready(Vec::new());
+            view.talk.parts = Loadable::Ready(Vec::new());
+        })
+    }
+
+    #[test]
+    fn a_pointer_over_an_embed_or_a_table_offers_a_comment_that_opens_the_blocks_conversation() {
+        let mut cx = embed_and_table(2000., false);
+        assert!(cx.find("pages-row-5-comment").is_none());
+        assert!(cx.find("pages-row-6-comment").is_none());
+        cx.simulate_hover("pages-row-6", true);
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-6-lane").is_some(), "in the lane");
+        assert!(
+            cx.find("pages-row-6-comment").is_some(),
+            "a table offers it"
+        );
+        cx.simulate_hover("pages-row-6", false);
+        cx.run_until_parked();
+        assert!(
+            cx.find("pages-row-6-comment").is_none(),
+            "and takes it back"
+        );
+        cx.simulate_hover("pages-row-5", true);
+        cx.run_until_parked();
+        cx.simulate_hover("pages-row-5-comment", true);
+        cx.simulate_hover("pages-row-5", false);
+        cx.run_until_parked();
+        assert!(
+            cx.find("pages-row-5-comment").is_some(),
+            "its control keeps it"
+        );
+        cx.simulate_click("pages-row-5-comment");
+        cx.run_until_parked();
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+    }
+
+    #[test]
+    fn under_a_finger_the_pressed_block_offers_its_comment_at_its_lines_end() {
+        let mut cx = embed_and_table(390., true);
+        assert!(cx.find("pages-row-6-comment").is_none());
+        cx.simulate_mouse_down("pages-row-6", MouseDownEvent::default());
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-6-lane").is_none(), "no lane on a phone");
+        assert!(cx.find("pages-row-6-comment").is_some());
+        cx.simulate_click("pages-row-6-comment");
+        cx.run_until_parked();
+        assert_eq!(framed(&mut cx, "pages-bubble-6-frame"), conversation(6));
     }
 
     #[test]
