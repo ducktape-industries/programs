@@ -1,28 +1,55 @@
 //! What a conversation is called: the title its program gives the resource (conversations
-//! `Label`), read once a session for each resource opened here; and what a place a message link
-//! names is called, with its own link (`PlaceLabel`), read once a session for each such place.
+//! `Label`), and what a place a message link names is called, with its own link (`PlaceLabel`);
+//! each read once it shows here and again on each block of a program that touches it.
 use std::collections::BTreeMap;
 
-use conversations::Address;
+use conversations::{Address, Resource};
+use program::Reads;
 use view::Task;
+use view::methods::{Change, NamedChanges};
 use view::prelude::*;
 
 use crate::{Conversation, words};
 
 #[derive(Default)]
 pub(crate) struct Titles {
-    by_resource: BTreeMap<String, Title>,
-    by_place: BTreeMap<String, Placed>,
+    by_resource: BTreeMap<String, Held<Resource, String>>,
+    by_place: BTreeMap<String, Held<Address, PlaceName>>,
+    followed: BTreeMap<String, Task<()>>,
 }
 
-/// Where one resource's title stands.
-enum Title {
-    /// Its read is out.
-    Asking { _read: Task<()> },
-    /// Its program calls it this.
-    Named(String),
-    /// Its program names nothing for it.
-    Unnamed,
+/// One name a program gives: what was asked, its last answer, the read out, and whether a block
+/// touched it while that read was out.
+struct Held<Asked, Named> {
+    asked: Asked,
+    named: Option<Named>,
+    reading: Option<Task<()>>,
+    touched_while_reading: bool,
+}
+
+impl<Asked, Named> Held<Asked, Named> {
+    fn unread(asked: Asked) -> Self {
+        Held {
+            asked,
+            named: None,
+            reading: None,
+            touched_while_reading: false,
+        }
+    }
+
+    fn may_read_now(&mut self) -> bool {
+        let read_out = self.reading.is_some();
+        self.touched_while_reading |= read_out;
+        !read_out
+    }
+
+    fn landed(&mut self, answered: Option<Option<Named>>) -> bool {
+        self.reading = None;
+        if let Some(named) = answered {
+            self.named = named;
+        }
+        std::mem::take(&mut self.touched_while_reading)
+    }
 }
 
 /// What a place is called and the link its resource's program gives it there.
@@ -33,31 +60,18 @@ pub(crate) struct PlaceName {
     pub(crate) link: Option<String>,
 }
 
-/// Where one place's name stands.
-enum Placed {
-    /// Its read is out.
-    Asking { _read: Task<()> },
-    /// Its program calls it this.
-    Named(PlaceName),
-    /// Its program names nothing for it, or the read was refused.
-    Unnamed,
+fn touched(query: &impl Reads, writer: &str, change: Option<&Change>) -> bool {
+    change.is_none_or(|change| query.touched_by(writer, &change.keys))
 }
 
 impl Conversation {
     pub(crate) fn place_title(&self, place: &str) -> String {
-        let key = crate::place::resource(place).key();
-        match self.titles.by_resource.get(&key) {
-            Some(Title::Named(title)) => title.clone(),
-            Some(Title::Asking { .. } | Title::Unnamed) | None => words::UNNAMED_PLACE.to_owned(),
-        }
+        self.named(place).unwrap_or(words::UNNAMED_PLACE).to_owned()
     }
 
     pub(crate) fn named(&self, place: &str) -> Option<&str> {
         let key = crate::place::resource(place).key();
-        match self.titles.by_resource.get(&key) {
-            Some(Title::Named(title)) => Some(title),
-            Some(Title::Asking { .. } | Title::Unnamed) | None => None,
-        }
+        self.titles.by_resource.get(&key)?.named.as_deref()
     }
 
     pub(crate) fn read_place_title(&mut self, place: &str, cx: &mut Context<Self>) {
@@ -66,29 +80,41 @@ impl Conversation {
         if self.titles.by_resource.contains_key(&key) {
             return;
         }
+        self.follow_name_writers(&resource.program, cx);
+        (self.titles.by_resource).insert(key.clone(), Held::unread(resource));
+        self.read_title(key, cx);
+    }
+
+    fn read_title(&mut self, key: String, cx: &mut Context<Self>) {
+        let Some(held) = self.titles.by_resource.get_mut(&key) else {
+            return;
+        };
+        if !held.may_read_now() {
+            return;
+        }
+        let resource = held.asked.clone();
         let asked = cx.host().query(conversations::ask::Label { resource });
-        let landing = key.clone();
         let read = cx.land(asked, move |chat, answered, cx| {
-            let title = match answered {
-                Ok(Some(label)) => Title::Named(label.title),
-                Ok(None) => Title::Unnamed,
+            let answered = match answered {
+                Ok(label) => Some(label.map(|label| label.title)),
                 Err(refusal) => {
                     cx.log_refused("the conversation's title", &refusal);
-                    chat.titles.by_resource.remove(&landing);
-                    return;
+                    None
                 }
             };
-            chat.titles.by_resource.insert(landing, title);
+            let Some(held) = chat.titles.by_resource.get_mut(&key) else {
+                return;
+            };
+            if held.landed(answered) {
+                chat.read_title(key, cx);
+            }
             cx.notify();
         });
-        (self.titles.by_resource).insert(key, Title::Asking { _read: read });
+        held.reading = Some(read);
     }
 
     pub(crate) fn place_name(&self, place: &str) -> Option<&PlaceName> {
-        match self.titles.by_place.get(place)? {
-            Placed::Named(named) => Some(named),
-            Placed::Asking { .. } | Placed::Unnamed => None,
-        }
+        self.titles.by_place.get(place)?.named.as_ref()
     }
 
     pub(crate) fn settle_place_names(&mut self, cx: &mut Context<Self>) {
@@ -102,27 +128,89 @@ impl Conversation {
             return;
         }
         let at = crate::place::address(place);
+        self.follow_name_writers(&at.resource.program, cx);
+        (self.titles.by_place).insert(place.to_owned(), Held::unread(at));
+        self.ask_place_name(place.to_owned(), cx);
+    }
+
+    fn ask_place_name(&mut self, place: String, cx: &mut Context<Self>) {
         let chain = self.session.chain_id.clone();
+        let Some(held) = self.titles.by_place.get_mut(&place) else {
+            return;
+        };
+        if !held.may_read_now() {
+            return;
+        }
+        let at = held.asked.clone();
         let asked = cx
             .host()
             .query(conversations::ask::PlaceLabel { at: at.clone() });
-        let landing = place.to_owned();
         let read = cx.land(asked, move |chat, answered, cx| {
-            let placed = match answered {
-                Ok(Some(label)) => Placed::Named(PlaceName {
+            let answered = match answered {
+                Ok(label) => Some(label.map(|label| PlaceName {
                     link: own_link(&chain, &at, &label.path),
                     title: label.title,
-                }),
-                Ok(None) => Placed::Unnamed,
+                })),
                 Err(refusal) => {
                     cx.log_refused("the place's name", &refusal);
-                    Placed::Unnamed
+                    None
                 }
             };
-            chat.titles.by_place.insert(landing, placed);
+            let Some(held) = chat.titles.by_place.get_mut(&place) else {
+                return;
+            };
+            if held.landed(answered) {
+                chat.ask_place_name(place, cx);
+            }
             cx.notify();
         });
-        (self.titles.by_place).insert(place.to_owned(), Placed::Asking { _read: read });
+        held.reading = Some(read);
+    }
+
+    fn follow_name_writers(&mut self, owner: &str, cx: &mut Context<Self>) {
+        let conversations = <conversations::Conversations as program::Interface>::NAME;
+        for writer in [owner, conversations] {
+            if self.titles.followed.contains_key(writer) {
+                continue;
+            }
+            let heard = writer.to_owned();
+            let follow =
+                cx.follow::<NamedChanges>(
+                    writer.to_owned(),
+                    move |chat, change, cx| match change {
+                        Ok(change) => chat.names_touched(&heard, change.as_ref(), cx),
+                        Err(refused) => cx.log_refused("the changes a name follows", &refused),
+                    },
+                );
+            self.titles.followed.insert(writer.to_owned(), follow);
+        }
+    }
+
+    fn names_touched(&mut self, writer: &str, change: Option<&Change>, cx: &mut Context<Self>) {
+        let titles: Vec<String> = (self.titles.by_resource.iter())
+            .filter(|(_, held)| {
+                let label = conversations::ask::Label {
+                    resource: held.asked.clone(),
+                };
+                touched(&label, writer, change)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        let places: Vec<String> = (self.titles.by_place.iter())
+            .filter(|(_, held)| {
+                let label = conversations::ask::PlaceLabel {
+                    at: held.asked.clone(),
+                };
+                touched(&label, writer, change)
+            })
+            .map(|(place, _)| place.clone())
+            .collect();
+        for key in titles {
+            self.read_title(key, cx);
+        }
+        for place in places {
+            self.ask_place_name(place, cx);
+        }
     }
 }
 

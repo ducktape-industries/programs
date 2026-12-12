@@ -13,7 +13,8 @@ through the conversations program (`Label`, `Access`).
 A view that owns a place (pages-view for a block, chat-view for a room) draws its conversation by
 embedding this view at the place's conversations link. Framed, the view draws the conversation
 with no header of its own and the embedder draws whatever surrounds it. Opened in a pane of its
-own, it names the conversation by the label its program gives, with no Back.
+own, it names the conversation by the label its program gives, with no Back, and reads that label
+again on each block of that program that touches it, so a rename shows as it lands.
 
 In a frame that flows in its embedder's page (`Framed::flows`, from a host at wire level 63), the
 view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
@@ -60,7 +61,7 @@ prefix it knows, so an embedder and this view on different Sets still read each 
 
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
-block reads as its first line), captioned by the message's author and text as it reads now
+block reads as its first line; read again on each block of that program that touches it), captioned by the message's author and text as it reads now
 (`Quotes`), and opened at the place's own link where the program gives one (a block opens its
 page at the block).
 

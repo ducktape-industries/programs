@@ -593,6 +593,63 @@ mod ask_tests {
         /// Every item's number, a page at a time.
         #[ask(Said::Items(::store::PageResponse<u8>))]
         Items { after: Option<Vec<u8>> },
+        /// What the shelf an item sits on is called, as the program keeping that shelf names it.
+        #[ask(Said::Shelf(String))]
+        #[reads(STOCK)]
+        #[reads_every_block_of(kept.by)]
+        Shelf { item: String, kept: Kept },
+        /// What a hook of the program it names calls an item, its fields named as `touched_by`'s own.
+        #[ask(Said::Called(String))]
+        #[reads(STOCK)]
+        #[reads_every_block_of(program)]
+        Called { program: String, keys: Vec<u8> },
+    }
+
+    /// The program keeping a shelf, by its name.
+    #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
+    pub struct Kept {
+        pub by: String,
+    }
+
+    #[test]
+    fn a_question_a_program_its_field_names_answers_is_touched_by_every_block_of_that_program() {
+        let kept = || Kept {
+            by: "ledger".into(),
+        };
+        let shelf = || ask::Shelf {
+            item: "tea".into(),
+            kept: kept(),
+        };
+        let anything = crate::methods::Change {
+            height: 6,
+            keys: vec![b"anything".to_vec()],
+        };
+        assert!(anything.touches::<Ledger, _>(&shelf()));
+        assert!(!anything.touches::<Shop, _>(&shelf()));
+        let stocked = crate::methods::Change {
+            height: 7,
+            keys: vec![b"stock/tea".to_vec()],
+        };
+        assert!(stocked.touches::<Shop, _>(&shelf()));
+        let asked = Asked::Shelf {
+            item: "tea".into(),
+            kept: kept(),
+        };
+        assert!(anything.touches::<Ledger, _>(&asked));
+        assert!(!anything.touches::<Shop, _>(&asked));
+        let called = || ask::Called {
+            program: "ledger".into(),
+            keys: Vec::new(),
+        };
+        assert!(anything.touches::<Ledger, _>(&called()));
+        assert!(!anything.touches::<Shop, _>(&called()));
+        assert!(stocked.touches::<Shop, _>(&called()));
+        let called_as_asked = Asked::Called {
+            program: "ledger".into(),
+            keys: Vec::new(),
+        };
+        assert!(!anything.touches::<Shop, _>(&called_as_asked));
+        assert!(stocked.touches::<Shop, _>(&called_as_asked));
     }
 
     #[test]
@@ -633,6 +690,8 @@ mod ask_tests {
         Open(bool),
         Free(u32),
         Items(::store::PageResponse<u8>),
+        Shelf(String),
+        Called(String),
     }
 
     fn items(

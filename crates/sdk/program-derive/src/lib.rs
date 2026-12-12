@@ -8,10 +8,10 @@ use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, Ident, Lit, LitStr, Meta, Path,
-    Token, Type, braced, parenthesized, parse_macro_input,
+    Token, Type, Variant, braced, parenthesized, parse_macro_input,
 };
 
-#[proc_macro_derive(Ask, attributes(ask, reads))]
+#[proc_macro_derive(Ask, attributes(ask, reads, reads_every_block_of))]
 pub fn derive_ask(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     asks(&input)
@@ -84,7 +84,24 @@ impl Parse for ReadGroup {
     }
 }
 
-fn touched_by(attrs: &[Attribute], own: &Path) -> syn::Result<Tokens> {
+struct FieldPath {
+    field: Ident,
+    rest: Vec<Ident>,
+}
+
+impl Parse for FieldPath {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let field = input.parse()?;
+        let mut rest = Vec::new();
+        while input.parse::<Option<Token![.]>>()?.is_some() {
+            rest.push(input.parse()?);
+        }
+        Ok(FieldPath { field, rest })
+    }
+}
+
+fn touched_by(variant: &Variant, own: &Path) -> syn::Result<(Tokens, Vec<(Ident, Ident)>)> {
+    let attrs = &variant.attrs;
     let mut groups = Vec::new();
     for attr in attrs.iter().filter(|attr| attr.path().is_ident("reads")) {
         let group: ReadGroup = attr.parse_args()?;
@@ -99,10 +116,31 @@ fn touched_by(attrs: &[Attribute], own: &Path) -> syn::Result<Tokens> {
                 && keys.iter().any(|key| #(#owns)||*))
         });
     }
-    if groups.is_empty() {
-        return Ok(quote!(true));
+    let mut bound: Vec<(Ident, Ident)> = Vec::new();
+    let has_named_fields = matches!(variant.fields, Fields::Named(_));
+    for attr in (attrs.iter()).filter(|attr| attr.path().is_ident("reads_every_block_of")) {
+        if !has_named_fields {
+            return Err(Error::new_spanned(
+                attr,
+                "`#[reads_every_block_of(field.program)]` names a field, so its variant's fields \
+                 are named",
+            ));
+        }
+        let FieldPath { field, rest } = attr.parse_args()?;
+        let held = match bound.iter().find(|(named, _)| *named == field) {
+            Some((_, held)) => held.clone(),
+            None => {
+                let held = format_ident!("__reads_every_block_of_{}", bound.len());
+                bound.push((field, held.clone()));
+                held
+            }
+        };
+        groups.push(quote!((program == #held #(.#rest)*)));
     }
-    Ok(quote!(#(#groups)||*))
+    if groups.is_empty() {
+        return Ok((quote!(true), bound));
+    }
+    Ok((quote!(#(#groups)||*), bound))
 }
 
 fn docs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
@@ -130,8 +168,9 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
     let mut touched = Vec::new();
     for variant in &data.variants {
         let name = &variant.ident;
-        let touched_by = touched_by(&variant.attrs, &program)?;
-        touched.push(quote!(#query::#name { .. } => #touched_by));
+        let (touched_by, bound) = touched_by(variant, &program)?;
+        let (fields, held): (Vec<Ident>, Vec<Ident>) = bound.into_iter().unzip();
+        touched.push(quote!(#query::#name { #(#fields: #held,)* .. } => #touched_by));
         let Some(attr) = ask_attr(&variant.attrs) else {
             continue;
         };
@@ -211,6 +250,7 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                 // an undeclared variant answers `true` without reading either
                 #[allow(unused_variables)]
                 fn touched_by(&self, program: &str, keys: &[::std::vec::Vec<u8>]) -> bool {
+                    let ask::#name { #(#fields: #held,)* .. } = self;
                     #touched_by
                 }
             }

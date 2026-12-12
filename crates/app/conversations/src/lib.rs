@@ -641,6 +641,7 @@ pub enum Query {
     #[reads(state::HOOKS)]
     #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook); null where it names none.", example = examples::label)]
     #[reads(state::NAMES)]
+    #[reads_every_block_of(resource.program)]
     Label { resource: Resource } = 44,
     #[ask(Reply::Parts(PageResponse<PartHead>))]
     #[reads(state::PART_HEADS)]
@@ -679,6 +680,7 @@ pub enum Query {
     #[reads(state::HOOKS, state::PART_LABELS)]
     #[tool_query(description = "What a place is called and the path of the resource program's own link to it: the resource's label hook for its own timeline (anchor []), its program's part label hook for a part; null where it names none.", example = examples::place_label)]
     #[reads(state::NAMES)]
+    #[reads_every_block_of(at.resource.program)]
     PlaceLabel { at: Address } = 50,
     #[ask(Reply::DeviceGroup(Option<(u64, Group)>))]
     #[reads(state::GROUPS, state::DEVICE_GENERATIONS)]

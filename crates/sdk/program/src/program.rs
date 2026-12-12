@@ -160,7 +160,10 @@ impl<P: Program> Interface for P {
 /// answered partly from another program's tables names them in a second
 /// attribute, that program first (`#[reads(chat::Chat:
 /// chat::tables::ANSWERED, chat::tables::MESSAGES)]`), so a follower of
-/// that program's blocks re-reads the question too. The program states it,
+/// that program's blocks re-reads the question too. One answered by a
+/// program that one of its fields names, known only when it is asked (a
+/// hook), says `#[reads_every_block_of(resource.program)]`: every block of
+/// that program touches it. The program states it,
 /// since only the program knows what it reads. A variant with no `#[reads]`
 /// is touched by every block of every program a follower asks about, which
 /// is what a follower did before, so a program adopts this one query at a

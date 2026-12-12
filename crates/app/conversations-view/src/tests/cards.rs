@@ -156,3 +156,26 @@ fn a_notice_with_no_subject_reads_as_its_link_on_this_chain() {
     assert_eq!(spans[0].text, link);
     assert_eq!(spans[0].marks, vec![Mark::Link(link.clone())]);
 }
+
+#[test]
+fn a_block_of_the_page_program_names_the_linked_block_anew() {
+    let talk = with_a_row_linking(&comment_link("9"));
+    let answering = talk.clone();
+    let (mut cx, _) = drawn_with_embeds(talk);
+    assert!(cx.has_text("Ship the comment row"));
+    cx.host()
+        .handle::<Ask<::conversations::Conversations>>(move |query| match query {
+            conversations::Query::PlaceLabel { at } => {
+                Ok(conversations::Reply::Label(place_label(&at).map(|label| {
+                    conversations::Label {
+                        title: "Ship the reply row".into(),
+                        ..label
+                    }
+                })))
+            }
+            query => Ok(answering.answer(query)),
+        });
+    super::titles::the_pages_program_wrote(&cx);
+    cx.run_until_parked();
+    assert!(cx.has_text("Ship the reply row"), "{:?}", cx.texts());
+}

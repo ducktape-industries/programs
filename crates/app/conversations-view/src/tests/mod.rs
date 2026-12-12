@@ -20,6 +20,7 @@ mod held;
 mod linear;
 mod phone;
 mod threads;
+mod titles;
 mod working;
 mod writing;
 

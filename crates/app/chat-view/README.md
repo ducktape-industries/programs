@@ -85,7 +85,8 @@ exported from the same module.
   block's comments. Its chat link (`chat/at/<program>/<kind>/<id>/<parts>/<seq>`,
   `chat::conversation_path`) opens it in chat's own pane under a header with
   Back and the title its program gives the resource (conversations `Label`,
-  read once a session per resource; "Comments" until it lands or where the
+  read when it first opens there and again on each block of that program
+  that touches it; "Comments" until it lands or where the
   program names none); Back elsewhere names it by that title. A view that
   frames it in its own context embeds `chat/embed/...` (`chat::embedded_path`,
   pages' comment bubble): no header, as tall as its notes. Copy link on one of
