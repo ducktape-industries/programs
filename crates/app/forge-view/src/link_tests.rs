@@ -294,7 +294,7 @@ fn the_route_on_screen_is_the_one_that_opens_it() {
         "project/tree/j-177",
         format!("project/tree/{COMMIT}").as_str(),
         "project/empty.txt",
-        "project/1",
+        "project/change/1",
         "project",
     ] {
         route(&mut cx, &view, to);
@@ -390,4 +390,37 @@ fn every_link_form_forge_previews_opens_the_screen_it_names() {
         assert_eq!(open, Some(b"src/lib.rs".to_vec()));
         assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((2, 3)));
     });
+}
+
+#[test]
+fn every_route_to_a_change_is_asked_as_one_item() {
+    let (mut cx, _view) = desktop();
+    let asks = cx.host().stream::<view::methods::WatchItemAsks>();
+    let asked = [
+        "project/1",
+        "project/change/1",
+        "change:project:1/4",
+        "project:1",
+        "project/tree/feature",
+        "project",
+    ];
+    for (ask, route) in (0u64..).zip(asked) {
+        let route = route.to_owned();
+        asks.send(view::methods::ItemAsk { ask, route });
+    }
+    cx.run_until_parked();
+    let items: Vec<String> = (cx.host().requests::<view::methods::AnswerItem>())
+        .into_iter()
+        .map(|answer| answer.item)
+        .collect();
+    let change = "project/change/1";
+    let expected = [
+        change,
+        change,
+        change,
+        change,
+        "project/tree/feature",
+        "project",
+    ];
+    assert_eq!(items, expected);
 }

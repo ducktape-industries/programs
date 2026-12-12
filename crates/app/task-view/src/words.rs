@@ -25,9 +25,22 @@ pub fn route_of(route: &str) -> Option<u32> {
     taken.id.parse().ok()
 }
 
+pub fn item_of(route: &str) -> String {
+    route_of(route).map_or_else(|| route.to_owned(), |task| task.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_route_to_a_task_names_its_number_as_the_item() {
+        for route in ["1169", "/1169/", "1169/620", "task:1169/620"] {
+            assert_eq!(item_of(route), "1169", "{route}");
+        }
+        assert_eq!(item_of(""), "");
+        assert_eq!(item_of("tasks"), "tasks");
+    }
 
     #[test]
     fn a_task_reads_as_its_number_and_title_and_its_route_is_its_number() {

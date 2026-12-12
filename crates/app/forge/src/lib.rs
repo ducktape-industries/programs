@@ -51,5 +51,5 @@ pub use conversation::{NOTICE, change_conversation, change_named};
 pub use description::describe;
 pub use forge_contract::*;
 pub use halo::ForgeHalo;
-pub use links::{CodeLink, change_link, code_link, line_range};
+pub use links::{CodeLink, change_link, change_path, code_link, line_range};
 pub use program::Forge;

@@ -124,8 +124,8 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
 }
 
 fn on_screen(route: &str) -> Option<(String, u64)> {
-    let (repo, n) = route.split_once('/')?;
-    Some((repo.to_owned(), n.parse().ok()?))
+    let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
+    forge::change_link(&segments)
 }
 
 impl ForgeNotices {

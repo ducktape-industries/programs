@@ -164,7 +164,7 @@ fn a_change_on_screen_gets_no_notice() {
     let world = World::default();
     let mut notifier = world.start();
     let screen = notifier.host().stream::<HostScreen>();
-    screen.send(vec!["web/3".into()]);
+    screen.send(vec!["web/change/3".into()]);
     notifier.run_until_parked();
     world.block(&mut notifier, vec![(3, true, 0)]);
     screen.send(Vec::new());

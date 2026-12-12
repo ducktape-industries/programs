@@ -86,7 +86,7 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
     let label = held(ctx, kind, id)?.map(|(repo, change)| Label {
         title: subject(&repo, &change),
-        path: vec![repo, CHANGE_KIND.to_owned(), change.n.to_string()],
+        path: crate::change_path(&repo, change.n),
     });
     Ok(label)
 }

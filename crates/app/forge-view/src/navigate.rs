@@ -218,14 +218,13 @@ impl Forge {
         let Some(repo) = &self.nav.repo else {
             return String::new();
         };
-        let tail = match self.nav.change {
-            Some(n) => vec![n.to_string()],
-            None => self.code_route(),
+        let path: Vec<String> = match self.nav.change {
+            Some(n) => forge::change_path(repo, n),
+            None => std::iter::once(repo.clone())
+                .chain(self.code_route())
+                .collect(),
         };
-        std::iter::once(repo.clone())
-            .chain(tail)
-            .collect::<Vec<_>>()
-            .join("/")
+        path.join("/")
     }
 
     fn code_route(&self) -> Vec<String> {
@@ -655,6 +654,13 @@ fn change_of(route: &str) -> Option<(String, u64)> {
     taken.or_else(|| forge::change_link(&segments))
 }
 
+pub(crate) fn item_of(route: &str) -> String {
+    change_of(route).map_or_else(
+        || route.to_owned(),
+        |(repo, n)| forge::change_path(&repo, n).join("/"),
+    )
+}
+
 #[cfg(test)]
 mod taken_routes {
     #[test]
@@ -667,6 +673,20 @@ mod taken_routes {
         assert_eq!(super::change_of("app/change/851"), change);
         assert_eq!(super::change_of("app/851"), change);
         assert_eq!(super::change_of("app/src/lib.rs"), None);
+    }
+
+    #[test]
+    fn every_route_to_a_change_names_the_path_forge_names_it_by() {
+        for route in [
+            "app/851",
+            "app/change/851",
+            "app:851/12",
+            "change:app:851/12",
+        ] {
+            assert_eq!(super::item_of(route), "app/change/851", "{route}");
+        }
+        assert_eq!(super::item_of("app/tree/main"), "app/tree/main");
+        assert_eq!(super::item_of("app"), "app");
     }
 
     #[test]

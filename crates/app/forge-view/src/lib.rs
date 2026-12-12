@@ -92,6 +92,16 @@ impl View for Forge {
             }
         })
         .detach();
+        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = navigate::item_of(&ask.route);
+                let answer = view::methods::ItemIs { ask: ask.ask, item };
+                cx.host().notify::<view::methods::AnswerItem>(answer);
+            }
+            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
         cx.follow::<Changes<forge::Forge>>((), |forge, change, cx| match change {
             Ok(change) => forge.reconcile(change.as_ref(), cx),
             Err(refusal) => cx.log_refused("forge's live heads", &refusal),

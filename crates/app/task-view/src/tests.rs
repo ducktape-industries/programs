@@ -1064,3 +1064,20 @@ fn opening_the_links_or_another_task_puts_the_body_at_its_top() {
         "another task opens at its top"
     );
 }
+
+#[test]
+fn the_host_asking_a_routes_item_hears_its_task() {
+    let mut cx = routed(false, "");
+    let asks = cx.host().stream::<view::methods::WatchItemAsks>();
+    for (ask, route) in [(1, "1169"), (2, "task:1169/620"), (3, "")] {
+        let route = route.to_owned();
+        asks.send(view::methods::ItemAsk { ask, route });
+    }
+    cx.run_until_parked();
+    let items: Vec<(u64, String)> = (cx.host().requests::<view::methods::AnswerItem>())
+        .into_iter()
+        .map(|answer| (answer.ask, answer.item))
+        .collect();
+    let expected = [(1, "1169"), (2, "1169"), (3, "")].map(|(ask, item)| (ask, item.to_owned()));
+    assert_eq!(items, expected);
+}

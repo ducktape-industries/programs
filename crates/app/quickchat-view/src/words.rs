@@ -24,6 +24,10 @@ pub fn route_of(route: &str) -> Option<u64> {
     taken.id.parse().ok()
 }
 
+pub fn item_of(route: &str) -> String {
+    route_of(route).map_or_else(|| route.to_owned(), |quickchat| quickchat.to_string())
+}
+
 pub fn agent(account: u64, name: Option<&str>) -> String {
     match name {
         Some(name) => format!("with {name}"),
@@ -55,6 +59,14 @@ mod tests {
         assert_eq!(route_of("quickchat:7/12"), Some(7));
         assert_eq!(route_of(""), None);
         assert_eq!(route_of("room/7"), None);
+    }
+
+    #[test]
+    fn every_route_to_a_quickchat_names_its_number_as_the_item() {
+        for route in ["7", "/7", "7/12", "quickchat:7/12"] {
+            assert_eq!(item_of(route), "7", "{route}");
+        }
+        assert_eq!(item_of(""), "");
     }
 }
 

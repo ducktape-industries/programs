@@ -551,3 +551,21 @@ fn the_notifier_lists_one_page_newest_first_and_tells_each_title_that_moves() {
         "only the title that moved is told again"
     );
 }
+
+#[test]
+fn the_host_asking_a_routes_item_hears_its_quickchat() {
+    let held: Held = Rc::default();
+    let mut cx = routed(&held, "");
+    let asks = cx.host().stream::<view::methods::WatchItemAsks>();
+    for (ask, route) in [(1, "7"), (2, "quickchat:7/12"), (3, "")] {
+        let route = route.to_owned();
+        asks.send(view::methods::ItemAsk { ask, route });
+    }
+    cx.run_until_parked();
+    let items: Vec<(u64, String)> = (cx.host().requests::<view::methods::AnswerItem>())
+        .into_iter()
+        .map(|answer| (answer.ask, answer.item))
+        .collect();
+    let expected = [(1, "7"), (2, "7"), (3, "")].map(|(ask, item)| (ask, item.to_owned()));
+    assert_eq!(items, expected);
+}

@@ -111,6 +111,16 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
+        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = words::item_of(&ask.route);
+                let answer = view::methods::ItemIs { ask: ask.ask, item };
+                cx.host().notify::<view::methods::AnswerItem>(answer);
+            }
+            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session.chain_id, session.account, cx),
             Err(refused) => cx.log_refused("the session", &refused),

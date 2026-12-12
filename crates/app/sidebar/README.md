@@ -23,6 +23,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   network, each with its program, its title, how many are unread and when the newest was posted.
   The sidebar's notifier files an attribution change under the place its object sits at, by the
   item that place's label names.
+  A pane showing that place is the same item: its view answers `host.item` with that path for
+  any route to the place, so a place, its notices and its panes are one row.
   The view lists an item with a newer unread post than it listed before, and dots each row whose
   item is here: the centre owns read, so a read anywhere on the device takes the dot away. A host
   before level 65 refuses it `unknown_request`, and no row is dotted or listed by a notice.

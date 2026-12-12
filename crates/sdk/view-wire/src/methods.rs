@@ -2185,7 +2185,9 @@ methods! {
     SetSlotFindable, "slot.findable", SlotFindable, ();
     /// `host.items`: a subscription, one item per link the host is about to open into this program: the view answers its item with `host.item`.
     WatchItemAsks, "host.items", (), ItemAsk;
-    /// `host.item`: the item a `host.items` ask's route belongs to, in `host.showing`'s grammar.
+    /// `host.item`: the item a `host.items` ask's route belongs to, in `host.showing`'s grammar. For
+    /// a place a conversation sits at, it is the path that place's program names in its
+    /// conversations label, the item a notice about the place is filed under.
     AnswerItem, "host.item", ItemIs, ();
     /// `notify.about`: `notify.post` of a notice that names the item it is about; a notifier posts with it where `host.hosted` lists it, and with `notify.post` elsewhere.
     NotifyPostAbout, "notify.about", NoticeAbout, Delivery;

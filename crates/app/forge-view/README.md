@@ -86,6 +86,10 @@ marked stale when either head that Preview read (the change's or its target's)
 has since moved, as forge's merge gate then refuses it.
 
 ## Links
+The pane names a change it shows `<repo>/change/<n>` (`forge::change_path`, the path forge's
+conversations label gives the change), and asked by the host (`host.items`) it names any route to
+a change that way (`navigate::item_of`), so a change's pane and its notices are one sidebar row.
+
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge::change_link`,
 the same reading forge's link previews make), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
