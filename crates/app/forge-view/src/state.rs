@@ -45,8 +45,6 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) showing: Option<String>,
     #[serde(skip)]
-    pub(crate) shows: Option<view::methods::Shown>,
-    #[serde(skip)]
     pub(crate) badge: Option<i64>,
     pub(crate) layout: Layout,
     pub(crate) editor: crate::editor::Editor,

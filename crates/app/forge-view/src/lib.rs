@@ -179,20 +179,6 @@ impl Forge {
     }
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let shows = match (&self.nav.repo, self.nav.change) {
-            (Some(repo), Some(n)) => {
-                let change = forge::change_conversation(forge::PROGRAM, repo, n);
-                view::methods::Shown {
-                    kind: change.kind,
-                    id: change.id,
-                }
-            }
-            _ => view::methods::Shown::default(),
-        };
-        if self.shows.as_ref() != Some(&shows) {
-            cx.host().notify::<view::methods::HostShows>(shows.clone());
-            self.shows = Some(shows);
-        }
         let showing = self.shown_route();
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());

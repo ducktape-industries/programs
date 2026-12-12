@@ -199,8 +199,6 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) showing: Option<(String, String)>,
     #[serde(skip)]
-    pub(crate) shows: Option<view::methods::Shown>,
-    #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages::PageId, u64), bool>,
@@ -266,7 +264,6 @@ impl Default for Pages {
             width: 0.,
             touch: false,
             showing: None,
-            shows: None,
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
             diagrams: Default::default(),
