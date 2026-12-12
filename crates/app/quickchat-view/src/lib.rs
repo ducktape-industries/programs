@@ -10,13 +10,11 @@ mod words;
 
 use std::collections::BTreeSet;
 
+use harness::AskableAgent;
 use quickchat::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use view::Paged;
-use view::methods::{
-    Change, HostChooseQuickchatAgent, HostQuickchatAgents, HostRoute, HostShowing, HostTitle,
-    QuickchatAgents, refusal,
-};
+use view::methods::{Change, HostRoute, HostShowing, HostTitle};
 use view::prelude::*;
 
 use asking::{Asked, Asking};
@@ -38,15 +36,16 @@ impl Shown {
     }
 }
 
-/// What the host says of the agent new quickchats open with.
+/// The agents the reader may ask on this network, as harness answers them (`Askable`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Agents {
     #[default]
-    Unheard,
-    Unserved,
+    Unread,
+    Read(Vec<AskableAgent>),
     Refused(String),
-    Told(QuickchatAgents),
 }
+
+const AGENT: &str = "agent";
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -74,9 +73,11 @@ pub struct Quickchats {
     #[serde(skip)]
     choosing: bool,
     #[serde(skip)]
-    picking: Option<Task<()>>,
+    kept: Option<u64>,
     #[serde(skip)]
-    pick_failed: Option<String>,
+    keeping: Option<Task<()>>,
+    #[serde(skip)]
+    reading_agents: Option<Task<()>>,
     #[serde(skip)]
     asking: Asking,
     #[serde(skip)]
@@ -100,6 +101,7 @@ impl View for Quickchats {
         Capability::Program,
         Capability::Op,
         Capability::Link,
+        Capability::Store,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(620.);
 
@@ -117,15 +119,6 @@ impl View for Quickchats {
         cx.follow::<Changes<quickchat::Quickchat>>((), |view, change, cx| match change {
             Ok(change) => view.heard(change, cx),
             Err(refused) => cx.log_refused("quickchat's changes", &refused),
-        })
-        .detach();
-        cx.follow::<HostQuickchatAgents>((), |view, told, cx| {
-            view.agents = match told {
-                Ok(told) => Agents::Told(told),
-                Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => Agents::Unserved,
-                Err(refused) => Agents::Refused(refused.message),
-            };
-            cx.notify();
         })
         .detach();
         self.reread(cx);
@@ -150,6 +143,7 @@ impl Quickchats {
         if self.account != account {
             self.account = account;
             self.read_list(cx);
+            self.read_agents(cx);
         }
         cx.notify();
     }
@@ -174,6 +168,47 @@ impl Quickchats {
         let listed =
             Paged::newest_first(page, by_number, |view: &mut Self| view.listed.as_mut(), cx);
         self.listed = Some(listed);
+    }
+
+    fn read_agents(&mut self, cx: &mut Context<Self>) {
+        self.agents = Agents::Unread;
+        self.kept = None;
+        self.keeping = None;
+        self.reading_agents = None;
+        let Some(account) = self.account else {
+            return;
+        };
+        let kept = cx.store().get::<u64>(AGENT);
+        self.keeping = Some(cx.land(kept, |view, kept, cx| {
+            view.keeping = None;
+            match kept {
+                Ok(kept) => view.kept = kept,
+                Err(refused) => cx.log_refused("the quickchat agent kept here", &refused),
+            }
+            cx.notify();
+        }));
+        let host = cx.host();
+        let read = async move {
+            let mut agents = Vec::new();
+            let mut after = None;
+            loop {
+                let page = harness::PageRequest { after, limit: None };
+                let read = host.query(harness::ask::Askable { account, page }).await?;
+                agents.extend(read.items);
+                match read.next {
+                    Some(next) => after = Some(next),
+                    None => return Ok::<_, Error>(agents),
+                }
+            }
+        };
+        self.reading_agents = Some(cx.land(read, |view, read, cx| {
+            view.reading_agents = None;
+            view.agents = match read {
+                Ok(agents) => Agents::Read(agents),
+                Err(refused) => Agents::Refused(refused.message),
+            };
+            cx.notify();
+        }));
     }
 
     fn heard(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
@@ -247,43 +282,41 @@ impl Quickchats {
         }
     }
 
-    fn told(&self) -> Option<&QuickchatAgents> {
+    fn askable(&self) -> &[AskableAgent] {
         match &self.agents {
-            Agents::Told(told) => Some(told),
-            Agents::Unheard | Agents::Unserved | Agents::Refused(_) => None,
+            Agents::Read(agents) => agents,
+            Agents::Unread | Agents::Refused(_) => &[],
         }
     }
 
     fn chosen(&self) -> Option<u64> {
-        self.told()?.chosen
+        if self.keeping.is_some() {
+            return None;
+        }
+        let agents = self.askable();
+        let askable = |kept: &u64| agents.iter().any(|listed| listed.agent == *kept);
+        let kept = self.kept.filter(askable);
+        kept.or_else(|| agents.first().map(|listed| listed.agent))
     }
 
     fn agent_named(&self, agent: u64) -> String {
-        let answering = self.told().map(|told| told.answering.as_slice());
-        let named = (answering.unwrap_or_default().iter()).find(|answers| answers.number == agent);
+        let named = (self.askable().iter()).find(|listed| listed.agent == agent);
         match named {
-            Some(answers) => answers.name.clone(),
+            Some(listed) => listed.name.clone(),
             None => words::account(agent),
         }
     }
 
     fn toggle_choosing(&mut self, cx: &mut Context<Self>) {
         self.choosing = !self.choosing;
-        self.pick_failed = None;
         cx.notify();
     }
 
     fn choose(&mut self, agent: u64, cx: &mut Context<Self>) {
         self.choosing = false;
-        self.pick_failed = None;
-        let chosen = cx.host().ask::<HostChooseQuickchatAgent>(agent);
-        self.picking = Some(cx.land(chosen, |view, answer, cx| {
-            view.picking = None;
-            if let Err(refused) = answer {
-                view.pick_failed = Some(refused.message);
-            }
-            cx.notify();
-        }));
+        self.keeping = None;
+        self.kept = Some(agent);
+        cx.store().set(AGENT, &agent);
         cx.notify();
     }
 

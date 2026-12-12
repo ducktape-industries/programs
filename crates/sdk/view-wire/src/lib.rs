@@ -98,7 +98,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `SlotUnreadItem`, `SlotItem` and `NoticeOfChange`, which no host carried.
 // Level 70: level 69's additions withdrawn.
 // Level 71: a taken conversation's route handed as `manifest::Taken::marked_route`, its kind first.
-pub const WIRE_LEVEL: u32 = 71;
+// Level 72: level 68's quickchat agents withdrawn: quickchat-view reads harness `Askable`.
+pub const WIRE_LEVEL: u32 = 72;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

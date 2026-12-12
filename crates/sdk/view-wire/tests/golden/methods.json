@@ -3281,32 +3281,6 @@
     "request": "chat"
   },
   {
-    "kind": "host.quickchat_agents",
-    "reply": {
-      "answering": [
-        {
-          "name": "tech",
-          "number": 21
-        }
-      ],
-      "chosen": 21
-    },
-    "request": null
-  },
-  {
-    "kind": "host.quickchat_agents",
-    "reply": {
-      "answering": [],
-      "chosen": null
-    },
-    "request": null
-  },
-  {
-    "kind": "host.choose_quickchat_agent",
-    "reply": null,
-    "request": 21
-  },
-  {
     "kind": "slot.close",
     "reply": null,
     "request": {

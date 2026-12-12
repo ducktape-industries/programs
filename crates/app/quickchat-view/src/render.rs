@@ -204,7 +204,7 @@ impl Quickchats {
             .kind(design::Kind::Primary)
             .enabled(chosen.is_some())
             .busy(sending);
-        let chip = matches!(self.agents, Agents::Told(_)).then(|| {
+        let chip = matches!(self.agents, Agents::Read(_)).then(|| {
             let toggle = cx
                 .listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.toggle_choosing(cx));
             let said = named.clone().unwrap_or_else(|| words::CHOOSE.to_owned());
@@ -252,22 +252,18 @@ impl Quickchats {
             Asking::Refused(why) => Some((why.clone(), true)),
             Asking::Idle | Asking::Sending { .. } => None,
         };
-        let picked = self.pick_failed.clone().map(|why| (why, true));
         let agents = match &self.agents {
-            Agents::Unheard => None,
-            Agents::Unserved => Some((words::UNSERVED.to_owned(), false)),
+            Agents::Unread => None,
             Agents::Refused(why) => Some((why.clone(), true)),
-            Agents::Told(_) => named.map(|name| (words::opens_with(name), false)),
+            Agents::Read(agents) if agents.is_empty() => Some((words::NO_AGENTS.to_owned(), false)),
+            Agents::Read(_) => named.map(|name| (words::opens_with(name), false)),
         };
-        asked.or(picked).or(agents)
+        asked.or(agents)
     }
 
     fn choices(&mut self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let chosen = self.chosen();
-        let answering = self
-            .told()
-            .map(|told| told.answering.clone())
-            .unwrap_or_default();
+        let answering = self.askable().to_vec();
         let list = div()
             .id("quickchat-agents")
             .role(Role::Group)
@@ -280,7 +276,7 @@ impl Quickchats {
         }
         let buttons: Vec<_> = (answering.into_iter())
             .map(|agent| {
-                let number = agent.number;
+                let number = agent.agent;
                 let pick = cx.listener(move |view: &mut Quickchats, _: &ClickEvent, _, cx| {
                     view.choose(number, cx)
                 });

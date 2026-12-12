@@ -106,15 +106,10 @@ temporary files remain until native completion. Unsupported or unavailable items
 retain their names and positions. A host without a native preview refuses the
 method. Desktop views may retain their app-drawn viewer instead.
 
-`host.quickchat_agents` (wire level 68) is a subscription to the agent the app
-opens the view's network's new quickchats with, `None` while none is chosen, and
-the agents that answer the session's account, which the app offers to choose
-from (`QuickchatAgents`): an item at subscribe and one per change.
-`host.choose_quickchat_agent` makes one of those the app's quickchat agent on
-that network, the one choice Spotlight's Ask and Settings show, so every place
-that opens a quickchat follows it; an account the subscription does not offer is
-refused `malformed_request`. A host before level 68 refuses both
-`unknown_request`.
+`host.quickchat_agents` and `host.choose_quickchat_agent` (wire level 68) are
+withdrawn at level 72: which agents a reader may ask is harness's `Askable`,
+which quickchat-view reads itself, and the agent it opens new quickchats with is
+the view's own choice, kept in its store.
 
 `chain.slow_blocks` is an optional Chain method, discoverable through
 `host.methods`. It reads the connected node's existing `/v1/health` JSON

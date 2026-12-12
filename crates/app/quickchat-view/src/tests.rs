@@ -1,5 +1,5 @@
 //! The quickchat view and its notifier against a fake host: the reader's quickchats beside the
-//! open one, read again only where a block wrote; the composer asking the app's quickchat agent;
+//! open one, read again only where a block wrote; the composer asking the agent kept on this device;
 //! a routed quickchat's header, renamed in place; and the notifier's list and titles.
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -7,9 +7,9 @@ use std::rc::Rc;
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
 use store::KeyCodec;
 use view::methods::{
-    AnswerList, AnswerTitles, Change, HostChooseQuickchatAgent, HostQuickchatAgents, HostRandom,
-    HostRoute, HostSession, HostShowing, HostTitle, ListAsked, ListRow, Listing, QuickchatAgent,
-    QuickchatAgents, Session, Submitted, TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks,
+    AnswerList, AnswerTitles, Change, HostRandom, HostRoute, HostSession, HostShowing, HostTitle,
+    ListAsked, ListRow, Listing, Session, StoreGet, StoreSet, Submitted, TitleAnswer, TitleAsked,
+    WatchListAsks, WatchTitleAsks,
 };
 use view::prelude::{Changes, Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
@@ -80,25 +80,49 @@ fn named(cx: &TestAppContext) {
         });
 }
 
-fn agents(chosen: Option<u64>) -> QuickchatAgents {
-    QuickchatAgents {
-        chosen,
-        answering: vec![
-            QuickchatAgent {
-                number: TECH,
-                name: "tech".into(),
-            },
-            QuickchatAgent {
-                number: 17,
-                name: "chief".into(),
-            },
-        ],
+fn askable(listed: &[(u64, &str)]) -> harness::PageResponse<harness::AskableAgent> {
+    let items = (listed.iter())
+        .map(|(agent, name)| harness::AskableAgent {
+            agent: *agent,
+            name: (*name).into(),
+        })
+        .collect();
+    harness::PageResponse {
+        height: 1,
+        items,
+        next: None,
     }
 }
 
+fn agents(cx: &TestAppContext, listed: &[(u64, &str)], kept: Option<u64>) {
+    let listed = askable(listed);
+    cx.host()
+        .handle::<Asked<harness::Harness>>(move |query| match query {
+            harness::Query::Askable {
+                account: ORTHORY, ..
+            } => Ok(harness::Reply::Askable(listed.clone())),
+            other => panic!("unexpected harness query: {other:?}"),
+        });
+    cx.host().handle::<StoreGet>(move |key| {
+        assert_eq!(key, AGENT);
+        Ok(kept.map(|kept| view::methods::encode(&kept)))
+    });
+    cx.host().handle::<StoreSet>(|_| Ok(()));
+}
+
 fn routed(held: &Held, route: &str) -> TestAppContext {
+    routed_as(held, route, &[(TECH, "tech"), (17, "chief")], None)
+}
+
+fn routed_as(
+    held: &Held,
+    route: &str,
+    listed: &[(u64, &str)],
+    kept: Option<u64>,
+) -> TestAppContext {
     let mut cx = TestAppContext::new();
     named(&cx);
+    agents(&cx, listed, kept);
     let read = held.clone();
     cx.host()
         .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
@@ -108,9 +132,6 @@ fn routed(held: &Held, route: &str) -> TestAppContext {
         chain_id: "duckpond-725bcad1".into(),
         ..Session::default()
     });
-    cx.host()
-        .stream::<HostQuickchatAgents>()
-        .send(agents(Some(TECH)));
     cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
     cx
@@ -278,30 +299,39 @@ fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
 }
 
 #[test]
-fn the_agent_chip_changes_the_app_s_one_choice() {
+fn the_agent_chip_keeps_the_choice_on_this_device() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed(&held, "");
-    cx.host().handle::<HostChooseQuickchatAgent>(|_| Ok(()));
+    let asked = cx.host().requests::<Asked<harness::Harness>>();
+    assert_eq!(asked.len(), 1, "one page of Askable: {asked:?}");
+    assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
     cx.simulate_click("quickchat-agent");
     cx.run_until_parked();
     assert!(cx.has_text("chief"), "{:?}", cx.texts());
     cx.simulate_click("quickchat-agent-17");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<HostChooseQuickchatAgent>(), [17]);
-    cx.host()
-        .stream::<HostQuickchatAgents>()
-        .send(agents(Some(17)));
-    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<StoreSet>(),
+        [(AGENT.to_owned(), Some(view::methods::encode(&17u64)))]
+    );
     assert!(cx.has_text(&words::opens_with("chief")), "{:?}", cx.texts());
 }
 
 #[test]
-fn with_no_agent_chosen_or_an_app_that_serves_none_nothing_is_sent() {
+fn the_kept_agent_opens_new_quickchats_while_harness_still_lists_it() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
-    let mut cx = routed(&held, "");
-    cx.host().stream::<HostQuickchatAgents>().send(agents(None));
-    cx.run_until_parked();
-    assert!(cx.has_text(words::CHOOSE), "{:?}", cx.texts());
+    let listed = [(TECH, "tech"), (17, "chief")];
+    let cx = routed_as(&held, "", &listed, Some(17));
+    assert!(cx.has_text(&words::opens_with("chief")), "{:?}", cx.texts());
+    let cx = routed_as(&held, "", &listed, Some(99));
+    assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
+}
+
+#[test]
+fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = routed_as(&held, "", &[], None);
+    assert!(cx.has_text(words::NO_AGENTS), "{:?}", cx.texts());
     cx.simulate_input("quickchat-draft", "hello");
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
@@ -312,15 +342,26 @@ fn with_no_agent_chosen_or_an_app_that_serves_none_nothing_is_sent() {
     );
 
     let mut cx = TestAppContext::new();
+    named(&cx);
     cx.host()
-        .refuse::<HostQuickchatAgents>(view::methods::refusal::UNKNOWN_REQUEST, "unknown");
+        .refuse::<Asked<harness::Harness>>("not_found", "no harness on this network");
+    cx.host().handle::<StoreGet>(|_| Ok(None));
     let read = held.clone();
     cx.host()
         .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
     cx.open::<Quickchats>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(ORTHORY),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Session::default()
+    });
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
-    assert!(cx.has_text(words::UNSERVED), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("no harness on this network"),
+        "{:?}",
+        cx.texts()
+    );
     cx.simulate_input("quickchat-draft", "hello");
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();

@@ -15,8 +15,6 @@ pub const DRAFT: &str = "Ask…";
 pub const CHOOSE: &str = "Choose an agent";
 pub const CHOOSING: &str = "The agent new quickchats open with";
 pub const NO_AGENTS: &str = "No agent answers you on this network.";
-pub const UNSERVED: &str =
-    "This app can't start a quickchat here yet. Update the app, or ask from Spotlight.";
 pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 
@@ -38,7 +36,7 @@ pub fn ask(name: &str) -> String {
 }
 
 pub fn opens_with(name: &str) -> String {
-    format!("Opens a new quickchat with {name}, this app's quickchat agent on this network.")
+    format!("Opens a new quickchat with {name}.")
 }
 
 pub fn account(number: u64) -> String {

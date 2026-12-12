@@ -6344,6 +6344,7 @@ dependencies = [
  "abi",
  "conversations",
  "ducklink",
+ "harness",
  "identity",
  "quickchat",
  "serde",
