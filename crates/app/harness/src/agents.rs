@@ -57,7 +57,7 @@ pub(crate) fn harnessed(profile: &Profile, me: &str) -> Option<(Agent, Standing)
     calls_harness.then_some((agent, *standing))
 }
 
-fn runs_here(profile: &Profile, me: &str) -> Option<Agent> {
+pub(crate) fn runs_here(profile: &Profile, me: &str) -> Option<Agent> {
     let (agent, standing) = harnessed(profile, me)?;
     let active = standing == Standing::Active;
     active.then_some(agent)
@@ -268,7 +268,7 @@ pub(crate) fn managed(ctx: &ExecCtx, number: AccountNumber) -> Result<Agent, Err
 
 // whom an agent answers is identity's to say: its manager always, anyone else as it or its manager
 // set it (`SetOwnership`), asked as every runtime that delivers to an agent asks it (`Hears`)
-fn answers(ctx: &QueryCtx, agent: &Agent, actor: &Principal) -> Result<bool, Error> {
+pub(crate) fn answers(ctx: &QueryCtx, agent: &Agent, actor: &Principal) -> Result<bool, Error> {
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let from = match actor {
         Principal::Account(from) => *from,

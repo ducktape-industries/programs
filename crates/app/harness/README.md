@@ -260,6 +260,11 @@ means no node holds an account for it. `AgentCard { agent }` answers one agent's
 for an account that is no agent harness runs), so a reader holding `Cards` reads again only the
 cards a block moved. Why a call found none it may use is its conversation's
 `FinalErrors`.
+`Askable { account, page }` answers the agents an account may ask, number and name, in account
+order a page at a time: each active agent whose script calls harness and that identity says
+hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
+ask from (the app's quickchat agent, in Settings and the quickchat window), so no reader guesses
+it from identity's accounts. It walks identity's `Profiles` from the cursor, as `Cards` does.
 What each account has used is model's to read: `AskUsage` has each node that holds an account read
 its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node answers `Usage`,
 and `Query::Usage { page }` reads each held account's last reading (its windows with their share

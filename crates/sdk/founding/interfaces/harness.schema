@@ -594,6 +594,25 @@
       }
     ],
     [
+      "AskableAgent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asking",
       {
         "enum": {
@@ -7101,6 +7120,29 @@
       }
     ],
     [
+      "PageResponse<AskableAgent>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AskableAgent>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Booking>",
       {
         "struct": {
@@ -8837,6 +8879,11 @@
               88,
               "PartialSince",
               "Query__PartialSince"
+            ],
+            [
+              89,
+              "Askable",
+              "Query__Askable"
             ]
           ]
         }
@@ -8971,6 +9018,25 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Askable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
                 "u64"
               ],
               [
@@ -10682,6 +10748,11 @@
               74,
               "PartialSince",
               "Reply__PartialSince"
+            ],
+            [
+              75,
+              "Askable",
+              "Reply__Askable"
             ]
           ]
         }
@@ -10754,6 +10825,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Answerer>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Askable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<AskableAgent>"
             ]
           }
         }
@@ -15118,6 +15201,19 @@
       {
         "sequence": {
           "elements": "Answerer",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AskableAgent>",
+      {
+        "sequence": {
+          "elements": "AskableAgent",
           "length_range": {
             "end": 4294967295,
             "start": 0

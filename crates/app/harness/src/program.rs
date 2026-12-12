@@ -243,6 +243,9 @@ impl Program for Harness {
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, &page)?)),
+            Query::Askable { account, page } => Ok(Reply::Askable(crate::askable::askable(
+                ctx, account, &page,
+            )?)),
             Query::AgentCard { agent } => Ok(Reply::AgentCard(crate::cards::one(ctx, agent)?)),
             Query::BoundPlaces { conversation, page } => Ok(Reply::BoundPlaces(
                 queries::bound_places(ctx, conversation, &page)?,

@@ -472,6 +472,13 @@ pub(crate) fn working_turns() -> Query {
     }
 }
 
+pub(crate) fn askable() -> Query {
+    Query::Askable {
+        account: 15,
+        page: page(),
+    }
+}
+
 pub(crate) fn working_in_parts() -> Query {
     Query::WorkingInParts {
         resource: ::conversations::Resource::new("ducktape-industries/pages", "page", "7"),

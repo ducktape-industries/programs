@@ -4,6 +4,7 @@
 mod adopt;
 mod agents;
 mod answering;
+mod askable;
 mod bookings;
 mod calls;
 mod cards;
@@ -700,6 +701,13 @@ pub struct AgentCard {
     pub newest: Option<Spoken>,
     pub asking: Vec<Spoken>,
     pub serving: Option<u64>,
+}
+
+// An agent an account may ask, as a choice of whom to ask draws it (`Askable`).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AskableAgent {
+    pub agent: AccountNumber,
+    pub name: String,
 }
 
 // A conversation a card names, with the line its agent last set with `thread_topic`.
@@ -2017,6 +2025,12 @@ pub enum Query {
         after: Option<PieceAt>,
         page: PageRequest,
     },
+    #[ask(Reply::Askable(PageResponse<AskableAgent>))]
+    #[tool_query(description = "The agents harness runs that an account may ask, in account order, a page at a time: each active agent whose script calls harness and that identity says hears the account (Hears, the rule harness delivers by), with its name. What a person chooses whom to ask from, such as a quickchat's agent. Anyone may.", example = examples::askable)]
+    Askable {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2083,6 +2097,7 @@ pub enum Reply {
     Marks(PageResponse<Mark>),
     MarksOf(Vec<Mark>),
     PartialSince(Option<PartialDelta>),
+    Askable(PageResponse<AskableAgent>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2643,6 +2658,7 @@ fn query_variants_only_append() {
             "MarksOf",
             "MarksInParts",
             "PartialSince",
+            "Askable",
         ]
     );
 }

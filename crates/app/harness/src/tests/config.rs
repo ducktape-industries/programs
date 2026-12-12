@@ -297,3 +297,68 @@ fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
     let back = crate::kept_system::changes(&sent, &sent);
     assert_eq!(back, crate::HarnessNotice::SystemRestored);
 }
+
+fn askable(
+    chain: &MockChain,
+    account: AccountNumber,
+    page: PageRequest,
+) -> crate::PageResponse<crate::AskableAgent> {
+    let asked = Query::Askable { account, page };
+    let Reply::Askable(listed) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    listed
+}
+
+fn numbers(listed: &crate::PageResponse<crate::AskableAgent>) -> Vec<AccountNumber> {
+    listed.items.iter().map(|listed| listed.agent).collect()
+}
+
+// `Askable` is the agents harness runs that hear an account: a program account whose script
+// calls another program, or none, is no such agent, and one that stops hearing the account or is
+// suspended leaves the list
+#[test]
+fn askable_lists_the_agents_harness_runs_that_hear_the_account() {
+    let world = world();
+    let chain = &world.chain;
+    let create = |name: &str| {
+        let create = identity::Op::CreateAgent { name: name.into() };
+        number(identity_op(chain, ADA, create).unwrap())
+    };
+    let unscripted = create("Machine");
+    let routed = create("Route");
+    let script = identity::Op::SetScript {
+        account: routed,
+        script: Some(identity::Script {
+            calls: files::PROGRAM.into(),
+            config: CONFIG.into(),
+        }),
+    };
+    identity_op(chain, ADA, script).unwrap();
+    let second = create("Second");
+    scripted(chain, second, CONFIG);
+    let every = askable(chain, world.bo, PageRequest::every());
+    let named = |agent, name: &str| crate::AskableAgent {
+        agent,
+        name: name.into(),
+    };
+    assert_eq!(
+        every.items,
+        [named(world.agent, "Scout"), named(second, "Second")]
+    );
+    assert!(!numbers(&every).contains(&unscripted));
+    assert!(!numbers(&every).contains(&routed));
+    let first = askable(chain, world.bo, PageRequest::first(1));
+    assert_eq!(numbers(&first), [world.agent]);
+    let rest = askable(chain, world.bo, PageRequest::resume(first.next, 1));
+    assert_eq!((numbers(&rest), rest.next), (vec![second], None));
+    manager_only(&world);
+    let for_bo = askable(chain, world.bo, PageRequest::every());
+    assert_eq!(numbers(&for_bo), [second], "Scout now answers Ada alone");
+    let for_ada = askable(chain, world.ada, PageRequest::every());
+    assert_eq!(numbers(&for_ada), [world.agent, second]);
+    let suspend = identity::Op::Suspend { account: second };
+    identity_op(chain, ADA, suspend).unwrap();
+    let for_ada = askable(chain, world.ada, PageRequest::every());
+    assert_eq!(numbers(&for_ada), [world.agent]);
+}
