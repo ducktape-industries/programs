@@ -421,12 +421,17 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
             )));
         }
         Change::Rename { to, .. } => {
-            let taken = holder_of(ctx, to)?.is_some()
-                || matching_change_waits(ctx, to, &changes, |_| true)?;
-            if taken {
+            let landing_on_it = SCHEDULE.all(ctx)?.into_iter().any(|(at, change)| {
+                !changes.contains(&at) && (at.1 == *to || change.lands() == Some(to.as_str()))
+            });
+            let occupied = programs.contains_key(to) || views.contains_key(to) || landing_on_it;
+            if occupied {
                 return Err(already_exists(format!(
-                    "{to} is held or has a change waiting: a rename lands on a free id"
+                    "{to} is listed or has a change waiting: a rename lands on an id nothing takes"
                 )));
+            }
+            if let Some(account) = by {
+                held_by(ctx, to, account)?;
             }
             false
         }

@@ -353,3 +353,43 @@ fn a_rename_over_the_code_it_expects_lands_and_a_cancelled_one_renames_nothing()
     assert_eq!(renames(&store, 5), Vec::<(String, String)>::new());
     assert_eq!(programs(&store, 5), ["boot"]);
 }
+
+#[test]
+fn a_rename_lands_on_an_id_nothing_takes_when_its_sender_may_change_that_id() {
+    let (store, _) = founded();
+    let own = |program: &str, holder| Op::Own {
+        program: program.into(),
+        holder,
+    };
+    let carols = own("boot", Holder::Account(CAROL));
+    Programs::execute(&store.exec(authority(1)), carols).unwrap();
+    let reserved = own("carol/boot", Holder::Account(EVE));
+    Programs::execute(&store.exec(authority(1)), reserved).unwrap();
+    let lands = 2 + crate::NOTICE;
+    let at = |who: &Env, change: Change| {
+        let scheduled = Scheduled {
+            height: lands,
+            change,
+        };
+        let op = Op::ScheduleOver {
+            scheduled,
+            expected: None,
+        };
+        over_what_runs(&store, who, op)
+    };
+    let held = at(&by(CAROL), rename("boot", "carol/boot"));
+    let refused = store.refused(|| Programs::execute(&store.exec(by(CAROL)), held));
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{refused:?}");
+    let by_the_vote = at(&authority(1), rename("boot", "carol/boot"));
+    Programs::execute(&store.exec(authority(1)), by_the_vote).unwrap();
+    assert_eq!(owner(&store, "carol/boot"), Some(Holder::Account(CAROL)));
+    assert_eq!(programs(&store, lands), ["carol/boot"]);
+}
+
+#[test]
+fn a_rename_never_lands_on_an_id_another_waiting_rename_lands_on() {
+    let (store, _) = founded();
+    schedule(&store, 6, rename("boot", "o/x")).unwrap();
+    let refused = schedule(&store, 5, rename("lens", "o/x")).unwrap_err();
+    assert_eq!(refused.code, code::ALREADY_EXISTS, "{refused:?}");
+}
