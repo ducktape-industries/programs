@@ -78,6 +78,8 @@ pub struct Tasks {
     #[serde(skip)]
     showing: Option<String>,
     #[serde(skip)]
+    shows: Option<view::methods::Shown>,
+    #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     pub(crate) body: view::ScrollHandle,
@@ -593,6 +595,17 @@ impl Tasks {
         if self.title.as_deref() != Some(title.as_str()) {
             cx.host().notify::<HostTitle>(title.clone());
             self.title = Some(title);
+        }
+        let shows = (self.opened)
+            .map(::task::resource)
+            .map(|task| view::methods::Shown {
+                kind: task.kind,
+                id: task.id,
+            })
+            .unwrap_or_default();
+        if self.shows.as_ref() != Some(&shows) {
+            cx.host().notify::<view::methods::HostShows>(shows.clone());
+            self.shows = Some(shows);
         }
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
         if self.showing.as_ref() != Some(&showing) {

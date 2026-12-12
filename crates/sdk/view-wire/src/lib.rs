@@ -94,7 +94,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 65: `slot.unread`, the items the notification centre holds unread notices about.
 // Level 66: `op.held`, the writes the host holds until a block carries them.
 // Level 68: `host.quickchat_agents` and `host.choose_quickchat_agent`, the app's quickchat agent.
-pub const WIRE_LEVEL: u32 = 68;
+// Level 69: `host.shows`, the resource a pane shows, and the `resource` of `SlotShowing` (with
+// `was`), `SlotPane`, `SlotUnreadItem`, `SlotItem` and `NoticeOfChange`.
+pub const WIRE_LEVEL: u32 = 69;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

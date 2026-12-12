@@ -243,6 +243,17 @@ impl Pages {
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        let shows = (self.doc.as_ref())
+            .map(|doc| pages::discussed::resource(doc.page.id))
+            .map(|page| view::methods::Shown {
+                kind: page.kind,
+                id: page.id,
+            })
+            .unwrap_or_default();
+        if self.shows.as_ref() != Some(&shows) {
+            cx.host().notify::<view::methods::HostShows>(shows.clone());
+            self.shows = Some(shows);
+        }
         let showing = self.doc.as_ref().map(|doc| {
             let title = crate::words::shown_title(&doc.title().unwrap_or_default());
             (doc.page.id.to_string(), title)

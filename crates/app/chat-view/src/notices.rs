@@ -18,5 +18,16 @@ impl Chat {
             self.showing = Some(showing.clone());
             cx.host().notify::<HostShowing>(showing);
         }
+        let shows = (self.room.as_ref())
+            .map(|room| crate::place::resource(&room.id))
+            .map(|room| view::methods::Shown {
+                kind: room.kind,
+                id: room.id,
+            })
+            .unwrap_or_default();
+        if self.shows.as_ref() != Some(&shows) {
+            self.shows = Some(shows.clone());
+            cx.host().notify::<view::methods::HostShows>(shows);
+        }
     }
 }

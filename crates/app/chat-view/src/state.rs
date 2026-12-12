@@ -242,6 +242,8 @@ pub struct Chat {
     /// the room last named to the host as the one shown (`host.showing`)
     #[serde(skip)]
     pub(crate) showing: Option<String>,
+    #[serde(skip)]
+    pub(crate) shows: Option<view::methods::Shown>,
     /// the channel list read again while the one on screen stays
     #[serde(skip)]
     pub(crate) rereading_channels: Option<view::Task<()>>,

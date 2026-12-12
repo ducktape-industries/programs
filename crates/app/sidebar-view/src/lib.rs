@@ -480,6 +480,7 @@ impl Sidebar {
         cx.host().notify::<CloseSlotItem>(SlotItem {
             program: item.program,
             item: item.item,
+            ..SlotItem::default()
         });
     }
 

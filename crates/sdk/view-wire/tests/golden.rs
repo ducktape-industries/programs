@@ -1138,6 +1138,11 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 },
                 item: "engineering".into(),
                 title: "engineering".into(),
+                resource: methods::Resource {
+                    program: "chat".into(),
+                    kind: "room".into(),
+                    id: "engineering".into(),
+                },
             },
             methods::Delivery::Banner,
         ),
@@ -1153,6 +1158,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             methods::KeyState::Failed("the key store refused".into()),
         ),
         exchange::<HostShowing>("general".into(), ()),
+        exchange::<methods::HostShows>(
+            methods::Shown {
+                kind: "room".into(),
+                id: "general".into(),
+            },
+            (),
+        ),
         exchange::<HostScreen>((), vec!["dm-3-5".into(), "general".into()]),
         exchange::<WatchSlotWindows>(
             (),
@@ -1165,6 +1177,11 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                         program: "chat".into(),
                         item: "general".into(),
                         title: "#general".into(),
+                        resource: methods::Resource {
+                            program: "chat".into(),
+                            kind: "room".into(),
+                            id: "general".into(),
+                        },
                     }],
                     front_pane: 0,
                 }],
@@ -1190,6 +1207,11 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                     title: "#general".into(),
                     unread: 2,
                     posted: 1_700,
+                    resource: methods::Resource {
+                        program: "chat".into(),
+                        kind: "room".into(),
+                        id: "general".into(),
+                    },
                 }],
             },
         ),
@@ -1274,6 +1296,16 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 title: "#general".into(),
                 retitled: false,
                 before: "random".into(),
+                resource: methods::Resource {
+                    program: "chat".into(),
+                    kind: "room".into(),
+                    id: "general".into(),
+                },
+                was: methods::Resource {
+                    program: "chat".into(),
+                    kind: "room".into(),
+                    id: "random".into(),
+                },
             },
         ),
         exchange::<WatchSlotCreatables>(
@@ -1415,6 +1447,11 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             SlotItem {
                 program: "chat".into(),
                 item: "general".into(),
+                resource: methods::Resource {
+                    program: "chat".into(),
+                    kind: "room".into(),
+                    id: "general".into(),
+                },
             },
             (),
         ),

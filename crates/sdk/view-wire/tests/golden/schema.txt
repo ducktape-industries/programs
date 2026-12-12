@@ -54,6 +54,7 @@ host.session None () -> Session
 host.show None Place -> ()
 host.showing None String -> ()
 host.shown None ReadPlace -> ()
+host.shows None Shown -> ()
 host.title None String -> ()
 host.unfloat None () -> ()
 host.visible None () -> bool
@@ -346,7 +347,7 @@ NoticeCounts = Struct { fields: NamedFields([("counts", "Vec<NoticeCount>")]) }
 NoticeKind = Enum { tag_width: 1, variants: [(0, "Notice", "NoticeKind__Notice"), (1, "Call", "NoticeKind__Call")] }
 NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
-NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
+NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool"), ("notice", "Notification"), ("item", "String"), ("title", "String"), ("resource", "Resource")]) }
 NoticeWorded = Struct { fields: NamedFields([("tag", "String"), ("link", "String"), ("notice", "Option<Notification>")]) }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
@@ -418,6 +419,7 @@ ReadFile = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("l
 ReadPlace = Struct { fields: NamedFields([("conversation", "String"), ("read_to", "u64"), ("threads", "Vec<(u64, u64)>"), ("since", "u64")]) }
 ReadPlaces = Struct { fields: NamedFields([("places", "Vec<ReadPlace>")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
+Resource = Struct { fields: NamedFields([("program", "String"), ("kind", "String"), ("id", "String")]) }
 Result<Submitted, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Submitted"), (0, "Err", "Error")] }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
@@ -438,18 +440,19 @@ SessionItem__Reset = Struct { fields: NamedFields([("tick", "u64"), ("state", "V
 SessionItem__Tick = Struct { fields: NamedFields([("tick", "u64"), ("inputs", "Vec<SessionInput>"), ("writes", "Vec<SessionWrite>"), ("at_micros", "u64")]) }
 SessionSend = Struct { fields: NamedFields([("room", "String"), ("body", "Vec<u8>")]) }
 SessionWrite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("value", "Option<Vec<u8>>")]) }
+Shown = Struct { fields: NamedFields([("kind", "String"), ("id", "String")]) }
 Shows = Struct { fields: NamedFields([("stills", "bool")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
 SlotFindable = Struct { fields: NamedFields([("rows", "Vec<Findable>")]) }
-SlotItem = Struct { fields: NamedFields([("program", "String"), ("item", "String")]) }
+SlotItem = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("resource", "Resource")]) }
 SlotListed = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
 SlotOpened = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool")]) }
-SlotPane = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String")]) }
+SlotPane = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String"), ("resource", "Resource")]) }
 SlotRail = Struct { fields: NamedFields([("rows", "Vec<SlotRow>")]) }
 SlotRow = Struct { fields: NamedFields([("program", "String"), ("label", "String"), ("group", "Option<String>"), ("badge", "i64")]) }
-SlotShowing = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool"), ("before", "String")]) }
+SlotShowing = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool"), ("before", "String"), ("resource", "Resource"), ("was", "Resource")]) }
 SlotUnread = Struct { fields: NamedFields([("items", "Vec<SlotUnreadItem>")]) }
-SlotUnreadItem = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String"), ("unread", "u32"), ("posted", "u64")]) }
+SlotUnreadItem = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("title", "String"), ("unread", "u32"), ("posted", "u64"), ("resource", "Resource")]) }
 SlotWindow = Struct { fields: NamedFields([("window", "u32"), ("panes", "Vec<SlotPane>"), ("front_pane", "u32")]) }
 SlotWindows = Struct { fields: NamedFields([("here", "u32"), ("front", "Option<u32>"), ("windows", "Vec<SlotWindow>")]) }
 SlowBlock = Struct { fields: NamedFields([("height", "u64"), ("total_ms", "u64"), ("behind_ms", "u64"), ("commands", "u64"), ("commands_ms", "u64"), ("executing_ms", "u64"), ("committing_ms", "u64"), ("verifying_ms", "u64"), ("publishing_ms", "u64"), ("recording_ms", "u64"), ("proposer_ms", "u64"), ("history_ms", "u64"), ("receipting_ms", "u64"), ("seating_ms", "u64"), ("snapshot_ms", "u64"), ("slowest", "Option<SlowestTransaction>"), ("commit_step", "Option<SlowestCommitStep>")]) }

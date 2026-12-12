@@ -42,6 +42,37 @@ fn mention(seq: u64, actor: Actor, kind: Kind) -> Change {
     }
 }
 
+fn block_mention(seq: u64) -> Change {
+    Change {
+        source: Source {
+            program: PAGES.into(),
+            object: Object {
+                kind: "block".into(),
+                id: "31.5".into(),
+            },
+        },
+        ..mention(seq, Actor::Account(8), Kind::Added)
+    }
+}
+
+const PAGES: &str = "ducktape-industries/pages";
+
+fn place(object: &Resource) -> Option<conversations::Address> {
+    let (page, block) = object.id.split_once('.')?;
+    let paged = object.program == PAGES && object.kind == "block";
+    paged.then(|| conversations::Address {
+        resource: Resource {
+            program: PAGES.into(),
+            kind: "page".into(),
+            id: page.into(),
+        },
+        anchor: vec![conversations::Part {
+            kind: "block".into(),
+            id: block.into(),
+        }],
+    })
+}
+
 fn assigned(seq: u64) -> Change {
     Change {
         source: Source {
@@ -117,6 +148,9 @@ impl World {
             conversations::Query::MessageById { message_id } => Ok(conversations::Reply::Message(
                 world.messages.borrow().get(&message_id).cloned(),
             )),
+            conversations::Query::PlaceOf { object } => {
+                Ok(conversations::Reply::Place(place(&object)))
+            }
             other => panic!("the notifier asked conversations {other:?}"),
         });
         host.handle::<Ask<identity::Identity>>(move |query| match query {
@@ -226,6 +260,35 @@ fn a_mention_is_worded_with_its_conversation_and_left_for_the_host_to_name() {
     assert_eq!(mention.notice.body, "Mentioned you");
     let named = (mention.notice.tag.as_str(), mention.notice.link.as_str());
     assert_eq!(named, ("", ""));
+}
+
+#[test]
+fn a_change_to_a_part_of_an_item_is_filed_under_its_place_by_path_and_resource() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    world.heard(block_mention(5));
+    cx.host()
+        .stream::<Changes<Attribution>>()
+        .send(heads_to(&[5]));
+    cx.run_until_parked();
+    let posted = cx.host().requests::<NotifyChange>();
+    let items: Vec<(u64, &str, &str, &str)> = (posted.iter())
+        .map(|notice| {
+            let resource = &notice.resource;
+            let item = notice.item.as_str();
+            (
+                notice.seq,
+                item,
+                resource.kind.as_str(),
+                resource.id.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        items,
+        [(4, "1169", "task", "1169"), (5, "31", "page", "31")]
+    );
 }
 
 #[test]

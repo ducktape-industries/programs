@@ -312,35 +312,21 @@ async fn notice_of(
         kind: change.source.object.kind.clone(),
         id: change.source.object.id.clone(),
     };
+    let conversations_program = <Conversations as Program>::NAME;
+    let a_message = source.program == conversations_program
+        && source.kind == conversations::attributed::MESSAGE;
+    let Some(place) = place_of(host, &source, a_message).await? else {
+        return Ok(None);
+    };
     let Some(named) = host
         .query(conversations::ask::Label {
-            resource: source.clone(),
+            resource: place.clone(),
         })
         .await?
     else {
         return Ok(None);
     };
-    let conversations_program = <Conversations as Program>::NAME;
-    let a_message = source.program == conversations_program
-        && source.kind == conversations::attributed::MESSAGE;
-    let path: Vec<&str> = named.path.iter().map(String::as_str).collect();
-    let (item, title) = match a_message {
-        true => {
-            let Some((at, _)) = conversations::link::of(&path) else {
-                return Ok(None);
-            };
-            let Some(item) = host
-                .query(conversations::ask::Label {
-                    resource: at.resource.clone(),
-                })
-                .await?
-            else {
-                return Ok(None);
-            };
-            (item.path.join("/"), item.title)
-        }
-        false => (named.path.join("/"), named.title.clone()),
-    };
+    let (item, title) = (named.path.join("/"), named.title);
     let no_account_made_it = matches!(change.actor, Actor::Program(_) | Actor::System);
     let fresh = !first_run && !no_account_made_it;
     let said = match a_message {
@@ -358,7 +344,37 @@ async fn notice_of(
         },
         item,
         title,
+        resource: view::methods::Resource {
+            program: place.program,
+            kind: place.kind,
+            id: place.id,
+        },
     }))
+}
+
+async fn place_of(
+    host: &Host,
+    source: &Resource,
+    a_message: bool,
+) -> Result<Option<Resource>, view::host::Error> {
+    if a_message {
+        let Some(named) = host
+            .query(conversations::ask::Label {
+                resource: source.clone(),
+            })
+            .await?
+        else {
+            return Ok(None);
+        };
+        let path: Vec<&str> = named.path.iter().map(String::as_str).collect();
+        return Ok(conversations::link::of(&path).map(|(at, _)| at.resource));
+    }
+    let place = host
+        .query(conversations::ask::PlaceOf {
+            object: source.clone(),
+        })
+        .await?;
+    Ok(Some(place.map_or_else(|| source.clone(), |at| at.resource)))
 }
 
 enum Said {
