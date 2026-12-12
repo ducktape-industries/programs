@@ -265,8 +265,8 @@ fn card(
 fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     let link = view.talk_link()?;
     let given = conversations::frame::Given {
-        entry: None,
         rows: Some(view.rows_rev),
+        ..conversations::frame::Given::default()
     };
     let asked = cx
         .listener(|view: &mut Tasks, asked: &view::FrameAsked, _, cx| view.frame_asked(asked, cx));

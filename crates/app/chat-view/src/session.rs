@@ -33,13 +33,6 @@ impl Chat {
         }
     }
 
-    pub(crate) fn key_failure(&self) -> &str {
-        match &self.key {
-            Some(KeyState::Failed(why)) => why,
-            _ => "",
-        }
-    }
-
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
         if !self.session_heard {
             self.session_heard = true;
@@ -50,20 +43,11 @@ impl Chat {
         }
         cx.notify();
         let prev = std::mem::replace(&mut self.session, next);
-        self.previews.forget_refused();
         let reader_changed = self.session.signer != prev.signer
             || self.session.endpoint != prev.endpoint
             || self.session.chain_id != prev.chain_id;
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
-        if reader_replaced {
-            self.origins = Default::default();
-            self.quotes.clear();
-            self.previews = Default::default();
-            for draft in self.drafts.values_mut() {
-                draft.quote_preview = None;
-            }
-        }
         if reader_changed || account_changed {
             let account = self.session.account;
             if let Some(room) = &mut self.room {
@@ -81,13 +65,9 @@ impl Chat {
         if self.session.connected && (reader_replaced || !prev.connected) {
             self.read_device(cx);
         }
-        if reader_replaced {
-            self.typing = Default::default();
-        }
         if reader_changed {
             self.accounts = Vec::new();
             self.load_names(cx);
-            self.load_emojis(cx);
             self.load_stored(cx);
             self.choices = Loadable::Idle;
             self.managed_choices = Loadable::Idle;
@@ -96,18 +76,9 @@ impl Chat {
             }
         }
         if reader_changed || (prev.connected && !self.session.connected) {
-            for draft in self.drafts.values_mut() {
-                draft.retire_device_requests();
-            }
-            if let Some(room) = &mut self.room {
-                room.pending.clear();
-            }
             self.reads.cursors.clear();
             self.reads.places = Default::default();
             self.create = None;
-        }
-        if reader_changed {
-            self.specs = Default::default();
         }
         if self.session.connected && (reader_changed || !prev.connected) {
             self.load_kept(cx);
@@ -120,9 +91,6 @@ impl Chat {
     }
 
     pub(crate) fn visibility_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
-        if !visible {
-            self.opening = None;
-        }
         if !visible && self.create.take().is_some() {
             cx.notify();
         }
@@ -487,10 +455,6 @@ impl Chat {
             .and_then(|room| room.members.ready())
             .is_some_and(|members| members.iter().any(|m| m.principal == me));
         (!info.channel.admits(&me, seated)).then_some(Gate::NotMember)
-    }
-
-    pub(crate) fn may_write(&self) -> bool {
-        self.write_gate().is_none()
     }
 
     // why the agent `principal` would give the reader no answer (`crate::names::unanswered`)

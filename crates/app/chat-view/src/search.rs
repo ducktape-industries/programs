@@ -61,8 +61,7 @@ impl Chat {
             if let Some(hits) = chat.search.hits.ready_mut() {
                 for row in rows {
                     if !hits.rows.iter().any(|h| {
-                        crate::message::room_id(h) == crate::message::room_id(&row)
-                            && h.seq == row.seq
+                        crate::place::room_id(h) == crate::place::room_id(&row) && h.seq == row.seq
                     }) {
                         hits.rows.push(row);
                     }

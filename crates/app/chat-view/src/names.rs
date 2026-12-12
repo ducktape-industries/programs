@@ -1,13 +1,22 @@
-//! What the network calls a principal, as the composer offers and inserts it.
-//! The roster itself is [`conversations::view::Names`], shared with every view that
-//! names chat principals.
+//! What the network calls a principal in chat's rooms: a room's title, a direct room's peer, an
+//! agent. The roster itself is [`conversations::view::Names`], shared with every view that names
+//! chat principals.
 use std::collections::BTreeMap;
 
 use chat::{Category, Kind, Principal, Standing};
 use conversations::view::Names;
 use identity::{Ownership, Party};
 
-pub use mention_view::roster::{mention_choices, mention_token, mentioned};
+/// Whether the roster says `principal` is an agent: its face wears the agent tint.
+pub fn agent(names: &Names, principal: &Principal) -> bool {
+    matches!(
+        names.kind(principal),
+        Some(Kind::Program {
+            category: Category::Agent,
+            ..
+        })
+    )
+}
 
 pub fn unanswered(
     names: &Names,
@@ -33,25 +42,6 @@ pub fn unanswered(
             Some("listed people only")
         }
         Ownership::Listed(_) | Ownership::Anyone => None,
-    }
-}
-
-/// Whom an agent answers, in words: its manager, and whom its `Ownership`
-/// adds.
-pub fn answers(names: &Names, ownership: &Ownership) -> String {
-    match ownership {
-        Ownership::Owner => "Answers its manager only".into(),
-        Ownership::Listed(listed) => {
-            let listed: Vec<String> = listed
-                .iter()
-                .map(|party| match party {
-                    Party::Account(number) => names.member(&Principal::Account(*number)),
-                    Party::Program(program) => format!("the {program} program"),
-                })
-                .collect();
-            format!("Answers its manager and {}", listed.join(", "))
-        }
-        Ownership::Anyone => "Answers anyone".into(),
     }
 }
 
@@ -111,7 +101,7 @@ impl crate::Chat {
         let room = self.room.as_ref()?;
         let names = self.names.ready()?;
         let peer = direct_peer_of(names, self.my_account()?, &room.id)?;
-        Some((names.member(&peer), crate::message::agent(names, &peer)))
+        Some((names.member(&peer), crate::names::agent(names, &peer)))
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {
@@ -185,12 +175,6 @@ mod tests {
             profile(5, "gone", agent(1, Standing::Revoked)),
         ]);
         assert_eq!(names.people().collect::<Vec<_>>(), [1, 2, 3, 4]);
-        let members = [3, 4, 9].map(Principal::Account);
-        let labels: Vec<_> = mention_choices(&names, &members)
-            .into_iter()
-            .map(|choice| choice.label)
-            .collect();
-        assert_eq!(labels, ["account-9", "ada", "forge", "idle", "scout"]);
         let account = Principal::Account;
         assert_eq!(names.member(&account(4)), "idle (suspended)");
         assert_eq!(names.member(&account(5)), "gone (revoked)");
@@ -201,8 +185,8 @@ mod tests {
         );
         assert_eq!(names.badge(&account(3)).as_deref(), Some("Program · forge"));
         assert_eq!(names.program(&account(3)), Some("forge"));
-        assert!(crate::message::agent(&names, &account(2)));
-        assert!(!crate::message::agent(&names, &account(3)));
+        assert!(crate::names::agent(&names, &account(2)));
+        assert!(!crate::names::agent(&names, &account(3)));
     }
 
     #[test]
@@ -229,34 +213,6 @@ mod tests {
         assert_eq!(direct_peer_of(&names, 1, &unheard), None);
         assert!(direct_of_mine(1, &unheard));
         assert!(!names.pickable(&chief));
-        assert_eq!(mention_token(&chief), format!("<@{number}>"));
-    }
-
-    #[test]
-    fn the_mention_menu_offers_people_and_active_agents_only() {
-        let names = Names::from_roster([
-            profile(1, "ada", Kind::User),
-            profile(2, "scout", agent(1, Standing::Active)),
-            profile(3, "forge", Kind::System("forge".into())),
-            profile(4, "idle", agent(1, Standing::Suspended)),
-            profile(5, "gone", agent(1, Standing::Revoked)),
-        ]);
-        let members = [3, 4, 9].map(Principal::Account);
-        let choices = mention_choices(&names, &members);
-        let offered: Vec<_> = choices
-            .iter()
-            .map(|choice| (choice.label.as_str(), choice.offered))
-            .collect();
-        assert_eq!(
-            offered,
-            [
-                ("account-9", false),
-                ("ada", true),
-                ("forge", false),
-                ("idle", false),
-                ("scout", true),
-            ]
-        );
     }
 
     #[test]
@@ -288,16 +244,5 @@ mod tests {
                 None
             );
         }
-        assert_eq!(
-            answers(
-                &names,
-                &Ownership::Listed(vec![
-                    Party::Account(4),
-                    Party::Account(9),
-                    Party::Program("forge".into())
-                ])
-            ),
-            "Answers its manager and bo, account 9, the forge program"
-        );
     }
 }

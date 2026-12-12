@@ -1,30 +1,24 @@
-//! What joining shows where a room is written: the strip over a channel's composer while the
-//! reader reads a channel they have not joined, the ask before a send that mentions an account
-//! the room has not seated, and the muted line chat writes in a timeline where someone joined.
+//! What joining shows under a room's conversation: the strip while the reader reads a channel they
+//! have not joined, and the ask before a send that mentions an account the room has not seated.
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Chat;
-use crate::composer::Target;
-use crate::message::ChatMessage;
 use crate::words;
 use view::design::Ladder;
 
 pub(crate) fn above(
     chat: &Chat,
-    target: &Target,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let mut above = Vec::new();
-    let top = matches!(target, Target::Post { thread: None, .. });
-    let reads_unjoined = top && chat.reading_unjoined();
-    if reads_unjoined {
+    if chat.reading_unjoined() {
         above.push(reading(chat, cx, theme, ladder));
     }
-    let key = target.key();
-    let asked = (chat.invite_ask.as_ref()).filter(|ask| ask.target.key() == key);
+    let room = chat.room.as_ref().map(|room| room.id.as_str());
+    let asked = (chat.invite_ask.as_ref()).filter(|ask| Some(ask.channel.as_str()) == room);
     if let Some(ask) = asked {
         above.push(invite(chat, &ask.missing, cx, theme, ladder));
     }
@@ -104,15 +98,4 @@ fn invite(
             send,
         ))
         .into_any_element()
-}
-
-pub(crate) fn line(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    chat::joined_by(&message.id, &message.blocks)?;
-    let line = div()
-        .id(format!("chat-message-{}-joined", message.id))
-        .cursor_text()
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
-        .child(message.body.clone());
-    Some(line.into_any_element())
 }

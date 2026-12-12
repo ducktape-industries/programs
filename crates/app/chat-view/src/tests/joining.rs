@@ -3,11 +3,6 @@
 //! someone the room has not seated.
 use super::*;
 
-fn talk_sent(cx: &TestAppContext) -> Vec<conversations::Op> {
-    cx.host()
-        .requests::<Submit<::conversations::Conversations>>()
-}
-
 fn submitted(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<::chat::Chat>>()
 }
@@ -90,36 +85,4 @@ fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
         "Joined leaves: {:?}",
         submitted(&cx)
     );
-}
-
-#[test]
-fn a_mention_of_a_non_member_asks_and_invite_seats_them_then_sends() {
-    let (mut cx, view) = opened();
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    let target = crate::composer::Target::Post {
-        channel: "general".into(),
-        thread: None,
-    };
-    let send = crate::composer::Send {
-        body: "<@10> look".into(),
-        quote: None,
-        to_channel: false,
-    };
-    cx.update(&view, |chat, _, cx| chat.post_draft(target, send, cx));
-    cx.run_until_parked();
-    assert!(cx.find("chat-invite-ask").is_some(), "{:?}", cx.texts());
-    let posted = |cx: &TestAppContext| {
-        (talk_sent(cx).iter()).any(|op| matches!(op, conversations::Op::Post { .. }))
-    };
-    assert!(!posted(&cx), "held until answered");
-    cx.simulate_click("chat-invite-and-send");
-    cx.run_until_parked();
-    let invite = Op::SetMembership {
-        channel_id: "general".into(),
-        principal: Principal::Account(10),
-        member: true,
-    };
-    assert!(submitted(&cx).contains(&invite), "{:?}", submitted(&cx));
-    assert!(posted(&cx), "sent after the invite");
-    assert!(cx.find("chat-invite-ask").is_none());
 }

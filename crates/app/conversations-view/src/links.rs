@@ -2,6 +2,7 @@
 //! route the app hands back when one is opened, chat's links read as the room's conversation, and
 //! what a message's links show.
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use conversations::{Address, Block, Mark, Span};
 
@@ -50,6 +51,11 @@ pub fn route_target(route: &str) -> Option<(String, u64)> {
     Some((crate::place::of_root_key(&at.root_key()), seq))
 }
 
+pub fn route_thread(route: &str) -> Option<u64> {
+    let path: Vec<&str> = route.split('/').collect();
+    conversations::link::of(&path)?.0.thread()
+}
+
 pub fn link_target(chain: &str, url: &str) -> Option<(String, u64)> {
     let link = ducklink::Link::parse(url).ok()?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
@@ -76,11 +82,12 @@ fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
     Some((crate::place::of_address(&at), seq))
 }
 
-// What a message's links show: a quoted message's line as it reads now, and a link the app
-// labels by its title.
+// What a message's links show: a quoted message's line as it reads now, a link the app labels by
+// its title, and a `#word` naming one room its embedder named, linked to it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rooms {
     chain: String,
+    names: Vec<(String, String)>,
     quotes: BTreeMap<(String, u64), Vec<Span>>,
     previews: BTreeMap<String, String>,
 }
@@ -91,6 +98,11 @@ impl Rooms {
             chain: chain.to_owned(),
             ..Self::default()
         }
+    }
+
+    pub(crate) fn with_names(mut self, names: Vec<(String, String)>) -> Self {
+        self.names = names;
+        self
     }
 
     pub(crate) fn with_quotes(mut self, quotes: BTreeMap<(String, u64), Vec<Span>>) -> Self {
@@ -124,20 +136,50 @@ impl Rooms {
     }
 
     fn spans(&self, spans: &[Span]) -> Vec<Span> {
-        spans
-            .iter()
-            .map(|span| {
-                let link = span.marks.iter().find_map(|mark| match mark {
-                    Mark::Link(url) => Some(url),
-                    _ => None,
-                });
-                match link {
-                    _ if span.marks.contains(&Mark::Code) => span.clone(),
-                    Some(url) => self.labelled(span, url),
-                    None => span.clone(),
-                }
-            })
-            .collect()
+        let mut out = Vec::new();
+        for span in spans {
+            let link = span.marks.iter().find_map(|mark| match mark {
+                Mark::Link(url) => Some(url),
+                _ => None,
+            });
+            match link {
+                _ if span.marks.contains(&Mark::Code) => out.push(span.clone()),
+                Some(url) => out.push(self.labelled(span, url)),
+                None => self.tagged(span, &mut out),
+            }
+        }
+        out
+    }
+
+    fn tagged(&self, span: &Span, out: &mut Vec<Span>) {
+        let part = |range: Range<usize>, marks: Vec<Mark>| Span {
+            text: span.text[range].to_owned(),
+            marks,
+        };
+        let mut from = 0;
+        for (range, word) in conversations::tag_ranges(&span.text) {
+            let Some(link) = self.named(word) else {
+                continue;
+            };
+            if from < range.start {
+                out.push(part(from..range.start, span.marks.clone()));
+            }
+            let mut marks = span.marks.clone();
+            marks.push(Mark::Link(link.to_owned()));
+            from = range.end;
+            out.push(part(range, marks));
+        }
+        let rest = from == 0 || from < span.text.len();
+        if rest {
+            out.push(part(from..span.text.len(), span.marks.clone()));
+        }
+    }
+
+    fn named(&self, word: &str) -> Option<&str> {
+        let word = word.to_lowercase();
+        let mut named = (self.names.iter()).filter(|(name, _)| name.to_lowercase() == word);
+        let (_, link) = named.next()?;
+        named.next().is_none().then_some(link.as_str())
     }
 
     fn labelled(&self, span: &Span, url: &str) -> Span {
@@ -190,6 +232,48 @@ mod tests {
     use super::*;
 
     const CHAIN: &str = "testnet#0a1b2c3d";
+
+    #[test]
+    fn a_tag_naming_one_room_the_embedder_named_links_to_it_and_any_other_stays_text() {
+        let general = "duck://testnet-0a1b2c3d/chat/general".to_owned();
+        let names = vec![
+            ("General".to_owned(), general.clone()),
+            (
+                "dup".to_owned(),
+                "duck://testnet-0a1b2c3d/chat/r1".to_owned(),
+            ),
+            (
+                "Dup".to_owned(),
+                "duck://testnet-0a1b2c3d/chat/r2".to_owned(),
+            ),
+        ];
+        let rooms = Rooms::new(CHAIN).with_names(names);
+        let blocks = rooms.blocks(conversations::parse_message(
+            "see #general, #dup, #none `#general`",
+        ));
+        let Block::Paragraph(spans) = &blocks[0] else {
+            panic!("one paragraph")
+        };
+        let drawn: Vec<(&str, Option<&str>)> = spans
+            .iter()
+            .map(|span| {
+                let link = span.marks.iter().find_map(|mark| match mark {
+                    Mark::Link(url) => Some(url.as_str()),
+                    _ => None,
+                });
+                (span.text.as_str(), link)
+            })
+            .collect();
+        assert_eq!(
+            drawn,
+            [
+                ("see ", None),
+                ("#general", Some(general.as_str())),
+                (", #dup, #none ", None),
+                ("#general", None),
+            ]
+        );
+    }
 
     #[test]
     fn a_conversation_link_opens_its_place_at_its_message_or_its_thread() {

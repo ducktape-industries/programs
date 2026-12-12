@@ -1025,7 +1025,7 @@ fn a_text_widget_draws_the_file_its_row_names_as_markdown_for_the_open_room() {
         "What: the chat board widget as a list grouped by status, and a pane in every job room.";
     assert!(cx.has_text(first), "{:?}", cx.texts());
     assert!(cx.has_text("Waiting on: nothing."));
-    let blocks = cx.find("chat-widget-side-text-block-5").is_some();
+    let blocks = cx.find("chat-widget-side-text-5").is_some();
     assert!(blocks, "a line is a block: {:?}", cx.texts());
 
     // the file moved: the next files block reads it again

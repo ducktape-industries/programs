@@ -109,19 +109,20 @@ impl Chat {
             .collect();
         self.folders.retain(|folder, _| held.contains(folder));
         for folder in held {
-            cx.live(
+            cx.live_then(
                 self,
                 move |chat| chat.folders.entry(folder).or_default(),
                 hierarchy::ask::Folder { folder },
                 Some,
                 move |chat, cx| chat.read_folder(folder, cx),
+                |chat, cx| chat.rooms_moved(cx),
             );
         }
-        cx.notify();
+        self.rooms_moved(cx);
     }
 
     fn read_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             move |chat| &mut **chat.folders.entry(folder).or_default(),
             move |_, cx| {
@@ -129,6 +130,7 @@ impl Chat {
                 async move { host.query(hierarchy::ask::Folder { folder }).await }
             },
             move |chat, cx| chat.read_folder(folder, cx),
+            |chat, cx| chat.rooms_moved(cx),
         );
     }
 }

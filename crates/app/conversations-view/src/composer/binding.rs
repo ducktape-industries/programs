@@ -4,10 +4,12 @@
 
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::words;
+use conversations::message::Attachment;
 use std::rc::Rc;
 use view::design::Ladder;
+use view::pictures::Picture;
 use view::prelude::*;
-use view::{Deferred, Div, Stateful, wire};
+use view::{Deferred, Div, MouseButton, Stateful, wire};
 
 // What the composer hears: the host's text moved, a key it claimed went
 // down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
@@ -35,6 +37,8 @@ pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
 /// A press on a composer control.
 pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub(crate) type Presses = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+const FIELD_FLOOR: f32 = 40.;
 
 impl Draft {
     /// Runs `event` on the draft under the composer `key`, asking the host
@@ -271,6 +275,7 @@ pub(crate) fn editor<V: 'static>(
     let keyed = handle.clone();
     let mut area = Textarea::new(ElementId::Name(key.to_owned().into()), &draft.field, label)
         .quiet()
+        .caret_only()
         .placeholder(placeholder)
         .read_only(!editable)
         .on_change(
@@ -339,6 +344,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     editable: bool,
     offers_channel: bool,
     choices: &[MentionChoice],
+    pictures: &dyn Fn(&Attachment) -> Option<Picture>,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -347,7 +353,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let editor = editor(
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
-    .min_h(px(40.))
+    .min_h(px(FIELD_FLOOR))
     .max_h(px(200.))
     .p(design::space::MD)
     .text_size(design::text::BODY);
@@ -356,15 +362,22 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
 
     let menu = mention_menu(draft, key, &editor_id, editable, choices, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
-    rows.push(editor.into_any_element());
     let attaches = !super::Target::edits(key);
-    let chips = chips(draft, key, editable, &handle, cx, &design::POINTER);
-    rows.extend(chips.map(IntoElement::into_any_element));
+    let chips = chips(
+        draft,
+        key,
+        editable,
+        &handle,
+        cx,
+        &design::POINTER,
+        pictures,
+    )
+    .map(|chips| chips.px(design::space::MD).pb(design::space::MD));
+    let field_row = rows.len();
 
     if draft.failed_send.is_some() {
         rows.push(
             div()
-                .mx(design::space::MD)
                 .flex()
                 .items_center()
                 .gap_2()
@@ -390,7 +403,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         rows.push(
             div()
                 .id(ElementId::Name(format!("{key}/held").into()))
-                .mx(design::space::MD)
                 .p_2()
                 .bg(raised)
                 .text_color(muted)
@@ -409,23 +421,25 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             cx,
             &design::POINTER,
         )
+        .self_start()
         .min_w_0()
-        .px(design::space::SM)
+        .px(design::space::MD)
         .text_type(design::POINTER.small)
         .text_color(cx.global::<Theme>().muted)
     });
 
-    let mut toolbar = div()
-        .mx(design::space::XXS)
+    let mut controls = div()
+        .id(ElementId::Name(format!("{key}/controls").into()))
+        .flex_none()
         .flex()
-        .when(tick.is_some(), |toolbar| toolbar.flex_wrap())
         .items_center()
-        .gap(px(2.));
+        .gap(px(2.))
+        .h(px(FIELD_FLOOR));
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
         let theme = cx.global::<Theme>();
         let control = tool_control(key, "attach", "paperclip", words::ATTACH, attach, theme);
-        toolbar = toolbar.child(control);
+        controls = controls.child(control);
     }
     let selects = !draft.field.selection().is_empty();
     let formats = (selects & draft.note.is_empty()).then(|| {
@@ -453,50 +467,53 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .shadow_md()
     });
     let sendable = editable && draft.can_send();
-    let mut ends = div()
-        .flex_grow(1.)
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(px(2.))
-        .children(tick)
-        .child(div().flex_1());
     if let Some(cancel) = cancel {
-        ends = ends.child(ActionButton {
+        controls = controls.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),
             label: words::CANCEL.into(),
             primary: false,
             on_click: Some(cancel),
         });
     }
-    ends = ends.child(ActionButton {
+    controls = controls.child(ActionButton {
         id: ElementId::Name(format!("{key}/send").into()),
         label: commit.to_owned().into(),
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    rows.push(toolbar.child(ends).into_any_element());
+    let within = div()
+        .id(ElementId::Name(format!("{key}/text").into()))
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(editor)
+        .children(chips);
+    let field = div()
+        .flex()
+        .items_end()
+        .gap(design::space::SM)
+        .child(within)
+        .child(controls);
+    rows.insert(field_row, field.into_any_element());
+    if let Some(tick) = tick {
+        rows.insert(field_row + 1, tick.into_any_element());
+    }
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
         refusal(key, &draft.note, dismiss, cx.global::<Theme>())
     });
-    let column = div()
+    let theme = *cx.global::<Theme>();
+    let column = field_box(draft, key, label, theme.border_strong, &theme)
         .relative()
-        .flex()
-        .flex_col()
         .gap_1()
-        .border_1()
-        .border_color(cx.global::<Theme>().border)
-        .bg(cx.global::<Theme>().background)
-        .pb(design::space::XXS)
+        .p(design::space::SM)
         .children(rows)
         .children(formats)
         .children(notice);
-    let theme = *cx.global::<Theme>();
     match attaches {
         true => column
-            .id(ElementId::Name(format!("{key}/drop").into()))
             .on_file_drop(dropped(&handle, cx))
             .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft))
             .into_any_element(),
@@ -539,6 +556,32 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Stat
         Some(dismiss) => notice.on_click(dismiss),
         None => notice,
     }
+}
+
+pub(crate) fn field_box(
+    draft: &Draft,
+    key: &str,
+    label: &str,
+    edge: Hsla,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let theme = *theme;
+    let focused = key.to_owned();
+    div()
+        .id(ElementId::Name(format!("{key}/box").into()))
+        .role(Role::Group)
+        .aria_label(label.to_owned())
+        .flex()
+        .flex_col()
+        .border_1()
+        .border_color(edge)
+        .bg(theme.background)
+        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+            super::draft::focus(window, &focused)
+        })
+        .when_some(draft.box_focus.as_ref(), |within, focus| {
+            design::focus_within(within.track_focus(focus), &theme)
+        })
 }
 
 // Files the host holds, dropped on the composer, to `handle`.
@@ -592,6 +635,7 @@ pub(crate) fn chips<V: 'static>(
     handle: &Handle<V>,
     cx: &Context<V>,
     ladder: &Ladder,
+    pictures: &dyn Fn(&Attachment) -> Option<Picture>,
 ) -> Option<Div> {
     let files: Vec<_> = draft.attachments.iter().filter(|file| !file.sent).collect();
     if files.is_empty() {
@@ -644,21 +688,57 @@ pub(crate) fn chips<V: 'static>(
             remove,
         )
         .enabled(removable);
-        div()
-            .id(ElementId::Name(id.into()))
+        let row = div()
             .flex()
             .items_center()
             .gap(design::space::SM)
-            .max_w(px(280.))
             .pl(design::space::SM)
+            .child(named)
+            .child(remove);
+        let chip = div()
+            .id(ElementId::Name(id.clone().into()))
+            .flex()
+            .flex_col()
             .border_1()
             .border_color(edge)
-            .bg(theme.surface)
-            .child(named)
-            .child(remove)
+            .bg(theme.surface);
+        match file.is_picture() {
+            true => chip
+                .w(px(crate::ui::attachment::gallery::thumbnail().0))
+                .child(picture_cell(
+                    file.landed().and_then(pictures),
+                    &file.name,
+                    &id,
+                    theme,
+                ))
+                .child(row),
+            false => chip.max_w(px(280.)).child(row),
+        }
     });
-    let row = div().flex().flex_wrap().gap(design::space::SM);
-    Some(row.px(design::space::MD).children(chips))
+    Some(
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(design::space::SM)
+            .children(chips),
+    )
+}
+
+fn picture_cell(picture: Option<Picture>, name: &str, id: &str, theme: Theme) -> Div {
+    let room = crate::ui::attachment::gallery::thumbnail();
+    let drawn = picture.map(|picture| {
+        crate::ui::attachment::drawn(&picture, room, name.to_owned(), theme)
+            .max_w_full()
+            .id(format!("{id}/picture"))
+    });
+    div()
+        .w_full()
+        .h(px(room.1))
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .children(drawn)
 }
 
 #[cfg(test)]

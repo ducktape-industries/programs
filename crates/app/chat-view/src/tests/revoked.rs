@@ -78,26 +78,3 @@ fn new_message_offers_no_revoked_account() {
         );
     }
 }
-
-#[test]
-fn a_rooms_members_and_mentions_leave_a_revoked_account_out() {
-    let (mut cx, view) = opened_with_gone();
-    cx.update(&view, |room, _, cx| room.choose("general".into(), cx));
-    cx.run_until_parked();
-    view.read(|room| {
-        let seated: Vec<_> = room
-            .roster()
-            .into_iter()
-            .map(|(principal, _)| principal)
-            .collect();
-        assert_eq!(seated, [7, 8].map(chat::Principal::Account));
-        let offered: Vec<_> = room
-            .mention_choices()
-            .into_iter()
-            .map(|choice| choice.label)
-            .collect();
-        assert!(!offered.contains(&"gone".to_owned()), "{offered:?}");
-        assert!(!offered.contains(&"j733-we".to_owned()), "{offered:?}");
-        assert!(offered.contains(&"ada".to_owned()), "{offered:?}");
-    });
-}

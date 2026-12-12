@@ -1,24 +1,18 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): a person's face, the room's notice, a copy's
-//! confirmation and the write-gate strip. Reads the open room's notice and gate; writes
-//! only what their actions do (dismiss the notice, unarchive).
+//! `Button` with an icon): a person's face, the room's notice and a copy's confirmation. Reads
+//! the open room's notice; writes only what their actions do (dismiss the notice).
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Chat;
-use crate::session::Gate;
 use crate::words;
 use view::FontWeight;
 use view::design::Ladder;
-use view::methods::{HostShow, Place};
 
-pub(super) const HAIRLINE: Pixels = px(1.);
 const NOTICE_ICON: Rems = design::rem(18.);
 const NOTICE_ACTION_HEIGHT: Rems = design::rem(30.);
-const SMALL_BUTTON: Rems = design::rem(36.);
-const SMALL_BUTTON_ICON: Rems = design::rem(16.);
 
 pub(super) fn face(
     name: &str,
@@ -115,40 +109,6 @@ pub(super) fn notice_action(
         .into_any_element()
 }
 
-pub(super) fn small_button(
-    id: impl Into<ElementId>,
-    icon: &'static str,
-    label: &'static str,
-    theme: &Theme,
-    ladder: &Ladder,
-    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    div()
-        .relative()
-        .h(SMALL_BUTTON)
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .gap(design::space::SM)
-        .px(design::space::LG)
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
-        .text_type(ladder.secondary)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.foreground)
-        .child(design::icon(icon, SMALL_BUTTON_ICON))
-        .child(label)
-        .child(
-            design::hit(id, ladder.hit, SMALL_BUTTON, HAIRLINE, ladder)
-                .role(Role::Button)
-                .aria_label(label)
-                .focusable()
-                .on_click(click),
-        )
-}
-
 pub(super) fn names_notice(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
     let refusal = chat.names.failed()?;
     let words = words::unreadable_names(&design::sentence(refusal));
@@ -228,43 +188,4 @@ pub(super) fn confirmation(
         .aria_live(view::accesskit::Live::Polite)
         .into_any_element(),
     )
-}
-
-pub(super) fn gate_strip(
-    chat: &Chat,
-    gate: Gate,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let (kind, icon) = match gate {
-        Gate::Archived => (NoticeKind::Warning, None),
-        Gate::NotMember => (NoticeKind::Quiet, Some("lock")),
-        Gate::NoAccount => (NoticeKind::Quiet, None),
-        Gate::Locked | Gate::Failed => (NoticeKind::Quiet, Some("lock")),
-        Gate::Opening => return div().into_any_element(),
-    };
-    let unarchive = (gate == Gate::Archived && chat.may_change_room()).then(|| {
-        let unarchive = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-            cx.notify();
-            chat.set_archived(false, cx);
-        });
-        notice_action("chat-room-unarchive", words::UNARCHIVE, ladder, unarchive)
-    });
-    let unlock = (gate == Gate::Locked).then(|| {
-        let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
-            cx.host().notify::<HostShow>(Place::Account);
-        });
-        notice_action("chat-room-unlock", words::UNLOCK, ladder, unlock)
-    });
-    notice(
-        "chat-room-write-refusal",
-        kind,
-        icon,
-        words::gate(gate, chat.key_failure()),
-        unarchive.or(unlock),
-        theme,
-        ladder,
-    )
-    .into_any_element()
 }

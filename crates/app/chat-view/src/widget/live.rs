@@ -5,12 +5,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::program_schema::read as interface;
 use abi::BlobId;
 use borsh_json::Interface;
 use serde_json::Value;
 use view::methods::{Call, NamedChanges, NamedQuery};
 use view::prelude::*;
+use view::schema::Unread;
 use view::{Host, Task};
 
 use super::{
@@ -548,4 +548,18 @@ async fn ask(
 // A refusal as the card says it.
 fn said(refusal: &view::host::Error) -> String {
     design::sentence(refusal)
+}
+
+async fn interface(host: &Host, program: &str) -> Result<Rc<Interface>, String> {
+    view::schema::read(host, program)
+        .await
+        .map_err(|unread| match unread {
+            Unread::Refused(refusal) => {
+                words::widget_code_unread(program, &design::sentence(&refusal))
+            }
+            Unread::NoProgram => words::widget_no_program(program),
+            Unread::NoCode => words::widget_no_code(program),
+            Unread::NoSchema => words::widget_no_schema(program),
+            Unread::BadSchema => words::widget_bad_schema(program),
+        })
 }

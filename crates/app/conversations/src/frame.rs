@@ -1,10 +1,13 @@
-//! What a conversation's view and the view framing it say through the embed, in borsh: `Given`,
-//! `ThreadOpen` answered `ThreadOpened`, `Shown`, and `RowsAsk` answered `Rows`, a page of rows
-//! with the place it `reached` in the embedder's order; a field is only appended, read by prefix.
+//! What a conversation's view and its embedder say through the embed, in borsh: `Given` (`inline`:
+//! only the linked post; `whole`: its threads read with it at its foot), `Shown`,
+//! and the asks `ThreadOpen`, `RowsAsk`, `SendAsk` (a send held until the embedder lets it go),
+//! `NotesAsk` (its line under messages), `SealedOpen`, `PostAsk` (a post its embedder sends,
+//! `Given::posts`) and `RoomsAsk` (the rooms `#` names, `Given::rooms`); `Given::seal` moves when
+//! what the embedder's seal opens may have; fields are only appended.
 use borsh::io::{Read, Result, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::Address;
+use crate::{Address, Block};
 
 pub fn decode<T: BorshDeserialize>(body: &[u8]) -> Option<T> {
     T::deserialize(&mut &body[..]).ok()
@@ -28,10 +31,29 @@ pub const SHOWN: &str = "conversations.shown";
 
 pub const ROWS: &str = "conversations.rows";
 
+pub const SEND_ASK: &str = "conversations.send.ask";
+
+pub const NOTES: &str = "conversations.notes";
+
+pub const SEALED_OPEN: &str = "conversations.sealed.open";
+
+pub const POST: &str = "conversations.post";
+
+pub const ROOMS: &str = "conversations.rooms";
+
 #[derive(BorshSerialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Given {
     pub entry: Option<u64>,
     pub rows: Option<u64>,
+    pub fold: bool,
+    pub tag: Option<String>,
+    pub notes: u64,
+    pub inline: bool,
+    pub intro: Option<String>,
+    pub posts: bool,
+    pub whole: bool,
+    pub rooms: u64,
+    pub seal: u64,
 }
 
 impl BorshDeserialize for Given {
@@ -39,9 +61,91 @@ impl BorshDeserialize for Given {
         let entry = Option::<u64>::deserialize_reader(reader)?;
         let mut rest = Vec::new();
         reader.read_to_end(&mut rest)?;
-        let rows = decode::<Option<u64>>(&rest).flatten();
-        Ok(Given { entry, rows })
+        let mut rest = rest.as_slice();
+        let rows = Option::<u64>::deserialize(&mut rest).ok().flatten();
+        let fold = bool::deserialize(&mut rest).unwrap_or_default();
+        let tag = Option::<String>::deserialize(&mut rest).ok().flatten();
+        let notes = u64::deserialize(&mut rest).unwrap_or_default();
+        let inline = bool::deserialize(&mut rest).unwrap_or_default();
+        let intro = Option::<String>::deserialize(&mut rest).unwrap_or_default();
+        let posts = bool::deserialize(&mut rest).unwrap_or_default();
+        let whole = bool::deserialize(&mut rest).unwrap_or_default();
+        let rooms = u64::deserialize(&mut rest).unwrap_or_default();
+        let seal = u64::deserialize(&mut rest).unwrap_or_default();
+        Ok(Given {
+            entry,
+            rows,
+            fold,
+            tag,
+            notes,
+            inline,
+            intro,
+            posts,
+            whole,
+            rooms,
+            seal,
+        })
     }
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SendAsk {
+    pub at: Address,
+    pub mentions: Vec<u64>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct NotesAsk {
+    pub at: Address,
+    pub messages: Vec<String>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notes {
+    pub notes: Vec<(String, String)>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SealedOpen {
+    pub at: Address,
+    pub seqs: Vec<u64>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SealedOpened {
+    pub rows: Vec<(u64, Option<Vec<Block>>)>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PostAsk {
+    pub at: Address,
+    pub message_id: String,
+    pub blocks: Vec<Block>,
+    pub in_timeline: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RoomsAsk {
+    pub at: Address,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct NamedRooms {
+    pub rooms: Vec<NamedRoom>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct NamedRoom {
+    pub name: String,
+    pub link: String,
+    pub group: Option<String>,
+    pub offered: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub enum Posted {
+    Taken,
+    Refused(String),
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
@@ -168,30 +272,100 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_given_from_before_rows_reads_with_none_and_one_with_rows_reads_whole() {
+    fn a_given_from_before_a_field_reads_it_at_its_default_and_one_with_all_reads_whole() {
         let before = borsh::to_vec(&Some(7u64)).unwrap();
         let read = decode::<Given>(&before).unwrap();
-        assert_eq!(
-            read,
-            Given {
-                entry: Some(7),
-                rows: None
-            }
-        );
+        let entry_only = Given {
+            entry: Some(7),
+            ..Given::default()
+        };
+        assert_eq!(read, entry_only);
+        let with_rows = borsh::to_vec(&(None::<u64>, Some(3u64))).unwrap();
+        let rows_only = Given {
+            rows: Some(3),
+            ..Given::default()
+        };
+        assert_eq!(decode::<Given>(&with_rows), Some(rows_only));
         let now = Given {
             entry: None,
-            rows: Some(3),
+            rows: None,
+            fold: true,
+            tag: Some("bug".into()),
+            notes: 4,
+            inline: true,
+            intro: Some("This is the start of #general.".into()),
+            posts: true,
+            whole: true,
+            rooms: 2,
+            seal: 3,
         };
         assert_eq!(decode::<Given>(&encode(&now)), Some(now));
     }
 
     #[test]
-    fn a_reader_of_entry_alone_reads_a_given_with_rows() {
+    fn a_reader_of_entry_alone_reads_a_given_with_every_field() {
         let now = encode(&Given {
             entry: Some(2),
             rows: Some(9),
+            fold: true,
+            tag: None,
+            notes: 0,
+            inline: false,
+            intro: None,
+            posts: false,
+            whole: false,
+            rooms: 0,
+            seal: 0,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
+    }
+
+    #[test]
+    fn the_embedders_asks_and_answers_go_and_come_back_whole() {
+        let at = Address::of(crate::Resource::new("chat", "room", "general"));
+        let open = SealedOpen {
+            at: at.clone(),
+            seqs: vec![3, 4],
+        };
+        assert_eq!(decode::<SealedOpen>(&encode(&open)), Some(open));
+        let rooms = RoomsAsk { at: at.clone() };
+        assert_eq!(decode::<RoomsAsk>(&encode(&rooms)), Some(rooms));
+        let named = NamedRooms {
+            rooms: vec![NamedRoom {
+                name: "general".into(),
+                link: "duck://testnet-0a1b2c3d/chat/general".into(),
+                group: Some("jobs".into()),
+                offered: true,
+            }],
+        };
+        assert_eq!(decode::<NamedRooms>(&encode(&named)), Some(named));
+        let opened = SealedOpened {
+            rows: vec![(3, Some(vec![Block::paragraph("hi")])), (4, None)],
+        };
+        assert_eq!(decode::<SealedOpened>(&encode(&opened)), Some(opened));
+        let post = PostAsk {
+            at: at.clone(),
+            message_id: "m1".into(),
+            blocks: vec![Block::paragraph("hi")],
+            in_timeline: true,
+        };
+        assert_eq!(decode::<PostAsk>(&encode(&post)), Some(post));
+        let refused = Posted::Refused("no".into());
+        assert_eq!(decode::<Posted>(&encode(&refused)), Some(refused));
+        let ask = SendAsk {
+            at: at.clone(),
+            mentions: vec![15],
+        };
+        assert_eq!(decode::<SendAsk>(&encode(&ask)), Some(ask));
+        let notes = NotesAsk {
+            at,
+            messages: vec!["m1".into()],
+        };
+        assert_eq!(decode::<NotesAsk>(&encode(&notes)), Some(notes));
+        let noted = Notes {
+            notes: vec![("m1".into(), "Delivered".into())],
+        };
+        assert_eq!(decode::<Notes>(&encode(&noted)), Some(noted));
     }
 
     #[test]

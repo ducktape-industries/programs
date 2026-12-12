@@ -1,4 +1,5 @@
 use super::*;
+use mls_view::Agreement;
 
 fn device(n: u8) -> Agreement {
     Agreement::of([n; 32])
@@ -20,17 +21,18 @@ fn wrapped(channel: &str, epoch: u64, key: &[u8; 32], devices: &[&Agreement]) ->
 }
 
 #[test]
-fn a_room_key_sealed_before_mls_opens_on_each_wrapped_device_and_on_no_other() {
+fn a_device_takes_its_own_openable_wraps_and_no_other() {
     let (a, b, c) = (device(1), device(2), device(3));
-    let key = [9u8; 32];
-    let wraps = wrapped("dm-1-2", 0, &key, &[&a, &b]);
-    assert_eq!(keys_of(&a, "dm-1-2", &wraps).get(&0), Some(&key));
-    assert_eq!(keys_of(&b, "dm-1-2", &wraps).get(&0), Some(&key));
-    assert!(keys_of(&c, "dm-1-2", &wraps).is_empty());
-    assert!(keys_of(&a, "dm-1-3", &wraps).is_empty());
+    let wraps = wrapped("dm-1-2", 0, &[9u8; 32], &[&a, &b]);
+    let epochs = |device: &Agreement, wraps: &[WrapRow]| -> Vec<u64> {
+        mine(device.public, wraps).map(|row| row.epoch).collect()
+    };
+    assert_eq!(epochs(&a, &wraps), [0]);
+    assert_eq!(epochs(&b, &wraps), [0]);
+    assert!(epochs(&c, &wraps).is_empty());
     let mut marked = wraps;
     marked[0].unopenable = true;
-    assert!(keys_of(&a, "dm-1-2", &marked).is_empty());
+    assert!(epochs(&a, &marked).is_empty());
 }
 
 fn sealed(author: Principal, epoch: u64, nonce: [u8; 24], ct: Vec<u8>) -> SealedRow {
@@ -78,29 +80,6 @@ fn a_body_sealed_before_mls_opens_only_with_its_epoch_key_for_its_room_message_a
 }
 
 #[test]
-fn only_the_fixed_sealed_paragraph_reads_as_a_sealed_row() {
-    let row = |blocks, deleted| MsgRow {
-        blocks,
-        deleted,
-        ..MsgRow::by(Principal::Account(1))
-    };
-    assert!(sealed_row(&row(
-        vec![Block::paragraph(conversations::SEALED)],
-        false
-    )));
-    assert!(!sealed_row(&row(
-        vec![Block::paragraph(conversations::SEALED)],
-        true
-    )));
-    assert!(!sealed_row(&row(vec![Block::paragraph("hello")], false)));
-    let two = vec![
-        Block::paragraph(conversations::SEALED),
-        Block::paragraph("x"),
-    ];
-    assert!(!sealed_row(&row(two, false)));
-}
-
-#[test]
 fn a_room_sealed_before_mls_waits_for_no_key_and_an_mls_room_waits_until_this_device_joined() {
     let seal = |mls, joined| RoomSeal {
         slot: Slot::default(),
@@ -111,8 +90,6 @@ fn a_room_sealed_before_mls_waits_for_no_key_and_an_mls_room_waits_until_this_de
         owed: false,
         owes: false,
         keys: BTreeMap::new(),
-        opened: BTreeMap::new().into(),
-        asked: BTreeSet::new(),
     };
     assert!(!seal(false, false).waiting());
     assert!(seal(true, false).waiting());

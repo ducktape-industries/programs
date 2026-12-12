@@ -1,16 +1,12 @@
 //! State stored by the root view and its panes.
 use crate::ChannelInfo;
-use chat::{MemberRow, Principal};
+use chat::MemberRow;
 use conversations::MsgRow;
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::prelude::*;
 
-use crate::composer::{Draft, Place};
-use crate::message::ChatMessage;
-use crate::stamped::Stamped;
 use conversations::view::Names;
 use view::design::Pages;
 
@@ -50,15 +46,7 @@ impl Faces {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Chat {
     #[serde(skip)]
-    pub(crate) post_debug: crate::post_debug::PostDebug,
-    #[serde(skip)]
-    pub(crate) origins: crate::origins::Origins,
-    #[serde(skip)]
-    pub(crate) previews: crate::previews::Previews,
-    #[serde(skip)]
     pub(crate) huddles: crate::huddles::Huddles,
-    #[serde(skip)]
-    pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
@@ -66,13 +54,7 @@ pub struct Chat {
     #[serde(default)]
     pub(crate) threads_open: crate::threads_open::ThreadsOpening,
     #[serde(skip)]
-    pub(crate) answers_after_a_thread_closed: Thread,
-    #[serde(skip)]
-    pub(crate) peek: crate::peek::Peek,
-    #[serde(skip)]
-    pub(crate) armor: crate::armored::Armoring,
-    #[serde(skip)]
-    pub(crate) specs: crate::specs::Specs,
+    pub(crate) frames: crate::frame::Frames,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
@@ -100,8 +82,6 @@ pub struct Chat {
     pub(crate) choices: Loadable<BTreeMap<String, crate::choices::Choice>>,
     #[serde(skip)]
     pub(crate) managed_choices: Loadable<Vec<(u64, crate::choices::Choice)>>,
-    #[serde(skip)]
-    pub(crate) switches: BTreeMap<String, Loadable<Vec<(conversations::Switch, bool)>>>,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
@@ -109,7 +89,6 @@ pub struct Chat {
     pub(crate) inbox_open: bool,
     #[serde(default)]
     pub(crate) inbox_side: Option<f32>,
-    pub(crate) drafts: BTreeMap<String, Draft>,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
     #[serde(skip)]
@@ -123,24 +102,8 @@ pub struct Chat {
     pub(crate) details: Option<Details>,
     pub(crate) layout: Layout,
     pub(crate) reads: Reads,
-    pub(crate) menu: Option<Menu>,
-    // the reaction whose choosers `Mode::Reactors` names
-    #[serde(default)]
-    pub(crate) reactors_of: String,
-    /// The reaction picker's search and tab while it is open.
-    #[serde(skip)]
-    pub(crate) picker: Picker,
-    /// The reader's reactions, newest first: the picker's frequent row.
-    #[serde(default)]
-    pub(crate) recent_emoji: Vec<String>,
-    #[serde(default)]
-    pub(crate) skin_tone: usize,
-    #[serde(skip)]
-    pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
     pub(crate) stored: conversations::view::Stored,
-    #[serde(skip)]
-    pub(crate) adding: Option<crate::custom::Adding>,
     // the rooms the reader opened on this device (`kept.rs`) and the ones
     // they listen to: the phone lists both as theirs
     #[serde(skip)]
@@ -156,6 +119,7 @@ pub struct Chat {
     pub(crate) unsettled: crate::settle::Moved,
     #[serde(skip)]
     pub(crate) settling: bool,
+    // the rooms the reader has written in: the phone lists them as theirs
     #[serde(skip)]
     pub(crate) posted: BTreeSet<String>,
     #[serde(skip)]
@@ -167,6 +131,9 @@ pub struct Chat {
     pub(crate) filed: Live<crate::filed::Placings>,
     #[serde(skip)]
     pub(crate) folders: BTreeMap<u64, Live<Option<hierarchy::Folder>>>,
+    // moves each time the rooms `#` names do: what the frame's `Given::rooms` says
+    #[serde(skip)]
+    pub(crate) rooms_named: u64,
     // the block height each room's newest message last moved at, as this
     // session heard it: what `#` offers first
     #[serde(skip)]
@@ -175,14 +142,6 @@ pub struct Chat {
     #[serde(default)]
     pub(crate) folded: BTreeSet<u64>,
     #[serde(skip)]
-    pub(crate) hovered: Option<Hovered>,
-    #[serde(skip)]
-    pub(crate) tapped: Option<(Pane, u64)>,
-    /// the reader's day the chain's newest head falls on (days since the
-    /// epoch, in the reader's zone): a phone's separator says "Today"
-    #[serde(skip)]
-    pub(crate) today: Option<u64>,
-    #[serde(skip)]
     pub(crate) opens_panes: bool,
     /// The room the arrows are on in the sidebar's list; the open room
     /// until they move.
@@ -190,30 +149,6 @@ pub struct Chat {
     pub(crate) rooms_cursor: Option<crate::room_list::Spot>,
     #[serde(skip)]
     pub(crate) dm_heads: crate::rooms::DmHeads,
-    /// The message the arrows are on in the room, and in the thread.
-    #[serde(skip)]
-    pub(crate) timeline_cursor: Cursor,
-    #[serde(skip)]
-    pub(crate) no_thread_cursor: Cursor,
-    /// The item the arrows are on in the open message menu.
-    #[serde(skip)]
-    pub(crate) menu_cursor: usize,
-    // the open message menu came from a right press: it hangs from the
-    // press, not under the strip's ⋯
-    #[serde(skip)]
-    pub(crate) menu_at_pointer: bool,
-    #[serde(skip)]
-    pub(crate) host_copies_pictures: bool,
-    #[serde(skip)]
-    pub(crate) host_reads_links: bool,
-    #[serde(skip)]
-    pub(crate) host_plays_videos: bool,
-    #[serde(skip)]
-    pub(crate) host_draws_embeds: bool,
-    #[serde(skip)]
-    pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
-    #[serde(skip)]
-    pub(crate) menu_picture: Option<crate::attach::FileKey>,
     // the menu of a room in the sidebar, while one is open
     #[serde(skip)]
     pub(crate) room_menu: Option<RoomMenu>,
@@ -223,13 +158,6 @@ pub struct Chat {
     /// the `notice` banner.
     #[serde(skip)]
     pub(crate) confirmation: String,
-    pub(crate) copy: Option<CopyRange>,
-    #[serde(skip)]
-    pub(crate) find: Option<crate::find::RoomFind>,
-    #[serde(skip)]
-    pub(crate) timeline_drawn: RefCell<Drawn>,
-    #[serde(skip)]
-    pub(crate) no_thread_drawn: RefCell<Drawn>,
     /// the window's title last sent
     #[serde(skip)]
     pub(crate) title: Option<String>,
@@ -239,50 +167,9 @@ pub struct Chat {
     /// the channel list read again while the one on screen stays
     #[serde(skip)]
     pub(crate) rereading_channels: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) catch_ups_asked: u64,
     // what chat blocks moved of the channel list since that read (`notifier::Moved`)
     #[serde(skip)]
     pub(crate) moved_channels: crate::notifier::Moved,
-    // each draft file's put, by its draft and id: dropped, it stops
-    #[serde(skip)]
-    pub(crate) uploads: BTreeMap<(String, u64), view::Task<()>>,
-    // what each file a message carries is, once read, by path and snapshot
-    #[serde(skip)]
-    pub(crate) shown_files: BTreeMap<(String, [u8; 32]), crate::attach::Shown>,
-    #[serde(skip)]
-    pub(crate) unread_files: BTreeMap<
-        crate::attach::FileKey,
-        (conversations::message::Attachment, crate::attach::Unread),
-    >,
-    #[serde(skip)]
-    pub(crate) files_moved: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) files_seen: Option<files::BlobId>,
-    #[serde(skip)]
-    pub(crate) files_diffing: bool,
-    #[serde(skip)]
-    pub(crate) files_diff_again: bool,
-    #[serde(skip)]
-    pub(crate) files_turns: std::collections::VecDeque<crate::attach::FileKey>,
-    #[serde(skip)]
-    pub(crate) file_out: Option<crate::attach::FileKey>,
-    // the picture a click opened whole over the room
-    #[serde(skip)]
-    pub(crate) enlarged: Option<crate::attach::Enlarged>,
-    #[serde(skip)]
-    pub(crate) opening: Option<crate::attach::Opening>,
-    #[serde(skip)]
-    pub(crate) playing: Option<crate::attach::Playing>,
-    #[serde(skip)]
-    pub(crate) sound_refused: Option<(crate::attach::FileKey, String)>,
-    #[serde(skip)]
-    pub(crate) watching: Option<crate::attach::Watching>,
-    #[serde(skip)]
-    pub(crate) watch_refused: BTreeMap<crate::attach::FileKey, String>,
-    // the rooms opened this session and left, by id
-    #[serde(skip)]
-    pub(crate) visited: BTreeMap<String, Visited>,
     #[serde(skip)]
     pub(crate) trail: Vec<crate::trail::Waypoint>,
     #[serde(default)]
@@ -293,21 +180,39 @@ pub struct Chat {
     pub(crate) routed: Option<(String, u64)>,
     #[serde(skip)]
     pub(crate) titles: crate::titles::Titles,
-    #[serde(skip)]
-    pub(crate) standing: view::scroll::Keeper,
     // the widgets the open room names, what they show and what they read
     #[serde(skip)]
     pub(crate) widgets: crate::widget::Widgets,
-    // who can edit the open room, and the message whose menu is open (`policies.rs`)
+    // who can edit the open room (`policies.rs`)
     #[serde(skip)]
     pub(crate) room_policy: policy_view::Editing<Self>,
-    #[serde(skip)]
-    pub(crate) message_policy: policy_view::Editing<Self>,
     // the open room's rules as its details read them (`rules.rs`)
     #[serde(skip)]
     pub(crate) rules: crate::rules::Rules,
+}
+
+/// The open room's facts: conversations-view draws its messages (`frame.rs`).
+#[derive(Serialize, Deserialize, Default)]
+pub struct Room {
+    pub(crate) id: String,
     #[serde(skip)]
-    pub(crate) typing: crate::typing::Typing,
+    pub(crate) members: Loadable<Vec<MemberRow>>,
+    /// the thread open in the pane beside the room (the phone's thread page), by its root
+    #[serde(default)]
+    pub(crate) thread: Option<u64>,
+    /// the message a link opened the room on: conversations-view lands on it
+    #[serde(default)]
+    pub(crate) landing: Option<u64>,
+    /// the revision of the delivery lines conversations-view asks for: 0 once the room is
+    /// linked to no other network
+    #[serde(skip)]
+    pub(crate) notes: u64,
+    #[serde(skip)]
+    pub(crate) linked: Option<bool>,
+    #[serde(skip)]
+    pub(crate) reader: Option<u64>,
+    #[serde(skip)]
+    pub(crate) filter: Option<String>,
 }
 
 /// A page of the view's [`Pages`]: the room list, search, the new-channel
@@ -405,26 +310,16 @@ impl Chat {
     }
 
     fn back_one(&mut self, cx: &mut Context<Self>) {
-        if self.enlarged.take().is_some() {
-            return;
-        }
-        if self.adding.take().is_some() {
-            return;
-        }
         if std::mem::take(&mut self.settings.open) {
             return;
         }
-        if self.close_peek() {
-            return;
-        }
-        if self.menu.take().is_some()
-            || self.create.take().is_some()
+        if self.create.take().is_some()
             || self.dm_pick.take().is_some()
             || self.browse.take().is_some()
         {
             return;
         }
-        if self.message_policy.sheet.take().is_some() || self.room_policy.sheet.take().is_some() {
+        if self.room_policy.sheet.take().is_some() {
             return;
         }
         if let Some(details) = &mut self.details
@@ -443,228 +338,14 @@ impl Chat {
         }
     }
 
-    /// The open room left: the list alone shows. Its draft stays in
-    /// `drafts`; its reads were saved when it was chosen.
+    /// The open room left: the list alone shows. Its reads were saved when it was chosen.
     pub(crate) fn close_room(&mut self) {
-        self.keep_room();
+        self.room = None;
         self.trail.clear();
         self.details = None;
-        self.menu = None;
-        self.copy = None;
-        self.hovered = None;
-        self.tapped = None;
-        self.find = None;
+        self.invite_ask = None;
         self.room_policy = Default::default();
-        self.message_policy = Default::default();
     }
-}
-
-#[derive(Default)]
-pub struct Drawn {
-    pub(crate) burst_disclosures: BTreeMap<String, bool>,
-    pub(crate) list: Option<(Shape, view::ListState)>,
-    pub(crate) aim: Option<Aim>,
-    pub(crate) keys: Vec<String>,
-    pub(crate) shown: std::ops::Range<usize>,
-    pub(crate) folded: Option<Folded>,
-    pub(crate) projected: Option<crate::bursts::Projected>,
-}
-
-/// Where a pane's list is to go, held until the row it names is in the list.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Aim {
-    End,
-    Row(String),
-    Anchor(String, f32),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Shape {
-    Tail,
-    Landed,
-    Thread,
-    Tagged,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct RowStamps {
-    pub(crate) messages: Option<u64>,
-    pub(crate) pending: Option<u64>,
-    pub(crate) filter: Option<u64>,
-    pub(crate) thread: Option<(u64, Option<u64>)>,
-    pub(crate) opened: Option<u64>,
-    pub(crate) in_channel: Option<u64>,
-}
-
-pub struct Folded {
-    pub(crate) stamps: RowStamps,
-    // older rows than the oldest held remain: that row only says how the first drawn one opens
-    pub(crate) held_above: bool,
-    pub(crate) rows: Vec<MsgRow>,
-    pub(crate) names: Names,
-    pub(crate) rooms: crate::links::Rooms,
-    pub(crate) facts: Vec<harness::PostFacts>,
-    pub(crate) boundary: Option<u64>,
-    pub(crate) zone: u64,
-    pub(crate) messages: Rc<[ChatMessage]>,
-}
-
-#[derive(Serialize, Deserialize, Default)]
-pub struct Room {
-    #[serde(skip)]
-    pub(crate) works: Reread<crate::working::Work>,
-    #[serde(skip)]
-    pub(crate) working: crate::working::Following,
-    #[serde(skip)]
-    pub(crate) turns: working_view::Turns,
-    #[serde(skip)]
-    pub(crate) working_limit: Option<u64>,
-    pub(crate) id: String,
-    pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
-    pub(crate) members: Loadable<Vec<MemberRow>>,
-    #[serde(default)]
-    pub(crate) threads: BTreeMap<u64, Thread>,
-    #[serde(skip)]
-    pub(crate) pending: Stamped<Vec<MsgRow>>,
-    pub(crate) has_older: bool,
-    #[serde(default)]
-    pub(crate) in_channel: Stamped<BTreeSet<u64>>,
-    #[serde(skip)]
-    pub(crate) placement_asked: BTreeSet<u64>,
-    #[serde(skip)]
-    pub(crate) saved: BTreeSet<u64>,
-    #[serde(skip)]
-    pub(crate) older: Option<view::Task<()>>,
-    /// why the last read of older messages failed, until one lands: the
-    /// phone says it at the list's end (Expo's), the desktop as its notice
-    #[serde(skip)]
-    pub(crate) older_failed: Option<String>,
-    #[serde(skip)]
-    pub(crate) newer: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) read_to: u64,
-    /// opened around a landing seq: the window may not reach the head
-    pub(crate) landed: bool,
-    #[serde(skip)]
-    pub(crate) target: u64,
-    #[serde(skip)]
-    pub(crate) focused: Option<(Pane, u64)>,
-    pub(crate) at_tail: bool,
-    /// the rows read again while the ones on screen stay
-    #[serde(skip)]
-    pub(crate) rereading: Option<view::Task<()>>,
-    // who chose each reaction on the rows shown, room and thread, by seq
-    // and emoji: what a chip's tooltip names
-    #[serde(skip)]
-    pub(crate) reactors: Reactors,
-    // the read of who chose them, until it lands
-    #[serde(skip)]
-    pub(crate) reading_reactors: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) deliveries: Deliveries,
-    #[serde(skip)]
-    pub(crate) linked: Option<bool>,
-    #[serde(skip)]
-    pub(crate) seal: Option<crate::sealing::Shared>,
-    #[serde(skip)]
-    pub(crate) seal_heard: bool,
-    #[serde(default)]
-    pub(crate) reader: Option<u64>,
-    #[serde(skip)]
-    pub(crate) kept_thread: Option<KeptThread>,
-    // the reads of what blocks wrote still out, and what they read again
-    #[serde(skip)]
-    pub(crate) reading: usize,
-    #[serde(skip)]
-    pub(crate) unsettled: conversations::view::Written,
-    #[serde(skip)]
-    pub(crate) unread: conversations::view::Written,
-    #[serde(skip)]
-    pub(crate) row_read_at: BTreeMap<u64, u64>,
-    #[serde(skip)]
-    pub(crate) tail_read_at: u64,
-    // the whole window read again, until it lands
-    #[serde(skip)]
-    pub(crate) rereading_all: bool,
-    #[serde(skip)]
-    pub(crate) busy: Live<Option<conversations::Holder>>,
-    #[serde(skip)]
-    pub(crate) filter: Option<crate::filters::Filter>,
-}
-
-#[derive(Default)]
-pub struct KeptThread {
-    pub(crate) root: u64,
-    pub(crate) replies: Vec<MsgRow>,
-    pub(crate) earlier: bool,
-    pub(crate) has_more: bool,
-    pub(crate) next: Option<Vec<u8>>,
-    pub(crate) anchor: Option<Anchor>,
-}
-
-#[derive(Default)]
-pub struct Visited {
-    pub(crate) rows: Vec<MsgRow>,
-    pub(crate) has_older: bool,
-    pub(crate) members: Vec<MemberRow>,
-    pub(crate) members_moved: bool,
-    pub(crate) seats: Vec<chat::Principal>,
-    pub(crate) reactors: Reactors,
-    pub(crate) in_channel: BTreeSet<u64>,
-    pub(crate) threads: Vec<KeptThread>,
-    pub(crate) closed_thread: Option<KeptThread>,
-    pub(crate) anchor: Option<Anchor>,
-    pub(crate) written: conversations::view::Written,
-}
-
-impl Visited {
-    pub(crate) fn landing(&self) -> Option<u64> {
-        let anchor = self.anchor.as_ref()?;
-        let held = self.rows.iter().any(|row| row.message_id == anchor.id);
-        (!held).then_some(anchor.seq)
-    }
-}
-
-pub use view::scroll::Anchor;
-
-// Who chose each reaction, by message seq and emoji.
-pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, Vec<Principal>>>;
-
-pub(crate) type Deliveries = BTreeMap<String, chat::PeerDelivery>;
-
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ThreadScroll {
-    #[default]
-    Reading,
-    AtEnd,
-    SeekingLatest,
-}
-
-#[derive(Serialize, Deserialize, Default)]
-pub struct Thread {
-    pub(crate) root: u64,
-    #[serde(skip)]
-    pub(crate) scroll: ThreadScroll,
-    // the reply a link opened the thread on (0: none): its pages are read
-    // until it is in, and the list opens on it
-    #[serde(skip)]
-    pub(crate) target: u64,
-    pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
-    pub(crate) has_more: bool,
-    pub(crate) next: Option<Vec<u8>>,
-    #[serde(skip)]
-    pub(crate) earlier: bool,
-    #[serde(skip)]
-    pub(crate) paging: Option<view::Task<()>>,
-    /// the replies read again while the ones on screen stay
-    #[serde(skip)]
-    pub(crate) rereading: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) busy: Live<Option<conversations::Holder>>,
-    #[serde(skip)]
-    pub(crate) cursor: Cursor,
-    #[serde(skip)]
-    pub(crate) drawn: RefCell<Drawn>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -725,9 +406,11 @@ pub struct Browse {
     pub(crate) counts: BTreeMap<String, u64>,
 }
 
+/// A send conversations-view holds while chat asks whether to seat the accounts it mentions
+/// (`conversations::frame::SendAsk`): answered once the reader picks.
 pub struct InviteAsk {
-    pub(crate) target: crate::composer::Target,
-    pub(crate) send: crate::composer::Send,
+    pub(crate) ask: u64,
+    pub(crate) channel: String,
     pub(crate) missing: Vec<chat::Principal>,
 }
 
@@ -758,6 +441,26 @@ pub enum DetailsSheet {
     Notices(Option<u64>),
 }
 
+/// Where the pane lies in the window, as layout last placed it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PanePlace {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl From<&view::Bounds<view::Pixels>> for PanePlace {
+    fn from(bounds: &view::Bounds<view::Pixels>) -> Self {
+        Self {
+            x: bounds.origin.x.into(),
+            y: bounds.origin.y.into(),
+            width: bounds.size.width.into(),
+            height: bounds.size.height.into(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy)]
 pub struct Layout {
     /// the pane's size, read from the window each render
@@ -770,12 +473,9 @@ pub struct Layout {
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
     #[serde(default)]
-    pub(crate) pane: Option<Place>,
+    pub(crate) pane: Option<PanePlace>,
     #[serde(skip)]
     pub(crate) tallest: f32,
-    /// the room composer's height: the timeline's last rows scroll up from under it
-    #[serde(skip)]
-    pub(crate) composer: f32,
     #[serde(skip)]
     pub(crate) touch: bool,
 }
@@ -790,7 +490,6 @@ impl Default for Layout {
             press: (0., 0.),
             pane: None,
             tallest: 0.,
-            composer: 0.,
             touch: false,
         }
     }
@@ -807,9 +506,6 @@ fn root_size() -> f32 {
 }
 
 impl Layout {
-    pub(crate) fn pixels(&self, size: view::Rems) -> f32 {
-        f32::from(size.to_pixels(px(self.rem)))
-    }
     /// The panes' widths as this viewport allows them: the person's
     /// settings clamped at read, never written back, so a narrow window
     /// leaves no mark on a wide one after it (rule 12).
@@ -823,19 +519,8 @@ impl Layout {
         }
     }
 
-    pub(crate) fn room(&self, fits: bool) -> Option<Place> {
-        let pane = self.pane?;
-        Some(match fits {
-            true => Place {
-                height: self.viewport.1.max(pane.height),
-                ..pane
-            },
-            false => pane,
-        })
-    }
-
-    pub(crate) fn placed(&mut self, pane: Place) -> bool {
-        let pane = Place {
+    pub(crate) fn placed(&mut self, pane: PanePlace) -> bool {
+        let pane = PanePlace {
             x: 0.,
             y: 0.,
             ..pane
@@ -896,53 +581,6 @@ pub struct Reads {
     #[serde(skip)]
     pub(crate) entering: bool,
     pub(crate) boundary: u64,
-    #[serde(skip)]
-    pub(crate) posted: BTreeMap<String, u64>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pane {
-    Timeline,
-    Thread(u64),
-}
-
-impl Pane {
-    pub(crate) fn root(self) -> Option<u64> {
-        match self {
-            Pane::Thread(root) => Some(root),
-            Pane::Timeline => None,
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mode {
-    /// chosen: the floating actions stay open
-    Toolbar,
-    More,
-    Reactions,
-    Editing,
-    Delete,
-    /// an author's card, opened from their face or name
-    Profile,
-    // who chose one reaction (`Chat::reactors_of`), from a phone chip's
-    // long press
-    Reactors,
-}
-
-/// The delete confirmation's Cancel, the button that takes the keys as it
-/// opens (a stray Enter keeps the message), and its Delete: one id each
-/// in both designs' dialogs.
-pub(crate) const CANCEL_DELETE: &str = "chat-menu-cancel-delete";
-pub(crate) const CONFIRM_DELETE: &str = "chat-menu-confirm-delete";
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Menu {
-    pub(crate) pane: Pane,
-    pub(crate) seq: u64,
-    pub(crate) rev: u32,
-    pub(crate) mode: Mode,
-    pub(crate) at: (f32, f32),
 }
 
 // A sidebar room's menu: the room, where it opens (the press; from the
@@ -960,223 +598,4 @@ pub struct NoticesMenu {
     pub(crate) whose: Option<u64>,
     pub(crate) at: Option<view::Point<Pixels>>,
     pub(crate) active: usize,
-}
-
-/// The message the arrows are on in a pane's grid, and which of its cells:
-/// its content (0) or one of its controls, recorded in paint order as the
-/// row is drawn so Enter knows what the cell does. The newest message
-/// until the arrows move.
-#[derive(Default, Debug)]
-pub struct Cursor {
-    pub(crate) id: Option<String>,
-    pub(crate) cell: usize,
-    /// the controls of the message `controls_of`, the active row when it
-    /// was last drawn; another message's are nobody's
-    pub(crate) controls: Vec<Control>,
-    pub(crate) controls_of: Option<String>,
-}
-
-impl Cursor {
-    /// The controls of message `id`, if they are the ones recorded.
-    pub(crate) fn controls_of(&self, id: &str) -> &[Control] {
-        match self.controls_of.as_deref() == Some(id) {
-            true => &self.controls,
-            false => &[],
-        }
-    }
-}
-
-/// The message row under the pointer, or its action strip (`strip`): the
-/// strip hangs half over the row above and occludes it, so the row itself
-/// is not hovered while the pointer is on the strip.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Hovered {
-    pub(crate) key: (Pane, u64),
-    pub(crate) strip: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pointed {
-    Rest,
-    Tapped,
-    Clicked,
-}
-
-/// A control on a message card: what pressing it does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Control {
-    /// a run's face or name: its author's card
-    Profile(u64),
-    /// the block link in the header: `link`
-    Height(String),
-    /// a program post's "Open in …": `link`
-    ProgramOpen(String),
-    Reaction {
-        emoji: String,
-        add: bool,
-    },
-    AddReaction,
-    Replies,
-    Thread,
-    ThumbsUp,
-    React,
-    More,
-    /// the bookmark: saves the message, or takes it out of Saved
-    Save,
-    /// a long message's Show more or Show less, by the message's id
-    Fold(String),
-    /// an agent's working mark: opens that agent's conversation
-    Work {
-        agent: u64,
-        conversation: u64,
-    },
-}
-
-impl Chat {
-    pub(crate) fn pointed(&self, key: (Pane, u64)) -> Pointed {
-        let clicked = (self.menu.as_ref()).is_some_and(|menu| (menu.pane, menu.seq) == key);
-        let tapped = self.tapped == Some(key);
-        match (clicked, tapped) {
-            (true, _) => Pointed::Clicked,
-            (false, true) => Pointed::Tapped,
-            (false, false) => Pointed::Rest,
-        }
-    }
-
-    pub(crate) fn cursor(&self, pane: Pane) -> &Cursor {
-        match pane {
-            Pane::Timeline => &self.timeline_cursor,
-            Pane::Thread(root) => (self.thread(root)).map_or(&self.no_thread_cursor, |t| &t.cursor),
-        }
-    }
-    pub(crate) fn cursor_mut(&mut self, pane: Pane) -> &mut Cursor {
-        match pane {
-            Pane::Timeline => &mut self.timeline_cursor,
-            Pane::Thread(root) => {
-                match self
-                    .room
-                    .as_mut()
-                    .and_then(|room| room.threads.get_mut(&root))
-                {
-                    Some(thread) => &mut thread.cursor,
-                    None => &mut self.no_thread_cursor,
-                }
-            }
-        }
-    }
-    pub(crate) fn drawn(&self, pane: Pane) -> &RefCell<Drawn> {
-        match pane {
-            Pane::Timeline => &self.timeline_drawn,
-            Pane::Thread(root) => (self.thread(root)).map_or(&self.no_thread_drawn, |t| &t.drawn),
-        }
-    }
-
-    pub(crate) fn thread(&self, root: u64) -> Option<&Thread> {
-        self.room.as_ref()?.threads.get(&root)
-    }
-
-    pub(crate) fn panes(&self) -> Vec<Pane> {
-        let threads = self
-            .room
-            .iter()
-            .flat_map(|room| room.threads.keys().copied());
-        std::iter::once(Pane::Timeline)
-            .chain(threads.map(Pane::Thread))
-            .collect()
-    }
-
-    pub(crate) fn thread_beside(&self) -> Option<&Thread> {
-        match self.threads_below() {
-            true => None,
-            false => self.room.as_ref()?.threads.values().next(),
-        }
-    }
-
-    /// Where a popup the keys open sits: a key has no pointer position, so
-    /// it takes the top-right of the pane's message list, inside the window.
-    pub(crate) fn key_spot(&self, pane: Pane) -> (f32, f32) {
-        let layout = self.layout.clamped();
-        let (width, _) = layout.viewport;
-        let side = match pane {
-            Pane::Thread(_) => 0.,
-            Pane::Timeline if self.details.is_some() && self.room.is_some() => layout.details,
-            Pane::Timeline if self.thread_beside().is_some() => layout.thread,
-            Pane::Timeline if self.widget_side_shown() => layout.details,
-            Pane::Timeline => 0.,
-        };
-        let side = if side > 0. && layout.docks(side) {
-            side
-        } else {
-            0.
-        };
-        (width - side - 16., 96.)
-    }
-}
-
-/// The reaction picker: what the search holds, the cell the arrows are on (its line of the
-/// list, its place in the line), the list's scroll, the rail's last jump, whether the skin
-/// tones are open, and the emoji under the pointer.
-#[derive(Default, Debug)]
-pub struct Picker {
-    pub(crate) query: TextField,
-    pub(crate) cursor: (usize, usize),
-    pub(crate) scroll: PickerScroll,
-    pub(crate) jump: Option<Jump>,
-    pub(crate) toning: bool,
-    pub(crate) hovered: Option<String>,
-}
-
-impl Picker {
-    pub(crate) fn searched(&mut self) {
-        let searching = !self.query.is_blank();
-        if !searching {
-            return;
-        }
-        self.cursor = (0, 0);
-        self.jump = None;
-        self.hovered = None;
-        self.scroll
-            .0
-            .scroll_to_item_strict(0, view::ScrollStrategy::Top);
-    }
-
-    pub(crate) fn hover(&mut self, emoji: String, entered: bool) {
-        let left_it = self.hovered.as_deref() == Some(emoji.as_str());
-        match (entered, left_it) {
-            (true, _) => self.hovered = Some(emoji),
-            (false, true) => self.hovered = None,
-            (false, false) => {}
-        }
-    }
-}
-
-/// A rail press: the section it jumped to, and whether a frame has lowered the list since,
-/// after which the list's top names the section again.
-#[derive(Clone, Debug)]
-pub struct Jump {
-    pub(crate) block: usize,
-    pub(crate) landed: Rc<std::cell::Cell<bool>>,
-}
-
-/// The picker list's scroll handle.
-#[derive(Clone, Default)]
-pub struct PickerScroll(pub(crate) view::UniformListScrollHandle);
-
-impl std::fmt::Debug for PickerScroll {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("PickerScroll")
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
-pub struct CopyRange {
-    pub(crate) pane: Pane,
-    pub(crate) anchor: u64,
-    pub(crate) head: u64,
-}
-
-impl CopyRange {
-    pub(crate) fn holds(&self, pane: Pane, seq: u64) -> bool {
-        self.pane == pane && seq >= self.anchor.min(self.head) && seq <= self.anchor.max(self.head)
-    }
 }

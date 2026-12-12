@@ -10,6 +10,7 @@ use crate::listing::{Listing, listing};
 use crate::message::{ChatMessage, new_day};
 use crate::words;
 use crate::{Conversation, Pane};
+use view::FontWeight;
 use view::design::Ladder;
 
 pub(super) fn list(
@@ -34,6 +35,9 @@ pub(super) fn list(
     let Some(room) = &chat.room else {
         return frame.into_any_element();
     };
+    if let Some(state) = filtered_state(chat, pane, cx, theme, ladder) {
+        return frame.child(state).into_any_element();
+    }
     let read = match pane {
         Pane::Timeline => Some(&room.messages),
         Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
@@ -93,6 +97,43 @@ pub(super) fn list(
         .into_any_element()
 }
 
+fn filtered_state(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let filter = chat
+        .filtered()
+        .filter(|filter| pane == Pane::Timeline && filter.pages.rows().is_empty())?;
+    if filter.pages.is_loading() {
+        let held = crate::ui::placeholders::phone_messages(pane, theme, ladder);
+        return Some(held.into_any_element());
+    }
+    if let Some(refusal) = filter.pages.failed() {
+        let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.reread_filter(crate::heard::Heard::Whole, cx);
+        });
+        let refused = design::refused(
+            "chat-filter",
+            design::sentence(refusal),
+            ladder,
+            theme,
+            retry,
+        );
+        return Some(refused.into_any_element());
+    }
+    let none = quiet(
+        "chat-filter-empty",
+        words::no_tagged(&filter.tag),
+        theme,
+        ladder,
+    );
+    Some(none.into_any_element())
+}
+
 fn rows(
     chat: &Conversation,
     pane: Pane,
@@ -112,6 +153,7 @@ fn rows(
     let original_indices = projection.original_indices;
     let Listing {
         shape,
+        intro,
         bare,
         state,
         unread,
@@ -121,11 +163,16 @@ fn rows(
         held_draft,
     } = listing(chat, pane, &messages, cx);
     let (theme, ladder) = (*theme, *ladder);
+    let lead = usize::from(intro.is_some());
     gpui_list(
         shape.id(),
         state,
         cx.processor(move |chat, index: usize, _window, cx| {
-            let at = index;
+            if let Some(intro) = intro.as_ref().filter(|_| index == 0) {
+                return quiet("chat-timeline-intro", intro.clone(), &theme, &ladder)
+                    .into_any_element();
+            }
+            let at = index - lead;
             let Some(message) = messages.get(at) else {
                 let after = at - messages.len();
                 if bare && after == 0 {
@@ -172,6 +219,8 @@ fn rows(
                 Pane::Timeline => marks(chat, &messages, at, unread, &theme, &ladder),
                 Pane::Thread(_) => Vec::new(),
             };
+            let count = (matches!(pane, Pane::Thread(_)) && at == 0)
+                .then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
@@ -182,7 +231,7 @@ fn rows(
                 }
                 None => message::row(chat, message, pane, set, cx, &theme, &ladder),
             };
-            let row = match marks.is_empty() {
+            let row = match marks.is_empty() && count.is_none() {
                 true => row,
                 false => div()
                     .id(format!("chat-message-{}-marked", message.id))
@@ -191,6 +240,7 @@ fn rows(
                     .flex_col()
                     .children(marks)
                     .child(row)
+                    .children(count)
                     .into_any_element(),
             };
             let unfolded_below = pane == Pane::Timeline;
@@ -277,6 +327,23 @@ fn separator(
         .child(rule())
         .child(label)
         .child(rule())
+        .into_any_element()
+}
+
+fn replies(root: &ChatMessage, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    div()
+        .id(format!("chat-message-{}-reply-separator", root.id))
+        .flex()
+        .items_center()
+        .px(design::space::BLOCK)
+        .pt(design::space::LG)
+        .pb(design::space::XS)
+        .border_b_1()
+        .border_color(theme.border)
+        .text_type(ladder.caption)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.muted)
+        .child(design::plural(root.reply_count, "reply", "replies"))
         .into_any_element()
 }
 

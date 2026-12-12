@@ -129,6 +129,7 @@ fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
 
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
+    super::frame::shown(&mut cx, "general", 3);
     let told = cx.host().requests::<view::methods::TellShown>();
     let general = (told.iter())
         .rfind(|place| place.conversation == "chat/room/general")
@@ -575,6 +576,7 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
+    super::frame::shown(&mut cx, "general", 3);
     assert!(cx.host().requests::<TellShown>().is_empty());
     cx.host().handle::<StoreGet>(|_| Ok(None));
     cx.host().answer_held::<StoreGet>();
@@ -662,77 +664,4 @@ fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
         assert!(!chat.unread(&channel("general", "General", 3)));
         assert_eq!(chat.unread_count(&channel("general", "General", 3)), None);
     });
-}
-
-#[test]
-fn a_direct_room_in_view_reads_its_roots_replies_and_a_room_does_not() {
-    use view::methods::TellShown;
-    let (mut cx, view) = opened();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::Roots {
-                    at:
-                        conversations::Address {
-                            resource: conversations::Resource { id: channel_id, .. },
-                            ..
-                        },
-                    ..
-                }) => Answer::Talk(conversations::Reply::Roots(page(
-                    (1..=2)
-                        .map(|seq| MsgRow {
-                            root_key: ::chat::room(&channel_id).key(),
-                            reply_count: u64::from(seq == 2),
-                            last_reply_seq: (seq == 2).then_some(5),
-                            ..row(seq, 8, "a message")
-                        })
-                        .collect(),
-                ))),
-                Asked::Chat(Query::Members { .. }) => {
-                    Answer::Chat(Reply::Members(page(Vec::new())))
-                }
-                query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
-                    chat_reply(query)
-                }
-                Asked::Chat(Query::Seated { channel_ids, .. }) => {
-                    Answer::Chat(Reply::Seated(channel_ids))
-                }
-                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                query => ambient(query),
-            })
-        }),
-    );
-    cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
-        chat.channels_landed(
-            vec![channel("general", "General", 2), channel("dm-7-8", "dm", 2)],
-            cx,
-        );
-    });
-    cx.run_until_parked();
-    for room in ["general", "dm-7-8"] {
-        cx.update(&view, |chat, _, cx| {
-            chat.settle(crate::settle::Moved::ALL, cx);
-            cx.notify();
-            chat.choose(room.into(), cx)
-        });
-        cx.run_until_parked();
-    }
-    let told = cx.host().requests::<TellShown>();
-    let in_room = |conversation: &str| {
-        (told.iter())
-            .filter(|place| place.conversation == conversation)
-            .collect::<Vec<_>>()
-    };
-    assert!(
-        in_room("chat/room/general")
-            .iter()
-            .all(|place| place.threads.is_empty()),
-        "a room's folded thread stays unread: {told:?}"
-    );
-    let direct = in_room("chat/room/dm-7-8");
-    let last = direct.last().expect("the direct room's read is told");
-    assert_eq!(last.threads, vec![(2, 5)], "{told:?}");
 }

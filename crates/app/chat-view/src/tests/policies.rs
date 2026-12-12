@@ -9,14 +9,6 @@ fn details(cx: &mut TestAppContext, view: &Entity<Chat>) {
     cx.run_until_parked();
 }
 
-fn more(cx: &mut TestAppContext, view: &Entity<Chat>, seq: u64) {
-    cx.update(view, |chat, window, cx| {
-        cx.notify();
-        chat.open_menu(Pane::Timeline, seq, 0, Mode::More, window, cx);
-    });
-    cx.run_until_parked();
-}
-
 fn general() -> Vec<u8> {
     chat::tables::CHANNELS.key(&"general".to_owned())
 }
@@ -84,60 +76,6 @@ fn the_owner_transfers_a_room_after_a_confirm_that_names_the_new_owner() {
             }]
         ),
         "{sent:?}"
-    );
-}
-
-#[test]
-fn a_message_its_policy_opens_to_anyone_offers_its_edit_and_says_whose_it_is() {
-    let (mut cx, view) = opened();
-    let open = a_policy(1, 8, "Open", Writers::Anyone);
-    let key = conversations::tables::MESSAGE_IDS.key(&"m2".to_owned());
-    owned(&cx, key, 8, open.clone(), vec![open]);
-    more(&mut cx, &view, 2);
-    assert!(
-        cx.find("chat-menu-edit").is_some(),
-        "the policy admits the reader"
-    );
-    cx.simulate_click("chat-menu-who-can-edit");
-    cx.run_until_parked();
-    assert!(cx.find("chat-message-policy/sheet").is_some());
-    for line in [
-        "Owner",
-        "reviewer",
-        "Open · #1",
-        "Can edit",
-        "Anyone",
-        "In use",
-        "Under this policy",
-    ] {
-        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
-    }
-    assert!(
-        cx.find("chat-message-policy/relink").is_none(),
-        "only its owner relinks it"
-    );
-}
-
-#[test]
-fn an_item_with_no_record_keeps_the_rule_from_before_policies() {
-    let (mut cx, view) = opened();
-    more(&mut cx, &view, 2);
-    assert!(
-        cx.find("chat-menu-edit").is_none(),
-        "reviewer's message, as before"
-    );
-    cx.simulate_click("chat-menu-who-can-edit");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("Open (from before policies)"),
-        "{:?}",
-        cx.texts()
-    );
-    more(&mut cx, &view, 1);
-    assert!(cx.find("chat-message-policy/sheet").is_none());
-    assert!(
-        cx.find("chat-menu-edit").is_some(),
-        "the reader's own message, as before"
     );
 }
 

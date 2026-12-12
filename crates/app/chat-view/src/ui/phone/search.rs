@@ -230,15 +230,16 @@ fn hit(
 ) -> AnyElement {
     let empty = conversations::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let message = crate::message::chat_message(row.clone(), names, &chat.rooms());
-    let (id, seq) = (crate::message::room_id(row).clone(), row.seq);
+    let author = names.author(&row.author);
+    let agent = crate::names::agent(names, &row.author);
+    let (id, seq) = (crate::place::room_id(row), row.seq);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.open_at(id.clone(), seq, cx)
     });
     let place = format!(
         " in {} · {}",
-        chat.room_name(&crate::message::room_id(row)),
+        chat.room_name(&crate::place::room_id(row)),
         design::day(row.time)
     );
     let title = div()
@@ -246,7 +247,7 @@ fn hit(
         .items_baseline()
         .min_w(px(0.))
         .text_type(ladder.body)
-        .child(div().flex_none().child(message.author.clone()))
+        .child(div().flex_none().child(author.clone()))
         .child(
             div()
                 .min_w(px(0.))
@@ -259,24 +260,21 @@ fn hit(
         .truncate()
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .child(marked(&message.body, &chat.search.query, theme));
-    let picture = message
-        .from
-        .account()
-        .and_then(|account| chat.faces.of(account, cx));
+        .child(marked(&row.text, &chat.search.query, theme));
+    let picture = (row.author.account()).and_then(|account| chat.faces.of(account, cx));
     design::row(
-        format!("chat-search-hit-{}-{seq}", crate::message::room_id(row)),
+        format!("chat-search-hit-{}-{seq}", crate::place::room_id(row)),
         ladder,
         theme,
     )
     .min_h(ladder.row_tall)
     .role(Role::Button)
-    .aria_label(format!("{}: {}", message.author, message.body))
+    .aria_label(format!("{author}: {}", row.text))
     .focusable()
     .on_click(open)
     .child(design::lead(face(
-        &message.author,
-        message.agent,
+        &author,
+        agent,
         picture,
         ladder.avatar,
         theme,

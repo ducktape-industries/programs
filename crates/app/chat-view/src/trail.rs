@@ -2,13 +2,12 @@
 //! A room picked from chat's own lists, or the room closed, starts the trail over.
 use view::prelude::*;
 
-use crate::{Chat, Pane, words};
-use view::scroll::Anchor;
+use crate::{Chat, words};
 
 pub struct Waypoint {
     pub(crate) room: String,
-    pub(crate) anchor: Option<Anchor>,
-    pub(crate) threads: Vec<u64>,
+    pub(crate) landing: Option<u64>,
+    pub(crate) thread: Option<u64>,
 }
 
 impl Chat {
@@ -19,7 +18,7 @@ impl Chat {
             self.trail.push(left);
         }
         self.search_clear();
-        self.open_routed(channel, seq, cx);
+        self.open_at(channel, seq, cx);
     }
 
     pub(crate) fn back_from_room(&mut self, cx: &mut Context<Self>) {
@@ -48,8 +47,8 @@ impl Chat {
         let room = self.room.as_ref()?;
         Some(Waypoint {
             room: room.id.clone(),
-            anchor: self.anchor(Pane::Timeline),
-            threads: room.threads.keys().copied().collect(),
+            landing: room.landing,
+            thread: room.thread,
         })
     }
 
@@ -57,10 +56,7 @@ impl Chat {
         let Some(room) = &self.room else {
             return false;
         };
-        let at_the_same_row = match seq {
-            0 => !room.landed,
-            seq => room.landed && room.target == seq,
-        };
-        room.id == channel && at_the_same_row
+        let landing = Some(seq).filter(|seq| *seq > 0);
+        room.id == channel && room.landing == landing
     }
 }

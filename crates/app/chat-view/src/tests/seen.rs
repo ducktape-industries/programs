@@ -15,20 +15,6 @@ fn open_general() -> (TestAppContext, String) {
                     channel("general", "General", ROOM_ROWS as u64),
                     channel("random", "Random", 40),
                 ])),
-                Asked::Talk(conversations::Query::Roots {
-                    at:
-                        conversations::Address {
-                            resource: conversations::Resource { id: channel_id, .. },
-                            ..
-                        },
-                    ..
-                }) if channel_id == "general" => {
-                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
-                        height: 1,
-                        items: (1..=ROOM_ROWS as u64).map(marked_row).collect(),
-                        next: Some(vec![1]),
-                    }))
-                }
                 query => chat_reply(query),
             })
         }),
@@ -37,8 +23,6 @@ fn open_general() -> (TestAppContext, String) {
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
-    cx.simulate_range("chat-message-list", ROOM_ROWS - 20..ROOM_ROWS);
     cx.run_until_parked();
     let key = view.read(|chat| crate::read::seen_key(&chat.session.signer));
     (cx, key)

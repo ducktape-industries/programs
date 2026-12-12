@@ -5,14 +5,10 @@ use chat::ChannelRow;
 
 use crate::choices::Choice;
 use crate::session::Gate;
-pub(crate) const SEND: &str = "Send";
 pub(crate) const CANCEL: &str = "Cancel";
-pub(crate) const DELETE: &str = "Delete";
 pub(crate) const DISMISS: &str = "Dismiss";
-pub(crate) const RESTORE: &str = "Restore";
 pub(crate) const BACK_HERE: &str = "Where you were";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
-pub(crate) const EDITED: &str = "edited";
 
 pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {
     match delivery {
@@ -49,18 +45,12 @@ pub(crate) fn members(count: u64) -> String {
     view::design::plural(count, "member", "members")
 }
 
-pub(crate) const TODAY: &str = "Today";
-pub(crate) const YESTERDAY: &str = "Yesterday";
-pub(crate) const NOTICE_MARK: &str = "●";
-pub(crate) const COPY_CODE: &str = "Copy code";
 pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
 pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
 pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of text show ten, with Show more. Pictures, files and quotes always show whole.";
 pub(crate) const THREADS_BELOW: &str = "Open threads below their message";
 pub(crate) const THREADS_BELOW_ABOUT: &str =
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.";
-pub(crate) const RESIZE_THREAD: &str = "Resize the thread";
-pub(crate) const NOTICE_FOR: &str = "for";
 
 pub(crate) const CHAT: &str = "Chat";
 pub(crate) const CHANNELS: &str = "Channels";
@@ -75,34 +65,8 @@ pub(crate) const MORE_RESULTS: &str = "More results";
 pub(crate) const AGENT: &str = "Agent";
 
 // someone answering in a room before they post: who, and what they say they are doing
-pub(crate) const ANSWERING: &str = "is answering…";
-
-pub(crate) fn answering(name: &str) -> String {
-    format!("{name} {ANSWERING}")
-}
 
 // who is answering under a root, on its reply row in the channel
-pub(crate) fn answering_under(names: &[String]) -> Option<String> {
-    match names {
-        [] => None,
-        [name] => Some(answering(name)),
-        [names @ .., last] => Some(format!("{} and {last} are answering…", names.join(", "))),
-    }
-}
-
-pub(crate) fn doing(what: &str) -> String {
-    format!("{what}…")
-}
-
-pub(crate) fn busy(name: &str, height: u64) -> String {
-    format!("{name} is answering here since block {height}")
-}
-
-pub(crate) fn since(height: u64) -> String {
-    format!("since block {height}")
-}
-
-pub(crate) const BREAK: &str = "Break";
 
 pub(crate) const FIND_SOMEONE: &str = "Find a person or agent";
 pub(crate) const SEARCH_PEOPLE: &str = "Search by name or number";
@@ -157,20 +121,10 @@ pub(crate) fn account(number: u64) -> String {
 pub(crate) const CHANNEL_DETAILS: &str = "Channel details";
 pub(crate) const CONVERSATION_DETAILS: &str = "Conversation details";
 pub(crate) const THREAD: &str = "Thread";
-pub(crate) const LOADING_MESSAGES: &str = "Loading messages…";
-pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
-pub(crate) const LOADING_OLDER: &str = "Loading older messages…";
-pub(crate) const NO_REPLIES: &str = "No replies yet";
-
-pub(crate) fn unreadable_room(why: &str) -> String {
-    format!("Couldn’t read this room: {why}")
-}
 
 pub(crate) fn unreadable_names(why: &str) -> String {
     format!("Couldn’t read who’s who, so people show as account numbers: {why}")
 }
-
-pub(crate) const MESSAGE_DELETED: &str = "Message deleted";
 
 pub(crate) fn gate(gate: Gate, failure: &str) -> String {
     let said = match gate {
@@ -196,94 +150,18 @@ pub(crate) fn gate(gate: Gate, failure: &str) -> String {
     said.to_owned()
 }
 
-pub(crate) fn open_in(program: &str) -> String {
-    format!("Open in {program}")
-}
-
-pub(crate) fn open_thread(replies: &str) -> String {
-    format!("Open thread, {replies}")
-}
-
 pub(crate) const NEW_MESSAGE: &str = "New message";
-pub(crate) const REPLY: &str = "Reply";
-pub(crate) const EDITED_MESSAGE: &str = "Edited message";
-pub(crate) const UNSENT: &str = "An earlier message wasn’t sent";
 pub(crate) const OPENING_DM: &str = "Opening the conversation";
 
-pub(crate) const MESSAGE_ACTIONS: &str = "Message actions";
-pub(crate) const WHO_REACTED: &str = "Who reacted";
-
-pub(crate) fn open(name: &str) -> String {
-    format!("Open {name}")
-}
-pub(crate) const ADD_REACTION: &str = "Add reaction";
-pub(crate) const SAVE_MESSAGE: &str = "Save message";
-pub(crate) const REMOVE_FROM_SAVED: &str = "Remove from saved";
-pub(crate) const SAVED: &str = "Saved";
-pub(crate) const ADD_EMOJI: &str = "Add emoji";
-pub(crate) const CUSTOM_EMOJI: &str = "Custom";
-pub(crate) const NO_CUSTOM_EMOJI: &str = "No custom emoji yet";
-pub(crate) const SEALED_CUSTOM_EMOJI: &str = "A sealed room takes standard emoji only";
-pub(crate) const EMOJI_NAME: &str = "Emoji name";
-pub(crate) const NOT_A_PICTURE: &str = "That file is not a picture";
-pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
-pub(crate) const ALSO_TO_CHANNEL: &str = "Share to channel";
-pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
-pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
-pub(crate) const HIDE_THREAD: &str = "Hide thread";
-pub(crate) const LINK_PREVIEW: &str = "Link preview";
-pub(crate) const PREVIEW_READING: &str = "Reading the preview…";
-pub(crate) const EDIT_MESSAGE: &str = "Edit message";
-pub(crate) const DELETE_MESSAGE: &str = "Delete message";
-pub(crate) const DELETE_QUESTION: &str = "Delete this message?";
-pub(crate) const MESSAGE_LINK: &str = "message link";
-pub(crate) const COPY_TEXT: &str = "Copy text";
-pub(crate) const COPY_IMAGE: &str = "Copy image";
-pub(crate) const COPIED_IMAGE: &str = "Copied image";
-pub(crate) const MESSAGE_TEXT: &str = "message text";
 pub(crate) const ROOM_ACTIONS: &str = "Room actions";
 pub(crate) const ROOM_LINK: &str = "room link";
-pub(crate) const EMOJI_CATEGORIES: &str = "Emoji categories";
-pub(crate) const RECENT_EMOJI: &str = "Recent";
-pub(crate) const SEARCH_EMOJI: &str = "Search emoji";
-pub(crate) const SKIN_TONE: &str = "Skin tone";
-pub(crate) const FIND_EMOJI: &str = "Find an emoji to react with";
-pub(crate) const SKIN_TONES: [&str; 6] = [
-    "No skin tone",
-    "Light skin tone",
-    "Medium-light skin tone",
-    "Medium skin tone",
-    "Medium-dark skin tone",
-    "Dark skin tone",
-];
-pub(crate) const EMOJI: &str = "Emoji";
-
-pub(crate) fn matches_for(count: usize, query: &str) -> String {
-    match count {
-        1 => format!("1 match for “{query}”"),
-        count => format!("{count} matches for “{query}”"),
-    }
-}
-
-pub(crate) fn no_emoji_matches(query: &str) -> String {
-    format!("No emoji matches “{query}”")
-}
-
-pub(crate) fn add_named(name: &str) -> String {
-    format!("Add :{name}: as custom emoji")
-}
-
-pub(crate) fn react_with(emoji: &str) -> String {
-    format!("React with {emoji}")
-}
 
 pub(crate) const MEMBERS: &str = "Members";
 pub(crate) const NO_MEMBERS: &str = "No members added. An open channel needs none.";
 pub(crate) const ARCHIVE_CHANNEL: &str = "Archive channel";
 pub(crate) const UNARCHIVE_CHANNEL: &str = "Unarchive channel";
 pub(crate) const UNARCHIVE: &str = "Unarchive";
-pub(crate) const UNLOCK: &str = "Unlock";
 pub(crate) const RENAME_CHANNEL: &str = "Rename channel";
 pub(crate) const ACCOUNT_NUMBER: &str = "Account number";
 pub(crate) const RULES: &str = "Agent instructions";
@@ -336,110 +214,7 @@ pub(crate) fn managed_notices(name: &str) -> String {
     format!("What {name} hears")
 }
 
-pub(crate) const ATTACH: &str = "Attach files";
-pub(crate) const SAVE: &str = "Save";
-pub(crate) const DETAILS: &str = "Details";
-pub(crate) const SHOW_LESS: &str = "Show less";
-
-fn lines(count: usize) -> String {
-    match count {
-        1 => "1 line".to_owned(),
-        count => format!("{count} lines"),
-    }
-}
-
-pub(crate) fn show_all_lines(count: usize) -> String {
-    format!("Show all {}", lines(count))
-}
-
-pub(crate) fn snippet(count: usize, bytes: u64) -> String {
-    format!("{} · {}", lines(count), size(bytes))
-}
-
-pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
-    format!(
-        "The first {} of {}: Save for the whole file",
-        lines(count),
-        size(bytes)
-    )
-}
-
-pub(crate) const PLAY: &str = "Play";
-pub(crate) const STOP: &str = "Stop";
-pub(crate) const PLAYING: &str = "Playing…";
-pub(crate) const PAUSE: &str = "Pause";
-pub(crate) const VIDEO_UNSUPPORTED: &str =
-    "This device doesn't play videos here yet: Save it to watch it.";
-pub(crate) const VIDEO_FAILED: &str = "The video didn't play.";
-pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
-pub(crate) const UPLOADING: &str = "Uploading…";
-pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";
 pub(crate) const NOT_THERE: &str = "The file isn’t there";
-pub(crate) const FILE_READING: &str = "Reading…";
-pub(crate) const OPENING: &str = "Opening…";
-pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
-pub(crate) const FILE_MISSING: &str = "Missing from files";
-pub(crate) const NOT_LANDED: &str =
-    "No block took the upload in time: remove it and attach it again";
-pub(crate) const FILES_MOVED: &str = "files blocks, for the pictures not there yet";
-
-pub(crate) fn uploading((sent, all): (u64, u64)) -> String {
-    let percent = match all {
-        0 => 100,
-        all => sent.min(all) * 100 / all,
-    };
-    format!("Uploading {percent}%")
-}
-
-pub(crate) fn remove_file(name: &str) -> String {
-    format!("Remove {name}")
-}
-
-pub(crate) fn attached(name: &str) -> String {
-    format!("Attach {name} to a chat message")
-}
-
-pub(crate) fn unattached(name: &str) -> String {
-    format!("Take {name} out of a chat draft")
-}
-
-pub(crate) fn not_up(name: &str, why: &str) -> String {
-    format!("{name} didn’t upload: {why}")
-}
-
-pub(crate) fn waiting_for(names: &[&str]) -> String {
-    match names {
-        [names @ .., last] if !names.is_empty() => {
-            format!("Waiting for {} and {last} to upload", names.join(", "))
-        }
-        names => format!("Waiting for {} to upload", names.join("")),
-    }
-}
-
-pub(crate) fn not_up_because(why: &str, path: &str) -> String {
-    why.replace(path, "this file")
-}
-
-pub(crate) fn link_sized(status: u16, content_type: Option<&str>, total: Option<u64>) -> String {
-    let kind = content_type.unwrap_or("Unknown type");
-    let answered = (200..300).contains(&status);
-    match (answered, total) {
-        (true, Some(total)) => format!("{kind} · {}", size(total)),
-        (true, None) => kind.to_owned(),
-        (false, _) => format!("The link answered {status}"),
-    }
-}
-
-pub(crate) fn size(bytes: u64) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = KB * 1024;
-    match bytes {
-        1 => "1 byte".to_owned(),
-        bytes if bytes < KB => format!("{bytes} bytes"),
-        bytes if bytes < MB => format!("{:.1} KB", bytes as f64 / KB as f64),
-        bytes => format!("{:.1} MB", bytes as f64 / MB as f64),
-    }
-}
 
 pub(crate) const WIDGET: &str = "Widget";
 pub(crate) const WIDGET_LOADING: &str = "Loading…";
@@ -534,30 +309,6 @@ pub(crate) fn checked(item: &str, done: bool) -> String {
 pub(crate) const ALL: &str = "All";
 pub(crate) const ROOM_FILTER: &str = "Room filter";
 
-pub(crate) fn no_tagged(tag: &str) -> String {
-    format!("No #{tag} posts yet")
-}
-
-pub(crate) fn program_burst(
-    program: &str,
-    count: usize,
-    failures: usize,
-    expanded: bool,
-) -> String {
-    if expanded {
-        return "Hide messages".into();
-    }
-    let failed = match failures {
-        0 => String::new(),
-        count => format!(" · {count} failed"),
-    };
-    format!("{program} · {count} messages{failed}")
-}
-
-pub(crate) const PREVIOUS_IMAGE: &str = "Previous image";
-pub(crate) const NEXT_IMAGE: &str = "Next image";
-pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
-
 pub(crate) const SEALED_LOCK: &str = "🔒 End-to-end: only the members' devices hold the key. A member can still share what they read.";
 pub(crate) const SEAL_WAITING: &str = "🔒 Waiting for a key: open this chat on a device that's already in it, another of yours or another member's, and this one joins.";
 pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this device";
@@ -573,31 +324,8 @@ pub(crate) fn not_sealed(agent: &str) -> String {
         "Not encrypted. {agent} runs on the network, so anyone who reads the network can read this conversation, and {agent}'s model provider receives what {agent} reads."
     )
 }
-pub(crate) const SEALED_NO_EDIT: &str = "Sealed messages can't be edited";
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
 pub(crate) const SEALING: &str = "Sealing";
 pub(crate) const SEAL_CHANNEL: &str = "Seal this channel";
 pub(crate) const SEAL_CHANNEL_CAPTION: &str = "From then on only members' devices read its messages, and someone removed reads nothing new. It can't be undone, and sealed messages can't be edited or carry files.";
 pub(crate) const SEALED_GROUP: &str = "🔒 Messages are sealed: only members' devices read them. The channel's name, description and rules stay public.";
-
-pub(crate) fn joined(by: Option<&str>) -> String {
-    match by {
-        Some(by) => format!("joined the channel, added by {by}"),
-        None => "joined the channel".to_owned(),
-    }
-}
-
-pub(crate) const ARMOR_OPEN: &str = "Open";
-pub(crate) const ARMOR_HIDE: &str = "Hide";
-pub(crate) const ARMOR_COPY: &str = "Copy armor";
-pub(crate) const ARMOR_COPY_TEXT: &str = "Copy";
-pub(crate) const ARMOR_COPIED: &str = "armor";
-pub(crate) const ARMOR_COPIED_TEXT: &str = "text";
-pub(crate) const ARMOR_ELSEWHERE: &str = "It isn't sealed to this device.";
-pub(crate) const ARMOR_UNREAD: &str = "This armor doesn't read as an age file.";
-pub(crate) const ARMOR_THEIRS: &str = "Only they can open it.";
-pub(crate) const ARMOR_YOU: &str = "you";
-
-pub(crate) fn armored_for(names: &str) -> String {
-    format!("Armored for {names}")
-}

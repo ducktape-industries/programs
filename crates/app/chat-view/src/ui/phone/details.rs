@@ -237,7 +237,7 @@ fn members(
 fn member_id(principal: &Principal) -> String {
     format!(
         "chat-details-member-{}",
-        crate::names::mention_token(principal)
+        mention_view::roster::mention_token(principal)
     )
 }
 
@@ -262,7 +262,7 @@ fn member_row(
     let agent = chat
         .names
         .ready()
-        .is_some_and(|names| crate::message::agent(names, &principal));
+        .is_some_and(|names| crate::names::agent(names, &principal));
     let removable = match &principal {
         Principal::Account(account) if changes => Some(*account),
         _ => None,

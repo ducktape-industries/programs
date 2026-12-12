@@ -32,12 +32,12 @@ pub(super) fn blocks(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
     let whose = Whose {
@@ -63,6 +63,9 @@ pub(crate) fn drawn(
         carded: None,
     };
     whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
 }
 
 fn whose_drawn(
@@ -73,7 +76,7 @@ fn whose_drawn(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
@@ -90,9 +93,10 @@ fn whose_drawn(
     .into_iter()
     .filter(|(_, piece)| !piece.drawn_by(whose.carded))
     .map(|(index, piece)| {
+        let folds = piece.folds(chat);
         let id = piece.id(key, index);
         let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
-        nested(&id, depths[index], drawn)
+        (folds, nested(&id, depths[index], drawn))
     })
     .collect()
 }
@@ -184,7 +188,8 @@ fn block_view(
             let summary = runs(said_id, &said, names, &chat.custom, cx, theme);
             let folded = chat.opened(&id).then(|| {
                 let folded_id = format!("{id}-folded");
-                whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder)
+                let drawn = whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder);
+                drawn.into_iter().map(|(_, block)| block).collect()
             });
             let summary = div().child(summary).into_any_element();
             crate::ui::folded::view(id, label, summary, folded, cx, theme, ladder)

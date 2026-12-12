@@ -70,11 +70,7 @@ impl Chat {
             self.huddles.following = Some(follow);
         }
         let room = self.room.as_ref().map(|room| room.id.clone());
-        let threads = self
-            .room
-            .iter()
-            .flat_map(|room| room.threads.keys().copied());
-        let threads: Vec<u64> = threads.collect();
+        let threads: Vec<u64> = self.room.iter().filter_map(|room| room.thread).collect();
         let channels = self
             .room_list()
             .channels

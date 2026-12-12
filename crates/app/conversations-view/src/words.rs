@@ -139,6 +139,10 @@ pub(crate) const LOADING_OLDER: &str = "Loading older messages…";
 pub(crate) const SHOW_OLDER: &str = "Show older messages";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
 
+pub(crate) fn no_tagged(tag: &str) -> String {
+    format!("No #{tag} posts yet")
+}
+
 pub(crate) fn unreadable_room(why: &str) -> String {
     format!("Couldn’t read this room: {why}")
 }
@@ -203,7 +207,7 @@ pub(crate) const SEALED_CUSTOM_EMOJI: &str = "A sealed room takes standard emoji
 pub(crate) const EMOJI_NAME: &str = "Emoji name";
 pub(crate) const NOT_A_PICTURE: &str = "That file is not a picture";
 pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
-pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to channel";
+pub(crate) const ALSO_TO_CHANNEL: &str = "Share to channel";
 pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
@@ -402,6 +406,11 @@ pub(crate) const NEXT_IMAGE: &str = "Next image";
 pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
 
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
+
+pub(crate) const HANDED_UNSENT: &str =
+    "This message wasn't sent: what sends this conversation's posts didn't answer. Try again.";
+
+pub(crate) const SEALED_NO_EDIT: &str = "Sealed messages can't be edited";
 
 pub(crate) fn joined(by: Option<&str>) -> String {
     match by {

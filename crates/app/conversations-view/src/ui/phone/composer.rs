@@ -10,7 +10,7 @@ use view::{Deferred, Div, Stateful};
 use super::parts::{self, NoticeKind, face};
 use crate::composer::{
     Click, Draft, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
-    matching_choices, mention_popup, picks, press, presses, to_channel,
+    field_box, matching_choices, mention_popup, picks, press, presses, to_channel,
 };
 use crate::words;
 use crate::{Conversation, Pane};
@@ -96,11 +96,11 @@ pub(super) fn band(
                 theme,
                 ladder,
             );
-            let tools = div().flex().items_center().child(attach);
-            Some(tools.into_any_element())
+            Some(attach.into_any_element())
         }
     };
-    let chips = chips(draft, &key, editable, &handle, cx, ladder);
+    let pictures = |file: &conversations::message::Attachment| chat.shown_picture(file);
+    let chips = chips(draft, &key, editable, &handle, cx, ladder, &pictures);
     let tick =
         offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
     let restore =
@@ -120,9 +120,8 @@ pub(super) fn band(
         ))
         .children(original.map(|original| edit_bar(&key, original, cx, theme, ladder)))
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
-        .children(chips)
         .child(field_row(
-            draft, field, tick, attach, send, edits, theme, ladder,
+            draft, &key, label, field, chips, tick, attach, send, edits, theme, ladder,
         ))
         .children((!draft.note.is_empty()).then(|| {
             let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
@@ -323,7 +322,10 @@ fn edit_bar(
 #[allow(clippy::too_many_arguments)]
 fn field_row(
     draft: &Draft,
+    key: &str,
+    label: &str,
     field: Textarea,
+    chips: Option<Div>,
     tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
     send: Option<Click>,
@@ -354,16 +356,16 @@ fn field_row(
     .filled(sendable)
     .enabled(sendable);
     let Some(tick) = tick else {
-        let tallest = lines.map(|lines| lines + design::space::MD * 2. + design::space::HAIR);
+        let tallest = lines.map(|lines| lines + design::space::MD * 2.);
         let field = field
-            .flex_1()
-            .min_w_0()
             .min_h(ladder.control)
             .when_some(tallest, |field, tallest| field.max_h(tallest))
-            .py(design::space::MD)
-            .border_1()
-            .border_color(border)
-            .bg(theme.background);
+            .py(design::space::MD);
+        let within = field_box(draft, key, label, border, theme)
+            .flex_1()
+            .min_w_0()
+            .child(field)
+            .children(chips.map(|chips| chips.px(design::space::LG).pb(design::space::MD)));
         return div()
             .flex()
             .items_end()
@@ -372,7 +374,7 @@ fn field_row(
             .pr(design::space::LG)
             .py(design::space::SM)
             .children(attach)
-            .child(field)
+            .child(within)
             .child(send);
     };
     let tallest = lines.map(|lines| lines + design::space::MD + design::space::XXS);
@@ -394,13 +396,9 @@ fn field_row(
                 .text_color(theme.muted),
         )
         .child(send);
-    let card = div()
-        .flex()
-        .flex_col()
-        .border_1()
-        .border_color(border)
-        .bg(theme.background)
+    let card = field_box(draft, key, label, border, theme)
         .child(field)
+        .children(chips.map(|chips| chips.px(design::space::LG).pb(design::space::XS)))
         .child(actions);
     div()
         .px(design::space::LG)

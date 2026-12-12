@@ -1,23 +1,11 @@
 //! Native GPUI composition for Chat. State and program operations stay in the
 //! root view; this module only builds the element tree and installs listeners.
 
-pub(crate) mod answering;
-pub(crate) mod armored;
-pub(crate) mod attachment;
-pub(crate) mod below;
 pub(crate) mod browse;
-pub(crate) mod bursts;
 pub(crate) mod channel_meta;
 pub mod dialogs;
-pub(crate) mod embedded;
-pub(crate) mod emoji_add;
 pub(crate) mod filters;
-pub(crate) mod find;
-pub(crate) mod folded;
 pub(crate) mod join;
-pub(crate) mod link_card;
-pub mod menu;
-pub mod message;
 pub(crate) mod notices;
 pub(crate) mod phone;
 pub(crate) mod placeholders;
@@ -26,8 +14,6 @@ pub mod room_menu;
 pub(crate) mod rules;
 pub mod side;
 pub mod sidebar;
-pub(crate) mod snippet;
-pub(crate) mod timeline;
 pub(crate) mod widget;
 
 pub(crate) use view::design::{badge, button, empty_state, quiet};
@@ -42,27 +28,6 @@ use view::design::Ladder;
 pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
-    let escape = cx.listener(|chat, event: &KeyDownEvent, _window, cx| {
-        if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && chat.holds()
-        {
-            chat.let_go();
-            cx.notify();
-        }
-    });
-    let find = cx.listener(|chat, event: &KeyDownEvent, window, cx| {
-        let opens = view::find::asks_to_find(window, &event.keystroke) && chat.room.is_some();
-        if opens {
-            chat.find_open(window);
-            cx.notify();
-        }
-    });
-    let press = cx.listener(|chat, event: &MouseDownEvent, _window, cx| {
-        let lets_go = !event.modifiers.shift && chat.holds() && !chat.pointer_on_clicked();
-        if lets_go {
-            chat.let_go();
-            cx.notify();
-        }
-    });
     let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
         if chat.layout.placed(bounds.into()) {
             cx.notify();
@@ -80,10 +45,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         .text_size(design::text::BODY)
         .role(Role::Group)
         .aria_label(words::CHAT)
-        .on_key_down(escape)
-        .capture_key_down(find)
-        .when(chat.holds(), |screen| screen.consumes_keys(["escape"]))
-        .on_any_mouse_down(press)
         // until the host hands a session, the panes draw their placeholders
         .child(if chat.session.connected || !chat.session_heard {
             connected(chat, cx, &theme, ladder).into_any_element()
@@ -106,16 +67,12 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         )
         .children(crate::policies::sheet(chat, cx, ladder, &theme))
         .into_any_element();
-    let screen = with_menu(chat, screen, cx, &theme, ladder);
-    let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
     let screen = crate::settings::over(chat, screen, cx, &theme, ladder);
-    let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
     let screen = notices::over(chat, screen, cx, &theme, ladder);
     let screen = with_create(chat, screen, cx, &theme, ladder);
     let screen = with_dm_pick(chat, screen, cx, &theme, ladder);
     let screen = with_browse(chat, screen, cx, &theme, ladder);
-    let screen = with_adding(chat, screen, cx, &theme, ladder);
     match fits {
         true => div()
             .id("chat-fit")
@@ -123,59 +80,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
             .child(screen)
             .into_any_element(),
         false => screen,
-    }
-}
-
-fn with_adding(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.cancel_emoji();
-        cx.notify();
-    });
-    let card = emoji_add::dialog(chat, cx, theme, ladder);
-    modal_overlay("chat-emoji-overlay", words::ADD_EMOJI, screen, card)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(dialogs::INSET)
-        .backdrop(hsla(0., 0., 0., 0.55))
-        .on_dismiss(dismiss)
-        .into_any_element()
-}
-
-fn with_menu(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.close_menu(cx);
-        cx.notify();
-    });
-    let mode = chat.menu.as_ref().map(|menu| menu.mode);
-    let label = match mode {
-        Some(crate::Mode::Reactions) => words::ADD_REACTION,
-        Some(crate::Mode::Profile) => "Author card",
-        _ => "Message menu",
-    };
-    let overlay = modal_overlay(
-        "chat-menu-overlay",
-        label,
-        screen,
-        menu::floating(chat, cx, theme, ladder),
-    )
-    .on_dismiss(dismiss);
-    let confirming = mode == Some(crate::Mode::Delete);
-    match confirming {
-        true => overlay.backdrop(hsla(0., 0., 0., 0.35)).into_any_element(),
-        false => overlay.into_any_element(),
     }
 }
 

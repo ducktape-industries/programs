@@ -27,7 +27,22 @@ pub fn render(
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
-    let body = timeline::list(chat, Pane::Timeline, cx, theme, ladder).into_any_element();
+    if chat.inline_post().is_some() {
+        let post = timeline::list(chat, Pane::Timeline, px(0.), cx, theme, ladder);
+        return pane.child(post);
+    }
+    if let Some(root) = chat.alone() {
+        let alone = super::below::alone(chat, room, root, false, cx, theme, ladder);
+        return pane.children(alone);
+    }
+    let fits = chat.list_fit(Pane::Timeline).fits();
+    let over_the_timeline = !fits && !chat.linear() && chat.write_gate().is_none();
+    let beneath = match over_the_timeline {
+        true => px(chat.layout.composer),
+        false => px(0.),
+    };
+    let body = timeline::list(chat, Pane::Timeline, beneath, cx, theme, ladder);
+    let body = body.into_any_element();
     let compose = compose(chat, room, cx, theme, ladder);
     let above = div()
         .flex()
@@ -41,7 +56,36 @@ pub fn render(
             pane.child(place_header(chat, room, theme, ladder))
         })
         .child(above);
-    pane.child(body).child(compose)
+    match over_the_timeline {
+        true => pane.child(
+            div()
+                .id("chat-room-under-composer")
+                .relative()
+                .flex_1()
+                .min_h(px(0.))
+                .flex()
+                .flex_col()
+                .child(body)
+                .child(floating(compose, cx)),
+        ),
+        false => pane.child(body).child(compose),
+    }
+}
+
+fn floating(compose: AnyElement, cx: &mut Context<Conversation>) -> impl IntoElement {
+    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
+        let composer = f32::from(bounds.size.height);
+        if chat.layout.composer != composer {
+            chat.layout.composer = composer;
+            cx.notify();
+        }
+    });
+    sensor("chat-room-composer", compose)
+        .absolute()
+        .left_0()
+        .right(design::size::SCROLLBAR)
+        .bottom_0()
+        .on_bounds(placed)
 }
 
 fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> {
@@ -285,6 +329,7 @@ pub fn composer(
         editable,
         offers_channel,
         &choices,
+        &|file| chat.shown_picture(file),
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

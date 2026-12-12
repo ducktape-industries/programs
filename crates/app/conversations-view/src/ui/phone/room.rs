@@ -14,6 +14,25 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    if chat.inline_post().is_some() {
+        return div()
+            .id("chat-room-post")
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
+            .into_any_element();
+    }
+    if let Some(root) = chat.alone() {
+        let alone = crate::ui::below::alone(chat, room, root, true, cx, theme, ladder);
+        return div()
+            .id("chat-thread-alone")
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(alone)
+            .into_any_element();
+    }
     let post = Target::Post {
         channel: room.id.clone(),
         thread: None,

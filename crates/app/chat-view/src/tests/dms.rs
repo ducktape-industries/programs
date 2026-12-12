@@ -182,12 +182,8 @@ fn choosing_someone_opens_their_room() {
     view.read(|chat| {
         assert!(chat.dm_pick.is_none(), "the picker closed");
         assert_eq!(chat.room.as_ref().unwrap().id, dm_id(10));
-        let post = crate::composer::Target::Post {
-            channel: dm_id(10),
-            thread: None,
-        };
         assert!(matches!(
-            chat.dm_to_open(&post),
+            chat.dm_to_open(&dm_id(10)),
             Some(Op::CreateDmChannel {
                 counterpart: 10,
                 ..
@@ -195,7 +191,7 @@ fn choosing_someone_opens_their_room() {
         ));
     });
     assert!(cx.find("chat-dm-pick-card").is_none());
-    assert!(cx.has_text("Message ada"), "{:?}", cx.texts());
+    assert!(cx.find("chat-room-frame").is_some(), "{:?}", cx.texts());
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-10").is_none(), "no message yet");
     cx.simulate_click("chat-sidebar-new-dm");
@@ -315,12 +311,8 @@ fn a_phones_pick_opens_the_room_in_the_pages_place_and_back_returns_to_the_rooms
     view.read(|chat| {
         assert!(chat.dm_pick.is_none(), "the picker closed");
         assert_eq!(chat.room.as_ref().unwrap().id, dm_id(10));
-        let post = crate::composer::Target::Post {
-            channel: dm_id(10),
-            thread: None,
-        };
         assert!(matches!(
-            chat.dm_to_open(&post),
+            chat.dm_to_open(&dm_id(10)),
             Some(Op::CreateDmChannel {
                 counterpart: 10,
                 ..

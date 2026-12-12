@@ -24,6 +24,25 @@ fn every(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
+pub(crate) async fn tagged(
+    host: Host,
+    tag: String,
+    resource: conversations::Resource,
+    viewer: Vec<Principal>,
+    after: Option<Vec<u8>>,
+    screenful: usize,
+) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
+    let found = host
+        .query(conversations::ask::TagSearch {
+            tag,
+            viewer,
+            resource: Some(resource),
+            page: page(after, screenful),
+        })
+        .await?;
+    Ok((found.items, found.next))
+}
+
 pub(crate) async fn emojis(host: Host) -> Result<Vec<conversations::Emoji>, Error> {
     host.query_all(|after| conversations::ask::Emojis { page: every(after) })
         .await

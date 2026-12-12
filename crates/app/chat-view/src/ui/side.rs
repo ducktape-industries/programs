@@ -1,9 +1,9 @@
-//! Thread and channel-details panes.
+//! Thread and channel-details panes: the thread beside the room is conversations-view's, drawn in an
+//! embed under chat's header.
 
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::timeline;
 use crate::Chat;
 use crate::ui::{button, empty_state};
 use crate::ui::{notices, room};
@@ -21,8 +21,7 @@ pub fn thread(
         cx.notify();
     });
     let shown = chat.thread_beside();
-    let huddle = shown.filter(|_| chat.huddles.runs()).map(|thread| {
-        let root = thread.root;
+    let huddle = shown.filter(|_| chat.huddles.runs()).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
         let label = crate::huddles::label(chat.huddles.threads.get(&root));
         button("chat-thread-huddle", label, ladder, theme, open)
@@ -60,9 +59,13 @@ pub fn thread(
                 )),
         );
     match chat.room.as_ref().zip(shown) {
-        Some((room, thread_state)) => {
-            pane.children(body(chat, room, thread_state, cx, theme, ladder))
-        }
+        Some((open, root)) => pane.child(room::frame(
+            chat,
+            "chat-thread-frame",
+            &open.id,
+            Some(root),
+            cx,
+        )),
         None => pane.child(empty_state(
             "chat-thread-empty",
             "messages-square",
@@ -72,56 +75,6 @@ pub fn thread(
             theme,
         )),
     }
-}
-
-pub(super) fn body(
-    chat: &Chat,
-    room: &crate::Room,
-    thread_state: &crate::Thread,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Vec<AnyElement> {
-    let pane = crate::Pane::Thread(thread_state.root);
-    let mut body = vec![timeline::list(chat, pane, px(0.), cx, theme, ladder).into_any_element()];
-    if thread_state.replies.is_loading() {
-        let loading = div()
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .child("Loading replies…");
-        body.push(loading.into_any_element());
-    }
-    if chat.inline_post().is_some() {
-        return body;
-    }
-    let field = match chat.write_gate() {
-        Some(gate) => {
-            let failure = chat.key_failure().to_owned();
-            room::write_gate(gate, &failure, pane, cx, theme, ladder).into_any_element()
-        }
-        None => {
-            let target = crate::composer::Target::Post {
-                channel: room.id.clone(),
-                thread: Some(thread_state.root),
-            };
-            let above = super::join::above(chat, &target, cx, theme, ladder);
-            div()
-                .p(design::space::BLOCK)
-                .children(above)
-                .child(room::composer(
-                    chat,
-                    target,
-                    words::REPLY_IN_THREAD,
-                    chat.session.connected && !thread_state.replies.is_loading(),
-                    cx,
-                ))
-                .into_any_element()
-        }
-    };
-    body.push(field);
-    body
 }
 
 /// The open channel's details: its name, archiving, and its members. A

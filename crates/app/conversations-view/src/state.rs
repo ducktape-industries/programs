@@ -97,6 +97,24 @@ pub struct Conversation {
     pub(crate) reads: crate::read::Reads,
     #[serde(skip)]
     pub(crate) hosted: crate::hosted::Hosted,
+    #[serde(skip)]
+    pub(crate) opened: crate::sealed::Opened,
+    #[serde(skip)]
+    pub(crate) tag: Option<String>,
+    #[serde(skip)]
+    pub(crate) noted: crate::notes::Noted,
+    #[serde(skip)]
+    pub(crate) named: crate::named::Named,
+    #[serde(skip)]
+    pub(crate) inline: bool,
+    #[serde(skip)]
+    pub(crate) routed: Option<(String, u64)>,
+    #[serde(skip)]
+    pub(crate) routed_thread: Option<u64>,
+    #[serde(skip)]
+    pub(crate) intro: Option<String>,
+    #[serde(skip)]
+    pub(crate) posts: bool,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]
@@ -155,7 +173,7 @@ pub struct Conversation {
     pub(crate) confirmation: String,
     pub(crate) copy: Option<CopyRange>,
     #[serde(skip)]
-    pub(crate) find: Option<crate::find::Find>,
+    pub(crate) find: Option<crate::find::RoomFind>,
     #[serde(skip)]
     pub(crate) timeline_drawn: RefCell<Drawn>,
     #[serde(skip)]
@@ -242,6 +260,7 @@ pub enum Shape {
     Tail,
     Landed,
     Thread,
+    Tagged,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -250,6 +269,8 @@ pub(crate) struct RowStamps {
     pub(crate) pending: Option<u64>,
     pub(crate) thread: Option<(u64, Option<u64>)>,
     pub(crate) in_channel: Option<u64>,
+    pub(crate) opened: Option<u64>,
+    pub(crate) filter: Option<u64>,
 }
 
 pub struct Folded {
@@ -285,6 +306,8 @@ impl Conversation {
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Room {
+    #[serde(skip)]
+    pub(crate) filter: Option<crate::tagged::Filter>,
     #[serde(skip)]
     pub(crate) working: Live<crate::working::Work>,
     #[serde(skip)]
@@ -426,6 +449,9 @@ pub struct Layout {
     pub(crate) thread: f32,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
+    /// the room composer's height: the timeline's last rows scroll up from under it
+    #[serde(skip)]
+    pub(crate) composer: f32,
 }
 
 impl Default for Layout {
@@ -436,6 +462,7 @@ impl Default for Layout {
             details: 320.,
             thread: 330.,
             press: (0., 0.),
+            composer: 0.,
         }
     }
 }
@@ -583,6 +610,8 @@ pub enum Control {
     More,
     /// the bookmark: saves the message, or takes it out of Saved
     Save,
+    /// Show more or Show less under a long message its embedder folds
+    Fold(String),
     /// a proposal's Approve: signs and sends its op as the reader
     Approve,
     /// a proposal's Decline

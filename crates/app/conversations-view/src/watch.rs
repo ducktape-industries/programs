@@ -65,7 +65,12 @@ impl Conversation {
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
                 if let Some((place, seq)) = links::route_target(&route) {
-                    chat.open_at(place, seq, cx);
+                    chat.routed = Some((place.clone(), seq));
+                    chat.routed_thread = links::route_thread(&route);
+                    match chat.routed_thread {
+                        Some(root) => chat.open_routed_thread(place, root, seq, cx),
+                        None => chat.open_routed(place, seq, cx),
+                    }
                     cx.notify();
                 }
             }

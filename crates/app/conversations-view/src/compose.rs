@@ -3,9 +3,13 @@
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target, pending_row};
 use crate::names::mention_token;
 use crate::{Conversation, Mode};
-use conversations::MsgRow;
-use conversations::message::Attachment;
+use chat::Principal;
+use conversations::frame::{SEND_ASK, SendAsk};
+use conversations::message::{Attachment, Mark};
+use conversations::{Block, MsgRow};
+use futures::StreamExt;
 use view::Host;
+use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
@@ -40,6 +44,7 @@ impl Conversation {
         let mut choices = self.custom.choices("", self.skin_tone);
         if self.names.ready().is_some() {
             choices.extend(self.people_choices());
+            choices.extend(self.room_choices());
         }
         choices
     }
@@ -50,7 +55,7 @@ impl Conversation {
         match (self.names.ready(), sigil) {
             (_, ':') => self.custom.choices(typed, self.skin_tone),
             (None, _) => Vec::new(),
-            (Some(_), '#') => Vec::new(),
+            (Some(_), '#') => self.room_choices(),
             (Some(_), _) => self.people_choices(),
         }
     }
@@ -144,7 +149,7 @@ impl Conversation {
     /// message where its menu opens.) A draft whose composer is off screen
     /// stays while it holds something: the map is saved whole, and must
     /// not grow with every room opened or every edit begun.
-    pub(crate) fn seat_drafts(&mut self) {
+    pub(crate) fn seat_drafts(&mut self, cx: &mut Context<Self>) {
         let mut shown = Vec::new();
         if let Some(room) = &self.room {
             let post = |thread| {
@@ -160,6 +165,7 @@ impl Conversation {
         for key in shown {
             let draft = self.drafts.entry(key).or_default();
             draft.drawn_as = Some(draft.drawn());
+            draft.box_focus.get_or_insert_with(|| cx.focus_handle());
         }
     }
 
@@ -174,7 +180,41 @@ impl Conversation {
     }
 
     pub(crate) fn post_draft(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
-        self.post_now(target, send, cx);
+        let Some(ask) = self.send_ask(&target, &send.body) else {
+            return self.post_now(target, send, cx);
+        };
+        let asking = FrameAsking {
+            kind: SEND_ASK.to_owned(),
+            body: conversations::frame::encode(&ask),
+        };
+        let answer = cx.host().ask::<FrameAsk>(asking);
+        cx.land(answer, move |chat, _, cx| chat.post_now(target, send, cx))
+            .detach();
+    }
+
+    // A post naming accounts goes to an embedder that hears first, which lets it go when it will.
+    fn send_ask(&self, target: &Target, body: &str) -> Option<SendAsk> {
+        let Target::Post { channel, thread } = target else {
+            return None;
+        };
+        if !self.reads.hears {
+            return None;
+        }
+        let blocks = conversations::parse_message(body);
+        let named = (conversations::every_block(&blocks).flat_map(Block::spans))
+            .flat_map(|span| &span.marks)
+            .filter_map(|mark| match mark {
+                Mark::Mention(Principal::Account(account)) => Some(*account),
+                _ => None,
+            });
+        let mut mentions: Vec<u64> = Vec::new();
+        for account in named {
+            if !mentions.contains(&account) {
+                mentions.push(account);
+            }
+        }
+        let at = crate::place::in_thread(channel, *thread);
+        (!mentions.is_empty()).then_some(SendAsk { at, mentions })
     }
 
     pub(crate) fn post_now(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
@@ -206,6 +246,8 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let me = self.me();
+        let hands = self.reads.hears && self.posts_by_embedder(target.channel());
+        let sealed_edit = matches!(target, Target::Edit { .. }) && self.sealed(target.channel());
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let filed = message.clone();
@@ -228,7 +270,19 @@ impl Conversation {
             }
             // how the message went: landed or refused, each in every view's words
             let sent = match minted {
-                Ok((_, op)) => submit(&host, op).await,
+                Ok(_) if sealed_edit => Sent::Refused(crate::words::SEALED_NO_EDIT.to_owned()),
+                Ok((_, op)) if hands => crate::sealed::post_by_embedder(&host, op).await,
+                Ok((_, op)) => {
+                    let (key, send) = (key.clone(), send.clone());
+                    let call = handed(&op);
+                    let _ = this.update(cx, |chat, cx| {
+                        if let Some(call) = call {
+                            chat.drafts.entry(key).or_default().sent_call(call, &send);
+                            cx.notify();
+                        }
+                    });
+                    submit(&host, op).await
+                }
                 Err(refusal) => Sent::of(design::failure(&Err(refusal))),
             };
             let _ = this.update(cx, |chat, cx| {
@@ -297,6 +351,48 @@ impl Conversation {
         cx.notify();
     }
 
+    pub(crate) fn follow_held(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut held = cx.host().subscribe::<view::methods::OpHeld>(());
+            while let Some(item) = held.next().await {
+                let heard = this.update(cx, |chat, cx| chat.heard_held(item, cx));
+                if heard.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn heard_held(
+        &mut self,
+        item: Result<view::methods::Held, view::host::Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let settled = match item {
+            Ok(view::methods::Held::Now { holding, ended }) => {
+                for draft in self.drafts.values_mut() {
+                    draft.held(&holding, &ended);
+                }
+                !ended.is_empty()
+            }
+            Ok(view::methods::Held::Ended(end)) => {
+                let mut drafts = self.drafts.values_mut();
+                drafts.any(|draft| draft.ended(&end))
+            }
+            Err(_) => {
+                for draft in self.drafts.values_mut() {
+                    draft.holds_nothing();
+                }
+                false
+            }
+        };
+        if settled {
+            self.refresh(cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn unhold(&mut self, message_id: &str) {
         let Some(room) = self.room.as_mut() else {
             return;
@@ -318,6 +414,12 @@ impl Conversation {
 }
 
 impl Conversation {}
+
+fn handed(op: &conversations::Op) -> Option<view::methods::Call> {
+    let handed =
+        <Submit<::conversations::Conversations> as view::methods::Method>::encode_request(op);
+    view::methods::decode(&handed).ok()
+}
 
 pub(crate) async fn submit(host: &Host, op: conversations::Op) -> Sent {
     let posted = host.ask::<Submit<::conversations::Conversations>>(op).await;
@@ -351,6 +453,8 @@ fn spent(key: &str, draft: &Draft) -> bool {
         && draft.held_sends.is_empty()
         && draft.submitted.is_none()
         && draft.in_flight.is_empty()
+        && draft.adopted.is_empty()
+        && draft.unsettled.is_empty()
         && draft.queued.is_none()
         && draft.waiting.is_empty()
 }

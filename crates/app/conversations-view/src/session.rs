@@ -171,7 +171,8 @@ impl Conversation {
             });
         }
         let room = self.room.as_ref()?;
-        if self.sealed(&room.id) {
+        let sealed_unheard = self.sealed(&room.id) && !self.reads.hears;
+        if sealed_unheard {
             return Some(Gate::Sealed);
         }
         let access = room.access.ready()?.as_ref()?;

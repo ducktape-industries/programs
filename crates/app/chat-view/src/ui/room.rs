@@ -1,17 +1,14 @@
-//! The open room, search results, notices, and composer.
+//! The open room: its header, notices and filter chips over the conversation conversations-view
+//! draws in an embed, the strip under it (rules, joining), and search results while a search stands.
 
 use view::prelude::*;
 
 use conversations::MsgRow;
 
-use super::timeline;
-use crate::composer::Target;
-use crate::session::Gate;
 use crate::ui::{badge, button, empty_state, quiet};
 use crate::words;
-use crate::{Chat, Hits, Pane, Room};
+use crate::{Chat, Hits, Room};
 use view::design::Ladder;
-use view::methods::{HostShow, Place};
 
 pub fn render(
     chat: &Chat,
@@ -20,100 +17,80 @@ pub fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let fits = chat.fits_content();
     let pane = div()
         .id("chat-room")
         .flex_1()
         .min_w(px(0.))
-        .when(!fits, |pane| pane.h_full())
+        .when(!chat.inline, |pane| pane.h_full())
         .flex()
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
-    if chat.inline_post().is_some() {
-        return pane.child(timeline::list(
-            chat,
-            Pane::Timeline,
-            px(0.),
-            cx,
-            theme,
-            ladder,
-        ));
+    if chat.inline {
+        return pane.child(frame(chat, "chat-room-frame", &room.id, None, cx));
     }
-    let over_the_timeline = !fits && chat.search.query.is_empty() && chat.write_gate().is_none();
-    let beneath = match over_the_timeline {
-        true => px(chat.layout.composer),
-        false => px(0.),
-    };
     let body = match chat.search.query.is_empty() {
-        true => timeline::list(chat, Pane::Timeline, beneath, cx, theme, ladder).into_any_element(),
+        true => frame(chat, "chat-room-frame", &room.id, None, cx),
         false => search_results(chat, cx, theme, ladder).into_any_element(),
-    };
-    let compose = compose(chat, room, cx, theme, ladder);
-    let compose = match fits {
-        true => in_flow(compose, cx),
-        false => compose,
     };
     let is_room = crate::place::is_room(&room.id);
     let place_in_chat_s_pane = !is_room && !chat.framed;
-    let pane = pane
-        .when(is_room, |pane| {
-            pane.child(header(chat, room, cx, theme, ladder))
-        })
-        .when(place_in_chat_s_pane, |pane| {
-            pane.child(place_header(chat, room, cx, theme, ladder))
-        })
-        .children(super::find::bar(chat, cx, theme, ladder))
-        .children(names_unread(chat, theme))
-        .children(notice(chat, cx, theme, ladder))
-        .children(confirmation(chat, cx, theme, ladder))
-        .children(super::widget::pinned(chat, cx, theme, ladder))
-        .children(
-            super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
-        );
-    match over_the_timeline {
-        true => pane.child(
-            div()
-                .id("chat-room-under-composer")
-                .relative()
-                .flex_1()
-                .min_h(px(0.))
-                .flex()
-                .flex_col()
-                .child(body)
-                .child(floating(compose, cx)),
-        ),
-        false => pane.child(body).child(compose),
+    pane.when(is_room, |pane| {
+        pane.child(header(chat, room, cx, theme, ladder))
+    })
+    .when(place_in_chat_s_pane, |pane| {
+        pane.child(place_header(chat, room, cx, theme, ladder))
+    })
+    .children(names_unread(chat, theme))
+    .children(notice(chat, cx, theme, ladder))
+    .children(confirmation(chat, cx, theme, ladder))
+    .children(super::widget::pinned(chat, cx, theme, ladder))
+    .children(
+        super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
+    )
+    .child(body)
+    .children(strip(chat, cx, theme, ladder))
+}
+
+/// The conversation of room `id` (its thread under `root`), as conversations-view draws it.
+pub(crate) fn frame(
+    chat: &Chat,
+    key: &'static str,
+    id: &str,
+    root: Option<u64>,
+    cx: &mut Context<Chat>,
+) -> AnyElement {
+    match (chat.frame(key, id, root, cx), chat.inline) {
+        (Some(embed), true) => embed.w_full().into_any_element(),
+        (Some(embed), false) => embed.flex_1().min_h(px(0.)).w_full().into_any_element(),
+        (None, _) => div().id(key).flex_1().into_any_element(),
     }
 }
 
-fn floating(compose: AnyElement, cx: &mut Context<Chat>) -> impl IntoElement {
-    let placed = composer_placed(cx);
-    sensor("chat-room-composer", compose)
-        .absolute()
-        .left_0()
-        .right(design::size::SCROLLBAR)
-        .bottom_0()
-        .on_bounds(placed)
-}
-
-fn in_flow(compose: AnyElement, cx: &Context<Chat>) -> AnyElement {
-    let placed = composer_placed(cx);
-    sensor("chat-room-composer", compose)
-        .on_bounds(placed)
-        .into_any_element()
-}
-
-pub(crate) fn composer_placed(
-    cx: &Context<Chat>,
-) -> impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static + use<> {
-    cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        let composer = f32::from(bounds.size.height);
-        if chat.layout.composer != composer {
-            chat.layout.composer = composer;
-            cx.notify();
-        }
-    })
+/// What stands under the room's conversation: its rules line, and joining's strips.
+pub(crate) fn strip(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let rules = super::rules::line(chat, cx, theme, ladder);
+    let joining = super::join::above(chat, cx, theme, ladder);
+    let archived = archived(chat, cx, theme, ladder);
+    if rules.is_none() && joining.is_empty() && archived.is_none() {
+        return None;
+    }
+    let strip = div()
+        .id("chat-room-strip")
+        .flex()
+        .flex_col()
+        .gap_1()
+        .px(design::space::BLOCK)
+        .pb(design::space::SM)
+        .children(archived)
+        .children(rules)
+        .children(joining);
+    Some(strip.into_any_element())
 }
 
 fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
@@ -138,20 +115,12 @@ fn notice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement> {
-    let older_failed = chat
-        .room
-        .as_ref()
-        .and_then(|room| room.older_failed.as_deref());
-    let said = match (chat.notice.is_empty(), older_failed) {
-        (false, _) => chat.notice.clone(),
-        (true, Some(why)) => words::unreadable_room(why),
-        (true, None) => return None,
-    };
+    if chat.notice.is_empty() {
+        return None;
+    }
+    let said = chat.notice.clone();
     let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
         chat.notice.clear();
-        if let Some(room) = &mut chat.room {
-            room.older_failed = None;
-        }
         cx.notify();
     });
     Some(
@@ -214,41 +183,6 @@ fn confirmation(
                 dismiss,
             )),
     )
-}
-
-fn compose(
-    chat: &Chat,
-    room: &Room,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    if let Some(gate) = chat.write_gate() {
-        let failure = chat.key_failure().to_owned();
-        return write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
-    }
-    let target = Target::Post {
-        channel: room.id.clone(),
-        thread: None,
-    };
-    let editable = chat.session.connected;
-    let above = super::join::above(chat, &target, cx, theme, ladder);
-    let rules = crate::ui::rules::line(chat, cx, theme, ladder)
-        .map(|line| div().flex().child(div().bg(theme.background).child(line)));
-    div()
-        .id("chat-room-compose")
-        .p_3()
-        .block_mouse_except_scroll()
-        .children(rules)
-        .children(above)
-        .child(div().shadow_md().child(composer(
-            chat,
-            target,
-            &chat.composer_hint(room),
-            editable,
-            cx,
-        )))
-        .into_any_element()
 }
 
 fn header(
@@ -562,13 +496,13 @@ fn hit_list(
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names.ready();
-    let room = match chat::is_direct(&crate::message::room_id(row)) {
+    let room = match chat::is_direct(&crate::place::room_id(row)) {
         true => names.zip(chat.my_account()).and_then(|(names, me)| {
-            let peer = crate::names::direct_peer_of(names, me, &crate::message::room_id(row))?;
+            let peer = crate::names::direct_peer_of(names, me, &crate::place::room_id(row))?;
             Some(names.member(&peer))
         }),
         false => chat
-            .info(&crate::message::room_id(row))
+            .info(&crate::place::room_id(row))
             .map(|info| format!("#{}", info.channel.name)),
     };
     let author = names.map(|names| names.member(&row.author));
@@ -577,7 +511,7 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-    let id = crate::message::room_id(row).clone();
+    let id = crate::place::room_id(row);
     let seq = row.seq;
     let key = format!("chat-search-hit-{id}-{seq}");
     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
@@ -610,149 +544,44 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         .into_any_element()
 }
 
-pub fn write_gate(
-    gate: Gate,
-    failure: &str,
-    pane: Pane,
+/// The archived room's line under its conversation, with the way to reopen it.
+fn archived(
+    chat: &Chat,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    if gate == Gate::Opening {
-        return div().into_any_element();
+) -> Option<AnyElement> {
+    let shut = chat.room_info().is_some_and(|info| info.channel.archived);
+    if !shut {
+        return None;
     }
-    let why = words::gate(gate, failure);
-    let (refusal_id, unarchive_id, unlock_id) = match pane {
-        Pane::Timeline => (
-            "chat-room-write-refusal",
-            "chat-room-unarchive",
-            "chat-room-unlock",
-        ),
-        Pane::Thread(_) => (
-            "chat-thread-write-refusal",
-            "chat-thread-unarchive",
-            "chat-thread-unlock",
-        ),
-    };
-    let mut notice = div()
-        .id(refusal_id)
-        .mx_3()
-        .my_2()
-        .p_3()
-        .bg(match gate {
-            Gate::Archived => theme.surface,
-            Gate::NotMember | Gate::NoAccount | Gate::Locked | Gate::Opening | Gate::Failed => {
-                theme.warning_soft
-            }
-        })
-        .text_color(theme.muted)
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(div().flex_1().min_w_0().child(why));
-    if gate == Gate::Archived {
+    let reopen = chat.may_change_room().then(|| {
         let reopen = cx.listener(|chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.set_archived(false, cx);
         });
-        notice = notice.child(button(
-            unarchive_id,
+        button(
+            "chat-room-unarchive",
             words::UNARCHIVE,
             ladder,
             theme,
             reopen,
-        ));
-    }
-    if gate == Gate::Locked {
-        let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
-            cx.host().notify::<HostShow>(Place::Account);
-        });
-        notice = notice.child(button(unlock_id, words::UNLOCK, ladder, theme, unlock));
-    }
-    notice.into_any_element()
-}
-
-pub fn composer(
-    chat: &Chat,
-    target: Target,
-    hint: &str,
-    editable: bool,
-    cx: &mut Context<Chat>,
-) -> impl IntoElement {
-    let key = target.key();
-    let draft = chat
-        .drafts
-        .get(&key)
-        .expect("seated by `Chat::seat_drafts` when the place or the drafts moved");
-    let choices = draft.typed().map_or_else(Vec::new, |(sigil, typed)| {
-        chat.naming_choices(sigil, &typed)
+        )
     });
-    let (commit, cancel) = match target {
-        Target::Post { .. } => (words::SEND, None),
-        Target::Edit { .. } => (
-            "Save",
-            Some(Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
-                chat.close_menu(cx);
-                cx.notify();
-            })) as crate::composer::Click),
-        ),
-    };
-    let offers_channel = matches!(
-        target,
-        Target::Post {
-            thread: Some(_),
-            ..
-        }
-    );
-    let label = match target {
-        Target::Post { thread: None, .. } => words::NEW_MESSAGE,
-        Target::Post {
-            thread: Some(_), ..
-        } => words::REPLY,
-        Target::Edit { .. } => words::EDITED_MESSAGE,
-    };
-    crate::composer::view(
-        draft,
-        &key,
-        label,
-        hint,
-        commit,
-        cancel,
-        editable,
-        offers_channel,
-        &choices,
-        &|file| chat.shown_picture(file),
-        cx,
-        move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
-    )
-}
-
-pub fn selection_bar(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement {
-    let count = chat.copy_count();
-    if count == 0 {
-        return div().into_any_element();
-    }
-    let copy = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.copy_range(cx)
-    });
-    div()
-        .id("chat-selection-bar")
+    let line = div()
+        .id("chat-room-archived")
+        .p_2()
+        .bg(theme.surface)
+        .text_color(theme.muted)
         .flex()
         .items_center()
         .gap_2()
-        .p_2()
-        .bg(theme.accent_soft)
-        .occlude()
-        .child(div().flex_1().child(format!(
-            "{} selected",
-            design::plural(count as u64, "message", "messages")
-        )))
-        .child(button("chat-selection-copy", "Copy", ladder, theme, copy))
-        .into_any_element()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(words::gate(crate::session::Gate::Archived, "")),
+        )
+        .children(reopen);
+    Some(line.into_any_element())
 }

@@ -173,10 +173,12 @@ device group, kept beside it in mls-groups rather than in identity.
 
 ## In the app
 
-chat-view keeps one MLS member per device (mls-keys' `Kept`, through mls-view), sealed under a secret
-only that view holds and saved as each turn on it ends, and
+chat-view has one MLS member per device, which the app host holds in chat's own store and opens in a
+turn chat asks for (`key.mls`, `key.mls_turn`; mls-keys' `Hosted`), and it
 publishes its chat entry at a press (`key.sign` needs one). Before each post it sweeps if chat is
-behind, commits when the room is Behind or owes its first commit, and only then posts. A direct
+behind, commits when the room is Behind or owes its first commit, and only then posts: each post of
+a sealed room is one conversations-view hands chat over its frame (`POST`), and chat opens the
+sealed rows that view asks for (`SEALED_OPEN`). A direct
 room with a peer who has no chat entry yet stays open and says so.
 
 Once a device follows its device group, it moves its account to the account leaf

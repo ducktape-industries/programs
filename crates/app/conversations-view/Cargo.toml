@@ -30,6 +30,8 @@ identity = { path = "../../system/identity" }
 harness = { path = "../harness" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
 working-view = { path = "../../sdk/working-view" }
+# a found word's ranges in a message, as every view's find marks them
+words = { path = "../../lib/words" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
 # a custom emoji's picture, decoded and shrunk before it is put

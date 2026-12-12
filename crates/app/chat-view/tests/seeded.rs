@@ -1,12 +1,13 @@
-//! Chat over the fake node: the chain seeded through chat's own ops, what the
-//! person sees read off it, another's post reaching the open room through
-//! `program.changes`, and a composer post landing as the signed-in account.
+//! Chat over the fake node: the chain seeded through chat's own ops, the room read off it listed,
+//! and opening it hands its conversation to the frame conversations-view draws (whose own seeded
+//! test reads the posts and sends one).
 // the view's tests: the notifier build (`--features notifier`) has no view
 use chat::{Op, PostPolicy};
 use chat_view::Chat;
 use conversations::Block;
 use view::methods::{
-    HostId, HostRandom, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks, StoreGet,
+    HostId, HostRandom, HostSession, HostVisible, KeyMls, KeySign, LivePublishTrack, LiveTracks,
+    StoreGet,
 };
 use view::rig::Network;
 use view::testing::TestAppContext;
@@ -70,6 +71,7 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
     cx.host().never::<KeySign>();
+    cx.host().never::<KeyMls>();
     let mut minted = 0;
     cx.host().handle::<HostId>(move |prefix| {
         minted += 1;
@@ -85,41 +87,8 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     assert!(cx.has_text("General"), "{:?}", cx.texts());
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    assert!(cx.has_text("hello from ada"), "{:?}", cx.texts());
-    assert!(cx.has_text("and from me"));
-    assert!(cx.has_text("ada"), "the author's name is identity's");
-
-    net.at(minute(4));
-    post(&net, ada, "m3", "ada again, while the room is open");
-    cx.run_until_parked();
     assert!(
-        cx.has_text("ada again, while the room is open"),
-        "{:?}",
-        cx.texts()
+        cx.find("chat-room-frame").is_some(),
+        "the room's conversation is drawn in chat's frame"
     );
-
-    cx.simulate_input("draft-general/editor", "typed in the live test");
-    net.at(minute(5));
-    cx.simulate_click("draft-general/send");
-    cx.run_until_parked();
-    assert!(cx.has_text("typed in the live test"), "{:?}", cx.texts());
-    let conversations::Reply::Roots(page) = net
-        .query(
-            conversations::PROGRAM,
-            &conversations::Query::Roots {
-                at: conversations::Address::of(::chat::room("general")),
-                viewer: vec![],
-                page: chat::PageRequest {
-                    after: None,
-                    limit: None,
-                },
-            },
-        )
-        .unwrap()
-    else {
-        panic!("roots")
-    };
-    assert_eq!(page.items.len(), 4);
-    assert_eq!(page.items[0].text, "typed in the live test");
-    assert_eq!(page.items[0].author, chat::Principal::Account(net.me()));
 }

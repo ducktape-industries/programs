@@ -19,7 +19,7 @@ pub(crate) fn chips(
     }
     let picked = chat
         .filtered()
-        .and_then(|filter| tags.iter().position(|tag| *tag == filter.tag))
+        .and_then(|filter| tags.iter().position(|tag| tag == filter))
         .map_or(0, |at| at + 1);
     let all = (
         ElementId::from("chat-filter-all"),

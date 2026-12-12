@@ -89,7 +89,6 @@ fn the_open_room_archived_stays_open_and_leaves_the_list() {
     let changes = cx.host().stream::<Changes<::chat::Chat>>();
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    assert!(cx.find("draft-general/editor").is_some());
     let mut gone = rooms;
     gone[1].channel.archived = true;
     answer(&cx, gone);
@@ -97,7 +96,6 @@ fn the_open_room_archived_stays_open_and_leaves_the_list() {
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     assert!(cx.find("chat-room-archived").is_some());
-    assert!(cx.find("draft-general/editor").is_none(), "read-only");
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-channel-general").is_none());
 }
@@ -138,79 +136,4 @@ fn a_link_still_opens_an_archived_channel_read_only() {
     assert!(cx.find("chat-room-archived").is_some());
     assert!(cx.find("draft-old/editor").is_none(), "read-only");
     assert!(cx.find("chat-sidebar-channel-old").is_none());
-}
-
-#[test]
-fn an_archived_rooms_thread_draws_the_rooms_strip_with_its_unarchive_and_margin() {
-    let (mut cx, view) = opened();
-    message::hover(&mut cx, &view, 1);
-    cx.simulate_click("chat-message-m1-thread");
-    cx.run_until_parked();
-    assert!(cx.find("draft-general/1/editor").is_some());
-    cx.update(&view, |chat, _, cx| {
-        let rooms = chat.channels.ready_mut().expect("the rooms are read");
-        let general = rooms
-            .iter_mut()
-            .find(|info| info.channel.id == "general")
-            .expect("general is listed");
-        general.channel.archived = true;
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert!(cx.find("chat-thread-pane").is_some());
-    assert!(cx.find("draft-general/1/editor").is_none(), "read-only");
-    let margin = |cx: &TestAppContext, id: &str| {
-        let Some(wire::Node::Container(node)) = cx.find(id) else {
-            panic!("{id} must be drawn");
-        };
-        cx.styles()[node.style].margin.clone()
-    };
-    assert_eq!(
-        margin(&cx, "chat-thread-write-refusal"),
-        margin(&cx, "chat-room-write-refusal")
-    );
-    cx.simulate_click("chat-thread-unarchive");
-    assert!(matches!(
-        cx.host().requests::<Submit<::chat::Chat>>().pop(),
-        Some(Op::SetChannelArchived {
-            archived: false,
-            ..
-        })
-    ));
-}
-
-#[test]
-fn the_desks_notice_bars_wrap_their_words_in_the_pane() {
-    let (mut cx, view) = opened();
-    message::hover(&mut cx, &view, 1);
-    cx.simulate_click("chat-message-m1-thread");
-    cx.run_until_parked();
-    cx.update(&view, |chat, _, cx| {
-        let rooms = chat.channels.ready_mut().expect("the rooms are read");
-        let general = rooms
-            .iter_mut()
-            .find(|info| info.channel.id == "general")
-            .expect("general is listed");
-        general.channel.archived = true;
-        chat.notice = "This channel is archived — reactions are closed.".into();
-        cx.notify();
-    });
-    cx.run_until_parked();
-    for id in [
-        "chat-room-notice",
-        "chat-room-write-refusal",
-        "chat-thread-write-refusal",
-    ] {
-        let Some(wire::Node::Container(bar)) = cx.find(id) else {
-            panic!("{id} must be drawn");
-        };
-        let Some(wire::Node::Container(words)) = bar.children.first() else {
-            panic!("{id} leads with its words");
-        };
-        assert_eq!(
-            cx.styles()[words.style].min_size.width,
-            Some(px(0.).into()),
-            "{id} lets its words shrink to the pane and wrap"
-        );
-    }
 }

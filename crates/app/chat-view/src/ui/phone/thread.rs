@@ -1,12 +1,10 @@
 //! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards 50/51): "Thread" over the
-//! channel's name, the root, its replies and the composer that replies in it; the same body drawn
-//! under its root when threads open below their message.
+//! channel's name, and the thread conversations-view draws in an embed.
 use view::prelude::*;
 
-use super::{composer, parts, timeline};
-use crate::composer::Target;
+use super::parts;
 use crate::words;
-use crate::{Chat, Pane, Room};
+use crate::{Chat, Room};
 use view::design::Ladder;
 
 pub(super) fn screen(
@@ -28,53 +26,18 @@ pub(super) fn screen(
         Some(info) => page.caption(format!("#{}", info.channel.name)),
         None => page,
     };
-    let Some(root) = chat.thread_beside().map(|thread| thread.root) else {
+    let Some(root) = room.thread else {
         return page.into_any_element();
     };
     page.children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
-        .children(body(chat, room, root, cx, theme, ladder))
+        .child(crate::ui::room::frame(
+            chat,
+            "chat-thread-frame",
+            &room.id,
+            Some(root),
+            cx,
+        ))
         .into_any_element()
-}
-
-pub(crate) fn body(
-    chat: &Chat,
-    room: &Room,
-    root: u64,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Vec<AnyElement> {
-    let pane = Pane::Thread(root);
-    if chat.inline_post().is_some() {
-        return vec![timeline::list(chat, pane, cx, theme, ladder)];
-    }
-    let target = Target::Post {
-        channel: room.id.clone(),
-        thread: Some(root),
-    };
-    let band = composer::band(
-        chat,
-        pane,
-        target,
-        words::REPLY_IN_THREAD,
-        cx,
-        theme,
-        ladder,
-    );
-    vec![
-        timeline::list(chat, pane, cx, theme, ladder),
-        band.into_any_element(),
-    ]
-}
-
-pub(crate) fn replies(
-    chat: &Chat,
-    root: u64,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    timeline::list(chat, Pane::Thread(root), cx, theme, ladder)
 }

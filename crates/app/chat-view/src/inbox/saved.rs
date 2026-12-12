@@ -38,7 +38,7 @@ impl Shown<'_> {
 
 fn is(saved: &SavedMessage, room: &str, seq: u64) -> bool {
     let message = &saved.message;
-    message.seq == seq && crate::message::room_id(message) == room
+    message.seq == seq && crate::place::room_id(message) == room
 }
 
 fn in_a_room(saved: &SavedMessage) -> bool {
@@ -238,8 +238,7 @@ impl Inbox {
     pub(crate) fn saved_shown(&self) -> Vec<Shown<'_>> {
         let removed = |saved: &SavedMessage| {
             let message = &saved.message;
-            (self.removed.iter())
-                .any(|gone| is(gone, &crate::message::room_id(message), message.seq))
+            (self.removed.iter()).any(|gone| is(gone, &crate::place::room_id(message), message.seq))
         };
         let kept = (self.saved.ready().into_iter().flatten())
             .filter(|saved| !removed(saved))
@@ -255,7 +254,7 @@ impl Inbox {
         self.saved_cursor = at;
         let opened = match self.saved_shown().get(at) {
             Some(Shown::Kept(saved)) => {
-                Some((crate::message::room_id(&saved.message), saved.message.seq))
+                Some((crate::place::room_id(&saved.message), saved.message.seq))
             }
             _ => None,
         };

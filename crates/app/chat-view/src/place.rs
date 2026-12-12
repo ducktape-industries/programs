@@ -2,6 +2,11 @@
 //! its channel id or another resource's place by `/` and its root key.
 use conversations::{Address, Part, Resource};
 
+/// The room a message row was posted in, by its root key; empty for another resource's place.
+pub(crate) fn room_id(row: &conversations::MsgRow) -> String {
+    chat::room_of(&row.root_key).unwrap_or_default()
+}
+
 pub(crate) fn of_root_key(root_key: &str) -> String {
     chat::place(&chat::address_of_root_key(root_key))
 }

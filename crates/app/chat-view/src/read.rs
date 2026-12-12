@@ -1,6 +1,7 @@
-//! Read only loaded visible places, keeping a thread independent from its timeline, save in a direct
-//! room, whose timeline in view reads its loaded roots' replies. The host keeps where each room was
-//! read (`host.read_places`); the pane tells it each place it moves (`host.shown`).
+//! Where the reader has read each room: conversations-view says what it has on screen of the open
+//! room (`conversations::frame::Shown`), its timeline and each thread apart, and the room's position
+//! moves to it while the pane is visible. The host keeps where each room was read
+//! (`host.read_places`); the pane tells it each place it moves (`host.shown`).
 use crate::{Chat, state::Page};
 use conversations::ReadPosition;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,8 @@ pub(crate) struct Places {
     pub(crate) notices: BTreeMap<String, u32>,
     #[serde(skip)]
     pub(crate) screen: String,
+    #[serde(skip)]
+    early: BTreeMap<String, conversations::frame::Shown>,
 }
 
 fn dot_position(position: &ReadPosition, seen: Option<u64>) -> ReadPosition {
@@ -133,6 +136,10 @@ impl Chat {
         }
         self.save_reads(cx);
         self.settle(crate::settle::Moved::READS, cx);
+        let early = std::mem::take(&mut self.reads.places.early);
+        for shown in early.into_values() {
+            self.shown_landed(shown, cx);
+        }
         cx.notify();
     }
 
@@ -239,7 +246,7 @@ impl Chat {
             .filter(|_| self.reads.visible)
             .map(
                 |room| match self.thread_beside().filter(|_| thread_visible) {
-                    Some(thread) => format!("{}/{}", room.id, thread.root),
+                    Some(root) => format!("{}/{root}", room.id),
                     None if timeline => room.id.clone(),
                     None => String::new(),
                 },
@@ -267,88 +274,40 @@ impl Chat {
             let held = self.reads.places.seen.entry(room).or_default();
             *held = (*held).max(head);
         }
-        let below = self.threads_below();
-        let mut seen = Vec::new();
-        if let Some(room) = self
-            .room
-            .as_ref()
-            .filter(|room| self.reads.visible && self.reads.places.positions.contains_key(&room.id))
-        {
-            let position = self
-                .reads
-                .places
-                .positions
-                .get_mut(&room.id)
-                .expect("tracked room");
-            if timeline {
-                let to = room
-                    .messages
-                    .ready()
-                    .into_iter()
-                    .flatten()
-                    .filter(|row| row.thread.is_none())
-                    .map(|row| row.seq)
-                    .max();
-                let at_tail = room.at_tail && !room.landed;
-                if let Some(to) = to.filter(|_| at_tail) {
-                    if position.advance(None, to) {
-                        seen.push((room.id.clone(), None));
-                    }
-                    self.reads
-                        .cursors
-                        .insert(room.id.clone(), position.timeline);
-                }
-                if at_tail && chat::is_direct(&room.id) {
-                    let replied = (room.messages.ready().into_iter().flatten())
-                        .filter(|row| row.thread.is_none())
-                        .filter_map(|row| Some((row.seq, row.last_reply_seq?)));
-                    for (root, last) in replied {
-                        if position.advance(Some(root), last) {
-                            seen.push((room.id.clone(), Some(root)));
-                        }
-                    }
-                }
-            }
-            let visible_threads: Vec<&crate::Thread> = match below {
-                true => (room.threads.values())
-                    .filter(|thread| timeline && !self.threads_open.shut(&room.id, thread.root))
-                    .filter(|thread| on_screen_below(&self.timeline_drawn.borrow(), room, thread))
-                    .collect(),
-                false => room
-                    .threads
-                    .values()
-                    .take(1)
-                    .filter(|_| thread_visible)
-                    .collect(),
-            };
-            for thread in visible_threads {
-                let to = thread
-                    .replies
-                    .ready()
-                    .into_iter()
-                    .flatten()
-                    .map(|row| row.seq)
-                    .max();
-                if let Some(to) = to {
-                    let advanced = position.advance(Some(thread.root), to);
-                    if advanced {
-                        seen.push((room.id.clone(), Some(thread.root)));
-                    }
-                }
-            }
-            if !seen.is_empty() {
-                let timeline_rows = room.messages.ready().into_iter().flatten();
-                let replies = (room.threads.values())
-                    .filter_map(|thread| thread.replies.ready())
-                    .flatten();
-                position.advance_through(timeline_rows.chain(replies));
-                self.reads
-                    .cursors
-                    .insert(room.id.clone(), position.timeline);
-            }
-        }
         self.save_reads(cx);
         self.save_seen(cx);
+    }
+
+    pub(crate) fn shown_landed(
+        &mut self,
+        shown: conversations::frame::Shown,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.reads.visible {
+            return;
+        }
+        let id = crate::frame::place_of(&shown.at);
+        if !self.reads.places.loaded {
+            self.reads.places.early.insert(id, shown);
+            return;
+        }
+        let Some(position) = self.reads.places.positions.get_mut(&id) else {
+            return;
+        };
+        let mut moved = false;
+        if let Some(to) = shown.read_to {
+            moved |= position.advance(None, to);
+        }
+        for (root, last) in shown.threads {
+            moved |= position.advance(Some(root), last);
+        }
+        if !moved {
+            return;
+        }
+        self.reads.cursors.insert(id, position.timeline);
+        self.save_reads(cx);
+        self.save_seen(cx);
+        cx.notify();
     }
 
     pub(crate) fn unread(&self, room: &crate::ChannelInfo) -> bool {
@@ -381,17 +340,4 @@ impl Chat {
         let notices = self.notices(&room.channel.id);
         (notices > 0).then(|| notices.to_string())
     }
-}
-
-fn on_screen_below(
-    timeline: &crate::state::Drawn,
-    room: &crate::Room,
-    thread: &crate::Thread,
-) -> bool {
-    let keys = timeline.keys.as_slice();
-    let shown = timeline.shown.start.min(keys.len())..timeline.shown.end.min(keys.len());
-    let mut rows = room.messages.ready().into_iter().flatten();
-    let root = rows.find(|row| row.seq == thread.root);
-    let root_shown = root.is_some_and(|row| keys[shown].contains(&row.message_id));
-    root_shown && thread.scroll == crate::state::ThreadScroll::AtEnd
 }

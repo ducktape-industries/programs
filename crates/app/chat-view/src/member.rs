@@ -6,19 +6,13 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use chat::Principal;
-use conversations::{Block, Group, MlsRow, MsgRow, Op};
+use conversations::{Block, Group, MlsRow, Op};
 use mls_view::mls_keys::{self, Ending, Heard, Keys};
 use view::prelude::*;
 
 use crate::words;
 
 pub(crate) const PAGE: u32 = 200;
-
-const NAMES: mls_keys::Names = mls_keys::Names {
-    device_secret: "seal/device",
-    state_key: "mls/key",
-    state: "mls/state",
-};
 
 pub(crate) struct Rooms;
 
@@ -36,16 +30,15 @@ impl conversations_sealed::Client for Rooms {
     const PROGRAM: &'static str = chat::PROGRAM;
     type Local = Commits;
     type Host = Host;
-    type Kept = mls_keys::Kept;
-    type Keys<'a> = mls_keys::KeptAt<'a, Host>;
+    type Kept = mls_keys::Hosted;
+    type Keys<'a> = mls_keys::Asked<mls_keys::Hosted>;
 
-    async fn open(host: &Host, chain: Vec<u8>, account: u64) -> Result<mls_keys::Kept, Error> {
-        let group_id = <Mls as mls_view::Program>::group_id;
-        mls_keys::Kept::open(host, NAMES, chain, account, group_id).await
+    async fn open(host: &Host, _chain: Vec<u8>, _account: u64) -> Result<mls_keys::Hosted, Error> {
+        mls_keys::Hosted::open(host, chat::PROGRAM).await
     }
 
-    fn keys<'a>(host: &'a Host, kept: &'a mls_keys::Kept) -> mls_keys::KeptAt<'a, Host> {
-        kept.at(host)
+    fn keys<'a>(_host: &'a Host, kept: &'a mls_keys::Hosted) -> mls_keys::Asked<mls_keys::Hosted> {
+        mls_keys::Asked(kept.clone())
     }
 
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
@@ -72,19 +65,6 @@ impl conversations_sealed::Client for Rooms {
 pub(crate) type Mls = conversations_sealed::Sealed<Rooms>;
 pub(crate) type Held = mls_view::Held<Mls>;
 pub(crate) type Slot = mls_view::Slot<Mls>;
-
-pub(crate) async fn agreement(host: &Host, slot: &Slot) -> Result<mls_keys::Agreement, Error> {
-    if let Some(held) = slot.lock().await.as_ref() {
-        return Ok(held.kept.agreement);
-    }
-    let secret = mls_keys::Store::secret(host, NAMES.device_secret).await?;
-    Ok(mls_keys::Agreement::of(secret))
-}
-
-pub(crate) fn sealed_row(row: &MsgRow) -> bool {
-    !row.deleted
-        && matches!(row.blocks.as_slice(), [block] if *block == Block::paragraph(conversations::SEALED))
-}
 
 pub(crate) fn fault(what: impl std::fmt::Display) -> Error {
     Error::new("wrong_state", format!("sealing: {what}"))

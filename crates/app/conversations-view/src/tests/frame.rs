@@ -2,7 +2,8 @@
 //! (`host.frame_tell`) and the thread it asks it to open (`host.frame_ask`).
 use super::*;
 use conversations::frame::{
-    Given, Piece, ROWS, Row, Rows, RowsAsk, SHOWN, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    Given, NamedRoom, NamedRooms, Piece, ROOMS, ROWS, Row, Rows, RowsAsk, SEALED_OPEN, SHOWN,
+    SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameGiven, FrameTell, Framed};
 
@@ -17,13 +18,88 @@ fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
 }
 
 fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
-    let given = borsh::to_vec(&Given { entry, rows: None }).expect("a given encodes");
+    let given = borsh::to_vec(&Given {
+        entry,
+        ..Given::default()
+    })
+    .expect("a given encodes");
     cx.host().stream::<FrameGiven>().send(Framed {
         given,
         hears,
         ..Framed::default()
     });
     cx.run_until_parked();
+}
+
+fn framed_whole(cx: &mut TestAppContext) {
+    let given = borsh::to_vec(&Given {
+        whole: true,
+        ..Given::default()
+    })
+    .expect("a given encodes");
+    cx.host().stream::<FrameGiven>().send(Framed {
+        given,
+        hears: true,
+        ..Framed::default()
+    });
+    cx.run_until_parked();
+}
+
+fn one_reply_under_2() -> Talk {
+    let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(4, 8, "the one reply")
+    });
+    talk
+}
+
+#[test]
+fn a_place_read_whole_tells_each_loaded_roots_last_reply_read_at_its_foot() {
+    let mut told_to = None;
+    let (mut cx, _view, _) = open_on(one_reply_under_2(), |cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    framed(&mut cx, None, true);
+    let apart = told
+        .borrow()
+        .last()
+        .map(shown)
+        .expect("the frame told what it shows");
+    assert_eq!(apart.threads, Vec::new(), "a folded thread stays unread");
+    framed_whole(&mut cx);
+    let whole = told
+        .borrow()
+        .last()
+        .map(shown)
+        .expect("the frame told what it shows");
+    assert_eq!(whole.threads, vec![(2, 4)]);
+}
+
+#[test]
+fn a_frame_at_a_thread_draws_that_thread_alone_and_tells_its_replies_read() {
+    let mut told_to = None;
+    let (mut cx, view, _) = open_on(one_reply_under_2(), |cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    let asked = thread_opened_by(&mut cx, ThreadOpened::Opened);
+    framed(&mut cx, None, true);
+    let thread = crate::place::in_thread(&place(), Some(2));
+    let route = conversations::link::path(&thread, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.alone(), Some(2)));
+    assert!(
+        asked.borrow().is_empty(),
+        "the thread it names is not asked open"
+    );
+    assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
+    assert!(cx.find("chat-message-rows").is_none(), "no timeline");
+    let last = told
+        .borrow()
+        .last()
+        .map(shown)
+        .expect("the frame told what it shows");
+    assert_eq!(last.read_to, None);
+    assert_eq!(last.threads, vec![(2, 4)]);
 }
 
 fn shown(asking: &FrameAsking) -> Shown {
@@ -140,7 +216,7 @@ fn a_given_carrying_fields_this_view_does_not_know_still_stands_its_unread_line(
     let (mut cx, view, _) = opened();
     let mut given = borsh::to_vec(&Given {
         entry: Some(1),
-        rows: None,
+        ..Given::default()
     })
     .expect("a given encodes");
     given.extend([1, 2, 3]);
@@ -196,6 +272,104 @@ fn rows_answered(cx: &mut TestAppContext, rows: Rows) -> Rc<RefCell<Vec<RowsAsk>
     asked
 }
 
+#[test]
+fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash() {
+    let link = "duck://testnet-0a1b2c3d/chat/general";
+    let named = NamedRooms {
+        rooms: vec![NamedRoom {
+            name: "general".into(),
+            link: link.into(),
+            group: Some("jobs".into()),
+            offered: true,
+        }],
+    };
+    let asks = Rc::new(RefCell::new(0));
+    let counted = asks.clone();
+    let (mut cx, view, _) = opened_with(|cx| {
+        cx.host().handle::<FrameAsk>(move |asking| {
+            assert_eq!(asking.kind, ROOMS);
+            *counted.borrow_mut() += 1;
+            Ok(borsh::to_vec(&named).expect("rooms encode"))
+        });
+    });
+    let given = |rooms| {
+        let given = Given {
+            rooms,
+            ..Given::default()
+        };
+        let given = borsh::to_vec(&given).expect("a given encodes");
+        Framed {
+            given,
+            hears: true,
+            ..Framed::default()
+        }
+    };
+    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.run_until_parked();
+    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.run_until_parked();
+    assert_eq!(*asks.borrow(), 1, "one revision is asked once");
+    let offered = view.read(|chat| chat.naming_choices('#', ""));
+    let [room] = offered.as_slice() else {
+        panic!("the one named room: {offered:?}");
+    };
+    assert_eq!(room.token, format!("[#general]({link})"));
+    assert_eq!(room.group.as_deref(), Some("jobs"));
+    cx.host().stream::<FrameGiven>().send(given(2));
+    cx.run_until_parked();
+    assert_eq!(*asks.borrow(), 2, "a moved revision is asked again");
+}
+
+#[test]
+fn a_sealed_row_its_embedder_could_not_open_is_asked_again_once_the_seal_moves() {
+    let talk = Talk::new();
+    talk.sealing.borrow_mut().push(at().resource);
+    talk.rows.borrow_mut().push(MsgRow {
+        blocks: vec![conversations::Block::paragraph(conversations::SEALED)],
+        ..row(9, 8, "")
+    });
+    let asks = Rc::new(RefCell::new(Vec::new()));
+    let heard = asks.clone();
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        cx.host().handle::<FrameAsk>(move |asking| {
+            assert_eq!(asking.kind, SEALED_OPEN);
+            let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
+            heard.borrow_mut().push(open.seqs.clone());
+            let rows = open.seqs.iter().map(|seq| (*seq, None)).collect();
+            Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+        });
+    });
+    let given = |seal| {
+        let given = Given {
+            seal,
+            ..Given::default()
+        };
+        let given = borsh::to_vec(&given).expect("a given encodes");
+        Framed {
+            given,
+            hears: true,
+            ..Framed::default()
+        }
+    };
+    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.run_until_parked();
+    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.run_until_parked();
+    assert_eq!(
+        asks.borrow().as_slice(),
+        [vec![9]],
+        "one seal revision asks once"
+    );
+    view.read(|chat| assert!(chat.sealed(&place())));
+    cx.host().stream::<FrameGiven>().send(given(2));
+    cx.run_until_parked();
+    assert_eq!(
+        asks.borrow().as_slice(),
+        [vec![9], vec![9]],
+        "the moved seal asks again for what it could not open"
+    );
+}
+
 fn hosted_row(key: &str, time: u64) -> Row {
     Row {
         key: key.into(),
@@ -218,8 +392,8 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
     let (mut cx, view, _) = opened_with(|cx| asked_by = Some(rows_answered(cx, rows)));
     let asked = asked_by.expect("the frame's ask is answered");
     let given = borsh::to_vec(&Given {
-        entry: None,
         rows: Some(1),
+        ..Given::default()
     })
     .expect("a given encodes");
     cx.host().stream::<FrameGiven>().send(Framed {
@@ -253,11 +427,7 @@ fn a_frame_handed_no_rows_asks_for_none() {
 }
 
 fn flowing(cx: &mut TestAppContext) {
-    let given = borsh::to_vec(&Given {
-        entry: None,
-        rows: None,
-    })
-    .expect("a given encodes");
+    let given = borsh::to_vec(&Given::default()).expect("a given encodes");
     cx.host().stream::<FrameGiven>().send(Framed {
         given,
         hears: false,

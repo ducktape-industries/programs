@@ -16,78 +16,38 @@ use view::methods::Change;
 use view::methods::Query as Ask;
 use view::methods::{Changes, HostId, HostSession, HostVisible, Session, Submit};
 
-use threads_below::beside_the_room;
-
 mod agents;
-mod answering;
 mod archived;
-mod armored;
-mod attachments;
 mod back;
-mod bursts;
 mod channel_meta;
-mod citations;
-mod context_menus;
-mod copy_image;
-mod cost;
-mod custom_emoji;
 mod deeplink;
-mod details;
 mod dms;
 mod faces;
 mod filters;
-mod find;
 mod folders;
 mod folds;
-mod gallery;
-mod held;
-mod history;
+mod frame;
 mod huddles;
-mod idle;
-mod in_channel;
 mod inbox;
 mod joining;
-mod latest;
-mod link_reads;
-mod measure;
-mod menus;
-mod message;
 mod notices;
-mod origins;
-mod peek;
 mod phone;
 mod placeholders;
 mod places;
 mod policies;
 mod pond;
-mod post_debug;
-mod previews;
-mod quotes;
-mod reader;
 mod revoked;
-mod rich;
 mod room;
+mod room_menus;
 mod rules;
-mod scroll;
-mod sealed;
 mod search;
 mod seen;
-mod shortcuts;
-mod specs;
-mod threads_below;
-mod typing;
-mod walk;
 mod widgets;
-mod working;
-mod writing;
 
 // a room many screens tall: the size the frame-cost guards were taken on
 const ROOM_ROWS: usize = 256;
 
 // The rows a pane `height` tall shows, counted from the row height as `Chat::screenful` does.
-fn screenful(height: f32) -> u64 {
-    (height / view::design::height::ROW as f32).ceil() as u64 + 1
-}
 
 fn page<T>(items: Vec<T>) -> ::chat::PageResponse<T> {
     ::chat::PageResponse {
@@ -160,62 +120,6 @@ fn row(seq: u64, author: u64, text: &str) -> MsgRow {
     }
 }
 
-fn parsed_row(seq: u64, author: u64, text: &str) -> MsgRow {
-    MsgRow {
-        blocks: conversations::parse_message(text),
-        ..row(seq, author, text)
-    }
-}
-
-fn notice_row(seq: u64, author: u64) -> MsgRow {
-    let notice = conversations::Notice {
-        kind: "pod".into(),
-        group: "builds-1".into(),
-        subject: "pod builds-1".into(),
-        link: None,
-        status: conversations::message::Status::Failed,
-        detail: "exit code 1".into(),
-        concerns: Vec::new(),
-    };
-    MsgRow {
-        blocks: vec![conversations::Block::Notice(notice)],
-        ..row(seq, author, "")
-    }
-}
-
-fn with_menu_on(cx: &mut TestAppContext, view: &Entity<Chat>, row: MsgRow) {
-    let seq = row.seq;
-    cx.update(view, |chat, _, cx| {
-        let room = chat.room.as_mut().expect("a room is open");
-        room.messages
-            .ready_mut()
-            .expect("its rows are read")
-            .push(row);
-        chat.menu = Some(Menu {
-            pane: Pane::Timeline,
-            seq,
-            rev: 0,
-            mode: Mode::More,
-            at: (611., 455.),
-        });
-        cx.notify();
-    });
-    cx.run_until_parked();
-}
-
-fn marked_row(seq: u64) -> MsgRow {
-    let text = format!("row {seq}: **bold**, `code` and a [link](https://x.example/{seq})");
-    let even = seq.is_multiple_of(2);
-    let mut row = parsed_row(seq, if even { 7 } else { 8 }, &text);
-    row.reply_count = seq % 3;
-    row.reactions = vec![conversations::Reaction {
-        emoji: "👍".into(),
-        count: seq,
-        reacted_by_me: even,
-    }];
-    row
-}
-
 fn reactors(seqs: Vec<u64>) -> Answer {
     let by = vec![Principal::Account(7), Principal::Account(10)];
     Answer::Talk(conversations::Reply::Reactors(
@@ -247,9 +151,11 @@ fn quiet_methods(cx: &mut TestAppContext) {
             listed_from: None,
         })
     });
-    // an app that signs no device statement yet: nothing seals
+    // an app that signs no device statement and holds no member yet: nothing seals
     cx.host()
         .refuse::<KeySign>("unknown_request", "unknown request `key.sign`");
+    cx.host()
+        .refuse::<view::methods::KeyMls>("unknown_request", "unknown request `key.mls`");
     cx.host()
         .refuse::<view::methods::LinkRead>("unsupported", "no link is read here");
     let _ = cx.host().stream::<LiveTracks>();
@@ -410,7 +316,7 @@ fn none_narrowed() -> identity::Reply {
 
 fn configure(cx: &mut TestAppContext) {
     quiet_methods(cx);
-    beside_the_room(cx);
+    cx.host().handle::<view::methods::FrameAnswer>(|_| Ok(()));
     cx.host()
         .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
     answer_both(&cx.host(), rooms_alone(|query| Ok(chat_reply(query))));
@@ -777,22 +683,6 @@ fn threaded_shown(
     answer_threads(cx, head, message, in_timeline);
 }
 
-fn threaded_counting_replies(
-    cx: &TestAppContext,
-    head: u64,
-    thread: impl Fn(u64) -> Option<u64> + 'static,
-) {
-    let message = move |seq: u64| MsgRow {
-        thread: thread(seq),
-        reply_count: (1..=head)
-            .filter(|reply| thread(*reply) == Some(seq))
-            .count() as u64,
-        height: seq,
-        ..row(seq, 7 + seq % 2, &format!("row {seq}"))
-    };
-    answer_threads(cx, head, message, |_| false);
-}
-
 fn answer_threads(
     cx: &TestAppContext,
     head: u64,
@@ -904,24 +794,6 @@ fn listed_here(query: &conversations::Query) -> Result<(), view::host::Error> {
     }
 }
 
-fn reach_first(cx: &mut TestAppContext, view: &Entity<Chat>) {
-    cx.simulate_range("chat-message-list", 0..10);
-    let sensor = view.read(|chat| crate::listing::first_row(chat, Pane::Timeline));
-    cx.simulate_bounds(&sensor, (0., 0.), (400., 26.));
-    cx.run_until_parked();
-}
-
-fn scrolled_to(view: &Entity<Chat>, pane: Pane) -> Option<usize> {
-    view.read(|chat| {
-        let drawn = chat.drawn(pane).borrow();
-        let state = drawn
-            .list
-            .as_ref()
-            .map(|(_, state)| state.logical_scroll_top());
-        state.map(|top| top.item_ix)
-    })
-}
-
 fn session() -> Session {
     Session {
         signer: "0102".into(),
@@ -938,19 +810,6 @@ fn seat(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn unfolded(cx: &mut TestAppContext, id: &str) -> Option<String> {
-    let unfold = format!("{id}-unfold");
-    let shut = !matches!(cx.find(id), Some(wire::Node::Embed { .. }));
-    if shut && cx.find(&unfold).is_some() {
-        cx.simulate_click(&unfold);
-        cx.run_until_parked();
-    }
-    match cx.find(id) {
-        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
-        _ => None,
-    }
-}
-
 fn restored(cx: &TestAppContext) -> (TestAppContext, Entity<Chat>) {
     let bytes = cx.snapshot().unwrap();
     let mut restored = TestAppContext::new();
@@ -958,22 +817,6 @@ fn restored(cx: &TestAppContext) -> (TestAppContext, Entity<Chat>) {
     let view = restored.restore::<Chat>(&bytes).unwrap();
     restored.run_until_parked();
     (restored, view)
-}
-
-fn thread(cx: &mut TestAppContext, view: &Entity<Chat>, root: u64) {
-    cx.update(view, |chat, _, cx| {
-        cx.notify();
-        chat.reply_in_thread(root, cx);
-    });
-    cx.run_until_parked();
-}
-
-fn edit(cx: &mut TestAppContext, view: &Entity<Chat>, seq: u64) {
-    cx.update(view, |chat, window, cx| {
-        cx.notify();
-        chat.open_menu(Pane::Timeline, seq, 0, Mode::Editing, window, cx);
-    });
-    cx.run_until_parked();
 }
 
 fn opened() -> (TestAppContext, Entity<Chat>) {
@@ -1044,103 +887,6 @@ fn posted(channel: &str) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn a_block_whose_rereads_land_the_same_rows_draws_nothing() {
-    let (mut cx, _) = opened();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    let changes_talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
-    assert!(cx.has_text("hello"), "{:?}", cx.texts());
-    let asked_both = |cx: &TestAppContext| {
-        cx.host().requests::<Ask<::chat::Chat>>().len()
-            + (cx.host().requests::<Ask<::conversations::Conversations>>()).len()
-    };
-    let (asked, renders) = (asked_both(&cx), cx.renders());
-    changes_talk.send(block(4, posted("general")));
-    let roster = chat::tables::MEMBERS.key(&("general".to_owned(), Principal::Account(9)));
-    changes.send(block(4, vec![roster]));
-    cx.run_until_parked();
-    let reread = asked_both(&cx);
-    assert!(
-        reread >= asked + 3,
-        "the list, the rows and the roster: {reread}"
-    );
-    assert_eq!(cx.renders(), renders, "the same rows drew nothing");
-    let lists = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask<Identity>>();
-        let list = |query: &&identity::Query| matches!(query, identity::Query::List { .. });
-        asked.iter().filter(list).count()
-    };
-    let listed = lists(&cx);
-    let identity = cx.host().stream::<Changes<Identity>>();
-    identity.send(block(5, vec![identity::tables::ACCOUNTS.key(&9u64)]));
-    cx.run_until_parked();
-    assert_eq!(
-        lists(&cx),
-        listed,
-        "a block that wrote one account reads it alone"
-    );
-    let asked = cx.host().requests::<Ask<Identity>>();
-    assert!(
-        asked.contains(&identity::Query::Get { number: 9 }),
-        "{asked:?}"
-    );
-    assert_eq!(cx.renders(), renders, "the same names drew nothing");
-}
-
-#[test]
-fn a_block_re_reads_only_the_tables_it_wrote_to() {
-    let (mut cx, _) = opened();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    let changes_talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
-    let counts = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask<::chat::Chat>>();
-        let talked = cx.host().requests::<Ask<::conversations::Conversations>>();
-        let count = |pick: fn(&Query) -> bool| asked.iter().filter(|query| pick(query)).count();
-        let read = |pick: fn(&conversations::Query) -> bool| {
-            talked.iter().filter(|query| pick(query)).count()
-        };
-        (
-            count(|query| matches!(query, Query::Channels { .. })),
-            count(|query| matches!(query, Query::Channel { .. })),
-            read(|query| matches!(query, conversations::Query::Roots { .. })),
-            count(|query| matches!(query, Query::Members { .. })),
-            count(|query| matches!(query, Query::Member { .. })),
-        )
-    };
-    let (list, room, rows, roster, seat) = counts(&cx);
-    let seated = chat::tables::MEMBERS.key(&("general".to_owned(), Principal::Account(9)));
-    changes.send(block(4, vec![seated]));
-    cx.run_until_parked();
-    assert_eq!(
-        counts(&cx),
-        (list, room, rows, roster, seat + 1),
-        "a member seated reads that seat alone"
-    );
-    changes_talk.send(block(5, posted("general")));
-    cx.run_until_parked();
-    assert_eq!(
-        counts(&cx),
-        (list, room, rows + 1, roster, seat + 1),
-        "a message posted"
-    );
-    let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
-    let general = conversations::Query::Newest {
-        resources: vec![::chat::room("general")],
-    };
-    assert!(asked.contains(&general), "{asked:?}");
-    changes.send(None);
-    cx.run_until_parked();
-    assert_eq!(
-        counts(&cx),
-        (list + 1, room, rows + 2, roster + 1, seat + 1),
-        "a reopened link"
-    );
-}
-
-#[test]
 fn export_chat_screens() {
     let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
         return;
@@ -1175,27 +921,4 @@ fn person(number: u64, name: &str) -> chat::Profile {
         name: name.into(),
         kind: chat::Kind::User,
     }
-}
-
-// j-131 message 15's table as it was typed, under a heading, then a fenced
-// block: what the markdown screens show.
-const TYPED_TABLE: &str = "## First macOS table
-| footprint share (MiB) | idle | chat + 5 rooms | Δ |
-|---|---|---|---|
-| **total** (phys_footprint, matches Activity Monitor) | 104.8 | 151.3 | +46.5 |
-| heap, dirty pages of the malloc regions | 30.9 | 60.6 | +29.7 |
-| ↳ of which the allocator says is in use | 24.3 | 35.7 | +11.4 |
-| GPU (OS regions: IOAccelerator + IOSurface), dirty | 54.0 | 63.5 | +9.5 |
-| untagged anonymous (wasm memory), dirty | 1.4 | 8.4 | +7.0 |
-| ↳ chat/1 view, linear memory resident | — | 7.2 | |
-| notifiers | 0.5 | 0.5 | |
-| pictures + rasters | 0.0 | 0.8 | |
-The fix is one line, `#[cfg(all(test, target_os = \"linux\"))]`:
-```rust
-#[cfg(all(test, target_os = \"linux\"))]
-fn with_center(x: u32) -> u32 { x * 2 } // dead on macOS
-```";
-
-pub(crate) fn ready<T>(value: T) -> Loadable<crate::stamped::Stamped<T>> {
-    Loadable::Ready(value.into())
 }

@@ -37,6 +37,21 @@ impl Conversation {
         self.layout.viewport.1
     }
 
+    pub(crate) fn alone(&self) -> Option<u64> {
+        self.routed_thread.filter(|_| self.framed)
+    }
+
+    pub(crate) fn inline_post(&self) -> Option<u64> {
+        let room = self.room.as_ref().filter(|_| self.inline)?;
+        let (_, seq) =
+            (self.routed.as_ref()).filter(|(place, seq)| *place == room.id && *seq != 0)?;
+        let rows = room.messages.ready().into_iter().flatten();
+        let root = rows
+            .filter(|row| row.seq == *seq)
+            .find_map(|row| row.thread);
+        Some(root.unwrap_or(*seq))
+    }
+
     pub(crate) fn linear(&self) -> bool {
         let Some(room) = &self.room else {
             return false;
@@ -285,7 +300,11 @@ impl Conversation {
 
     /// The room at its live tail (`land` 0) or around a landing seq.
     pub(crate) fn older_loading(&self) -> bool {
-        self.room.as_ref().is_some_and(|room| room.older.is_some())
+        match (self.room.as_ref(), self.filtered()) {
+            (_, Some(filter)) => filter.pages.is_reading_more(),
+            (Some(room), None) => room.older.is_some(),
+            (None, None) => false,
+        }
     }
 
     pub(crate) fn open_at(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
@@ -296,9 +315,29 @@ impl Conversation {
         self.enter(id, landing, cx);
     }
 
+    pub(crate) fn open_routed(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
+        let landing = match land {
+            0 => Landing::Stood,
+            seq => Landing::Routed(seq),
+        };
+        self.enter(id, landing, cx);
+    }
+
+    pub(crate) fn open_routed_thread(
+        &mut self,
+        id: String,
+        root: u64,
+        land: u64,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_routed(id, land, cx);
+        self.read_thread(root, false, 0, cx);
+    }
+
     fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
         let land = landing.seq();
-        let link = matches!(landing, Landing::Link(_));
+        let routed = matches!(landing, Landing::Routed(_));
+        let link = routed || matches!(landing, Landing::Link(_));
         let viewer = self.viewer();
         let first = self.screenful();
         let same = self.room.as_ref().is_some_and(|room| room.id == id);
@@ -324,6 +363,9 @@ impl Conversation {
             self.copy = None;
             self.hovered = None;
             self.tapped = None;
+        }
+        if same && link && self.land_in_place(land, routed, cx) {
+            return;
         }
         let pending = self.waiting_rows(&id);
         let room = self.room.get_or_insert_default();
@@ -381,7 +423,14 @@ impl Conversation {
                         return;
                     }
                     Some((root, true)) => chat.load_thread(root, false, land, cx),
-                    None => {}
+                    None => {
+                        let its_own_thread = (result.as_ref().ok())
+                            .filter(|_| routed)
+                            .and_then(|rows| root_with_replies(rows, land));
+                        if let Some(root) = its_own_thread {
+                            chat.open_thread(root, cx);
+                        }
+                    }
                 }
                 let room = room_of(chat);
                 if let Ok(rows) = &result {
@@ -506,6 +555,7 @@ impl Conversation {
         self.reread_access(heard, cx);
         self.reread_switches(heard, cx);
         self.reread_seal(heard, cx);
+        self.reread_filter(heard, cx);
         let refused = self.room.as_ref().map(|room| {
             let failed = (room.threads.values()).filter(|thread| thread.replies.failed().is_some());
             let threads: Vec<u64> = failed.map(|thread| thread.root).collect();
@@ -881,6 +931,12 @@ impl Conversation {
 
     /// One older page before the oldest row on screen.
     pub(crate) fn load_older(&mut self, cx: &mut Context<Self>) {
+        if self.inline_post().is_some() {
+            return;
+        }
+        if self.filtered().is_some() {
+            return self.filter_more(cx);
+        }
         match self.room.as_ref().is_some_and(|room| room.landed) {
             true => self.page_landed(Side::Older, cx),
             false => self.page_roots(cx),
@@ -1123,7 +1179,8 @@ impl Conversation {
     fn load_thread(&mut self, root: u64, reply: bool, target: u64, cx: &mut Context<Self>) {
         self.menu = None;
         self.copy = None;
-        let Some(room) = self.room.as_ref().filter(|_| self.reads.hears) else {
+        let asks = self.reads.hears && self.alone() != Some(root);
+        let Some(room) = self.room.as_ref().filter(|_| asks) else {
             return self.read_thread(root, reply, target, cx);
         };
         let at = crate::place::address(&room.id);
@@ -1381,6 +1438,50 @@ impl Conversation {
 
     // a thread opened on a reply reads its pages until the reply is in,
     // then its list opens afresh, on the reply
+    fn land_in_place(&mut self, land: u64, routed: bool, cx: &mut Context<Self>) -> bool {
+        let Some(rows) = self.room.as_ref().and_then(|room| room.messages.ready()) else {
+            return false;
+        };
+        let (row, thread) = match reply_root(rows, land) {
+            Some((root, true)) => (root, Some((root, land))),
+            Some((_, false)) => return false,
+            None if rows.iter().any(|row| row.seq == land) => {
+                let own = root_with_replies(rows, land).filter(|_| routed);
+                (land, own.map(|root| (root, 0)))
+            }
+            None => return false,
+        };
+        let Some(key) = (rows.iter())
+            .find(|held| held.seq == row)
+            .map(|held| held.message_id.clone())
+        else {
+            return false;
+        };
+        let reply = thread.filter(|(_, target)| *target > 0);
+        let room = room_of(self);
+        room.landed = true;
+        room.target = land;
+        room.at_tail = false;
+        room.focused = Some(match reply {
+            Some((root, target)) => (Pane::Thread(root), target),
+            None => (Pane::Timeline, land),
+        });
+        if let Some((root, target)) = thread {
+            self.load_thread(root, false, target, cx);
+        }
+        self.reveal_burst(Pane::Timeline, row);
+        self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::Row(key));
+        if let Some((root, target)) = reply {
+            self.seek(root, cx);
+            self.reveal_burst(Pane::Thread(root), target);
+        }
+        if self.landed_on_head() {
+            self.reached_head();
+        }
+        cx.notify();
+        true
+    }
+
     fn seek(&mut self, root: u64, cx: &mut Context<Self>) {
         let Some(thread) = self.thread(root) else {
             return;
@@ -1675,6 +1776,12 @@ impl Conversation {
 fn reply_root(rows: &[MsgRow], seq: u64) -> Option<(u64, bool)> {
     let root = rows.iter().find(|row| row.seq == seq)?.thread?;
     Some((root, rows.iter().any(|row| row.seq == root)))
+}
+
+fn root_with_replies(rows: &[MsgRow], seq: u64) -> Option<u64> {
+    let row = rows.iter().find(|row| row.seq == seq)?;
+    let has_a_thread = row.thread.is_none() && row.reply_count > 0;
+    has_a_thread.then_some(seq)
 }
 
 impl Thread {
@@ -2191,13 +2298,14 @@ pub(crate) fn thread_of(chat: &mut Conversation, root: u64) -> &mut Thread {
 enum Landing {
     Stood,
     Link(u64),
+    Routed(u64),
 }
 
 impl Landing {
     fn seq(&self) -> u64 {
         match self {
             Landing::Stood => 0,
-            Landing::Link(seq) => *seq,
+            Landing::Link(seq) | Landing::Routed(seq) => *seq,
         }
     }
 }

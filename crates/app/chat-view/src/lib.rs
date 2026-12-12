@@ -1,30 +1,13 @@
-//! Chat: channels, direct messages, threads and search.
-//!
-//! The view's state is one struct per pane (`state.rs`). Rows come from the
-//! `chat` program through its own types (`queries.rs`), are folded with the
-//! name directory into what a frame draws (`message.rs`, `names.rs`) at
-//! render time, and `render` (`ui/`) never mutates: what an event changes
-//! lands in the handlers of `room`, `actions`, `search` and `compose`. The
-//! rich editor is the composer (`composer.rs`, `composer/`), over the SDK's
-//! text field.
-//!
-//! What becomes a notice is chat's NOTIFIER's (`notifier.rs`): the host runs
-//! it once per network, open panes or none, and a pane posts nothing.
+//! Chat: channels, direct messages and search. A room's messages are conversations-view's, drawn in
+//! an embed (`frame.rs`); chat keeps the room list, the room's chrome and its facts: seats, seals,
+//! reads, rules, widgets and notices (`notifier.rs`, run by the host once per network).
 mod actions;
-mod armored;
-mod attach;
-mod bursts;
 mod channel_meta;
 mod choices;
-mod compose;
-mod composer;
-mod copy_picture;
-mod custom;
-mod emoji;
 mod filed;
 mod filters;
-mod find;
 mod folds;
+mod frame;
 mod heard;
 mod huddles;
 mod inbox;
@@ -32,49 +15,33 @@ mod joining;
 mod kept;
 mod links;
 mod listed;
-mod listing;
-mod markup;
 mod member;
-mod message;
 mod names;
 mod notices;
 mod notifier;
-mod origins;
-mod peek;
 mod place;
 mod policies;
-mod post_debug;
-mod previews;
-mod program_schema;
+mod posting;
 mod queries;
-mod quoting;
 mod read;
 mod room;
 mod room_list;
 mod room_menu;
 mod rooms;
 mod rules;
-mod saved;
 mod sealing;
 mod search;
 mod session;
 mod settings;
 mod settle;
-mod shortcuts;
-mod snippets;
-mod specs;
-mod stamped;
 mod state;
-mod switches;
 mod threads_open;
 mod titles;
 mod trail;
-mod typing;
 mod ui;
 mod watch;
 mod widget;
 mod words;
-mod working;
 
 pub use listed::ChannelInfo;
 pub use notifier::ChatNotices;
@@ -93,7 +60,6 @@ impl View for Chat {
     const TINT: Tint = Tint::Blue;
     const CREATES: &'static [&'static str] = &[words::CHAT];
     const CAPABILITIES: &'static [Capability] = &[
-        // the heads' time: which day "Today" is
         Capability::Chain,
         Capability::Program,
         Capability::Op,
@@ -103,30 +69,19 @@ impl View for Chat {
         Capability::Clipboard,
         Capability::Notify,
         Capability::Store,
-        // a file object, read for the chunks Save hands the host
         Capability::Blob,
         Capability::File,
         Capability::Key,
         Capability::Sound,
     ];
-    // at 480 an agent message's head line is cut at the room's edge
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
-    // the room list, the room and a thread open beside it, none squeezed
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
     const TAKES: &'static [&'static str] = &["chat/room"];
 
-    /// Follows the host and reads what the screen shows: on a first mount,
-    /// and again after a snapshot, whose in-flight work it parks.
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // in hand from the first tick: a room read before any frame is sized by it
         self.take_viewport(window);
-        for draft in self.drafts.values_mut() {
-            draft.adopt_in_flight();
-        }
-        self.menu = None;
-        self.copy = None;
+        self.room_menu = None;
         self.watch(cx);
-        self.follow_held(cx);
         cx.follow::<view::methods::WatchCreateAsks>((), |chat, ask, cx| match ask {
             Ok(ask) => chat.create_asked(ask, cx),
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
@@ -134,22 +89,19 @@ impl View for Chat {
         })
         .detach();
         self.seat_inbox(window, cx);
-        self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
         }
         self.load_names(cx);
-        self.load_emojis(cx);
         self.load_stored(cx);
         if self.channels.is_idle() {
             self.load_channels(cx);
         }
         if let Some(room) = &self.room {
-            let id = room.id.clone();
-            let threads: Vec<u64> = room.threads.keys().copied().collect();
-            self.open(id, cx);
-            for root in threads {
-                self.reply_in_thread(root, cx);
+            let (id, thread) = (room.id.clone(), room.thread);
+            self.open(id.clone(), cx);
+            if let Some(root) = thread {
+                self.open_thread_beside(id, root, cx);
             }
         }
         let unanswered = !self.search.query.is_empty() && self.search.hits.is_idle();
@@ -162,7 +114,6 @@ impl View for Chat {
 
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.find_fresh();
         if self.take_viewport(window) {
             self.settle(settle::Moved::VIEWPORT, cx);
         }
@@ -175,7 +126,6 @@ impl Render for Chat {
 }
 
 impl Chat {
-    // The pane's size, as the host lays the frame out.
     fn take_viewport(&mut self, window: &Window) -> bool {
         let size = window.viewport_size();
         let viewport: (f32, f32) = (size.width.into(), size.height.into());

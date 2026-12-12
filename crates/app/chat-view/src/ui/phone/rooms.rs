@@ -300,7 +300,7 @@ fn dm_row(
     let peer = &entry.peer;
     let names = chat.names.ready();
     let name = names.map_or_else(|| crate::names::unnamed(peer), |n| n.member(peer));
-    let agent = names.is_some_and(|names| crate::message::agent(names, peer));
+    let agent = names.is_some_and(|names| crate::names::agent(names, peer));
     let id = format!("chat-rooms-dm-{}", crate::names::peer_key(peer));
     let unread = chat.unread(entry.info);
     let tail = div()

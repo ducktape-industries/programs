@@ -7,40 +7,25 @@ use crate::words;
 use crate::{Chat, Page};
 use view::design::Ladder;
 
-mod actions;
 mod browse;
-mod card;
-mod composer;
 mod details;
 mod dm_pick;
-mod message;
 mod new;
 mod parts;
-mod picker;
-pub(crate) mod rich;
 mod room;
 mod rooms;
 mod search;
 mod thread;
-pub(crate) use thread::{body as thread_body, replies as thread_replies};
-mod timeline;
 
 pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let page = page(chat);
-    let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
-        .or_else(|| actions::sheet(chat, cx, &theme, ladder))
-        .or_else(|| actions::reactors(chat, cx, &theme, ladder))
-        .or_else(|| card::sheet(chat, cx, &theme, ladder))
-        .or_else(|| picker::sheet(chat, cx, &theme, ladder))
-        .or_else(|| details::sheet(chat, cx, &theme, ladder))
+    let sheet = details::sheet(chat, cx, &theme, ladder)
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
-        .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
-    let confirm = actions::confirm(chat, cx, &theme, ladder);
     let own_back = !matches!(page, Page::Rooms | Page::Inbox);
-    let back = (own_back || sheet.is_some() || confirm.is_some()).then(|| {
+    let back = (own_back || sheet.is_some()).then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
             chat.back(cx);
             cx.notify();
@@ -71,9 +56,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
                 .on_bounds(placed),
         )
         .into_any_element();
-    let screen = actions::with_confirm(screen, confirm, cx, &theme);
-    let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
-    let fits = matches!(page, Page::Room) && chat.fits_content();
+    let fits = matches!(page, Page::Room) && chat.inline;
     div()
         .id("chat")
         .when(fits, |root| root.w_full())

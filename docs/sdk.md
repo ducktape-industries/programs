@@ -17,8 +17,9 @@ than writing it twice.
   and a host below 44 draws it plain monospace. Inline code is a `Code` mark the host draws.
 - **Tables and headings.** `Block::Table(rows)` (the header row first) and `Block::Heading(level,
   text)` draw through `desktop::block` / `phone::block`, one block at a time, for a view that keeps
-  blocks of its own. chat-view reads its tables (`| … |` lines under a `|---|` row) and `#`
-  headings out of chat's paragraphs this way (`chat-view/src/markup.rs`) and links no parser.
+  blocks of its own. conversations-view reads its tables (`| … |` lines under a `|---|` row) and
+  `#` headings out of a conversation's paragraphs this way (`conversations-view/src/markup.rs`) and
+  links no parser.
 - The crate's [README](../crates/sdk/markdown/README.md) is its contract.
 
 ## Elsewhere in the SDK

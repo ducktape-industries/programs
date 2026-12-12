@@ -1,6 +1,6 @@
-//! A thread open below its message: in a place with threads an indented box under its root, one
-//! grey with it, holding the side pane's body, its replies as tall as they are up to their cap; in
-//! a place without them its replies, drawn as rows in the conversation's own flow under their root.
+//! A thread open below its message, or alone where a frame's address names it: in a place with
+//! threads an indented box under its root holding its replies and reply field (alone, that body
+//! bare); in a place without them its replies, drawn as rows in the conversation's own flow.
 use view::design::{Ladder, space};
 use view::prelude::*;
 
@@ -61,6 +61,24 @@ pub(crate) fn thread(
     Some(below.into_any_element())
 }
 
+pub(crate) fn alone(
+    chat: &Conversation,
+    room: &crate::Room,
+    root: u64,
+    phone: bool,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let Some(thread) = room.threads.get(&root) else {
+        return Vec::new();
+    };
+    match phone {
+        true => super::phone::thread_body(chat, room, root, cx, theme, ladder),
+        false => body(chat, room, thread, cx, theme, ladder),
+    }
+}
+
 pub(crate) fn wrap(
     chat: &Conversation,
     id: &str,
@@ -111,7 +129,7 @@ fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = crate::Pane::Thread(thread_state.root);
-    let list = super::timeline::list(chat, pane, cx, theme, ladder);
+    let list = super::timeline::list(chat, pane, px(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
     if thread_state.replies.is_loading() {
         let loading = div()
@@ -121,6 +139,9 @@ fn body(
             .text_color(theme.muted)
             .child("Loading replies…");
         body.push(loading.into_any_element());
+    }
+    if chat.inline_post().is_some() {
+        return body;
     }
     let field = match chat.write_gate() {
         Some(gate) => {

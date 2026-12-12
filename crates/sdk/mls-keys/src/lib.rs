@@ -9,6 +9,8 @@ mod tests;
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
 
+#[cfg(feature = "view")]
+pub use in_view::{Hosted, HostedTurn};
 pub use kept::{Kept, KeptAt, Names, Store, Turn};
 pub use mls_member;
 

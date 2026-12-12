@@ -73,24 +73,3 @@ fn the_rooms_draw_placeholders_until_they_land() {
     seat(&mut cx);
     busy(&cx, "chat-sidebar-loading", "Loading rooms…");
 }
-
-#[test]
-fn a_rooms_messages_draw_placeholders_until_they_land() {
-    let mut cx = TestAppContext::new();
-    configure(&mut cx);
-    let view = cx.open::<Chat>();
-    seat(&mut cx);
-    cx.host().never::<Ask<::chat::Chat>>();
-    cx.host().never::<Ask<::conversations::Conversations>>();
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
-    busy(&cx, "chat-messages-loading", "Loading messages…");
-    cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().expect("a room is open").messages =
-            super::ready(vec![row(1, 7, "hello")]);
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert!(cx.has_text("hello"));
-    assert!(cx.find("chat-messages-loading").is_none());
-}

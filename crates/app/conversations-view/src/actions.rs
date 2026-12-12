@@ -192,6 +192,7 @@ impl Conversation {
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
+            Control::Fold(id) => self.toggle_fold(pane, &id, cx),
             Control::Replies => self.toggle_thread(seq, cx),
             Control::Thread => {
                 let shown = self.shown(pane).find(|row| row.seq == seq);
@@ -225,11 +226,15 @@ impl Conversation {
         };
         let fetched = room.messages.ready().into_iter().flatten();
         match pane {
-            Pane::Timeline => Box::new(
-                fetched
-                    .chain(&room.pending)
-                    .filter(move |row| room.in_timeline(row)),
-            ),
+            Pane::Timeline => match (self.inline_post(), &room.filter) {
+                (Some(root), _) => Box::new(fetched.filter(move |row| row.seq == root)),
+                (None, Some(filter)) => Box::new(filter.pages.rows().iter().rev()),
+                (None, None) => Box::new(
+                    fetched
+                        .chain(&room.pending)
+                        .filter(move |row| room.in_timeline(row)),
+                ),
+            },
             Pane::Thread(root) => {
                 let Some(thread) = room.threads.get(&root) else {
                     return Box::new(std::iter::empty());
@@ -253,8 +258,8 @@ impl Conversation {
         let rooms = self.rooms();
         let stamps = self.row_stamps(pane);
         let facts = self.post_facts();
-        let held_above =
-            pane == Pane::Timeline && (self.room.as_ref()).is_some_and(|room| room.has_older);
+        let held_above = pane == Pane::Timeline
+            && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
             folded.stamps == stamps
@@ -269,7 +274,7 @@ impl Conversation {
             return folded.messages.clone();
         }
         let mut rows: Vec<MsgRow> = view::keyed(self.shown(pane), |row| row.message_id.clone())
-            .map(|(_, row)| row.clone())
+            .map(|(_, row)| self.opened_row(row))
             .collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
@@ -317,7 +322,7 @@ impl Conversation {
         messages
     }
 
-    fn row_stamps(&self, pane: Pane) -> RowStamps {
+    pub(crate) fn row_stamps(&self, pane: Pane) -> RowStamps {
         let Some(room) = &self.room else {
             return RowStamps::default();
         };
@@ -327,6 +332,8 @@ impl Conversation {
             thread: (pane.root().and_then(|root| room.threads.get(&root)))
                 .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
             in_channel: Some(room.in_channel.stamp()),
+            opened: Some(self.opened.rows.stamp()),
+            filter: room.filter.as_ref().map(|filter| filter.stamp),
         }
     }
 
@@ -472,6 +479,7 @@ impl Conversation {
 
     pub(crate) fn rooms(&self) -> links::Rooms {
         links::Rooms::new(&self.session.chain_id)
+            .with_names(self.named.links())
             .with_quotes(self.quote_spans())
             .with_previews(self.preview_labels())
     }

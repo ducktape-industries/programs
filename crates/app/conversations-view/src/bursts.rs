@@ -38,6 +38,10 @@ fn ranges(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Rang
     };
     let boundary = (pane == Pane::Timeline).then_some(chat.reads.boundary);
     let unread = unread_seq(messages, boundary);
+    let filtered = pane == Pane::Timeline && chat.filtered().is_some();
+    if filtered {
+        return Vec::new();
+    }
     let mut groups = Vec::new();
     let mut at = 0;
     while at < messages.len() {

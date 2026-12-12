@@ -1,67 +1,33 @@
-//! Find in the open room (Cmd/Ctrl+F): the loaded rows holding every word, then the room's older
-//! matches a page at a time from chat's `text_search`, each landed on as a link lands.
-use std::collections::BTreeSet;
+//! Find in the open room on the view SDK's find (Cmd/Ctrl+F): each message a match is a place,
+//! newest first, and past the oldest loaded one the room's older matches come a page at a time
+//! from conversations' `text_search`, each landed on as a link lands.
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
+use view::find::{Find, Step};
 use view::prelude::*;
-use view::{ElementId, HighlightStyle, Keystroke, TextField, UnderlineStyle, Window};
+use view::{ElementId, HighlightStyle, UnderlineStyle, Window};
 
 use crate::Conversation;
 use crate::composer::Target;
 use crate::message::ChatMessage;
 use crate::queries::text_hits;
+use crate::state::{Pane, RowStamps};
 
 pub(crate) const FIELD: &str = "chat-find";
 
-/// The find bar over the open room.
+/// The find over the open room: the SDK's find over messages by seq, each message it has found in
+/// this search with its text, the rows it was laid from, and the room's search past them.
 #[derive(Default)]
-pub(crate) struct Find {
-    pub(crate) draft: TextField,
-    pub(crate) terms: Vec<String>,
-    pub(crate) current: Option<u64>,
-    pub(crate) hits: BTreeSet<u64>,
-    pub(crate) next_page: Option<Vec<u8>>,
-    pub(crate) no_older_page: bool,
-    pub(crate) asking: Option<view::Task<()>>,
-    pub(crate) refusal: Option<String>,
-}
-
-pub(crate) fn asks_to_find(keystroke: &Keystroke) -> bool {
-    let held = &keystroke.modifiers;
-    keystroke.key == "f" && held.platform != held.control && !held.shift && !held.alt
-}
-
-pub(crate) fn holds(blocks: &[conversations::Block], terms: &[String]) -> bool {
-    let folded = conversations::search_terms(&conversations::plain_text(blocks)).join(" ");
-    !terms.is_empty() && terms.iter().all(|term| folded.contains(term.as_str()))
-}
-
-pub(crate) fn found_ranges(text: &str, terms: &[String]) -> Vec<Range<usize>> {
-    let mut folded = String::new();
-    let mut origin: Vec<Range<usize>> = Vec::new();
-    for (at, character) in text.char_indices() {
-        folded.extend(character.to_lowercase());
-        origin.resize(folded.len(), at..at + character.len_utf8());
-    }
-    let mut found: Vec<Range<usize>> = terms
-        .iter()
-        .filter(|term| !term.is_empty())
-        .flat_map(|term| {
-            let origin = &origin;
-            folded
-                .match_indices(term.as_str())
-                .map(move |(at, term)| origin[at].start..origin[at + term.len() - 1].end)
-        })
-        .collect();
-    found.sort_by_key(|range| range.start);
-    let mut merged: Vec<Range<usize>> = Vec::new();
-    for range in found {
-        match merged.last_mut() {
-            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
-            _ => merged.push(range),
-        }
-    }
-    merged
+pub(crate) struct RoomFind {
+    pub(crate) find: Find<u64>,
+    met: BTreeMap<u64, String>,
+    laid: Vec<(Pane, RowStamps)>,
+    next_page: Option<Vec<u8>>,
+    no_older_page: bool,
+    asking: Option<view::Task<()>>,
+    refusal: Option<String>,
 }
 
 /// The words a message's lines mark, and how.
@@ -73,8 +39,7 @@ pub(crate) struct Found {
 
 impl Found {
     pub(crate) fn of(chat: &Conversation, message: &ChatMessage, theme: &Theme) -> Self {
-        let terms = chat.find_terms();
-        let holds_every = !message.deleted && holds(&message.blocks, terms);
+        let holds_every = !message.deleted && chat.find_holds(message.seq);
         let current = message.seq > 0 && chat.find_current() == Some(message.seq);
         let underline = UnderlineStyle {
             thickness: px(1.),
@@ -83,7 +48,7 @@ impl Found {
         };
         Self {
             terms: match holds_every {
-                true => terms.to_vec(),
+                true => chat.find_terms().to_vec(),
                 false => Vec::new(),
             },
             mark: HighlightStyle {
@@ -99,7 +64,7 @@ impl Found {
         text: &str,
         runs: Vec<(Range<usize>, HighlightStyle)>,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
-        let found = found_ranges(text, &self.terms);
+        let found = ::words::found_ranges(text, &self.terms);
         if found.is_empty() {
             return runs;
         }
@@ -135,15 +100,20 @@ impl Found {
 
 impl Conversation {
     pub(crate) fn find_terms(&self) -> &[String] {
-        self.find.as_ref().map_or(&[], |find| &find.terms)
+        self.find.as_ref().map_or(&[], |room| room.find.terms())
     }
 
     pub(crate) fn find_current(&self) -> Option<u64> {
-        self.find.as_ref()?.current
+        let (seq, _) = self.find.as_ref()?.find.landed()?;
+        Some(*seq)
+    }
+
+    pub(crate) fn find_holds(&self, seq: u64) -> bool {
+        (self.find.as_ref()).is_some_and(|room| room.find.holds(&seq))
     }
 
     pub(crate) fn find_open(&mut self, window: &mut Window) {
-        self.find.get_or_insert_with(Find::default);
+        self.find.get_or_insert_with(RoomFind::default);
         window.focus(ElementId::Name(FIELD.into()));
     }
 
@@ -160,54 +130,78 @@ impl Conversation {
     }
 
     pub(crate) fn find_changed(&mut self, cx: &mut Context<Self>) {
-        let Some(find) = self.find.as_mut() else {
+        let Some(room) = self.find.as_mut() else {
             return;
         };
-        let terms = conversations::search_terms(&find.draft.text());
-        if terms == find.terms {
+        if !room.find.retyped() {
             return;
         }
-        *find = Find {
-            draft: std::mem::take(&mut find.draft),
-            terms,
-            ..Find::default()
+        *room = RoomFind {
+            find: std::mem::take(&mut room.find),
+            ..RoomFind::default()
         };
-        if let Some(&newest) = self.find_matches().last() {
-            self.find_land(newest, cx);
+        self.find_lay();
+        let found = (self.find.as_ref()).is_some_and(|room| room.find.count() > 0);
+        if found {
+            self.find_step(true, cx);
         }
     }
 
-    fn find_matches(&self) -> BTreeSet<u64> {
-        let Some(find) = &self.find else {
-            return BTreeSet::new();
+    pub(crate) fn find_fresh(&mut self) {
+        let Some(room) = &self.find else {
+            return;
         };
-        if find.terms.is_empty() {
-            return BTreeSet::new();
+        let stamps = self.find_stamps();
+        if !room.find.terms().is_empty() && room.laid != stamps {
+            self.find_lay();
         }
-        let loaded = self.panes().into_iter().flat_map(|pane| self.shown(pane));
-        loaded
-            .filter(|row| row.seq > 0 && !row.deleted && holds(&row.blocks, &find.terms))
-            .map(|row| row.seq)
-            .chain(find.hits.iter().copied())
+    }
+
+    fn find_stamps(&self) -> Vec<(Pane, RowStamps)> {
+        (self.panes().into_iter())
+            .map(|pane| (pane, self.row_stamps(pane)))
             .collect()
     }
 
-    pub(crate) fn find_step(&mut self, older: bool, cx: &mut Context<Self>) {
-        let matches = self.find_matches();
-        let Some(find) = self.find.as_ref() else {
+    fn find_lay(&mut self) {
+        let stamps = self.find_stamps();
+        let mut loaded = BTreeMap::new();
+        for pane in self.panes() {
+            for row in self.shown(pane) {
+                if (row.seq > 0) & !row.deleted {
+                    let text = conversations::plain_text(&row.blocks);
+                    loaded.entry(row.seq).or_insert(text);
+                }
+            }
+        }
+        let Some(room) = self.find.as_mut() else {
             return;
         };
-        let next = match (older, find.current) {
-            (true, Some(at)) => matches.range(..at).next_back(),
-            (true, None) => matches.last(),
-            (false, Some(at)) => matches.range(at + 1..).next(),
-            (false, None) => None,
+        for (seq, text) in loaded {
+            let holds = !room.find.spans(&text).is_empty();
+            match holds {
+                true => room.met.insert(seq, text),
+                false => room.met.remove(&seq),
+            };
+        }
+        let places: BTreeMap<Reverse<u64>, Vec<Range<usize>>> = (room.met.iter())
+            .map(|(&seq, text)| (Reverse(seq), std::iter::once(0..text.len()).collect()))
+            .collect();
+        room.find
+            .lay(places.into_iter().map(|(Reverse(seq), spans)| (seq, spans)));
+        room.find.set_more(!room.no_older_page);
+        room.laid = stamps;
+    }
+
+    pub(crate) fn find_step(&mut self, older: bool, cx: &mut Context<Self>) {
+        self.find_fresh();
+        let Some(room) = self.find.as_mut() else {
+            return;
         };
-        let further = older && !find.no_older_page && !find.terms.is_empty();
-        match next.copied() {
-            Some(seq) => self.find_land(seq, cx),
-            None if further => self.find_further(cx),
-            None => {}
+        match room.find.step(older) {
+            Step::Landed(seq) => self.find_land(seq, cx),
+            Step::Further => self.find_further(cx),
+            Step::Stayed => {}
         }
     }
 
@@ -222,7 +216,7 @@ impl Conversation {
         if find.asking.is_some() {
             return;
         }
-        let text = find.terms.join(" ");
+        let text = find.find.terms().join(" ");
         let asked = text_hits(
             cx.host(),
             text,
@@ -243,7 +237,11 @@ impl Conversation {
                     find.no_older_page = next.is_none();
                     find.next_page = next;
                     let hits = rows.iter().filter(|row| !row.deleted);
-                    find.hits.extend(hits.map(|row| row.seq));
+                    for row in hits {
+                        let text = conversations::plain_text(&row.blocks);
+                        find.met.insert(row.seq, text);
+                    }
+                    chat.find_lay();
                     chat.find_step(true, cx);
                 }
                 Err(refusal) => find.refusal = Some(design::sentence(&refusal)),
@@ -252,9 +250,6 @@ impl Conversation {
     }
 
     fn find_land(&mut self, seq: u64, cx: &mut Context<Self>) {
-        if let Some(find) = self.find.as_mut() {
-            find.current = Some(seq);
-        }
         for pane in self.panes() {
             let id = self
                 .shown(pane)
@@ -277,25 +272,16 @@ impl Conversation {
     }
 
     pub(crate) fn find_said(&self) -> Option<String> {
-        let find = self.find.as_ref()?;
-        if find.terms.is_empty() {
+        let room = self.find.as_ref()?;
+        if room.find.terms().is_empty() {
             return None;
         }
-        if let Some(refusal) = &find.refusal {
+        if let Some(refusal) = &room.refusal {
             return Some(format!("Couldn’t search further: {refusal}"));
         }
-        if find.asking.is_some() {
+        if room.asking.is_some() {
             return Some("Searching…".to_owned());
         }
-        let matches = self.find_matches();
-        let more = match find.no_older_page {
-            true => "",
-            false => "+",
-        };
-        Some(match find.current {
-            Some(at) => format!("{} of {}{more}", matches.range(at..).count(), matches.len()),
-            None if find.no_older_page => "No matches".to_owned(),
-            None => "None loaded · Enter searches further back".to_owned(),
-        })
+        room.find.said()
     }
 }

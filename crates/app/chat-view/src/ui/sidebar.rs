@@ -237,7 +237,7 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
         dms.push(DrawnDm {
             room: drawn_room(chat, dm.info, open),
             name: names.map_or_else(|| crate::names::unnamed(&peer), |n| n.member(&peer)),
-            agent: names.is_some_and(|n| crate::message::agent(n, &peer)),
+            agent: names.is_some_and(|n| crate::names::agent(n, &peer)),
             peer,
             face,
             active: plain.len() + index == at,
@@ -266,13 +266,6 @@ fn rooms_list(
     // the Menu key or Shift+F10 opens the active room's menu, under its row
     let asked = spots.get(at).cloned();
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
-        if let Some((pane, own)) = chat.own_message_pointed()
-            && let Some(mode) = own.mode_for(&event.keystroke)
-        {
-            chat.layout.press = chat.key_spot(pane);
-            chat.open_menu(pane, own.seq, own.rev, mode, window, cx);
-            return cx.notify();
-        }
         let Some(spot) = &asked else {
             return;
         };
@@ -656,7 +649,7 @@ fn dm_button(
 ) -> impl IntoElement {
     let names = chat.names.ready();
     let name = names.map_or_else(|| crate::names::unnamed(peer), |n| n.member(peer));
-    let agent = names.is_some_and(|n| crate::message::agent(n, peer));
+    let agent = names.is_some_and(|n| crate::names::agent(n, peer));
     let key = crate::names::peer_key(peer);
     let unread = chat.unread(info) && !selected;
     let id = info.channel.id.clone();

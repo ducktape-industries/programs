@@ -56,6 +56,8 @@ pub(crate) struct Seen {
     embeds: (bool, f32),
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
+    fold: crate::folds::Fold,
+    note: Option<String>,
     opened: Vec<String>,
     threaded: bool,
     strip: crate::threads_open::StripShows,
@@ -155,6 +157,8 @@ impl Seen {
                 .into_iter()
                 .map(|link| chat.message_card(&link))
                 .collect(),
+            fold: chat.fold_of(pane, message),
+            note: chat.note_of(&message.id).map(str::to_owned),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             threaded: chat.threaded(pane, seq),
             strip: chat.strip_shows(pane, seq),
@@ -692,18 +696,15 @@ fn content(
     };
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
     let blocks = match message.system.is_some() {
-        true => blocks,
-        false => vec![
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .children(blocks)
-                .into_any_element(),
-        ],
+        true => blocks.into_iter().map(|(_, block)| block).collect(),
+        false => {
+            let column = || div().flex().flex_col().gap_1();
+            vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
+        }
     };
     let proposal = proposal_controls(chat, &message, pane, cells, cx, theme, ladder);
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
+    let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let marked = marks(chat, &message, pane, cells, cx, theme, ladder);
     let reactions = match message.reactions.is_empty() {
         true => None,
@@ -725,11 +726,39 @@ fn content(
         .children(blocks)
         .children(proposal)
         .children(link_cards)
+        .children(fold)
         .children(edited_mark(&message, theme))
+        .children(note_mark(chat, &message, theme))
         .children(marked)
         .children(reactions)
         .children(replies)
         .into_any_element()
+}
+
+fn fold_control(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let said = crate::folds::toggle(chat, pane, message)?;
+    let id = format!("chat-message-{}-fold-toggle", message.id);
+    let control = Control::Fold(message.id.clone());
+    let active = cells.push(control.clone());
+    let click = acts(pane, message.seq, message.rev, control, cx);
+    let button = design::button(id.clone(), said, ladder, theme, click)
+        .kind(design::Kind::Quiet)
+        .small()
+        .item(active);
+    Some(
+        div()
+            .flex()
+            .child(cell(&id, true, button))
+            .into_any_element(),
+    )
 }
 
 fn proposal_controls(
@@ -767,16 +796,19 @@ fn blocks(
     cells: &mut Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     if let Some(post) = &message.system {
-        return vec![program_post(chat, message, post, cells, cx, theme)];
+        return vec![(false, program_post(chat, message, post, cells, cx, theme))];
+    }
+    if let Some(line) = crate::ui::joined::line(message, theme, &design::POINTER) {
+        return vec![(false, line)];
     }
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .cursor_text()
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
     let found = Found::of(chat, message, theme);
@@ -816,6 +848,9 @@ pub(crate) fn drawn(
         carded: None,
     };
     found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
 }
 
 fn found_drawn(
@@ -826,7 +861,7 @@ fn found_drawn(
     found: &Found,
     cx: &mut Context<Conversation>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
@@ -843,9 +878,10 @@ fn found_drawn(
     .into_iter()
     .filter(|(_, piece)| !piece.drawn_by(whose.carded))
     .map(|(index, piece)| {
+        let folds = piece.folds(chat);
         let id = piece.id(key, index);
         let drawn = piece_view(chat, id.clone(), piece, whose, found, cx, theme);
-        nested(&id, depths[index], drawn)
+        (folds, nested(&id, depths[index], drawn))
     })
     .collect()
 }
@@ -893,6 +929,16 @@ fn piece_view(
             .child(markdown::desktop::block(&id, &block, theme, &opens(cx)))
             .into_any_element(),
     }
+}
+
+fn note_mark(chat: &Conversation, message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
+    let note = chat.note_of(&message.id)?;
+    let mark = div()
+        .id(format!("chat-message-{}-note", message.id))
+        .text_size(design::text::CAPTION)
+        .text_color(theme.muted)
+        .child(note.to_owned());
+    Some(mark.into_any_element())
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
@@ -1221,7 +1267,8 @@ fn block_view(
             let summary = rich_line(said_id, &said, names, &chat.custom, found, cx, theme);
             let folded = chat.opened(&key).then(|| {
                 let folded_key = format!("{key}-folded");
-                found_drawn(chat, &folded_key, blocks, whose, found, cx, theme)
+                let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
+                drawn.into_iter().map(|(_, block)| block).collect()
             });
             let summary = summary.into_any_element();
             crate::ui::folded::view(key, label, summary, folded, cx, theme, &design::POINTER)

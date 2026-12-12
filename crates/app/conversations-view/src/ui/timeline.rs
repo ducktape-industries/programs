@@ -8,6 +8,7 @@ use view::prelude::*;
 
 use crate::listing::{Listing, listing};
 use crate::message::{ChatMessage, new_day};
+use crate::tagged::Filter;
 use crate::ui::room::selection_bar;
 use crate::ui::{message, quiet};
 use crate::words;
@@ -21,6 +22,7 @@ use view::{Div, Stateful};
 pub fn list(
     chat: &Conversation,
     pane: Pane,
+    beneath: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -41,6 +43,7 @@ pub fn list(
         && let Some(nothing) = nothing_yet(chat, pane, theme)
     {
         return content
+            .pb(beneath)
             .children(super::hosted::only(chat, pane, cx, theme, ladder))
             .child(nothing)
             .child(crate::working::draw_end(
@@ -55,7 +58,13 @@ pub fn list(
     let timeline = pane == Pane::Timeline;
     let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
     let editing = super::menu::editing(chat, pane, cx);
+    let rows_under_the_list = selecting || editing.is_some();
+    let inset = match rows_under_the_list {
+        true => px(0.),
+        false => beneath,
+    };
     content
+        .when(rows_under_the_list, |el| el.pb(beneath))
         .when(!messages.is_empty(), |el| {
             el.child(
                 div()
@@ -65,10 +74,11 @@ pub fn list(
                     .when(fits, |el| el.flex_initial())
                     .when(!fits, |el| el.flex_1())
                     .min_h(px(0.))
-                    .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
-                    .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
-                        el.child(jump)
-                    })
+                    .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
+                    .when_some(
+                        jump_to_latest(chat, pane, inset, cx, theme, ladder),
+                        |el, jump| el.child(jump),
+                    )
                     .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
                         el.child(older)
                     }),
@@ -82,6 +92,9 @@ pub fn list(
 
 fn nothing_yet(chat: &Conversation, pane: Pane, theme: &Theme) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
+    if let Some(filter) = room.filter.as_ref().filter(|_| pane == Pane::Timeline) {
+        return Some(filtered_nothing(filter, pane, theme));
+    }
     let rows = match pane {
         Pane::Timeline => Some(&room.messages),
         Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
@@ -98,7 +111,7 @@ fn nothing_yet(chat: &Conversation, pane: Pane, theme: &Theme) -> Option<AnyElem
     }
     match pane {
         Pane::Thread(_) => Some(no_replies(theme).into_any_element()),
-        Pane::Timeline => None,
+        Pane::Timeline => Some(intro_row(chat.intro.as_deref()?, theme).into_any_element()),
     }
 }
 
@@ -128,6 +141,7 @@ fn grid(
     chat: &Conversation,
     pane: Pane,
     messages: &Rc<[ChatMessage]>,
+    lead: bool,
     groups: &std::collections::BTreeMap<String, crate::bursts::Burst>,
     state: &ListState,
     cx: &mut Context<Conversation>,
@@ -163,7 +177,7 @@ fn grid(
         let cursor = chat.cursor_mut(pane);
         cursor.id = Some(moved_to[index].id.clone());
         cursor.cell = 0;
-        reveal.scroll_to_reveal_item(index);
+        reveal.scroll_to_reveal_item(index + usize::from(lead));
         cx.notify();
     }))
     .on_move_cell(cx.processor(move |chat, cell: usize, _, cx| {
@@ -233,6 +247,7 @@ fn rows(
     chat: &Conversation,
     pane: Pane,
     _messages: Rc<[ChatMessage]>,
+    inset: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -250,6 +265,7 @@ fn rows(
     let messages = projection.messages;
     let Listing {
         shape,
+        intro,
         bare,
         state,
         unread,
@@ -258,14 +274,18 @@ fn rows(
         busy,
         held_draft,
     } = listing(chat, pane, &messages, cx);
-    let (grid, active_id, cell) = grid(chat, pane, &messages, &groups, &state, cx);
+    let lead = intro.is_some();
+    let (grid, active_id, cell) = grid(chat, pane, &messages, lead, &groups, &state, cx);
     let theme = *theme;
     let shared = message::Shared::of(chat);
     let list = gpui_list(
         shape.id(),
         state,
         cx.processor(move |chat, index: usize, _window, cx| {
-            let at = index;
+            if let Some(text) = intro.as_ref().filter(|_| index == 0) {
+                return intro_row(text, &theme).into_any_element();
+            }
+            let at = index - usize::from(lead);
             let Some(message) = messages.get(at).cloned() else {
                 let after = at - messages.len();
                 if bare && after == 0 {
@@ -376,7 +396,8 @@ fn rows(
     .when(fits, |list| list.flex_initial())
     .when(!fits, |list| list.flex_1())
     .min_h(px(0.))
-    .w_full();
+    .w_full()
+    .pb(inset);
     let grid = grid.flex().flex_col();
     let grid = match fits {
         true => grid.flex_initial(),
@@ -429,6 +450,7 @@ fn marked(
 fn jump_to_latest(
     chat: &Conversation,
     pane: Pane,
+    inset: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -446,7 +468,7 @@ fn jump_to_latest(
         .absolute()
         .left_0()
         .right_0()
-        .bottom_0()
+        .bottom(inset)
         .pb_3()
         .flex()
         .justify_center()
@@ -488,6 +510,31 @@ fn unread_marker(theme: &Theme) -> impl IntoElement {
         .text_color(theme.accent_foreground)
         .child(div().h(px(1.)).flex_1().bg(theme.accent))
         .child("New messages")
+}
+
+fn intro_row(text: &str, theme: &Theme) -> impl IntoElement {
+    div()
+        .id("chat-timeline-intro")
+        .px_6()
+        .pt_6()
+        .pb_3()
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .child(text.to_owned())
+}
+
+fn filtered_nothing(filter: &Filter, pane: Pane, theme: &Theme) -> AnyElement {
+    if filter.pages.is_loading() {
+        return super::placeholders::messages(pane, theme).into_any_element();
+    }
+    let said = match filter.pages.failed() {
+        Some(refusal) => design::sentence(refusal),
+        None => words::no_tagged(&filter.tag),
+    };
+    quiet(said, theme)
+        .id("chat-filter-empty")
+        .p_4()
+        .into_any_element()
 }
 
 fn no_replies(theme: &Theme) -> impl IntoElement {

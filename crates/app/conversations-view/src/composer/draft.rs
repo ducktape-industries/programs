@@ -7,6 +7,7 @@ use super::{Attaching, Outcome, Target, Upload, preview};
 use conversations::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
+use view::methods::{Call, HeldEnd, Submitted};
 use view::{ElementId, Modifiers, TextField, Window, wire};
 use wire::keyboard::{Key, Named};
 
@@ -103,6 +104,12 @@ pub struct Draft {
     pub waiting: Vec<super::Waiting>,
     #[serde(default)]
     pub waits_for_seal: Option<Target>,
+    #[serde(default)]
+    pub calls: Vec<(Call, Send)>,
+    #[serde(default)]
+    pub adopted: Vec<(Call, Send)>,
+    #[serde(skip)]
+    pub unsettled: Vec<(Call, Send)>,
     #[serde(skip)]
     pub minting: bool,
     // what the last frame drew of it, which a change the host shows alone leaves standing
@@ -110,6 +117,8 @@ pub struct Draft {
     pub drawn_as: Option<Drawn>,
     #[serde(skip)]
     pub looks_restyled: u64,
+    #[serde(skip)]
+    pub box_focus: Option<view::FocusHandle>,
 }
 
 /// The part of a draft its composer draws, but for the text the host shows.
@@ -636,7 +645,14 @@ impl Draft {
         self.note_whole = false;
     }
 
+    pub fn sent_call(&mut self, call: Call, send: &Send) {
+        self.calls.push((call, send.clone()));
+    }
+
     pub fn complete_send(&mut self, send: &Send) {
+        if let Some(index) = self.calls.iter().position(|(_, sent)| sent == send) {
+            self.calls.remove(index);
+        }
         let Some(index) = self.in_flight.iter().position(|pending| pending == send) else {
             return;
         };
@@ -644,6 +660,75 @@ impl Draft {
     }
 
     pub fn retire_device_requests(&mut self) {
+        self.retire_uploads();
+        self.calls.clear();
+        let unsettled = std::mem::take(&mut self.unsettled);
+        let adopted = std::mem::take(&mut self.adopted);
+        let held = unsettled.into_iter().chain(adopted).map(|(_, send)| send);
+        let sends: Vec<Send> = std::mem::take(&mut self.in_flight)
+            .into_iter()
+            .chain(held)
+            .collect();
+        for send in sends {
+            self.interrupted(send);
+        }
+    }
+
+    pub fn adopt_in_flight(&mut self) {
+        self.retire_uploads();
+        self.unsettled.append(&mut self.adopted);
+        for (call, send) in std::mem::take(&mut self.calls) {
+            let Some(index) = self.in_flight.iter().position(|pending| *pending == send) else {
+                continue;
+            };
+            self.in_flight.remove(index);
+            self.unsettled.push((call, send));
+        }
+        for send in std::mem::take(&mut self.in_flight) {
+            self.interrupted(send);
+        }
+    }
+
+    pub fn held(&mut self, holding: &[Call], ended: &[HeldEnd]) {
+        for (call, send) in std::mem::take(&mut self.unsettled) {
+            let is_held = holding.contains(&call);
+            let end = ended.iter().find(|end| end.call == call);
+            match (is_held, end) {
+                (true, _) => self.adopted.push((call, send)),
+                (false, Some(end)) => self.settle(send, &end.answer),
+                (false, None) => self.interrupted(send),
+            }
+        }
+    }
+
+    pub fn holds_nothing(&mut self) {
+        for (_, send) in std::mem::take(&mut self.unsettled) {
+            self.interrupted(send);
+        }
+    }
+
+    pub fn ended(&mut self, end: &HeldEnd) -> bool {
+        let Some(index) = self.adopted.iter().position(|(call, _)| *call == end.call) else {
+            return false;
+        };
+        let (_, send) = self.adopted.remove(index);
+        self.settle(send, &end.answer);
+        true
+    }
+
+    fn settle(&mut self, send: Send, answer: &Result<Submitted, view::host::Error>) {
+        if let Some(said) = view::design::failure(answer) {
+            self.note = said;
+            self.failed(send);
+        }
+    }
+
+    fn interrupted(&mut self, send: Send) {
+        self.failed(send);
+        self.note = "A send was interrupted; check the conversation before restoring it".into();
+    }
+
+    fn retire_uploads(&mut self) {
         if let Some((send, _)) = self.queued.take() {
             self.in_flight.push(send);
         }
@@ -659,10 +744,6 @@ impl Draft {
                 let cut = "The upload was cut off; remove the file and attach it again";
                 file.upload = Upload::Failed(cut.into());
             }
-        }
-        for send in std::mem::take(&mut self.in_flight) {
-            self.failed(send);
-            self.note = "A send was interrupted; check the conversation before restoring it".into();
         }
     }
 }
@@ -1360,6 +1441,113 @@ mod tests {
         assert_eq!(restored.body(), "new typing to <@7>");
         assert_eq!(restored.failed_send.as_ref().unwrap().body, "in flight");
         assert!(restored.in_flight.is_empty());
+    }
+
+    fn call(byte: u8) -> Call {
+        Call {
+            target: "conversations".into(),
+            body: vec![byte],
+        }
+    }
+
+    fn sent(body: &str) -> Send {
+        Send {
+            body: body.into(),
+            quote: None,
+            to_channel: false,
+        }
+    }
+
+    fn adopted_after_a_set(sends: &[(&str, Option<u8>)]) -> Draft {
+        let mut draft = Draft::default();
+        for (body, handed) in sends {
+            draft.in_flight.push(sent(body));
+            if let Some(byte) = handed {
+                draft.sent_call(call(*byte), &sent(body));
+            }
+        }
+        let mut restored: Draft =
+            serde_json::from_slice(&serde_json::to_vec(&draft).unwrap()).unwrap();
+        restored.adopt_in_flight();
+        restored
+    }
+
+    #[test]
+    fn a_send_the_host_was_handed_waits_for_its_word_and_one_it_never_was_is_interrupted() {
+        let draft = adopted_after_a_set(&[("handed", Some(1)), ("never", None)]);
+        assert_eq!(draft.unsettled, vec![(call(1), sent("handed"))]);
+        assert_eq!(draft.failed_send.as_ref().unwrap().body, "never");
+        assert!(draft.in_flight.is_empty());
+    }
+
+    #[test]
+    fn a_landed_send_leaves_no_call_to_adopt() {
+        let mut draft = Draft::default();
+        draft.in_flight.push(sent("ok"));
+        draft.sent_call(call(1), &sent("ok"));
+        draft.complete_send(&sent("ok"));
+        assert!(draft.calls.is_empty());
+        assert!(draft.in_flight.is_empty());
+    }
+
+    #[test]
+    fn the_hosts_first_word_keeps_what_it_holds_settles_what_ended_and_parks_the_rest() {
+        let mut draft = adopted_after_a_set(&[
+            ("held", Some(1)),
+            ("landed", Some(2)),
+            ("refused", Some(3)),
+            ("gone", Some(4)),
+        ]);
+        let refusal = view::host::Error::new("not_member", "You are not in this room.");
+        let ended = [
+            HeldEnd {
+                call: call(2),
+                answer: Ok(Submitted::Applied {
+                    frame: [0; 32],
+                    until: 9,
+                    output: Vec::new(),
+                }),
+            },
+            HeldEnd {
+                call: call(3),
+                answer: Ok(Submitted::Refused {
+                    frame: [0; 32],
+                    until: 9,
+                    refusal,
+                }),
+            },
+        ];
+        draft.held(&[call(1)], &ended);
+        assert_eq!(draft.adopted, vec![(call(1), sent("held"))]);
+        assert!(draft.unsettled.is_empty());
+        assert_eq!(draft.failed_send.as_ref().unwrap().body, "refused\ngone");
+    }
+
+    #[test]
+    fn a_held_send_is_settled_once_by_its_end_and_another_views_end_is_not_its_own() {
+        let mut draft = adopted_after_a_set(&[("held", Some(1))]);
+        draft.held(&[call(1)], &[]);
+        let refused = HeldEnd {
+            call: call(1),
+            answer: Err(view::host::Error::new("session_locked", "locked")),
+        };
+        let elsewhere = HeldEnd {
+            call: call(9),
+            ..refused.clone()
+        };
+        assert!(!draft.ended(&elsewhere));
+        assert!(draft.ended(&refused));
+        assert!(!draft.ended(&refused));
+        assert_eq!(draft.failed_send.as_ref().unwrap().body, "held");
+        assert!(draft.adopted.is_empty());
+    }
+
+    #[test]
+    fn a_host_holding_no_writes_parks_every_send_a_former_view_left() {
+        let mut draft = adopted_after_a_set(&[("handed", Some(1))]);
+        draft.holds_nothing();
+        assert!(draft.unsettled.is_empty());
+        assert_eq!(draft.failed_send.as_ref().unwrap().body, "handed");
     }
 
     #[test]

@@ -1,0 +1,348 @@
+//! The room drawn by conversations-view in an embed: what chat hands it (`conversations::frame::Given`)
+//! and its answers to the frame's asks, each read from the room fact chat owns.
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
+use conversations::Address;
+use conversations::frame::{
+    self, Given, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
+    RoomsAsk, SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk, Shown, THREAD_OPEN,
+    ThreadOpen, ThreadOpened,
+};
+use view::methods::{FrameAnswer, FrameAnswering};
+use view::prelude::*;
+
+use crate::posting::Sent;
+use crate::{Chat, InviteAsk, words};
+
+#[derive(Default)]
+pub(crate) struct Frames {
+    pub(crate) opens: BTreeMap<String, Vec<(u64, Vec<u64>)>>,
+    pub(crate) posts: BTreeMap<String, Vec<(u64, PostAsk)>>,
+}
+
+pub(crate) fn answer(host: Host, ask: u64, body: Vec<u8>, cx: &mut Context<Chat>) {
+    let answered = host.ask::<FrameAnswer>(FrameAnswering { ask, body });
+    cx.spawn(async move |_, _| {
+        let _ = answered.await;
+    })
+    .detach();
+}
+
+pub(crate) fn place_of(at: &Address) -> String {
+    let mut place = at.clone();
+    if at.thread().is_some() {
+        place.anchor.pop();
+    }
+    chat::place(&place)
+}
+
+fn unopened(seqs: &[u64]) -> SealedOpened {
+    SealedOpened {
+        rows: seqs.iter().map(|seq| (*seq, None)).collect(),
+    }
+}
+
+fn opened(shown: Vec<crate::sealing::Shown>) -> SealedOpened {
+    let rows = shown.into_iter().map(|row| match row {
+        crate::sealing::Shown::Blocks(seq, blocks) => (seq, Some(blocks)),
+        crate::sealing::Shown::Unopenable(seq) => (
+            seq,
+            Some(vec![conversations::Block::paragraph(
+                words::SEALED_UNOPENED,
+            )]),
+        ),
+        crate::sealing::Shown::Later(seq) => (seq, None),
+    });
+    SealedOpened {
+        rows: rows.collect(),
+    }
+}
+
+impl Chat {
+    pub(crate) fn frame_link(
+        &self,
+        id: &str,
+        root: Option<u64>,
+        seq: Option<u64>,
+    ) -> Option<String> {
+        let at = crate::place::in_thread(id, root);
+        let path = conversations::link::path(&at, seq);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(&self.session.chain_id, conversations::PROGRAM, &path)
+    }
+
+    pub(crate) fn given(&self, id: &str, root: Option<u64>) -> Given {
+        let room = self.room.as_ref().filter(|room| room.id == id);
+        let entry = match root {
+            None => Some(self.reads.boundary).filter(|boundary| *boundary > 0),
+            Some(_) => None,
+        };
+        let posts = chat::is_direct(id) || self.sealed(id);
+        Given {
+            entry,
+            rows: None,
+            fold: self.folds.on,
+            tag: room.and_then(|room| room.filter.clone()),
+            notes: room.map_or(0, |room| room.notes),
+            inline: self.inline,
+            intro: root.is_none().then(|| self.intro()).flatten(),
+            posts,
+            whole: chat::is_direct(id),
+            rooms: self.rooms_named,
+            seal: self.seal_revision(id),
+        }
+    }
+
+    // What this room's member opens moves each time its seal is read again.
+    pub(crate) fn seal_revision(&self, id: &str) -> u64 {
+        self.seals.moved.get(id).copied().unwrap_or(0)
+    }
+
+    // The rooms `#` names moved (the list, where they are filed, a folder's name): the frame asks
+    // them again.
+    pub(crate) fn rooms_moved(&mut self, cx: &mut Context<Self>) {
+        self.rooms_named += 1;
+        cx.notify();
+    }
+
+    // The rooms `#` names in the composer and in a message's words: every listed channel, grouped
+    // by the workspace folder filing it, the rooms a block posted in last first.
+    fn named_rooms(&self) -> NamedRooms {
+        let chain = &self.session.chain_id;
+        let channels = self.channels.ready().into_iter().flatten();
+        let mut rooms: Vec<(Option<String>, Option<u64>, NamedRoom)> = channels
+            .filter(|info| !chat::is_direct(&info.channel.id))
+            .filter_map(|info| {
+                let id = &info.channel.id;
+                let link = crate::links::channel_link(chain, id, None)?;
+                let folder = (self.folder_of(id))
+                    .and_then(|folder| self.folder(folder))
+                    .map(|folder| folder.name.clone());
+                let made_by_people = chat::namespace::program(id).is_none();
+                let room = NamedRoom {
+                    name: info.channel.name.clone(),
+                    link,
+                    group: Some(folder.clone().unwrap_or_else(|| words::CHANNELS.to_owned())),
+                    offered: made_by_people && !info.channel.archived,
+                };
+                Some((folder, self.active.get(id).copied(), room))
+            })
+            .collect();
+        rooms.sort_by_cached_key(|(folder, active, room)| {
+            (folder.clone(), Reverse(*active), room.name.to_lowercase())
+        });
+        let rooms = rooms.into_iter().map(|(_, _, room)| room).collect();
+        NamedRooms { rooms }
+    }
+
+    pub(crate) fn frame(
+        &self,
+        key: &'static str,
+        id: &str,
+        root: Option<u64>,
+        cx: &mut Context<Self>,
+    ) -> Option<view::Embed> {
+        let landing = self.room.as_ref().and_then(|room| match root {
+            None => room.landing,
+            Some(_) => None,
+        });
+        let link = self.frame_link(id, root, landing)?;
+        let given = frame::encode(&self.given(id, root));
+        let asked = cx.listener(|chat: &mut Chat, asked: &view::FrameAsked, _, cx| {
+            chat.frame_asked(asked, cx)
+        });
+        let embed = view::embed(key, link).given(given).on_ask(asked);
+        Some(match self.inline {
+            true => embed.flows(),
+            false => embed,
+        })
+    }
+
+    pub(crate) fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
+        let body = &asked.body;
+        if asked.kind == SHOWN {
+            if let Some(shown) = frame::decode::<Shown>(body) {
+                self.shown_landed(shown, cx);
+            }
+            return;
+        }
+        let Some(ask) = asked.ask else {
+            return;
+        };
+        let host = cx.host();
+        let kind = asked.kind.as_str();
+        let read = match kind {
+            THREAD_OPEN => {
+                frame::decode::<ThreadOpen>(body).map(|open| self.thread_asked(open, cx))
+            }
+            SEND_ASK => frame::decode::<SendAsk>(body).map(|send| self.send_asked(ask, send, cx)),
+            NOTES => frame::decode::<NotesAsk>(body).map(|notes| self.notes_asked(ask, notes, cx)),
+            SEALED_OPEN => frame::decode::<SealedOpen>(body).map(|open| {
+                self.open_asked(ask, place_of(&open.at), open.seqs, cx);
+                None
+            }),
+            ROOMS => {
+                frame::decode::<RoomsAsk>(body).map(|_| Some(frame::encode(&self.named_rooms())))
+            }
+            POST => frame::decode::<PostAsk>(body).map(|post| {
+                self.post_asked(ask, post, cx);
+                None
+            }),
+            _ => None,
+        };
+        match read {
+            Some(Some(answered)) => answer(host, ask, answered, cx),
+            Some(None) => {}
+            None => answer(host, ask, Vec::new(), cx),
+        }
+    }
+
+    fn thread_asked(&mut self, open: ThreadOpen, cx: &mut Context<Self>) -> Option<Vec<u8>> {
+        let opened = match self.threads_below() || open.at.thread().is_some() {
+            true => ThreadOpened::Below,
+            false => {
+                self.open_thread_beside(place_of(&open.at), open.root, cx);
+                ThreadOpened::Opened
+            }
+        };
+        Some(frame::encode(&opened))
+    }
+
+    fn send_asked(&mut self, ask: u64, send: SendAsk, cx: &mut Context<Self>) -> Option<Vec<u8>> {
+        let channel = place_of(&send.at);
+        let missing = self.unseated(&channel, &send.mentions);
+        if missing.is_empty() {
+            return Some(Vec::new());
+        }
+        if let Some(held) = self.invite_ask.take() {
+            answer(cx.host(), held.ask, Vec::new(), cx);
+        }
+        self.invite_ask = Some(InviteAsk {
+            ask,
+            channel,
+            missing,
+        });
+        cx.notify();
+        None
+    }
+
+    fn notes_asked(
+        &mut self,
+        ask: u64,
+        notes: NotesAsk,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<u8>> {
+        let id = place_of(&notes.at);
+        let room = self.room.as_ref().filter(|room| room.id == id);
+        let Some(linked) = room.map(|room| room.linked) else {
+            return Some(frame::encode(&Notes::default()));
+        };
+        let read = crate::queries::deliveries(cx.host(), id.clone(), linked, notes.messages);
+        cx.land(read, move |chat, read, cx| {
+            let (linked, deliveries) = match read {
+                Ok(read) => read,
+                Err(refusal) => {
+                    cx.log_refused("the deliveries", &refusal);
+                    return answer(cx.host(), ask, frame::encode(&Notes::default()), cx);
+                }
+            };
+            if let Some(room) = chat.room.as_mut().filter(|room| room.id == id) {
+                room.linked = Some(linked);
+                if !linked {
+                    room.notes = 0;
+                    cx.notify();
+                }
+            }
+            let notes = deliveries
+                .into_iter()
+                .map(|(message, delivery)| (message, words::delivery(&delivery)))
+                .collect();
+            answer(cx.host(), ask, frame::encode(&Notes { notes }), cx);
+        })
+        .detach();
+        None
+    }
+
+    fn open_asked(&mut self, ask: u64, id: String, seqs: Vec<u64>, cx: &mut Context<Self>) {
+        let Some(seal) = self.seals.rooms.get(&id).cloned() else {
+            self.frames
+                .opens
+                .entry(id.clone())
+                .or_default()
+                .push((ask, seqs));
+            self.read_seal(id, cx);
+            return;
+        };
+        let host = cx.host();
+        let asked = seqs.clone();
+        let read = async move { crate::sealing::shown(&host, &seal, &seqs).await };
+        cx.land(read, move |chat, read, cx| match read {
+            Ok((shown, behind)) => {
+                if behind {
+                    chat.read_seal(id, cx);
+                }
+                answer(cx.host(), ask, frame::encode(&opened(shown)), cx);
+            }
+            Err(refusal) => {
+                cx.log_refused("sealed messages", &refusal);
+                answer(cx.host(), ask, frame::encode(&unopened(&asked)), cx);
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn seal_landed(&mut self, id: &str, sealed: bool, cx: &mut Context<Self>) {
+        if !sealed {
+            return self.seal_unread(id, cx);
+        }
+        *self.seals.moved.entry(id.to_owned()).or_default() += 1;
+        let opens = self.frames.opens.remove(id).unwrap_or_default();
+        for (ask, seqs) in opens {
+            self.open_asked(ask, id.to_owned(), seqs, cx);
+        }
+        let posts = self.frames.posts.remove(id).unwrap_or_default();
+        for (ask, post) in posts {
+            self.post_asked(ask, post, cx);
+        }
+    }
+
+    pub(crate) fn seal_unread(&mut self, id: &str, cx: &mut Context<Self>) {
+        let opens = self.frames.opens.remove(id).unwrap_or_default();
+        for (ask, seqs) in opens {
+            answer(cx.host(), ask, frame::encode(&unopened(&seqs)), cx);
+        }
+    }
+
+    fn post_asked(&mut self, ask: u64, post: PostAsk, cx: &mut Context<Self>) {
+        let channel = place_of(&post.at);
+        let route = self.route(&channel, cx);
+        let op = conversations::Op::Post {
+            at: post.at.clone(),
+            message_id: post.message_id.clone(),
+            blocks: post.blocks.clone(),
+            in_timeline: post.in_timeline,
+        };
+        let host = cx.host();
+        let sent =
+            async move { Ok::<Sent, Error>(crate::posting::deliver(&host, &route, op).await) };
+        cx.land(sent, move |chat, sent, cx| {
+            let posted = match sent {
+                Ok(Sent::Landed) => Posted::Taken,
+                Ok(Sent::Held(said)) => {
+                    chat.notice = said;
+                    chat.frames
+                        .posts
+                        .entry(channel)
+                        .or_default()
+                        .push((ask, post));
+                    return cx.notify();
+                }
+                Ok(Sent::Refused(said)) => Posted::Refused(said),
+                Err(refusal) => Posted::Refused(design::sentence(&refusal)),
+            };
+            answer(cx.host(), ask, frame::encode(&posted), cx);
+        })
+        .detach();
+    }
+}

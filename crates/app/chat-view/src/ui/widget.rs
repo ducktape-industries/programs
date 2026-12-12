@@ -3,6 +3,8 @@
 //! section of its details. Reads the widgets the open room names; writes the fold and the pane.
 mod sections;
 
+use std::rc::Rc;
+
 use serde_json::Value;
 use view::design::Ladder;
 use view::prelude::*;
@@ -290,7 +292,7 @@ pub(crate) fn body(
     };
     if widget.view.kind == Kind::Text {
         return match text.as_ref().map(|text| &text.text) {
-            Some(Ok(markdown)) => markdown_view(chat, slot, markdown, cx, theme, ladder),
+            Some(Ok(said)) => markdown_view(chat, slot, said, cx, theme, ladder),
             Some(Err(why)) => quiet("empty", why.clone(), theme.muted),
             None => quiet("empty", widget.view.nothing(), theme.muted),
         };
@@ -319,29 +321,32 @@ pub(crate) fn body(
     }
 }
 
-// A file's markdown as chat draws a message's: chat's own parse, a block
-// each, in the slot's tree's style.
+// A file's markdown as chat reads a message's, drawn as the markdown crate draws a document.
 fn markdown_view(
     chat: &Chat,
     slot: Slot,
-    markdown: &str,
+    said: &str,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let parsed = conversations::parse_message(markdown);
-    let id = key(slot, "text");
-    let blocks = match ladder.touch {
-        true => crate::ui::phone::rich::drawn(chat, &id, &parsed, None, cx, theme, ladder),
-        false => crate::ui::message::drawn(chat, &id, &parsed, None, cx, theme),
+    let unnamed = conversations::view::Names::empty();
+    let names = chat.names.ready().unwrap_or(&unnamed);
+    let parsed = conversations::parse_message(said);
+    let mentions = conversations::document::Mentions::NameOnly;
+    let document = conversations::document::read(&parsed, names, mentions);
+    let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
+        chat.open_link(link.clone(), cx);
+    }));
+    let name = key(slot, "text");
+    let drawn = match ladder.touch {
+        true => markdown::phone::markdown(&name, &document, &on_link, ladder, theme),
+        false => markdown::desktop::render_blocks(&name, &document, theme, &on_link),
     };
     div()
-        .id(key(slot, "text"))
-        .flex()
-        .flex_col()
-        .gap(design::space::XS)
+        .id(name)
         .text_type(ladder.body)
-        .children(blocks)
+        .child(drawn)
         .into_any_element()
 }
 

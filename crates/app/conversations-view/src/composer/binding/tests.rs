@@ -43,6 +43,7 @@ impl Render for ComposerView {
             true,
             false,
             &choices,
+            &|_| None,
             cx,
             |view, event, window, cx| {
                 view.events.push(match &event {
@@ -103,6 +104,7 @@ fn lowered_styled(
             true,
             false,
             choices,
+            &|_| None,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -281,6 +283,25 @@ fn a_restored_mention_draft_is_a_new_document_with_its_mention_as_a_span() {
 }
 
 #[test]
+fn a_held_send_reads_as_waiting_with_nothing_to_restore() {
+    let choices = roster();
+    let mut draft = caret("", 0);
+    draft.held_sends.push(crate::composer::draft::HeldSend {
+        send: Send {
+            body: "later".into(),
+            quote: None,
+            to_channel: false,
+        },
+        files: Vec::new(),
+        message: None,
+        why: "this device's key isn't on the network yet".into(),
+    });
+    let root = lowered(&draft, "c", &choices);
+    assert!(node(&root, "c/held").is_some());
+    assert!(node(&root, "c/restore").is_none());
+}
+
+#[test]
 fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
     let choices = roster();
     let mut draft = caret("@A", 2);
@@ -407,6 +428,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             false,
             false,
             &roster(),
+            &|_| None,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -668,6 +690,7 @@ impl Render for LazyDraft {
             true,
             false,
             &[],
+            &|_| None,
             cx,
             |view: &mut LazyDraft, event, window, cx| {
                 let draft = view.draft.get_or_insert_default();
@@ -753,4 +776,151 @@ fn a_mention_choice_carries_its_hint() {
     assert!(node(&root, "c/mention/<@2>/hint").is_some());
     assert!(clickable(&root, "c/mention/<@2>").is_some(), "still picked");
     assert!(node(&root, "c/mention/<@1>/hint").is_none());
+}
+
+#[test]
+fn the_field_and_its_controls_are_one_row_with_send_last() {
+    let (root, styles) = drawn_styled(&caret("hello", 5));
+    let row = parent_of(&root, "c/controls").expect("the controls sit in a row");
+    let keys: Vec<Option<&str>> = row.children().iter().map(wire::Node::key).collect();
+    assert_eq!(keys, [Some("c/text"), Some("c/controls")]);
+    let style = &styles[row.style().expect("a styled row")];
+    assert_eq!(style.flex_direction, None, "a row, not a column");
+    let controls = node(&root, "c/controls").unwrap();
+    let order: Vec<Option<&str>> = controls.children().iter().map(wire::Node::key).collect();
+    assert_eq!(order, [Some("c/attach"), Some("c/send")]);
+    assert!(node(&root, "c/armor").is_none(), "no lock");
+}
+
+#[test]
+fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
+    let (root, _, _) = testing::lower(|cx| {
+        view(
+            &caret("hello", 5),
+            "c",
+            "Reply",
+            "Reply in thread",
+            "Send",
+            None,
+            true,
+            true,
+            &[],
+            &|_| None,
+            cx,
+            |_: &mut ComposerView, _, _, _| {},
+        )
+    });
+    let controls = node(&root, "c/controls").expect("the controls are drawn");
+    let order: Vec<Option<&str>> = controls.children().iter().map(wire::Node::key).collect();
+    assert_eq!(order, [Some("c/attach"), Some("c/send")]);
+    let field_row = parent_of(&root, "c/controls").expect("the field's row");
+    let keys: Vec<Option<&str>> = field_row.children().iter().map(wire::Node::key).collect();
+    assert_eq!(keys, [Some("c/text"), Some("c/controls")]);
+    let column = parent_of(&root, "c/to-channel").expect("the share row is drawn");
+    let rows = column.children();
+    let field_at = rows
+        .iter()
+        .position(|row| std::ptr::eq(row, field_row))
+        .expect("the field's row and the share row are rows of one column");
+    assert_eq!(rows[field_at + 1].key(), Some("c/to-channel"));
+    assert!(format!("{root:?}").contains("Share to channel"));
+}
+
+fn parent_of<'a>(root: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
+    if root.children().iter().any(|child| child.key() == Some(key)) {
+        return Some(root);
+    }
+    root.children()
+        .iter()
+        .find_map(|child| parent_of(child, key))
+}
+
+fn keyed<'a>(node: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
+    if node.key() == Some(key) {
+        return Some(node);
+    }
+    node.children().iter().find_map(|child| keyed(child, key))
+}
+
+fn path_to<'a>(node: &'a wire::Node, key: &str) -> Option<Vec<&'a wire::Node>> {
+    if node.key() == Some(key) {
+        return Some(vec![node]);
+    }
+    node.children().iter().find_map(|child| {
+        let mut path = path_to(child, key)?;
+        path.insert(0, node);
+        Some(path)
+    })
+}
+
+#[test]
+fn one_box_holds_field_and_controls_and_lights_while_focus_is_inside_it() {
+    let mut accent = None;
+    let (root, styles, _) = testing::lower(|cx| {
+        accent = Some(cx.global::<Theme>().accent);
+        let mut draft = caret("hello", 5);
+        draft.box_focus = Some(cx.focus_handle());
+        view(
+            &draft,
+            "c",
+            "New message",
+            "Message #general",
+            "Send",
+            None,
+            true,
+            false,
+            &[],
+            &|_| None,
+            cx,
+            |_: &mut ComposerView, _, _, _| {},
+        )
+    });
+    testing::assert_accessible(&root);
+    let the_box = keyed(&root, "c/box").expect("the composer's one box");
+    assert!(
+        keyed(the_box, "c/controls").is_some(),
+        "Attach and Send sit inside the box"
+    );
+    let path = path_to(the_box, "c/editor").expect("the field sits in the box");
+    for inner in &path[1..path.len() - 1] {
+        let wire::Node::Container(wire::ContainerNode { style, .. }) = inner else {
+            continue;
+        };
+        let drawn = styles.get(*style).expect("a node's style is in the table");
+        let edges = &drawn.border_widths;
+        assert!(
+            [&edges.top, &edges.right, &edges.bottom, &edges.left]
+                .iter()
+                .all(|edge| edge.is_none()),
+            "no box inside the box: nothing between it and the field draws an edge"
+        );
+    }
+    let wire::Node::Container(wire::ContainerNode {
+        interactivity: Some(interactivity),
+        ..
+    }) = the_box
+    else {
+        panic!("the box is a container that hears focus")
+    };
+    assert!(
+        interactivity.focus_handle.is_some(),
+        "it tracks the draft's handle"
+    );
+    assert_eq!(
+        interactivity.in_focus, None,
+        "in_focus lights a node inside the focused one, never the box around it"
+    );
+    let lit = interactivity
+        .focus_within
+        .and_then(|style| styles.get(style))
+        .expect("a look while focus is inside the box");
+    assert_eq!(lit.border_color, accent, "its edge takes the accent");
+    assert!(lit.box_shadow.is_some(), "with the ring inside its edge");
+    let wire::Node::Field { options, .. } = field_node(&root) else {
+        panic!("the editor")
+    };
+    assert!(
+        options.caret_only,
+        "the host draws no ring of its own inside the box"
+    );
 }

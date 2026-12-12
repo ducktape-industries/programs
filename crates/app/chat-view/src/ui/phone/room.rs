@@ -1,12 +1,11 @@
 //! A room (Expo `app/(tabs)/chat/[channel]/index.tsx`, boards 20-22): its title row (a channel's
 //! `#name` over its members and policy, a direct room's person), whose info button opens the room's
-//! details; under it the room's notice, the timeline, and the composer or the strip saying why not.
+//! details; under it the room's notice and the conversation conversations-view draws in an embed.
 use view::prelude::*;
 
-use super::{composer, parts, timeline};
-use crate::composer::Target;
+use super::parts;
 use crate::words;
-use crate::{Chat, Pane, Room};
+use crate::{Chat, Room};
 use view::design::Ladder;
 
 fn back_nav(
@@ -28,33 +27,23 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if chat.inline_post().is_some() {
+    let frame = crate::ui::room::frame(chat, "chat-room-frame", &room.id, None, cx);
+    if chat.inline {
         return div()
             .id("chat-room-post")
             .w_full()
             .flex()
             .flex_col()
-            .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
+            .child(frame)
             .into_any_element();
     }
     if !crate::place::is_room(&room.id) {
-        let post = Target::Post {
-            channel: room.id.clone(),
-            thread: None,
-        };
-        let hint = chat.composer_hint(room);
-        let fits = chat.fits_content();
-        let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
-        let placed = crate::ui::room::composer_placed(cx);
-        let band = sensor("chat-room-composer", band).on_bounds(placed);
         let place = div()
             .id("chat-room-place")
             .flex()
             .flex_col()
-            .when(fits, |place| place.w_full())
-            .when(!fits, |place| place.size_full())
-            .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
-            .child(band)
+            .size_full()
+            .child(frame)
             .into_any_element();
         if chat.framed {
             return place;
@@ -113,23 +102,8 @@ pub(super) fn screen(
         }))
         .children(crate::ui::widget::pinned(chat, cx, theme, ladder))
         .children(crate::ui::filters::chips(chat, cx, theme, ladder))
-        .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
-        .children(
-            crate::ui::rules::line(chat, cx, theme, ladder)
-                .map(|line| div().px(design::space::BLOCK).child(line)),
-        )
-        .child(composer::band(
-            chat,
-            Pane::Timeline,
-            Target::Post {
-                channel: room.id.clone(),
-                thread: None,
-            },
-            &chat.composer_hint(room),
-            cx,
-            theme,
-            ladder,
-        ))
+        .child(frame)
+        .children(crate::ui::room::strip(chat, cx, theme, ladder))
         .into_any_element()
 }
 

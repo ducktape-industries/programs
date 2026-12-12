@@ -25,6 +25,15 @@ pub(crate) enum Piece<'a> {
 }
 
 impl Piece<'_> {
+    pub(crate) fn folds(&self, chat: &Conversation) -> bool {
+        match self {
+            Piece::Conversation(Block::Attachment(_) | Block::Details { .. }) => false,
+            Piece::Conversation(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
+            Piece::Conversation(_) | Piece::Markdown(_) => true,
+            Piece::Gallery(_) | Piece::Embed(..) | Piece::Remark(_) | Piece::Spec(_) => false,
+        }
+    }
+
     pub(crate) fn drawn_by(&self, card: Option<&Attachment>) -> bool {
         matches!(self, Piece::Conversation(Block::Attachment(file)) if card == Some(file))
     }

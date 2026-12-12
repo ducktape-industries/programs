@@ -196,7 +196,7 @@ impl Chat {
         let mut choices: Vec<DmChoice> = peers
             .map(|(_, peer)| DmChoice {
                 name: names.member(&peer),
-                agent: crate::message::agent(names, &peer),
+                agent: crate::names::agent(names, &peer),
                 peer,
             })
             .filter(|choice| choice.matches(&query))

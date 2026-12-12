@@ -11,15 +11,10 @@ impl Moved {
     pub(crate) const NONE: Moved = Moved(0);
     pub(crate) const VIEWPORT: Moved = Moved(1);
     pub(crate) const PLACE: Moved = Moved(1 << 1);
-    pub(crate) const ROWS: Moved = Moved(1 << 2);
-    pub(crate) const CHANNELS: Moved = Moved(1 << 3);
-    pub(crate) const NAMES: Moved = Moved(1 << 4);
-    pub(crate) const SESSION: Moved = Moved(1 << 5);
-    pub(crate) const DRAFTS: Moved = Moved(1 << 6);
-    pub(crate) const BUSY: Moved = Moved(1 << 7);
-    pub(crate) const READS: Moved = Moved(1 << 8);
-    pub(crate) const HOST: Moved = Moved(1 << 9);
-    pub(crate) const FILES: Moved = Moved(1 << 10);
+    pub(crate) const CHANNELS: Moved = Moved(1 << 2);
+    pub(crate) const NAMES: Moved = Moved(1 << 3);
+    pub(crate) const SESSION: Moved = Moved(1 << 4);
+    pub(crate) const READS: Moved = Moved(1 << 5);
     pub(crate) const ALL: Moved = Moved(u16::MAX);
 
     fn meets(self, inputs: Moved) -> bool {
@@ -51,20 +46,8 @@ impl Chat {
     fn run_passes(&mut self, moved: Moved, cx: &mut Context<Self>) {
         use Moved as M;
         let at = |inputs: Moved| moved.meets(inputs);
-        if at(M::PLACE | M::DRAFTS) {
-            self.seat_drafts(cx);
-        }
-        if at(M::ROWS | M::PLACE | M::DRAFTS) {
-            self.settle_quotes(cx);
-        }
-        if at(M::ROWS | M::PLACE | M::VIEWPORT | M::NAMES | M::SESSION | M::HOST) {
-            self.settle_previews(cx);
-        }
         if at(M::PLACE | M::CHANNELS) {
             self.settle_huddles(cx);
-        }
-        if at(M::ROWS | M::PLACE | M::NAMES | M::SESSION) {
-            self.settle_post_facts(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::NAMES | M::SESSION) {
             self.settle_title(cx);
@@ -72,7 +55,7 @@ impl Chat {
         if at(M::PLACE) {
             self.settle_opened(cx);
         }
-        if at(M::PLACE | M::ROWS | M::CHANNELS | M::VIEWPORT | M::SESSION | M::READS) {
+        if at(M::PLACE | M::CHANNELS | M::VIEWPORT | M::SESSION | M::READS) {
             self.settle_reads(self.layout.touch, cx);
             self.settle_showing(cx);
         }
@@ -80,34 +63,15 @@ impl Chat {
             self.settle_dm_heads(cx);
             self.settle_filed(cx);
         }
-        if at(M::PLACE | M::ROWS | M::FILES) {
-            self.settle_files(cx);
-        }
-        if at(M::PLACE) {
-            self.settle_opening();
-        }
         if at(M::PLACE | M::CHANNELS) {
             self.settle_widgets(cx);
             self.settle_rules(cx);
         }
-        if at(M::PLACE | M::CHANNELS | M::BUSY | M::SESSION) {
+        if at(M::PLACE | M::CHANNELS | M::SESSION) {
             self.settle_policies(cx);
-        }
-        if at(M::PLACE | M::SESSION) {
-            self.settle_busy(cx);
-            self.settle_switches(cx);
-        }
-        if at(M::PLACE | M::ROWS) {
-            self.settle_flat_replies(cx);
-        }
-        if at(M::PLACE | M::ROWS | M::SESSION | M::VIEWPORT) {
-            self.settle_working(cx);
         }
         if at(M::CHANNELS | M::NAMES) {
             self.settle_inbox(cx);
-        }
-        if at(M::PLACE | M::DRAFTS | M::CHANNELS | M::SESSION) {
-            self.settle_typing(cx);
         }
         if at(M::CHANNELS | M::SESSION) {
             self.load_seated(false, cx);

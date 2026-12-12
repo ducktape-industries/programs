@@ -1,6 +1,6 @@
 //! What chat follows while it is open: the session, routes opened into it, whether it is on
 //! screen, the read positions another pane keeps, and the live heads of chat, conversations,
-//! harness, identity and ownership.
+//! identity and ownership.
 //! Every follower says what a refusal means to it; none ends on one.
 use view::prelude::*;
 
@@ -8,14 +8,6 @@ use crate::{Chat, heard::Heard, links};
 
 impl Chat {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<HostDebug>((), |chat, item, cx| {
-            let enabled = item.unwrap_or(false);
-            if chat.post_debug.enabled != enabled {
-                chat.post_debug.enabled = enabled;
-                cx.notify();
-            }
-        })
-        .detach();
         cx.follow::<view::methods::WatchKey>((), |chat, key, cx| match key {
             Ok(key) => chat.key_changed(key, cx),
             Err(refusal) => cx.log_refused("this device's key", &refusal),
@@ -43,14 +35,6 @@ impl Chat {
             Ok(key) if key == crate::read::seen_key(&chat.session.signer) => chat.load_seen(cx),
             Ok(_) => {}
             Err(refusal) => cx.log_refused("the store's changes", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| match change {
-            Ok(change) => {
-                chat.facts_heard(change.as_ref(), cx);
-                chat.working_heard(change.as_ref(), cx);
-            }
-            Err(refusal) => cx.log_refused("harness's live heads", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
@@ -94,14 +78,7 @@ impl Chat {
         })
         .detach();
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
-            Ok(head) => {
-                chat.widgets_ticked(head.time, cx);
-                let today = Some(crate::message::day_of(head.time));
-                if chat.today != today {
-                    chat.today = today;
-                    cx.notify();
-                }
-            }
+            Ok(head) => chat.widgets_ticked(head.time, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();

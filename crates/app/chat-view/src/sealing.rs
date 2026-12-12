@@ -6,19 +6,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat::Principal;
-use conversations::{Block, MsgRow};
+use conversations::Block;
 use conversations::{Group, Op};
 use conversations::{SealedRow, WrapRow};
 use mls_view::mls_keys::{Ending, Keys};
-use mls_view::{Agreement, is_live, mine_live, publish, ready, targets_of};
+use mls_view::{is_live, mine_live, publish, ready, targets_of};
 use view::prelude::*;
 
 use crate::Chat;
 use crate::member::{
     Held, Mls, PAGE, Rooms, Said, Slot, asked_group, fault, keep_blocks, kept_blocks, post_key,
-    read_on, said_blocks, sealed_row, sent_key, submit,
+    read_on, said_blocks, sent_key, submit,
 };
-use crate::state::Room;
 use crate::words;
 
 const PEOPLE: &[identity::DeviceKind] = &[identity::DeviceKind::Person];
@@ -33,8 +32,6 @@ pub(crate) struct RoomSeal {
     pub(crate) owed: bool,
     pub(crate) owes: bool,
     pub(crate) keys: BTreeMap<u64, [u8; 32]>,
-    pub(crate) opened: crate::stamped::Stamped<BTreeMap<u64, Vec<Block>>>,
-    pub(crate) asked: BTreeSet<u64>,
 }
 
 impl RoomSeal {
@@ -48,6 +45,8 @@ pub(crate) type Shared = Rc<RefCell<RoomSeal>>;
 #[derive(Default)]
 pub(crate) struct Seals {
     pub(crate) rooms: BTreeMap<String, Shared>,
+    // each room's seal revision, moved each time its seal is read again (`Given::seal`)
+    pub(crate) moved: BTreeMap<String, u64>,
     pub(crate) tried: BTreeSet<String>,
     pub(crate) sealable: BTreeSet<String>,
     pub(crate) publication: Publication,
@@ -135,25 +134,8 @@ pub(crate) fn devices_moved(heard: crate::heard::Heard<'_>) -> bool {
             .any(|key| key.starts_with(&packages))
 }
 
-pub(crate) fn keys_of(
-    device: &Agreement,
-    channel: &str,
-    wraps: &[WrapRow],
-) -> BTreeMap<u64, [u8; 32]> {
-    let mine = wraps
-        .iter()
-        .filter(|row| row.device == device.public && !row.unopenable);
-    let mut keys = BTreeMap::new();
-    for row in mine {
-        let at = seal::WrapContext {
-            channel_id: channel,
-            epoch: row.epoch,
-        };
-        if let Ok(key) = seal::unwrap(&device.secret, &row.wrapped, &at) {
-            keys.insert(row.epoch, key);
-        }
-    }
-    keys
+pub(crate) fn mine(device: [u8; 32], wraps: &[WrapRow]) -> impl Iterator<Item = &WrapRow> {
+    (wraps.iter()).filter(move |row| row.device == device && !row.unopenable)
 }
 
 pub(crate) enum Opened {
@@ -287,13 +269,22 @@ async fn read_room(
     }
     let keys = match before_mls {
         Some(_) => {
+            let keys = held.keys(host);
+            let device = keys.agreement().await?;
             let wraps = host
                 .query(conversations::ask::Wraps {
                     resource: crate::place::resource(channel),
-                    devices: vec![held.kept.agreement.public],
+                    devices: vec![device],
                 })
                 .await?;
-            keys_of(&held.kept.agreement, channel, &wraps)
+            let mut opened = BTreeMap::new();
+            for row in mine(device, &wraps) {
+                let (wrapped, at) = (row.wrapped.clone(), channel.to_owned());
+                if let Some(key) = keys.unwrap(wrapped, at, row.epoch).await? {
+                    opened.insert(row.epoch, key);
+                }
+            }
+            opened
         }
         None => BTreeMap::new(),
     };
@@ -319,8 +310,6 @@ async fn read_room(
         owed,
         owes,
         keys,
-        opened: BTreeMap::new().into(),
-        asked: BTreeSet::new(),
     }))
 }
 
@@ -503,7 +492,6 @@ async fn post_mls(
     seal: &Shared,
     me: u64,
     post: (String, String, Vec<Block>, Option<u64>, bool),
-    handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
     let (channel, message_id, blocks, thread, in_channel) = post;
     let slot = seal.borrow().slot.clone();
@@ -537,7 +525,7 @@ async fn post_mls(
     if held.keys(host).shared(channel.clone()).await? {
         keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks).await?;
         let post = (channel, message_id, plain, thread, in_channel);
-        return post_as_account(host, &held, post, handing).await;
+        return post_as_account(host, &held, post).await;
     }
     let message = {
         let keys = held.keys(host);
@@ -554,7 +542,6 @@ async fn post_mls(
         message,
         in_timeline: in_channel,
     };
-    handing.post(&op);
     host.ask::<Submit<::conversations::Conversations>>(op).await
 }
 
@@ -562,10 +549,9 @@ async fn post_as_account(
     host: &Host,
     held: &Held,
     post: (String, String, Vec<u8>, Option<u64>, bool),
-    handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
     loop {
-        let sent = send_as_account(host, held, &post, handing).await?;
+        let sent = send_as_account(host, held, &post).await?;
         let taken = matches!(&sent, Submitted::Refused { refusal, .. }
             if refusal.message == conversations::GENERATION_TAKEN);
         if !taken {
@@ -582,7 +568,6 @@ async fn send_as_account(
     host: &Host,
     held: &Held,
     post: &(String, String, Vec<u8>, Option<u64>, bool),
-    handing: &mut crate::compose::Handing<'_>,
 ) -> Result<Submitted, Error> {
     let (channel, message_id, plain, thread, in_channel) = post;
     let keys = held.keys(host);
@@ -601,7 +586,6 @@ async fn send_as_account(
         in_timeline: *in_channel,
         generation_id,
     };
-    handing.post(&op);
     let posted = host
         .ask::<Submit<::conversations::Conversations>>(op)
         .await?;
@@ -617,13 +601,7 @@ async fn send_as_account(
     Ok(posted)
 }
 
-pub(crate) async fn post(
-    host: &Host,
-    seal: Shared,
-    me: u64,
-    op: Op,
-    handing: &mut crate::compose::Handing<'_>,
-) -> Option<String> {
+pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<String> {
     let (channel_id, message_id, blocks, thread, in_channel) = match op {
         Op::Post {
             at,
@@ -635,7 +613,6 @@ pub(crate) async fn post(
             (at.resource.id, message_id, blocks, thread, in_timeline)
         }
         op => {
-            handing.post(&op);
             return design::failure(&host.ask::<Submit<::conversations::Conversations>>(op).await);
         }
     };
@@ -646,7 +623,7 @@ pub(crate) async fn post(
         return Some(words::SEALED_NO_FILES.to_owned());
     }
     let post = (channel_id, message_id, blocks, thread, in_channel);
-    design::failure(&post_mls(host, &seal, me, post, handing).await)
+    design::failure(&post_mls(host, &seal, me, post).await)
 }
 
 pub(crate) fn header_line(chat: &Chat) -> Option<String> {
@@ -690,31 +667,6 @@ impl Chat {
         self.seals.rooms.contains_key(channel)
     }
 
-    pub(crate) fn opened_row(&self, row: &MsgRow) -> MsgRow {
-        let opened = self
-            .seals
-            .rooms
-            .get(&crate::message::room_id(row))
-            .filter(|_| sealed_row(row))
-            .and_then(|seal| seal.borrow().opened.get(&row.seq).cloned());
-        match opened {
-            Some(blocks) => MsgRow {
-                blocks,
-                ..row.clone()
-            },
-            None => row.clone(),
-        }
-    }
-
-    pub(crate) fn sealed_at(&self, channel: &str, seq: u64) -> bool {
-        self.sealed(channel)
-            || self
-                .panes()
-                .into_iter()
-                .flat_map(|pane| self.shown(pane))
-                .any(|row| row.seq == seq && sealed_row(row))
-    }
-
     fn peer_kind(&self, peer: u64) -> Option<bool> {
         let names = self.names.ready()?;
         let kind = names.kind(&Principal::Account(peer))?;
@@ -728,12 +680,7 @@ impl Chat {
     }
 
     fn read_waiting_seals(&mut self, cx: &mut Context<Self>) {
-        let rooms: BTreeSet<String> = self
-            .drafts
-            .values()
-            .filter_map(|draft| draft.waits_for_seal.as_ref())
-            .map(|target| target.channel().to_owned())
-            .collect();
+        let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
         for id in rooms {
             self.read_seal_as(id, Some(true), cx);
         }
@@ -871,39 +818,26 @@ impl Chat {
                     };
                 }
                 let seals_by_itself = direct && sealable && self.seals.tried.insert(id.clone());
+                self.seal_landed(&id, false, cx);
                 if seals_by_itself {
                     self.seal_conversation(id, cx);
                 }
             }
-            Ok(Read::Sealed(mut seal)) => {
+            Ok(Read::Sealed(seal)) => {
                 self.seals.sealable.remove(&id);
                 let owes = seal.owes;
-                if let Some(held) = self.seals.rooms.get(&id) {
-                    seal.opened = held.borrow().opened.clone();
-                }
-                let shared = Rc::new(RefCell::new(seal));
-                self.seals.rooms.insert(id.clone(), shared.clone());
-                if let Some(room) = self.room.as_mut().filter(|room| room.id == id) {
-                    room.seal = Some(shared);
-                    room.read_sealed(cx);
-                }
-                let waiting: Vec<crate::composer::Target> = self
-                    .drafts
-                    .values_mut()
-                    .filter_map(|draft| {
-                        draft
-                            .waits_for_seal
-                            .take_if(|target| target.channel() == id)
-                    })
-                    .collect();
-                for target in waiting {
-                    self.send_held(target, cx);
-                }
+                self.seals
+                    .rooms
+                    .insert(id.clone(), Rc::new(RefCell::new(seal)));
+                self.seal_landed(&id, true, cx);
                 if owes {
                     self.commit_owed(id, cx);
                 }
             }
-            Err(refusal) => cx.log_refused("sealing", &refusal),
+            Err(refusal) => {
+                cx.log_refused("sealing", &refusal);
+                self.seal_unread(&id, cx);
+            }
         }
         cx.notify();
     }
@@ -956,13 +890,19 @@ impl Chat {
     }
 }
 
-enum Shown {
+pub(crate) enum Shown {
     Blocks(u64, Vec<Block>),
     Later(u64),
     Unopenable(u64),
 }
 
-async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, bool), Error> {
+/// The sealed posts `seqs` as this device opens them, and whether its member is behind the room's
+/// group (read on, then asked again).
+pub(crate) async fn shown(
+    host: &Host,
+    seal: &Shared,
+    seqs: &[u64],
+) -> Result<(Vec<Shown>, bool), Error> {
     let (slot, channel, me, keys, joined) = {
         let seal = seal.borrow();
         let held = (seal.slot.clone(), seal.channel.clone(), seal.me);
@@ -1046,75 +986,6 @@ async fn recover(
         recovered.insert(row.seq, blocks);
     }
     Ok(recovered)
-}
-
-impl Room {
-    fn sealed_seqs(&self, seal: &RoomSeal) -> Vec<u64> {
-        let replies = (self.threads.values()).filter_map(|thread| thread.replies.ready());
-        let rows = self.messages.ready().into_iter().chain(replies).flatten();
-        let mut seqs: Vec<u64> = rows
-            .filter(|row| sealed_row(row) && !seal.asked.contains(&row.seq))
-            .map(|row| row.seq)
-            .collect();
-        seqs.sort_unstable();
-        seqs.dedup();
-        seqs
-    }
-
-    pub(crate) fn read_sealed(&mut self, cx: &mut Context<Chat>) {
-        let Some(seal) = self.seal.clone() else {
-            let rows = self.messages.ready().into_iter().flatten();
-            let sealed = rows.into_iter().any(sealed_row);
-            if sealed && !self.seal_heard {
-                self.seal_heard = true;
-                let id = self.id.clone();
-                let heard = std::future::ready(Ok::<(), Error>(()));
-                cx.land(heard, move |chat, _, cx| chat.read_seal(id, cx))
-                    .detach();
-            }
-            return;
-        };
-        let seqs = self.sealed_seqs(&seal.borrow());
-        if seqs.is_empty() {
-            return;
-        }
-        seal.borrow_mut().asked.extend(seqs.iter().copied());
-        let id = self.id.clone();
-        let host = cx.host();
-        let held = seal.clone();
-        let read = async move { shown(&host, &held, &seqs).await };
-        cx.land(read, move |chat, read, cx| {
-            let (rows, behind) = match read {
-                Ok(read) => read,
-                Err(refusal) => {
-                    seal.borrow_mut().asked.clear();
-                    return cx.log_refused("sealed messages", &refusal);
-                }
-            };
-            {
-                let mut seal = seal.borrow_mut();
-                for row in rows {
-                    match row {
-                        Shown::Blocks(seq, blocks) => {
-                            seal.opened.insert(seq, blocks);
-                        }
-                        Shown::Unopenable(seq) => {
-                            seal.opened
-                                .insert(seq, vec![Block::paragraph(words::SEALED_UNOPENED)]);
-                        }
-                        Shown::Later(seq) => {
-                            seal.asked.remove(&seq);
-                        }
-                    }
-                }
-            }
-            if behind {
-                chat.read_seal(id, cx);
-            }
-            cx.notify();
-        })
-        .detach();
-    }
 }
 
 #[cfg(test)]

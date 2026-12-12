@@ -18,10 +18,12 @@ impl Shape {
     fn of(chat: &Conversation, pane: Pane) -> Self {
         let room = chat.room.as_ref();
         let landed = room.is_some_and(|room| room.landed);
-        match (pane, landed) {
-            (Pane::Thread(_), _) => Self::Thread,
-            (Pane::Timeline, true) => Self::Landed,
-            (Pane::Timeline, false) => Self::Tail,
+        let tagged = room.is_some_and(|room| room.filter.is_some());
+        match (pane, tagged, landed) {
+            (Pane::Thread(_), _, _) => Self::Thread,
+            (Pane::Timeline, true, _) => Self::Tagged,
+            (Pane::Timeline, false, true) => Self::Landed,
+            (Pane::Timeline, false, false) => Self::Tail,
         }
     }
     pub(crate) fn id(self) -> &'static str {
@@ -29,17 +31,18 @@ impl Shape {
             Self::Tail => "chat-message-rows",
             Self::Landed => "chat-landed-rows",
             Self::Thread => "chat-thread-rows",
+            Self::Tagged => "chat-tagged-rows",
         }
     }
     fn alignment(self) -> ListAlignment {
         match self {
-            Self::Tail => ListAlignment::Bottom,
+            Self::Tail | Self::Tagged => ListAlignment::Bottom,
             Self::Landed | Self::Thread => ListAlignment::Top,
         }
     }
     fn follow(self, whole: bool) -> FollowMode {
         match (self, whole) {
-            (Self::Tail, _) | (Self::Thread, true) => FollowMode::Tail,
+            (Self::Tail | Self::Tagged, _) | (Self::Thread, true) => FollowMode::Tail,
             (Self::Landed, _) | (Self::Thread, false) => FollowMode::Normal,
         }
     }
@@ -47,6 +50,7 @@ impl Shape {
 
 pub(crate) struct Listing {
     pub shape: Shape,
+    pub intro: Option<String>,
     pub bare: bool,
     pub state: ListState,
     pub unread: Option<u64>,
@@ -65,6 +69,10 @@ pub(crate) fn listing(
 ) -> Listing {
     let room = chat.room.as_ref();
     let shape = Shape::of(chat, pane);
+    let lead =
+        pane == Pane::Timeline && room.is_some_and(|room| !room.has_older && room.filter.is_none());
+    let intro = lead.then(|| chat.intro.clone()).flatten();
+    let lead = usize::from(intro.is_some());
     let thread = pane.root().and_then(|root| room?.threads.get(&root));
     let bare = messages.len() <= 1
         && thread.is_some_and(|thread| {
@@ -79,17 +87,17 @@ pub(crate) fn listing(
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),
         busy => (None, busy),
     };
-    let keys = (messages.iter())
-        .map(|message| message.id.clone())
+    let keys = (intro.as_ref().map(|_| "intro".to_owned()).into_iter())
+        .chain(messages.iter().map(|message| message.id.clone()))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
         .chain(activity.then_some("agent-working".to_owned()))
         .chain(busy.as_ref().map(|_| "busy".to_owned()))
         .collect::<Vec<_>>();
     let landing = || match shape {
-        Shape::Landed => landing(chat, messages),
+        Shape::Landed => landing(chat, messages).map(|at| at + lead),
         Shape::Thread => thread_landing(chat, pane, messages),
-        Shape::Tail => None,
+        Shape::Tail | Shape::Tagged => None,
     };
     let whole = thread.is_some_and(|thread| !thread.has_more && thread.replies.ready().is_some());
     let state = list_state(chat, pane, (shape, whole), &keys, landing);
@@ -102,6 +110,7 @@ pub(crate) fn listing(
     );
     Listing {
         shape,
+        intro,
         bare,
         state,
         unread,

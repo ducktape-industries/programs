@@ -19,7 +19,9 @@ mod links;
 mod listing;
 mod markup;
 mod message;
+mod named;
 mod names;
+mod notes;
 mod origins;
 mod peek;
 mod place;
@@ -41,6 +43,7 @@ mod snippets;
 mod specs;
 mod stamped;
 mod state;
+mod tagged;
 mod threads_open;
 mod titles;
 mod typing;
@@ -83,14 +86,15 @@ impl View for Conversation {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // in hand from the first tick: a room read before any frame is sized by it
         self.take_viewport(window);
-        // a send in flight when the snapshot was taken never came back:
-        // park its body as a failed send the composer can restore
+        // a send in flight when the snapshot was taken waits for the host's
+        // word on its call; one never handed is parked for the composer to restore
         for draft in self.drafts.values_mut() {
-            draft.retire_device_requests();
+            draft.adopt_in_flight();
         }
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.follow_held(cx);
         self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
@@ -116,7 +120,8 @@ impl Render for Conversation {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // the panes clamp to it before the frame that shows them
         self.take_viewport(window);
-        self.seat_drafts();
+        self.find_fresh();
+        self.seat_drafts(cx);
         self.settle_quotes(cx);
         self.settle_previews(cx);
         self.settle_place_names(cx);
@@ -125,6 +130,10 @@ impl Render for Conversation {
         self.settle_title(cx);
         self.settle_reads(cx);
         self.settle_rows(cx);
+        self.settle_sealed(cx);
+        self.settle_filter(cx);
+        self.settle_notes(cx);
+        self.settle_named(cx);
         self.settle_files(cx);
         self.settle_proposals(cx);
         self.settle_opening();

@@ -52,6 +52,28 @@ What the two say to each other is `conversations::frame`, each in borsh:
   the page read. On a new revision the view reads again from the top until a page reaches the
   newest place it had read, and replaces each row in place; the embedder answers each ask by its
   `after` alone.
+- `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal }`: the embedder's settings and the
+  place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
+  the line under the reader's posts (0 asks none); only the linked post (`inline`); the intro over
+  the first message; `posts` when the embedder sends the place's posts; `whole` when, at its foot,
+  every loaded root's replies are read with it; the revision of the rooms it names (0 names none);
+  the revision of what its seal opens.
+- A frame whose address names a thread draws that thread alone (its root, replies and reply field),
+  reads it without asking `THREAD_OPEN`, and tells it read in `SHOWN` as that thread.
+- `SEND_ASK` (`SendAsk { at, mentions }`): each send waits for its answer; any answer lets it go.
+- `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
+  reader's posts, asked again when `notes` moves.
+- `SEALED_OPEN` (`SealedOpen { at, seqs }`, answered `SealedOpened { rows }`): a sealed place's
+  rows, each its blocks, or none while it is not openable yet; an answer that does not read is
+  none for every seq asked. A seq answered none is asked again when `seal` moves. The view holds
+  no key.
+- `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or
+  `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
+  the view refuses an edit in a sealed place itself.
+- `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, asked
+  again when `rooms` moves (`named.rs`). The composer offers them after `#`, each by its `group`,
+  writing `[#name](link)`, and a message's `#word` that is one of their names alone links to it
+  (`links::Rooms`).
 
 An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the
