@@ -89,3 +89,12 @@ pub(crate) fn where_filed() -> Query {
 pub(crate) fn folder() -> Query {
     Query::Folder { folder: 3 }
 }
+
+pub(crate) fn holds() -> Query {
+    Query::Holds {
+        addresses: vec![
+            "@ducktape-industries/pages/1021000001".into(),
+            "chat/channel-18ef38e906c64991-1796717325387357".into(),
+        ],
+    }
+}

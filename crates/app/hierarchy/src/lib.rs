@@ -160,6 +160,10 @@ pub enum Query {
     #[reads(state::FOLDERS)]
     #[tool_query(description = "One folder by number; null for none.", example = crate::examples::folder)]
     Folder { folder: FolderId },
+    #[ask(Reply::Holds(Vec<(String, bool)>))]
+    #[reads(state::LEVELS)]
+    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not.", example = crate::examples::holds)]
+    Holds { addresses: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -167,6 +171,7 @@ pub enum Reply {
     Level(PageResponse<Placed>),
     Where(Vec<(String, Option<Parent>)>),
     Folder(Option<Folder>),
+    Holds(Vec<(String, bool)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -227,8 +232,14 @@ fn op_variants_only_append() {
 
 #[test]
 fn query_and_reply_variants_only_append() {
-    assert_eq!(describe::variants::<Query>(), ["Level", "Where", "Folder"]);
-    assert_eq!(describe::variants::<Reply>(), ["Level", "Where", "Folder"]);
+    assert_eq!(
+        describe::variants::<Query>(),
+        ["Level", "Where", "Folder", "Holds"]
+    );
+    assert_eq!(
+        describe::variants::<Reply>(),
+        ["Level", "Where", "Folder", "Holds"]
+    );
     assert_eq!(describe::variants::<Parent>(), ["Top", "Folder", "Entry"]);
     assert_eq!(describe::variants::<Child>(), ["Folder", "Entry"]);
     assert_eq!(describe::variants::<Spot>(), ["First", "Last", "After"]);

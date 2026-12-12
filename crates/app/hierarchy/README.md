@@ -61,6 +61,8 @@ sibling is refused.
   Ungrouped (never filed, unfiled, filed in a folder since deleted, or not an address in its one
   spelling).
 - `folder {folder}`: one folder, or null.
+- `holds {addresses}`: for each address asked, in order, whether any entry is filed under it, so
+  a view draws a fold only on an entry that has something to unfold.
 
 ## A program's rename
 

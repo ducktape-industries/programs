@@ -382,3 +382,32 @@ fn a_level_pages_by_its_cursor() {
     assert_eq!(names, ["c"]);
     assert_eq!(page.next, None);
 }
+
+fn holds(host: &MockHost, addresses: &[&str]) -> Vec<bool> {
+    let addresses = addresses.iter().map(|held| (*held).to_owned()).collect();
+    match ask(host, Query::Holds { addresses }) {
+        Reply::Holds(answers) => answers.into_iter().map(|(_, holds)| holds).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn holds_says_which_entries_have_entries_under_them() {
+    let host = MockHost::default();
+    file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
+    file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
+    file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
+    assert_eq!(
+        holds(&host, &[PAGE, ROOM, SUB_PAGE, OTHER_ROOM, "not an address"]),
+        [true, false, false, false, false]
+    );
+    send(
+        &host,
+        TECH,
+        Op::Unfile {
+            addresses: vec![SUB_PAGE.into()],
+        },
+    )
+    .unwrap();
+    assert_eq!(holds(&host, &[PAGE]), [false]);
+}

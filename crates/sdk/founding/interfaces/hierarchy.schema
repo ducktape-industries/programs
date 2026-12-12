@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(String, bool)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "Child",
       {
         "enum": {
@@ -592,6 +603,11 @@
               2,
               "Folder",
               "Query__Folder"
+            ],
+            [
+              3,
+              "Holds",
+              "Query__Holds"
             ]
           ]
         }
@@ -606,6 +622,21 @@
               [
                 "folder",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
               ]
             ]
           }
@@ -666,6 +697,11 @@
               2,
               "Folder",
               "Reply__Folder"
+            ],
+            [
+              3,
+              "Holds",
+              "Reply__Holds"
             ]
           ]
         }
@@ -678,6 +714,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Folder>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, bool)>"
             ]
           }
         }
@@ -883,6 +931,19 @@
       }
     ],
     [
+      "Vec<(String, bool)>",
+      {
+        "sequence": {
+          "elements": "(String, bool)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Filing>",
       {
         "sequence": {
@@ -932,6 +993,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

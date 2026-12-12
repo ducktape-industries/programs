@@ -492,3 +492,21 @@ pub(crate) fn where_filed(
         .map(|filed| Ok((filed.clone(), filed_under(ctx, filed)?)))
         .collect()
 }
+
+fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
+    let Ok(held) = holder(&Parent::Entry(address.to_owned())) else {
+        return Ok(false);
+    };
+    let first = PageRequest {
+        after: None,
+        limit: Some(1),
+    };
+    Ok(!LEVELS.range_of(ctx, &held, &first)?.items.is_empty())
+}
+
+pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(String, bool)>, Error> {
+    addresses
+        .iter()
+        .map(|held| Ok((held.clone(), holds_entries(ctx, held)?)))
+        .collect()
+}
