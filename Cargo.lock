@@ -316,6 +316,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "approvals-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "approvals",
+ "chat",
+ "futures",
+ "programs",
+ "serde",
+ "serde_json",
+ "view",
+]
+
+[[package]]
 name = "apps-view"
 version = "0.1.0"
 dependencies = [
@@ -957,7 +971,6 @@ dependencies = [
  "serde_json",
  "toml 1.1.6+spec-1.1.0",
  "unicode-normalization",
- "valset",
  "view",
  "words",
  "working-view",

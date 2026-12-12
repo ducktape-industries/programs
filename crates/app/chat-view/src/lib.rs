@@ -45,7 +45,6 @@ mod policies;
 mod post_debug;
 mod previews;
 mod program_schema;
-mod proposals;
 mod queries;
 mod quoting;
 mod read;

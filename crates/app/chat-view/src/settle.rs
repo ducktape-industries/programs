@@ -82,9 +82,6 @@ impl Chat {
         if at(M::PLACE | M::ROWS | M::FILES) {
             self.settle_files(cx);
         }
-        if at(M::PLACE | M::ROWS) {
-            self.settle_proposals(cx);
-        }
         if at(M::PLACE) {
             self.settle_opening();
         }

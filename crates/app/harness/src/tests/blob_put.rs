@@ -10,7 +10,7 @@ use crate::schema::tests::{code_with, listed};
 
 const PODS: &str = "pods";
 
-fn pods() -> World {
+pub(super) fn pods() -> World {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     listed(
@@ -37,7 +37,7 @@ fn pods() -> World {
     world
 }
 
-fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
+pub(super) fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     chain.at(height, 0);
     let uses: Vec<Value> = calls
         .iter()
@@ -50,7 +50,7 @@ fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     }
 }
 
-fn json_of(chain: &MockChain, thread: u64, call: &str) -> Value {
+pub(super) fn json_of(chain: &MockChain, thread: u64, call: &str) -> Value {
     let (text, failed) = result_of(chain, thread, call);
     assert!(!failed, "{call}: {text}");
     serde_json::from_str(&text).unwrap()

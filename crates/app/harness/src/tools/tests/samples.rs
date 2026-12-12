@@ -216,6 +216,12 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             ],
         ),
         (
+            "network_encode",
+            vec![
+                json!({ "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
+            ],
+        ),
+        (
             "network_call",
             vec![
                 json!({ "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),

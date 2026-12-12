@@ -61,3 +61,10 @@ that asked is woken by each answer.
   the one before it applied. For a signer still to answer an open request: Approve, which sends
   the request's op to its program and then `Ran { n }` here, and Decline. Withdraw for its
   asker while open. None otherwise.
+
+## View
+
+`crates/app/approvals-view` draws a request wherever its link opens: in a pane, unfolded in a
+page's embed, or embedded in a chat message and chat's link preview. It reads `Approval`,
+`LinkPreview`, `LinkStatus` and `LinkActions` with the reader's own account, and sends each
+verb's ops through the host in order, so the reader's own app signs them.

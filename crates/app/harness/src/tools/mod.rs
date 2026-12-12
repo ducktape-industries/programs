@@ -251,6 +251,7 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<interface::Schema>(),
     read_entry::<interface::Query>(),
     entry::<interface::Call>(),
+    read_entry::<interface::Encode>(),
     entry::<blob::Put>(),
     read_entry::<thread::Search>(),
     read_entry::<thread::Read>(),

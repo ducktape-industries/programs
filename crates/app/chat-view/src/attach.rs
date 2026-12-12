@@ -642,7 +642,6 @@ impl Chat {
             (None, _) => {}
         }
         self.follow_unread(cx);
-        self.settle_proposals(cx);
         cx.notify();
     }
 

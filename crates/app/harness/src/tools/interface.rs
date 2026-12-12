@@ -205,6 +205,42 @@ impl Tool for Call {
     }
 }
 
+#[derive(Deserialize)]
+pub(crate) struct EncodeArgs {
+    program: String,
+    op: Value,
+}
+
+pub(crate) struct Encode;
+
+impl ReadTool for Encode {
+    const NAME: &'static str = "network_encode";
+    const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. For an op that carries another program's op as bytes, such as an approvals ask's target payload or a validators' vote's role op. Answers the bytes as hex and their length.";
+    type Args = EncodeArgs;
+
+    fn schema() -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "program": {
+                    "type": "string",
+                    "description": "a program id, such as files or ducktape-industries/approvals"
+                },
+                "op": {
+                    "description": "the op, in the program's op shape, as network_call takes it"
+                }
+            },
+            "required": ["program", "op"]
+        })
+    }
+
+    fn read(ctx: &QueryCtx, _: &Seat, args: EncodeArgs) -> Result<Value, Error> {
+        let interface = schema_of(ctx, &args.program)?;
+        let bytes = interface.encode_op(&spoken(&args.op)).map_err(refused)?;
+        Ok(json!({ "hex": abi::hex(&bytes), "len": bytes.len() }))
+    }
+}
+
 // How the output of an op sent to `program` reads: an HTTP answer egress delivers whole as its
 // status, headers and body, any other output as `returned` says.
 pub(crate) fn reading(

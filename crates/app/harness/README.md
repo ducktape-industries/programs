@@ -50,9 +50,7 @@ the reader does not infer a URL from its provider reference ID.
 `post` accepts optional `attachments`: entries with a files `path`, an optional `snapshot`
 (the newest if omitted) and a `content_type`. Harness reads each file's size at that snapshot as
 the agent and places it under the text as a conversations attachment named by its last path
-segment; a path that holds no file refuses the post. An attachment of content type
-`application/vnd.ducktape.op+json` is a one-tap proposal, which chat draws as a card wherever
-the post lands.
+segment; a path that holds no file refuses the post.
 
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
@@ -615,7 +613,7 @@ booking the scheduler refuses runs the call in the block that started it. When
 it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
 `activity` as a query, a search or read of the thread's own transcript, a write to
 `files` or `chat` as a call made as the agent, or any program's own op or query through
-three tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
+four tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
 found through the programs role, which also finds a renamed program by the id it had
 before: a tool file or a call naming that id reads the code its new id runs): `network_schema` gives the program's shapes as JSON,
@@ -624,7 +622,9 @@ program other than harness is asked through `$reads` itself, so harness is not o
 query's stack and the program may ask harness in turn; harness's `Replied` then reads the
 held reply back off the block path), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
-back to JSON where the schema names its type. Each write, a named tool's or
+back to JSON where the schema names its type, and `network_encode` writes an op from JSON
+the same way and answers its bytes as hex without sending it, for an op that carries
+another program's op as bytes (an approvals ask's payload, a validators' vote's role op). Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
 allows where it allows the agent's account or harness (in `files`, any path no write
 list in the access program covers, and a listed path whose list names the agent or

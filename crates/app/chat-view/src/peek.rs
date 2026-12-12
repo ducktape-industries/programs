@@ -292,7 +292,7 @@ fn shown_body(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     match body {
-        PreviewBody::Nothing | PreviewBody::Op { .. } => None,
+        PreviewBody::Nothing => None,
         PreviewBody::Words(said) => {
             Some(framed(div().child(said.clone()).into_any_element(), theme))
         }
@@ -304,8 +304,8 @@ fn shown_body(
             };
             Some(framed(code, theme))
         }
-        PreviewBody::Page if !chat.host_draws_embeds => None,
-        PreviewBody::Page => Some(
+        PreviewBody::Page | PreviewBody::Op { .. } if !chat.host_draws_embeds => None,
+        PreviewBody::Page | PreviewBody::Op { .. } => Some(
             div()
                 .w_full()
                 .h(px(chat.embed_cap()))

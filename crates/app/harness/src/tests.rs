@@ -20,6 +20,7 @@ mod conversations;
 mod covers;
 mod deploy;
 mod depth;
+mod encode;
 mod extensions;
 mod external;
 mod file_tools;

@@ -211,7 +211,6 @@ fn content(
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
-        .children(proposal_controls(chat, message, pane, cx, theme, ladder))
         .children(crate::ui::link_card::cards(chat, message, theme, ladder))
         .children(marks(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
@@ -229,37 +228,6 @@ fn content(
                 }),
         )
         .children(mark)
-}
-
-fn proposal_controls(
-    chat: &Chat,
-    message: &ChatMessage,
-    pane: Pane,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let card = chat.proposal(message)?;
-    let id = format!("chat-message-{}-proposal", message.id);
-    let presses: Vec<AnyElement> = (crate::ui::proposal::verbs(&card).into_iter())
-        .map(|verb| {
-            let click = crate::ui::message::acts(pane, message.seq, message.rev, verb.control, cx);
-            let pressed = format!("{id}-{}", verb.suffix);
-            design::button(pressed, verb.said, ladder, theme, click)
-                .kind(verb.kind)
-                .small()
-                .busy(verb.busy)
-                .into_any_element()
-        })
-        .collect();
-    let verbs = div()
-        .flex()
-        .flex_wrap()
-        .gap(design::space::SM)
-        .children(presses)
-        .into_any_element();
-    let drawn = crate::ui::proposal::card(chat, &id, message, &card, verbs, theme, ladder);
-    Some(drawn)
 }
 
 fn profile(
