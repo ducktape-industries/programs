@@ -319,9 +319,7 @@ async fn notice_of(
         return Ok(None);
     };
     let Some(named) = host
-        .query(conversations::ask::Label {
-            resource: place.clone(),
-        })
+        .query(conversations::ask::Label { resource: place })
         .await?
     else {
         return Ok(None);
@@ -344,11 +342,6 @@ async fn notice_of(
         },
         item,
         title,
-        resource: view::methods::Resource {
-            program: place.program,
-            kind: place.kind,
-            id: place.id,
-        },
     }))
 }
 

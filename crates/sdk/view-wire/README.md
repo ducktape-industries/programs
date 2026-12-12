@@ -116,18 +116,6 @@ that opens a quickchat follows it; an account the subscription does not offer is
 refused `malformed_request`. A host before level 68 refuses both
 `unknown_request`.
 
-`host.shows` (wire level 69) tells the host the resource a view shows now
-(`Shown`: its kind and id, as its program names it, empty for none); the host
-adds the pane's own program to make a `Resource`. A view sends it when what it
-shows changes; a screen whose program names no resource for it (a forge repo, a
-files path, an agent) sends none, and stays a row known by its route. The host
-carries it as the `resource` appended to `SlotShowing`
-(and its `was`), `SlotPane`, `SlotUnreadItem` and `SlotItem`, and
-`NoticeOfChange` names the resource a notice is filed under, so a sidebar row is
-one resource however its pane and its notices spell their routes. A host before
-level 69 refuses `host.shows` `unknown_request`, and older readers ignore the
-appended fields.
-
 `chain.slow_blocks` is an optional Chain method, discoverable through
 `host.methods`. It reads the connected node's existing `/v1/health` JSON
 observations without a node upgrade. `SlowBlocksAsk` supplies an inclusive

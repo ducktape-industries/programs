@@ -934,7 +934,7 @@ pub struct NoticeAbout {
     pub item: String,
     pub title: String,
 }
-/// A notice about attribution change `seq` to the person. The host reads the change and files it under what the change names (its program, or a message's conversation's program; its tag; its link; a reply's thread), so `notice` carries only words and leaves its tag and link empty. `fresh` says the person has yet to hear of the change: one that is not is filed read, with no banner. `item` is what it is about in that program's `host.showing` grammar, `title` that item's title, and `resource` the resource it is filed under: the place the change's object sits at. A withdrawn or transferred-out change needs no words.
+/// A notice about attribution change `seq` to the person. The host reads the change and files it under what the change names (its program, or a message's conversation's program; its tag; its link; a reply's thread), so `notice` carries only words and leaves its tag and link empty. `fresh` says the person has yet to hear of the change: one that is not is filed read, with no banner. `item` is what it is about in that program's `host.showing` grammar and `title` that item's title. A withdrawn or transferred-out change needs no words.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -945,8 +945,6 @@ pub struct NoticeOfChange {
     pub notice: Notification,
     pub item: String,
     pub title: String,
-    #[serde(default)]
-    pub resource: Resource,
 }
 /// Where the person has read conversations of one program to: every such place in the first item of `host.read_places`, then the places that moved.
 #[derive(
@@ -1927,8 +1925,6 @@ methods! {
     /// one turn of its view sent, so this and the `host.title` of the same
     /// place go in either order within that turn.
     HostShowing, "host.showing", String, ();
-    /// `host.shows`: the resource of its own program this view shows now, by its kind and id (an empty kind for none); the host names it with the pane's program wherever a slot event or close ask names the pane.
-    HostShows, "host.shows", Shown, ();
     /// `host.screen`: a subscription to the routes this program's views
     /// show on screen now (each one's `host.showing`, while it is on screen
     /// as `host.visible` says), sorted, one item per change, the first at
@@ -2345,7 +2341,7 @@ pub struct SlotOpened {
     pub retitled: bool,
 }
 
-/// A pane of `window` came to show `item` of `program`, titled `title`, having shown `before` until then (empty when it showed none); or, `retitled`, the item it shows took that title. `resource` is the resource it shows and `was` the one it showed until then, as its view's `host.shows` told (none where it told none).
+/// A pane of `window` came to show `item` of `program`, titled `title`, having shown `before` until then (empty when it showed none); or, `retitled`, the item it shows took that title.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -2357,10 +2353,6 @@ pub struct SlotShowing {
     pub title: String,
     pub retitled: bool,
     pub before: String,
-    #[serde(default)]
-    pub resource: Resource,
-    #[serde(default)]
-    pub was: Resource,
 }
 
 /// What the app's views can make, a row per label a manifest's `creates` line names.
@@ -2434,7 +2426,7 @@ pub struct CreateAnswer {
     pub item: Option<String>,
 }
 
-/// An item of a program, as `host.showing`'s grammar names it, and the resource it is (none where unknown): `slot.close` closes the panes that show that resource, or that item where it names none.
+/// An item of a program, as `host.showing`'s grammar names it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -2442,68 +2434,6 @@ pub struct CreateAnswer {
 pub struct SlotItem {
     pub program: String,
     pub item: String,
-    #[serde(default)]
-    pub resource: Resource,
-}
-
-/// A resource of the view's own program by its kind and id, as that program names it: what `host.shows` tells; an empty kind is none.
-#[derive(
-    Clone,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    BorshSerialize,
-    BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Shown {
-    pub kind: String,
-    pub id: String,
-}
-
-/// A resource by its program, kind and id, as that program names it: what a pane shows and what a notice is filed under; an empty kind is none.
-#[derive(
-    Clone,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    BorshSerialize,
-    BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Resource {
-    pub program: String,
-    pub kind: String,
-    pub id: String,
-}
-
-impl Resource {
-    pub fn of(program: &str, shown: &Shown) -> Self {
-        match shown.kind.is_empty() {
-            true => Self::default(),
-            false => Self {
-                program: program.to_owned(),
-                kind: shown.kind.clone(),
-                id: shown.id.clone(),
-            },
-        }
-    }
-
-    pub fn is_none(&self) -> bool {
-        self.kind.is_empty()
-    }
 }
 
 /// Every window of the app as the sidebar slot sees it: the one this slot sits in, and the one in front.
@@ -2527,8 +2457,7 @@ pub struct SlotWindow {
     pub front_pane: u32,
 }
 /// One pane: its program; its item: what its view answers `host.item` for its `host.showing`, else that
-/// `host.showing` itself; its title: the view's `host.title`, empty while it has sent none; and the
-/// resource its view's `host.shows` names.
+/// `host.showing` itself; and its title: the view's `host.title`, empty while it has sent none.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -2537,8 +2466,6 @@ pub struct SlotPane {
     pub program: String,
     pub item: String,
     pub title: String,
-    #[serde(default)]
-    pub resource: Resource,
 }
 /// The rail as the slot's view sees it.
 #[derive(
@@ -2569,8 +2496,7 @@ pub struct SlotUnread {
     pub items: Vec<SlotUnreadItem>,
 }
 /// One item with unread notices: the program and item they name (from `notify.about` or an
-/// attribution change), that item's title, how many are unread, when the newest was posted, and
-/// the resource they are filed under (none where their notice named none).
+/// attribution change), that item's title, how many are unread and when the newest was posted.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -2581,8 +2507,6 @@ pub struct SlotUnreadItem {
     pub title: String,
     pub unread: u32,
     pub posted: u64,
-    #[serde(default)]
-    pub resource: Resource,
 }
 /// The rows the slot's view offers Search.
 #[derive(

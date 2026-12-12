@@ -24,7 +24,6 @@ fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
             program: (*program).into(),
             item: (*item).into(),
             title: format!("#{item}"),
-            ..SlotPane::default()
         };
         match windows.iter_mut().find(|seen| seen.window == *window) {
             Some(seen) => seen.panes.push(pane),
@@ -50,7 +49,6 @@ fn opened(window: u32, program: &str, item: &str, title: &str) -> SlotShowing {
         title: title.into(),
         retitled: false,
         before: String::new(),
-        ..SlotShowing::default()
     }
 }
 
@@ -84,7 +82,6 @@ fn unread(items: &[(&str, &str, u64)]) -> SlotUnread {
                 title: format!("#{item}"),
                 unread: 1,
                 posted: *posted,
-                ..SlotUnreadItem::default()
             })
             .collect(),
     }

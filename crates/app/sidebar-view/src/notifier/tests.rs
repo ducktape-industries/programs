@@ -263,7 +263,7 @@ fn a_mention_is_worded_with_its_conversation_and_left_for_the_host_to_name() {
 }
 
 #[test]
-fn a_change_to_a_part_of_an_item_is_filed_under_its_place_by_path_and_resource() {
+fn a_change_to_a_part_of_an_item_is_filed_under_its_place() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
@@ -273,22 +273,10 @@ fn a_change_to_a_part_of_an_item_is_filed_under_its_place_by_path_and_resource()
         .send(heads_to(&[5]));
     cx.run_until_parked();
     let posted = cx.host().requests::<NotifyChange>();
-    let items: Vec<(u64, &str, &str, &str)> = (posted.iter())
-        .map(|notice| {
-            let resource = &notice.resource;
-            let item = notice.item.as_str();
-            (
-                notice.seq,
-                item,
-                resource.kind.as_str(),
-                resource.id.as_str(),
-            )
-        })
+    let items: Vec<(u64, &str)> = (posted.iter())
+        .map(|notice| (notice.seq, notice.item.as_str()))
         .collect();
-    assert_eq!(
-        items,
-        [(4, "1169", "task", "1169"), (5, "31", "page", "31")]
-    );
+    assert_eq!(items, [(4, "1169"), (5, "31")]);
 }
 
 #[test]

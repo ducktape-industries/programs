@@ -13,21 +13,16 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   The item is what the pane's view answers `host.item` for its `host.showing`, else that
   `host.showing`; the title is the view's `host.title`, which names the place its
   `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none.
-  From level 69 a pane also names the resource its view's `host.shows` tells (its program, kind and
-  id), none where the view told none.
 - `slot.opened`: one item each time a pane comes to show an item (its window, program, item and
   title), and each time the title of the item a pane shows changes (`retitled`), in order.
 - `slot.showing`: `slot.opened` whose item also names what that pane showed until then (`before`,
-  empty when it showed none and on a retitle), and from level 69 the resource it shows and the one
-  it showed until then (`resource`, `was`). The view follows this one; a host before level 54
+  empty when it showed none and on a retitle). The view follows this one; a host before level 54
   refuses it `unknown_request`.
-- `slot.close`: the view closes every pane of its network, in any window, that shows an item: from
-  level 69 every pane that shows the resource the ask names, or that shows its item where it names
-  none.
+- `slot.close`: the view closes every pane of its network, in any window, that shows an item.
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
-  network, each with its program, its title, how many are unread, when the newest was posted, and
-  from level 69 the resource its notices are filed under: the place an attribution change's object
-  sits at, as the sidebar's notifier names it.
+  network, each with its program, its title, how many are unread and when the newest was posted.
+  The sidebar's notifier files an attribution change under the place its object sits at, by the
+  item that place's label names.
   The view lists an item with a newer unread post than it listed before, and dots each row whose
   item is here: the centre owns read, so a read anywhere on the device takes the dot away. A host
   before level 65 refuses it `unknown_request`, and no row is dotted or listed by a notice.

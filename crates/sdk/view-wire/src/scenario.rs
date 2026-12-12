@@ -118,7 +118,6 @@ pub trait Windows {
 impl Windows for () {}
 impl Windows for String {}
 impl Windows for methods::SlotItem {}
-impl Windows for methods::Shown {}
 
 impl Windows for methods::SlotOpened {
     fn renumber(&mut self, number: &dyn Fn(u32) -> u32) {
@@ -188,7 +187,6 @@ kinds! {
     methods::WatchSlotShowing => Feed::Each,
     methods::CloseSlotItem => Feed::Asked,
     methods::HostShowing => Feed::Asked,
-    methods::HostShows => Feed::Asked,
 }
 
 pub fn kind(name: &str) -> Option<&'static Kind> {

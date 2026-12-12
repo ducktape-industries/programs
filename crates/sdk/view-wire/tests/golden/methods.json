@@ -2727,11 +2727,6 @@
         "title": "chief mentioned you",
         "until": 0
       },
-      "resource": {
-        "id": "engineering",
-        "kind": "room",
-        "program": "chat"
-      },
       "seq": 309670,
       "title": "engineering"
     }
@@ -2786,14 +2781,6 @@
     "request": "general"
   },
   {
-    "kind": "host.shows",
-    "reply": null,
-    "request": {
-      "id": "general",
-      "kind": "room"
-    }
-  },
-  {
     "kind": "host.screen",
     "reply": [
       "dm-3-5",
@@ -2813,11 +2800,6 @@
             {
               "item": "general",
               "program": "chat",
-              "resource": {
-                "id": "general",
-                "kind": "room",
-                "program": "chat"
-              },
               "title": "#general"
             }
           ],
@@ -2849,11 +2831,6 @@
           "item": "general",
           "posted": 1700,
           "program": "chat",
-          "resource": {
-            "id": "general",
-            "kind": "room",
-            "program": "chat"
-          },
           "title": "#general",
           "unread": 2
         }
@@ -3010,18 +2987,8 @@
       "before": "random",
       "item": "general",
       "program": "chat",
-      "resource": {
-        "id": "general",
-        "kind": "room",
-        "program": "chat"
-      },
       "retitled": false,
       "title": "#general",
-      "was": {
-        "id": "random",
-        "kind": "room",
-        "program": "chat"
-      },
       "window": 2
     },
     "request": null
@@ -3344,12 +3311,7 @@
     "reply": null,
     "request": {
       "item": "general",
-      "program": "chat",
-      "resource": {
-        "id": "general",
-        "kind": "room",
-        "program": "chat"
-      }
+      "program": "chat"
     }
   },
   {
