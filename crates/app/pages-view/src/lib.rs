@@ -122,7 +122,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) orders: BTreeMap<pages::PageId, Live<Vec<pages::PageId>>>,
     #[serde(skip)]
-    pub(crate) working: view::Reread<Vec<harness::Working>>,
+    pub(crate) working: view::Reread<Vec<harness::Mark>>,
     #[serde(skip)]
     pub(crate) turns: working_view::Turns,
     #[serde(skip)]

@@ -107,9 +107,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use public_activity::{
-    Activity, ActivityState, ActivityTool, Mark, PartsWritten, PostedWork, TurnSoFar, Working,
-    WorkingTurn, WorkingWritten, marks_in_parts_written, marks_written, working_in_parts_written,
-    working_written,
+    Activity, ActivityState, ActivityTool, Mark, MarksWritten, PartsWritten, PostedWork, TurnSoFar,
+    Working, WorkingTurn, marks_in_parts_written, marks_written,
 };
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial};
 pub use state::{Written, written};

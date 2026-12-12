@@ -184,7 +184,7 @@ exported from the same module.
   Message links and Find reveal the original target inside its group. Folding
   changes neither the stored messages nor read acknowledgments.
 - Answering (`ui/answering.rs`): human typing follows authorized live tracks,
-  deduplicated by author and thread; agents' marks follow harness Working (Agent marks).
+  deduplicated by author and thread; agents' marks follow harness Marks (Agent marks).
   Explicit Busy holds show their starting block and Break for room writers,
   independently of typing. Input from empty to words starts one publication;
   emptying, sending or leaving drops it. Cached words never start publication,
@@ -511,7 +511,7 @@ again.
 - The rooms the reader listens to and wrote in: a posted-in key adds its room,
   and a listening key reads that room's `Chosen`.
 - Who is answering: the room's working page once, then each conversation a
-  harness block wrote (harness `WorkingOf`, `harness::working_written`). Its
+  harness block wrote (harness `MarksOf`, `harness::marks_written`). Its
   rows replace that conversation's marks one for one by conversation and place
   (`working_view::mark_key`); a page that goes on past its limit is read again
   when a mark joins or leaves, since only harness knows which rows its first
@@ -524,7 +524,8 @@ again.
   touched them.
 - The channel list reads each room a block wrote (`Channel`).
 
-Agents' marks are sourced from harness Working, not chat draft rows.
+Agents' marks are sourced from harness Marks, not chat draft rows: a block that only grows an
+agent's post moves no mark, so it asks the room nothing.
 Human presence is independent of posted-message identity and association.
 
 ## Tests
@@ -665,7 +666,7 @@ message, or one the room has not loaded, stands at the end of the pane; an open 
 shows the marks answering that thread at its end. Pressing a mark opens the agent's
 conversation in a pane beside the room, at harness's link naming it by its number.
 
-The room reads harness's `Working` for its whole conversation as one standing question
+The room reads harness's `Marks` for its whole conversation as one standing question
 (`working.rs`), reread on harness change events, and the turns of the conversations it holds
 (`WorkingTurns`) as a question harness answers again on every block that moves it; where a mark stands, what it says
 and how it is drawn is `working-view`'s, shared with conversations-view. A page holds as many marks as the pane has

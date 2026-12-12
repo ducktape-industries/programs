@@ -1,14 +1,14 @@
 # working-view
 
 What an agent is doing in a conversation, and beside which message: what every conversation view
-(chat-view, conversations-view, pages-view) shares to draw harness's `Working`.
+(chat-view, conversations-view, pages-view) shares to draw harness's `Marks`.
 
 - `spot`: where one agent's work stands in a pane. In the conversation's own list it stands
   beside the message it answers (its place's thread root) when the list draws that message, and
   at the end otherwise. A thread open in a pane of its own shows only the work answering it, at
   its end.
 - `Turns`, `follow` and `read`: how far each working conversation's turn has got, from harness's
-  `WorkingTurns` for exactly the conversations the view's `Working` holds, as one question
+  `WorkingTurns` for exactly the conversations the view's `Marks` hold, as one question
   harness answers again on every block that moves it. A view whose host stands no question reads
   it again (`read`) on each harness change it hears.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
@@ -17,7 +17,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   conversation busy elsewhere holds a message said here. `tool_words` holds the
   words for the tools agents use most, and any other tool reads as its name.
 - `mark_key`: one mark's identity, its conversation and its place's key, since harness's
-  `Working` holds one row for each conversation and place: a conversation working in one place
+  `Marks` holds one row for each conversation and place: a conversation working in one place
   while it holds a message said in another has two marks. A view names each mark's element by it
   and finds a row again by it, never by the conversation alone.
 - `Shown` and `mark`: the mark's key, words and face on the agent tint. The view gives the mark its

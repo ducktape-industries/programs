@@ -933,9 +933,6 @@ it has answered nothing there.
 `WorkingOf { at, conversations }` answers `Working` for the conversations asked alone, in
 conversation order, each placed at `at` as `Working` shows it: a reader holding `Working` puts
 these in place of the rows it holds of them and drops the ones asked that are not answered.
-`working_written(keys, at)` names what a block's keys may have moved of `Working` at one place:
-the conversations a turn placed there, those whose own rows it wrote, and whether it wrote a
-binding, which moves where any conversation answers, so `Working` is read again.
 
 `WorkingTurns { conversations }` answers, for each conversation asked that has called a tool
 this turn, in conversation order, how many tools it has called and the last one's name. harness
@@ -951,16 +948,20 @@ answer it works as a placeless input does. `WorkingInParts { resource, page }` a
 part of one resource at once (a page's blocks), the same rows Working answers at each part, so
 a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
 working conversations under their resource as `activity-place/` keeps them under a part.
-`working_in_parts_written(keys, resource)` names what a block's keys may have moved of
-`WorkingInParts`: each part a conversation was placed at or taken from, as the part's address
-with the conversation, the conversations whose own rows it wrote, and whether it wrote a binding.
-A reader holding `WorkingInParts` asks `WorkingOf` at each part for those conversations alone.
 
 `Marks { at, page }`, `MarksOf { at, conversations }` and `MarksInParts { resource, page }`
 answer the same rows as `Working`, `WorkingOf` and `WorkingInParts` without the post's text, for
-a view that shows only who works where. `marks_written(keys, at)` and
-`marks_in_parts_written(keys, resource)` name what a block's keys may have moved of them: the
-same as their `working_` kin, except that a draft growing (partial and piece keys) moves no mark.
+a view that shows only who works where; chat-view, conversations-view and pages-view read only
+these. `marks_written(keys, at)` names what a block's keys may have moved of `Marks` at one
+place: the conversations a turn placed or held there, those whose own rows it wrote, and whether
+it wrote a binding, which moves where any conversation answers, so `Marks` is read again. A
+reader holding `Marks` asks `MarksOf` for the conversations whose rows it holds.
+`marks_in_parts_written(keys, resource)` names the same of `MarksInParts`: each part a
+conversation was placed at or taken from, as the part's address with the conversation, the
+conversations whose own rows it wrote, and whether it wrote a binding; a reader holding
+`MarksInParts` asks `MarksOf` at each part for those conversations alone. A draft growing
+(partial, piece and frame keys) moves no mark, so a block that only grows an agent's post asks
+these readers nothing.
 
 ## Interval usage evidence
 

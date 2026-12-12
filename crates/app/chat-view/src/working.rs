@@ -1,11 +1,11 @@
-//! Where agents are working in the open room: harness's Working, its first page read once and
-//! then only the conversations each harness block moved (`WorkingOf`), each mark beside the
+//! Where agents are working in the open room: harness's Marks, its first page read once and
+//! then only the conversations each harness block moved (`MarksOf`), each mark beside the
 //! message it answers or at the end of its pane, saying what its turn is doing.
 use std::collections::BTreeSet;
 
 use crate::room::room_of;
 use crate::{Chat, Pane};
-use harness::{PageRequest, PageResponse, Working};
+use harness::{Mark, PageRequest, PageResponse};
 use view::design::Ladder;
 use view::methods::Change;
 use view::prelude::*;
@@ -19,7 +19,7 @@ pub(crate) struct Following {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Work(pub(crate) PageResponse<Working>);
+pub(crate) struct Work(pub(crate) PageResponse<Mark>);
 
 impl PartialEq for Work {
     fn eq(&self, other: &Self) -> bool {
@@ -61,9 +61,9 @@ impl Chat {
         Some(room.working_limit.unwrap_or_else(|| self.working_rows()))
     }
 
-    fn working_ask(&self) -> Option<harness::ask::Working> {
+    fn working_ask(&self) -> Option<harness::ask::Marks> {
         let room = self.room.as_ref()?;
-        Some(harness::ask::Working {
+        Some(harness::ask::Marks {
             at: crate::place::address(&room.id),
             page: PageRequest::first(self.working_limit()?),
         })
@@ -106,7 +106,7 @@ impl Chat {
         let Some(change) = change else {
             return self.read_working(cx);
         };
-        let written = harness::working_written(&change.keys, &crate::place::address(&room.id));
+        let written = harness::marks_written(&change.keys, &crate::place::address(&room.id));
         if written.bound {
             return self.read_working(cx);
         }
@@ -135,7 +135,7 @@ impl Chat {
             return self.read_working(cx);
         }
         let id = room.id.clone();
-        let read = cx.host().query(harness::ask::WorkingOf {
+        let read = cx.host().query(harness::ask::MarksOf {
             at: crate::place::address(&id),
             conversations: asked.clone(),
         });
@@ -149,7 +149,7 @@ impl Chat {
         &mut self,
         id: &str,
         asked: Vec<u64>,
-        read: Result<Vec<Working>, Error>,
+        read: Result<Vec<Mark>, Error>,
         cx: &mut Context<Self>,
     ) {
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
@@ -211,7 +211,7 @@ impl Chat {
     }
 }
 
-fn works(chat: &Chat) -> &[Working] {
+fn works(chat: &Chat) -> &[Mark] {
     let page = chat.room.as_ref().and_then(|room| room.works.ready());
     page.map_or(&[], |work| &work.0.items)
 }
@@ -221,7 +221,7 @@ fn more(chat: &Chat) -> bool {
     page.is_some_and(|work| work.0.next.is_some())
 }
 
-fn shown(chat: &Chat, work: &Working) -> Shown {
+fn shown(chat: &Chat, work: &Mark) -> Shown {
     let name = crate::ui::answering::name(chat, &chat::Principal::Account(work.agent));
     let turn = (chat.room.as_ref()).and_then(|room| room.turns.of(work.conversation));
     Shown::of(work, turn, name)

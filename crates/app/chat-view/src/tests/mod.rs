@@ -295,7 +295,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
                     next: None,
                 }))
             }
-            harness::Query::Working { .. } => Ok(harness::Reply::Working(harness::PageResponse {
+            harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
                 height: 0,
                 items: vec![],
                 next: None,

@@ -1,7 +1,7 @@
 use super::*;
 use harness::Place;
 
-fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Working {
+fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
     let place = match root {
         Some(root) => Place::Thread {
             channel: "general".into(),
@@ -11,12 +11,11 @@ fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Working {
             channel: "general".into(),
         },
     };
-    Working {
+    Mark {
         conversation,
         agent: 21,
         place,
         state,
-        text: String::new(),
     }
 }
 

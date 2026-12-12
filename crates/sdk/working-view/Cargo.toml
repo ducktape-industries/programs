@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 view = { path = "../view" }
-# who works at a conversation: harness's Working read and its place
+# who works at a conversation: harness's Marks read and its place
 harness = { path = "../../app/harness" }
 # mints the link of the agent's conversation a mark opens
 ducklink = { path = "../ducklink" }

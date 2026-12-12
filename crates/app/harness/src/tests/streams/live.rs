@@ -1341,12 +1341,7 @@ fn a_mark_shows_a_post_being_written_and_its_text_alone_moves_no_mark() {
     ];
     assert_eq!(
         crate::marks_written(&grew, &general),
-        crate::WorkingWritten::default()
-    );
-    assert!(
-        crate::working_written(&grew, &general)
-            .own
-            .contains(&thread)
+        crate::MarksWritten::default()
     );
     let placed = [crate::state::POST_PLACES.key(&(thread, "toolu_p".to_owned()))];
     assert!(

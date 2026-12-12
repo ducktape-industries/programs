@@ -1705,7 +1705,7 @@ fn working_of_answers_the_conversations_asked_as_working_shows_them() {
 }
 
 #[test]
-fn working_written_names_what_a_block_placed_and_wrote() {
+fn marks_written_names_what_a_block_placed_and_wrote_but_not_a_growing_draft() {
     let at = ::conversations::Address::of(chat::room("general"));
     let room = crate::rooms::of(&at);
     let keys = vec![
@@ -1714,16 +1714,16 @@ fn working_written_names_what_a_block_placed_and_wrote() {
         crate::Written::Partial(9).key(),
         crate::state::RETRIES.key(&11u64),
     ];
-    let written = crate::working_written(&keys, &at);
+    let written = crate::marks_written(&keys, &at);
     assert_eq!(written.placed, [7].into());
-    assert_eq!(written.own, [9, 11].into());
+    assert_eq!(written.own, [11].into());
     assert!(!written.bound);
     let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
-    assert!(crate::working_written(&bound, &at).bound);
+    assert!(crate::marks_written(&bound, &at).bound);
 }
 
 #[test]
-fn working_in_parts_written_names_each_part_placed_and_what_a_block_wrote() {
+fn marks_in_parts_written_names_each_part_placed_and_what_a_block_wrote_but_not_a_growing_draft() {
     let board = ::conversations::Resource::new(BOARDS, "board", "1");
     let whole = crate::rooms::of(&::conversations::Address::of(board.clone()));
     let part = crate::rooms::of(&card("5"));
@@ -1737,12 +1737,12 @@ fn working_in_parts_written_names_each_part_placed_and_what_a_block_wrote() {
         crate::Written::Partial(9).key(),
         crate::state::RETRIES.key(&11u64),
     ];
-    let written = crate::working_in_parts_written(&keys, &board);
+    let written = crate::marks_in_parts_written(&keys, &board);
     assert_eq!(written.placed, [(card("5"), 7)]);
-    assert_eq!(written.own, [9, 11].into());
+    assert_eq!(written.own, [11].into());
     assert!(!written.bound);
     let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
-    assert!(crate::working_in_parts_written(&bound, &board).bound);
+    assert!(crate::marks_in_parts_written(&bound, &board).bound);
 }
 
 #[test]

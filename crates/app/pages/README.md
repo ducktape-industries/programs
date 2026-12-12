@@ -271,6 +271,6 @@ The pages view (`crates/app/pages-view`) and its sidebar notifier hold each plac
 a page asked and not answered is gone, and a refused read keeps its pages
 for the next block's read. The open page's editors are read once (`Editing`) and then by
 `EditingOf`; its comment counts once (conversations `Parts`) and then by `PartHeads`; who works
-beside each block once (harness `WorkingInParts`) and then, at each part a block of harness
-moved, by `WorkingOf`. A reopened node link reads them all again. A block's commenters are read again whole when that block's
+beside each block once (harness `MarksInParts`) and then, at each part a block of harness
+moved, by `MarksOf`; a block that only grows an agent's post moves no mark. A reopened node link reads them all again. A block's commenters are read again whole when that block's
 comments move.

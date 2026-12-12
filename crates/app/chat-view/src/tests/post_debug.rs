@@ -94,7 +94,7 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
                         .collect(),
                     })
                 }
-                harness::Query::Working { .. } => harness::Reply::Working(harness::PageResponse {
+                harness::Query::Marks { .. } => harness::Reply::Marks(harness::PageResponse {
                     height: 1,
                     next: None,
                     items: vec![],

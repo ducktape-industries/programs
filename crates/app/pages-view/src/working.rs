@@ -1,9 +1,9 @@
-//! Who works beside each block: harness's WorkingInParts for the open page read once, then what a
-//! block of harness moved read alone at its part (WorkingOf), each agent's mark beside its block
+//! Who works beside each block: harness's MarksInParts for the open page read once, then what a
+//! block of harness moved read alone at its part (MarksOf), each agent's mark beside its block
 //! saying what its turn is doing (WorkingTurns).
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness::{PageRequest, Place, Working};
+use harness::{Mark, PageRequest, Place};
 use pages::BlockId;
 use view::methods::Change;
 use view::prelude::*;
@@ -38,7 +38,7 @@ impl Pages {
         let Some(resource) = self.working_resource() else {
             return;
         };
-        let written = harness::working_in_parts_written(&change.keys, &resource);
+        let written = harness::marks_in_parts_written(&change.keys, &resource);
         if written.bound {
             return self.read_working(cx);
         }
@@ -74,7 +74,7 @@ impl Pages {
         conversations: BTreeSet<u64>,
         cx: &mut Context<Self>,
     ) {
-        let asked = harness::ask::WorkingOf {
+        let asked = harness::ask::MarksOf {
             at: at.clone(),
             conversations: conversations.iter().copied().collect(),
         };
@@ -125,11 +125,11 @@ impl Pages {
 async fn working_in(
     host: Host,
     resource: Option<conversations::Resource>,
-) -> Result<Vec<Working>, Error> {
+) -> Result<Vec<Mark>, Error> {
     let Some(resource) = resource else {
         return Ok(Vec::new());
     };
-    host.query_all(|after| harness::ask::WorkingInParts {
+    host.query_all(|after| harness::ask::MarksInParts {
         resource: resource.clone(),
         page: PageRequest { after, limit: None },
     })

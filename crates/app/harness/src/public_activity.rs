@@ -736,45 +736,27 @@ fn of_rows(
     Ok(rows)
 }
 
-/// What a block's keys may have moved of `Working` at one place: the conversations a turn placed
-/// there, those whose own rows it wrote (a reader asks `WorkingOf` for these where it holds them),
-/// and whether it wrote a binding, which moves where any conversation answers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct WorkingWritten {
+pub struct MarksWritten {
     pub placed: BTreeSet<u64>,
     pub own: BTreeSet<u64>,
     pub bound: bool,
 }
 
-pub fn working_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    at: &::conversations::Address,
-) -> WorkingWritten {
-    written_at(keys, at, own_row)
-}
-
 pub fn marks_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     at: &::conversations::Address,
-) -> WorkingWritten {
-    written_at(keys, at, marked_row)
-}
-
-fn written_at<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    at: &::conversations::Address,
-    row: fn(&[u8]) -> Option<u64>,
-) -> WorkingWritten {
+) -> MarksWritten {
     let placed = ACTIVITY_PLACES.key(&working_room(at));
     let held = crate::state::HELD_MARKS.key(&working_room(at));
     let bound = crate::state::BOUND.key(&());
-    let mut written = WorkingWritten::default();
+    let mut written = MarksWritten::default();
     for key in keys {
         let at_place =
             (key.strip_prefix(placed.as_slice())).or_else(|| key.strip_prefix(held.as_slice()));
         if let Some(mut rest) = at_place {
             written.placed.extend(u64::decode_key(&mut rest));
-        } else if let Some(conversation) = row(key) {
+        } else if let Some(conversation) = marked_row(key) {
             written.own.insert(conversation);
         } else if key.starts_with(&bound) {
             written.bound = true;
@@ -790,24 +772,9 @@ pub struct PartsWritten {
     pub bound: bool,
 }
 
-pub fn working_in_parts_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    resource: &::conversations::Resource,
-) -> PartsWritten {
-    parts_written(keys, resource, own_row)
-}
-
 pub fn marks_in_parts_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     resource: &::conversations::Resource,
-) -> PartsWritten {
-    parts_written(keys, resource, marked_row)
-}
-
-fn parts_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    resource: &::conversations::Resource,
-    row: fn(&[u8]) -> Option<u64>,
 ) -> PartsWritten {
     let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
     let placed = crate::state::ACTIVITY_PARTS.key(&whole);
@@ -823,32 +790,13 @@ fn parts_written<'a>(
                 Some((crate::rooms::address_of(&part).ok()?, conversation))
             });
             written.placed.extend(at);
-        } else if let Some(conversation) = row(key) {
+        } else if let Some(conversation) = marked_row(key) {
             written.own.insert(conversation);
         } else if key.starts_with(&bound) {
             written.bound = true;
         }
     }
     written
-}
-
-fn own_row(key: &[u8]) -> Option<u64> {
-    if let Some(thread) = crate::state::written(key).and_then(|w| w.thread()) {
-        return Some(thread);
-    }
-    let own = [
-        crate::state::ACTIVITY_ORIGINS.key(&()),
-        crate::state::HELD_ROOMS.key(&()),
-        ACTIVITY_CALLS.key(&()),
-        ACTIVITY_TURNS.key(&()),
-        CALL_POSITIONS.key(&()),
-        RETRIES.key(&()),
-        crate::state::PIECES.key(&()),
-        crate::state::ALSO.key(&()),
-        POST_PLACES.key(&()),
-    ];
-    let mut rest = (own.iter()).find_map(|table| key.strip_prefix(table.as_slice()))?;
-    u64::decode_key(&mut rest)
 }
 
 fn marked_row(key: &[u8]) -> Option<u64> {

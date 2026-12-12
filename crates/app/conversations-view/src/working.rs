@@ -1,14 +1,14 @@
-//! Where agents are working in the open conversation: harness's Working, one standing question for
+//! Where agents are working in the open conversation: harness's Marks, one standing question for
 //! the whole conversation, each mark beside the message it answers or at the end of its pane,
 //! saying what its turn is doing.
 use crate::{Conversation, Pane};
-use harness::{PageRequest, PageResponse, Working};
+use harness::{Mark, PageRequest, PageResponse};
 use view::design::Ladder;
 use view::prelude::*;
 use working_view::{Shown, Spot};
 
 #[derive(Clone, Debug)]
-pub(crate) struct Work(pub(crate) PageResponse<Working>);
+pub(crate) struct Work(pub(crate) PageResponse<Mark>);
 
 impl PartialEq for Work {
     fn eq(&self, other: &Self) -> bool {
@@ -45,10 +45,10 @@ impl Conversation {
         (self.layout.viewport.1 / line).ceil().max(1.) as u64
     }
 
-    fn working_ask(&self) -> Option<harness::ask::Working> {
+    fn working_ask(&self) -> Option<harness::ask::Marks> {
         let room = self.room.as_ref()?;
         let limit = room.working_limit.unwrap_or_else(|| self.working_rows());
-        Some(harness::ask::Working {
+        Some(harness::ask::Marks {
             at: crate::place::address(&room.id),
             page: PageRequest::first(limit),
         })
@@ -107,7 +107,7 @@ impl Conversation {
     }
 }
 
-fn works(chat: &Conversation) -> &[Working] {
+fn works(chat: &Conversation) -> &[Mark] {
     let page = chat.room.as_ref().and_then(|room| room.working.ready());
     page.map_or(&[], |work| &work.0.items)
 }
@@ -117,7 +117,7 @@ fn more(chat: &Conversation) -> bool {
     page.is_some_and(|work| work.0.next.is_some())
 }
 
-fn shown(chat: &Conversation, work: &Working) -> Shown {
+fn shown(chat: &Conversation, work: &Mark) -> Shown {
     let name = crate::ui::answering::name(chat, &chat::Principal::Account(work.agent));
     let turn = (chat.room.as_ref()).and_then(|room| room.turns.of(work.conversation));
     Shown::of(work, turn, name)

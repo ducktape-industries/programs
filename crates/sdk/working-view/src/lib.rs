@@ -1,11 +1,11 @@
 //! Who is writing or thinking in a conversation and beside which message: where each agent's
-//! mark from harness's Working stands in a pane, what its turn is doing, and its face.
+//! mark from harness's Marks stands in a pane, what its turn is doing, and its face.
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
 
-use harness::{ActivityState, Working, WorkingTurn};
+use harness::{ActivityState, Mark, WorkingTurn};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, ElementId, Live, Stateful};
@@ -95,7 +95,7 @@ pub fn tool_words(name: &str) -> Option<&'static str> {
     Some(words)
 }
 
-/// How far the turn of each conversation a pane's Working holds has got: one question for them
+/// How far the turn of each conversation a pane's Marks hold has got: one question for them
 /// all, which harness answers again on every block that moves it.
 #[derive(Default)]
 pub struct Turns {
@@ -125,7 +125,7 @@ impl std::fmt::Debug for Turns {
     }
 }
 
-/// Ask for the turns of exactly `working`, the conversations the view's Working page holds.
+/// Ask for the turns of exactly `working`, the conversations the view's Marks page holds.
 pub fn follow<V: 'static>(
     view: &mut V,
     at: fn(&mut V) -> &mut Turns,
@@ -188,7 +188,7 @@ pub enum Spot {
 /// Where `work` stands in a pane: the conversation's own list (`thread_pane` None), where a mark
 /// stands beside the message it answers when `drawn` holds it and at the end otherwise, or one
 /// thread open in a pane of its own, which shows only the marks answering that thread, at its end.
-pub fn spot(work: &Working, thread_pane: Option<u64>, drawn: impl Fn(u64) -> bool) -> Option<Spot> {
+pub fn spot(work: &Mark, thread_pane: Option<u64>, drawn: impl Fn(u64) -> bool) -> Option<Spot> {
     match (thread_pane, work.place.root()) {
         (Some(open), Some(root)) if open == root => Some(Spot::End),
         (Some(_), _) => None,
@@ -197,11 +197,11 @@ pub fn spot(work: &Working, thread_pane: Option<u64>, drawn: impl Fn(u64) -> boo
     }
 }
 
-pub fn mark_key(work: &Working) -> String {
+pub fn mark_key(work: &Mark) -> String {
     format!("{}-{}", work.conversation, work.place.key())
 }
 
-/// One mark as a pane draws it: which row of harness's Working, whose, and what it is doing.
+/// One mark as a pane draws it: which row of harness's Marks, whose, and what it is doing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub key: String,
@@ -212,7 +212,7 @@ pub struct Shown {
 }
 
 impl Shown {
-    pub fn of(work: &Working, turn: Option<&WorkingTurn>, name: String) -> Shown {
+    pub fn of(work: &Mark, turn: Option<&WorkingTurn>, name: String) -> Shown {
         Shown {
             key: mark_key(work),
             conversation: work.conversation,

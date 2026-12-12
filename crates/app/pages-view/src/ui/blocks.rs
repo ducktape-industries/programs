@@ -2628,8 +2628,8 @@ mod row_tests {
         }
     }
 
-    fn at_work(block: u64, agent: u64) -> harness::Working {
-        harness::Working {
+    fn at_work(block: u64, agent: u64) -> harness::Mark {
+        harness::Mark {
             conversation: agent * 10,
             agent,
             place: harness::Place::Part {
@@ -2637,7 +2637,6 @@ mod row_tests {
                 root: None,
             },
             state: harness::ActivityState::Preparing,
-            text: String::new(),
         }
     }
 
@@ -2645,7 +2644,7 @@ mod row_tests {
         view.working = view::Reread::from(Loadable::Ready(vec![at_work(5, 17)]));
     }
 
-    fn mark_on(block: u64, work: &harness::Working) -> String {
+    fn mark_on(block: u64, work: &harness::Mark) -> String {
         format!("pages-row-{block}-working-{}", working_view::mark_key(work))
     }
 
@@ -2667,7 +2666,7 @@ mod row_tests {
 
     #[test]
     fn one_agent_working_in_one_thread_of_a_block_and_held_in_another_stands_there_twice() {
-        let in_thread = |root, state| harness::Working {
+        let in_thread = |root, state| harness::Mark {
             place: harness::Place::Part {
                 at: pages::discussed::block_address(1, 5),
                 root: Some(root),

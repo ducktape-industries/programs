@@ -72,7 +72,7 @@ fn each_agent_post_names_the_conversation_that_wrote_it_on_both_shells() {
                         items,
                     })
                 }
-                harness::Query::Working { .. } => harness::Reply::Working(harness::PageResponse {
+                harness::Query::Marks { .. } => harness::Reply::Marks(harness::PageResponse {
                     height: 1,
                     next: None,
                     items: vec![],

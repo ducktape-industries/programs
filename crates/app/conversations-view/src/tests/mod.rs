@@ -211,7 +211,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<harness::Harness>>(|asked| match asked {
             harness::Query::PostFacts { .. } => Ok(harness::Reply::PostFacts(empty())),
-            harness::Query::Working { .. } => Ok(harness::Reply::Working(empty())),
+            harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
             _ => panic!("unexpected harness question"),
         });
     cx.host().handle::<Ask<Identity>>(|query| match query {
