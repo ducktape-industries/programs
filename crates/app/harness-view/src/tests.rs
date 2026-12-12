@@ -328,6 +328,7 @@ struct Net {
     pending: Vec<model::Call>,
     runs_no_model: bool,
     halo: Vec<(Vec<u8>, Vec<&'static str>)>,
+    halo_refuses: bool,
     here: Option<Vec<u8>>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
@@ -494,6 +495,7 @@ impl Default for Net {
             kept: Vec::new(),
             runs_no_model: false,
             halo: Vec::new(),
+            halo_refuses: false,
             here: None,
             model_order: Vec::new(),
             model_owners: None,
@@ -1091,42 +1093,22 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     cx.host()
         .handle::<Query<halo_contract::Contract>>(move |query| {
             let net = shared.borrow();
+            if net.halo_refuses {
+                return Err(view::host::Error::new(
+                    program::code::UNKNOWN_PROGRAM,
+                    halo_contract::PROGRAM,
+                ));
+            }
             Ok(match query {
-                halo_contract::Query::Nodes { after, .. } => {
-                    let mut listed = net
-                        .halo
-                        .iter()
-                        .filter(|(key, _)| after.as_ref().is_none_or(|after| key > after));
-                    let first = listed.next();
-                    let next = first
-                        .filter(|_| listed.next().is_some())
-                        .map(|(key, _)| key.clone());
-                    let nodes = first.map(|(key, _)| halo_contract::Node {
-                        key: key.clone(),
-                        owner: None,
-                        asks: None,
-                        since: 1,
-                    });
-                    halo_contract::Reply::Nodes {
-                        height: 1,
-                        nodes: nodes.into_iter().collect(),
-                        next,
-                    }
-                }
-                halo_contract::Query::Placements { node, after, .. } => {
-                    let programs = net
-                        .halo
-                        .iter()
-                        .find(|(key, _)| *key == node)
-                        .map(|(_, programs)| programs.as_slice())
-                        .unwrap_or_default();
+                halo_contract::Query::SlotsOf { program, after, .. } => {
                     let mut placed = (0..)
-                        .zip(programs)
-                        .filter(|(id, _)| after.is_none_or(|after| *id > after))
-                        .map(|(id, program)| halo_contract::Placement {
+                        .zip(&net.halo)
+                        .filter(|(_, (_, programs))| programs.iter().any(|name| *name == program))
+                        .filter(|(_, (key, _))| after.as_ref().is_none_or(|after| key > after))
+                        .map(|(id, (key, _))| halo_contract::Placement {
                             id,
-                            node: node.clone(),
-                            program: (*program).to_owned(),
+                            node: key.clone(),
+                            program: program.clone(),
                             code: abi::BlobId::Sha256([9; 32]),
                             grants: Vec::new(),
                             folder: None,
@@ -1137,8 +1119,8 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     let next = first
                         .as_ref()
                         .filter(|_| placed.next().is_some())
-                        .map(|placement| placement.id);
-                    halo_contract::Reply::Placements {
+                        .map(|placement| placement.node.clone());
+                    halo_contract::Reply::SlotsOf {
                         height: 1,
                         placements: first.into_iter().collect(),
                         next,

@@ -155,13 +155,26 @@ fn node_choice(
     ladder: &Ladder,
 ) -> AnyElement {
     let draft = &view.accounts;
-    let nodes = draft.nodes();
+    let placed = match &draft.model_nodes {
+        Loadable::Ready(placed) | Loadable::Reloading(placed, _) => placed,
+        Loadable::Failed(refusal) => {
+            return caption(design::sentence(refusal), theme)
+                .id("account-node-refused")
+                .into_any_element();
+        }
+        Loadable::Idle | Loadable::Loading(_) => {
+            return design::quiet("Reading…", theme)
+                .id("account-node-loading")
+                .into_any_element();
+        }
+    };
+    let nodes = &placed.nodes;
     if nodes.is_empty() {
         return caption("No node runs model yet, so no account can be added.", theme)
             .id("account-node-none")
             .into_any_element();
     }
-    let here = draft.held.ready().and_then(|held| held.here.clone());
+    let here = placed.here.clone();
     let chosen = draft.chosen();
     design::segmented(
         "account-node",

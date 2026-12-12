@@ -51,3 +51,22 @@ fn a_node_that_reports_no_storage_leaves_the_nodes_in_halos_order() {
     let (first, second) = (at("a1a1"), at("c3c3"));
     assert!(first.is_some() && first < second, "{shown:?}");
 }
+
+#[test]
+fn the_accounts_show_though_halo_refuses_the_node_read() {
+    let net = Net {
+        halo: vec![(key(0xa1), vec!["model"])],
+        halo_refuses: true,
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_click("agents-accounts");
+    cx.run_until_parked();
+    let shown = cx.texts();
+    assert!(shown.iter().any(|text| text.contains("team")), "{shown:?}");
+    cx.simulate_click("accounts-add");
+    cx.run_until_parked();
+    let shown = cx.texts();
+    let says_no_node = |text: &String| text.starts_with("No node runs model");
+    assert!(!shown.iter().any(says_no_node), "{shown:?}");
+}

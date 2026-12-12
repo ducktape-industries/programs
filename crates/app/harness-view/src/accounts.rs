@@ -3,6 +3,7 @@
 //! group. One added is sealed by the host for the node the person chose and sent as model's Add.
 use halo_contract as halo;
 use serde::{Deserialize, Serialize};
+use view::host::all_pages;
 use view::methods::{
     ChainStorage, ModelPlan, ModelSealAnswer, ModelSealAsk, ModelTo, OpModelSeal, Submit, refusal,
     storage::StorageAsk,
@@ -79,9 +80,13 @@ pub(crate) struct Login {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
     pub accounts: Vec<model::Account>,
+    pub orders: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
     pub here: Option<Vec<u8>>,
-    pub orders: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -97,6 +102,8 @@ pub(crate) struct AccountsDraft {
     pub problem: Option<String>,
     #[serde(skip)]
     pub held: Loadable<Held>,
+    #[serde(skip)]
+    pub model_nodes: Loadable<ModelNodes>,
     #[serde(skip)]
     pub sending: Option<Task<()>>,
 }
@@ -152,15 +159,38 @@ impl AccountsDraft {
     }
 
     pub(crate) fn nodes(&self) -> &[Vec<u8>] {
-        self.held
+        self.model_nodes
             .ready()
-            .map_or(&[][..], |held| held.nodes.as_slice())
+            .map_or(&[][..], |placed| placed.nodes.as_slice())
     }
 
     pub(crate) fn chosen(&self) -> Option<Vec<u8>> {
         let nodes = self.nodes();
         let kept = self.node.clone().filter(|node| nodes.contains(node));
         kept.or_else(|| nodes.first().cloned())
+    }
+
+    fn chosen_to_add(&self) -> Result<Vec<u8>, String> {
+        match &self.model_nodes {
+            Loadable::Idle | Loadable::Loading(_) => {
+                Err("Still reading which nodes run model.".into())
+            }
+            Loadable::Failed(refusal) => Err(design::sentence(refusal)),
+            Loadable::Ready(_) | Loadable::Reloading(..) => {
+                let none = "No node runs model yet, so no account can be added.";
+                self.chosen().ok_or_else(|| none.to_owned())
+            }
+        }
+    }
+
+    fn reset(&mut self, draft: AccountsDraft) {
+        let held = std::mem::take(&mut self.held);
+        let model_nodes = std::mem::take(&mut self.model_nodes);
+        *self = AccountsDraft {
+            held,
+            model_nodes,
+            ..draft
+        };
     }
 
     fn choose(&mut self, kind: Kind, node: Option<Vec<u8>>) {
@@ -198,12 +228,10 @@ impl AccountsDraft {
         match press {
             Press::Toggle => {
                 let shown = !self.shown;
-                let held = std::mem::take(&mut self.held);
-                *self = AccountsDraft {
+                self.reset(AccountsDraft {
                     shown,
-                    held,
                     ..AccountsDraft::default()
-                };
+                });
                 Then::Stay
             }
             Press::Kind(place) => {
@@ -217,10 +245,12 @@ impl AccountsDraft {
                 Then::Stay
             }
             Press::Add => {
-                let Some(node) = self.chosen() else {
-                    self.problem =
-                        Some("No node runs model yet, so no account can be added.".into());
-                    return Then::Stay;
+                let node = match self.chosen_to_add() {
+                    Ok(node) => node,
+                    Err(problem) => {
+                        self.problem = Some(problem);
+                        return Then::Stay;
+                    }
                 };
                 let to = match (&self.again, me) {
                     (Some(again), _) => ModelTo {
@@ -250,15 +280,13 @@ impl AccountsDraft {
                     name: account.name,
                     node: account.node.clone(),
                 };
-                let held = std::mem::take(&mut self.held);
-                *self = AccountsDraft {
+                self.reset(AccountsDraft {
                     kind,
                     node: Some(account.node),
                     shown: true,
                     again: Some(to),
-                    held,
                     ..AccountsDraft::default()
-                };
+                });
                 Then::Stay
             }
             Press::Open => match &self.login {
@@ -299,11 +327,7 @@ impl AccountsDraft {
                 Then::Stay
             }
             Press::Done(Ok(None)) => {
-                let held = std::mem::take(&mut self.held);
-                *self = AccountsDraft {
-                    held,
-                    ..AccountsDraft::default()
-                };
+                self.reset(AccountsDraft::default());
                 Then::Reread
             }
             Press::Done(Err(problem)) => {
@@ -342,44 +366,23 @@ pub(crate) fn moves(accounts: &[model::Account], orders: bool) -> Vec<[Option<u6
     moves
 }
 
-async fn runs_model(host: &Host, node: &[u8]) -> Result<bool, Error> {
-    let mut after = None;
-    loop {
-        let asked = halo::ask::Placements {
-            node: node.to_vec(),
+pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
+    let here = here(&host).await?;
+    let slots = all_pages(|after| {
+        let asked = halo::ask::SlotsOf {
+            program: model::PROGRAM.to_owned(),
             after,
             limit: None,
         };
-        let (_, placements, next) = host.query(asked).await?;
-        if placements
-            .iter()
-            .any(|placed| placed.program == model::PROGRAM)
-        {
-            return Ok(true);
-        }
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(false),
-        }
-    }
-}
-
-async fn model_nodes(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
-    let mut placed = Vec::new();
-    let mut after = None;
-    loop {
-        let asked = halo::ask::Nodes { after, limit: None };
-        let (_, nodes, next) = host.query(asked).await?;
-        for node in nodes {
-            if runs_model(host, &node.key).await? {
-                placed.push(node.key);
-            }
-        }
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(placed),
-        }
-    }
+        let reply = host.query(asked);
+        async move { reply.await.map(|(_, placements, next)| (placements, next)) }
+    })
+    .await?;
+    let nodes = slots.into_iter().map(|slot| slot.node).collect();
+    Ok(ModelNodes {
+        nodes: ordered(nodes, here.as_deref()),
+        here,
+    })
 }
 
 async fn here(host: &Host) -> Result<Option<Vec<u8>>, Error> {
@@ -426,14 +429,7 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Some(account) if !accounts.is_empty() => orders(&host, account).await?,
         _ => false,
     };
-    let here = here(&host).await?;
-    let nodes = ordered(model_nodes(&host).await?, here.as_deref());
-    Ok(Held {
-        accounts,
-        nodes,
-        here,
-        orders,
-    })
+    Ok(Held { accounts, orders })
 }
 
 fn said(error: Error) -> String {
@@ -481,6 +477,14 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
 
 impl Agents {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
+        self.read_held(cx);
+        let host = cx.host();
+        cx.load(self, model_nodes(host), |view| {
+            &mut view.accounts.model_nodes
+        });
+    }
+
+    fn read_held(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
         let me = self.me;
         cx.load(self, held(host, me), |view| &mut view.accounts.held);
@@ -490,7 +494,7 @@ impl Agents {
         match self.accounts.press(press, self.me) {
             Then::Stay => {}
             Then::Open(url) => cx.host().open_link(&url),
-            Then::Reread => self.read_accounts(cx),
+            Then::Reread => self.read_held(cx),
             Then::Send(step) => {
                 let host = cx.host();
                 let sending = async move { Ok::<_, Error>(sent(host, step).await) };

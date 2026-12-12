@@ -5,10 +5,9 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
     AccountsDraft {
         held: Loadable::Ready(Held {
             accounts,
-            nodes,
-            here: None,
             orders: false,
         }),
+        model_nodes: Loadable::Ready(ModelNodes { nodes, here: None }),
         ..AccountsDraft::default()
     }
 }
@@ -191,6 +190,16 @@ fn an_account_signed_in_again_moves_to_the_node_chosen() {
         to: to("openai.31", "chatgpt-31-1", 2),
     };
     assert_eq!(step, begun);
+}
+
+#[test]
+fn continue_before_the_nodes_are_read_says_so_and_sends_nothing() {
+    let mut draft = draft(&[1], Vec::new());
+    draft.model_nodes = Loadable::Idle;
+    let then = draft.press(Press::Add, Some(15));
+    assert!(matches!(then, Then::Stay));
+    let reading = Some("Still reading which nodes run model.");
+    assert_eq!(draft.problem.as_deref(), reading);
 }
 
 #[test]
