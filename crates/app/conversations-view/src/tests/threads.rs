@@ -1,5 +1,6 @@
 //! Reply in thread is offered only where the place's program takes thread replies, as its
-//! switches say: a program that turned threads off (quickchat) offers none.
+//! switches say: a program that turned threads off (quickchat) offers none. Where it is offered,
+//! a message's strip carries Open thread whether or not the message has replies.
 use super::*;
 use conversations::Switch;
 
@@ -67,4 +68,18 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
         Some(px(tallest).into()),
         "and stops at the cap, where it scrolls"
     );
+}
+
+#[test]
+fn a_message_with_replies_still_offers_open_thread_on_its_strip() {
+    let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(4, 8, "the one reply")
+    });
+    let (mut cx, view) = a_whole_page(talk);
+    assert!(cx.find("chat-message-m2-replies").is_some());
+    cx.simulate_click("chat-message-m2-thread");
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.thread(2).is_some()));
 }

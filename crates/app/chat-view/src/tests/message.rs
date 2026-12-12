@@ -932,3 +932,27 @@ fn enter_acts_on_the_cell_the_redrawn_card_highlights() {
         "Enter takes the cell the card highlights now, not the old list's"
     );
 }
+
+#[test]
+fn a_message_with_replies_still_offers_open_thread_on_its_strip() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        if let Some(Loadable::Ready(rows) | Loadable::Reloading(rows, _)) =
+            chat.room.as_mut().map(|room| &mut room.messages)
+        {
+            rows[0].reply_count = 3;
+        }
+        chat.settle(crate::settle::Moved::ALL, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m1-replies").is_some());
+    cx.simulate_click("chat-message-m1-thread");
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert_eq!(
+            chat.room.as_ref().unwrap().threads.keys().next().copied(),
+            Some(1)
+        )
+    });
+}

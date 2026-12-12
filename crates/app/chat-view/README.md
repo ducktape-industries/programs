@@ -273,7 +273,9 @@ pane, and the height it was left at lasts while the app runs (`threads_open.rs`)
 threads stay open at once: `Room::threads` holds one entry per open root, each with its own
 replies, cursor, drawn list and scroll (`Pane::Thread(root)`). Beside the room, the side pane
 (`ui/side.rs`) or the phone's thread page shows one thread, and opening another replaces it.
-Switching the setting closes the open threads.
+Switching the setting closes the open threads. A message's action strip offers Open thread
+wherever its place takes threads, whether or not the message has replies; the Replies control
+under it is another way in, not a replacement.
 
 ## Message menus and thread width
 
