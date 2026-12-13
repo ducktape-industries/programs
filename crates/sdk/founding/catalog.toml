@@ -206,6 +206,12 @@ summary = "pages of blocks, edited together"
 needs = ["ducktape-industries/conversations", "ownership"]
 
 [[programs]]
+id = "ducktape-industries/profile"
+title = "Network profile"
+summary = "the network's own logo and introduction, read the same way on every network"
+needs = ["ownership", "blobs"]
+
+[[programs]]
 id = "ducktape-industries/releases"
 view = "releases_view"
 title = "Releases"

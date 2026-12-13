@@ -1,0 +1,11 @@
+[package]
+name = "profile-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+profile = { path = ".." }
+program = { path = "../../../sdk/program" }

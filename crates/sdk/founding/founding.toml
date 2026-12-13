@@ -137,6 +137,11 @@ roles = ["sidebar"]
 id = "ducktape-industries/pages"
 code = "pages.wasm"
 
+[[programs]]
+id = "ducktape-industries/profile"
+code = "profile.wasm"
+roles = ["profile"]
+
 [[views]]
 name = "explorer"
 code = "explorer_view.wasm"

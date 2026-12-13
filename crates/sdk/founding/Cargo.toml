@@ -46,6 +46,7 @@ identity = { path = "../../system/identity" }
 model = { path = "../../halo-extension-model/chain" }
 ownership = { path = "../../system/ownership" }
 pages = { path = "../../app/pages" }
+profile = { path = "../../app/profile" }
 programs = { path = "../../system/programs" }
 quickchat = { path = "../../app/quickchat" }
 rank = { path = "../../halo-extension-rank/chain" }
