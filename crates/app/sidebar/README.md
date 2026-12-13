@@ -61,17 +61,18 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
-owner: a row is added only by an opening `slot.showing` tells or a notice, taken over only by an
+owner: a row is added only by an opening `slot.showing` tells, a notice, an entry's arrival in the
+workspace, or a star pressed on an item line of Workspace or Resources, taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 stays, and the new item gets a row of its own), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
-the user, or when its program's notifier tells its item ended (`slot.endings`), unless the row is
-starred. The view asks each program `slot.titled` names for
+the user (its × removes one row, Desk's Clear every unstarred row), or when its program's
+notifier tells its item ended (`slot.endings`), unless the row is starred. The view asks each program `slot.titled` names for
 the titles and the endings of the rows it holds of that program, asks afresh when those rows
 change, and lets the ask go when the program leaves
 `slot.titled`.
 
-The store holds two kinds of key:
+The store holds three kinds of key:
 
 - `open/<hex program>.<hex item>`: an item the user opened or a notice listed, with its title as
   its view, a notice or its program's notifier last gave it, its place and whether it is starred.
@@ -81,13 +82,24 @@ The store holds two kinds of key:
   relaunch does not list it again and a row the user removed stays gone until a later post. It is
   dropped once the centre answers an unread list that no longer names the item; until the centre
   answers one (or on a host that refuses `slot.unread`), none is dropped.
+- `arrived`: the last arrival number of the hierarchy's `Arrivals` that Desk has taken in. Only
+  the window that files notices (the first one listed) takes arrivals in: it stands `Arrivals`
+  after this point for a screenful, appends each arrived entry that is not a row yet, in order,
+  and moves the point to the end of the page it read, or to the answer's `last` when the page is
+  empty, then stands the next page. With no point yet it asks for none and starts at `last`, so a
+  first launch takes in only what arrives from then on.
 The per-device groups this view once kept (`group/` and `in/` keys) are removed as it loads: which
 folder a thing sits in is the network's one Workspace, the hierarchy program, and no title or
-device says it. A row's section is decided in one place, `Rows::section`: Starred or Open.
+device says it. A row's section is whether it is starred.
 
-Starred sits at the top, above the mode picker, the same in every mode: the user's starred rows in
-the order they put them, a starred row dragged onto another taking its place. Below the picker the
-view shows one of three ways, picked there and kept with the view's state on the device:
+Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
+pinned first, then the rest in the order they came, a row dragged onto another of its section
+taking its place. Its head folds it (kept with the view's state on the device) and, while an
+unstarred row is there, offers Clear; it shows as many rows as the column fits, and More that many
+more. With no rows it is not drawn. Each row has a star and a ×. Below the picker the view shows
+one of two ways, picked there and kept with the view's state on the device (a state saved with the
+Linear way this view once had reads as Workspace). Each item line of either carries a star that
+pins its item to Desk, or unpins it:
 
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders first as
   folding heads, then its entries; pressing a head unfolds that folder's level one step in, in place,
@@ -107,8 +119,6 @@ view shows one of three ways, picked there and kept with the view's state on the
   folder is named in place. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
   folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent.
-- Linear: Open, every row that is not starred in the order the user put it, as one list; a row
-  dragged onto another of its section takes its place.
 - Resources: every program `slot.rail` names in its order (the programs of one group, their view's
   `GROUP`, under one folder; a group named `Settings` is left to the app's Settings), the one door
   to each program's view. A program whose notifier lists (`slot.listed` or `slot.folder_listed`)
@@ -122,10 +132,10 @@ view shows one of three ways, picked there and kept with the view's state on the
 A thing made from a folder's menu is filed there: when `slot.create` answers `Made`, the view files
 the item's address last in that folder.
 
-Starred and the list are each one keyboard stop: ↑ ↓ pick a row, and Enter presses it. Workspace
+Desk and the list are each one keyboard stop: ↑ ↓ pick a row, and Enter presses it. Workspace
 and Resources walk their lines the same way: → unfolds a program's list or a folder and, on an unfolded one, picks
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
-Linear has no levels.
+Desk has no levels.
 
 A row shows its program's icon, as that program's view manifest names it (its code from the
 programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network

@@ -1,6 +1,6 @@
-//! The sidebar, three ways: Workspace, the network's one hierarchy of folders and resources with
-//! Ungrouped below; Linear, the user's opened and pushed items as one list; Resources, every program
-//! on the rail and its list unfolding flat. Starred items lead each way. A row opens its item.
+//! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened, what
+//! was pushed to them and what arrived in the workspace; then Workspace, the network's one hierarchy
+//! with Ungrouped below, or Resources, every program on the rail and its list. A row opens its item.
 mod model;
 mod notifier;
 mod render;
@@ -30,7 +30,7 @@ use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
-use model::{Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
+use model::{ARRIVED, Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
 use resources::Line;
 use workspace::{Held, Holder, Landing};
 
@@ -100,6 +100,12 @@ pub struct Sidebar {
     entry_titles: BTreeMap<(String, String), String>,
     #[serde(skip)]
     ended: BTreeSet<(String, String)>,
+    #[serde(skip)]
+    arrivals: Live<hierarchy::Arrivals>,
+    #[serde(default)]
+    desk_folded: bool,
+    #[serde(skip)]
+    desk_limit: u32,
 }
 
 type Placings = Vec<(String, Option<hierarchy::Parent>)>;
@@ -111,20 +117,19 @@ const MORE: &str = "More";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
-const STARRED: &str = "sidebar-starred";
+const DESK: &str = "sidebar-desk";
 const MENU: &str = "sidebar-menu";
 
-/// Which of its three ways the sidebar shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Mode {
     #[default]
+    #[serde(alias = "Linear")]
     Workspace,
-    Linear,
     Resources,
 }
 
 impl Mode {
-    const ALL: [Mode; 3] = [Mode::Workspace, Mode::Linear, Mode::Resources];
+    const ALL: [Mode; 2] = [Mode::Workspace, Mode::Resources];
 }
 
 /// What unfolds in Resources: a rail group, or a program's list.
@@ -146,6 +151,7 @@ pub(crate) enum Spot {
     Entry(String, String),
     Held(Holder),
     End(Level),
+    DeskMore,
     Refused,
 }
 
@@ -389,6 +395,7 @@ impl Sidebar {
         cx.spawn(async move |this, cx| {
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
+            let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -400,6 +407,7 @@ impl Sidebar {
                 }
                 view.rows.open = open;
                 view.rows.handled = handled;
+                view.rows.arrived = arrived;
                 view.loaded = true;
                 view.settle(cx);
                 view.ask_titles(cx);
@@ -412,6 +420,7 @@ impl Sidebar {
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let kept = match key.as_str() {
+                ARRIVED => Kept::Arrived(store.get(ARRIVED).await.ok().flatten()),
                 key if key.starts_with(OPEN) => Kept::Open(store.get(key).await.ok().flatten()),
                 key if key.starts_with(PUSHED) => {
                     Kept::Handled(store.get(key).await.ok().flatten())
@@ -436,8 +445,59 @@ impl Sidebar {
             }
             let listed = self.rows.settled(&self.windows, self.unread.as_ref());
             self.write(listed, cx);
+            self.follow_arrivals(cx);
         }
         cx.notify();
+    }
+
+    fn follow_arrivals(&mut self, cx: &mut Context<Self>) {
+        let admits = self.loaded & (model::filer(&self.windows) == Some(self.windows.here));
+        if !admits {
+            self.arrivals = Live::default();
+            return;
+        }
+        let ask = self.arrivals_ask();
+        cx.live_then(
+            self,
+            |view| &mut view.arrivals,
+            ask,
+            Some,
+            |view, cx| view.read_arrivals(cx),
+            |view, cx| view.arrivals_landed(cx),
+        );
+    }
+
+    fn arrivals_ask(&self) -> hierarchy::ask::Arrivals {
+        let limit = match self.rows.arrived {
+            None => 0,
+            Some(_) => u64::from(self.fits.max(1)),
+        };
+        hierarchy::ask::Arrivals {
+            after: self.rows.arrived.unwrap_or(0),
+            limit: Some(limit),
+        }
+    }
+
+    fn read_arrivals(&mut self, cx: &mut Context<Self>) {
+        let ask = self.arrivals_ask();
+        cx.reread_then(
+            self,
+            |view| &mut *view.arrivals,
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await }
+            },
+            |view, cx| view.read_arrivals(cx),
+            |view, cx| view.arrivals_landed(cx),
+        );
+    }
+
+    fn arrivals_landed(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.arrivals.ready().cloned() else {
+            return;
+        };
+        let writes = self.rows.admitted(&self.windows, &page);
+        self.write(writes, cx);
     }
 
     fn write(&mut self, writes: Writes, cx: &mut Context<Self>) {
@@ -454,9 +514,15 @@ impl Sidebar {
         for key in &writes.dropped {
             store.remove(key);
         }
+        if let Some(point) = writes.arrived {
+            store.set(ARRIVED, &point);
+        }
         self.rows.apply(&writes);
         self.ask_titles(cx);
         self.offer_findable(cx);
+        if writes.arrived.is_some() {
+            self.follow_arrivals(cx);
+        }
         cx.notify();
     }
 
@@ -508,8 +574,8 @@ impl Sidebar {
         }
     }
 
-    fn star(&mut self, key: &str, cx: &mut Context<Self>) {
-        let writes = self.rows.starred(key);
+    fn star(&mut self, program: &str, item: &str, title: &str, cx: &mut Context<Self>) {
+        let writes = self.rows.starred(program, item, title);
         self.write(writes, cx);
     }
 
@@ -519,10 +585,39 @@ impl Sidebar {
         };
         let writes = self.rows.removed(key);
         self.write(writes, cx);
+        self.close_item(item, cx);
+    }
+
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        let writes = self.rows.cleared();
+        let closed: Vec<OpenItem> = (writes.dropped.iter())
+            .filter_map(|key| self.rows.open.get(key).cloned())
+            .collect();
+        self.write(writes, cx);
+        for item in closed {
+            self.close_item(item, cx);
+        }
+    }
+
+    fn close_item(&self, item: OpenItem, cx: &mut Context<Self>) {
         cx.host().notify::<CloseSlotItem>(SlotItem {
             program: item.program,
             item: item.item,
         });
+    }
+
+    fn fold_desk(&mut self, cx: &mut Context<Self>) {
+        self.desk_folded = !self.desk_folded;
+        cx.notify();
+    }
+
+    fn desk_shows(&self) -> u32 {
+        self.desk_limit.max(self.fits.max(1))
+    }
+
+    fn more_desk(&mut self, cx: &mut Context<Self>) {
+        self.desk_limit = self.desk_shows().saturating_add(self.fits.max(1));
+        cx.notify();
     }
 
     fn opened(&mut self, opened: SlotShowing, cx: &mut Context<Self>) {
@@ -743,6 +838,7 @@ impl Sidebar {
                 self.open(link, cx);
             }
             Spot::End(level) => self.more(level, cx),
+            Spot::DeskMore => self.more_desk(cx),
             Spot::Refused => self.refused = None,
         }
         cx.notify();
@@ -799,7 +895,6 @@ impl Sidebar {
                 }
                 opened
             }),
-            Mode::Linear => None,
         };
         if opened == Some(false) {
             let inside = next.filter(|next| self.parent_spot(next).as_ref() == Some(spot));
@@ -823,7 +918,6 @@ impl Sidebar {
                     self.unfolded.remove(&node);
                     self.follow_unfolded(cx);
                 }),
-            Mode::Linear => None,
         };
         let parent = closed.is_none().then(|| self.parent_spot(spot)).flatten();
         if let Some(parent) = parent {
@@ -848,7 +942,6 @@ impl Sidebar {
         match self.mode {
             Mode::Workspace => self.workspace_lines(),
             Mode::Resources => self.resource_lines(),
-            Mode::Linear => Vec::new(),
         }
     }
 
@@ -1187,7 +1280,6 @@ impl Sidebar {
                     Some(((row.program.clone(), None), by_level))
                 })
                 .collect(),
-            Mode::Linear => BTreeMap::new(),
         };
         let held = self.followed.len();
         self.followed.retain(|level, _| wanted.contains_key(level));

@@ -1,6 +1,6 @@
-//! The lines the sidebar draws for Workspace and Resources, and the row an item wears in every
-//! mode, Linear's too: raised while it is in front, its icon, title and unread dot. It holds
-//! nothing: the sidebar hands it each line with what its item wears, and hears what it raises.
+//! The lines the sidebar draws for Workspace and Resources, and the row an item wears there and in
+//! Desk: raised while it is in front, its icon, title, unread dot and star. It holds nothing: the
+//! sidebar hands it each line with what its item wears, and hears what it raises.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
@@ -77,6 +77,7 @@ impl Line {
 pub(crate) struct Wears {
     pub(crate) front: bool,
     pub(crate) unread: bool,
+    pub(crate) starred: bool,
 }
 
 /// What a line raises to the sidebar: pressed, under the pointer, its fold pressed, its menu asked
@@ -87,6 +88,7 @@ pub(crate) enum Raised {
     Folded(usize),
     Menu(usize, Point<Pixels>),
     Drawn(usize, Bounds<Pixels>),
+    Starred(usize),
 }
 
 pub(crate) type Raise = Rc<dyn Fn(&Raised, &mut Window, &mut App)>;
@@ -164,20 +166,8 @@ pub(crate) fn line(
             ..
         } => match holds {
             true => {
-                let (opens, folds) = (raise.clone(), raise.clone());
-                let body = div()
-                    .id(SharedString::from(format!("{id}-opens")))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(design::space::SM)
-                    .role(view::Role::Button)
-                    .aria_label(title.clone())
-                    .cursor_pointer()
-                    .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                        opens(&Raised::Pressed(at), window, app)
-                    });
+                let folds = raise.clone();
+                let body = opens(&id, at, title, raise);
                 let fold = div()
                     .id(SharedString::from(format!("{id}-folds")))
                     .role(view::Role::Button)
@@ -198,13 +188,16 @@ pub(crate) fn line(
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
                     .child(face(body, &id, icon, title, wears, ladder, theme))
+                    .child(star(&id, at, wears, ladder, raise))
                     .child(fold)
             }
-            false => item(&id, icon, title, wears, depth, active, ladder, theme),
+            false => item(
+                &id, at, icon, title, wears, depth, active, ladder, theme, raise,
+            ),
         },
-        Line::Entry { title, icon, .. } => {
-            item(&id, icon, title, wears, depth, active, ladder, theme)
-        }
+        Line::Entry { title, icon, .. } => item(
+            &id, at, icon, title, wears, depth, active, ladder, theme, raise,
+        ),
         Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
@@ -213,7 +206,10 @@ pub(crate) fn line(
     };
     let presses = !matches!(
         line,
-        Line::End { more: false, .. } | Line::Held(_, _, false) | Line::Filed { holds: true, .. }
+        Line::End { more: false, .. }
+            | Line::Held(_, _, false)
+            | Line::Filed { .. }
+            | Line::Entry { .. }
     );
     let name = match line {
         Line::Shelf { name, .. } | Line::Folder { name, .. } => name.clone(),
@@ -264,6 +260,23 @@ pub(crate) fn line(
     design::item(row, view::Role::ListBoxOption, active).into_any_element()
 }
 
+fn star(id: &str, at: usize, wears: Wears, ladder: &Ladder, raise: &Raise) -> Stateful<Div> {
+    let (glyph, label) = match wears.starred {
+        true => ("star-off", "Unstar"),
+        false => ("star", "Star"),
+    };
+    let raised = raise.clone();
+    div()
+        .id(SharedString::from(format!("{id}-star")))
+        .role(view::Role::Button)
+        .aria_label(label)
+        .cursor_pointer()
+        .child(design::icon(glyph, ladder.icon_row))
+        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+            raised(&Raised::Starred(at), window, app)
+        })
+}
+
 fn folder(
     id: String,
     name: &str,
@@ -287,6 +300,7 @@ fn folder(
 #[allow(clippy::too_many_arguments)]
 fn item(
     id: &str,
+    at: usize,
     icon: &Option<String>,
     title: &str,
     wears: Wears,
@@ -294,9 +308,37 @@ fn item(
     active: bool,
     ladder: &Ladder,
     theme: &Theme,
+    raise: &Raise,
 ) -> Stateful<Div> {
-    let row = item_row(id.to_owned(), wears, active, depth, ladder, theme);
-    face(row, id, icon, title, wears, ladder, theme)
+    let body = face(
+        opens(id, at, title, raise),
+        id,
+        icon,
+        title,
+        wears,
+        ladder,
+        theme,
+    );
+    item_row(id.to_owned(), wears, active, depth, ladder, theme)
+        .child(body)
+        .child(star(id, at, wears, ladder, raise))
+}
+
+fn opens(id: &str, at: usize, title: &str, raise: &Raise) -> Stateful<Div> {
+    let opens = raise.clone();
+    div()
+        .id(SharedString::from(format!("{id}-opens")))
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .role(view::Role::Button)
+        .aria_label(title.to_owned())
+        .cursor_pointer()
+        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+            opens(&Raised::Pressed(at), window, app)
+        })
 }
 
 pub(crate) fn item_row(

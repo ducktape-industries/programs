@@ -1,6 +1,6 @@
-//! The sidebar's own rows as one state machine: what the store holds, what each opening the host
-//! tells, each notice, each program's titles and endings and each placing by hand do to them, and
-//! the order they show in. The view hands it the host's events and writes what it answers.
+//! Desk's rows as one state machine: what the store holds, what each opening, notice, arrival in
+//! the workspace, program's titles and endings, star, clear and placing by hand do to them, and the
+//! order they show in. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -8,8 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use view::methods::{ListRow, SlotShowing, SlotUnread, SlotWindows};
 
+use crate::workspace;
+
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const PUSHED: &str = "pushed/";
+pub(crate) const ARRIVED: &str = "arrived";
 pub(crate) const RETIRED: [&str; 2] = ["group/", "in/"];
 
 /// One row the user has: an item they opened, or one a notice pushed to them.
@@ -36,6 +39,7 @@ impl OpenItem {
 pub(crate) enum Kept {
     Open(Option<OpenItem>),
     Handled(Option<u64>),
+    Arrived(Option<u64>),
 }
 
 pub(crate) fn open_key(program: &str, item: &str) -> String {
@@ -51,13 +55,14 @@ fn hex(text: &str) -> String {
 }
 
 /// The rows and the newest unread post each item was listed for, as the store holds them by their
-/// row's key, and the rows whose item the notification centre holds unread notices about
-/// (`slot.unread`).
+/// row's key, the rows whose item the notification centre holds unread notices about
+/// (`slot.unread`), and the last workspace arrival Desk has taken in.
 #[derive(Default)]
 pub(crate) struct Rows {
     pub(crate) open: BTreeMap<String, OpenItem>,
     pub(crate) unread: BTreeSet<String>,
     pub(crate) handled: BTreeMap<String, u64>,
+    pub(crate) arrived: Option<u64>,
 }
 
 /// What one update asks the store to keep and to drop; `dropped` names store keys.
@@ -66,17 +71,22 @@ pub(crate) struct Writes {
     pub(crate) open: Vec<(String, OpenItem)>,
     pub(crate) handled: Vec<(String, u64)>,
     pub(crate) dropped: Vec<String>,
+    pub(crate) arrived: Option<u64>,
 }
 
 impl Writes {
     pub(crate) fn is_empty(&self) -> bool {
-        self.open.is_empty() & self.handled.is_empty() & self.dropped.is_empty()
+        self.open.is_empty()
+            & self.handled.is_empty()
+            & self.dropped.is_empty()
+            & self.arrived.is_none()
     }
 
     fn extend(&mut self, more: Writes) {
         self.open.extend(more.open);
         self.handled.extend(more.handled);
         self.dropped.extend(more.dropped);
+        self.arrived = more.arrived.or(self.arrived);
     }
 }
 
@@ -232,16 +242,82 @@ impl Rows {
         writes
     }
 
-    pub(crate) fn starred(&self, key: &str) -> Writes {
-        let Some(item) = self.open.get(key) else {
-            return Writes::default();
+    pub(crate) fn admitted(&self, windows: &SlotWindows, page: &hierarchy::Arrivals) -> Writes {
+        let mut writes = Writes::default();
+        if filer(windows) != Some(windows.here) {
+            return writes;
+        }
+        let Some(point) = self.arrived else {
+            writes.arrived = Some(page.last);
+            return writes;
         };
-        let flipped = OpenItem {
-            favourite: !item.favourite,
-            ..item.clone()
+        let fresh: Vec<&hierarchy::Arrival> = (page.arrived.iter())
+            .filter(|arrival| arrival.number > point)
+            .collect();
+        let reached = match (page.arrived.is_empty(), fresh.last()) {
+            (true, _) => page.last.max(point),
+            (false, Some(arrival)) => arrival.number,
+            (false, None) => point,
+        };
+        let mut place = self.next_place();
+        for arrival in fresh {
+            let Some((program, item)) = workspace::resource(&arrival.address) else {
+                continue;
+            };
+            let key = open_key(&program, &item);
+            let held = self.open.contains_key(&key) | writes.open.iter().any(|(at, _)| *at == key);
+            if held {
+                continue;
+            }
+            let row = OpenItem {
+                program,
+                item,
+                title: String::new(),
+                place,
+                favourite: false,
+                pushed: false,
+            };
+            place += 1;
+            writes.open.push((key, row));
+        }
+        if reached != point {
+            writes.arrived = Some(reached);
+        }
+        writes
+    }
+
+    pub(crate) fn starred(&self, program: &str, item: &str, title: &str) -> Writes {
+        let key = open_key(program, item);
+        let starred = match self.open.get(&key) {
+            Some(row) => OpenItem {
+                favourite: !row.favourite,
+                ..row.clone()
+            },
+            None => OpenItem {
+                program: program.to_owned(),
+                item: item.to_owned(),
+                title: title.to_owned(),
+                place: self.next_place(),
+                favourite: true,
+                pushed: false,
+            },
         };
         Writes {
-            open: vec![(key.to_owned(), flipped)],
+            open: vec![(key, starred)],
+            ..Writes::default()
+        }
+    }
+
+    pub(crate) fn is_starred(&self, program: &str, item: &str) -> bool {
+        (self.open.get(&open_key(program, item))).is_some_and(|row| row.favourite)
+    }
+
+    pub(crate) fn cleared(&self) -> Writes {
+        Writes {
+            dropped: (self.open.iter())
+                .filter(|(_, item)| !item.favourite)
+                .map(|(key, _)| key.clone())
+                .collect(),
             ..Writes::default()
         }
     }
@@ -304,6 +380,9 @@ impl Rows {
         for key in &writes.dropped {
             self.forget(key);
         }
+        if writes.arrived.is_some() {
+            self.arrived = writes.arrived;
+        }
     }
 
     fn forget(&mut self, key: &str) {
@@ -319,6 +398,7 @@ impl Rows {
             Kept::Handled(Some(posted)) => {
                 self.handled.insert(key.to_owned(), posted);
             }
+            Kept::Arrived(point) => self.arrived = point,
             Kept::Open(None) | Kept::Handled(None) => self.forget(key),
         }
     }
@@ -346,7 +426,7 @@ pub(crate) fn front(windows: &SlotWindows) -> Option<String> {
     Some(open_key(&pane.program, &pane.item))
 }
 
-fn filer(windows: &SlotWindows) -> Option<u32> {
+pub(crate) fn filer(windows: &SlotWindows) -> Option<u32> {
     let numbers = windows.windows.iter().map(|window| window.window);
     let front = windows
         .front

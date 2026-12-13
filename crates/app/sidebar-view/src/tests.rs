@@ -91,6 +91,132 @@ fn applied(rows: &mut Rows, writes: Writes) {
     rows.apply(&writes);
 }
 
+fn shown_items(rows: &Rows) -> Vec<String> {
+    (rows.shown().into_iter())
+        .map(|(_, item)| item.item.clone())
+        .collect()
+}
+
+fn arrivals(arrived: &[(u64, &str)], last: u64) -> hierarchy::Arrivals {
+    hierarchy::Arrivals {
+        arrived: (arrived.iter())
+            .map(|(number, item)| hierarchy::Arrival {
+                number: *number,
+                address: crate::workspace::address("chat", item).expect("a chat address"),
+            })
+            .collect(),
+        last,
+    }
+}
+
+fn filer_here() -> SlotWindows {
+    windows(1, 1, &[(1, "chat", "x")])
+}
+
+#[test]
+fn desk_with_no_point_takes_in_no_arrival_and_starts_at_the_last() {
+    let writes = Rows::default().admitted(&filer_here(), &arrivals(&[], 7));
+    let started = Writes {
+        arrived: Some(7),
+        ..Writes::default()
+    };
+    assert_eq!(writes, started);
+}
+
+#[test]
+fn a_page_of_arrivals_appends_each_below_the_rows_and_moves_the_point_to_the_pages_end() {
+    let mut rows = Rows {
+        arrived: Some(3),
+        ..Rows::default()
+    };
+    let writes = rows.opened(&opened(1, "pages", "7", "Plans"));
+    applied(&mut rows, writes);
+    let writes = rows.admitted(&filer_here(), &arrivals(&[(4, "a"), (5, "b")], 9));
+    assert_eq!(
+        writes.arrived,
+        Some(5),
+        "the next page starts after 5, not at last"
+    );
+    applied(&mut rows, writes);
+    assert_eq!(shown_items(&rows), ["7", "a", "b"]);
+}
+
+#[test]
+fn an_empty_page_of_arrivals_moves_the_point_to_last() {
+    let rows = Rows {
+        arrived: Some(3),
+        ..Rows::default()
+    };
+    let writes = rows.admitted(&filer_here(), &arrivals(&[], 6));
+    let moved = Writes {
+        arrived: Some(6),
+        ..Writes::default()
+    };
+    assert_eq!(writes, moved, "what arrived after 3 has left the workspace");
+}
+
+#[test]
+fn an_arrival_already_a_row_or_already_taken_in_adds_no_row() {
+    let mut rows = Rows {
+        arrived: Some(4),
+        ..Rows::default()
+    };
+    let writes = rows.opened(&opened(1, "chat", "a", "#a"));
+    applied(&mut rows, writes);
+    let writes = rows.admitted(&filer_here(), &arrivals(&[(4, "z"), (5, "a"), (6, "b")], 6));
+    let added: Vec<&str> = (writes.open.iter())
+        .map(|(_, item)| item.item.as_str())
+        .collect();
+    assert_eq!(added, ["b"]);
+    assert_eq!(writes.arrived, Some(6));
+}
+
+#[test]
+fn only_the_filer_window_takes_arrivals_in() {
+    let rows = Rows {
+        arrived: Some(1),
+        ..Rows::default()
+    };
+    let other = windows(2, 1, &[(1, "chat", "x"), (2, "chat", "y")]);
+    assert!(rows.admitted(&other, &arrivals(&[(2, "a")], 2)).is_empty());
+}
+
+#[test]
+fn cleared_drops_every_unstarred_row_and_keeps_the_starred() {
+    let mut rows = Rows::default();
+    for item in ["a", "b", "c"] {
+        let writes = rows.opened(&opened(1, "chat", item, item));
+        applied(&mut rows, writes);
+    }
+    let starred = rows.starred("chat", "b", "");
+    applied(&mut rows, starred);
+    let cleared = rows.cleared();
+    applied(&mut rows, cleared);
+    assert_eq!(shown_items(&rows), ["b"]);
+}
+
+#[test]
+fn starring_an_item_with_no_row_pins_a_new_row_and_unstarring_keeps_its_order() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "chat", "a", "#a"));
+    applied(&mut rows, writes);
+    let starred = rows.starred("pages", "9", "Spec");
+    applied(&mut rows, starred);
+    assert_eq!(
+        shown_items(&rows),
+        ["9", "a"],
+        "a starred row is pinned first"
+    );
+    assert!(rows.is_starred("pages", "9"));
+    let unstarred = rows.starred("pages", "9", "Spec");
+    applied(&mut rows, unstarred);
+    assert_eq!(
+        shown_items(&rows),
+        ["a", "9"],
+        "unstarred, it sits at its place"
+    );
+}
+
 #[test]
 fn an_opening_in_any_window_of_the_network_adds_its_row_and_only_when_absent() {
     let popped = Rows::default().opened(&opened(2, "pages", "7", "Plans"));
@@ -104,7 +230,7 @@ fn an_opening_in_any_window_of_the_network_adds_its_row_and_only_when_absent() {
     assert_eq!(writes.open.len(), 1);
     assert_eq!(writes.open[0].0, open_key("chat", "general"));
     applied(&mut rows, writes);
-    let starred = rows.starred(&open_key("chat", "general"));
+    let starred = rows.starred("chat", "general", "");
     applied(&mut rows, starred);
     assert!(
         rows.opened(&opened(1, "chat", "general", "#general"))
@@ -142,7 +268,7 @@ fn a_starred_row_stays_when_its_frame_turns_away() {
     let mut rows = Rows::default();
     let writes = rows.opened(&opened(1, "task", "1231", "T-1231"));
     applied(&mut rows, writes);
-    let starred = rows.starred(&open_key("task", "1231"));
+    let starred = rows.starred("task", "1231", "");
     applied(&mut rows, starred);
     let writes = rows.opened(&turned("task", "1231", "1258", "T-1258"));
     applied(&mut rows, writes);
@@ -327,7 +453,7 @@ fn a_retitle_renames_its_row_keeping_its_star_and_an_empty_title_keeps_the_one_k
     let mut rows = Rows::default();
     let writes = rows.opened(&opened(1, "pages", "7", "#7"));
     applied(&mut rows, writes);
-    let starred = rows.starred(&open_key("pages", "7"));
+    let starred = rows.starred("pages", "7", "");
     applied(&mut rows, starred);
     let writes = rows.opened(&retitled(1, "pages", "7", "Plans"));
     let (_, item) = &writes.open[0];
@@ -350,7 +476,7 @@ fn a_row_placed_onto_another_of_its_section_moves_only_the_rows_between_and_a_ne
         let writes = rows.opened(&opened(1, "chat", item, ""));
         applied(&mut rows, writes);
     }
-    let starred = rows.starred(&open_key("chat", "d"));
+    let starred = rows.starred("chat", "d", "");
     applied(&mut rows, starred);
     let key = |item: &str| open_key("chat", item);
     assert!(
@@ -440,8 +566,6 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
         .handle::<BlobManifest>(|_| Ok(Some(manifest_naming("icons/messages-square.svg"))));
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("mode-linear");
-    cx.run_until_parked();
     openings.send(opened(0, "chat", "general", "#general"));
     rail.send(SlotRail {
         rows: vec![SlotRow {
@@ -509,8 +633,6 @@ fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     shared(&cx, &Rc::new(Tree::default()));
     let openings = cx.host().stream::<WatchSlotShowing>();
     let view = cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.simulate_click("mode-linear");
     cx.run_until_parked();
     for item in ["a", "b", "c"] {
         openings.send(opened(0, "chat", item, &format!("#{item}")));
@@ -580,8 +702,6 @@ fn a_removed_row_closes_its_item_everywhere_as_the_slot_close_scenario_plays() {
     let mut replay = Replay::new(&cx, &played, Seat::Slot);
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("mode-linear");
-    cx.run_until_parked();
     replay.until(&mut cx, "slot.close");
     let key = open_key("rooms", "room-9");
     assert!(
@@ -601,7 +721,7 @@ fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
         let writes = rows.opened(&opened(1, program, item, title));
         applied(&mut rows, writes);
     }
-    let starred = rows.starred(&open_key("pages", "7"));
+    let starred = rows.starred("pages", "7", "");
     applied(&mut rows, starred);
     let told = [
         ListRow {
@@ -643,7 +763,7 @@ fn an_item_its_program_tells_ended_drops_its_row_unless_starred() {
         let writes = rows.opened(&opened(1, program, item, title));
         applied(&mut rows, writes);
     }
-    let starred = rows.starred(&open_key("chat", "kept"));
+    let starred = rows.starred("chat", "kept", "");
     applied(&mut rows, starred);
     let ended: Vec<String> = vec!["jobs".into(), "kept".into(), "never-opened".into()];
     let writes = rows.ended("chat", &ended);
@@ -680,8 +800,6 @@ fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_th
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.simulate_click("mode-linear");
     cx.run_until_parked();
     openings.send(opened(0, "pages", "7", "Spec"));
     openings.send(opened(0, "chat", "general", "#general"));
@@ -747,8 +865,6 @@ fn a_host_without_titles_is_asked_none_and_a_row_keeps_the_title_it_holds() {
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("mode-linear");
-    cx.run_until_parked();
     openings.send(opened(0, "pages", "7", "Spec"));
     cx.run_until_parked();
     assert!(titles_asked(&cx).is_empty());
@@ -810,7 +926,7 @@ fn levels_asked(cx: &TestAppContext) -> Vec<(String, Option<String>)> {
 }
 
 #[test]
-fn a_starred_row_sits_in_starred_above_the_mode_picker_in_every_mode() {
+fn desk_sits_above_the_mode_picker_in_every_mode_once_it_holds_a_row() {
     use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
@@ -819,28 +935,86 @@ fn a_starred_row_sits_in_starred_above_the_mode_picker_in_every_mode() {
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("mode-linear");
-    cx.run_until_parked();
     session.send(Session {
         chain_id: "testnet#0a1b2c3d".into(),
         ..Session::default()
     });
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-desk").is_none(), "no row draws no Desk");
     openings.send(opened(0, "programs", "a", "Roster"));
     cx.run_until_parked();
-    assert!(
-        cx.find("sidebar-starred").is_none(),
-        "nothing starred draws no Starred"
-    );
     let key = open_key("programs", "a");
     cx.simulate_click(&format!("star-{key}"));
     cx.run_until_parked();
-    for mode in ["mode-linear", "mode-resources", "mode-workspace"] {
+    for mode in ["mode-resources", "mode-workspace"] {
         cx.simulate_click(mode);
         cx.run_until_parked();
-        assert!(cx.find("sidebar-starred").is_some(), "{mode} draws Starred");
+        assert!(cx.find("sidebar-desk").is_some(), "{mode} draws Desk");
         assert!(
             cx.find(&format!("row-{key}")).is_some(),
             "{mode} draws the starred row"
+        );
+    }
+}
+
+#[test]
+fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
+    let mut cx = TestAppContext::new();
+    let openings = cx.host().stream::<WatchSlotShowing>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    cx.run_until_parked();
+    let (open, kept) = (open_key("programs", "a"), open_key("programs", "b"));
+    cx.simulate_click(&format!("star-{kept}"));
+    cx.run_until_parked();
+    cx.simulate_click("desk-clear");
+    cx.run_until_parked();
+    assert!(
+        cx.find(&format!("row-{open}")).is_none(),
+        "Clear drops the unstarred row"
+    );
+    assert!(
+        cx.find(&format!("row-{kept}")).is_some(),
+        "Clear keeps the starred row"
+    );
+    assert!(
+        cx.find("desk-clear").is_none(),
+        "with no unstarred row there is nothing to clear"
+    );
+}
+
+#[test]
+fn desk_starts_at_the_last_arrival_then_appends_each_entry_filed_after() {
+    use view::methods::WatchSlotWindows;
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/old", Parent::Top));
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    let slot_windows = cx.host().stream::<WatchSlotWindows>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    slot_windows.send(windows(1, 1, &[(1, "chat", "x")]));
+    cx.run_until_parked();
+    assert!(
+        cx.find(&format!("row-{}", open_key("chat", "old")))
+            .is_none(),
+        "what arrived before Desk first read arrivals stays out"
+    );
+    tree.put(Parent::Top, filed("chat/first", Parent::Top));
+    tree.put(Parent::Top, filed("chat/second", Parent::Top));
+    node.moved();
+    cx.run_until_parked();
+    for item in ["first", "second"] {
+        assert!(
+            cx.find(&format!("row-{}", open_key("chat", item)))
+                .is_some(),
+            "{item}, filed after, arrives in Desk"
         );
     }
 }
@@ -855,8 +1029,6 @@ fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.simulate_click("mode-linear");
     cx.run_until_parked();
     openings.send(opened(0, "chat", "jobs", "#jobs-done"));
     cx.run_until_parked();
@@ -900,8 +1072,6 @@ fn a_key_seated_after_the_sidebar_opened_reads_that_keys_rows() {
     cx.host()
         .keep(&open_key("pages", "7"), &item("pages", "7", "Device spec"));
     cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.simulate_click("mode-linear");
     cx.run_until_parked();
     session.send(seated(""));
     cx.run_until_parked();
@@ -962,8 +1132,6 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
-    cx.run_until_parked();
-    cx.simulate_click("mode-linear");
     cx.run_until_parked();
     session.send(Session {
         chain_id: "testnet#0a1b2c3d".into(),
@@ -1110,10 +1278,14 @@ struct Tree {
     asked_where: std::cell::RefCell<std::collections::BTreeSet<String>>,
     asked_holds: std::cell::RefCell<std::collections::BTreeSet<String>>,
     held: std::cell::RefCell<Vec<Shot>>,
+    arrived: std::cell::RefCell<Vec<String>>,
 }
 
 impl Tree {
     fn put(&self, parent: Parent, placed: Placed) {
+        if let Placed::Entry(entry) = &placed {
+            self.arrived.borrow_mut().push(entry.address.clone());
+        }
         self.rows.borrow_mut().push((parent, placed));
         self.height.set(self.height.get() + 1);
     }
@@ -1123,6 +1295,10 @@ impl Tree {
             Placed::Entry(entry) => entry.address != address,
             Placed::Folder(_) => true,
         };
+        let arrives = !self.arrived.borrow().iter().any(|held| held == address);
+        if arrives {
+            self.arrived.borrow_mut().push(address.to_owned());
+        }
         let mut rows = self.rows.borrow_mut();
         rows.retain(elsewhere);
         rows.push((parent.clone(), filed(address, parent)));
@@ -1216,10 +1392,20 @@ impl Tree {
                     })
                     .collect(),
             ),
-            hierarchy::Query::Arrivals { .. } => hierarchy::Reply::Arrivals(hierarchy::Arrivals {
-                arrived: Vec::new(),
-                last: 0,
-            }),
+            hierarchy::Query::Arrivals { after, limit } => {
+                let arrived = self.arrived.borrow();
+                hierarchy::Reply::Arrivals(hierarchy::Arrivals {
+                    arrived: (arrived.iter().zip(1u64..))
+                        .skip(after as usize)
+                        .take(limit.map_or(usize::MAX, |limit| limit as usize))
+                        .map(|(address, number)| hierarchy::Arrival {
+                            number,
+                            address: address.clone(),
+                        })
+                        .collect(),
+                    last: arrived.len() as u64,
+                })
+            }
         }
     }
 }
