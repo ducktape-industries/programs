@@ -784,8 +784,10 @@ keeps that line (`OwedFor`, `OwedResponses`): harness reads it as it hears the m
 id (`heard owed=N …`, with `wait=W` when it ends a wait), and the conversation that heard it holds
 it. The agent answers with `post` or `network_call` naming it in `owed`: where the call posts
 (conversations `Post`, `PostText` or `Notify`), harness asks conversations `Misplaced` first and
-refuses the whole call, nothing sent, unless it posts where each message was said (its thread, or
-the room's top level when it was said there); once the op applied, harness sends `Responded {
+refuses the whole call, nothing sent, unless it posts where each message was said (its thread, the
+one a top-level message opens included, or the room's top level for a message said there). What
+harness writes for the agent (`owed`'s description, the misplaced refusal, the unanswered notice and
+the manual's conversation line) tells it to answer in the thread. Once the op applied, harness sends `Responded {
 owed, at }` as the agent (`at` the post's address, none for another program's op), and a close
 that fails is told to the conversation, the line staying owed. When a turn ends (nothing asking,
 no call open, no input unseen, no failure unresolved: a failed turn is the failure's to report)

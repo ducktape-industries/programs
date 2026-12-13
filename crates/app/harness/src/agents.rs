@@ -396,8 +396,9 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
             "- Conversation: {title}. It is your canonical conversation: every message to you \
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
-             names who wrote it and where. Answer each where it came from with post at the \
-             place it names (a chat channel's at is {CHAT_AT}), with reply_to where it names a thread."
+             names who wrote it and where. Answer each in its thread with post at the place \
+             it names (a chat channel's at is {CHAT_AT}) and reply_to its thread's root, the \
+             message itself when it was said at a top level that keeps threads."
         );
     };
     let answer = post_text_at(&place.address(), place.root());
@@ -409,8 +410,9 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
             "- Conversation: {title}. It is one of several conversations you hold at once, bound \
              to {places}: only messages from these places arrive here, and messages from \
              anywhere else go to your other conversations. Each names who wrote it and where. \
-             Answer each where it came from with post at the place it names (a chat channel's \
-             at is {CHAT_AT}), with reply_to where it names a thread.",
+             Answer each in its thread with post at the place it names (a chat channel's \
+             at is {CHAT_AT}) and reply_to its thread's root, the message itself when it was \
+             said at a top level that keeps threads.",
             places = listed(&every),
         );
     }
@@ -429,7 +431,10 @@ fn post_text_at(place: &conversations::Address, root: Option<u64>) -> String {
     let at = serde_json::to_string(place).unwrap_or_default();
     match root {
         Some(root) => format!("post at {at}, with reply_to {root}"),
-        None => format!("post at {at}, with reply_to where a message names a thread"),
+        None => format!(
+            "post at {at}, in each message's thread: reply_to its thread's root, the message \
+             itself when it was said at a top level that keeps threads"
+        ),
     }
 }
 

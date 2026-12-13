@@ -55,7 +55,7 @@ pub(crate) fn schema() -> Value {
     json!({
         "type": "array",
         "items": { "type": "integer" },
-        "description": "the answers this call gives: each owed=<n> of a message you heard that gave you the turn. Harness sends the op, then closes each; where the op posts, it is refused whole, before anything is sent, unless it posts where each message was said (its thread, or the room's top level when it was said there)"
+        "description": "the answers this call gives: each owed=<n> of a message you heard that gave you the turn. Answer each in its message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads). Harness sends the op, then closes each; where the op posts at a place that does not answer each of them, it is refused whole, before anything is sent"
     })
 }
 
@@ -103,7 +103,7 @@ pub(crate) fn answering(
             ::conversations::Reply::Misplaced(misplaced) if misplaced.is_empty() => {}
             ::conversations::Reply::Misplaced(misplaced) => {
                 return Err(invalid(format!(
-                    "nothing was sent: a post at {} does not answer owed {misplaced:?}; answer each where its message was said, in its thread, or at the room's top level when it was said there",
+                    "nothing was sent: a post at {} does not answer owed {misplaced:?}; answer each in its message's thread: reply_to its thread's root, the message itself when it was said at a top level that keeps threads",
                     at.root_key()
                 )));
             }
