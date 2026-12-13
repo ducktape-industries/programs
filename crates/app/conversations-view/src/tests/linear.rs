@@ -120,6 +120,16 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
         cx.find("chat-thread-messages").is_none(),
         "the replies are rows of the conversation, not a list of their own"
     );
+    view.read(|chat| {
+        assert!(
+            !chat.on_thread_shade(Pane::Thread(2), 4),
+            "a reply in the flow rests on the page, with no box to shade"
+        );
+        assert!(
+            !chat.on_thread_shade(Pane::Timeline, 2),
+            "and so does its root"
+        );
+    });
 }
 
 #[test]

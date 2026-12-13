@@ -82,14 +82,17 @@ impl Conversation {
         let Pane::Thread(root) = pane else {
             return ListFit::Fill;
         };
-        let opens_below_its_message = !self.flat() && self.alone() != Some(root);
-        let Some(room) = (self.room.as_ref()).filter(|_| opens_below_its_message) else {
+        let Some(room) = (self.room.as_ref()).filter(|_| self.boxed_below_its_message(root)) else {
             return ListFit::Fill;
         };
         let tallest = self
             .threads_open
             .tallest(&room.id, root, self.room_height());
         ListFit::Capped(px(tallest))
+    }
+
+    pub(crate) fn boxed_below_its_message(&self, root: u64) -> bool {
+        !self.flat() && self.alone() != Some(root)
     }
 
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
@@ -99,6 +102,14 @@ impl Conversation {
                 (self.room.as_ref()).is_some_and(|room| room.threads.contains_key(&seq))
             }
         }
+    }
+
+    pub(crate) fn on_thread_shade(&self, pane: Pane, seq: u64) -> bool {
+        let root = match pane {
+            Pane::Thread(root) => root,
+            Pane::Timeline => seq,
+        };
+        self.threaded(pane, seq) && self.boxed_below_its_message(root)
     }
 
     pub(crate) fn strip_shows(&self, pane: Pane, seq: u64) -> StripShows {

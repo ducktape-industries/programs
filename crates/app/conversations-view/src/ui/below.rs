@@ -16,18 +16,18 @@ pub(crate) fn thread(
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     let thread = room.threads.get(&root)?;
-    let flat = chat.flat();
+    let boxed = chat.boxed_below_its_message(root);
     let pane = crate::Pane::Thread(root);
-    let body = match (flat, phone) {
-        (true, true) => vec![super::phone::thread_replies(chat, root, cx, theme, ladder)],
-        (true, false) => vec![in_flow(chat, pane, cx, theme, ladder)],
-        (false, true) => super::phone::thread_body(chat, room, root, cx, theme, ladder),
-        (false, false) => body(chat, room, thread, cx, theme, ladder),
+    let body = match (boxed, phone) {
+        (false, true) => vec![super::phone::thread_replies(chat, root, cx, theme, ladder)],
+        (false, false) => vec![in_flow(chat, pane, cx, theme, ladder)],
+        (true, true) => super::phone::thread_body(chat, room, root, cx, theme, ladder),
+        (true, false) => body(chat, room, thread, cx, theme, ladder),
     };
     let mut body = body.into_iter();
     let replies = div().w_full().flex().flex_col().children(body.next());
     let id = format!("chat-thread-below-{root}-replies");
-    if flat {
+    if !boxed {
         return Some(replies.id(id).into_any_element());
     }
     let replies_settled = thread.replies.ready().is_some() && thread.paging.is_none();
@@ -81,12 +81,13 @@ pub(crate) fn alone(
 
 pub(crate) fn wrap(
     chat: &Conversation,
+    seq: u64,
     id: &str,
     root: AnyElement,
     thread: AnyElement,
     theme: &Theme,
 ) -> AnyElement {
-    let shaded = !chat.flat();
+    let shaded = chat.boxed_below_its_message(seq);
     div()
         .id(format!("chat-message-{id}-unfolded"))
         .w_full()

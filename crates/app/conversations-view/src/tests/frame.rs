@@ -112,9 +112,7 @@ fn a_thread_framed_alone_fills_its_frame_with_its_reply_field_at_the_foot() {
     let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
     cx.simulate_resize(800., 600.);
     framed(&mut cx, None, true);
-    let thread = crate::place::in_thread(&place(), Some(2));
-    let route = conversations::link::path(&thread, None).join("/");
-    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
     cx.run_until_parked();
     let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
     assert_eq!(fit, crate::threads_open::ListFit::Fill);
@@ -132,6 +130,49 @@ fn a_thread_framed_alone_fills_its_frame_with_its_reply_field_at_the_foot() {
     let style = &cx.styles()[rows.style().expect("the list's style")];
     assert_eq!(style.max_size.height, None, "and stops at no cap");
     assert!(cx.find("chat-thread-below-2-edge").is_none());
+    view.read(|chat| {
+        assert!(
+            !chat.on_thread_shade(Pane::Thread(2), 4),
+            "its rows rest on the pane, not on the shade of a thread below its message"
+        )
+    });
+}
+
+#[test]
+fn a_thread_below_its_message_keeps_its_rows_on_its_shade() {
+    let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
+    let whole_page = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(whole_page);
+    cx.run_until_parked();
+    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(!chat.flat(), "a whole page's conversation has threads");
+        assert!(chat.on_thread_shade(Pane::Thread(2), 4));
+        assert!(chat.on_thread_shade(Pane::Timeline, 2));
+    });
+}
+
+#[test]
+fn a_thread_framed_alone_is_still_alone_once_its_state_is_handed_to_new_code() {
+    let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
+    framed(&mut cx, None, true);
+    cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.alone(), Some(2)));
+    let snapshot = cx.snapshot().expect("the view hands its state over");
+    let restored = cx
+        .restore::<Conversation>(&snapshot)
+        .expect("new code takes the state");
+    cx.run_until_parked();
+    restored.read(|chat| {
+        assert_eq!(
+            chat.alone(),
+            Some(2),
+            "the route is handed out once, so the thread it named stays with the room"
+        )
+    });
+    assert!(cx.find("chat-message-rows").is_none(), "no timeline");
 }
 
 fn shown(asking: &FrameAsking) -> Shown {

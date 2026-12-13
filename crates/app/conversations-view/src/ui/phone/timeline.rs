@@ -248,7 +248,9 @@ fn rows(
                 .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                 .flatten();
             let row = match thread {
-                Some(thread) => crate::ui::below::wrap(chat, &message.id, row, thread, &theme),
+                Some(thread) => {
+                    crate::ui::below::wrap(chat, message.seq, &message.id, row, thread, &theme)
+                }
                 None => row,
             };
             let look = (&theme, &ladder);

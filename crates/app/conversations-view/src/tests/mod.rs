@@ -164,6 +164,11 @@ fn a_page() -> conversations::Resource {
     conversations::Resource::new("ducktape-industries/pages", "page", "7")
 }
 
+fn a_whole_page_thread(root: u64) -> String {
+    let at = crate::place::in_thread(&Address::of(a_page()).place_key(), Some(root));
+    conversations::link::path(&at, None).join("/")
+}
+
 fn place_label(at: &Address) -> Option<conversations::Label> {
     let names_block_nine = at.timeline().to_vec() == vec![conversations::Part::new("block", "9")];
     let on_the_page = at.resource == a_page();

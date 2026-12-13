@@ -79,7 +79,7 @@ pub(super) fn row(
         })
         .pb(design::space::HAIR)
         .when(pointed == crate::state::Pointed::Tapped, |row| {
-            row.bg(crate::threads_open::shade(chat.threaded(pane, seq), theme).hover)
+            row.bg(crate::threads_open::shade(chat.on_thread_shade(pane, seq), theme).hover)
         })
         .when(
             pointed == crate::state::Pointed::Clicked || chat.message_focused(pane, seq),

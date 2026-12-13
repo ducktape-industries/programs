@@ -43,10 +43,9 @@ fn a_thread_framed_alone_on_a_phone() -> (TestAppContext, Entity<Conversation>) 
         hears: false,
         ..Framed::default()
     });
-    let thread = crate::place::in_thread(&place(), Some(2));
-    let route = conversations::link::path(&thread, None).join("/");
-    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
     cx.run_until_parked();
+    view.read(|chat| assert!(!chat.flat(), "a whole page's conversation has threads"));
     (cx, view)
 }
 

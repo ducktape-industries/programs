@@ -249,7 +249,7 @@ pub fn card(
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
-    let shade = crate::threads_open::shade(chat.threaded(pane, seq), theme);
+    let shade = crate::threads_open::shade(chat.on_thread_shade(pane, seq), theme);
     let lit = shade.hover;
     let row_group = format!("chat-message-{id}-row");
     let card = div()
