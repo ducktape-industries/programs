@@ -5,7 +5,7 @@ use std::rc::Rc;
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::preview::PreviewBody;
-use view::{Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Stateful};
+use view::{Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Stateful, relative};
 
 use crate::model::{self, OpenItem};
 use crate::resources::{self, Line, Raise, Raised, Wears};
@@ -170,6 +170,7 @@ impl Sidebar {
             .flex_none()
             .flex()
             .flex_col()
+            .max_h(relative(0.5))
             .child(self.desk_head(clears, ladder, theme, cx));
         if self.desk_folded {
             return Some(desk);
@@ -201,7 +202,8 @@ impl Sidebar {
             children.push(line.into_any_element());
         }
         let list = self.list(DESK, "Desk", spots, at, cx);
-        Some(desk.child(self.dragged(list, drawn, cx).flex_none().children(children)))
+        let list = self.dragged(list, drawn, cx).flex_initial();
+        Some(desk.child(list.children(children)))
     }
 
     fn desk_head(

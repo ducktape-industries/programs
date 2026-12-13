@@ -958,6 +958,45 @@ fn desk_sits_above_the_mode_picker_in_every_mode_once_it_holds_a_row() {
 }
 
 #[test]
+fn desk_takes_at_most_half_the_column_and_scrolls_past_it() {
+    use view::methods::{HostSession, Session};
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    openings.send(opened(0, "programs", "a", "Roster"));
+    cx.run_until_parked();
+    cx.simulate_click(&format!("star-{}", open_key("programs", "a")));
+    cx.run_until_parked();
+    let group = cx.style("sidebar-desk-group");
+    assert_eq!(
+        group.max_size.height,
+        Some(view::relative(0.5).into()),
+        "Desk takes at most half the column"
+    );
+    let list = cx.style("sidebar-desk");
+    assert_eq!(
+        (list.flex_grow, list.flex_shrink),
+        (Some(0.), Some(1.)),
+        "Desk's rows shrink into that half"
+    );
+    assert_eq!(list.min_size.height, Some(view::px(0.).into()));
+    assert_eq!(
+        format!("{:?}", list.overflow.y),
+        "Some(Scroll)",
+        "and scroll past it"
+    );
+}
+
+#[test]
 fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
     let mut cx = TestAppContext::new();
     let openings = cx.host().stream::<WatchSlotShowing>();
