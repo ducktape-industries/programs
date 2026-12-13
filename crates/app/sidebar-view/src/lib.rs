@@ -106,6 +106,16 @@ pub struct Sidebar {
     desk_folded: bool,
     #[serde(skip)]
     desk_limit: u32,
+    #[serde(default)]
+    desk_height: Option<f32>,
+    #[serde(skip)]
+    desk_drawn: DeskDrawn,
+}
+
+#[derive(Clone, Copy, Default)]
+struct DeskDrawn {
+    whole: Bounds<Pixels>,
+    head: Bounds<Pixels>,
 }
 
 type Placings = Vec<(String, Option<hierarchy::Parent>)>;
@@ -118,6 +128,7 @@ const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
 const DESK: &str = "sidebar-desk";
+const DESK_SHARE: f32 = 0.5;
 const MENU: &str = "sidebar-menu";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -617,6 +628,17 @@ impl Sidebar {
 
     fn more_desk(&mut self, cx: &mut Context<Self>) {
         self.desk_limit = self.desk_shows().saturating_add(self.fits.max(1));
+        cx.notify();
+    }
+
+    fn scroll_desk(&mut self, event: &ScrollWheelEvent, window: &Window, cx: &mut Context<Self>) {
+        let row = design::POINTER.row.to_pixels(window.rem_size());
+        let moved = f32::from(event.delta.pixel_delta(row).y);
+        let most = f32::from(window.viewport_size().height) * DESK_SHARE;
+        let drawn = self.desk_drawn;
+        let least = f32::from(drawn.head.bottom() - drawn.whole.top() + row);
+        let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
+        self.desk_height = Some((from.min(most) + moved).min(most).max(least));
         cx.notify();
     }
 

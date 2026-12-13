@@ -154,27 +154,30 @@ impl Sidebar {
             .overflow_y_scroll()
     }
 
-    fn desk(
-        &self,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
+    fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let rows = self.rows.shown();
         if rows.is_empty() {
-            return None;
+            return Vec::new();
         }
         let clears = rows.iter().any(|(_, item)| !item.favourite);
+        let whole = self.desk_sensor(
+            "sidebar-desk-drawn",
+            |view, bounds| view.desk_drawn.whole = bounds,
+            cx,
+        );
         let desk = div()
             .id("sidebar-desk-group")
+            .relative()
             .flex_none()
             .flex()
             .flex_col()
-            .max_h(relative(0.5))
+            .max_h(relative(crate::DESK_SHARE))
+            .child(whole)
             .child(self.desk_head(clears, ladder, theme, cx));
         if self.desk_folded {
-            return Some(desk);
+            return vec![desk.into_any_element()];
         }
+        let desk = desk.when_some(self.desk_height, |desk, height| desk.h(view::px(height)));
         let shows = self.desk_shows() as usize;
         let more = rows.len() > shows;
         let rows: Vec<(&String, &OpenItem)> = rows.into_iter().take(shows).collect();
@@ -203,7 +206,39 @@ impl Sidebar {
         }
         let list = self.list(DESK, "Desk", spots, at, cx);
         let list = self.dragged(list, drawn, cx).flex_initial();
-        Some(desk.child(list.children(children)))
+        let desk = desk.child(list.children(children));
+        vec![
+            desk.into_any_element(),
+            self.desk_edge(theme, cx).into_any_element(),
+        ]
+    }
+
+    fn desk_sensor(
+        &self,
+        id: &'static str,
+        heard: fn(&mut Sidebar, Bounds<Pixels>),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let heard = cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| heard(view, *bounds));
+        sensor(id, div().size_full())
+            .absolute()
+            .inset_0()
+            .on_bounds(heard)
+    }
+
+    fn desk_edge(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        let scrolled = cx.listener(|view, event: &ScrollWheelEvent, window, cx| {
+            view.scroll_desk(event, window, cx)
+        });
+        let line = div().w_full().h(view::px(1.)).bg(theme.border);
+        div()
+            .id("sidebar-desk-edge")
+            .flex_none()
+            .flex()
+            .items_center()
+            .h(design::space::SM)
+            .child(line)
+            .on_scroll_wheel(scrolled)
     }
 
     fn desk_head(
@@ -233,7 +268,14 @@ impl Sidebar {
         let fold = design::sidebar_fold("desk-fold", unfolded, ladder, theme)
             .cursor_pointer()
             .on_click(cx.listener(|view, _, _, cx| view.fold_desk(cx)));
+        let drawn = self.desk_sensor(
+            "sidebar-desk-head-drawn",
+            |view, bounds| view.desk_drawn.head = bounds,
+            cx,
+        );
         design::sidebar_folder("desk-head", false, 0, ladder, theme)
+            .relative()
+            .child(drawn)
             .child(pressable(names, "Desk"))
             .children(clear)
             .child(pressable(fold, "Fold Desk"))

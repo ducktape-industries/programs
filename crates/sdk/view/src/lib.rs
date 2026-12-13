@@ -42,6 +42,7 @@ pub use embed::{ASK_TO_OPEN, Embed, FrameAsked, FrameStopped, Given, embed};
 /// What a field tells a software keyboard, in gpui's words
 /// (`Input::autocapitalize`, `Input::input_action`, `Input::virtual_keyboard`).
 pub use gpui::{Autocapitalize, TextInputAction, VirtualKeyboard};
+pub use gpui::{ScrollDelta, ScrollSource, TouchPhase};
 pub use interactivity::{
     BackEvent, FocusHandle, InteractiveElement, Interactivity, ScrollHandle, Stateful,
     StatefulInteractiveElement,
