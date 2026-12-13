@@ -8,7 +8,7 @@ use view::preview::PreviewBody;
 use view::{Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Stateful};
 
 use crate::model::{self, OpenItem};
-use crate::resources::{self, Line, Raise, Raised};
+use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::workspace::Holder;
 use crate::{
     LIST, LOADING, MENU, Menu, Mode, NAMING, Naming, Offer, STARRED, Shown, Sidebar, Spot, Writing,
@@ -302,7 +302,7 @@ impl Sidebar {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
         let link = self.item_link(item);
-        let is_front = front == Some(key);
+        let wears = self.wears(front, &item.program, &item.item);
         let star_key = key.to_owned();
         let remove_key = key.to_owned();
         let (star, star_name) = match item.favourite {
@@ -325,17 +325,12 @@ impl Sidebar {
                 view.pick(Spot::Row(hovered.clone()), cx);
             }
         });
-        let unread = self.rows.is_unread(&item.program, &item.item);
-        let strong = is_front || unread;
         let row_id = SharedString::from(format!("row-{key}"));
-        let mut row = design::sidebar_row(row_id, is_front || active, ladder, &theme)
-            .aria_selected(is_front)
+        let mut row = resources::item_row(row_id, wears, active, depth, ladder, &theme)
+            .aria_selected(wears.front)
             .relative()
             .child(placed)
             .on_hover(hover);
-        if depth > 0 {
-            row = row.pl(design::sidebar_indent(depth));
-        }
         let opens = div()
             .id(SharedString::from(format!("open-{key}")))
             .flex_1()
@@ -345,9 +340,8 @@ impl Sidebar {
             .gap(design::space::SM)
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)));
-        let dot = unread.then(|| SharedString::from(format!("unread-{key}")));
         let icon = self.icon(&item.program);
-        let opens = resources::face(opens, &icon, &title, strong, dot, ladder, &theme);
+        let opens = resources::face(opens, key, &icon, &title, wears, ladder, &theme);
         row = row.child(pressable(opens, title));
         if let Some(after) = self.landing(key) {
             let edged = match after {
@@ -370,6 +364,14 @@ impl Sidebar {
             .child(pressable(stars, star_name))
             .child(pressable(removes, "Remove"));
         design::item(row, view::Role::ListBoxOption, active)
+    }
+
+    fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
+        let key = model::open_key(program, item);
+        Wears {
+            front: front == Some(key.as_str()),
+            unread: self.rows.is_unread(program, item),
+        }
     }
 
     fn lines(
@@ -414,6 +416,7 @@ impl Sidebar {
                 }
             },
         ));
+        let front = model::front(&self.windows);
         let mut children: Vec<AnyElement> = Vec::new();
         for (index, (depth, line)) in lines.iter().enumerate() {
             let renamed = match (line, self.naming.as_ref()) {
@@ -432,14 +435,14 @@ impl Sidebar {
             }
             let active = line_spots[index].is_some() & (line_spots[index] == picked);
             let landing = self.lands_on_line(&ids[index]);
-            let unread = match line {
+            let wears = match line {
                 Line::Filed { program, item, .. } | Line::Entry { program, item, .. } => {
-                    self.rows.is_unread(program, item)
+                    self.wears(front.as_deref(), program, item)
                 }
-                _ => false,
+                _ => Wears::default(),
             };
             children.push(resources::line(
-                index, *depth, line, active, landing, unread, ladder, theme, &raise,
+                index, *depth, line, active, landing, wears, ladder, theme, &raise,
             ));
         }
         let list = self.list(LIST, "Sidebar", spots, at, cx);

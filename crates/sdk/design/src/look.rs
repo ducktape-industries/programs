@@ -65,7 +65,7 @@ choice! {
 }
 
 choice! {
-    /// How far secondary text and lines stand from the page.
+    /// How far secondary text, lines and raised fills stand from what they sit on.
     Contrast default Standard {
         Soft = "soft",
         Standard = "standard",
@@ -369,6 +369,9 @@ fn set_contrast(palette: &mut Palette, contrast: Contrast, dark: bool) {
             ] {
                 *grey = mix(*grey, page, by);
             }
+            let (sidebar, surface) = (palette.sidebar, palette.surface);
+            palette.sidebar_raised = mix(palette.sidebar_raised, sidebar, 0.3);
+            palette.surface_raised = mix(palette.surface_raised, surface, 0.3);
         }
         Contrast::Crisp => {
             let ink = if dark { hex(0xFFFFFF) } else { hex(0x000000) };
@@ -387,6 +390,8 @@ fn set_contrast(palette: &mut Palette, contrast: Contrast, dark: bool) {
                 (&mut palette.border, 0.1),
                 (&mut palette.sidebar_border, 0.1),
                 (&mut palette.border_strong, 0.15),
+                (&mut palette.sidebar_raised, 0.1),
+                (&mut palette.surface_raised, 0.1),
             ] {
                 *grey = mix(*grey, text, by);
             }
@@ -517,6 +522,29 @@ mod tests {
         };
         assert!(distance(Contrast::Soft) < distance(Contrast::Standard));
         assert!(distance(Contrast::Crisp) > distance(Contrast::Standard));
+    }
+
+    #[test]
+    fn contrast_moves_raised_fills_away_from_or_toward_what_they_sit_on() {
+        for dark in [false, true] {
+            let distance = |contrast| {
+                let palette = Look {
+                    contrast,
+                    ..Look::default()
+                }
+                .palette(dark);
+                let sidebar = luminance(palette.sidebar) - luminance(palette.sidebar_raised);
+                let surface = luminance(palette.surface) - luminance(palette.surface_raised);
+                (sidebar.abs(), surface.abs())
+            };
+            let (soft, standard, crisp) = (
+                distance(Contrast::Soft),
+                distance(Contrast::Standard),
+                distance(Contrast::Crisp),
+            );
+            assert!(soft.0 < standard.0 && soft.1 < standard.1, "{dark}");
+            assert!(crisp.0 > standard.0 && crisp.1 > standard.1, "{dark}");
+        }
     }
 
     #[test]

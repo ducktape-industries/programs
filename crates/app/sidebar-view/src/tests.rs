@@ -1382,6 +1382,58 @@ fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
 }
 
 #[test]
+fn the_item_in_front_wears_the_raised_row_in_workspace_as_in_the_open_list() {
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed, WatchSlotWindows};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    let shown = cx.host().stream::<WatchSlotWindows>();
+    cx.host().never::<Asked<Programs>>();
+    let _view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general", "infra", "notes"]));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.interactivity("filed-chat/notes").aria.selected,
+        Some(false)
+    );
+
+    shown.send(windows(1, 1, &[(1, "chat", "notes")]));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.interactivity("filed-chat/notes").aria.selected,
+        Some(true),
+        "the filed room in front wears its row raised"
+    );
+    assert_eq!(
+        cx.interactivity("entry-chat/general").aria.selected,
+        Some(false)
+    );
+
+    shown.send(windows(1, 1, &[(1, "chat", "general")]));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.interactivity("entry-chat/general").aria.selected,
+        Some(true),
+        "so does an Ungrouped one, and the mark follows the front"
+    );
+    assert_eq!(
+        cx.interactivity("filed-chat/notes").aria.selected,
+        Some(false)
+    );
+}
+
+#[test]
 fn an_entry_folds_only_when_something_is_filed_under_it() {
     let page = "@ducktape-industries/pages/7";
     let sub = "@ducktape-industries/pages/8";

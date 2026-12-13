@@ -1,6 +1,6 @@
-//! The lines the sidebar draws for Workspace and Resources, and the face an item's row wears in
-//! every mode, Linear's too: its icon, title and unread dot. It holds nothing: the sidebar hands it
-//! the lines it draws, with which are unread, and hears each press, fold, menu and bounds.
+//! The lines the sidebar draws for Workspace and Resources, and the row an item wears in every
+//! mode, Linear's too: raised while it is in front, its icon, title and unread dot. It holds
+//! nothing: the sidebar hands it each line with what its item wears, and hears what it raises.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
@@ -72,6 +72,13 @@ impl Line {
     }
 }
 
+/// What an item's row shows of the item: whether it is in front, whether it is unread.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Wears {
+    pub(crate) front: bool,
+    pub(crate) unread: bool,
+}
+
 /// What a line raises to the sidebar: pressed, under the pointer, its fold pressed, its menu asked
 /// for at a point, or where it was drawn.
 pub(crate) enum Raised {
@@ -91,13 +98,12 @@ pub(crate) fn line(
     line: &Line,
     active: bool,
     landing: bool,
-    unread: bool,
+    wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
     raise: &Raise,
 ) -> AnyElement {
     let id = line.id();
-    let dot = unread.then(|| SharedString::from(format!("unread-{id}")));
     let row = match line {
         Line::Head(id, label) => {
             let head = design::section_head(*id, *label, ladder, theme);
@@ -135,17 +141,11 @@ pub(crate) fn line(
             unfolded,
             ..
         } => {
-            let row = item(
-                id.clone(),
-                icon,
-                label,
-                true,
-                None,
+            let row = indented(
+                design::sidebar_row(id.clone(), active, ladder, theme),
                 depth,
-                active,
-                ladder,
-                theme,
             );
+            let row = titled(row, icon, label, true, ladder, theme);
             match lists {
                 true => row.aria_expanded(*unfolded).child(design::sidebar_fold(
                     format!("{id}-fold"),
@@ -195,37 +195,16 @@ pub(crate) fn line(
                     .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
                         folds(&Raised::Folded(at), window, app)
                     });
-                let row = indented(
-                    design::sidebar_row(id.clone(), active, ladder, theme),
-                    depth,
-                );
-                row.aria_expanded(*unfolded)
-                    .child(face(body, icon, title, unread, dot, ladder, theme))
+                item_row(id.clone(), wears, active, depth, ladder, theme)
+                    .aria_expanded(*unfolded)
+                    .child(face(body, &id, icon, title, wears, ladder, theme))
                     .child(fold)
             }
-            false => item(
-                id.clone(),
-                icon,
-                title,
-                unread,
-                dot,
-                depth,
-                active,
-                ladder,
-                theme,
-            ),
+            false => item(&id, icon, title, wears, depth, active, ladder, theme),
         },
-        Line::Entry { title, icon, .. } => item(
-            id.clone(),
-            icon,
-            title,
-            unread,
-            dot,
-            depth,
-            active,
-            ladder,
-            theme,
-        ),
+        Line::Entry { title, icon, .. } => {
+            item(&id, icon, title, wears, depth, active, ladder, theme)
+        }
         Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
@@ -262,7 +241,7 @@ pub(crate) fn line(
         .relative()
         .child(placed)
         .aria_label(name)
-        .aria_selected(active)
+        .aria_selected(wears.front)
         .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
             if *over {
                 hovered(&Raised::Hovered(at), window, app)
@@ -307,26 +286,55 @@ fn folder(
 
 #[allow(clippy::too_many_arguments)]
 fn item(
-    id: String,
+    id: &str,
     icon: &Option<String>,
     title: &str,
-    strong: bool,
-    dot: Option<SharedString>,
+    wears: Wears,
     depth: usize,
     active: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let row = indented(design::sidebar_row(id, active, ladder, theme), depth);
-    face(row, icon, title, strong, dot, ladder, theme)
+    let row = item_row(id.to_owned(), wears, active, depth, ladder, theme);
+    face(row, id, icon, title, wears, ladder, theme)
+}
+
+pub(crate) fn item_row(
+    id: impl Into<SharedString>,
+    wears: Wears,
+    active: bool,
+    depth: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let row = design::sidebar_row(id.into(), wears.front | active, ladder, theme);
+    indented(row, depth)
 }
 
 pub(crate) fn face<E: ParentElement>(
     into: E,
+    key: &str,
+    icon: &Option<String>,
+    title: &str,
+    wears: Wears,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> E {
+    let into = titled(into, icon, title, wears.front | wears.unread, ladder, theme);
+    match wears.unread {
+        true => {
+            let dot = SharedString::from(format!("unread-{key}"));
+            into.child(design::sidebar_mark(dot, None, theme))
+        }
+        false => into,
+    }
+}
+
+fn titled<E: ParentElement>(
+    into: E,
     icon: &Option<String>,
     title: &str,
     strong: bool,
-    dot: Option<SharedString>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> E {
@@ -340,15 +348,11 @@ pub(crate) fn face<E: ParentElement>(
         }
         None => into,
     };
-    let into = into.child(
+    into.child(
         design::sidebar_title(title.to_owned(), strong, theme)
             .flex_1()
             .min_w_0(),
-    );
-    match dot {
-        Some(dot) => into.child(design::sidebar_mark(dot, None, theme)),
-        None => into,
-    }
+    )
 }
 
 fn indented(row: Stateful<Div>, depth: usize) -> Stateful<Div> {
