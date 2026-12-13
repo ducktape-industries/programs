@@ -112,6 +112,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) routed_thread: Option<u64>,
     #[serde(skip)]
+    pub(crate) route_landing: Option<crate::room::RouteLanding>,
+    #[serde(skip)]
     pub(crate) intro: Option<String>,
     #[serde(skip)]
     pub(crate) posts: bool,

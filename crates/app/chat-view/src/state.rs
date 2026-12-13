@@ -203,6 +203,8 @@ pub struct Room {
     /// the message a link opened the room on: conversations-view lands on it
     #[serde(default)]
     pub(crate) landing: Option<u64>,
+    #[serde(default)]
+    pub(crate) landing_untaken: Option<u64>,
     /// the revision of the delivery lines conversations-view asks for: 0 once the room is
     /// linked to no other network
     #[serde(skip)]

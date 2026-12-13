@@ -334,6 +334,60 @@ impl Conversation {
         self.read_thread(root, false, 0, cx);
     }
 
+    pub(crate) fn routed_to(
+        &mut self,
+        place: String,
+        seq: u64,
+        thread: Option<u64>,
+        cx: &mut Context<Self>,
+    ) {
+        let told_here = (self.route_landing.as_ref())
+            .is_some_and(|landing| landing.told && landing.place == place);
+        let drops_the_told_landing = told_here && seq == 0 && thread.is_none();
+        if drops_the_told_landing {
+            self.route_landing = None;
+            return;
+        }
+        self.routed = Some((place.clone(), seq));
+        self.routed_thread = thread;
+        self.route_landing = None;
+        match thread {
+            Some(root) => self.open_routed_thread(place, root, seq, cx),
+            None => {
+                self.open_routed(place.clone(), seq, cx);
+                if seq > 0 {
+                    self.route_landing = Some(RouteLanding {
+                        place,
+                        seq,
+                        told: false,
+                    });
+                    self.tell_landing(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn tell_landing(&mut self, cx: &mut Context<Self>) {
+        let hears = self.reads.hears;
+        let untold = self.route_landing.as_mut().filter(|landing| !landing.told);
+        let Some(landing) = untold.filter(|_| hears) else {
+            return;
+        };
+        let at = crate::place::address(&landing.place);
+        let landed = conversations::frame::Landed {
+            at,
+            seq: landing.seq,
+        };
+        let Ok(body) = borsh::to_vec(&landed) else {
+            return;
+        };
+        landing.told = true;
+        let kind = conversations::frame::LANDED.to_owned();
+        let tell = view::methods::FrameAsking { kind, body };
+        cx.host().notify::<view::methods::FrameTell>(tell);
+    }
+
     fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
         let land = landing.seq();
         let routed = matches!(landing, Landing::Routed(_));
@@ -2344,4 +2398,11 @@ impl Landing {
             Landing::Link(seq) | Landing::Routed(seq) => *seq,
         }
     }
+}
+
+/// A landing a route named, and whether this view told its embedder it took it.
+pub(crate) struct RouteLanding {
+    place: String,
+    seq: u64,
+    told: bool,
 }

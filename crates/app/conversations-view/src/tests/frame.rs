@@ -2,8 +2,8 @@
 //! (`host.frame_tell`) and the thread it asks it to open (`host.frame_ask`).
 use super::*;
 use conversations::frame::{
-    Given, NamedRoom, NamedRooms, Piece, ROOMS, ROWS, Row, Rows, RowsAsk, SEALED_OPEN, SHOWN,
-    SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    Given, LANDED, Landed, NamedRoom, NamedRooms, Piece, ROOMS, ROWS, Row, Rows, RowsAsk,
+    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameGiven, FrameTell, Framed};
 
@@ -580,4 +580,49 @@ fn a_thread_below_its_message_leaves_its_root_to_the_row_above_it() {
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
     let roots_drawn = cx.texts().iter().filter(|text| *text == "hi there").count();
     assert_eq!(roots_drawn, 1, "the timeline draws the root once");
+}
+
+fn landed_told(asking: &FrameAsking) -> Option<Landed> {
+    let landed = asking.kind == LANDED;
+    landed.then(|| borsh::from_slice(&asking.body).expect("a landed decodes"))
+}
+
+#[test]
+fn a_landing_its_route_named_is_told_once_and_a_route_dropping_it_leaves_the_view_where_it_stands()
+{
+    let mut told_to = None;
+    let (mut cx, view, _) = opened_with(|cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    let landing = conversations::link::path(&at(), Some(2)).join("/");
+    cx.host().stream::<HostRoute>().send(landing);
+    cx.run_until_parked();
+    let unheard = told.borrow().iter().filter_map(landed_told).count();
+    assert_eq!(unheard, 0, "a frame nobody hears tells nothing");
+    framed(&mut cx, None, true);
+    let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();
+    assert_eq!(landed, [Landed { at: at(), seq: 2 }]);
+    let dropped = conversations::link::path(&at(), None).join("/");
+    cx.host().stream::<HostRoute>().send(dropped);
+    cx.run_until_parked();
+    let target = view.read(|chat| chat.room.as_ref().map(|room| room.target));
+    assert_eq!(
+        target,
+        Some(2),
+        "the view stays on the message it landed on"
+    );
+    framed(&mut cx, None, true);
+    let landed = told.borrow().iter().filter_map(landed_told).count();
+    assert_eq!(landed, 1, "a landing is told once");
+}
+
+#[test]
+fn a_new_frame_at_the_rooms_address_alone_tells_no_landing_and_stands_where_it_stood() {
+    let mut told_to = None;
+    let (mut cx, view, _) = opened_with(|cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    framed(&mut cx, None, true);
+    let landed = told.borrow().iter().filter_map(landed_told).count();
+    assert_eq!(landed, 0);
+    let target = view.read(|chat| chat.room.as_ref().map(|room| room.target));
+    assert_eq!(target, Some(0));
 }

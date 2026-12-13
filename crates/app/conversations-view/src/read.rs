@@ -44,6 +44,7 @@ impl Conversation {
         self.posts = given.posts;
         self.hosted.given(given.rows);
         self.reads.told = None;
+        self.tell_landing(cx);
         cx.notify();
     }
 

@@ -52,6 +52,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   device (`threads_open.rs`, the Chat settings gear, `settings.rs`); beside, the pane (`ui/side.rs`;
   the phone's thread page, `ui/phone/thread.rs`) is a second frame at the thread's address, which
   conversations-view draws alone. Fold long messages is the same gear's other switch (`folds.rs`).
+- On the phone a page over the room (its thread, its details) covers the room's page rather than
+  replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
+  above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
+  uncovers it where it stood instead of opening it again at its address.
 - Back (`trail.rs`): a route that opens another place in chat puts the place it left on the trail
   (its room, where it landed and the thread beside it); an open room's header starts with the SDK's
   Back naming where it goes.
@@ -69,6 +73,11 @@ whose threads are read with it at its foot, and `rooms`, which moves when the ch
 the workspace files a room or a folder's name lands (`Chat::rooms_moved`). It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room.
+- `LANDED` (told, never answered): the frame took the landing a route gave the room, so chat drops
+  it from the room's address (`Room::landing_untaken`, `Chat::landing_taken`); any later seat of
+  the frame opens the room where it stood, never at that landing again. `Room::landing` stays
+  where the route put the reader, which Back's trail records. An inline chat keeps its landing in
+  the address, where it names the one post it shows.
 - `SEND_ASK`: at once, or once the reader answers the invite ask for accounts the room has not
   seated (`joining.rs`).
 - `NOTES`: the line under each of the reader's posts in a room linked to another network

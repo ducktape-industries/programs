@@ -602,7 +602,9 @@ and a view that owns a place embeds it there. What the two hand each other is `f
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
 open a thread (`ThreadOpen { at, root }`), answered `ThreadOpened::Opened` when it did and
 `Below` when the view should open it under its message; `SHOWN` tells what is on screen
-(`Shown { at, read_to, threads }`) and is never answered; `Given { rows }` with `ROWS` lets the
+(`Shown { at, read_to, threads }`) and is never answered; `LANDED` (`Landed { at, seq }`) tells the
+embedder once that the view took the landing its route named, so the embedder drops it from the
+address, and a route to that room alone then leaves the view where it stands; `Given { rows }` with `ROWS` lets the
 embedder supply rows of its own in plain pages (`RowsAsk`, answered `Rows`), newest first, each
 whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
 place in the embedder's order of the oldest entry it read, meets the newest place the view read. The two views ship on separate Sets, so

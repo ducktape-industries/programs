@@ -48,6 +48,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .role(Role::Group)
         .aria_label(words::CHAT)
         .child(screen(chat, page, cx, &theme, ladder))
+        .children(covered(chat, page, cx, &theme, ladder))
         .children(sheet)
         .child(
             sensor("chat-pane", div().size_full())
@@ -73,6 +74,15 @@ fn page(chat: &Chat) -> Page {
     }
 }
 
+fn back_tap(
+    cx: &mut Context<Chat>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.back(cx);
+        cx.notify();
+    })
+}
+
 fn screen(
     chat: &Chat,
     page: Page,
@@ -80,10 +90,7 @@ fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.back(cx);
-        cx.notify();
-    });
+    let back = back_tap(cx);
     match (page, &chat.room) {
         (Page::Room, Some(room)) => room::screen(chat, room, back, cx, theme, ladder),
         (Page::Thread, Some(room)) => thread::screen(chat, room, back, cx, theme, ladder),
@@ -98,4 +105,33 @@ fn screen(
         },
         _ => rooms::screen(chat, cx, theme, ladder),
     }
+}
+
+fn covered(
+    chat: &Chat,
+    top: Page,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let Some(room) = &chat.room else {
+        return Vec::new();
+    };
+    let pages = chat.pages();
+    let mut covered = Vec::new();
+    for page in pages.iter().take_while(|page| **page != top) {
+        let drawn = match page {
+            Page::Room => room::screen(chat, room, back_tap(cx), cx, theme, ladder),
+            Page::Thread => thread::screen(chat, room, back_tap(cx), cx, theme, ladder),
+            Page::Rooms
+            | Page::Search
+            | Page::New
+            | Page::NewMessage
+            | Page::Browse
+            | Page::Inbox
+            | Page::Details => continue,
+        };
+        covered.push(div().hidden().child(drawn).into_any_element());
+    }
+    covered
 }

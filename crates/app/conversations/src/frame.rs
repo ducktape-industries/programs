@@ -1,5 +1,5 @@
 //! What a conversation's view and its embedder say through the embed, in borsh: `Given` (`inline`:
-//! only the linked post; `whole`: its threads read with it at its foot), `Shown`,
+//! only the linked post; `whole`: its threads read with it at its foot), `Shown`, `Landed`,
 //! and the asks `ThreadOpen`, `RowsAsk`, `SendAsk` (a send held until the embedder lets it go),
 //! `NotesAsk` (its line under messages), `SealedOpen`, `PostAsk` (a post its embedder sends,
 //! `Given::posts`) and `RoomsAsk` (the rooms `#` names, `Given::rooms`); `Given::seal` moves when
@@ -40,6 +40,8 @@ pub const SEALED_OPEN: &str = "conversations.sealed.open";
 pub const POST: &str = "conversations.post";
 
 pub const ROOMS: &str = "conversations.rooms";
+
+pub const LANDED: &str = "conversations.landed";
 
 #[derive(BorshSerialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Given {
@@ -86,6 +88,13 @@ impl BorshDeserialize for Given {
             seal,
         })
     }
+}
+
+/// The message a route landed the view on, told once the view took it.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Landed {
+    pub at: Address,
+    pub seq: u64,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]

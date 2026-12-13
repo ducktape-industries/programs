@@ -84,6 +84,7 @@ impl Chat {
             room.filter = None;
             room.thread = None;
             room.landing = Some(land);
+            room.landing_untaken = Some(land);
         }
         cx.notify();
     }
@@ -100,6 +101,22 @@ impl Chat {
         room.thread = Some(root);
         self.details = None;
         self.settle(Moved::PLACE, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn landing_taken(
+        &mut self,
+        landed: conversations::frame::Landed,
+        cx: &mut Context<Self>,
+    ) {
+        let id = crate::frame::place_of(&landed.at);
+        let inline = self.inline;
+        let room = self.room.as_mut().filter(|room| room.id == id);
+        let untaken = Some(landed.seq);
+        let Some(room) = room.filter(|room| !inline && room.landing_untaken == untaken) else {
+            return;
+        };
+        room.landing_untaken = None;
         cx.notify();
     }
 

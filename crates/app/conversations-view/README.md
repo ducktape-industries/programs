@@ -45,6 +45,9 @@ What the two say to each other is `conversations::frame`, each in borsh:
   refusal or no answer opens it below its message here.
 - `SHOWN` (`Shown { at, read_to, threads }`): told as the newest message on screen moves, so the
   embedder can move its read position. It is never answered.
+- `LANDED` (`Landed { at, seq }`): told once, while an embedder hears, after a route names a
+  message of a room and the view lands there. A route that then names that room alone, as the
+  embedder's address does once it drops the landing, leaves the view where it stands.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
   `Rows { items, next, reached }`): an embedder that supplies rows of its own names their
   revision, and the view asks them in plain pages, newest first, each row whole under a key that

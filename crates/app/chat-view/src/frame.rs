@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 
 use conversations::Address;
 use conversations::frame::{
-    self, Given, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
-    RoomsAsk, SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk, Shown, THREAD_OPEN,
-    ThreadOpen, ThreadOpened,
+    self, Given, LANDED, Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk,
+    Posted, ROOMS, RoomsAsk, SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk,
+    Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -144,7 +144,7 @@ impl Chat {
         cx: &mut Context<Self>,
     ) -> Option<view::Embed> {
         let landing = self.room.as_ref().and_then(|room| match root {
-            None => room.landing,
+            None => room.landing_untaken,
             Some(_) => None,
         });
         let link = self.frame_link(id, root, landing)?;
@@ -164,6 +164,12 @@ impl Chat {
         if asked.kind == SHOWN {
             if let Some(shown) = frame::decode::<Shown>(body) {
                 self.shown_landed(shown, cx);
+            }
+            return;
+        }
+        if asked.kind == LANDED {
+            if let Some(landed) = frame::decode::<Landed>(body) {
+                self.landing_taken(landed, cx);
             }
             return;
         }
