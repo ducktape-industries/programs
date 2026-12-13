@@ -1,6 +1,6 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
-//! field, its lead, its comments' count or card or, under the pointer, a comment to start, who
-//! wrote, changed, commented on, is in or works for it, its section's editors, marks and menus.
+//! field, its lead, its comments' count or card or a comment to start, who wrote, changed,
+//! commented on, is in or works for it, its section's editors, marks and menus.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -17,7 +17,6 @@ use crate::columns::{self, Sizing};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::find::Place;
-use crate::pointer::Over;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
@@ -31,6 +30,7 @@ struct Marks {
 
 pub(crate) const LANE_ROOM: f32 = 72.;
 const GUTTER: f32 = 12.;
+const BAND: &str = "pages-row-band";
 const EMBED_MAX_H: f32 = 440.;
 const TABLE_BORDERS_PX: f32 = 2.;
 
@@ -174,13 +174,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(up)
         .on_mouse_move(moved)
-        .on_hover(hovers(
-            Over {
-                row: id,
-                control: false,
-            },
-            cx,
-        ))
         .when(count > 0, |line| line.bg(theme.surface_raised))
         .when(selected, |line| line.bg(theme.accent_soft));
     if let Some(lead) = lead(view, row, cx, k) {
@@ -269,6 +262,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .gap(space::XS)
             .children(working)
     });
+    let line = band(view, id, line);
     let stacked = (open & !row.children.is_empty()) | card.is_some() | under.is_some();
     let drawn = match stacked {
         true => div()
@@ -297,6 +291,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
 struct RowLook {
     lane: bool,
     wide: bool,
+    touch: bool,
     rows: Vec<RowSeen>,
 }
 
@@ -385,7 +380,7 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
             | view.menu.as_ref().is_some_and(|menu| menu.row == id)
             | view.link_under.as_ref().is_some_and(|(row, _)| *row == id)
             | (view.talk.open == Some(id))
-            | offers(view, id)
+            | held_under_a_finger(view, id, k)
             | view.reveal.is_some_and(|(row, _)| row == id)
     };
     let whole_id = ElementId::Name(format!("pages-row-{}-whole", row.id).into());
@@ -398,6 +393,7 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
     let look = RowLook {
         lane: lane_shown(view),
         wide: view.wide,
+        touch: k.ladder.touch,
         rows: (rows.iter())
             .map(|row| seen(view, row, marks, &k.ladder))
             .collect(),
@@ -559,7 +555,7 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElem
     let working = working_marks(id, marks, k);
     let live = live_editor(view, id, section);
     let section = section.and_then(|section| section_marks(view, id, section, k));
-    let quiet = (count == 0) & !offers(view, id);
+    let quiet = (count == 0) & !offers_comment(view, id, k);
     let empty = byline.is_none() & live.is_none() & quiet & section.is_none();
     if empty & working.is_empty() {
         return None;
@@ -594,12 +590,33 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElem
     )
 }
 
-fn offers(view: &Pages, id: u64) -> bool {
-    view.over.is_some_and(|over| over.row == id)
+fn held_under_a_finger(view: &Pages, id: u64, k: &Kit) -> bool {
+    k.ladder.touch & (view.in_hand == Some(id))
 }
 
-fn hovers(at: Over, cx: Cx) -> impl Fn(&bool, &mut Window, &mut view::App) + 'static {
-    cx.listener(move |view: &mut Pages, entered: &bool, _, cx| view.hovered(at, *entered, cx))
+fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
+    !k.ladder.touch | held_under_a_finger(view, id, k)
+}
+
+fn band(view: &Pages, id: u64, line: Stateful<Div>) -> Stateful<Div> {
+    let lane_room = GUTTER + LANE_ROOM;
+    div()
+        .id(ElementId::Name(format!("pages-row-{id}-band").into()))
+        .group(BAND)
+        .flex()
+        .child(line.flex_1().min_w_0())
+        .when(lane_shown(view), |band| {
+            band.mr(px(-lane_room))
+                .child(div().flex_none().w(px(lane_room)))
+        })
+}
+
+fn shown_when_pointed_at(control: Stateful<Div>) -> Stateful<Div> {
+    control
+        .opacity(0.)
+        .hover(|look| look.opacity(1.))
+        .group_hover(BAND, |look| look.opacity(1.))
+        .focus(|look| look.opacity(1.))
 }
 
 fn comments(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
@@ -620,15 +637,9 @@ fn comments(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stat
             .text_color(k.theme.muted)
     };
     match count {
-        0 if offers(view, id) => Some(
+        0 if offers_comment(view, id, k) => Some(
             control(format!("pages-row-{id}-comment"), words::COMMENT)
-                .on_hover(hovers(
-                    Over {
-                        row: id,
-                        control: true,
-                    },
-                    cx,
-                ))
+                .when(!k.ladder.touch, shown_when_pointed_at)
                 .child(design::icon("message-square-plus", k.ladder.icon_row)),
         ),
         0 => None,
@@ -2496,32 +2507,38 @@ mod row_tests {
     }
 
     #[test]
-    fn a_pointer_over_an_embed_or_a_table_offers_a_comment_that_opens_the_blocks_conversation() {
+    fn under_a_pointer_every_blocks_comment_is_laid_out_and_the_pointer_only_shows_it() {
         let mut cx = embed_and_table(2000., false);
-        assert!(cx.find("pages-row-5-comment").is_none());
-        assert!(cx.find("pages-row-6-comment").is_none());
-        cx.simulate_hover("pages-row-6", true);
-        cx.run_until_parked();
-        assert!(cx.find("pages-row-6-lane").is_some(), "in the lane");
-        assert!(
-            cx.find("pages-row-6-comment").is_some(),
-            "a table offers it"
-        );
-        cx.simulate_hover("pages-row-6", false);
-        cx.run_until_parked();
-        assert!(
-            cx.find("pages-row-6-comment").is_none(),
-            "and takes it back"
-        );
-        cx.simulate_hover("pages-row-5", true);
-        cx.run_until_parked();
-        cx.simulate_hover("pages-row-5-comment", true);
-        cx.simulate_hover("pages-row-5", false);
-        cx.run_until_parked();
-        assert!(
-            cx.find("pages-row-5-comment").is_some(),
-            "its control keeps it"
-        );
+        for id in [5, 6] {
+            let comment = format!("pages-row-{id}-comment");
+            assert!(
+                cx.find(&format!("pages-row-{id}-lane")).is_some(),
+                "in the lane"
+            );
+            assert_eq!(
+                cx.style(&comment).opacity,
+                Some(0.),
+                "unseen until pointed at"
+            );
+            let reacts = cx.interactivity(&comment);
+            let own = reacts.hover.map(|look| cx.styles()[look].opacity);
+            let banded = (reacts.group_hover.as_ref())
+                .map(|band| (band.group.to_string(), cx.styles()[band.style].opacity));
+            assert_eq!(own, Some(Some(1.)), "its own hover shows it");
+            assert_eq!(
+                banded,
+                Some((super::BAND.to_owned(), Some(1.))),
+                "and its band's"
+            );
+            let band = format!("pages-row-{id}-band");
+            assert_eq!(cx.interactivity(&band).group.as_deref(), Some(super::BAND));
+            let room = px(-(super::GUTTER + super::LANE_ROOM));
+            assert_eq!(
+                cx.style(&band).margin.right,
+                Some(room.into()),
+                "over the lane"
+            );
+        }
         cx.simulate_click("pages-row-5-comment");
         cx.run_until_parked();
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
@@ -2535,6 +2552,15 @@ mod row_tests {
         cx.run_until_parked();
         assert!(cx.find("pages-row-6-lane").is_none(), "no lane on a phone");
         assert!(cx.find("pages-row-6-comment").is_some());
+        assert_eq!(
+            cx.style("pages-row-6-comment").opacity,
+            None,
+            "seen once pressed"
+        );
+        assert!(
+            cx.find("pages-row-5-comment").is_none(),
+            "on the block in hand alone"
+        );
         cx.simulate_click("pages-row-6-comment");
         cx.run_until_parked();
         assert_eq!(framed(&mut cx, "pages-bubble-6-frame"), conversation(6));
