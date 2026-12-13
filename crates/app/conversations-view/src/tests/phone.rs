@@ -34,8 +34,7 @@ fn a_pages_own_conversation_framed_on_a_phone_draws_its_messages_and_its_compose
     assert!(cx.find("chat-room-page").is_none());
 }
 
-#[test]
-fn a_thread_framed_alone_on_a_phone_opens_with_its_root_over_no_replies() {
+fn a_thread_framed_alone_on_a_phone() -> (TestAppContext, Entity<Conversation>) {
     let (mut cx, view, _) = opened();
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
@@ -48,8 +47,34 @@ fn a_thread_framed_alone_on_a_phone_opens_with_its_root_over_no_replies() {
     let route = conversations::link::path(&thread, None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
+    (cx, view)
+}
+
+#[test]
+fn a_thread_framed_alone_on_a_phone_opens_with_its_root_over_no_replies() {
+    let (cx, view) = a_thread_framed_alone_on_a_phone();
     view.read(|chat| assert_eq!(chat.alone(), Some(2)));
     assert!(cx.has_text("hi there"), "{:?}", cx.texts());
     assert!(cx.find("chat-message-m2-reply-separator").is_some());
     assert!(cx.find("chat-thread-no-replies").is_some());
+}
+
+#[test]
+fn a_thread_framed_alone_on_a_phone_fills_the_page_over_its_composer() {
+    let (cx, view) = a_thread_framed_alone_on_a_phone();
+    let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
+    assert_eq!(fit, crate::threads_open::ListFit::Fill);
+    let rows = list_in(cx.node("chat-thread-messages")).expect("the thread's list");
+    assert!(
+        matches!(
+            rows,
+            view::wire::Node::List {
+                sizing: view::wire::ListSizingBehavior::Auto,
+                ..
+            }
+        ),
+        "the list takes the page's height, not its rows'"
+    );
+    let style = &cx.styles()[rows.style().expect("the list's style")];
+    assert_eq!(style.max_size.height, None, "and stops at no cap");
 }

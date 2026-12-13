@@ -312,6 +312,13 @@ fn opened() -> (TestAppContext, Entity<Conversation>, Talk) {
     opened_with(|_| {})
 }
 
+fn list_in(node: &view::wire::Node) -> Option<&view::wire::Node> {
+    if matches!(node, view::wire::Node::List { .. }) {
+        return Some(node);
+    }
+    node.children().iter().find_map(list_in)
+}
+
 #[test]
 fn a_conversations_link_opens_its_place_and_draws_its_messages() {
     let (cx, view, _) = opened();

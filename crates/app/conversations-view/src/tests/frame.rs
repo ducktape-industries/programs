@@ -107,6 +107,33 @@ fn a_frame_at_a_thread_draws_that_thread_alone_and_tells_its_replies_read() {
     assert_eq!(last.threads, vec![(2, 4)]);
 }
 
+#[test]
+fn a_thread_framed_alone_fills_its_frame_with_its_reply_field_at_the_foot() {
+    let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
+    cx.simulate_resize(800., 600.);
+    framed(&mut cx, None, true);
+    let thread = crate::place::in_thread(&place(), Some(2));
+    let route = conversations::link::path(&thread, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
+    assert_eq!(fit, crate::threads_open::ListFit::Fill);
+    let rows = list_in(cx.node("chat-thread-messages")).expect("the thread's list");
+    assert!(
+        matches!(
+            rows,
+            view::wire::Node::List {
+                sizing: view::wire::ListSizingBehavior::Auto,
+                ..
+            }
+        ),
+        "the list takes the frame's height, not its rows'"
+    );
+    let style = &cx.styles()[rows.style().expect("the list's style")];
+    assert_eq!(style.max_size.height, None, "and stops at no cap");
+    assert!(cx.find("chat-thread-below-2-edge").is_none());
+}
+
 fn shown(asking: &FrameAsking) -> Shown {
     assert_eq!(asking.kind, SHOWN);
     borsh::from_slice(&asking.body).expect("a shown decodes")

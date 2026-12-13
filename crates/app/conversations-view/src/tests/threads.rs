@@ -45,13 +45,7 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
     });
     let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
     assert_eq!(fit, crate::threads_open::ListFit::Capped(px(tallest)));
-    fn list(node: &view::wire::Node) -> Option<&view::wire::Node> {
-        if matches!(node, view::wire::Node::List { .. }) {
-            return Some(node);
-        }
-        node.children().iter().find_map(list)
-    }
-    let replies = list(cx.node("chat-thread-below-2")).expect("its replies list");
+    let replies = list_in(cx.node("chat-thread-below-2")).expect("its replies list");
     assert!(
         matches!(
             replies,

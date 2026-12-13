@@ -62,8 +62,10 @@ What the two say to each other is `conversations::frame`, each in borsh:
   every loaded root's replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens.
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
-  `Thread` answer with the replies, then its replies and reply field. It reads the thread without
-  asking `THREAD_OPEN`, and tells it read in `SHOWN` as that thread.
+  `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
+  scrolls inside it, the reply field at the frame's foot (the cap and the dragged edge are a
+  thread's below its message). It reads the thread without asking `THREAD_OPEN`, and tells it
+  read in `SHOWN` as that thread.
 - `SEND_ASK` (`SendAsk { at, mentions }`): each send waits for its answer; any answer lets it go.
 - `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
   reader's posts, asked again when `notes` moves.

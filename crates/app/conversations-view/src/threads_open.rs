@@ -82,7 +82,8 @@ impl Conversation {
         let Pane::Thread(root) = pane else {
             return ListFit::Fill;
         };
-        let Some(room) = (self.room.as_ref()).filter(|_| !self.flat()) else {
+        let opens_below_its_message = !self.flat() && self.alone() != Some(root);
+        let Some(room) = (self.room.as_ref()).filter(|_| opens_below_its_message) else {
             return ListFit::Fill;
         };
         let tallest = self
