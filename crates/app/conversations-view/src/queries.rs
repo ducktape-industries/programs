@@ -243,8 +243,8 @@ pub(crate) async fn thread(
     root_seq: u64,
     viewer: Vec<Principal>,
     after: Option<Vec<u8>>,
-) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
-    let (_root, replies) = host
+) -> Result<ThreadPage, Error> {
+    let (root, replies) = host
         .query(conversations::ask::Thread {
             resource: crate::place::resource(&channel_id),
             root_seq,
@@ -255,7 +255,18 @@ pub(crate) async fn thread(
             },
         })
         .await?;
-    Ok((sorted(replies.items), replies.next))
+    Ok(ThreadPage {
+        root,
+        replies: sorted(replies.items),
+        next: replies.next,
+    })
+}
+
+/// A thread as conversations answers it: its root, a page of its replies and the cursor past them.
+pub(crate) struct ThreadPage {
+    pub(crate) root: Option<MsgRow>,
+    pub(crate) replies: Vec<MsgRow>,
+    pub(crate) next: Option<Vec<u8>>,
 }
 
 pub(crate) async fn text_hits(

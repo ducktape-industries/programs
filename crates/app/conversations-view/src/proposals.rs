@@ -339,9 +339,9 @@ impl Conversation {
             loop {
                 let thread =
                     queries::thread(host.clone(), channel.clone(), seq, viewer.clone(), after);
-                let (rows, next) = thread.await?;
-                answered.extend(rows.iter().filter_map(outcome));
-                match next {
+                let page = thread.await?;
+                answered.extend(page.replies.iter().filter_map(outcome));
+                match page.next {
                     Some(next) => after = Some(next),
                     None => return Ok::<_, Error>(answered),
                 }

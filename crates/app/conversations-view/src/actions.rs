@@ -239,14 +239,21 @@ impl Conversation {
                 let Some(thread) = room.threads.get(&root) else {
                     return Box::new(std::iter::empty());
                 };
+                let root_row = self.root_row(pane);
                 let replies = thread.replies.ready().into_iter().flatten();
                 let pending = room
                     .pending
                     .iter()
                     .filter(move |row| row.thread == Some(thread.root));
-                Box::new(replies.chain(pending))
+                Box::new(root_row.into_iter().chain(replies).chain(pending))
             }
         }
+    }
+
+    pub(crate) fn root_row(&self, pane: Pane) -> Option<&MsgRow> {
+        let root = pane.root().filter(|root| self.alone() == Some(*root))?;
+        let thread = self.room.as_ref()?.threads.get(&root)?;
+        thread.root_row.as_ref()
     }
 
     /// Rows to messages, named by the directory the reader has.
@@ -329,8 +336,11 @@ impl Conversation {
         RowStamps {
             messages: room.messages.ready().map(Stamped::stamp),
             pending: Some(room.pending.stamp()),
-            thread: (pane.root().and_then(|root| room.threads.get(&root)))
-                .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
+            thread: (pane.root().and_then(|root| room.threads.get(&root))).map(|thread| {
+                let root_row = self.root_row(pane).map(|_| thread.root_row.stamp());
+                let replies = thread.replies.ready().map(Stamped::stamp);
+                (thread.root, replies, root_row)
+            }),
             in_channel: Some(room.in_channel.stamp()),
             opened: Some(self.opened.rows.stamp()),
             filter: room.filter.as_ref().map(|filter| filter.stamp),

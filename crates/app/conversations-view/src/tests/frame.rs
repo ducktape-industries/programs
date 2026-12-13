@@ -92,6 +92,11 @@ fn a_frame_at_a_thread_draws_that_thread_alone_and_tells_its_replies_read() {
         "the thread it names is not asked open"
     );
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("hi there"),
+        "the thread opens with its root: {:?}",
+        cx.texts()
+    );
     assert!(cx.find("chat-message-rows").is_none(), "no timeline");
     let last = told
         .borrow()
@@ -562,4 +567,17 @@ fn a_flowing_timeline_asks_its_page_to_reveal_the_readers_own_post_and_nothing_e
         asked_until_parked(&mut cx).contains(&to_end),
         "the reader's own post asks to be revealed, which the host carries out in the page"
     );
+}
+
+#[test]
+fn a_thread_below_its_message_leaves_its_root_to_the_row_above_it() {
+    let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        chat.open_thread(2, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
+    let roots_drawn = cx.texts().iter().filter(|text| *text == "hi there").count();
+    assert_eq!(roots_drawn, 1, "the timeline draws the root once");
 }

@@ -110,8 +110,8 @@ impl Talk {
         match query {
             Query::Roots { .. } => Reply::Roots(page(self.roots())),
             Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
-            Query::Thread { .. } => Reply::Thread {
-                root: None,
+            Query::Thread { root_seq, .. } => Reply::Thread {
+                root: self.roots().into_iter().find(|row| row.seq == root_seq),
                 replies: page(self.replies.borrow().clone()),
             },
             Query::Heads { resources } => {

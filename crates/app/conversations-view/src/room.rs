@@ -778,8 +778,10 @@ impl Conversation {
                 return;
             };
             match replies {
-                Ok((fresh, next)) => {
-                    let marks = marked(&fresh);
+                Ok(page) => {
+                    let marks = thread_marked(&page);
+                    let root_moved = thread.answered(page.root);
+                    let (fresh, next) = (page.replies, page.next);
                     let replies: Vec<MsgRow> = match newest {
                         Some(newest) => {
                             let since = fresh.into_iter().filter(|reply| reply.seq > newest);
@@ -797,7 +799,7 @@ impl Conversation {
                         thread.has_more = next.is_some();
                         thread.next = next;
                     }
-                    room.landed_some(moved, marks, cx);
+                    room.landed_some(moved || root_moved, marks, cx);
                 }
                 Err(refusal) => cx.log_refused("the thread", &refusal),
             }
@@ -825,8 +827,10 @@ impl Conversation {
             written.merge(std::mem::take(&mut room.unread));
         }
         let replies = (room.threads.values()).filter_map(|thread| thread.replies.ready());
+        let roots = (room.threads.values()).filter_map(|thread| thread.root_row.as_ref());
         let held: BTreeSet<u64> = (room.messages.ready().into_iter().chain(replies))
             .flatten()
+            .chain(roots)
             .map(|row| row.seq)
             .collect();
         let newest = room.messages.ready().and_then(|rows| rows.last());
@@ -897,6 +901,7 @@ impl Conversation {
         replies.drain(..over);
         Some(KeptThread {
             root,
+            root_row: thread.root_row.into_inner(),
             replies: replies.into_inner(),
             earlier: thread.earlier || over > 0,
             has_more: thread.has_more,
@@ -1253,11 +1258,12 @@ impl Conversation {
                     return;
                 };
                 match result {
-                    Ok((replies, next)) => {
-                        let marks = marked(&replies);
-                        thread.replies = Loadable::Ready(replies.into());
-                        thread.has_more = next.is_some();
-                        thread.next = next;
+                    Ok(page) => {
+                        let marks = thread_marked(&page);
+                        thread.answered(page.root);
+                        thread.replies = Loadable::Ready(page.replies.into());
+                        thread.has_more = page.next.is_some();
+                        thread.next = page.next;
                         room_of(chat).settle();
                         room_of(chat).read_marks_of(marks, cx);
                         if let Some(thread) = chat.thread(root).filter(|_| target == 0) {
@@ -1303,6 +1309,7 @@ impl Conversation {
         };
         let thread = Thread {
             root,
+            root_row: kept.root_row.into(),
             replies: Loadable::Ready(kept.replies.into()),
             earlier: kept.earlier,
             has_more: kept.has_more,
@@ -1327,7 +1334,9 @@ impl Conversation {
             }
             Pane::Thread(root) => {
                 let thread = room.threads.get(&root);
-                at == 1 && thread.is_some_and(|thread| thread.earlier && thread.paging.is_none())
+                let first_reply = usize::from(self.root_row(pane).is_some());
+                at == first_reply
+                    && thread.is_some_and(|thread| thread.earlier && thread.paging.is_none())
             }
         }
     }
@@ -1358,8 +1367,10 @@ impl Conversation {
             };
             thread.paging = None;
             match result {
-                Ok((mut every, next)) => {
-                    let marks = marked(&every);
+                Ok(page) => {
+                    let marks = thread_marked(&page);
+                    thread.answered(page.root);
+                    let (mut every, next) = (page.replies, page.next);
                     let newest = every.last().map_or(0, |reply| reply.seq);
                     if next.is_none() {
                         let shown = thread.replies.ready().into_iter().flatten();
@@ -1406,9 +1417,11 @@ impl Conversation {
             };
             thread.paging = None;
             match result {
-                Ok((more, next)) => {
+                Ok(page) => {
                     let seeking = !thread.reached();
-                    let marks = marked(&more);
+                    let marks = thread_marked(&page);
+                    thread.answered(page.root);
+                    let (more, next) = (page.replies, page.next);
                     thread.has_more = next.is_some();
                     thread.next = next;
                     thread.replies = Loadable::Ready(thread.merged_replies(more).into());
@@ -1785,6 +1798,14 @@ fn root_with_replies(rows: &[MsgRow], seq: u64) -> Option<u64> {
 }
 
 impl Thread {
+    fn answered(&mut self, root_row: Option<MsgRow>) -> bool {
+        let moved = *self.root_row != root_row;
+        if moved {
+            *self.root_row = root_row;
+        }
+        moved
+    }
+
     fn merged_replies(&self, fresh: impl IntoIterator<Item = MsgRow>) -> Vec<MsgRow> {
         let rows: BTreeMap<u64, MsgRow> = self
             .replies
@@ -2044,6 +2065,15 @@ impl Room {
                 }
             }
         }
+        for thread in self.threads.values_mut() {
+            let fresh_root = (thread.root_row.as_ref())
+                .and_then(|held| fresh.iter().find(|new| new.seq == held.seq));
+            let root_moved = fresh_root.is_some_and(|new| thread.root_row.as_ref() != Some(new));
+            if root_moved {
+                *thread.root_row = fresh_root.cloned();
+            }
+            moved |= root_moved;
+        }
         self.landed_some(moved, marked(&fresh), cx);
     }
 
@@ -2259,6 +2289,12 @@ pub(crate) fn marked(rows: &[MsgRow]) -> Marked {
     Marked {
         reacted: reacted(rows),
     }
+}
+
+fn thread_marked(page: &queries::ThreadPage) -> Marked {
+    let mut marks = marked(&page.replies);
+    marks.reacted.extend(reacted(page.root.as_slice()));
+    marks
 }
 
 // The seqs of `rows` that carry a reaction: who chose them is read.

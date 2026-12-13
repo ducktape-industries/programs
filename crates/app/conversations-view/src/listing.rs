@@ -74,7 +74,8 @@ pub(crate) fn listing(
     let intro = lead.then(|| chat.intro.clone()).flatten();
     let lead = usize::from(intro.is_some());
     let thread = pane.root().and_then(|root| room?.threads.get(&root));
-    let bare = messages.len() <= 1
+    let root_rows = usize::from(chat.root_row(pane).is_some());
+    let bare = messages.len() <= root_rows
         && thread.is_some_and(|thread| {
             thread
                 .replies

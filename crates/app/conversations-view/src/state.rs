@@ -267,7 +267,7 @@ pub enum Shape {
 pub(crate) struct RowStamps {
     pub(crate) messages: Option<u64>,
     pub(crate) pending: Option<u64>,
-    pub(crate) thread: Option<(u64, Option<u64>)>,
+    pub(crate) thread: Option<(u64, Option<u64>, Option<u64>)>,
     pub(crate) in_channel: Option<u64>,
     pub(crate) opened: Option<u64>,
     pub(crate) filter: Option<u64>,
@@ -389,6 +389,7 @@ pub struct Room {
 #[derive(Default)]
 pub struct KeptThread {
     pub(crate) root: u64,
+    pub(crate) root_row: Option<MsgRow>,
     pub(crate) replies: Vec<MsgRow>,
     pub(crate) earlier: bool,
     pub(crate) has_more: bool,
@@ -418,6 +419,8 @@ pub struct Thread {
     // until it is in, and the list opens on it
     #[serde(skip)]
     pub(crate) target: u64,
+    #[serde(default)]
+    pub(crate) root_row: Stamped<Option<MsgRow>>,
     pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,

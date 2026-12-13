@@ -219,8 +219,8 @@ fn rows(
                 Pane::Timeline => marks(chat, &messages, at, unread, &theme, &ladder),
                 Pane::Thread(_) => Vec::new(),
             };
-            let count = (matches!(pane, Pane::Thread(_)) && at == 0)
-                .then(|| replies(message, &theme, &ladder));
+            let count =
+                (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
