@@ -1,6 +1,6 @@
 //! Waits: one event an agent names wakes the conversation that waits for it once, and the turn that
 //! armed it ends. Each but a chat message's is a wake armed as the agent (`arm`), its end heard back
-//! through attribution (`woken`); a chat message's is a filter on what harness hears from chat.
+//! through attribution (`woken`); a chat message's is kept by its channel and ends from a post.
 use ::program::{
     Ctx, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
@@ -9,12 +9,12 @@ use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
-use crate::agents::{configured, harnessed_agent, thread};
+use crate::agents::thread;
 use crate::conversations::current;
 use crate::pictures::Picture;
 use crate::state::{
-    ARMED, MESSAGE_WAITS, NOT_OVER, NOT_OVER_FILL_DONE, NOT_OVER_FILLED, THREADS, WAIT_COUNT,
-    WAIT_WAKES, WAITING, WAITS, WAKE_WAITS, WATCHED,
+    ARMED, MESSAGE_WAITS, MESSAGE_WAITS_AT, NOT_OVER, NOT_OVER_FILL_DONE, NOT_OVER_FILLED, THREADS,
+    WAIT_COUNT, WAIT_WAKES, WAITING, WAITS, WAKE_WAITS, WATCHED,
 };
 use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
@@ -139,8 +139,8 @@ fn listen_for(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
         return Err(not_found(format!("chat holds no channel {channel}")));
     }
     MESSAGE_WAITS.insert(ctx, &(row.agent, (channel.clone(), row.id)));
-    WATCHED.insert(ctx, &row.id);
-    listening::watch(ctx, row.agent, channel, true)
+    MESSAGE_WAITS_AT.insert(ctx, &(channel.clone(), row.agent, row.id));
+    Ok(())
 }
 
 pub(crate) async fn wait(ctx: &Ctx, thread_id: u64, event: WaitFor) -> Result<(), Error> {
@@ -233,9 +233,12 @@ fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
         return Ok(());
     };
     MESSAGE_WAITS.remove(ctx, &(row.agent, (channel.clone(), row.id)));
-    let watched = WATCHED.has(ctx, &row.id);
+    MESSAGE_WAITS_AT.remove(ctx, &(channel.clone(), row.agent, row.id));
+    if !WATCHED.has(ctx, &row.id) {
+        return Ok(());
+    }
     WATCHED.remove(ctx, &row.id);
-    unwatch(ctx, row.agent, channel, watched)
+    unwatch(ctx, row.agent, channel)
 }
 
 pub(crate) fn end(ctx: &ExecCtx, wait: u64, what: String) -> Result<Option<u64>, Error> {
@@ -354,30 +357,41 @@ pub(crate) fn message_waits(
     Ok(waits.into_iter().map(|(_, waited)| waited).collect())
 }
 
-fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watched: bool) -> Result<(), Error> {
-    let needed = message_waits(ctx, agent)?
-        .iter()
-        .any(|(waited, _)| waited == channel);
-    if needed {
-        return Ok(());
+fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str) -> Result<(), Error> {
+    for (waited, wait) in message_waits(ctx, agent)? {
+        if waited == channel && WATCHED.has(ctx, &wait) {
+            return Ok(());
+        }
     }
-    if watched {
-        return listening::watch(ctx, agent, channel, false);
+    listening::watch(ctx, agent, channel, false)
+}
+
+pub(crate) fn waiting_in(
+    ctx: &QueryCtx,
+    channel: &str,
+) -> Result<Vec<(AccountNumber, u64)>, Error> {
+    let waits = MESSAGE_WAITS_AT.scan(ctx, MESSAGE_WAITS_AT.prefix_of(&channel.to_owned()))?;
+    Ok(waits
+        .into_iter()
+        .map(|(_, agent, wait)| (agent, wait))
+        .collect())
+}
+
+pub(crate) fn height_only(ctx: &QueryCtx, wait: u64) -> Result<bool, Error> {
+    Ok(wait_row(ctx, wait)?.is_some_and(|row| matches!(row.event, WaitFor::Height { .. })))
+}
+
+pub(crate) fn waits_for_a_message(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    thread: u64,
+) -> Result<bool, Error> {
+    for (_, wait) in message_waits(ctx, agent)? {
+        if wait_row(ctx, wait)?.is_some_and(|row| row.thread == thread) {
+            return Ok(true);
+        }
     }
-    let Some(harnessed) = harnessed_agent(ctx, agent)? else {
-        return Ok(());
-    };
-    let configured = configured(ctx, &harnessed.path)?;
-    let named = configured.config().is_some_and(|(_, config)| {
-        config
-            .listen
-            .iter()
-            .any(|entry| listening::names(entry, channel))
-    });
-    if !named {
-        listening::tell(ctx, agent, channel, false)?;
-    }
-    Ok(())
+    Ok(false)
 }
 
 pub(crate) fn carried(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {

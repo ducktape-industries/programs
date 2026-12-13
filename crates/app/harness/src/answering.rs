@@ -1,12 +1,16 @@
-//! A place an agent's conversation is bound to is its `Answer` there, said by harness for it
-//! (`AnswerFor`) as it binds an active agent, and taken back as it lets go, whatever its standing.
-//! A forge change that names the agent its reviewer is where it hears, never a place it answers.
+//! The places each agent answers: where a conversation of an active agent is bound, kept here as it
+//! binds and let go as it lets go. The turn reads them for a person's untagged word. A forge change
+//! that names the agent its reviewer is where it hears, never a place it answers.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
+use conversations::Resource;
 use identity_contract::{AccountNumber, Standing};
-use store::PageRequest;
+use store::{Map, PageRequest};
 
 use crate::Place;
 use crate::agents::{harnessed, profile};
+use crate::turn::Answering;
+
+pub const ANSWERS: Map<(String, Option<u64>, AccountNumber), u64> = Map::new("answers/");
 
 pub(crate) fn say(
     ctx: &ExecCtx,
@@ -17,26 +21,52 @@ pub(crate) fn say(
     if matches!(place, Place::Part { .. }) {
         return Ok(());
     }
+    let key = (place.resource().key(), place.root(), agent);
+    if !answering {
+        ANSWERS.remove(ctx, &key);
+        return Ok(());
+    }
     let me = ctx.env().program.clone();
     let standing = profile(ctx, agent)?
         .as_ref()
         .and_then(|profile| harnessed(profile, &me))
         .map(|(_, standing)| standing);
-    let Some(standing) = standing else {
-        return Ok(());
-    };
-    let takes = answering && (standing != Standing::Active || reviews(ctx, agent, place)?);
-    if takes {
+    let active = standing == Some(Standing::Active);
+    if !active || reviews(ctx, agent, place)? {
         return Ok(());
     }
-    let op = ::conversations::Op::AnswerFor {
-        account: agent,
-        resource: place.resource(),
-        thread: place.root(),
-        answering,
-    };
-    ctx.emit(::conversations::PROGRAM, &op, ::program::Reply::None);
+    if !ANSWERS.has(ctx, &key) {
+        ANSWERS.put(ctx, &key, &ctx.env().height);
+    }
     Ok(())
+}
+
+pub(crate) fn at(ctx: &QueryCtx, root_key: &str, thread: Option<u64>) -> Result<Answering, Error> {
+    let resource = Resource::of_key(root_key).map(|resource| resource.key());
+    let mut around = Vec::new();
+    if thread.is_some() {
+        around.push((root_key.to_owned(), None));
+    }
+    if let Some(resource) = resource.filter(|resource| resource != root_key) {
+        around.push((resource, None));
+    }
+    let mut around_it_nearest_first = Vec::new();
+    for part in around {
+        around_it_nearest_first.push(in_the_order_they_said_so(ctx, part)?);
+    }
+    Ok(Answering {
+        at_its_part: in_the_order_they_said_so(ctx, (root_key.to_owned(), thread))?,
+        around_it_nearest_first,
+    })
+}
+
+fn in_the_order_they_said_so(
+    ctx: &QueryCtx,
+    part: (String, Option<u64>),
+) -> Result<Vec<AccountNumber>, Error> {
+    let mut said = ANSWERS.scan(ctx, ANSWERS.prefix_of(&part))?;
+    said.sort_by_key(|(key, height)| (*height, key.2));
+    Ok(said.into_iter().map(|(key, _)| key.2).collect())
 }
 
 fn reviews(ctx: &QueryCtx, agent: AccountNumber, place: &Place) -> Result<bool, Error> {

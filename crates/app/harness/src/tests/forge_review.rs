@@ -184,14 +184,14 @@ fn opened_by_tool(world: &World, thread: u64) -> (u64, String) {
     (n, dev)
 }
 
-fn commented(world: &World, n: u64, head: &str, body: &str) {
+fn approved(world: &World, n: u64, head: &str, body: &str) {
     let review = forge::Op::ReviewSubmit {
         repo: REPO.into(),
         n,
         review: forge::ReviewDraft {
             commit_oid: head.into(),
             base_oid: None,
-            verdict: forge::Verdict::Comment,
+            verdict: forge::Verdict::Approve,
             body: body.into(),
             comments: Vec::new(),
         },
@@ -260,7 +260,7 @@ fn a_reviewer_hears_forges_request_and_each_new_head_once_it_answers_forge() {
     };
     assert_eq!(
         (told(&open), told(&head), heard.len()),
-        (1, 1, 2),
+        (1, 0, 1),
         "{heard:?}"
     );
 }
@@ -428,7 +428,7 @@ fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
                     concerns: vec![world.agent],
                 },
                 by: None,
-                text: None,
+                text: Some(format!("<@{}>", world.agent)),
             },
         )
         .unwrap();
@@ -445,11 +445,11 @@ fn a_change_is_heard_in_the_conversation_that_opened_it() {
     );
     let job = job_room(&world, "j-9");
     let (n, dev) = opened_by_tool(&world, job);
-    commented(&world, n, &dev, "Reads right.");
+    approved(&world, n, &dev, "Reads right.");
     let in_job = notices_in(&world, job);
     let elsewhere = notices_outside(&world, &[job]);
     assert_eq!(
-        [told(&in_job, n, "commented"), in_job.len(), elsewhere.len()],
+        [told(&in_job, n, "approved"), in_job.len(), elsewhere.len()],
         [1, 1, 0],
         "{in_job:#?}\n{elsewhere:#?}"
     );
@@ -473,36 +473,11 @@ fn a_reviewers_conversation_hears_its_change_without_answering_there() {
         .expect("the review request binds the reviewer's conversation to the change");
     assert!(!row.closed);
     let resource = forge::change_conversation(forge::PROGRAM, REPO, n);
-    let answers_there = |world: &World| {
-        let asked = ::conversations::Query::Answering {
-            resource: resource.clone(),
-            thread: None,
-            page: PageRequest::every(),
-        };
-        let reply: ::conversations::Reply =
-            world.chain.query(::conversations::PROGRAM, &asked).unwrap();
-        match reply {
-            ::conversations::Reply::Answering(page) => page.items,
-            other => panic!("{other:?}"),
-        }
-    };
+    let chain = &world.chain;
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let answering = crate::answering::at(&ctx, &resource.key(), None).unwrap();
     assert!(
-        answers_there(&world).is_empty(),
-        "a reviewer says no Answer"
-    );
-
-    let author = ::conversations::Op::Answer {
-        resource: resource.clone(),
-        thread: None,
-        answering: true,
-    };
-    world
-        .chain
-        .submit(signed(ADA), ::conversations::PROGRAM, &author)
-        .unwrap();
-    assert_eq!(
-        answers_there(&world),
-        [world.ada],
-        "the author who answers there later holds it, the reviewer having said none"
+        answering.at_its_part.is_empty(),
+        "a reviewer answers nowhere it only reviews"
     );
 }

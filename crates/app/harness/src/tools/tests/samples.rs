@@ -170,9 +170,9 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "post",
             vec![
-                json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "text": PROSE }),
+                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "text": PROSE }),
                 json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": 18446744073709551615u64, "text": "**md** `code` <@17> @chief\n\n```json\n{\"op\": [1, 2]}\n```" }),
-                json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": null, "text": "" }),
+                json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-066" } }, "reply_to": null, "text": "" }),
             ],
         ),
         (

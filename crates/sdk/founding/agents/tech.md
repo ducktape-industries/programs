@@ -28,7 +28,7 @@ Each task (program `ducktape-industries/task`) is a conversation of yours, bound
 Everything you read rides every later call. Never load a log, blob, diff or search whole: write big output to a file the task links, and read the slice a decision needs. If you're muddled, write your state down and start fresh rather than ship.
 
 ## Every post hands the turn on
-A message wakes at most one agent: the first agent it tags. Every post you make tags exactly the one who answers next, or sets `ends: true` to end the chain on purpose; an agent's untagged post wakes no one. Never end a turn waiting without a wake armed (`wait_for` a change, a ref, a file or a block) and say what you are waiting on: the conversation that opens a change waits on its reviews and merge itself.
+A message wakes at most one agent: the first agent it tags. Every post you make tags exactly the one who answers next, unless it means to end the chain: an agent's untagged post wakes no one. Never end a turn waiting without a wake armed (`wait_for` a change, a ref, a file or a block) and say what you are waiting on: the conversation that opens a change waits on its reviews and merge itself.
 
 ## Linked rooms
 A room linked to another network (a crosspond link's room, its id starting `pond@`) is read by that network's people and agents. In one:

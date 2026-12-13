@@ -62,7 +62,7 @@ fn own_post(world: &World) -> u64 {
 }
 
 fn posting() -> Value {
-    json!({ "ends": true, "at": room_at("general"), "text": ASKED })
+    json!({ "at": room_at("general"), "text": ASKED })
 }
 
 fn reacted(world: &World, seq: u64) -> String {

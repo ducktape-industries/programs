@@ -41,6 +41,17 @@
       }
     ],
     [
+      "(Stage, Option<Vec<u8>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Stage",
+            "Option<Vec<u8>>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, BlobId)",
       {
         "tuple": {
@@ -4971,6 +4982,21 @@
               84,
               "Carried",
               "Op__Carried"
+            ],
+            [
+              85,
+              "Posted",
+              "Op__Posted"
+            ],
+            [
+              86,
+              "Answered",
+              "Op__Answered"
+            ],
+            [
+              87,
+              "TakeOverTurns",
+              "Op__TakeOverTurns"
             ]
           ]
         }
@@ -5045,6 +5071,25 @@
               ],
               [
                 "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
                 "u64"
               ]
             ]
@@ -5563,6 +5608,18 @@
       }
     ],
     [
+      "Op__Posted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Posted"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RecodeComputeWatches",
       {
         "struct": {
@@ -6008,6 +6065,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__TakeOverTurns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -7119,6 +7191,37 @@
       }
     ],
     [
+      "Owed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "OwnersWant",
       {
         "struct": {
@@ -7583,6 +7686,29 @@
               [
                 "items",
                 "Vec<MeterRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Owed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Owed>"
               ],
               [
                 "next",
@@ -8525,6 +8651,45 @@
       }
     ],
     [
+      "Posted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "mentions",
+                "Vec<u64>"
+              ],
+              [
+                "notice",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostedWork",
       {
         "struct": {
@@ -9110,6 +9275,11 @@
               90,
               "Carried",
               "Query__Carried"
+            ],
+            [
+              91,
+              "Owed",
+              "Query__Owed"
             ]
           ]
         }
@@ -9808,6 +9978,25 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Owed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -10693,6 +10882,65 @@
       }
     ],
     [
+      "Record",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "root_key",
+                "String"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "root",
+                "Option<u64>"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "discussion",
+                "Option<u64>"
+              ],
+              [
+                "in_room",
+                "bool"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "envelope",
+                "Envelope"
+              ],
+              [
+                "held_by",
+                "Option<u64>"
+              ],
+              [
+                "closed",
+                "Option<Closed>"
+              ],
+              [
+                "asked",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -11007,6 +11255,11 @@
               76,
               "Carried",
               "Reply__Carried"
+            ],
+            [
+              77,
+              "Owed",
+              "Reply__Owed"
             ]
           ]
         }
@@ -11379,6 +11632,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<ModelChange>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Owed>"
             ]
           }
         }
@@ -12593,6 +12858,146 @@
       }
     ],
     [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answers",
+              "Stage__Answers"
+            ],
+            [
+              1,
+              "LastAnswered",
+              "Stage__LastAnswered"
+            ],
+            [
+              2,
+              "MessageWaits",
+              "Stage__MessageWaits"
+            ],
+            [
+              3,
+              "Owed",
+              "Stage__Owed"
+            ],
+            [
+              4,
+              "Stalls",
+              "Stage__Stalls"
+            ],
+            [
+              5,
+              "HandedOn",
+              "Stage__HandedOn"
+            ],
+            [
+              6,
+              "Floors",
+              "Stage__Floors"
+            ],
+            [
+              7,
+              "HeldTags",
+              "Stage__HeldTags"
+            ],
+            [
+              8,
+              "Bridged",
+              "Stage__Bridged"
+            ],
+            [
+              9,
+              "Done",
+              "Stage__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Answers",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Bridged",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Floors",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__HandedOn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__HeldTags",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__LastAnswered",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__MessageWaits",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Owed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Stalls",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "enum": {
@@ -13540,6 +13945,26 @@
               [
                 "owed-held/",
                 "Held"
+              ],
+              [
+                "taken-over",
+                "(Stage, Option<Vec<u8>>)"
+              ],
+              [
+                "records/",
+                "Record"
+              ],
+              [
+                "record-count",
+                "u64"
+              ],
+              [
+                "answers/",
+                "u64"
+              ],
+              [
+                "last-answered/",
+                "(u64, u64)"
               ]
             ]
           }
@@ -15791,6 +16216,19 @@
       {
         "sequence": {
           "elements": "MissingEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Owed>",
+      {
+        "sequence": {
+          "elements": "Owed",
           "length_range": {
             "end": 4294967295,
             "start": 0

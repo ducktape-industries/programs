@@ -1,5 +1,6 @@
 //! `Hand`: an agent's open conversation hands text to another of its own, which hears it as a
-//! harness notice naming the sender and wakes with it; a closed one's heir takes it.
+//! harness notice naming the sender and wakes with it; a closed one's heir takes it, and the
+//! answers the call names in owed move with it.
 use super::schedule::{refused, schemed, succeeded};
 use super::wait::{channel, opened_at};
 use super::*;
@@ -88,4 +89,30 @@ fn a_conversation_hands_text_to_another_of_its_agent_which_hears_who_handed_it_a
     };
     let refusal = chain.submit(signed(ADA), PROGRAM, &op).unwrap_err();
     assert_eq!(refusal.code, code::UNAUTHORIZED, "{}", refusal.message);
+}
+
+#[test]
+fn a_hand_naming_what_it_owes_moves_it_to_the_conversation_it_hands_to() {
+    let world = schemed();
+    let chain = &world.chain;
+    let canonical = world.opened_owing("m1", "steer the builders", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    channel(&world, "task");
+    let work = opened_at(&world, "task");
+    chain.at(3, 0);
+    let mut input = hand(canonical, work, "Yours now.");
+    input["owed"] = json!(lines);
+    model_says(
+        chain,
+        json!([tool_use("h1", "network_call", input)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "h1");
+    succeeded(chain, canonical, "h1");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for line in &lines {
+        let record = crate::owed::RECORDS.get(&ctx, line).unwrap();
+        assert_eq!(record.and_then(|record| record.held_by), Some(work));
+    }
 }

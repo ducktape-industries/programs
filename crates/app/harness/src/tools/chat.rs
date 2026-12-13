@@ -453,8 +453,6 @@ struct PostInput {
     citations: Vec<conversations::Citation>,
     #[serde(default)]
     attachments: Vec<AttachmentInput>,
-    #[serde(default)]
-    ends: bool,
 }
 
 #[derive(Deserialize)]
@@ -472,7 +470,6 @@ pub(crate) struct PostArgs {
     reply_to: Option<u64>,
     citations: Vec<conversations::Citation>,
     attachments: Vec<AttachmentInput>,
-    ends: bool,
 }
 
 impl TryFrom<PostInput> for PostArgs {
@@ -488,12 +485,9 @@ impl TryFrom<PostInput> for PostArgs {
             reply_to: input.reply_to,
             citations: input.citations,
             attachments: input.attachments,
-            ends: input.ends,
         })
     }
 }
-
-const UNDIRECTED: &str = "Not posted: it mentions no account (an @name counts only when one account holds that name), so it hands the turn to no one. Tag who answers next (<@N> or @name), or set ends: true when this post ends the chain on purpose.";
 
 fn shaped(args: &PostArgs) -> Vec<conversations::Block> {
     conversations::citations::normalize(&conversations::parse_message(&args.text), &args.citations)
@@ -674,7 +668,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. Every post hands the turn on: it tags who answers next, or it sets ends to end the chain on purpose; a post with neither is refused. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
+    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it to no one. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
     const WRITES: bool = true;
     type Args = PostArgs;
 
@@ -746,7 +740,6 @@ impl Tool for Post {
                         "additionalProperties": false
                     }
                 },
-                "ends": { "type": "boolean", "description": "true when this post tags no one on purpose and ends the chain; false if omitted, and then a post that tags no one is refused" },
                 "owed": crate::owed::schema(),
             }),
             &["at"],
@@ -756,10 +749,6 @@ impl Tool for Post {
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
         let mut blocks = shaped(&args);
         blocks.extend(attached(ctx, seat, &args.attachments)?);
-        let directed = args.ends || conversations::names_an_account(ctx, &blocks)?;
-        if !directed {
-            return Err(::program::wrong_state(UNDIRECTED));
-        }
         let placed = Placed {
             at: args.at,
             reply_to: args.reply_to,

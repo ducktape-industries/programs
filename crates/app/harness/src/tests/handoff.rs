@@ -77,8 +77,7 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let ranging = super::accounts::mention_of(&world, ranger, "m2", "say something");
     chain.at(4, 0);
-    let untagged =
-        json!({ "ends": true, "at": room_at("general"), "text": "over to whoever", "reply_to": 1 });
+    let untagged = json!({ "at": room_at("general"), "text": "over to whoever", "reply_to": 1 });
     model_says(
         chain,
         json!([tool_use("toolu_r", "post", untagged)]),
@@ -123,7 +122,7 @@ fn a_persons_untagged_reply_wakes_the_agent_that_answered_last_in_the_thread() {
     let chain = &world.chain;
     let scout = world.opened("m1", "start a thread", Some(WINDOW));
     chain.at(3, 0);
-    let on_it = json!({ "ends": true, "at": room_at("general"), "text": "on it", "reply_to": 1 });
+    let on_it = json!({ "at": room_at("general"), "text": "on it", "reply_to": 1 });
     model_says(
         chain,
         json!([tool_use("toolu_a", "post", on_it)]),

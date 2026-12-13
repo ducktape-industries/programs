@@ -359,7 +359,7 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         json!([tool_use(
             "toolu_once",
             "post",
-            json!({"ends":true,"at":room_at("general"), "text":"one post"})
+            json!({"at":room_at("general"), "text":"one post"})
         )]),
         "tool_use",
     );

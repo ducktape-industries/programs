@@ -125,6 +125,7 @@ pub const SPLICES_CHECKED: Set<u64> = Set::new("splices-checked/");
 pub const WAIT_COUNT: Item<u64> = Item::new("wait-count");
 // each agent's open message waits, by channel
 pub const MESSAGE_WAITS: Set<(AccountNumber, (String, u64))> = Set::new("wait-message/");
+pub const MESSAGE_WAITS_AT: Set<(String, AccountNumber, u64)> = Set::new("wait-message-at/");
 // each tool call whose write awaits its answer, and each stream a watch listens to, by thread:
 // what tells a later run that the frame awaiting it is gone
 pub const AWAITED: Map<(u64, String), Awaited> = Map::new("awaited/");
@@ -545,8 +546,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MODEL_KEPT.table(),
     SECTIONS.table(),
     crate::network_list::LIST.table(),
-    crate::hearing::FLOORS.table(),
-    crate::hearing::HELD_TAGS.table(),
+    crate::take_over::FLOORS.table(),
+    crate::take_over::HELD_TAGS.table(),
     crate::network_context::NETWORK_CONTEXT.table(),
     crate::network_context::CONTEXT_KEPT.table(),
     crate::network_context::CONTEXT_TOLD.table(),
@@ -592,6 +593,11 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::channels::INDEX_DONE.table(),
     crate::channels::INHERITED.table(),
     crate::channels::INHERITING.table(),
-    crate::stalled::STALL_TOLD.table(),
-    crate::owed::OWED_HELD.table(),
+    crate::take_over::STALL_TOLD.table(),
+    crate::take_over::OWED_HELD.table(),
+    crate::take_over::TAKEN_OVER.table(),
+    crate::owed::RECORDS.table(),
+    crate::owed::RECORD_COUNT.table(),
+    crate::answering::ANSWERS.table(),
+    crate::posted::LAST_ANSWERED.table(),
 ];

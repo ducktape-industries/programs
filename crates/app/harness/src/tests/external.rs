@@ -381,7 +381,7 @@ fn a_recorded_draft_files_its_posts_place_and_a_new_draft_drops_it_unrun() {
     let post = Said::ToolUse {
         id: "p1".into(),
         name: "post".into(),
-        input: r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hel"#
+        input: r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hel"#
             .into(),
     };
     let forming = Partial {

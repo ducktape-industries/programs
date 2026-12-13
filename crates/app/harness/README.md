@@ -236,11 +236,17 @@ node that answers opens; a screenshot kept unsealed before that reads as words, 
 The notice queue harness kept before conversations owned the answers each account owes (each
 mention, direct message or thread reply a conversation held until its agent posted in its place)
 is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a call, run again until
-it is refused as not_found, and `MoveQueued` is refused. `DrainOwed { agent, after, limit }`, sent
-by the agent's manager or the owners group, closes as the agent the answers conversations says it
-owes that no conversation of it holds (those written before harness held each call it heard): one
-page of its `OwedResponses` a call, one `Responded` with no `at`, returning the cursor to go on
-after, or null when done.
+it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
+each answer an agent owes itself. `TakeOverTurns { limit }`, sent by anyone, takes over one page of
+at most limit rows a block, booking its next page itself until done, what conversations and
+harness's older tables kept of the turn: each place a bound conversation's agent answers, each
+place's last answerer (conversations' `LastResponders`), each message wait by its channel, and each
+answer a conversation held that conversations still owes (`OwedFor`), as a record; then it lets
+the older rows go (`owed-held/`, `owed-by/`, `owed-unheard/`, `stall-told/`, `handed-on/`,
+`floor/`, `held-tag/`). Its first page asks conversations for every post from then on
+(`WatchPosts`), which a code Set never asks since it runs no `init`; until then the first relation
+attribution brings for a post hears it as its `Posted` would, once (`bridged/`, let go by the
+stream's last stage), so the switch drops no post and hears none twice.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -325,17 +331,20 @@ page }` records each turn and summary's service, account and move, and usage rec
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
 or what is wrong, and its current thread. Harness registers with `attribution` at
-its init, so what conversations relates an agent to reaches harness. Of a chat message's
-relations only `turn` wakes the agent: conversations decides, by one rule (conversations README,
-Whose turn a message is), whom a new message passes its turn to, one account other than its
-author at most, or every agent of the place for a person's top-level `@agents`, and harness wakes
-the agent it names. Every other chat relation (a mention, a thread, a direct message, a notice's
-concern, listening, watching, a reaction) only ends a message wait; a relation from outside chat
-(a mention in a page's notes) wakes the agent as before. harness keeps no turn of its own and
-writes its `floor/` and `held-tag/` tables no more. `@channel`, `@all` and `@here` tag no
-one. So an agent's `post` that mentions no account (`<@N>` or an
-account's `@name`) and gives no `ask` is refused unless it sets `ends: true`: each agent post
-either hands the turn on or ends the chain on purpose. A wake
+its init, so what conversations relates an agent to reaches harness. conversations tells
+harness of every post (`WatchPosts`, delivered as `Posted`), and harness alone decides whom a post
+passes its turn to (`turn.rs`), reading the post as its author wrote it. A tag hands it to the
+first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
+place that hears it at all. An agent's or a program's post that tags no agent hands it to no one,
+in a direct room as anywhere. A person's untagged post goes to the one agent answering its place:
+at a room's top level the agent bound there first, else the listener that answered there last or
+the first to listen, else the agent that answered there last; in a thread the agent that answered
+it last, else the one bound there; then the places around it, nearest first; then the agent the
+place's program says hears it whole (a direct room's agent peer). A notice passes the turn as its
+text tags; its concerns only say whom it concerns. Each agent with a message wait on the channel
+has the wait ended by a post there. A relation from outside chat (a mention in a page's notes)
+wakes the agent through attribution as before. `@channel`, `@all` and `@here` tag no one. An
+agent's `post` has no `ends`: a post that tags no agent hands the turn to no one. A wake
 continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place and
@@ -475,20 +484,14 @@ every place one conversation is bound to: the place it was opened bound to (null
 opened unbound) and a page of the places `Bind` and `BindFor` added. A place has one key
 however it is written: a chat channel or thread given as its room's resource address (`chat`,
 `room`, the channel, with a root for a thread) keys as the channel or thread itself, so a bind
-and what is heard there meet. Each place a conversation is bound to is its agent's word to
-conversations that it answers there (`Answer`), said as `OpenThread`, `OpenWork`, `Bind` or
-`BindFor` binds it and taken back as `Close` lets it go (`Renew` keeps it), so a person's
-untagged message at a room's top level there passes its turn to the agent bound there first,
-and one said in a discussion (a thread, or a place that uses no threads) reaches it when no
-agent that takes it wrote there, the last agent that wrote there taking it otherwise; a reply in
-a thread of a channel bound whole still goes to the agent it answers, as conversations' turn
-rule says. An agent a forge change names as its reviewer says none at that change: the review
-request is where it hears the change, and the change's questions stay its author's. A place in a part of a resource (a page's block) is not one `Answer` names, so harness
-says none for it. harness says the word for the agent as itself (conversations' `AnswerFor`, which
-takes it from the program identity names as the account's script): only for an agent that acts,
-and takes it back as it lets go whatever the agent's standing, so a suspended or revoked agent's
-word never outlives its binding. An agent whose script no longer calls harness is not harness's
-to speak for; its own `Answer` takes its word back. `CloseBound { resource }` closes every
+and what is heard there meet. Each place a conversation is bound to is a place its
+agent answers, kept by harness (`answers/`) as `OpenThread`, `OpenWork`, `Bind` or `BindFor` binds
+it, for an agent whose standing is active, and let go as `Close` lets it go whatever the agent's
+standing (`Renew` keeps it), so a suspended or revoked agent never answers past its binding. The
+turn reads it for a person's untagged post. An agent a forge change names as its reviewer answers
+nowhere at that change: the review request is where it hears the change, and the change's
+questions stay its author's. A place in a part of a resource (a page's block) is not one an agent
+answers. `CloseBound { resource }` closes every
 open conversation bound to a resource's conversation or a thread in it. Sent by the
 program the resource names (the kernel's origin of the frame), as it finishes the resource
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no
@@ -772,38 +775,31 @@ whose `Armed` lists the waits it took over. `Wakes` lists a pending booked run u
 open conversation its report will reach, following closed predecessors through their heirs,
 not under the closed predecessors. With no heir the report is a notice on the closed one,
 never delivered to another.
-A bound conversation whose turn ends with nothing to wake it again (`Wakes` lists nothing,
-and no failure is recorded for it), on a place whose program names its agent the owner that
-hears it (conversations' `Hearing`) and that is still open to posts (conversations' `Access`),
-having posted nothing that names an account since the last message it heard, has stalled:
-harness sends its manager one line about it in the manager report, the same report a
-recorded failure goes to, once for the input it last answered. A task its agent owns is such a
-place until it is finished; a chat room, whose program names no owner, never is.
-A message that gives the agent its turn is owed an answer where it was said, and conversations
-keeps that line (`OwedFor`, `OwedResponses`): harness reads it as it hears the message, shows its
-id (`heard owed=N …`, with `wait=W` when it ends a wait), and the conversation that heard it holds
-it. The agent answers with `post` or `network_call` naming it in `owed`: where the call posts
-(conversations `Post`, `PostText` or `Notify`), harness asks conversations `Misplaced` first and
-refuses the whole call, nothing sent, unless it posts where each message was said (its thread, the
-one a top-level message opens included, or the room's top level for a message said there). What
-harness writes for the agent (`owed`'s description, the misplaced refusal, the unanswered notice and
-the manual's conversation line) tells it to answer in the thread. Once the op applied, harness sends `Responded {
-owed, at }` as the agent (`at` the post's address, none for another program's op), and a close
-that fails is told to the conversation, the line staying owed. When a turn ends (nothing asking,
-no call open, no input unseen, no failure unresolved: a failed turn is the failure's to report)
-with a line it holds still owed, harness tells the conversation
-once (`harness unanswered`, each line by its id, who and where), which starts a turn, and the
-conversation is not reported as stalled while that input waits; when the next one ends with it
-still owed, harness sends `EndedUnanswered { owed }` as the agent, which
-closes it and marks it unanswered where it was said; an end conversations refuses is told to the
-conversation, which lets that line go (it stays open with conversations, for `DrainOwed`) and
-goes on with its other lines. When the conversation closes first, harness
+A message that passes an agent its turn is owed an answer where it was said, and harness records
+it (`records/`): one record for the agent, held by the conversation that heard it. A notice, a
+sealed place or one that takes no posts holds none, since the agent could never answer there.
+harness shows the record's id as the conversation hears the message (`heard owed=N …`, with
+`wait=W` when it ends a wait). Any post of the agent answers by where it is: in the message's
+thread (the one a top-level message opens included), or at the room's top level for a message said
+there, it closes every record of the agent at that place up to that post; a place with no threads
+is answered in place. `Answered { at, seq }`, sent as the agent, closes them the same way without
+a post. A `post` or `network_call` naming records in `owed` that its post would not answer is
+refused whole, nothing sent, telling the agent to answer in the thread. `Owed { agent, page }`
+pages an agent's open records. `OpenWork` bound to a place moves the opener's records there to
+the work conversation, and a `Hand` sent with records named in `owed` moves them to the
+conversation it hands to; each answers them from then on. When a conversation's turn ends (nothing asking, no call open,
+nothing due, no failure unresolved, not closed or external) with a record it holds still open and
+nothing to move it again (no wake but a wait for a height, and no message wait), harness tells the
+conversation once (`harness unanswered`, each record by its id, who and where), which starts a
+turn; when it ends that way again, harness posts an `ended-unanswered` notice as the agent where
+the message was said, tells the manager once in the manager report, and lets the record go. A
+record whose message is gone is let go. When the conversation closes first, harness
 hands what is still owed to the agent's live conversation for each place (a closed bound one's
 place goes to the canonical one, a fresh one if none is open), as one heard input holding each
 message's envelope as the agent first heard it, each with its id, the conversation that heard it,
 who closed that and the block (`heard owed=N closed=C by="…" block=H …`); an agent not running
-then gets them with its next input, a fork carries what its source held, and a line conversations
-closed meanwhile is let go. A chat room's rules (its `rules`
+then gets them with its next input, a fork carries what its source held, and a record whose
+message is gone meanwhile is let go. A chat room's rules (its `rules`
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for

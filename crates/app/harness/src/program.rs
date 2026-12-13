@@ -31,6 +31,9 @@ impl Program for Harness {
             deliver: attributed_as(),
         };
         ctx.emit(attribution::PROGRAM, &register, ::program::Reply::None);
+        crate::take_over::watch_posts(ctx);
+        let nothing_to_take_over = (crate::take_over::Stage::Done, None);
+        crate::take_over::TAKEN_OVER.put(ctx, &nothing_to_take_over);
         Ok(())
     }
 
@@ -205,6 +208,9 @@ impl Program for Harness {
             Query::Carried { thread, call, page } => Ok(Reply::Carried(
                 crate::carried::carried_by(ctx, thread, call, &page)?,
             )),
+            Query::Owed { agent, page } => {
+                Ok(Reply::Owed(crate::owed::owed_by(ctx, agent, &page)?))
+            }
             Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),
@@ -343,11 +349,16 @@ impl Awaiting for Harness {
                 "harness refuses MoveQueued: the notice queue it moved is retired, and RetireUnanswered lets its rows go",
             )),
             Op::RetireUnanswered { limit } => crate::retired::retire_unanswered(&ctx, limit),
-            Op::DrainOwed {
-                agent,
-                after,
-                limit,
-            } => crate::owed::drain(&ctx, agent, after, limit).await,
+            Op::DrainOwed { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses DrainOwed: harness keeps the answers each agent owes itself, and TakeOverTurns carried the ones conversations kept",
+            )),
+            Op::Posted(posted) => crate::posted::posted(ctx, posted).await,
+            Op::Answered { at, seq } => {
+                let agent = ctx.sender_account()?;
+                crate::owed::marked(&ctx, agent, &at, seq)
+            }
+            Op::TakeOverTurns { limit } => crate::take_over::take_over(&ctx, limit).await,
             Op::Covers {
                 resource,
                 place,

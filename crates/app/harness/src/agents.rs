@@ -560,28 +560,19 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
     }
 }
 
+// a post reaches an agent from conversations' watch on every post (posted.rs), or before harness
+// watches them from the post's relations standing in for it; what attribution still brings is a
+// reaction to a message, and a program's mention of the agent elsewhere
 pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
-    let from_chat = program == conversations::PROGRAM;
+    let from_conversations = program == conversations::PROGRAM;
     match reason {
-        Reason::Mention => Some(Heard::Mention),
-        Reason::Defined(_) if !from_chat => None,
-        Reason::Defined(name) => match name.as_str() {
-            conversations::attributed::DIRECT => Some(Heard::Direct),
-            conversations::attributed::THREAD => Some(Heard::Thread),
-            conversations::attributed::LISTEN => Some(Heard::Listen),
-            conversations::attributed::AGENTS => Some(Heard::Agents),
-            conversations::attributed::WATCH => Some(Heard::Watch),
-            conversations::attributed::NOTICE => Some(Heard::Notice),
-            conversations::attributed::REACTION => Some(Heard::Reaction),
-            conversations::attributed::TURN => Some(Heard::Turn),
-            _ => None,
-        },
-        Reason::Authorship
-        | Reason::Ownership
-        | Reason::Assignment
-        | Reason::Credit
-        | Reason::Result
-        | Reason::Report => None,
+        Reason::Mention if !from_conversations => Some(Heard::Mention),
+        Reason::Defined(name)
+            if from_conversations && name == conversations::attributed::REACTION =>
+        {
+            Some(Heard::Reaction)
+        }
+        _ => None,
     }
 }
 
@@ -773,7 +764,7 @@ fn spot(
     }
 }
 
-fn takes_threads(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
+pub(crate) fn takes_threads(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
     let asked = conversations::Query::Switches {
         program: program.to_owned(),
     };
@@ -790,8 +781,6 @@ fn why_of(heard: Heard) -> HeardWhy {
         Heard::Mention => HeardWhy::Mention,
         Heard::Direct => HeardWhy::Direct,
         Heard::Thread => HeardWhy::Thread,
-        Heard::Listen => HeardWhy::Listen,
-        Heard::Watch => HeardWhy::Watch,
         Heard::Waited => HeardWhy::Waited,
         Heard::Notice => HeardWhy::Notice,
         Heard::Reaction => HeardWhy::Reaction {
@@ -850,26 +839,37 @@ fn named_by_notice(
 }
 
 pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
+    let hearings = match crate::posted::before_watching(&ctx, &change)? {
+        Some(hearings) => hearings,
+        None => vec![heard(&ctx, change)?],
+    };
+    for hearing in hearings {
+        settle(&ctx, hearing).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {
     let Hearing {
         told,
         woke,
         reported,
         undelivered,
-    } = heard(&ctx, change)?;
+    } = hearing;
     if let Some(undelivered) = undelivered {
-        tell_author(&ctx, undelivered).await?;
+        tell_author(ctx, undelivered).await?;
     }
     if let Some(manager) = reported {
-        resume::book_report(&ctx, manager).await;
+        resume::book_report(ctx, manager).await;
     }
     // a wait the message ends wakes its conversation at once, as a direct input does
     if let Some(thread) = woke {
-        converse(&ctx, thread).await;
+        converse(ctx, thread).await;
     }
     let Some((thread, _)) = told else {
         return Ok(());
     };
-    converse(&ctx, thread).await;
+    converse(ctx, thread).await;
     Ok(())
 }
 
@@ -914,9 +914,6 @@ pub(crate) fn own_posts(
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         let _ = crate::public_activity::posted(ctx, writer, &row);
-        if let Ok(named) = ::conversations::names_an_account(ctx, &row.blocks) {
-            crate::stalled::posted(ctx, writer, named);
-        }
     }
 }
 
@@ -953,43 +950,136 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let Some(agent) = running(ctx, change.recipient)? else {
         return Ok(Hearing::default());
     };
-    let posted = posted(ctx, &change)?;
-    let owed = match &posted {
-        Some(row) => {
-            crate::owed::owed_for(ctx, agent.number, &row.message_id)?.map(|owed| (owed, row))
-        }
-        None => None,
-    };
-    let takes_turn = why == Heard::Turn;
-    let why = taken_as(why, posted.as_ref(), agent.number);
     let seen = (change.source.clone(), change.revision);
-    let said_elsewhere = posted.is_none();
-    let wakes = takes_turn || said_elsewhere;
-    let places = match &posted {
-        Some(row) => places_of(&crate::rooms::room(row), row.thread)?,
-        None => Vec::new(),
-    };
-    let at_its_place = bound_for(ctx, &agent, &places)?;
-    let its_place = at_its_place.as_ref().map(|(row, _, _)| row.id);
-    if !wakes {
-        let delivered_there = its_place.filter(|_| why.said_to_the_agent());
-        let woke = waited(ctx, &agent, &change, &actor, why, delivered_there, owed)?;
-        if woke.is_some() {
-            LAST.put(ctx, &agent.number, &seen);
-        }
+    LAST.put(ctx, &agent.number, &seen);
+    let told = Told::Attributed(&change);
+    if why == Heard::Reaction {
+        let woke = waited(ctx, &agent, &told, &actor, why, None, None)?;
         return Ok(Hearing {
             woke,
             ..Hearing::default()
         });
     }
-    if !answers(ctx, &agent, &actor)? {
-        let woke = waited(ctx, &agent, &change, &actor, why, None, owed)?;
-        let (reported, undelivered) = match woke {
-            Some(_) => {
-                LAST.put(ctx, &agent.number, &seen);
-                (None, None)
+    take(ctx, &agent, &told, &actor, why)
+}
+
+// a post conversations told harness of: each agent it passes the turn to takes it, and each other
+// agent's message wait on its channel that it matches ends
+pub(crate) fn posted(
+    ctx: &ExecCtx,
+    row: &conversations::MsgRow,
+    actor: &Principal,
+    takers: Vec<AccountNumber>,
+) -> Result<Vec<Hearing>, Error> {
+    let told = Told::Posted(row);
+    let mut heard = Vec::new();
+    for &taker in &takers {
+        let Some(agent) = running(ctx, taker)? else {
+            continue;
+        };
+        let why = crate::hearing::taken(row, taker);
+        heard.push(take(ctx, &agent, &told, actor, why)?);
+    }
+    let mut asked = takers;
+    for (waiter, _) in crate::waits::waiting_in(ctx, &crate::rooms::room(row))? {
+        let by_itself = *actor == Principal::Account(waiter);
+        if by_itself || asked.contains(&waiter) {
+            continue;
+        }
+        asked.push(waiter);
+        let Some(agent) = running(ctx, waiter)? else {
+            continue;
+        };
+        let why = match crate::hearing::taken(row, waiter) {
+            Heard::Turn | Heard::Thread => Heard::Waited,
+            said_to_it => said_to_it,
+        };
+        let its_place = match why.said_to_the_agent() {
+            true => {
+                let places = places_of(&crate::rooms::room(row), row.thread)?;
+                bound_for(ctx, &agent, &places)?.map(|(row, _, _)| row.id)
             }
-            None => dropped(ctx, &agent, &actor, why, &change)?,
+            false => None,
+        };
+        let woke = waited(ctx, &agent, &told, actor, why, its_place, None)?;
+        heard.push(Hearing {
+            woke,
+            ..Hearing::default()
+        });
+    }
+    Ok(heard)
+}
+
+// what an agent hears, said in a post or by a program's change elsewhere
+enum Told<'a> {
+    Attributed(&'a Change),
+    Posted(&'a conversations::MsgRow),
+}
+
+impl Told<'_> {
+    fn row(&self) -> Option<&conversations::MsgRow> {
+        match self {
+            Told::Attributed(_) => None,
+            Told::Posted(row) => Some(row),
+        }
+    }
+
+    fn channel(&self, ctx: &QueryCtx) -> Result<Option<String>, Error> {
+        match self {
+            Told::Attributed(change) => message_channel(ctx, change),
+            Told::Posted(row) => Ok(Some(crate::rooms::room(row))),
+        }
+    }
+
+    fn designation(
+        &self,
+        ctx: &QueryCtx,
+        reader: AccountNumber,
+        actor: &Principal,
+        heard: Heard,
+    ) -> Result<Designation, Error> {
+        match self {
+            Told::Attributed(change) => designation(ctx, change, actor, heard),
+            Told::Posted(row) => said_in(ctx, (*row).clone(), reader, actor, heard),
+        }
+    }
+
+    fn source(&self) -> (String, String, String, u64) {
+        match self {
+            Told::Attributed(change) => {
+                let Source { program, object } = &change.source;
+                let (kind, id) = (object.kind.clone(), object.id.clone());
+                (program.clone(), kind, id, change.seq)
+            }
+            Told::Posted(row) => (
+                conversations::PROGRAM.to_owned(),
+                conversations::attributed::MESSAGE.to_owned(),
+                row.message_id.clone(),
+                row.seq,
+            ),
+        }
+    }
+
+    fn addressed(&self, ctx: &QueryCtx) -> Result<Option<conversations::MsgRow>, Error> {
+        match self {
+            Told::Attributed(change) => posted_row(ctx, change),
+            Told::Posted(row) => Ok(Some((*row).clone())),
+        }
+    }
+}
+
+fn take(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    told: &Told,
+    actor: &Principal,
+    why: Heard,
+) -> Result<Hearing, Error> {
+    if !answers(ctx, agent, actor)? {
+        let woke = waited(ctx, agent, told, actor, why, None, None)?;
+        let (reported, undelivered) = match woke {
+            Some(_) => (None, None),
+            None => dropped(ctx, agent, actor, why, told)?,
         };
         return Ok(Hearing {
             told: None,
@@ -998,16 +1088,21 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             undelivered,
         });
     }
-    LAST.put(ctx, &agent.number, &seen);
+    let row = told.row();
+    let places = match row {
+        Some(row) => places_of(&crate::rooms::room(row), row.thread)?,
+        None => Vec::new(),
+    };
+    let at_its_place = bound_for(ctx, agent, &places)?;
     let Designation {
         place,
         heard_at,
         envelope,
         pictures,
         room,
-    } = designation(ctx, &change, &actor, why)?;
-    let review = match &posted {
-        Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
+    } = told.designation(ctx, agent.number, actor, why)?;
+    let review = match row {
+        Some(row) => crate::conversations::review_requested(ctx, agent, row)?,
         None => None,
     };
     let bound = match review {
@@ -1015,7 +1110,15 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         None => at_its_place,
     };
     let its_place = bound.as_ref().map(|(row, _, _)| row.id);
-    let woke = waited(ctx, &agent, &change, &actor, why, its_place, owed)?;
+    let owes = match row {
+        Some(row) => crate::owed::owed_for(ctx, row)?,
+        None => false,
+    };
+    let owed = match owes {
+        true => Some(crate::owed::next_id(ctx)?),
+        false => None,
+    };
+    let woke = waited(ctx, agent, told, actor, why, its_place, owed)?;
     if woke.is_some() {
         crate::owed::deliver(ctx, agent.number)?;
         return Ok(Hearing {
@@ -1023,23 +1126,23 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             ..Hearing::default()
         });
     }
-    let (mut thread, reached, covered) = or_canonical(ctx, &agent, bound, place)?;
-    if let Some(row) = &posted
+    let (mut thread, reached, covered) = or_canonical(ctx, agent, bound, place)?;
+    if let Some(row) = row
         && crate::covers::told_already(ctx, &thread, row, covered)?
     {
         return Ok(Hearing::default());
     }
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
-    let via = match owed {
-        Some((owed, row)) => {
-            crate::owed::hold(ctx, agent.number, owed, row, &envelope, thread.id)?;
+    let via = match (owed, row) {
+        (Some(owed), Some(row)) => {
+            crate::owed::hold(ctx, owed, agent.number, row, &envelope, thread.id)?;
             Via::Owed {
                 owed,
                 wait: None,
                 closed: None,
             }
         }
-        None => Via::Heard,
+        _ => Via::Heard,
     };
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
@@ -1062,7 +1165,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
 // what a change brought: the conversation it reached as an input, the one whose wait it ended,
 // and the manager a dropped direct message is reported to
 #[derive(Default)]
-struct Hearing {
+pub(crate) struct Hearing {
     told: Option<(u64, Heard)>,
     woke: Option<u64>,
     reported: Option<AccountNumber>,
@@ -1076,7 +1179,7 @@ struct Undelivered {
     notify: conversations::Op,
 }
 
-fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::MsgRow>, Error> {
+fn posted_row(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::MsgRow>, Error> {
     if let Some((row, _)) = reacted_on(ctx, change)? {
         return Ok(Some(row));
     }
@@ -1098,15 +1201,8 @@ fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::MsgRo
     }
 }
 
-fn taken_as(why: Heard, posted: Option<&conversations::MsgRow>, agent: AccountNumber) -> Heard {
-    match posted {
-        Some(row) if why == Heard::Turn => crate::hearing::taken(row, agent),
-        _ => why,
-    }
-}
-
 fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
-    Ok(posted(ctx, change)?.map(|row| crate::rooms::room(&row)))
+    Ok(posted_row(ctx, change)?.map(|row| crate::rooms::room(&row)))
 }
 
 // the first of the agent's message waits a chat message matches (its channel, its author if the
@@ -1116,17 +1212,17 @@ fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Er
 fn waited(
     ctx: &ExecCtx,
     agent: &Agent,
-    change: &Change,
+    told: &Told,
     actor: &Principal,
     why: Heard,
     its_place: Option<u64>,
-    owed: Option<(u64, &conversations::MsgRow)>,
+    owed: Option<u64>,
 ) -> Result<Option<u64>, Error> {
     let waits = crate::waits::message_waits(ctx, agent.number)?;
     if waits.is_empty() {
         return Ok(None);
     }
-    let Some(channel) = message_channel(ctx, change)? else {
+    let Some(channel) = told.channel(ctx)? else {
         return Ok(None);
     };
     let to_me = matches!(
@@ -1149,25 +1245,21 @@ fn waited(
         if waited_in != channel || !theirs || (mentions_me && !to_me) || another_is_bound_there {
             continue;
         }
-        let quoted = match why {
-            Heard::Listen | Heard::Watch => Heard::Waited,
-            other => other,
-        };
         let Designation {
             envelope,
             pictures,
             heard_at,
             ..
-        } = designation(ctx, change, actor, quoted)?;
+        } = told.designation(ctx, agent.number, actor, why)?;
         let via = match owed {
-            Some((owed, _)) => Via::Owed {
+            Some(owed) => Via::Owed {
                 owed,
                 wait: Some(wait),
                 closed: None,
             },
             None => Via::Wait { wait },
         };
-        let told = crate::waits::end_seen(
+        let heard_by = crate::waits::end_seen(
             ctx,
             wait,
             envelope.clone(),
@@ -1176,10 +1268,10 @@ fn waited(
             &channel,
             heard_at,
         )?;
-        if let (Some(by), Some((owed, row))) = (told, owed) {
-            crate::owed::hold(ctx, agent.number, owed, row, &envelope, by)?;
+        if let (Some(by), Some(owed), Some(row)) = (heard_by, owed, told.row()) {
+            crate::owed::hold(ctx, owed, agent.number, row, &envelope, by)?;
         }
-        return Ok(told);
+        return Ok(heard_by);
     }
     Ok(None)
 }
@@ -1190,7 +1282,7 @@ fn dropped(
     agent: &Agent,
     actor: &Principal,
     heard: Heard,
-    change: &Change,
+    told: &Told,
 ) -> Result<(Option<AccountNumber>, Option<Undelivered>), Error> {
     let what = match heard {
         Heard::Mention => "a mention",
@@ -1198,30 +1290,21 @@ fn dropped(
         Heard::Notice => "a notice",
         // a channel it listens to is talk around the agent, not to it: what it does not answer
         // there is left without a notice, or each such message would add one
-        Heard::Thread
-        | Heard::Listen
-        | Heard::Watch
-        | Heard::Waited
-        | Heard::Reaction
-        | Heard::Agents
-        | Heard::Turn => {
+        Heard::Thread | Heard::Waited | Heard::Reaction | Heard::Agents | Heard::Turn => {
             return Ok((None, None));
         }
     };
-    let Source { program, object } = &change.source;
+    let (program, kind, id, seq) = told.source();
     let from = from_whom(ctx, actor);
     let mut text = format!(
-        "dropped {what} from {from} ({program} {} {}): this agent doesn't answer it (identity: Answers)",
-        object.kind, object.id
+        "dropped {what} from {from} ({program} {kind} {id}): this agent doesn't answer it (identity: Answers)"
     );
     let addressed = match heard {
-        Heard::Mention | Heard::Direct => posted(ctx, change)?,
+        Heard::Mention | Heard::Direct => told.addressed(ctx)?,
         _ => None,
     };
     let notify = match (&addressed, actor) {
-        (Some(row), Principal::Account(author)) => {
-            Some(not_delivered(agent, *author, row, &object.id)?)
-        }
+        (Some(row), Principal::Account(author)) => Some(not_delivered(agent, *author, row, &id)?),
         _ => None,
     };
     let direct = addressed.filter(|_| heard == Heard::Direct);
@@ -1235,21 +1318,21 @@ fn dropped(
             row.seq,
             heard_text(&row.blocks)
         );
-        resume::dropped(ctx, agent.manager, agent.number, change.seq, line);
+        resume::dropped(ctx, agent.manager, agent.number, seq, line);
         let manager = agent.manager;
         reported = Some(manager);
         text.push_str(&format!(
             "; its text went to this agent's manager, account {manager}"
         ));
     }
-    let Designation { place, .. } = designation(ctx, change, actor, heard)?;
+    let Designation { place, .. } = told.designation(ctx, agent.number, actor, heard)?;
     let mut row = conversation(ctx, agent, &place)?;
     say(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, &row);
     let undelivered = notify.map(|notify| Undelivered {
         agent: agent.number,
         conversation: row.id,
-        message_id: object.id.clone(),
+        message_id: id,
         notify,
     });
     Ok((reported, undelivered))

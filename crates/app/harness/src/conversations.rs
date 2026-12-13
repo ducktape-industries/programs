@@ -413,8 +413,10 @@ pub(crate) fn open_work(
         ));
     }
     let agent = agent_named(ctx, by)?;
+    let at = place.clone();
     let mut row = bound_anew(ctx, &agent, place)?;
     WORK.put(ctx, &row.id, &from);
+    crate::owed::to_work(ctx, from, row.id, &at)?;
     let author = Principal::Account(by);
     crate::turns::say(
         ctx,

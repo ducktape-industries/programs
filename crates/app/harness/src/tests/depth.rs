@@ -8,34 +8,7 @@ use super::accounts::{
 use super::*;
 use ::egress_contract::DEFAULT_WAIT;
 
-const RELAY: &str = "relay";
 const RESUMER: &str = "resumer";
-
-const HOPS: u32 = ::program::MAX_DEPTH - 4;
-
-struct Relay;
-
-impl ::program::Program for Relay {
-    const NAME: &'static str = RELAY;
-    type Op = (u32, ::conversations::Op);
-    type Query = ();
-    type Reply = ();
-
-    fn execute(
-        ctx: &::program::ExecCtx,
-        (left, post): (u32, ::conversations::Op),
-    ) -> Result<(), Error> {
-        match left.checked_sub(1) {
-            Some(left) => ctx.emit(RELAY, &(left, post), ::program::Reply::None),
-            None => ctx.emit(::conversations::PROGRAM, &post, ::program::Reply::None),
-        };
-        Ok(())
-    }
-
-    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
-    }
-}
 
 struct Resumer;
 
@@ -69,14 +42,10 @@ fn seated<P: ::program::Program>(world: &mut World, name: &str) {
         .unwrap();
 }
 
-fn relayed(world: &mut World) {
-    seated::<Relay>(world, RELAY);
-}
-
 #[test]
 fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that_answered() {
     let mut world = world();
-    relayed(&mut world);
+    seated::<Resumer>(&mut world, RESUMER);
     super::accounts::offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
@@ -85,20 +54,21 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
     chain.at(3, 0);
     says_as(chain, thread, "a");
     assert_eq!(route_now(chain, thread), on("a"));
-    let post = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room("general"), None),
-        message_id: "deep".into(),
-        blocks: ::conversations::parse_message(&format!("<@{}> merged", world.agent)),
-        in_timeline: false,
-    };
-    chain.submit(signed(ADA), RELAY, &(HOPS + 1, post)).unwrap();
+    world.post_owing(ADA, "general", "m2", &format!("<@{}> merged", world.agent));
+    chain.at(4, 0);
+    let (request, _) = turn_open(chain, thread);
+    let invalid =
+        json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad" } });
+    answer(chain, &request, Answer::Output(response(400, invalid)));
+    let left = ::program::MAX_DEPTH - 1;
+    chain.submit(signed(ADA), RESUMER, &(left, thread)).unwrap();
     let told = notices(chain, thread);
     let refused = told
         .last()
         .is_some_and(|text| text.starts_with("the model was not reached: capacity"));
     assert!(refused, "{told:?}");
     chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
-    chain.at(5, 0);
+    chain.at(6, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
         pinned.as_deref(),

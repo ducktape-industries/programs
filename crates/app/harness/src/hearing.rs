@@ -1,38 +1,15 @@
-//! How a chat message reached an agent harness runs: the relation conversations gave it. Only the
-//! turn wakes an agent, and conversations alone decides who takes it.
+//! How a message reached an agent harness runs, as the agent reads it: tagged, said to it directly,
+//! a notice, a reaction, a call to the room's agents, or a person's untagged word that gave it the
+//! turn (turn.rs decides who takes the turn; this names how).
 use ::program::Principal;
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, MsgRow};
 use identity_contract::AccountNumber;
-use store::Map;
-
-pub(crate) const FLOORS: Map<(String, u64), Floor> = Map::new("floor/");
-pub(crate) const HELD_TAGS: Map<(AccountNumber, String, u64), Vec<HeldTag>> = Map::new("held-tag/");
-
-/// The newest message of a thread harness heard, whom it tagged and whom it was said to.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Floor {
-    pub seq: u64,
-    pub author: Principal,
-    pub tagged: Vec<AccountNumber>,
-    pub said_to: Vec<AccountNumber>,
-}
-
-/// A message that tagged an agent while the agent it tagged first was the one woken.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct HeldTag {
-    pub seq: u64,
-    pub author: Principal,
-    pub text: String,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Heard {
     Mention,
     Direct,
     Thread,
-    Listen,
-    Watch,
     Waited,
     Notice,
     Reaction,

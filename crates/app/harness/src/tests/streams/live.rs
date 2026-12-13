@@ -247,7 +247,7 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     let events = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"gen"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"gen"#,
             r#"eral"}},"text":"Hel"#,
             r#"lo **wor"#,
             r#"ld** [^recorded]","citations":[{"reference":"recorded","source":{"title":"Recorded source","url":"https://docs.example/source"}}]}"#,
@@ -387,9 +387,7 @@ fn a_post_the_target_refuses_becomes_the_calls_failed_result() {
     let (thread, request) = asked(&world);
     let events = post_events(
         "toolu_p",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"nowhere"}},"text":"Hi"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"nowhere"}},"text":"Hi"}"#],
     );
     from(chain, &request, &events, 0);
     end(chain, &request, events.len() as u64);
@@ -414,9 +412,7 @@ fn a_post_whose_call_fails_takes_its_draft_down() {
     let (thread, request) = asked(&world);
     let events = post_events(
         "toolu_p",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hi"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hi"}"#],
     );
     from(chain, &request, &events, 0);
     end(chain, &request, events.len() as u64);
@@ -449,7 +445,7 @@ fn a_reply_that_starts_over_before_its_post_is_whole_posts_only_the_new_one() {
     let first = post_events(
         "toolu_a",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Draft one"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Draft one"#,
         ],
     );
     through(chain, &request, &first, 5);
@@ -458,9 +454,7 @@ fn a_reply_that_starts_over_before_its_post_is_whole_posts_only_the_new_one() {
     assert_eq!(drafts(chain), [writing("Draft one")]);
     let second = post_events(
         "toolu_b",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Final"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Final"}"#],
     );
     from(chain, &request, &second, 0);
     end(chain, &request, second.len() as u64);
@@ -488,9 +482,7 @@ fn a_reply_that_starts_over_after_a_call_ran_says_so_and_a_post_it_made_is_taken
     let (thread, request) = asked(&world);
     let first = post_events(
         "toolu_a",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Once"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Once"}"#],
     );
     through(chain, &request, &first, 6);
     ran(chain, "toolu_a");
@@ -522,7 +514,7 @@ fn a_stream_that_breaks_while_a_post_forms_posts_nothing() {
     let events = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Half"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Half"#,
             r#" done"}"#,
         ],
     );
@@ -548,7 +540,7 @@ fn a_post_still_forming_when_its_thread_closes_never_posts_and_fails() {
     let events = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hi"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hi"#,
             r#" there"}"#,
         ],
     );
@@ -705,9 +697,7 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
     let (thread, request) = asked(&world);
     let first = post_events(
         "toolu_a",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Once"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Once"}"#],
     );
     through(chain, &request, &first, 6);
     ran(chain, "toolu_a");
@@ -718,9 +708,7 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
     assert!(!message(chain, &old).unwrap().deleted);
     let again = post_events(
         "toolu_b",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Twice"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Twice"}"#],
     );
     stream(chain, &request, &again, &[0]);
     assert!(
@@ -888,7 +876,7 @@ fn a_post_at_the_rooms_foot_drafts_there_once_its_text_begins_and_the_post_takes
     let posting = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
             r#"ne"}"#,
         ],
@@ -928,7 +916,7 @@ fn a_reply_in_a_thread_drafts_under_its_root_as_reply_to_arrives_before_any_text
     let posting = post_events(
         "toolu_t",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
             r#""reply_to":1,"#,
             r#""text":"In the"#,
             r#" thread"}"#,
@@ -1021,7 +1009,7 @@ fn a_draft_shown_and_then_posted_lands_once_though_a_message_reached_its_place_a
     let posting = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
             r#"ne"}"#,
         ],
@@ -1053,9 +1041,7 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     let (_, request) = asked(&world);
     let first = post_events(
         "z_first",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#],
     );
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
@@ -1065,9 +1051,7 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     chain.at(4, 0);
     let second = post_events(
         "a_second",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#],
     );
     through(chain, &next, &second, 5);
     assert_eq!(drafts(chain), [writing("Second")]);
@@ -1089,9 +1073,7 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     let (_, request) = asked(&world);
     let first = post_events(
         "z_first",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#],
     );
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
@@ -1101,9 +1083,7 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     chain.at(4, 0);
     let second = post_events(
         "a_second",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#],
     );
     through(chain, &next, &second, 5);
     assert_eq!(drafts(chain), [writing("Second")]);
@@ -1127,9 +1107,7 @@ fn restarted_newer_post_does_not_revive_an_older_pending_post() {
     let (_, request) = asked(&world);
     let first = post_events(
         "z_first",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#],
     );
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
@@ -1139,9 +1117,7 @@ fn restarted_newer_post_does_not_revive_an_older_pending_post() {
     chain.at(4, 0);
     let second = post_events(
         "a_second",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#],
     );
     through(chain, &next, &second, 5);
     assert_eq!(drafts(chain), [writing("Second")]);
@@ -1159,14 +1135,12 @@ fn restarted_post_order_uses_tool_position_within_one_turn() {
     let (thread, request) = asked(&world);
     let mut events = post_events(
         "z_first",
-        &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#,
-        ],
+        &[r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"First"}"#],
     );
     events.truncate(6);
     events.extend([
         calls(2, "a_second", "post"),
-        input(2, r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#),
+        input(2, r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Second"}"#),
         stops(2),
     ]);
     from(chain, &request, &events, 0);
@@ -1231,7 +1205,8 @@ mod frame;
 fn a_posts_place_is_decided_from_the_start_of_its_input_alone() {
     use crate::tools::{Destination, destination};
     let general = ::conversations::Address::of(chat::room("general"));
-    let foot = r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Done"}"#;
+    let foot =
+        r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Done"}"#;
     let text_at = foot.find(r#""text""#).unwrap();
     for cut in 0..text_at {
         assert_eq!(
@@ -1283,7 +1258,7 @@ fn a_reader_holding_a_draft_grows_it_from_the_pieces_after_what_it_holds() {
     let posting = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
             r#"ne"}"#,
         ],
@@ -1317,7 +1292,7 @@ fn a_mark_shows_a_post_being_written_and_its_text_alone_moves_no_mark() {
     let posting = post_events(
         "toolu_p",
         &[
-            r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
+            r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"#,
             r#""text":"Do"#,
             r#"ne"}"#,
         ],

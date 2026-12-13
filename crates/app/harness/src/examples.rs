@@ -608,3 +608,20 @@ pub(crate) fn gateways() -> Query {
 pub(crate) fn sealed_answer() -> Query {
     Query::SealedAnswer { thread: 144 }
 }
+
+pub(crate) fn answered() -> Op {
+    Op::Answered {
+        at: ::conversations::Address::of(chat::room("general")),
+        seq: 12,
+    }
+}
+
+pub(crate) fn owed() -> Query {
+    Query::Owed {
+        agent: 21,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}

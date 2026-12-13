@@ -1157,11 +1157,14 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         crate::woken::sending(ctx, &arm, &arming);
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(&writes);
+        let handed = crate::owed::handed_in(ctx, &writes);
         let wrote = written(ctx, owner.agent, id, call, writes).await;
         if wrote.is_ok() {
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
-            if let Some(responded) = answering {
-                crate::owed::respond(ctx, owner.agent, id, responded).await?;
+            match (answering, handed) {
+                (Some(owed), Some(to)) => crate::owed::hand(ctx, owner.agent, &owed, to)?,
+                (Some(owed), None) => crate::owed::mark(ctx, owner.agent, &owed)?,
+                (None, _) => {}
             }
         }
         ctx.blob_release_lines(tools::held_for(id, call));

@@ -26,12 +26,12 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
         (
             "bare",
             "post",
-            json!({"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":"per msg 224"}),
+            json!({"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":"per msg 224"}),
         ),
         (
             "code",
             "post",
-            json!({"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":long}),
+            json!({"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":long}),
         ),
         (
             "raw",
@@ -86,7 +86,7 @@ fn a_post_carries_explicit_source_data_into_the_message_block() {
             "sourced",
             "post",
             json!({
-                "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "Literal [^] then answer [^recorded].",
+                "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "Literal [^] then answer [^recorded].",
                 "citations": [citation]
             }),
         )],

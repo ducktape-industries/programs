@@ -424,11 +424,7 @@ fn a_turn_that_posts_asks_nothing_until_the_next_input() {
             chain,
             json!([
                 tool_use("t", "thread_topic", json!({"topic":"naming"})),
-                tool_use(
-                    "p",
-                    "post",
-                    json!({"ends":true,"at":room_at("general"),"text":"named"})
-                )
+                tool_use("p", "post", json!({"at":room_at("general"),"text":"named"}))
             ]),
             "tool_use",
         );
@@ -513,7 +509,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
         json!([tool_use(
             "p",
             "post",
-            json!({"ends":true,"at":room_at("nowhere"),"text":"tidied"})
+            json!({"at":room_at("nowhere"),"text":"tidied"})
         )]),
         "tool_use",
     );

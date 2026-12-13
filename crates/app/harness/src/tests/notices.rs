@@ -69,7 +69,7 @@ fn talk(world: &World, choice: Choice) {
     let chain = &world.chain;
     world.opened("m0", "start a thread", Some(WINDOW));
     chain.at(3, 0);
-    let answer = json!({ "ends": true, "at": room_at("general"), "text": "on it", "reply_to": 1 });
+    let answer = json!({ "at": room_at("general"), "text": "on it", "reply_to": 1 });
     model_says(
         chain,
         json!([tool_use("toolu_a", "post", answer)]),
@@ -144,7 +144,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     let chain = &world.chain;
     let thread = world.opened("m0", "start a thread", Some(WINDOW));
     chain.at(3, 0);
-    let own = json!({ "ends": true, "at": room_at("general"), "text": "a thread of my own" });
+    let own = json!({ "at": room_at("general"), "text": "a thread of my own" });
     model_says(chain, json!([tool_use("toolu_a", "post", own)]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
@@ -175,7 +175,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
 }
 
 #[test]
-fn a_direct_message_reaches_the_agent_whatever_its_rooms_say() {
+fn a_direct_message_reaches_the_agent_whatever_its_other_rooms_say() {
     let world = world();
     let chain = &world.chain;
     let dm = chat::Op::CreateDmChannel {
@@ -185,7 +185,6 @@ fn a_direct_message_reaches_the_agent_whatever_its_rooms_say() {
     chain.submit(signed(ADA), chat::PROGRAM, &dm).unwrap();
     let room = chat::dm_channel_id(world.ada, world.agent);
     choose(&world, "general", Choice::Off);
-    choose(&world, &room, Choice::Off);
     let mention = format!("<@{}> {MENTIONED}", world.agent);
     world.post(ADA, "general", "m1", &mention);
     world.post(BO, "general", "b1", &mention);
@@ -235,7 +234,7 @@ fn a_new_agent_answers_a_stranger_and_a_list_narrows_it() {
 }
 
 #[test]
-fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listens() {
+fn a_notice_reaches_the_agent_its_text_tags_at_once_and_never_one_that_only_listens() {
     let world = world();
     let chain = &world.chain;
     choose(&world, "general", Choice::Every);
@@ -249,10 +248,10 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
             link: None,
             status: ::conversations::message::Status::Failed,
             detail: "exit code 1".into(),
-            concerns,
+            concerns: concerns.clone(),
         },
         by: None,
-        text: None,
+        text: Some(format!("<@{}>", concerns[0])),
     };
     let theirs = notify("theirs", vec![world.ada]);
     chain
@@ -272,10 +271,7 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
     };
     let from = format!("heard from=Bo/{} why=notice ", world.bo);
     assert!(notice.starts_with(&from), "{notice}");
-    assert!(
-        notice.ends_with("pod mine failed — exit code 1"),
-        "{notice}"
-    );
+    assert!(notice.contains("pod mine failed — exit code 1"), "{notice}");
     assert_eq!(called(chain).len(), 1, "a notice asks the model at once");
 }
 

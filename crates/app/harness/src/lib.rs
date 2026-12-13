@@ -71,7 +71,6 @@ mod rooms;
 mod routes;
 mod schema;
 mod sessions;
-mod stalled;
 mod state;
 mod streams;
 mod summaries;
@@ -88,6 +87,9 @@ pub use usage::{
     UsageTool,
 };
 mod owed;
+mod posted;
+mod take_over;
+mod turn;
 mod waits;
 mod wakes;
 mod watches;
@@ -326,7 +328,7 @@ mod op {
             description = "Add each wait not over from before harness kept them by agent to the set WaitsNotOver reads, walking at most limit of the agents' waits a block, continuing in later blocks until done. Anyone may. A wait is added once, and an ended one never."
         )]
         FillWaitsNotOver { limit: u64 },
-        #[tool_op(description = "As an agent harness runs, from a conversation of yours (thread): open a work conversation of yours bound to a place (a chat channel or thread, or a resource's conversation or a thread in it), whose first input is handoff, the brief thread writes for it. What is heard there goes to it. When it closes, thread (or the conversation that took its place) is told, with the topic it set. Refused while you have a conversation open there, and for an agent whose configuration says single_conversation. Returns the work conversation's id.", returns = u64, example = examples::open_work)]
+        #[tool_op(description = "As an agent harness runs, from a conversation of yours (thread): open a work conversation of yours bound to a place (a chat channel or thread, or a resource's conversation or a thread in it), whose first input is handoff, the brief thread writes for it. What is heard there goes to it, and so do the answers thread owes there, which it answers from then on. When it closes, thread (or the conversation that took its place) is told, with the topic it set. Refused while you have a conversation open there, and for an agent whose configuration says single_conversation. Returns the work conversation's id.", returns = u64, example = examples::open_work)]
         OpenWork {
             thread: u64,
             place: Place,
@@ -374,11 +376,11 @@ mod op {
             description = "Refused: the notice queue it moved is retired, and RetireUnanswered lets its rows go."
         )]
         MoveQueued { limit: u64 } = 79,
-        #[tool_op(description = "As an agent harness runs, from an open conversation of yours (from): hand text to another conversation of yours (to), or to the one that took its place once it closed. It hears the text as a harness notice naming from and the place from was opened bound to, and wakes with it as with anything it hears; while it is asking, the text waits until its turn settles. Refused for a conversation of another agent, for from itself, for empty text, for a closed one no conversation took the place of, and for one kept outside harness.", example = examples::hand)]
+        #[tool_op(description = "As an agent harness runs, from an open conversation of yours (from): hand text to another conversation of yours (to), or to the one that took its place once it closed. It hears the text as a harness notice naming from and the place from was opened bound to, and wakes with it as with anything it hears; while it is asking, the text waits until its turn settles. Sent with answers you owe named in the call's owed, it moves them to that conversation, which answers them from then on. Refused for a conversation of another agent, for from itself, for empty text, for a closed one no conversation took the place of, and for one kept outside harness.", example = examples::hand)]
         Hand { from: u64, to: u64, text: String } = 81,
         #[tool_op(description = "Let go of at most limit rows of the notice queue harness kept before conversations owned the answers each account owes (each mention, direct message or thread reply a conversation held until its agent posted in its place). Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_unanswered)]
         RetireUnanswered { limit: u64 } = 82,
-        #[tool_op(description = "Close, as agent, the answers conversations says it owes that no conversation of it holds: the lines written before harness held each call it heard. Reads one page of the agent's OwedResponses after the cursor, at most limit lines, and sends conversations one Responded with no at for the ones no conversation holds. The agent's manager, or the owners group. Refused for an account harness does not run. Returns the cursor to go on after, or null when done.", returns = Option<Vec<u8>>, example = examples::drain_owed)]
+        #[tool_op(description = "Refused: harness keeps the answers each agent owes itself, and TakeOverTurns carried the ones conversations kept.", returns = Option<Vec<u8>>, example = examples::drain_owed)]
         DrainOwed {
             agent: AccountNumber,
             after: Option<Vec<u8>>,
@@ -392,6 +394,19 @@ mod op {
             call: String,
             carried: workspace::Carried,
         } = 84,
+        #[tool_op(
+            description = "From conversations only: a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each of the room's agents; an agent's untagged word to no one; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
+        )]
+        Posted(::conversations::Posted) = 85,
+        #[tool_op(description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one.", example = examples::answered)]
+        Answered {
+            at: ::conversations::Address,
+            seq: u64,
+        } = 86,
+        #[tool_op(
+            description = "Take over what conversations and harness's older tables kept of the turn, walking at most limit rows a block and continuing in later blocks until done: each bound place an agent answers, each place's last answerer, each message wait by its channel, and each answer an agent owes as a record; then let the older rows go. Anyone may; once done it does nothing."
+        )]
+        TakeOverTurns { limit: u64 } = 87,
     }
 }
 pub use op::Op;
@@ -2049,6 +2064,12 @@ pub enum Query {
         call: String,
         page: PageRequest,
     },
+    #[ask(Reply::Owed(PageResponse<Owed>))]
+    #[tool_query(description = "The answers an agent owes, a page at a time in the order the messages were said at each place: each message that gave it the turn and that it has not answered where it was said, by its record number (the owed=<n> its heard input names), with the address it was said at, its seq, its message_id and who said it. Anyone may.", example = examples::owed)]
+    Owed {
+        agent: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2117,10 +2138,17 @@ pub enum Reply {
     PartialSince(Option<PartialDelta>),
     Askable(PageResponse<AskableAgent>),
     Carried(PageResponse<CarriedOp>),
+    Owed(PageResponse<Owed>),
 }
+
+pub use owed::Owed;
 
 pub fn attributed_as() -> Vec<u8> {
     vec![1]
+}
+
+pub fn posted_as() -> Vec<u8> {
+    vec![85]
 }
 
 pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
@@ -2463,13 +2491,26 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("limit", Value::count(*limit))],
         ),
         Op::DrainOwed { agent, limit, .. } => (
-            format!(
-                "Close at most {limit} answers agent {agent} owes that none of its conversations holds"
-            ),
+            format!("Refused: drain at most {limit} answers agent {agent} owes"),
             vec![
                 field("agent", Value::count(*agent)),
                 field("limit", Value::count(*limit)),
             ],
+        ),
+        Op::Posted(posted) => (
+            format!("Hear post {} at {}", posted.seq, posted.resource.key()),
+            vec![field("seq", Value::count(posted.seq))],
+        ),
+        Op::Answered { at, seq } => (
+            format!(
+                "Mark what is owed at {} up to {seq} answered",
+                at.root_key()
+            ),
+            vec![field("seq", Value::count(*seq))],
+        ),
+        Op::TakeOverTurns { limit } => (
+            format!("Take over the turn's facts, at most {limit} rows a block"),
+            vec![field("limit", Value::count(*limit))],
         ),
         Op::Carried { carried, .. } => (
             format!(
@@ -2617,6 +2658,9 @@ fn op_variants_only_append() {
             "RetireUnanswered",
             "DrainOwed",
             "Carried",
+            "Posted",
+            "Answered",
+            "TakeOverTurns",
         ]
     );
 }
@@ -2717,6 +2761,7 @@ fn query_variants_only_append() {
             "PartialSince",
             "Askable",
             "Carried",
+            "Owed",
         ]
     );
 }

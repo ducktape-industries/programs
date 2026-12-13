@@ -1175,7 +1175,7 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let note = tool_use(
         "toolu_h",
         "post",
-        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "j-b" } }, "text": "note for b" }),
+        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-b" } }, "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
     answer(chain, &asked_for(chain, canonical), Answer::Output(handing));
@@ -1192,12 +1192,12 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let mine = tool_use(
         "toolu_m",
         "post",
-        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "j-a" } }, "text": "note for myself" }),
+        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-a" } }, "text": "note for myself" }),
     );
     let general = tool_use(
         "toolu_g",
         "post",
-        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "note for all" }),
+        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "note for all" }),
     );
     let both = reply(json!([mine, general]), "tool_use", 10);
     answer(chain, &asked_for(chain, a), Answer::Output(both));
@@ -1843,16 +1843,11 @@ fn bound_places(chain: &MockChain, conversation: u64) -> crate::BoundPlaces {
 }
 
 fn answering_at(chain: &MockChain, place: &Place) -> Vec<AccountNumber> {
-    let asked = ::conversations::Query::Answering {
-        resource: place.resource(),
-        thread: place.root(),
-        page: PageRequest::every(),
-    };
-    let reply: ::conversations::Reply = chain.query(::conversations::PROGRAM, &asked).unwrap();
-    match reply {
-        ::conversations::Reply::Answering(page) => page.items,
-        other => panic!("{other:?}"),
-    }
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let key = place.resource().key();
+    crate::answering::at(&ctx, &key, place.root())
+        .unwrap()
+        .at_its_part
 }
 
 #[test]

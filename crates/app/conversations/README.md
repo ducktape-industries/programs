@@ -47,8 +47,8 @@ sent as itself: the tags of its query that answers a resource's `Hearing { owner
 conversations asks it on each post and on each unread count, and reads none: a program that
 registered no hearing states no default (pages answers a page's maker at All; chat answers a
 direct room's one agent peer at All). `Query::Hearing { resource }` brokers that hook for readers
-such as harness, which tells an agent's manager when its turn ends with nothing pending on an
-open place the agent owns. Each registration replaces the program's whole one.
+such as harness, whose turn rule hands a person's untagged post to the agent hearing its place
+whole when no other agent answers there. Each registration replaces the program's whole one.
 `Query::Hears { resource, accounts }` answers what each account hears at a resource (`Hears`:
 `Listens` where it chose Listen, `Whole` where the default makes it the owner hearing all,
 `Unchosen`, `Mentions` or `Off`), its own choice over that default, and
@@ -410,8 +410,9 @@ it concerns. `turn.rs` holds that rule
 and nothing else holds any part of it: `turn::passed` reads the message (its author, whether it
 is said at the top level, its tags in order or a notice's `concerns`, whether it calls `@agents`,
 a direct room's peers) and what the place knows, and conversations relates whoever it names for
-`turn` (`attributed::TURN`). harness wakes an agent for that relation alone; every other
-relation tells a reader and ends a wait, and wakes nobody.
+`turn` (`attributed::TURN`). harness no longer wakes on it: it decides the turn itself from each
+post conversations tells it (`WatchPosts`; harness README), so this rule and its relation wake
+nobody until they are retired.
 
 The first branch that matches decides:
 
@@ -449,16 +450,10 @@ The first branch that matches decides:
 `Answer { resource, thread, answering }` is its sender's word that it answers at a resource's
 conversation or one thread of it (`thread` its root seq), kept in `ANSWERING` with the height it
 said so until it says `answering: false`; `Query::Answering { resource, thread, page }` pages who
-answers there, in account order. harness says it for each place an agent's conversation is bound
-to, so a person writing at a room's top level where a builder is bound reaches that builder
-before any listener, and one writing in a discussion no agent wrote in yet reaches it, while a
-reply in a thread of a place bound whole still goes to the agent it answers; where several are
-bound, the first bound holds the place (the builder that opened a
-change, before the reviewer bound to review it). `AnswerFor { account, resource, thread,
-answering }` is the same word said by the program identity names as the account's script, as
-itself and whatever the account's standing: the program that binds an agent to a place is the
-one that takes its word back when it lets the place go, also once the agent is suspended or
-revoked and can say nothing of its own.
+answers there, in account order. `AnswerFor { account, resource, thread, answering }` is the
+same word said by the program identity names as the account's script, as itself and whatever the
+account's standing. harness no longer says either: it keeps the places its agents answer itself
+(harness README), and the rows said before stay until they are retired.
 
 An agent's post makes it its discussion's last responder (`LAST_RESPONDERS`), a newer post only,
 and a top-level post in a room the room's last responder too. A person's message whose tag

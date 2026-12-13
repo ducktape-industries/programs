@@ -135,9 +135,9 @@ impl Rig {
     fn post(&self, spot: Spot, text: &str) -> Value {
         match root(spot) {
             Some(root) => {
-                json!({ "ends": true, "at": room_at(&self.channel(spot)), "text": text, "reply_to": root })
+                json!({ "at": room_at(&self.channel(spot)), "text": text, "reply_to": root })
             }
-            None => json!({ "ends": true, "at": room_at(&self.channel(spot)), "text": text }),
+            None => json!({ "at": room_at(&self.channel(spot)), "text": text }),
         }
     }
 
@@ -263,7 +263,7 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
         .any(|body| body.heard_input() && body.text().ends_with("Bo is here"));
     assert!(woke, "the wake reached the conversation after its read");
     chain.at(7, 0);
-    let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
+    let first = json!({ "at": room_at("general"), "text": "first" });
     model_says(
         chain,
         json!([tool_use("toolu_p", "post", first)]),
@@ -289,7 +289,7 @@ fn notified(world: &World, id: &str) {
             concerns: vec![world.agent],
         },
         by: None,
-        text: None,
+        text: Some(format!("<@{}>", world.agent)),
     };
     world
         .chain
@@ -320,7 +320,7 @@ fn a_notice_heard_from_its_place_after_the_read_leaves_a_post_to_land() {
     let chain = &world.chain;
     let thread = world.opened("m1", "post when you can", Some(WINDOW));
     chain.at(3, 0);
-    let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
+    let first = json!({ "at": room_at("general"), "text": "first" });
     model_says(
         chain,
         json!([tool_use("toolu_p", "post", first)]),
@@ -330,7 +330,7 @@ fn a_notice_heard_from_its_place_after_the_read_leaves_a_post_to_land() {
     let heard = frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
-        .any(|body| body.text().ends_with("pod n1 failed — exit code 1"));
+        .any(|body| body.text().contains("pod n1 failed — exit code 1"));
     assert!(heard, "the notice reached the conversation after its read");
     lands(&world, thread, 3);
 }
@@ -350,7 +350,7 @@ fn a_notice_a_wait_heard_after_the_read_leaves_a_post_into_its_place_to_land() {
         .any(|body| body.heard_input() && body.text().contains("pod n1 failed"));
     assert!(woke, "the notice ended the wait after the read");
     chain.at(7, 0);
-    let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
+    let first = json!({ "at": room_at("general"), "text": "first" });
     model_says(
         chain,
         json!([tool_use("toolu_p", "post", first)]),

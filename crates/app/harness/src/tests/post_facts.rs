@@ -20,7 +20,7 @@ fn successful_posts_keep_their_origin_and_recorded_answer_after_later_turns_and_
         &[(
             "post",
             "post",
-            json!({"ends":true,"at":room_at("general"),"text":"answer"}),
+            json!({"at":room_at("general"),"text":"answer"}),
         )],
     );
     let messages = vec![format!("harness-{thread}-post")];
@@ -76,7 +76,7 @@ fn a_post_names_where_its_conversation_is_bound_its_topic_and_whether_it_is_stil
             (
                 "post",
                 "post",
-                json!({"ends":true,"at":room_at("general"),"text":"answer"}),
+                json!({"at":room_at("general"),"text":"answer"}),
             ),
         ],
     );
@@ -129,7 +129,7 @@ fn message_selection_pages_before_reading_origins_and_unknown_posts_stay_unknown
         &[(
             "post",
             "post",
-            json!({"ends":true,"at":room_at("general"),"text":"answer"}),
+            json!({"at":room_at("general"),"text":"answer"}),
         )],
     );
     let messages = vec!["unknown".into(), format!("harness-{thread}-post")];
@@ -150,7 +150,7 @@ fn refused_posts_have_no_origin() {
         &[(
             "post",
             "post",
-            json!({"ends":true,"at":room_at("missing"), "text":"not posted"}),
+            json!({"at":room_at("missing"), "text":"not posted"}),
         )],
     );
     assert!(
@@ -168,7 +168,7 @@ fn refused_posts_have_no_origin() {
 fn reused_tool_id_cannot_relabel_a_successful_posts_answer() {
     let world = world();
     let thread = world.opened("input", "hello", Some(WINDOW));
-    let input = json!({"ends":true,"at":room_at("general"), "text":"answer"});
+    let input = json!({"at":room_at("general"), "text":"answer"});
     super::schedule::turn(&world, 3, &[("post", "post", input.clone())]);
     let messages = vec![format!("harness-{thread}-post")];
     let before = facts(&world.chain, messages.clone(), PageRequest::first(1));

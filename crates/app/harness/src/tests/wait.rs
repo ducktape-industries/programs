@@ -314,7 +314,10 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
     let wait = waited(chain, thread, "w1");
     assert_eq!(asking(chain), 1, "the wait's answer goes back to the model");
     settled(chain, 5);
-    assert!(watches(chain, world.agent, "random"), "chat tells harness");
+    assert!(
+        !watches(chain, world.agent, "random"),
+        "harness hears every post, so a wait watches nothing"
+    );
 
     chain.at(7, 0);
     world.post(BO, "general", "g1", "elsewhere");
@@ -354,10 +357,6 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
         asking(chain),
         1,
         "a person the agent doesn't answer still ends it"
-    );
-    assert!(
-        !watches(chain, world.agent, "random"),
-        "the wait's watching ends with it"
     );
 
     ended_turn(chain, 8);
@@ -400,7 +399,7 @@ fn a_wait_for_a_message_to_the_agent_is_ended_by_a_mention_heard_once() {
 }
 
 #[test]
-fn a_cancelled_message_wait_stops_watching_and_an_unknown_channel_is_refused() {
+fn a_cancelled_message_wait_ends_and_an_unknown_channel_is_refused() {
     let world = schemed();
     let chain = &world.chain;
     channel(&world, "random");
@@ -413,7 +412,6 @@ fn a_cancelled_message_wait_stops_watching_and_an_unknown_channel_is_refused() {
     let wait = waited(chain, thread, "w1");
     let text = refused(chain, thread, "w2");
     assert!(text.contains("chat holds no channel nowhere"), "{text}");
-    assert!(watches(chain, world.agent, "random"));
 
     chain.at(5, 0);
     world.mention("m2", "never mind");
@@ -460,7 +458,6 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     turn(&world, 3, &[("w1", "wait_for", wanted)]);
     let wait = waited(chain, thread, "w1");
     settled(chain, 5);
-    assert!(watches(chain, world.agent, "random"));
     assert_eq!(
         cut(chain, world.agent, "random"),
         Some(::conversations::Notices::Off)

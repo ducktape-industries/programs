@@ -1,13 +1,16 @@
-//! The answers each agent owes, as conversations keeps them, held by the conversation that heard each:
-//! a turn that ends with one open is asked again once and ends it unanswered after, and a closing
-//! conversation hands what is still owed to the agent's live one.
+//! The answers each agent owes, as harness records them: a message that gave an agent the turn is
+//! held by the conversation that heard it until the agent answers it where it was said, by posting
+//! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
+//! again once and ended unanswered after; a closing conversation hands its records to the live one.
 use std::collections::BTreeMap;
 
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid, unexpected_reply, wrong_state};
+use ::program::Principal;
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use conversations::{Address, MsgRow};
 use identity_contract::AccountNumber;
 use serde_json::{Value, json};
-use store::{Map, Set};
+use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::agents::{places_of, running, sender_words, thread};
 use crate::conversations::route;
@@ -15,41 +18,51 @@ use crate::notice::UnansweredCall;
 use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
 use crate::turns::say;
-use crate::{Asking, Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via};
+use crate::{
+    Asking, Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via, Wake,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Held {
-    pub message_id: String,
+pub struct Record {
+    pub agent: AccountNumber,
+    pub root_key: String,
     pub channel: String,
     pub root: Option<u64>,
+    pub seq: u64,
+    pub discussion: Option<u64>,
+    pub in_room: bool,
+    pub message_id: String,
     pub envelope: Envelope,
     pub held_by: Option<u64>,
     pub closed: Option<Closed>,
     pub asked: bool,
 }
 
-pub const OWED_HELD: Map<(AccountNumber, u64), Held> = Map::new("owed-held/");
-pub const OWED_BY: Set<(u64, AccountNumber, u64)> = Set::new("owed-by/");
-pub const OWED_UNHEARD: Set<(AccountNumber, u64)> = Set::new("owed-unheard/");
-
-pub(crate) fn owed_for(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    message_id: &str,
-) -> Result<Option<u64>, Error> {
-    let asked = ::conversations::Query::OwedFor {
-        account: agent,
-        message_id: message_id.to_owned(),
-    };
-    match crate::reading::said_for(ctx, agent, &asked)? {
-        ::conversations::Reply::Owed(line) => Ok(line.map(|line| line.id)),
-        other => Err(unexpected_reply(
-            ::conversations::PROGRAM,
-            "OwedFor",
-            &other,
-        )),
+impl Record {
+    fn answered_at(&self, root_key: &str, thread: Option<u64>, seq: u64) -> bool {
+        let same_place = self.root_key == root_key;
+        let in_its_discussion = thread == self.discussion;
+        let at_the_rooms_top_level = self.in_room && thread.is_none();
+        same_place && self.seq <= seq && (in_its_discussion || at_the_rooms_top_level)
     }
 }
+
+/// An answer an agent owes: the record's number, where and which message gave it the turn, and who
+/// said it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Owed {
+    pub id: u64,
+    pub at: Address,
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+}
+
+pub const RECORDS: Map<u64, Record> = Map::new("records/");
+pub const RECORD_COUNT: Item<u64> = Item::new("record-count");
+pub const RECORDS_AT: Set<(AccountNumber, String, u64, u64)> = Set::new("records-at/");
+pub const RECORDS_BY: Set<(u64, u64)> = Set::new("records-by/");
+pub const RECORDS_UNHEARD: Set<(AccountNumber, u64)> = Set::new("records-unheard/");
 
 pub(crate) fn schema() -> Value {
     json!({
@@ -67,7 +80,187 @@ pub(crate) fn owed_in(input: &str) -> Vec<u64> {
     serde_json::from_value(owed).unwrap_or_default()
 }
 
-fn answer_at(writes: &[Write]) -> Option<::conversations::Address> {
+// a notice asks no answer, and a sealed place or one that takes no posts is not one to answer in
+pub(crate) fn owed_for(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
+    if row.notice().is_some() {
+        return Ok(false);
+    }
+    let Some(resource) = conversations::Resource::of_key(&row.root_key) else {
+        return Ok(false);
+    };
+    let sealing = ::conversations::Query::Sealing {
+        resources: vec![resource.clone()],
+    };
+    match ctx.query(::conversations::PROGRAM, &sealing)? {
+        ::conversations::Reply::Sealing(sealed) if sealed.is_empty() => {}
+        ::conversations::Reply::Sealing(_) => return Ok(false),
+        other => {
+            return Err(::program::unexpected_reply(
+                ::conversations::PROGRAM,
+                "Sealing",
+                &other,
+            ));
+        }
+    }
+    let asked = ::conversations::Query::Access { resource };
+    match ctx.query(::conversations::PROGRAM, &asked)? {
+        ::conversations::Reply::Access(access) => {
+            Ok(access
+                .is_none_or(|access| !matches!(access.posting, ::conversations::Posting::Closed)))
+        }
+        other => Err(::program::unexpected_reply(
+            ::conversations::PROGRAM,
+            "Access",
+            &other,
+        )),
+    }
+}
+
+pub(crate) fn next_id(ctx: &ExecCtx) -> Result<u64, Error> {
+    let id = RECORD_COUNT.get(ctx)?.unwrap_or(0) + 1;
+    RECORD_COUNT.put(ctx, &id);
+    Ok(id)
+}
+
+pub(crate) fn owed_by(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Owed>, Error> {
+    let held = RECORDS_AT.range_of(ctx, &agent, page)?;
+    let mut items = Vec::new();
+    for (_, _, _, id) in held.items {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        let at = crate::rooms::address_of(&record.channel)?;
+        items.push(Owed {
+            id,
+            at: crate::rooms::thread_at(at, record.root),
+            seq: record.seq,
+            message_id: record.message_id,
+            author: record.envelope.author,
+        });
+    }
+    Ok(PageResponse {
+        items,
+        next: held.next,
+        height: held.height,
+    })
+}
+
+pub(crate) fn hold(
+    ctx: &ExecCtx,
+    id: u64,
+    agent: AccountNumber,
+    row: &MsgRow,
+    envelope: &Envelope,
+    by: u64,
+) -> Result<(), Error> {
+    let held = Carried {
+        envelope: envelope.clone(),
+        held_by: Some(by),
+        closed: None,
+        asked: false,
+    };
+    carry(ctx, id, agent, row, held)
+}
+
+pub(crate) struct Carried {
+    pub(crate) envelope: Envelope,
+    pub(crate) held_by: Option<u64>,
+    pub(crate) closed: Option<Closed>,
+    pub(crate) asked: bool,
+}
+
+pub(crate) fn carry(
+    ctx: &ExecCtx,
+    id: u64,
+    agent: AccountNumber,
+    row: &MsgRow,
+    held: Carried,
+) -> Result<(), Error> {
+    let head = (agent, row.root_key.clone(), row.seq);
+    for (_, _, _, before) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
+        if let Some(record) = RECORDS.get(ctx, &before)? {
+            let_go(ctx, before, &record);
+        }
+    }
+    let resource = conversations::Resource::of_key(&row.root_key);
+    let threads = match resource {
+        Some(resource) => crate::agents::takes_threads(ctx, &resource.program)?,
+        None => false,
+    };
+    let record = Record {
+        agent,
+        root_key: row.root_key.clone(),
+        channel: crate::rooms::room(row),
+        root: row.thread,
+        seq: row.seq,
+        discussion: threads.then(|| row.thread.unwrap_or(row.seq)),
+        in_room: threads && row.thread.is_none(),
+        message_id: row.message_id.clone(),
+        envelope: held.envelope,
+        held_by: held.held_by,
+        closed: held.closed,
+        asked: held.asked,
+    };
+    keep(ctx, id, &record);
+    Ok(())
+}
+
+fn keep(ctx: &ExecCtx, id: u64, record: &Record) {
+    RECORDS.put(ctx, &id, record);
+    let at = (record.agent, record.root_key.clone(), record.seq, id);
+    RECORDS_AT.insert(ctx, &at);
+    match record.held_by {
+        Some(by) => {
+            RECORDS_BY.insert(ctx, &(by, id));
+            RECORDS_UNHEARD.remove(ctx, &(record.agent, id));
+        }
+        None => RECORDS_UNHEARD.insert(ctx, &(record.agent, id)),
+    }
+}
+
+fn let_go(ctx: &ExecCtx, id: u64, record: &Record) {
+    RECORDS.remove(ctx, &id);
+    let at = (record.agent, record.root_key.clone(), record.seq, id);
+    RECORDS_AT.remove(ctx, &at);
+    RECORDS_UNHEARD.remove(ctx, &(record.agent, id));
+    if let Some(by) = record.held_by {
+        RECORDS_BY.remove(ctx, &(by, id));
+    }
+}
+
+pub(crate) fn answered(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    root_key: &str,
+    thread: Option<u64>,
+    seq: u64,
+) -> Result<(), Error> {
+    let head = (agent, root_key.to_owned());
+    for (_, _, _, id) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        if record.answered_at(root_key, thread, seq) {
+            let_go(ctx, id, &record);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn marked(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    at: &Address,
+    seq: u64,
+) -> Result<(), Error> {
+    answered(ctx, agent, &at.root_key(), at.thread(), seq)
+}
+
+fn answer_at(writes: &[Write]) -> Option<Address> {
     let mut said = writes
         .iter()
         .filter(|write| write.target == ::conversations::PROGRAM);
@@ -88,186 +281,197 @@ pub(crate) fn answering(
     agent: AccountNumber,
     owed: Option<Vec<u64>>,
     writes: &[Write],
-) -> Result<Option<::conversations::Op>, Error> {
+) -> Result<Option<Vec<u64>>, Error> {
     let Some(owed) = owed else {
         return Ok(None);
     };
-    let at = answer_at(writes);
-    if let Some(at) = &at {
-        let asked = ::conversations::Query::Misplaced {
-            account: agent,
-            owed: owed.clone(),
-            at: at.clone(),
+    let Some(at) = answer_at(writes) else {
+        return Ok(Some(owed));
+    };
+    let (root_key, thread) = (at.root_key(), at.thread());
+    let mut misplaced = Vec::new();
+    for &id in &owed {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            continue;
         };
-        match crate::reading::said_for(ctx, agent, &asked)? {
-            ::conversations::Reply::Misplaced(misplaced) if misplaced.is_empty() => {}
-            ::conversations::Reply::Misplaced(misplaced) => {
-                return Err(invalid(format!(
-                    "nothing was sent: a post at {} does not answer owed {misplaced:?}; answer each in its message's thread: reply_to its thread's root, the message itself when it was said at a top level that keeps threads",
-                    at.root_key()
-                )));
-            }
-            other => {
-                return Err(unexpected_reply(
-                    ::conversations::PROGRAM,
-                    "Misplaced",
-                    &other,
-                ));
-            }
+        let answers = record.agent == agent && record.answered_at(&root_key, thread, u64::MAX);
+        if !answers {
+            misplaced.push(id);
         }
     }
-    Ok(Some(::conversations::Op::Responded { owed, at }))
-}
-
-pub(crate) async fn respond(
-    ctx: &Ctx,
-    agent: AccountNumber,
-    thread: u64,
-    responded: ::conversations::Op,
-) -> Result<(), Error> {
-    let payload = abi::encode(&responded);
-    let sent = crate::calls::sent_for(ctx, agent, ::conversations::PROGRAM.into(), payload).await;
-    let Err(refused) = sent else {
-        return Ok(());
-    };
-    let why = crate::calls::refusal(&refused);
-    let text = format!(
-        "the call's op applied, but closing the answers it named failed: {why}. They stay owed, and the turn's end asks for them again"
-    );
-    crate::calls::notice(ctx, thread, text)
-}
-
-pub(crate) fn hold(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    owed: u64,
-    row: &::conversations::MsgRow,
-    envelope: &Envelope,
-    by: u64,
-) -> Result<(), Error> {
-    if let Some(before) = OWED_HELD.get(ctx, &(agent, owed))? {
-        let_go(ctx, agent, owed, &before);
+    match misplaced.is_empty() {
+        true => Ok(Some(owed)),
+        false => Err(invalid(format!(
+            "nothing was sent: a post at {root_key} does not answer owed {misplaced:?}; answer each in its message's thread: reply_to its thread's root, the message itself when it was said at a top level that keeps threads"
+        ))),
     }
-    let held = Held {
-        message_id: row.message_id.clone(),
-        channel: crate::rooms::room(row).clone(),
-        root: row.thread,
-        envelope: envelope.clone(),
-        held_by: Some(by),
-        closed: None,
-        asked: false,
-    };
-    OWED_HELD.put(ctx, &(agent, owed), &held);
-    OWED_BY.insert(ctx, &(by, agent, owed));
+}
+
+pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<(), Error> {
+    for &id in owed {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        if record.agent == agent {
+            let_go(ctx, id, &record);
+        }
+    }
     Ok(())
 }
 
-fn let_go(ctx: &ExecCtx, agent: AccountNumber, owed: u64, held: &Held) {
-    OWED_HELD.remove(ctx, &(agent, owed));
-    OWED_UNHEARD.remove(ctx, &(agent, owed));
-    if let Some(by) = held.held_by {
-        OWED_BY.remove(ctx, &(by, agent, owed));
-    }
-}
-
-fn still_owed(ctx: &QueryCtx, agent: AccountNumber, owed: u64, held: &Held) -> Result<bool, Error> {
-    Ok(owed_for(ctx, agent, &held.message_id)? == Some(owed))
+fn still_said(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
+    let reader = ::program::Principal::Account(record.agent);
+    let said = crate::posted::said(ctx, reader, &record.message_id)?;
+    Ok(said.is_some_and(|row| !row.deleted))
 }
 
 pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {
     let by = sender_words(ctx);
     let height = ctx.env().height;
-    for (_, agent, owed) in OWED_BY.scan(ctx, OWED_BY.prefix_of(&closed))? {
-        let Some(mut held) = OWED_HELD.get(ctx, &(agent, owed))? else {
-            OWED_BY.remove(ctx, &(closed, agent, owed));
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&closed))? {
+        let Some(mut record) = RECORDS.get(ctx, &id)? else {
+            RECORDS_BY.remove(ctx, &(closed, id));
             continue;
         };
-        held.closed = Some(Closed {
+        record.closed = Some(Closed {
             thread: closed,
             by: by.clone(),
             height,
         });
-        OWED_HELD.put(ctx, &(agent, owed), &held);
+        RECORDS.put(ctx, &id, &record);
     }
     Ok(())
 }
 
 pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
-    for (_, agent, owed) in OWED_BY.scan(ctx, OWED_BY.prefix_of(&from))? {
-        OWED_BY.remove(ctx, &(from, agent, owed));
-        let Some(mut held) = OWED_HELD.get(ctx, &(agent, owed))? else {
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&from))? {
+        let Some(mut record) = RECORDS.get(ctx, &id)? else {
+            RECORDS_BY.remove(ctx, &(from, id));
             continue;
         };
-        held.held_by = Some(to);
-        OWED_HELD.put(ctx, &(agent, owed), &held);
-        OWED_BY.insert(ctx, &(to, agent, owed));
+        let_go(ctx, id, &record);
+        record.held_by = Some(to);
+        keep(ctx, id, &record);
+    }
+    Ok(())
+}
+
+pub(crate) fn to_work(ctx: &ExecCtx, from: u64, to: u64, place: &Place) -> Result<(), Error> {
+    let (root_key, root) = (place.address().root_key(), place.root());
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&from))? {
+        let Some(mut record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        let in_its_thread = root.is_none_or(|root| record.discussion == Some(root));
+        if record.root_key == root_key && in_its_thread {
+            let_go(ctx, id, &record);
+            record.held_by = Some(to);
+            keep(ctx, id, &record);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn handed_in(ctx: &QueryCtx, writes: &[Write]) -> Option<u64> {
+    let me = &ctx.env().program;
+    let to_harness = writes.iter().filter(|write| write.target == *me);
+    to_harness
+        .filter_map(|write| abi::decode::<Op>(&write.payload).ok())
+        .find_map(|op| match op {
+            Op::Hand { to, .. } => Some(to),
+            _ => None,
+        })
+}
+
+pub(crate) fn hand(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    owed: &[u64],
+    to: u64,
+) -> Result<(), Error> {
+    let mut to = to;
+    if thread(ctx, to)?.closed
+        && let Some(heir) = crate::conversations::heir(ctx, to)?
+    {
+        to = heir.id;
+    }
+    for &id in owed {
+        let Some(mut record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        if record.agent == agent {
+            let_go(ctx, id, &record);
+            record.held_by = Some(to);
+            keep(ctx, id, &record);
+        }
     }
     Ok(())
 }
 
 pub(crate) fn returned(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), Error> {
-    for (_, agent, owed) in OWED_BY.scan(ctx, OWED_BY.prefix_of(&closed.id))? {
-        OWED_BY.remove(ctx, &(closed.id, agent, owed));
-        let Some(mut held) = OWED_HELD.get(ctx, &(agent, owed))? else {
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&closed.id))? {
+        let Some(mut record) = RECORDS.get(ctx, &id)? else {
+            RECORDS_BY.remove(ctx, &(closed.id, id));
             continue;
         };
-        held.held_by = None;
-        OWED_HELD.put(ctx, &(agent, owed), &held);
-        OWED_UNHEARD.insert(ctx, &(agent, owed));
+        let_go(ctx, id, &record);
+        record.held_by = None;
+        keep(ctx, id, &record);
     }
     deliver(ctx, closed.agent)
 }
 
 pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> {
-    let unheard = OWED_UNHEARD.scan(ctx, OWED_UNHEARD.prefix_of(&agent))?;
+    let unheard = RECORDS_UNHEARD.scan(ctx, RECORDS_UNHEARD.prefix_of(&agent))?;
     if unheard.is_empty() {
         return Ok(());
     }
     let Some(runs) = running(ctx, agent)? else {
         return Ok(());
     };
-    let mut reached: BTreeMap<u64, Vec<(u64, Held)>> = BTreeMap::new();
-    for (_, owed) in unheard {
-        let Some(held) = OWED_HELD.get(ctx, &(agent, owed))? else {
-            OWED_UNHEARD.remove(ctx, &(agent, owed));
+    let mut reached: BTreeMap<u64, Vec<(u64, Record)>> = BTreeMap::new();
+    for (_, id) in unheard {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            RECORDS_UNHEARD.remove(ctx, &(agent, id));
             continue;
         };
-        if !still_owed(ctx, agent, owed, &held)? {
-            let_go(ctx, agent, owed, &held);
+        if !still_said(ctx, &record)? {
+            let_go(ctx, id, &record);
             continue;
         }
-        let places = places_of(&held.channel, held.root)?;
-        let place = Place::at(&held.channel, None)?.key();
+        let places = places_of(&record.channel, record.root)?;
+        let place = Place::at(&record.channel, None)?.key();
         let (row, at, _) = route(ctx, &runs, &places, place)?;
         THREADS.put(ctx, &row.id, &row);
         PLACES.put(ctx, &(agent, at), &row.id);
-        reached.entry(row.id).or_default().push((owed, held));
+        reached.entry(row.id).or_default().push((id, record));
     }
-    for (id, items) in reached {
-        let mut row = thread(ctx, id)?;
+    for (conversation, items) in reached {
+        let mut row = thread(ctx, conversation)?;
         let told = items
             .iter()
-            .map(|(owed, held)| HeardInput {
-                envelope: held.envelope.clone(),
+            .map(|(id, record)| HeardInput {
+                envelope: record.envelope.clone(),
                 via: Via::Owed {
-                    owed: *owed,
+                    owed: *id,
                     wait: None,
-                    closed: held.closed.clone(),
+                    closed: record.closed.clone(),
                 },
             })
             .collect();
         say(ctx, &mut row, Body::Heard { items: told })?;
-        THREADS.put(ctx, &id, &row);
-        crate::resume::heard(ctx, id)?;
-        for (owed, mut held) in items {
-            held.held_by = Some(id);
-            held.closed = None;
-            held.asked = false;
-            OWED_HELD.put(ctx, &(agent, owed), &held);
-            OWED_BY.insert(ctx, &(id, agent, owed));
-            OWED_UNHEARD.remove(ctx, &(agent, owed));
+        THREADS.put(ctx, &conversation, &row);
+        crate::resume::heard(ctx, conversation)?;
+        for (id, mut record) in items {
+            let_go(ctx, id, &record);
+            record.held_by = Some(conversation);
+            record.closed = None;
+            record.asked = false;
+            keep(ctx, id, &record);
         }
-        let resume = Op::Resume { thread: id };
+        let resume = Op::Resume {
+            thread: conversation,
+        };
         ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     }
     Ok(())
@@ -276,7 +480,20 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
 fn turn_ended(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
     let here = idle && !row.closed && !crate::external::is_external(ctx, row.id);
-    Ok(here && !crate::failures::unresolved(ctx, row)?)
+    Ok(here && !crate::failures::unresolved(ctx, row)? && !moves(ctx, row)?)
+}
+
+fn moves(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    for wake in crate::wakes::wakes(ctx, row.id)? {
+        let height_only = match wake {
+            Wake::Wait { wait } => crate::waits::height_only(ctx, wait)?,
+            _ => false,
+        };
+        if !height_only {
+            return Ok(true);
+        }
+    }
+    crate::waits::waits_for_a_message(ctx, row.agent, row.id)
 }
 
 pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -286,37 +503,37 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
     }
     let mut unasked = Vec::new();
     let mut ended = Vec::new();
-    for (_, agent, owed) in OWED_BY.scan(ctx, OWED_BY.prefix_of(&id))? {
-        let Some(held) = OWED_HELD.get(ctx, &(agent, owed))? else {
-            OWED_BY.remove(ctx, &(id, agent, owed));
+    for (_, owed) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&id))? {
+        let Some(record) = RECORDS.get(ctx, &owed)? else {
+            RECORDS_BY.remove(ctx, &(id, owed));
             continue;
         };
-        if !still_owed(ctx, agent, owed, &held)? {
-            let_go(ctx, agent, owed, &held);
+        if !still_said(ctx, &record)? {
+            let_go(ctx, owed, &record);
             continue;
         }
-        match held.asked {
-            true => ended.push((agent, owed, held)),
-            false => unasked.push((agent, owed, held)),
+        match record.asked {
+            true => ended.push((owed, record)),
+            false => unasked.push((owed, record)),
         }
     }
-    for (agent, owed, held) in ended {
-        end_unanswered(ctx, id, agent, owed, &held).await?;
+    for (owed, record) in ended {
+        end_unanswered(ctx, &row, owed, &record).await?;
     }
     if unasked.is_empty() {
         return Ok(());
     }
     let mut calls = Vec::new();
-    for (agent, owed, mut held) in unasked {
+    for (owed, mut record) in unasked {
         calls.push(UnansweredCall {
             owed,
-            author: held.envelope.author.clone(),
-            name: held.envelope.name.clone(),
-            place: held.envelope.place.clone(),
-            seq: held.envelope.seq,
+            author: record.envelope.author.clone(),
+            name: record.envelope.name.clone(),
+            place: record.envelope.place.clone(),
+            seq: record.envelope.seq,
         });
-        held.asked = true;
-        OWED_HELD.put(ctx, &(agent, owed), &held);
+        record.asked = true;
+        RECORDS.put(ctx, &owed, &record);
     }
     let mut row = thread(ctx, id)?;
     let notice = HarnessNotice::Unanswered { calls };
@@ -329,65 +546,46 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
 
 async fn end_unanswered(
     ctx: &Ctx,
-    thread: u64,
-    agent: AccountNumber,
+    row: &ThreadRow,
     owed: u64,
-    held: &Held,
+    record: &Record,
 ) -> Result<(), Error> {
-    let ended = ::conversations::Op::EndedUnanswered { owed };
+    let_go(ctx, owed, record);
+    let at = crate::rooms::address_of(&record.channel)?;
+    let notice = conversations::Notice {
+        kind: ENDED_UNANSWERED.into(),
+        group: record.message_id.clone(),
+        subject: "ended its turn without answering".into(),
+        link: None,
+        status: conversations::message::Status::Note,
+        detail: String::new(),
+        concerns: Vec::new(),
+    };
+    let ended = conversations::Op::Notify {
+        at: crate::rooms::thread_at(at, record.discussion),
+        message_id: format!("{ENDED_UNANSWERED}-{}-{owed}", record.agent),
+        notice,
+        by: None,
+        text: None,
+    };
     let payload = abi::encode(&ended);
-    let sent = crate::calls::sent_for(ctx, agent, ::conversations::PROGRAM.into(), payload).await;
-    let_go(ctx, agent, owed, held);
-    let Err(refused) = sent else {
-        return Ok(());
+    let sent =
+        crate::calls::sent_for(ctx, record.agent, ::conversations::PROGRAM.into(), payload).await;
+    let left = match &sent {
+        Ok(_) => "left an ended-unanswered notice there".to_owned(),
+        Err(refused) => format!(
+            "could not leave a notice there ({})",
+            crate::calls::refusal(refused)
+        ),
     };
-    let why = crate::calls::refusal(&refused);
-    let text = format!(
-        "ending owed={owed} unanswered was refused: {why}. This conversation lets it go and asks for it no more; conversations keeps it open"
+    let line = format!(
+        "thread {} ({}, agent {}): its turn ended twice without answering {}'s message {} at {}; harness {left} and lets it go",
+        row.id, row.title, row.agent, record.envelope.name, record.seq, record.channel
     );
-    crate::calls::notice(ctx, thread, text)
-}
-
-pub(crate) async fn drain(
-    ctx: &Ctx,
-    agent: AccountNumber,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<(), Error> {
-    if running(ctx, agent)?.is_none() {
-        return Err(wrong_state(format!("harness runs no agent {agent}")));
+    if crate::resume::queue_report(ctx, row.manager, row.id, line)? {
+        crate::resume::book_report(ctx, row.manager).await;
     }
-    let asked = ::conversations::Query::OwedResponses {
-        account: agent,
-        page: store::PageRequest {
-            after,
-            limit: Some(limit.max(1)),
-        },
-    };
-    let page = match crate::reading::said_for(ctx, agent, &asked)? {
-        ::conversations::Reply::OwedResponses(page) => page,
-        other => {
-            return Err(unexpected_reply(
-                ::conversations::PROGRAM,
-                "OwedResponses",
-                &other,
-            ));
-        }
-    };
-    let mut unheld = Vec::new();
-    for line in &page.items {
-        if OWED_HELD.get(ctx, &(agent, line.id))?.is_none() {
-            unheld.push(line.id);
-        }
-    }
-    if !unheld.is_empty() {
-        let responded = ::conversations::Op::Responded {
-            owed: unheld,
-            at: None,
-        };
-        let payload = abi::encode(&responded);
-        crate::calls::sent_for(ctx, agent, ::conversations::PROGRAM.into(), payload).await?;
-    }
-    ctx.set_return_data(abi::encode(&page.next));
     Ok(())
 }
+
+pub const ENDED_UNANSWERED: &str = "ended-unanswered";

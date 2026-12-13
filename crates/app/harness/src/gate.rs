@@ -182,6 +182,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::OpenWork { .. }
         | Op::Hand { .. }
         | Op::Carried { .. }
+        | Op::Posted(_)
+        | Op::Answered { .. }
+        | Op::TakeOverTurns { .. }
         | Op::IndexChannels { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed

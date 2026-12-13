@@ -57,6 +57,7 @@ mod oversize;
 mod owed;
 mod owned;
 mod pairing;
+mod passed;
 mod payloads;
 mod pictures;
 mod post_facts;
@@ -81,7 +82,6 @@ mod sessions;
 mod single_conversation;
 mod spliced;
 mod stale;
-mod stalled;
 mod stranded;
 mod streams;
 mod summary_seal;
@@ -173,27 +173,33 @@ fn keyed(chain: &MockChain, agent: AccountNumber) {
 }
 
 fn owed_lines(chain: &MockChain, agent: AccountNumber) -> Vec<u64> {
-    let asked = ::conversations::Query::OwedResponses {
-        account: agent,
-        page: store::PageRequest::every(),
+    let asked = Query::Owed {
+        agent,
+        page: PageRequest::every(),
     };
-    let ::conversations::Reply::OwedResponses(page) =
-        chain.query(::conversations::PROGRAM, &asked).unwrap()
-    else {
-        panic!("conversations answers owed responses")
+    let Reply::Owed(page) = chain.query(&harness(), &asked).unwrap() else {
+        panic!("harness answers what an agent owes")
     };
-    page.items.into_iter().map(|line| line.id).collect()
+    page.items.into_iter().map(|owed| owed.id).collect()
 }
 
 fn answered_by(chain: &MockChain, agent: AccountNumber) {
-    let owed = owed_lines(chain, agent);
-    if owed.is_empty() {
-        return;
+    let asked = Query::Owed {
+        agent,
+        page: PageRequest::every(),
+    };
+    let Reply::Owed(page) = chain.query(&harness(), &asked).unwrap() else {
+        panic!("harness answers what an agent owes")
+    };
+    for owed in page.items {
+        let answered = Op::Answered {
+            at: owed.at,
+            seq: owed.seq,
+        };
+        chain
+            .submit(signed(&key_of(agent)), harness(), &answered)
+            .unwrap();
     }
-    let responded = ::conversations::Op::Responded { owed, at: None };
-    chain
-        .submit(signed(&key_of(agent)), ::conversations::PROGRAM, &responded)
-        .unwrap();
 }
 
 fn number(output: Vec<u8>) -> AccountNumber {
@@ -1299,7 +1305,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
         tool_use(
             id,
             "post",
-            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": text, "reply_to": 1 }),
+            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": text, "reply_to": 1 }),
         )
     };
     chain.at(3, 0);
@@ -1662,7 +1668,7 @@ fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_noth
         tool_use(
             "toolu_p",
             "post",
-            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "posted" })
+            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "posted" })
         ),
         tool_use("toolu_l", "files_list", json!({ "path": "/" })),
     ]);
@@ -1737,12 +1743,12 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         tool_use(
             "toolu_p",
             "post",
-            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "hi **all**", "reply_to": 1 })
+            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "hi **all**", "reply_to": 1 })
         ),
         tool_use(
             "toolu_c",
             "post",
-            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "closed" } }, "text": "hi" })
+            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "closed" } }, "text": "hi" })
         ),
         tool_use(
             "toolu_e",
@@ -1806,7 +1812,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     let again = tool_use(
         "toolu_q",
         "post",
-        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "still me?" }),
+        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "still me?" }),
     );
     model_says(chain, json!([again]), "tool_use");
     chain.at(6, 0);
@@ -1839,12 +1845,12 @@ fn a_post_attaches_a_file_by_its_path_and_refuses_one_that_holds_no_file() {
         tool_use(
             "toolu_p",
             "post",
-            json!({ "ends": true, "at": room, "text": "archive?", "reply_to": 1, "attachments": card })
+            json!({ "at": room, "text": "archive?", "reply_to": 1, "attachments": card })
         ),
         tool_use(
             "toolu_n",
             "post",
-            json!({ "ends": true, "at": room, "text": "nothing", "attachments": none })
+            json!({ "at": room, "text": "nothing", "attachments": none })
         ),
     ]);
     model_says(chain, calls, "tool_use");
