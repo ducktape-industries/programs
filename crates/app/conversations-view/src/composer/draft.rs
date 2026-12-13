@@ -97,6 +97,8 @@ pub struct Draft {
     // the files an edit's message carries, which the edit keeps
     #[serde(default)]
     pub kept: Vec<Attachment>,
+    #[serde(default)]
+    pub filed_for_the_edited_message: Vec<Attachment>,
     // a send that waits for files still going up
     #[serde(default)]
     pub queued: Option<(Send, Target)>,

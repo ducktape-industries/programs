@@ -323,6 +323,27 @@ pub fn path(channel: &str, message: &str, name: &str) -> String {
     format!("/{}/{}/{message}/{name}", chat::PROGRAM, folder(channel))
 }
 
+pub fn filed_for(channel: &str, message: &str, files_held: &[Attachment]) -> Vec<Attachment> {
+    let its_folder = format!("/{}/{}/{message}/", chat::PROGRAM, folder(channel));
+    files_held
+        .iter()
+        .filter(|file| {
+            file.path
+                .strip_prefix(&its_folder)
+                .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+        })
+        .cloned()
+        .collect()
+}
+
+pub fn dropped(before: &[Attachment], after: &[Attachment]) -> Vec<Attachment> {
+    before
+        .iter()
+        .filter(|file| after.iter().all(|kept| kept.path != file.path))
+        .cloned()
+        .collect()
+}
+
 // What the file's put says of where it came from.
 pub fn meta(
     channel: &str,
@@ -516,5 +537,46 @@ mod tests {
         );
         draft.attachments[0].upload = Upload::Failed("refused".into());
         assert!(!draft.can_send());
+    }
+
+    fn filed(path: &str) -> Attachment {
+        Attachment {
+            path: path.into(),
+            snapshot: [1; 32],
+            name: path.rsplit('/').next().unwrap_or_default().into(),
+            size: 3,
+            content_type: "image/png".into(),
+        }
+    }
+
+    #[test]
+    fn a_message_owns_only_the_files_filed_under_its_own_id() {
+        let room = conversations::Address::of(chat::room("general")).place_key();
+        let held = [
+            filed("/chat/general/message-1/a.png"),
+            filed("/chat/general/message-1/b.png"),
+            filed("/chat/general/message-2/c.png"),
+            filed("/chat/general/message-10/d.png"),
+            filed("/chat/general/message-1/nested/e.png"),
+            filed("/chat/other/message-1/f.png"),
+            filed("/chat/generalist/message-1/g.png"),
+            filed("/shared/h.png"),
+        ];
+        assert_eq!(
+            filed_for(&room, "message-1", &held),
+            vec![held[0].clone(), held[1].clone()]
+        );
+    }
+
+    #[test]
+    fn an_edit_drops_only_the_files_it_no_longer_names() {
+        let held = [
+            filed("/chat/general/message-1/a.png"),
+            filed("/chat/general/message-1/b.png"),
+        ];
+        let kept = [held[1].clone()];
+        assert_eq!(dropped(&held, &kept), vec![held[0].clone()]);
+        assert!(dropped(&held, &held).is_empty());
+        assert_eq!(dropped(&held, &[]), held.to_vec());
     }
 }

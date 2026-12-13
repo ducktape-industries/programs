@@ -128,9 +128,11 @@ impl Conversation {
             };
             let choices = self.mention_choices();
             let kept = self.kept_files(pane, seq);
+            let filed = self.filed_for(pane, seq);
             let draft = self.drafts.entry(target.key()).or_default();
             draft.seed(&body, &choices);
             draft.kept = kept;
+            draft.filed_for_the_edited_message = filed;
         }
         if mode == Mode::Reactions {
             self.picker = Default::default();
@@ -418,7 +420,17 @@ impl Conversation {
             resource: crate::place::resource(&self.room_id()),
             seq: menu.seq,
         };
-        self.submit(delete, cx);
+        let filed: Vec<(String, [u8; 32])> = self
+            .filed_for(menu.pane, menu.seq)
+            .into_iter()
+            .map(|file| (file.path, file.snapshot))
+            .collect();
+        self.submit_then(
+            delete,
+            move |chat, cx| chat.remove_filed(filed, cx),
+            |_, _| {},
+            cx,
+        );
     }
 
     // ---------- copying and links ----------
@@ -560,12 +572,25 @@ impl Conversation {
         undo: impl FnOnce(&mut Conversation, &mut Context<Conversation>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.submit_then(op, |_, _| {}, undo, cx);
+    }
+
+    pub(crate) fn submit_then<O: Write>(
+        &mut self,
+        op: O,
+        landed: impl FnOnce(&mut Conversation, &mut Context<Conversation>) + 'static,
+        undo: impl FnOnce(&mut Conversation, &mut Context<Conversation>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         self.notice.clear();
         let submit = cx.host().ask::<Submit<O::To>>(op);
         cx.land(submit, |chat, result, cx| {
             cx.notify();
             match design::failure(&result) {
-                None => chat.refresh(cx),
+                None => {
+                    chat.refresh(cx);
+                    landed(chat, cx);
+                }
                 Some(said) => {
                     chat.notice = said;
                     undo(chat, cx);

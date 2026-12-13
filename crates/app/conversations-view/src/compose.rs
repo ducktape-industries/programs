@@ -291,8 +291,14 @@ impl Conversation {
                 // send still needs a draft to wait in
                 let draft = chat.drafts.entry(key).or_default();
                 draft.complete_send(&send);
+                let mut dropped_by_the_edit = Vec::new();
                 match sent {
                     Sent::Landed => {
+                        if let Target::Edit { .. } = &target {
+                            let filed = &draft.filed_for_the_edited_message;
+                            dropped_by_the_edit =
+                                crate::composer::attachments::dropped(filed, &files);
+                        }
                         draft.sent_files(&files);
                         draft.hush();
                         if send.to_channel {
@@ -319,6 +325,11 @@ impl Conversation {
                         }
                     }
                 }
+                let filed = dropped_by_the_edit
+                    .into_iter()
+                    .map(|file| (file.path, file.snapshot))
+                    .collect();
+                chat.remove_filed(filed, cx);
             });
         })
         .detach();

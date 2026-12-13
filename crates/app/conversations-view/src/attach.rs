@@ -436,7 +436,7 @@ impl Conversation {
             .drafts
             .get_mut(&target.key())
             .and_then(|draft| draft.file_mut(id));
-        let left: Option<String> = match file {
+        let left: Option<(String, [u8; 32])> = match file {
             Some(file) => {
                 file.upload = match landed {
                     Ok(snapshot) => Upload::Landed(Attachment {
@@ -450,39 +450,35 @@ impl Conversation {
                 };
                 None
             }
-            None => landed.ok().map(|_| path),
+            None => landed.ok().map(|snapshot| (path, snapshot)),
         };
-        if let Some(path) = left {
-            self.unlink(target, path, cx);
+        if let Some(filed) = left {
+            self.remove_filed(vec![filed], cx);
         }
         self.advance(target, cx);
         cx.notify();
     }
 
-    fn unlink(&mut self, target: &Target, path: String, cx: &mut Context<Self>) {
-        let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-        let host = cx.host();
-        let on = target.clone();
-        cx.spawn(async move |this, cx| {
-            let removed = async {
-                let head = host.query(files::ask::Head).await;
-                let head = head.map_err(|refusal| design::sentence(&refusal))?;
-                let op = files::Op::Commit {
-                    base: head.map(|row| row.id),
-                    message: words::unattached(&name),
-                    changes: vec![Change::Remove { path }],
-                };
-                match design::failure(&host.ask::<Submit<files::Files>>(op).await) {
-                    Some(said) => Err(said),
-                    None => Ok(()),
+    pub(crate) fn remove_filed(&mut self, filed: Vec<(String, [u8; 32])>, cx: &mut Context<Self>) {
+        for (path, snapshot) in filed {
+            let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+            let op = files::Op::Commit {
+                base: Some(BlobId::Sha256(snapshot)),
+                message: words::unattached(&name),
+                changes: vec![Change::Remove { path }],
+            };
+            let ask = cx.host().ask::<Submit<files::Files>>(op);
+            cx.spawn(async move |this, cx| {
+                let answer = ask.await;
+                if let Some(said) = design::failure(&answer) {
+                    let _ = this.update(cx, |chat, cx| {
+                        chat.notice = said;
+                        cx.notify();
+                    });
                 }
-            }
-            .await;
-            if let Err(said) = removed {
-                let _ = this.update(cx, |chat, cx| chat.say(&on, said, cx));
-            }
-        })
-        .detach();
+            })
+            .detach();
+        }
     }
 
     pub(crate) fn remove_file(&mut self, target: &Target, id: u64, cx: &mut Context<Self>) {
@@ -501,7 +497,7 @@ impl Conversation {
         self.uploads.remove(&(key, id));
         release(gone.file.take(), cx);
         if let Upload::Landed(file) = gone.upload {
-            self.unlink(target, file.path, cx);
+            self.remove_filed(vec![(file.path, file.snapshot)], cx);
         }
         self.advance(target, cx);
         cx.notify();
@@ -518,6 +514,15 @@ impl Conversation {
                 _ => None,
             })
             .collect()
+    }
+
+    pub(crate) fn filed_for(&self, pane: Pane, seq: u64) -> Vec<Attachment> {
+        let messages = self.messages(pane);
+        let Some(message) = messages.iter().find(|message| message.seq == seq) else {
+            return Vec::new();
+        };
+        let held = self.kept_files(pane, seq);
+        crate::composer::attachments::filed_for(&self.room_id(), &message.id, &held)
     }
 
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {

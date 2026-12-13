@@ -129,7 +129,11 @@ says and how it is drawn is `working-view`'s, shared with chat-view.
 A post goes to `conversations::Op::Post` at the open address, a reply at its root's thread
 (`place::in_thread`). The composer's hint is "Message <title>" in a room and "Add a comment"
 elsewhere. Pictures and files are committed to files before the post names them: a chat room's
-under its room folder (`chat::room_of`), any other place's under its `at/` path.
+under its room folder (`chat::room_of`), any other place's under its `at/` path. A message lets
+go of the files filed under its own id when it is deleted, or when an edit drops one, and a file
+taken out of a draft goes the same way: each is removed at the snapshot the message names, so a
+file saved at that path since stays and files' refusal shows; a file the message names from
+anywhere else is never removed.
 
 ## Gates
 
