@@ -181,6 +181,10 @@ impl Rows {
             .collect();
     }
 
+    pub(crate) fn is_unread(&self, program: &str, item: &str) -> bool {
+        self.unread.contains(&open_key(program, item))
+    }
+
     pub(crate) fn settled(&self, windows: &SlotWindows, unread: Option<&SlotUnread>) -> Writes {
         match unread {
             Some(unread) => self.unread_moved(windows, unread),

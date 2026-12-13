@@ -1332,6 +1332,56 @@ fn workspace_draws_the_shared_folders_folded_and_ungrouped_holds_what_nothing_fi
 }
 
 #[test]
+fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed, WatchSlotUnread};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.host().never::<Asked<Programs>>();
+    let _view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general", "infra", "notes"]));
+    cx.run_until_parked();
+    assert!(cx.find("filed-chat/notes").is_some());
+    assert!(cx.find("entry-chat/general").is_some());
+    assert!(cx.find("unread-filed-chat/notes").is_none());
+
+    centre.send(unread(&[("chat", "notes", 3), ("chat", "general", 4)]));
+    cx.run_until_parked();
+    assert!(
+        cx.find("unread-filed-chat/notes").is_some(),
+        "a filed room with unread posts wears the dot"
+    );
+    assert!(
+        cx.find("unread-entry-chat/general").is_some(),
+        "so does an Ungrouped one"
+    );
+    assert!(
+        cx.find("unread-entry-chat/infra").is_none(),
+        "a read room wears none"
+    );
+
+    centre.send(unread(&[]));
+    cx.run_until_parked();
+    assert!(
+        cx.find("unread-filed-chat/notes").is_none(),
+        "read anywhere, the dot goes"
+    );
+    assert!(cx.find("unread-entry-chat/general").is_none());
+}
+
+#[test]
 fn an_entry_folds_only_when_something_is_filed_under_it() {
     let page = "@ducktape-industries/pages/7";
     let sub = "@ducktape-industries/pages/8";

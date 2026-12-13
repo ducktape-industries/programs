@@ -1,6 +1,6 @@
-//! The lines the sidebar draws for Workspace and Resources: a folder head or an entry with its
-//! fold, a program and its list a level down, a section head and a level's end. It holds nothing:
-//! the sidebar hands it the lines it draws and hears each press, fold, menu and bounds it raises.
+//! The lines the sidebar draws for Workspace and Resources, and the face an item's row wears in
+//! every mode, Linear's too: its icon, title and unread dot. It holds nothing: the sidebar hands it
+//! the lines it draws, with which are unread, and hears each press, fold, menu and bounds.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
@@ -91,11 +91,13 @@ pub(crate) fn line(
     line: &Line,
     active: bool,
     landing: bool,
+    unread: bool,
     ladder: &Ladder,
     theme: &Theme,
     raise: &Raise,
 ) -> AnyElement {
     let id = line.id();
+    let dot = unread.then(|| SharedString::from(format!("unread-{id}")));
     let row = match line {
         Line::Head(id, label) => {
             let head = design::section_head(*id, *label, ladder, theme);
@@ -133,7 +135,17 @@ pub(crate) fn line(
             unfolded,
             ..
         } => {
-            let row = item(id.clone(), icon, label, true, depth, active, ladder, theme);
+            let row = item(
+                id.clone(),
+                icon,
+                label,
+                true,
+                None,
+                depth,
+                active,
+                ladder,
+                theme,
+            );
             match lists {
                 true => row.aria_expanded(*unfolded).child(design::sidebar_fold(
                     format!("{id}-fold"),
@@ -188,14 +200,32 @@ pub(crate) fn line(
                     depth,
                 );
                 row.aria_expanded(*unfolded)
-                    .child(lead_title(body, icon, title, false, ladder, theme))
+                    .child(face(body, icon, title, unread, dot, ladder, theme))
                     .child(fold)
             }
-            false => item(id.clone(), icon, title, false, depth, active, ladder, theme),
+            false => item(
+                id.clone(),
+                icon,
+                title,
+                unread,
+                dot,
+                depth,
+                active,
+                ladder,
+                theme,
+            ),
         },
-        Line::Entry { title, icon, .. } => {
-            item(id.clone(), icon, title, false, depth, active, ladder, theme)
-        }
+        Line::Entry { title, icon, .. } => item(
+            id.clone(),
+            icon,
+            title,
+            unread,
+            dot,
+            depth,
+            active,
+            ladder,
+            theme,
+        ),
         Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
@@ -281,20 +311,22 @@ fn item(
     icon: &Option<String>,
     title: &str,
     strong: bool,
+    dot: Option<SharedString>,
     depth: usize,
     active: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
     let row = indented(design::sidebar_row(id, active, ladder, theme), depth);
-    lead_title(row, icon, title, strong, ladder, theme)
+    face(row, icon, title, strong, dot, ladder, theme)
 }
 
-fn lead_title<E: ParentElement>(
+pub(crate) fn face<E: ParentElement>(
     into: E,
     icon: &Option<String>,
     title: &str,
     strong: bool,
+    dot: Option<SharedString>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> E {
@@ -308,11 +340,15 @@ fn lead_title<E: ParentElement>(
         }
         None => into,
     };
-    into.child(
+    let into = into.child(
         design::sidebar_title(title.to_owned(), strong, theme)
             .flex_1()
             .min_w_0(),
-    )
+    );
+    match dot {
+        Some(dot) => into.child(design::sidebar_mark(dot, None, theme)),
+        None => into,
+    }
 }
 
 fn indented(row: Stateful<Div>, depth: usize) -> Stateful<Div> {

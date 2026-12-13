@@ -325,7 +325,7 @@ impl Sidebar {
                 view.pick(Spot::Row(hovered.clone()), cx);
             }
         });
-        let unread = self.rows.unread.contains(key);
+        let unread = self.rows.is_unread(&item.program, &item.item);
         let strong = is_front || unread;
         let row_id = SharedString::from(format!("row-{key}"));
         let mut row = design::sidebar_row(row_id, is_front || active, ladder, &theme)
@@ -336,7 +336,7 @@ impl Sidebar {
         if depth > 0 {
             row = row.pl(design::sidebar_indent(depth));
         }
-        let mut opens = div()
+        let opens = div()
             .id(SharedString::from(format!("open-{key}")))
             .flex_1()
             .min_w_0()
@@ -345,19 +345,9 @@ impl Sidebar {
             .gap(design::space::SM)
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)));
-        if let Some(icon) = self.icon(&item.program) {
-            let drawn = view::svg().path(icon).size(ladder.icon_row).flex_none();
-            opens = opens.child(design::sidebar_lead(drawn, strong, &theme));
-        }
-        opens = opens.child(
-            design::sidebar_title(title.clone(), strong, &theme)
-                .flex_1()
-                .min_w_0(),
-        );
-        if unread {
-            let mark = SharedString::from(format!("unread-{key}"));
-            opens = opens.child(design::sidebar_mark(mark, None, &theme));
-        }
+        let dot = unread.then(|| SharedString::from(format!("unread-{key}")));
+        let icon = self.icon(&item.program);
+        let opens = resources::face(opens, &icon, &title, strong, dot, ladder, &theme);
         row = row.child(pressable(opens, title));
         if let Some(after) = self.landing(key) {
             let edged = match after {
@@ -442,8 +432,14 @@ impl Sidebar {
             }
             let active = line_spots[index].is_some() & (line_spots[index] == picked);
             let landing = self.lands_on_line(&ids[index]);
+            let unread = match line {
+                Line::Filed { program, item, .. } | Line::Entry { program, item, .. } => {
+                    self.rows.is_unread(program, item)
+                }
+                _ => false,
+            };
             children.push(resources::line(
-                index, *depth, line, active, landing, ladder, theme, &raise,
+                index, *depth, line, active, landing, unread, ladder, theme, &raise,
             ));
         }
         let list = self.list(LIST, "Sidebar", spots, at, cx);
