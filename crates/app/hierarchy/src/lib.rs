@@ -95,6 +95,20 @@ pub struct Filing {
     pub spot: Spot,
 }
 
+/// An entry's arrival: the number its first filing took, and its address.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Arrival {
+    pub number: u64,
+    pub address: String,
+}
+
+/// The arrivals after a number, oldest first, and the last number any entry has taken.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Arrivals {
+    pub arrived: Vec<Arrival>,
+    pub last: u64,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -164,6 +178,10 @@ pub enum Query {
     #[reads(state::LEVELS)]
     #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not.", example = crate::examples::holds)]
     Holds { addresses: Vec<String> },
+    #[ask(Reply::Arrivals(Arrivals))]
+    #[reads(state::ARRIVED, state::LAST_ARRIVAL)]
+    #[tool_query(description = "The entries filed since arrival number after, oldest first, at most limit of them (the store's page if omitted), and last, the number the newest arrival took. An entry's first filing takes the next number; moving keeps it; unfiling drops it, and filing again takes a new one. limit 0 answers last alone.", example = crate::examples::arrivals)]
+    Arrivals { after: u64, limit: Option<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -172,6 +190,7 @@ pub enum Reply {
     Where(Vec<(String, Option<Parent>)>),
     Folder(Option<Folder>),
     Holds(Vec<(String, bool)>),
+    Arrivals(Arrivals),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -234,11 +253,11 @@ fn op_variants_only_append() {
 fn query_and_reply_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
-        ["Level", "Where", "Folder", "Holds"]
+        ["Level", "Where", "Folder", "Holds", "Arrivals"]
     );
     assert_eq!(
         describe::variants::<Reply>(),
-        ["Level", "Where", "Folder", "Holds"]
+        ["Level", "Where", "Folder", "Holds", "Arrivals"]
     );
     assert_eq!(describe::variants::<Parent>(), ["Top", "Folder", "Entry"]);
     assert_eq!(describe::variants::<Child>(), ["Folder", "Entry"]);

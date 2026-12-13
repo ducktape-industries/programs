@@ -1165,7 +1165,7 @@ impl Tree {
                     .extend(addresses.iter().cloned());
                 Some(Question::Holds)
             }
-            hierarchy::Query::Folder { .. } => None,
+            hierarchy::Query::Folder { .. } | hierarchy::Query::Arrivals { .. } => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -1216,6 +1216,10 @@ impl Tree {
                     })
                     .collect(),
             ),
+            hierarchy::Query::Arrivals { .. } => hierarchy::Reply::Arrivals(hierarchy::Arrivals {
+                arrived: Vec::new(),
+                last: 0,
+            }),
         }
     }
 }

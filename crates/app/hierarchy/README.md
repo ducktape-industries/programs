@@ -63,15 +63,23 @@ sibling is refused.
 - `folder {folder}`: one folder, or null.
 - `holds {addresses}`: for each address asked, in order, whether any entry is filed under it, so
   a view draws a fold only on an entry that has something to unfold.
+- `arrivals {after, limit}`: the entries filed since arrival number `after`, oldest first, at most
+  `limit` of them (the store's page if omitted), and `last`, the number the newest arrival took.
+  An entry's first filing takes the next number; moving it keeps it; unfiling drops it, and filing
+  it again takes a new one. `limit` 0 answers `last` alone, so a reader starting fresh begins at
+  the end without reading what came before.
 
 ## A program's rename
 
 When the roster renames a program, the kernel calls `renamed(from, to)`: every entry whose address
 names `from` takes the same path under `to`, keeping its place, and every entry under an entry that names
 `from` moves under its new address, whether that entry is filed or not: a level keys its rows'
-holder entry by program and rest of path, so one prefix scan finds them all.
+holder entry by program and rest of path, so one prefix scan finds them all. Each moved entry keeps
+its arrival number under its new address.
 
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `l/` the
-levels' rows (holder, kind, position, child), `n/` folders by parent and name.
+levels' rows (holder, kind, position, child), `n/` folders by parent and name, `arrived` the last
+arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
+number by program and rest of path.

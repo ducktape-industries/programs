@@ -1,5 +1,6 @@
 //! The workspace over a MockHost: folders and entries in their order, filing and moving, where each
-//! address is filed, what deleting a folder leaves, who may write, and a program's rename.
+//! address is filed, what deleting a folder leaves, who may write, a program's rename, and the
+//! order entries arrive in.
 use ::program::{Env, Error, MockHost, Program};
 
 use crate::*;
@@ -410,4 +411,78 @@ fn holds_says_which_entries_have_entries_under_them() {
     )
     .unwrap();
     assert_eq!(holds(&host, &[PAGE]), [false]);
+}
+
+fn arrivals(host: &MockHost, after: u64, limit: Option<u64>) -> Arrivals {
+    let Reply::Arrivals(arrivals) = ask(host, Query::Arrivals { after, limit }) else {
+        panic!("arrivals answers arrivals");
+    };
+    arrivals
+}
+
+fn arrived(arrivals: &Arrivals) -> Vec<(u64, &str)> {
+    arrivals
+        .arrived
+        .iter()
+        .map(|arrival| (arrival.number, arrival.address.as_str()))
+        .collect()
+}
+
+#[test]
+fn a_first_filing_takes_the_next_arrival_and_moving_keeps_it() {
+    let host = MockHost::default();
+    let tf = make(&host, "tf", None, Spot::Last);
+    file(&host, PAGE, Parent::Folder(tf), Spot::Last).unwrap();
+    file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
+    file(&host, PAGE, Parent::Top, Spot::First).unwrap();
+    let all = arrivals(&host, 0, None);
+    assert_eq!(arrived(&all), [(1, PAGE), (2, ROOM)]);
+    assert_eq!(all.last, 2);
+}
+
+#[test]
+fn unfiling_drops_an_arrival_and_filing_again_takes_a_new_one() {
+    let host = MockHost::default();
+    file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
+    file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
+    let addresses = vec![PAGE.to_owned()];
+    send(&host, TECH, Op::Unfile { addresses }).unwrap();
+    assert_eq!(arrived(&arrivals(&host, 0, None)), [(2, ROOM)]);
+    file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
+    let all = arrivals(&host, 0, None);
+    assert_eq!(arrived(&all), [(2, ROOM), (3, PAGE)]);
+    assert_eq!(all.last, 3);
+}
+
+#[test]
+fn arrivals_page_after_a_number_and_limit_zero_answers_the_last_alone() {
+    let host = MockHost::default();
+    for address in [PAGE, SUB_PAGE, ROOM, OTHER_ROOM] {
+        file(&host, address, Parent::Top, Spot::Last).unwrap();
+    }
+    assert_eq!(
+        arrived(&arrivals(&host, 1, Some(2))),
+        [(2, SUB_PAGE), (3, ROOM)]
+    );
+    assert_eq!(arrived(&arrivals(&host, 3, Some(2))), [(4, OTHER_ROOM)]);
+    let last_alone = arrivals(&host, 0, Some(0));
+    assert!(last_alone.arrived.is_empty());
+    assert_eq!(last_alone.last, 4);
+    assert!(arrivals(&host, 4, None).arrived.is_empty());
+}
+
+#[test]
+fn a_programs_rename_keeps_each_entrys_arrival_under_its_new_address() {
+    let host = MockHost::default();
+    file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
+    file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
+    host.attempt(|| Hierarchy::renamed(&host.exec(env()), "ducktape-industries/pages", "pages"))
+        .unwrap();
+    assert_eq!(
+        arrived(&arrivals(&host, 0, None)),
+        [(1, ROOM), (2, "pages/1796975457")]
+    );
+    let addresses = vec!["pages/1796975457".to_owned()];
+    send(&host, TECH, Op::Unfile { addresses }).unwrap();
+    assert_eq!(arrived(&arrivals(&host, 0, None)), [(1, ROOM)]);
 }

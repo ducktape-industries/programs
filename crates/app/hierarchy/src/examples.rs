@@ -98,3 +98,10 @@ pub(crate) fn holds() -> Query {
         ],
     }
 }
+
+pub(crate) fn arrivals() -> Query {
+    Query::Arrivals {
+        after: 40,
+        limit: Some(20),
+    }
+}

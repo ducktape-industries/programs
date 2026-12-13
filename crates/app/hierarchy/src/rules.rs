@@ -1,6 +1,6 @@
 //! What each op checks and writes and each query answers: any account of this network places
-//! folders and entries, each at a position among its siblings of its kind; a folder that holds a
-//! folder is not deleted, and the entries of a deleted folder answer Ungrouped.
+//! folders and entries among their siblings; a folder holding a folder is not deleted, a deleted
+//! folder's entries answer Ungrouped, and an entry's first filing takes the next arrival number.
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
 };
@@ -8,10 +8,12 @@ use ::program::{
 use crate::address::{self, Address};
 use crate::order::between;
 use crate::state::{
-    ENTRIES, ENTRY_ROW, FOLDER_ROW, FOLDERS, Holder, LEVELS, NAMED, NEXT, held_by_entries_of,
+    ARRIVAL, ARRIVED, ENTRIES, ENTRY_ROW, FOLDER_ROW, FOLDERS, Holder, LAST_ARRIVAL, LEVELS, NAMED,
+    NEXT, held_by_entries_of,
 };
 use crate::{
-    Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent, Placed, Spot, Stamp,
+    Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
+    Placed, Spot, Stamp,
 };
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -313,7 +315,8 @@ fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Err
     }
     let key = filed.key();
     let child = Child::Entry(filing.address.clone());
-    if let Some(was) = ENTRIES.get(ctx, &key)? {
+    let was = ENTRIES.get(ctx, &key)?;
+    if let Some(was) = &was {
         lift(ctx, &was.parent, &was.position, &child)?;
     }
     let position = place(ctx, &filing.parent, &filing.spot, &child)?;
@@ -324,7 +327,10 @@ fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Err
         changed: stamp(ctx, by),
     };
     ENTRIES.put(ctx, &key, &row);
-    Ok(())
+    match was {
+        Some(_) => Ok(()),
+        None => arrive(ctx, &key, &filing.address),
+    }
 }
 
 pub(crate) fn file(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
@@ -346,7 +352,24 @@ pub(crate) fn unfile(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
                 &Child::Entry(filed.clone()),
             )?;
             ENTRIES.remove(ctx, &key);
+            depart(ctx, &key)?;
         }
+    }
+    Ok(())
+}
+
+fn arrive(ctx: &ExecCtx, key: &(String, String), address: &str) -> Result<(), Error> {
+    let number = LAST_ARRIVAL.get(ctx)?.unwrap_or(0) + 1;
+    LAST_ARRIVAL.put(ctx, &number);
+    ARRIVED.put(ctx, &number, &address.to_owned());
+    ARRIVAL.put(ctx, key, &number);
+    Ok(())
+}
+
+fn depart(ctx: &ExecCtx, key: &(String, String)) -> Result<(), Error> {
+    if let Some(number) = ARRIVAL.get(ctx, key)? {
+        ARRIVAL.remove(ctx, key);
+        ARRIVED.remove(ctx, &number);
     }
     Ok(())
 }
@@ -408,6 +431,11 @@ fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
             address: moved,
             ..row
         };
+        if let Some(number) = ARRIVAL.get(ctx, &named_before)? {
+            ARRIVAL.remove(ctx, &named_before);
+            ARRIVAL.put(ctx, &(to.to_owned(), rest.clone()), &number);
+            ARRIVED.put(ctx, &number, &row.address);
+        }
         ENTRIES.put(ctx, &(to.to_owned(), rest), &row);
     }
     Ok(())
@@ -509,4 +537,22 @@ pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(Strin
         .iter()
         .map(|held| Ok((held.clone(), holds_entries(ctx, held)?)))
         .collect()
+}
+
+pub(crate) fn arrivals(ctx: &QueryCtx, after: u64, limit: Option<u64>) -> Result<Arrivals, Error> {
+    let last = LAST_ARRIVAL.get(ctx)?.unwrap_or(0);
+    let limit = limit.unwrap_or(store::LISTED);
+    let arrived = match limit {
+        0 => Vec::new(),
+        limit => {
+            let since = ARRIVED.prefix_of(&after).start;
+            let scan = ARRIVED.prefix_of(&()).after(since).limit(limit);
+            ARRIVED
+                .scan(ctx, scan)?
+                .into_iter()
+                .map(|(number, address)| Arrival { number, address })
+                .collect()
+        }
+    };
+    Ok(Arrivals { arrived, last })
 }

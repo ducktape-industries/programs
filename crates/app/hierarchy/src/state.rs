@@ -1,6 +1,6 @@
 //! Every table the workspace keeps: folders by number and the number the next one takes, entries
-//! by program and the rest of their address, each level's rows in order under their holder, and
-//! folders by name.
+//! by program and the rest of their address, each level's rows in order under their holder,
+//! folders by name, and each filed entry's arrival number both ways with the last one taken.
 use ::program::Range;
 use store::{Item, KeyCodec, Map, Set};
 
@@ -11,6 +11,9 @@ pub const FOLDERS: Map<FolderId, Folder> = Map::new("f/");
 pub const ENTRIES: Map<(String, String), Entry> = Map::new("e/");
 pub const LEVELS: Set<(Holder, u8, Vec<u8>, Child)> = Set::new("l/");
 pub const NAMED: Set<(Option<FolderId>, String, FolderId)> = Set::new("n/");
+pub const LAST_ARRIVAL: Item<u64> = Item::new("arrived");
+pub const ARRIVED: Map<u64, String> = Map::new("a/");
+pub const ARRIVAL: Map<(String, String), u64> = Map::new("r/");
 
 pub const FOLDER_ROW: u8 = 0;
 pub const ENTRY_ROW: u8 = 1;
@@ -25,6 +28,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ENTRIES.table(),
     LEVELS.table(),
     NAMED.table(),
+    LAST_ARRIVAL.table(),
+    ARRIVED.table(),
+    ARRIVAL.table(),
 ];
 
 /// What a level's rows sit under, as their key: an entry by its program and the rest of its address.
