@@ -44,7 +44,8 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   line keeps only the units its build used. A push to a change runs
   none of them: forge's merge line runs the required `gates.toml` jobs and
   `interfaces.toml#schema` once on the change's squash before it lands, and a
-  push to `main` runs `tests.toml` alone. Its other checks run as compute runs, by whoever lands a change
+  push to `main` runs `tests.toml` and `release-pack-development.toml`, the
+  development channel's programs pack. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
   Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
   there.
