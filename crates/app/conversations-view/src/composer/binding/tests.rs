@@ -826,6 +826,71 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
     assert!(format!("{root:?}").contains("Share to channel"));
 }
 
+#[test]
+fn the_box_alone_insets_the_text_and_one_line_stands_as_tall_as_its_controls() {
+    let (root, styles, _) = testing::lower(|cx| {
+        view(
+            &caret("hello", 5),
+            "c",
+            "Reply",
+            "Reply in thread",
+            "Send",
+            None,
+            true,
+            true,
+            &[],
+            &|_| None,
+            cx,
+            |_: &mut ComposerView, _, _, _| {},
+        )
+    });
+    let style_of = |node: &wire::Node| styles[node.style().expect("a styled node")].clone();
+    let the_box = style_of(keyed(&root, "c/box").expect("the composer's one box"));
+    let edges = [
+        the_box.padding.top,
+        the_box.padding.right,
+        the_box.padding.bottom,
+        the_box.padding.left,
+    ];
+    assert!(
+        edges
+            .iter()
+            .all(|edge| *edge == Some(design::space::SM.into())),
+        "the box insets what it holds by SM on every side: {edges:?}"
+    );
+    let field = style_of(field_node(&root));
+    assert_eq!(
+        (field.padding.left, field.padding.right),
+        (None, None),
+        "the text takes no inset of its own beside the box's"
+    );
+    let share = style_of(keyed(&root, "c/to-channel").expect("the share row"));
+    assert_eq!(
+        (share.padding.left, share.padding.right),
+        (None, None),
+        "Share to channel lines up with the text"
+    );
+    let controls = style_of(keyed(&root, "c/controls").expect("the controls"));
+    assert_eq!(controls.size.height, Some(design::size::CONTROL.into()));
+    assert_eq!(
+        field.min_size.height,
+        Some(design::size::CONTROL.into()),
+        "an empty field stands as tall as its controls"
+    );
+    assert_eq!(
+        (field.padding.top, field.padding.bottom),
+        (
+            Some(design::space::XXS.into()),
+            Some(design::space::XXS.into())
+        )
+    );
+    assert_eq!(
+        field.text.line_height,
+        Some(rems(design::size::CONTROL.0 - design::space::XXS.0 * 2.).into()),
+        "one line and its padding fill a control's height"
+    );
+}
+
 fn parent_of<'a>(root: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
     if root.children().iter().any(|child| child.key() == Some(key)) {
         return Some(root);
@@ -915,7 +980,17 @@ fn one_box_holds_field_and_controls_and_lights_while_focus_is_inside_it() {
         .and_then(|style| styles.get(style))
         .expect("a look while focus is inside the box");
     assert_eq!(lit.border_color, accent, "its edge takes the accent");
-    assert!(lit.box_shadow.is_some(), "with the ring inside its edge");
+    let marks: Vec<_> = lit
+        .box_shadow
+        .iter()
+        .flatten()
+        .map(|shadow| (shadow.spread_radius, shadow.inset))
+        .collect();
+    assert_eq!(
+        marks,
+        [(px(1.), true)],
+        "a field's mark one pixel inside its edge, not a control's ring"
+    );
     let wire::Node::Field { options, .. } = field_node(&root) else {
         panic!("the editor")
     };

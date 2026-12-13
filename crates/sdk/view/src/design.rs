@@ -1345,8 +1345,16 @@ pub fn eyebrow(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -
 }
 
 pub(crate) fn focus_ring(color: Hsla) -> StyleRefinement {
+    edge_lit(color, ::design::focus_mark::CONTROL_RING as f32)
+}
+
+fn field_mark(color: Hsla) -> StyleRefinement {
+    edge_lit(color, ::design::focus_mark::FIELD as f32)
+}
+
+fn edge_lit(color: Hsla, inside_the_edge: f32) -> StyleRefinement {
     StyleRefinement::default()
-        .shadow(vec![ring_shadow(color, 2., true)])
+        .shadow(vec![ring_shadow(color, inside_the_edge, true)])
         .border_color(color)
 }
 
@@ -1385,9 +1393,9 @@ pub fn focus_shown_on_ink<E: InteractiveElement>(element: E, theme: &Theme) -> E
     element.focus_visible(|_| focus_ring(theme.primary_foreground))
 }
 
-pub fn focus_within<E: InteractiveElement>(element: E, theme: &Theme) -> E {
-    let ring = focus_ring(theme.accent);
-    element.focus_within(move |_| ring)
+pub fn field_focus_within<E: InteractiveElement>(element: E, theme: &Theme) -> E {
+    let mark = field_mark(theme.accent);
+    element.focus_within(move |_| mark)
 }
 
 /// What a [`Button`] is among its neighbours.
@@ -3766,6 +3774,29 @@ mod tests {
         assert_eq!(group.aria.label.as_deref(), Some("Object format"));
         assert!(group.focusable && group.on_key_down.is_some());
         assert_eq!(faults(&node), []);
+    }
+
+    #[test]
+    fn a_box_around_a_field_is_marked_one_pixel_inside_its_edge_while_focus_is_within() {
+        let theme = Theme::light();
+        let (node, styles) = lower_styled(field_focus_within(div().id("box").border_1(), &theme));
+        let lit = interactivity(&node)
+            .focus_within
+            .map(|style| styles[style].clone())
+            .expect("a look while focus is within");
+        assert_eq!(lit.border_color, Some(theme.accent));
+        let marks: Vec<_> = lit
+            .box_shadow
+            .iter()
+            .flatten()
+            .map(|shadow| (shadow.spread_radius, shadow.inset))
+            .collect();
+        assert_eq!(marks, [(px(1.), true)]);
+        assert_ne!(
+            lit,
+            focus_ring(theme.accent),
+            "a field is marked thinner than a control's ring"
+        );
     }
 
     #[test]

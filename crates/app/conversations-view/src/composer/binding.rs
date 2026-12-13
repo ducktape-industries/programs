@@ -38,8 +38,6 @@ pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
 pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub(crate) type Presses = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
-const FIELD_FLOOR: f32 = 40.;
-
 impl Draft {
     /// Runs `event` on the draft under the composer `key`, asking the host
     /// for the edits it needs through `window`.
@@ -350,13 +348,15 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
 ) -> impl IntoElement + use<V, F> {
     let handle: Handle<V> = Rc::new(handle);
     let editor_id = super::draft::editor_id(key);
+    let line_filling_a_control = rems(design::size::CONTROL.0 - design::space::XXS.0 * 2.);
     let editor = editor(
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
-    .min_h(px(FIELD_FLOOR))
+    .min_h(design::size::CONTROL)
     .max_h(px(200.))
-    .p(design::space::MD)
-    .text_size(design::text::BODY);
+    .py(design::space::XXS)
+    .text_size(design::text::BODY)
+    .line_height(line_filling_a_control);
     let mut rows: Vec<AnyElement> = Vec::new();
     rows.extend(quote_preview(draft, key, &handle, cx));
 
@@ -371,8 +371,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         cx,
         &design::POINTER,
         pictures,
-    )
-    .map(|chips| chips.px(design::space::MD).pb(design::space::MD));
+    );
     let field_row = rows.len();
 
     if draft.failed_send.is_some() {
@@ -423,7 +422,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         )
         .self_start()
         .min_w_0()
-        .px(design::space::MD)
         .text_type(design::POINTER.small)
         .text_color(cx.global::<Theme>().muted)
     });
@@ -434,7 +432,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .flex()
         .items_center()
         .gap(px(2.))
-        .h(px(FIELD_FLOOR));
+        .h(design::size::CONTROL);
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
         let theme = cx.global::<Theme>();
@@ -580,7 +578,7 @@ pub(crate) fn field_box(
             super::draft::focus(window, &focused)
         })
         .when_some(draft.box_focus.as_ref(), |within, focus| {
-            design::focus_within(within.track_focus(focus), &theme)
+            design::field_focus_within(within.track_focus(focus), &theme)
         })
 }
 

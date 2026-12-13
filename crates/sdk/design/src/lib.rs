@@ -172,6 +172,11 @@ pub mod radius {
     pub const PILL: f64 = 999.;
 }
 
+pub mod focus_mark {
+    pub const FIELD: f64 = 1.;
+    pub const CONTROL_RING: f64 = 2.;
+}
+
 /// Gaps and insets, in pixels. One ladder: every gap the kit's builders open
 /// and every edge they pad is a step on it, so a view names the step instead
 /// of the number. The Expo app's `gap` is this ladder, step for step (mobile
