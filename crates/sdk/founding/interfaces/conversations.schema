@@ -130,6 +130,17 @@
       }
     ],
     [
+      "(u64, Hears)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Hears"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Option<String>)",
       {
         "tuple": {
@@ -863,6 +874,29 @@
       }
     ],
     [
+      "Hearer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "hears",
+                "Hears"
+              ],
+              [
+                "listening",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hearing",
       {
         "struct": {
@@ -878,6 +912,81 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Hears",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Listens",
+              "Hears__Listens"
+            ],
+            [
+              1,
+              "Whole",
+              "Hears__Whole"
+            ],
+            [
+              2,
+              "Unchosen",
+              "Hears__Unchosen"
+            ],
+            [
+              3,
+              "Mentions",
+              "Hears__Mentions"
+            ],
+            [
+              4,
+              "Off",
+              "Hears__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Hears__Listens",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Unchosen",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Whole",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1011,6 +1120,33 @@
               [
                 "path",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LastResponder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
               ]
             ]
           }
@@ -3420,6 +3556,29 @@
       }
     ],
     [
+      "PageResponse<Hearer>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Hearer>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Holder>",
       {
         "struct": {
@@ -3432,6 +3591,29 @@
               [
                 "items",
                 "Vec<Holder>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<LastResponder>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<LastResponder>"
               ],
               [
                 "next",
@@ -4160,6 +4342,21 @@
               67,
               "OwedFor",
               "Query__OwedFor"
+            ],
+            [
+              68,
+              "Hears",
+              "Query__Hears"
+            ],
+            [
+              69,
+              "Hearers",
+              "Query__Hearers"
+            ],
+            [
+              70,
+              "LastResponders",
+              "Query__LastResponders"
             ]
           ]
         }
@@ -4617,6 +4814,25 @@
       }
     ],
     [
+      "Query__Hearers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Hearing",
       {
         "struct": {
@@ -4625,6 +4841,25 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hears",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -4720,6 +4955,21 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LastResponders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -5815,6 +6065,21 @@
               60,
               "Owed",
               "Reply__Owed"
+            ],
+            [
+              61,
+              "Hears",
+              "Reply__Hears"
+            ],
+            [
+              62,
+              "Hearers",
+              "Reply__Hearers"
+            ],
+            [
+              63,
+              "LastResponders",
+              "Reply__LastResponders"
             ]
           ]
         }
@@ -6056,12 +6321,36 @@
       }
     ],
     [
+      "Reply__Hearers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Hearer>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Hearing",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<Hearing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hears",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, Hears)>"
             ]
           }
         }
@@ -6110,6 +6399,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LastResponders",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<LastResponder>"
             ]
           }
         }
@@ -7282,6 +7583,19 @@
       }
     ],
     [
+      "Vec<(u64, Hears)>",
+      {
+        "sequence": {
+          "elements": "(u64, Hears)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Option<String>)>",
       {
         "sequence": {
@@ -7412,10 +7726,36 @@
       }
     ],
     [
+      "Vec<Hearer>",
+      {
+        "sequence": {
+          "elements": "Hearer",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Holder>",
       {
         "sequence": {
           "elements": "Holder",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LastResponder>",
+      {
+        "sequence": {
+          "elements": "LastResponder",
           "length_range": {
             "end": 4294967295,
             "start": 0

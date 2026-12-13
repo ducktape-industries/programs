@@ -632,7 +632,11 @@ With each event below it also tells conversations, in the op that made the event
 Each notice is a `Notify` at the change's address with kind `change` (`NOTICE`), subject
 `<repo> #<n>: <title>`, link `<forge>/<repo>/change/<n>`, message id `<forge>:notice-<k>` (`k`
 counts forge's notices, `NOTICES`), and `by` the account that acted, which is never among the
-concerns. A review's notice carries its body and each line comment as `text`. A mention is a
+concerns. A notice's `text` opens with a tag (`<@N>`) of each account the event hands the next
+move to, whoever acted left out: the reviewers of an `Opened` change or a review request, and the
+change's author for an approval or a change request; a comment, a new head, a merge, a close and
+a leave tag no one. A review's notice carries its body and each line comment as `text` after
+that tag. A mention is a
 `<@N>` as conversations reads it (`parse_message`, `attributed::mentioned`): one inside code
 is none, and one of a number no account holds (identity contract `RequireAccount::holds_account`,
 the check conversations' `require_account` is built on) is dropped, so it never makes

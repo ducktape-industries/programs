@@ -298,6 +298,13 @@ pub(crate) fn label() -> Query {
     }
 }
 
+pub(crate) fn hearing() -> Query {
+    Query::Hearing {
+        kind: crate::discussed::ROOM.into(),
+        id: crate::dm_channel_id(15, 21),
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 200 }
 }

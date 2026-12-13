@@ -24,7 +24,8 @@ pub use foreign::{foreign_handle, foreign_of, is_foreign};
 mod examples;
 mod gate;
 pub mod hearing;
-pub use hearing::{Hearing, Level};
+pub use hearing::{Hearer, Hearing, Hears, Level};
+pub use listen::LastResponder;
 pub mod frame;
 mod index;
 mod leases;
@@ -828,6 +829,32 @@ pub enum Query {
         account: AccountNumber,
         message_id: String,
     } = 67,
+    #[ask(Reply::Hears(Vec<(AccountNumber, Hears)>))]
+    #[reads(state::HEARING, state::LISTENING, state::NOTICES)]
+    #[tool_query(description = "What each of accounts hears at a resource, in the order asked: its own choice there (listens, mentions or off) over the default the resource's program states through its hearing hook, where its owner hears it whole and everyone else unchosen.", example = examples::hears)]
+    #[reads(state::NAMES)]
+    Hears {
+        resource: Resource,
+        accounts: Vec<AccountNumber>,
+    } = 68,
+    #[ask(Reply::Hearers(PageResponse<Hearer>))]
+    #[reads(
+        state::HEARING,
+        state::LISTENING,
+        state::NOTICES,
+        state::LISTENERS,
+        state::FOLLOWING
+    )]
+    #[tool_query(description = "The accounts that hear a resource's top level, a page at a time, each with what it hears there: first those hearing every top-level post (listening: its owner hearing it whole by default, then each listener in the order it chose to listen), then those that follow it.", example = examples::hearers)]
+    #[reads(state::NAMES)]
+    Hearers {
+        resource: Resource,
+        page: PageRequest,
+    } = 69,
+    #[ask(Reply::LastResponders(PageResponse<LastResponder>))]
+    #[reads(state::LAST_RESPONDERS)]
+    #[tool_query(description = "Every place's last responder, a page at a time in place order: the agent that last wrote at a place (a resource's conversation or part, its top level or one thread of it), or that a person's tag there last passed the turn to, with the seq of that message.", example = examples::last_responders)]
+    LastResponders { page: PageRequest } = 70,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -900,6 +927,9 @@ pub enum Reply {
     OwedResponses(PageResponse<OwedResponse>) = 58,
     Misplaced(Vec<u64>) = 59,
     Owed(Option<OwedResponse>) = 60,
+    Hears(Vec<(AccountNumber, Hears)>) = 61,
+    Hearers(PageResponse<Hearer>) = 62,
+    LastResponders(PageResponse<LastResponder>) = 63,
 }
 
 #[derive(

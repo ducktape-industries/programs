@@ -232,7 +232,10 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let register = conversations::Op::Register {
         hooks: crate::discussed::hooks(),
     };
-    assert_eq!(chat.sent(), vec![register]);
+    let hearing = conversations::Op::RegisterHearing {
+        hearing: crate::discussed::hearing_tags(),
+    };
+    assert_eq!(chat.sent(), vec![register, hearing]);
 }
 
 #[test]
@@ -242,7 +245,10 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let register = conversations::Op::Register {
         hooks: crate::discussed::hooks(),
     };
-    assert_eq!(chat.sent(), vec![register]);
+    let hearing = conversations::Op::RegisterHearing {
+        hearing: crate::discussed::hearing_tags(),
+    };
+    assert_eq!(chat.sent(), vec![register, hearing]);
     let hooks = crate::discussed::hooks();
     let discussable = Query::Discussable {
         kind: String::new(),
@@ -271,4 +277,26 @@ fn a_room_is_labelled_by_its_name_and_its_link_path() {
     };
     assert_eq!(label("general"), Some(named));
     assert_eq!(label("absent"), None);
+}
+
+#[test]
+fn a_direct_room_is_heard_whole_by_its_one_agent_peer_and_no_other_room_states_a_hearing() {
+    let chat = Chat::default();
+    let hearing = |id: String| match chat.ask(Query::Hearing {
+        kind: crate::discussed::ROOM.into(),
+        id,
+    }) {
+        Reply::Hearing(hearing) => hearing,
+        other => panic!("Hearing answers Hearing, not {other:?}"),
+    };
+    let the_agent_hears_it_whole = conversations::Hearing {
+        owner: Some(crate::tests::AGENT),
+        level: conversations::Level::All,
+    };
+    assert_eq!(
+        hearing(crate::dm_channel_id(1, crate::tests::AGENT)),
+        Some(the_agent_hears_it_whole)
+    );
+    assert_eq!(hearing(crate::dm_channel_id(1, 2)), None, "two people");
+    assert_eq!(hearing("general".into()), None, "not a direct room");
 }

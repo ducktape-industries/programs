@@ -278,6 +278,24 @@ pub(crate) fn hearing() -> Query {
     Query::Hearing { resource: folder() }
 }
 
+pub(crate) fn hears() -> Query {
+    Query::Hears {
+        resource: room(),
+        accounts: vec![15, 21],
+    }
+}
+
+pub(crate) fn hearers() -> Query {
+    Query::Hearers {
+        resource: room(),
+        page: twenty(),
+    }
+}
+
+pub(crate) fn last_responders() -> Query {
+    Query::LastResponders { page: twenty() }
+}
+
 pub(crate) fn register_part_label() -> Op {
     Op::RegisterPartLabel {
         part_label: Tags {

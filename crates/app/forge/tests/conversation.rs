@@ -210,7 +210,11 @@ fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
         Some("forge/project/change/1")
     );
     assert_eq!(opening.by, Some(person(OWNER)));
-    assert_eq!(opening.text, None);
+    assert_eq!(
+        opening.text.as_deref(),
+        Some("<@12>"),
+        "the reviewer it asks moves next"
+    );
 }
 
 #[test]
@@ -306,6 +310,34 @@ fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
     );
     assert_eq!(review.by, Some(person(WRITER)));
     assert_eq!(review.text.as_deref(), Some("Reads right."));
+}
+
+#[test]
+fn an_approval_tags_the_author_before_its_words_and_a_change_with_no_reviewer_tags_no_one() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, vec![person(WRITER)]);
+    let review = Op::ReviewSubmit {
+        repo: REPO.into(),
+        n: 1,
+        review: forge::ReviewDraft {
+            commit_oid: feature.to_hex(),
+            base_oid: None,
+            verdict: forge::Verdict::Approve,
+            body: "Reads right.".into(),
+            comments: Vec::new(),
+        },
+    };
+    act(&sandbox, WRITER, &review).unwrap();
+    let notices = told(&heard(&sandbox));
+    let approval = notices.last().expect("the approval's notice");
+    assert_eq!(approval.text.as_deref(), Some("<@11>\nReads right."));
+    let unreviewed = talked();
+    opened(&unreviewed, Vec::new());
+    let [opening] = told(&heard(&unreviewed))
+        .try_into()
+        .ok()
+        .expect("one notice");
+    assert_eq!(opening.text, None);
 }
 
 #[test]

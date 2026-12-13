@@ -191,6 +191,22 @@ impl Event {
         }
     }
 
+    fn passes_to(&self, change: &Change) -> Vec<Principal> {
+        match self {
+            Event::Opened => change.reviewers.clone(),
+            Event::Requested { reviewers } => reviewers.clone(),
+            Event::Reviewed {
+                verdict: Verdict::Approve | Verdict::RequestChanges,
+                ..
+            } => vec![change.author.clone()],
+            Event::Reviewed { .. }
+            | Event::Closed
+            | Event::Merged
+            | Event::NewHead { .. }
+            | Event::Left { .. } => Vec::new(),
+        }
+    }
+
     fn concerns(
         &self,
         ctx: &QueryCtx,
@@ -351,10 +367,38 @@ fn post(
         message_id: next_notice(ctx)?,
         notice,
         by: by.cloned(),
-        text: event.text(),
+        text: tagging_who_moves_next(&event, change, actor),
     };
     ctx.emit(conversations::PROGRAM, &line, Wanted::Wanted);
     Ok(())
+}
+
+fn tagging_who_moves_next(
+    event: &Event,
+    change: &Change,
+    actor: Option<&Principal>,
+) -> Option<String> {
+    let acted = actor.and_then(Principal::account);
+    let mut moving_next: Vec<AccountNumber> = Vec::new();
+    for account in event
+        .passes_to(change)
+        .iter()
+        .filter_map(Principal::account)
+    {
+        let not_yet_tagged = !moving_next.contains(&account);
+        let did_not_act = Some(account) != acted;
+        let tags_it = not_yet_tagged && did_not_act;
+        if tags_it {
+            moving_next.push(account);
+        }
+    }
+    let tags: Vec<String> = moving_next
+        .iter()
+        .map(|account| format!("<@{account}>"))
+        .collect();
+    let tagged = (!tags.is_empty()).then(|| tags.join(" "));
+    let said: Vec<String> = tagged.into_iter().chain(event.text()).collect();
+    (!said.is_empty()).then(|| said.join("\n"))
 }
 
 fn next_notice(ctx: &ExecCtx) -> Result<String, Error> {

@@ -7,9 +7,8 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{HEARING, LISTENERS, LISTENING, NOTICES};
-use crate::turn::Hears;
-use crate::{Notices, Resource, Tags};
+use crate::state::{FOLLOWING, HEARING, LISTENERS, LISTENING, NOTICES};
+use crate::{Notices, PageRequest, PageResponse, Resource, Tags};
 
 #[derive(
     BorshSerialize,
@@ -43,6 +42,50 @@ pub enum Level {
 pub struct Hearing {
     pub owner: Option<AccountNumber>,
     pub level: Level,
+}
+
+/// What an account hears in a place, by its own choice there or by the place's default.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+)]
+pub enum Hears {
+    /// It chose Listen: every top-level post.
+    Listens,
+    /// It owns the place and hears it whole by the place's default.
+    Whole,
+    /// It chose nothing there and hears its mentions.
+    Unchosen,
+    /// It chose mentions only.
+    Mentions,
+    /// It turned the place off.
+    Off,
+}
+
+/// An account that hears a resource's top level, with what it hears there.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Hearer {
+    pub account: AccountNumber,
+    pub hears: Hears,
+    pub listening: bool,
 }
 
 pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
@@ -171,4 +214,53 @@ pub(crate) fn listening(
     }
     listening.extend(chose.into_iter().map(|(_, account)| account));
     Ok(listening)
+}
+
+pub(crate) fn hears_each(
+    ctx: &QueryCtx,
+    root_key: &str,
+    accounts: &[AccountNumber],
+) -> Result<Vec<(AccountNumber, Hears)>, Error> {
+    let stated = stated(ctx, root_key)?;
+    let mut heard = Vec::new();
+    for &account in accounts {
+        heard.push((account, hears(ctx, account, root_key, stated.as_ref())?));
+    }
+    Ok(heard)
+}
+
+pub(crate) fn hearers(
+    ctx: &QueryCtx,
+    root_key: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<Hearer>, Error> {
+    let stated = stated(ctx, root_key)?;
+    let listening_in_order = listening(ctx, root_key, u64::MAX, stated.as_ref())?;
+    let resource_key = crate::address::resource_key(root_key).to_owned();
+    let following = FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))?;
+    let only_following: Vec<AccountNumber> = following
+        .into_iter()
+        .map(|(_, account)| account)
+        .filter(|account| !listening_in_order.contains(account))
+        .collect();
+    let in_order: Vec<(AccountNumber, bool)> = (listening_in_order.iter())
+        .map(|&account| (account, true))
+        .chain(only_following.into_iter().map(|account| (account, false)))
+        .collect();
+    let scope = PageRequest::scope_of(&resource_key);
+    let asked = page.listing(ctx, scope)?.slice(&in_order)?;
+    let mut items = Vec::new();
+    for (account, listening) in asked.items {
+        let hears = hears(ctx, account, root_key, stated.as_ref())?;
+        items.push(Hearer {
+            account,
+            hears,
+            listening,
+        });
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items,
+        next: asked.next,
+    })
 }

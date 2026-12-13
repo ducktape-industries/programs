@@ -1,12 +1,13 @@
 //! What chat answers conversations about its rooms (who reads and posts in each, the room and seq
 //! a chat link names) and what it does as a write lands in one: seat its author and whom it
 //! mentions, and send the write over the room's link.
-use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized};
+use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized, unexpected_reply};
 use borsh::BorshSerialize;
 use conversations::{Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told};
+use identity_contract as role;
 
 use crate::state::{CHANNELS, MEMBERS};
-use crate::{ChannelRow, Op, Query, Reply, is_direct, rules};
+use crate::{ChannelRow, Op, Query, Reply, dm_peers, is_direct, rules};
 
 pub const ROOM: &str = "room";
 const CONVERSATIONS: &str = conversations::PROGRAM;
@@ -113,8 +114,20 @@ pub fn address_of_root_key(root_key: &str) -> conversations::Address {
         .unwrap_or_else(|| conversations::Address::of(resource(root_key)))
 }
 
+pub(crate) fn hearing_tags() -> Tags {
+    tags(
+        &Query::Hearing {
+            kind: String::new(),
+            id: String::new(),
+        },
+        &Reply::Hearing(None),
+    )
+}
+
 pub(crate) fn register(ctx: &ExecCtx) {
     send(ctx, &conversations::Op::Register { hooks: hooks() });
+    let hearing = hearing_tags();
+    send(ctx, &conversations::Op::RegisterHearing { hearing });
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
@@ -260,4 +273,40 @@ pub(crate) fn label(
         title: room.name,
         path: vec![room.id],
     }))
+}
+
+pub(crate) fn hearing(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+) -> Result<Option<conversations::Hearing>, Error> {
+    let is_a_room = kind == ROOM;
+    let Some((one, other)) = dm_peers(id).filter(|_| is_a_room) else {
+        return Ok(None);
+    };
+    let mut agents = Vec::new();
+    for peer in [one, other] {
+        if is_an_agent(ctx, peer)? {
+            agents.push(peer);
+        }
+    }
+    let [agent] = agents[..] else {
+        return Ok(None);
+    };
+    Ok(Some(conversations::Hearing {
+        owner: Some(agent),
+        level: conversations::Level::All,
+    }))
+}
+
+fn is_an_agent(ctx: &QueryCtx, account: role::AccountNumber) -> Result<bool, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = role::Query::Profile { number: account };
+    match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
+        role::Reply::Profile(profile) => Ok(matches!(
+            profile.map(|profile| profile.kind),
+            Some(role::Kind::Program { .. })
+        )),
+        other => Err(unexpected_reply(&identity, "Profile", &other)),
+    }
 }

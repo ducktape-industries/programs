@@ -730,6 +730,25 @@
       }
     ],
     [
+      "Hearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "level",
+                "Level"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Held",
       {
         "struct": {
@@ -931,6 +950,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Level",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "Level__All"
+            ],
+            [
+              1,
+              "Mentions",
+              "Level__Mentions"
+            ],
+            [
+              2,
+              "Off",
+              "Level__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Level__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Off",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2421,6 +2489,26 @@
       }
     ],
     [
+      "Option<Hearing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Hearing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Label>",
       {
         "enum": {
@@ -3401,6 +3489,11 @@
               65,
               "Member",
               "Query__Member"
+            ],
+            [
+              66,
+              "Hearing",
+              "Query__Hearing"
             ]
           ]
         }
@@ -3491,6 +3584,25 @@
     ],
     [
       "Query__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hearing",
       {
         "struct": {
           "fields": {
@@ -3905,6 +4017,11 @@
               64,
               "Member",
               "Reply__Member"
+            ],
+            [
+              65,
+              "Hearing",
+              "Reply__Hearing"
             ]
           ]
         }
@@ -3965,6 +4082,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hearing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Hearing>"
             ]
           }
         }

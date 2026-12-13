@@ -1,7 +1,7 @@
 //! The hearing rule: a resource program's hearing hook makes its owner hear every top-level post
 //! at the resource and its parts, until it chooses otherwise there; a poster hears by mentions.
 use super::*;
-use crate::{Level, Notices};
+use crate::{Hearer, Hears, Level, Notices, PageRequest};
 
 fn block(id: &str) -> Address {
     Address::at(room(GENERAL), vec![Part::new("block", id)])
@@ -122,4 +122,104 @@ fn hearing_answers_what_the_resources_program_states_and_null_without_a_hook() {
         level: Level::All,
     };
     assert_eq!(stated.ask(asked()), Reply::Hearing(Some(owner)));
+}
+
+#[test]
+fn hears_answers_each_accounts_own_choice_over_the_places_default() {
+    let mut talk = hearing_by_default();
+    talk.ok(
+        &CY,
+        Op::Listen {
+            resource: room(GENERAL),
+            listening: true,
+        },
+    );
+    talk.ok(
+        &BO,
+        Op::SetNotices {
+            resource: room(GENERAL),
+            notices: Some(Notices::Off),
+        },
+    );
+    let asked = Query::Hears {
+        resource: room(GENERAL),
+        accounts: vec![1, 2, 3, 4],
+    };
+    let heard = vec![
+        (1, Hears::Whole),
+        (2, Hears::Off),
+        (3, Hears::Listens),
+        (4, Hears::Unchosen),
+    ];
+    assert_eq!(talk.ask(asked), Reply::Hears(heard));
+}
+
+#[test]
+fn hearers_answer_the_owner_hearing_whole_then_each_listener_a_page_at_a_time() {
+    let mut talk = hearing_by_default();
+    talk.ok(
+        &CY,
+        Op::Listen {
+            resource: room(GENERAL),
+            listening: true,
+        },
+    );
+    let asked = |after| Query::Hearers {
+        resource: room(GENERAL),
+        page: PageRequest {
+            after,
+            limit: Some(1),
+        },
+    };
+    let Reply::Hearers(first) = talk.ask(asked(None)) else {
+        panic!("hearers answer Hearers");
+    };
+    let owner = Hearer {
+        account: 1,
+        hears: Hears::Whole,
+        listening: true,
+    };
+    assert_eq!(first.items, vec![owner]);
+    let Reply::Hearers(second) = talk.ask(asked(first.next)) else {
+        panic!("hearers answer Hearers");
+    };
+    let listener = Hearer {
+        account: 3,
+        hears: Hears::Listens,
+        listening: true,
+    };
+    assert_eq!(second.items, vec![listener]);
+    assert_eq!(second.next, None);
+}
+
+#[test]
+fn last_responders_answer_each_place_an_agent_last_wrote_in_a_page_at_a_time() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    let agent = AGENT;
+    talk.ok(
+        &Principal::Account(agent),
+        Op::Post {
+            at: Address::of(room(GENERAL)),
+            message_id: "by-the-agent".into(),
+            blocks: parse_message("done"),
+            in_timeline: false,
+        },
+    );
+    let Reply::LastResponders(page) = talk.ask(Query::LastResponders {
+        page: PageRequest {
+            after: None,
+            limit: Some(10),
+        },
+    }) else {
+        panic!("LastResponders answers LastResponders");
+    };
+    let answered: Vec<(Option<u64>, u64)> = (page.items.iter())
+        .map(|last| (last.thread, last.agent))
+        .collect();
+    assert!(answered.contains(&(None, agent)), "{answered:?}");
+    assert!(
+        page.items
+            .iter()
+            .all(|last| last.at.resource == room(GENERAL))
+    );
 }

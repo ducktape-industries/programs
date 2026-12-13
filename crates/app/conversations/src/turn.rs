@@ -15,19 +15,7 @@ pub enum Who {
     Other,
 }
 
-/// What an agent hears in a place, by its own choice or by the place's default.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hears {
-    /// It chose Listen: every top-level post.
-    Listens,
-    Whole,
-    /// It chose nothing there.
-    Unchosen,
-    /// It chose mentions only.
-    Mentions,
-    /// It turned the place off.
-    Off,
-}
+pub use crate::hearing::Hears;
 
 /// The facts of one new message.
 #[derive(Clone, Copy, Debug)]

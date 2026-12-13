@@ -197,6 +197,8 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::PartHeads { resource, .. }
         | Query::Archived { resource, .. }
         | Query::Hearing { resource }
+        | Query::Hears { resource, .. }
+        | Query::Hearers { resource, .. }
         | Query::PlaceOf { object: resource } => names.resource(resource),
         Query::TagSearch { resource, .. } | Query::TextSearch { resource, .. } => {
             names.resources(resource.iter_mut())
@@ -229,6 +231,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Reached { .. }
         | Query::OwedResponses { .. }
         | Query::OwedFor { .. }
+        | Query::LastResponders { .. }
         | Query::Renamed { .. } => Ok(()),
     }
 }
@@ -305,6 +308,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Reached(_)
         | Reply::Answering(_)
         | Reply::Misplaced(_)
-        | Reply::Renamed(_) => Ok(()),
+        | Reply::Renamed(_)
+        | Reply::Hears(_)
+        | Reply::Hearers(_)
+        | Reply::LastResponders(_) => Ok(()),
     }
 }

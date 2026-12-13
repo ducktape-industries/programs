@@ -4,14 +4,16 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract as role;
+use serde::{Deserialize, Serialize};
 
 use crate::state::{
     FOLLOWING, LAST_RESPONDERS, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING,
 };
 use crate::{
-    AccountChoice, AccountNumber, Followed, MsgRow, Notices, PageRequest, PageResponse, Principal,
-    Resource,
+    AccountChoice, AccountNumber, Address, Followed, MsgRow, Notices, PageRequest, PageResponse,
+    Principal, Resource,
 };
 
 pub(crate) fn resources<T>(
@@ -269,6 +271,48 @@ fn hold(
 pub(crate) fn last_responder(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<AccountNumber>, Error> {
     let part = (row.root_key.clone(), row.thread);
     Ok(LAST_RESPONDERS.get(ctx, &part)?.map(|(agent, _)| agent))
+}
+
+/// The agent that last answered a place: its address, the thread it answered in (none for the
+/// top level) and the seq of the message that made it so.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct LastResponder {
+    pub at: Address,
+    pub thread: Option<u64>,
+    pub agent: AccountNumber,
+    pub seq: u64,
+}
+
+pub(crate) fn last_responders(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<LastResponder>, Error> {
+    let rows = LAST_RESPONDERS.range(ctx, page)?;
+    let items = (rows.items.into_iter())
+        .filter_map(|((root_key, thread), (agent, seq))| {
+            Some(LastResponder {
+                at: Address::of_root_key(&root_key)?,
+                thread,
+                agent,
+                seq,
+            })
+        })
+        .collect();
+    Ok(PageResponse {
+        height: rows.height,
+        items,
+        next: rows.next,
+    })
 }
 
 pub(crate) fn followed(

@@ -45,10 +45,18 @@ with its page's `[block:<id>]` part).
 A program may also say who hears its resources by default with `RegisterHearing { hearing }`,
 sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
 conversations asks it on each post and on each unread count, and reads none: a program that
-registered no hearing states no default (pages answers a page's maker at All; chat registers
-none). `Query::Hearing { resource }` brokers that hook for readers such as harness, which tells
-an agent's manager when its turn ends with nothing pending on an open place the agent owns.
-Each registration replaces the program's whole one.
+registered no hearing states no default (pages answers a page's maker at All; chat answers a
+direct room's one agent peer at All). `Query::Hearing { resource }` brokers that hook for readers
+such as harness, which tells an agent's manager when its turn ends with nothing pending on an
+open place the agent owns. Each registration replaces the program's whole one.
+`Query::Hears { resource, accounts }` answers what each account hears at a resource (`Hears`:
+`Listens` where it chose Listen, `Whole` where the default makes it the owner hearing all,
+`Unchosen`, `Mentions` or `Off`), its own choice over that default, and
+`Query::Hearers { resource, page }` lists who hears the resource's top level a page at a time:
+those hearing every top-level post first (`listening`: the owner hearing it whole, then each
+listener in the order it chose), then each account following it, each with what it hears.
+`Query::LastResponders { page }` lists, a page at a time, the last agent to answer each place
+(`LastResponder { at, thread, agent, seq }`), so harness takes them over in one stream.
 
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it

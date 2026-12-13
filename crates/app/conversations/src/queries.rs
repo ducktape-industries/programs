@@ -309,7 +309,10 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Misplaced(_)
         | Reply::Owed(_)
         | Reply::Place(_)
-        | Reply::Renamed(_) => vec![],
+        | Reply::Renamed(_)
+        | Reply::Hears(_)
+        | Reply::Hearers(_)
+        | Reply::LastResponders(_) => vec![],
     }
 }
 

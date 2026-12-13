@@ -609,6 +609,22 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
             vec![],
         ),
+        Query::Hears { resource, accounts } => (
+            Reply::Hears(crate::hearing::hears_each(
+                ctx,
+                &key(&resource)?,
+                &accounts,
+            )?),
+            vec![],
+        ),
+        Query::Hearers { resource, page } => (
+            Reply::Hearers(crate::hearing::hearers(ctx, &key(&resource)?, &page)?),
+            vec![],
+        ),
+        Query::LastResponders { page } => (
+            Reply::LastResponders(crate::listen::last_responders(ctx, &page)?),
+            vec![],
+        ),
         Query::Answering {
             resource,
             thread,

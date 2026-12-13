@@ -289,6 +289,9 @@ pub enum Query {
         channel_id: String,
         principal: Principal,
     } = 65,
+    #[ask(Reply::Hearing(Option<conversations::Hearing>))]
+    #[tool_query(description = "For conversations: who hears a room by default: a direct room's one agent peer, hearing it whole; null for any other room.", example = examples::hearing)]
+    Hearing { kind: String, id: String } = 66,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -313,6 +316,7 @@ pub enum Reply {
     Label(Option<conversations::Label>) = 62,
     Holds(bool) = 63,
     Member(Option<MemberRow>) = 64,
+    Hearing(Option<conversations::Hearing>) = 65,
 }
 
 #[derive(
