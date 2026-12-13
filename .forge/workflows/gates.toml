@@ -7,9 +7,6 @@ name = "gates"
 
 [on]
 
-[notify]
-channel = "ci"
-
 [[jobs]]
 id = "fmt"
 runs-on = ["pods"]

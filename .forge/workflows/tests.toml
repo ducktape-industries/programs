@@ -6,9 +6,6 @@ name = "tests"
 [on]
 push = ["main"]
 
-[notify]
-channel = "ci"
-
 [[jobs]]
 id = "crates"
 runs-on = ["pods"]
