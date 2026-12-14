@@ -5,6 +5,8 @@
 use super::*;
 use view::wire;
 
+mod model_accounts;
+
 fn phone(net: Net, me: u64) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, me);
     cx.simulate_touch(true);

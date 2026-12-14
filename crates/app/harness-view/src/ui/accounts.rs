@@ -1,7 +1,6 @@
-//! The model accounts screen, desktop and phone alike: each account model holds, in the order it asks
-//! them (whose, its node's word, the owners group's Up and Down), the add form with the node it
-//! goes to and the pasted code, and the provider pick the setup forms draw from the same accounts.
-use view::design::{Ladder, size, space};
+//! Model accounts: both layouts get the same ordered rows, actions and form. The desktop arranges
+//! them here; the phone owns its page. Setup picks a provider from the same accounts.
+use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -51,15 +50,26 @@ fn state_words(state: &model::State) -> (String, bool) {
     }
 }
 
-fn input(field: Input, theme: &Theme) -> Input {
+fn input(field: Input, theme: &Theme, ladder: &Ladder) -> Input {
     field
-        .h(size::CONTROL)
+        .h(ladder.control)
         .w_full()
         .px(space::SM)
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.background)
         .text_color(theme.foreground)
+}
+
+pub(super) struct Row {
+    pub key: String,
+    pub name: String,
+    pub added: String,
+    pub state: Div,
+    pub again: Option<AnyElement>,
+    pub up: Option<AnyElement>,
+    pub down: Option<AnyElement>,
+    pub remove: AnyElement,
 }
 
 fn row(
@@ -69,7 +79,7 @@ fn row(
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
+) -> Row {
     let name = account.name.clone();
     let key = format!("{}-{name}", account.provider);
     let (words, wrong) = state_words(&account.state);
@@ -87,6 +97,7 @@ fn row(
             pressing(Press::Again(account.clone()), cx),
         )
         .kind(design::Kind::Primary)
+        .into_any_element()
     });
     let remove = design::button(
         SharedString::from(format!("account-remove-{key}")),
@@ -95,29 +106,42 @@ fn row(
         theme,
         pressing(Press::Remove(account.provider.clone(), name.clone()), cx),
     )
-    .kind(design::Kind::Quiet);
-    let up = up.map(|at| {
+    .kind(design::Kind::Quiet)
+    .small()
+    .into_any_element();
+    let mut movement = |id, label: &'static str, at| {
         design::button(
-            SharedString::from(format!("account-up-{key}")),
-            "Up",
+            SharedString::from(format!("account-{id}-{key}")),
+            label,
             ladder,
             theme,
             pressing(Press::Move(account.provider.clone(), name.clone(), at), cx),
         )
         .kind(design::Kind::Quiet)
-    });
-    let down = down.map(|at| {
-        design::button(
-            SharedString::from(format!("account-down-{key}")),
-            "Down",
-            ladder,
-            theme,
-            pressing(Press::Move(account.provider.clone(), name.clone(), at), cx),
-        )
-        .kind(design::Kind::Quiet)
-    });
+        .small()
+        .into_any_element()
+    };
+    let up = up.map(|at| movement("up", "Up", at));
+    let down = down.map(|at| movement("down", "Down", at));
+    Row {
+        key,
+        name,
+        added: format!(
+            "{} · added by {}",
+            account.provider,
+            owner_words(account, me)
+        ),
+        state,
+        again,
+        up,
+        down,
+        remove,
+    }
+}
+
+fn desktop(row: Row, theme: &Theme) -> Stateful<Div> {
     div()
-        .id(SharedString::from(format!("account-{key}")))
+        .id(SharedString::from(format!("account-{}", row.key)))
         .flex()
         .flex_wrap()
         .items_center()
@@ -131,21 +155,51 @@ fn row(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(design::mono(name).font_weight(FontWeight::MEDIUM))
-                .child(caption(
-                    format!(
-                        "{} · added by {}",
-                        account.provider,
-                        owner_words(account, me)
-                    ),
-                    theme,
-                )),
+                .child(design::mono(row.name).font_weight(FontWeight::MEDIUM))
+                .child(caption(row.added, theme)),
         )
-        .child(state)
-        .children(again)
-        .children(up)
-        .children(down)
-        .child(remove)
+        .child(row.state)
+        .children(row.again)
+        .children(row.up)
+        .children(row.down)
+        .child(row.remove)
+}
+
+fn choices(
+    id: &'static str,
+    label: &'static str,
+    ladder: &Ladder,
+    theme: &Theme,
+    picked: Option<usize>,
+    options: impl IntoIterator<Item = (ElementId, SharedString)>,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    if !ladder.touch {
+        return design::segmented(id, label, ladder, theme, picked, options, on_pick);
+    }
+    let on_pick = std::rc::Rc::new(on_pick);
+    let active = picked.unwrap_or(0);
+    let rows: Vec<_> = options
+        .into_iter()
+        .enumerate()
+        .map(|(index, (id, words))| {
+            let select = on_pick.clone();
+            let row = pick(id, Some(index) == picked, theme, ladder)
+                .justify_center()
+                .child(div().min_w_0().child(words))
+                .on_click(move |_, window, app| select(index, window, app));
+            design::item(row, Role::RadioButton, index == active)
+        })
+        .collect();
+    design::composite(id, Role::RadioGroup, label)
+        .wrap()
+        .active(active, rows.len())
+        .on_move(move |index, window, app| on_pick(index, window, app))
+        .build()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .children(rows)
 }
 
 fn node_choice(
@@ -176,7 +230,7 @@ fn node_choice(
     }
     let here = placed.here.clone();
     let chosen = draft.chosen();
-    design::segmented(
+    choices(
         "account-node",
         "Node that holds it",
         ladder,
@@ -197,7 +251,8 @@ fn node_choice(
 
 fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Div {
     let draft = &view.accounts;
-    let kinds = design::segmented(
+    let line = || div().flex().when(ladder.touch, |line| line.flex_col());
+    let kinds = choices(
         "account-kind",
         "Kind",
         ladder,
@@ -218,6 +273,7 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         input(
             Input::new("account-key", &draft.key, "API key").secure(true),
             theme,
+            ladder,
         )
         .placeholder("sk-…")
     });
@@ -240,6 +296,7 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .child(input(
                 Input::new("account-pasted", &draft.pasted, "Code"),
                 theme,
+                ladder,
             ))
             .child(
                 design::button(
@@ -251,7 +308,7 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
                 )
                 .kind(design::Kind::Primary),
             ),
-        None => div().flex().child(
+        None => line().child(
             design::button(
                 "account-add",
                 "Continue",
@@ -270,13 +327,97 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         .flex()
         .flex_col()
         .gap(space::LG)
-        .child(design::heading("account-form", heading, 2, theme))
+        .child(
+            design::heading("account-form", heading, 2, theme)
+                .when(ladder.touch, |heading| heading.text_type(ladder.body)),
+        )
         .when(draft.again.is_none(), |form| {
-            form.child(div().flex().child(kinds))
+            form.child(line().child(kinds))
         })
-        .child(div().flex().child(node))
+        .child(line().child(node))
         .children(key)
         .child(next)
+}
+
+pub(super) struct Contents {
+    pub add: Option<AnyElement>,
+    pub list: AnyElement,
+    pub problem: Option<Stateful<Div>>,
+    pub form: Option<Div>,
+}
+
+pub(super) fn contents(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+    layout: impl Fn(Row) -> Stateful<Div>,
+) -> Contents {
+    let draft = &view.accounts;
+    let message = |line: Stateful<Div>| {
+        line.when(ladder.touch, |line| {
+            line.px(space::BLOCK).text_type(ladder.secondary)
+        })
+        .into_any_element()
+    };
+    let list = match &draft.held {
+        Loadable::Ready(held) | Loadable::Reloading(held, ..) => {
+            let moves = moves(&held.accounts, held.orders);
+            let rows: Vec<Stateful<Div>> = view::keyed(&held.accounts, |account| {
+                format!("held-{}-{}", account.provider, account.name)
+            })
+            .zip(moves)
+            .map(|((_, account), moves)| layout(row(account, moves, view.me, cx, theme, ladder)))
+            .collect();
+            div()
+                .flex()
+                .flex_col()
+                .when(!ladder.touch, |list| list.gap(space::SM))
+                .when(held.accounts.is_empty(), |body| {
+                    body.child(message(
+                        caption("No model account yet.", theme).id("accounts-empty"),
+                    ))
+                })
+                .children(rows)
+                .into_any_element()
+        }
+        Loadable::Failed(refusal) => {
+            message(caption(design::sentence(refusal), theme).id("accounts-refused"))
+        }
+        Loadable::Idle | Loadable::Loading(_) => {
+            message(design::quiet("Reading…", theme).id("accounts-loading"))
+        }
+    };
+    let add = view.me.map(|_| {
+        let label = match (ladder.touch, draft.shown) {
+            (true, true) => "Cancel",
+            _ => "Add an account…",
+        };
+        design::button(
+            "accounts-add",
+            label,
+            ladder,
+            theme,
+            pressing(Press::Toggle, cx),
+        )
+        .into_any_element()
+    });
+    let problem = draft.problem.clone().map(|problem| {
+        div()
+            .id("accounts-problem")
+            .text_color(theme.danger)
+            .child(problem)
+    });
+    let form = view
+        .me
+        .filter(|_| draft.shown)
+        .map(|_| form(view, cx, theme, ladder));
+    Contents {
+        add,
+        list,
+        problem,
+        form,
+    }
 }
 
 pub(crate) fn section(
@@ -285,40 +426,7 @@ pub(crate) fn section(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let draft = &view.accounts;
-    let body = match &draft.held {
-        Loadable::Ready(held) | Loadable::Reloading(held, ..) => {
-            let moves = moves(&held.accounts, held.orders);
-            let rows: Vec<Stateful<Div>> = view::keyed(&held.accounts, |account| {
-                format!("held-{}-{}", account.provider, account.name)
-            })
-            .zip(moves)
-            .map(|((_, account), moves)| row(account, moves, view.me, cx, theme, ladder))
-            .collect();
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .when(held.accounts.is_empty(), |body| {
-                    body.child(caption("No model account yet.", theme))
-                })
-                .children(rows)
-                .into_any_element()
-        }
-        Loadable::Failed(refusal) => caption(design::sentence(refusal), theme)
-            .id("accounts-refused")
-            .into_any_element(),
-        Loadable::Idle | Loadable::Loading(_) => design::quiet("Reading…", theme)
-            .id("accounts-loading")
-            .into_any_element(),
-    };
-    let add = design::button(
-        "accounts-add",
-        "Add an account…",
-        ladder,
-        theme,
-        pressing(Press::Toggle, cx),
-    );
+    let content = contents(view, cx, theme, ladder, |row| desktop(row, theme));
     div()
         .flex()
         .flex_col()
@@ -344,20 +452,11 @@ pub(crate) fn section(
                         .child(caption(ABOUT, theme))
                         .child(caption(ORDER, theme)),
                 )
-                .children(view.me.map(|_| add)),
+                .children(content.add),
         )
-        .child(body)
-        .children(draft.problem.clone().map(|problem| {
-            div()
-                .id("accounts-problem")
-                .text_color(theme.danger)
-                .child(problem)
-        }))
-        .children(
-            view.me
-                .filter(|_| draft.shown)
-                .map(|_| form(view, cx, theme, ladder)),
-        )
+        .child(content.list)
+        .children(content.problem)
+        .children(content.form)
         .into_any_element()
 }
 
