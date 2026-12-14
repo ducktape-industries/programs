@@ -149,7 +149,7 @@ pub enum Op {
         address: String,
         folders: Vec<String>,
     },
-    #[tool_op(description = "Move the workspace's order out of the table that kept each level's folders apart from its entries into the one order of folders and entries, the store's page of rows a run, keeping every level as it showed (its folders, then its entries), and book the next run for the next block while rows remain. Until it ends, every op and the level and holds queries are refused, naming this op. Returns true once nothing is left to move. Anyone may send it, again or at once: it moves only what is left.", returns = bool, example = crate::examples::migrate_order)]
+    #[tool_op(description = "Retired, and refused: it once moved each level's rows, kept with the folders apart from the entries, into the one order of folders and entries; its place is kept so its number is never reused.", example = crate::examples::migrate_order)]
     MigrateOrder,
 }
 
@@ -167,8 +167,8 @@ pub enum Op {
 #[ask(Hierarchy)]
 pub enum Query {
     #[ask(Reply::Level(PageResponse<Placed>))]
-    #[reads(state::ORDER, state::LEVELS, state::FOLDERS, state::ENTRIES)]
-    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused, and so is every level while migrate_order has rows left to move.", example = crate::examples::level)]
+    #[reads(state::ORDER, state::FOLDERS, state::ENTRIES)]
+    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused.", example = crate::examples::level)]
     Level { parent: Parent, page: PageRequest },
     #[ask(Reply::Where(Vec<(String, Option<Parent>)>))]
     #[reads(state::ENTRIES, state::FOLDERS)]
@@ -179,8 +179,8 @@ pub enum Query {
     #[tool_query(description = "One folder by number; null for none.", example = crate::examples::folder)]
     Folder { folder: FolderId },
     #[ask(Reply::Holds(Vec<(String, bool)>))]
-    #[reads(state::ORDER, state::LEVELS)]
-    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not. Refused while migrate_order has rows left to move.", example = crate::examples::holds)]
+    #[reads(state::ORDER)]
+    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not.", example = crate::examples::holds)]
     Holds { addresses: Vec<String> },
     #[ask(Reply::Arrivals(Arrivals))]
     #[reads(state::ARRIVED, state::LAST_ARRIVAL)]

@@ -56,7 +56,7 @@ impl Program for Hierarchy {
             Op::File { filings } => file(ctx, &filings),
             Op::Unfile { addresses } => unfile(ctx, &addresses),
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
-            Op::MigrateOrder => migrate_order(ctx),
+            Op::MigrateOrder => migrate_order(),
         }
     }
 

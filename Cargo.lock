@@ -3866,7 +3866,6 @@ dependencies = [
  "describe",
  "ducklink",
  "program",
- "scheduler-contract",
  "store",
 ]
 

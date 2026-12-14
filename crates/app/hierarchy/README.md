@@ -49,6 +49,8 @@ Every op is for any account of this network. An account of a linked network (its
   the top, making each missing folder last among its siblings, where a name taken twice leads to
   the folder made first. With no names it files at the top. A view's create dialog and an agent use
   it to place a new resource whose name a person wrote with `/`.
+- `migrate_order`: retired, and refused. It once moved each level's rows, kept with the folders
+  apart from the entries, into the one order; its place is kept so its number is never reused.
 
 A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an entry alike, under
 the same parent; a sibling under another parent is refused. `last` is after everything there, so a
@@ -70,31 +72,17 @@ new folder made last goes after the entries already there.
   it again takes a new one. `limit` 0 answers `last` alone, so a reader starting fresh begins at
   the end without reading what came before.
 
-## Moving the order into one list
-
-Each level once kept its folders apart from its entries (`l/`, keyed by holder, kind, position and
-child), so folders always came first. `migrate_order` moves every row into the one order (`o/`): a
-row's position becomes its kind (folders 0, entries 1) followed by the position it had, so every
-level shows as it did, its folders and then its entries, and the folder's or entry's own row takes
-the same position. A run moves the store's page of rows and, while rows remain, books the next run
-for the next block through the scheduler; it answers true once nothing is left. Anyone may send
-it, again or at once: it moves only what is left. While `l/` holds a row, every op and the `level`
-and `holds` queries are refused with a sentence naming `migrate_order`; `where`, `folder` and
-`arrivals` answer as always.
-
 ## A program's rename
 
 When the roster renames a program, the kernel calls `renamed(from, to)`: every entry whose address
 names `from` takes the same path under `to`, keeping its place, and every entry under an entry that names
 `from` moves under its new address, whether that entry is filed or not: a level keys its rows'
 holder entry by program and rest of path, so one prefix scan finds them all. Each moved entry keeps
-its arrival number under its new address. A rename while `migrate_order` still has rows left moves
-the rows it touches into the one order first, so no row keeps an old address.
+its arrival number under its new address.
 
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
-level's rows in one order (holder, position, child), `l/` the rows as each level kept them before,
-folders apart from entries (holder, kind, position, child), read only by `migrate_order`, `n/` folders by parent and name, `arrived` the last
+level's rows in one order (holder, position, child), `n/` folders by parent and name, `arrived` the last
 arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
 number by program and rest of path.

@@ -1,6 +1,6 @@
 //! What each op checks and writes and each query answers: any account of this network places
 //! folders and entries in one order among their siblings; a folder holding a folder is not deleted,
-//! a deleted folder's entries answer Ungrouped, and the old two-list order moves into the one order.
+//! and a deleted folder's entries answer Ungrouped.
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
 };
@@ -8,25 +8,13 @@ use ::program::{
 use crate::address::{self, Address};
 use crate::order::between;
 use crate::state::{
-    ARRIVAL, ARRIVED, ENTRIES, ENTRY_ROW, FOLDERS, Holder, LAST_ARRIVAL, LEVELS, NAMED, NEXT,
-    ORDER, held_by_entries_of, kept_apart_under_entries_of,
+    ARRIVAL, ARRIVED, ENTRIES, FOLDERS, Holder, LAST_ARRIVAL, NAMED, NEXT, ORDER,
+    held_by_entries_of,
 };
 use crate::{
-    Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, Op, PageRequest, PageResponse,
-    Parent, Placed, Spot, Stamp,
+    Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
+    Placed, Spot, Stamp,
 };
-
-type KeptApart = (Holder, u8, Vec<u8>, Child);
-
-fn in_one_order(ctx: &QueryCtx) -> Result<(), Error> {
-    let kept_apart = LEVELS.scan(ctx, LEVELS.prefix_of(&()).limit(1))?;
-    match kept_apart.is_empty() {
-        true => Ok(()),
-        false => Err(wrong_state(
-            "the workspace is moving each level into one order of folders and entries: send migrate_order until it answers true",
-        )),
-    }
-}
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     let account = ctx.sender_account()?;
@@ -36,7 +24,6 @@ fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
             "the workspace is this network's own: an account of a linked network does not change it",
         ));
     }
-    in_one_order(ctx)?;
     Ok(account)
 }
 
@@ -409,75 +396,10 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
     file_one(ctx, by, &filing)
 }
 
-fn into_one_order(ctx: &ExecCtx, row: KeptApart) -> Result<(), Error> {
-    let (held_by, kind, position, child) = row;
-    LEVELS.remove(
-        ctx,
-        &(held_by.clone(), kind, position.clone(), child.clone()),
-    );
-    let mut in_order = vec![kind];
-    in_order.extend(position);
-    match &child {
-        Child::Folder(folder) => {
-            if let Some(mut row) = FOLDERS.get(ctx, folder)? {
-                row.position = in_order.clone();
-                FOLDERS.put(ctx, folder, &row);
-            }
-        }
-        Child::Entry(address) => {
-            let key = address::read(address)?.key();
-            if let Some(mut row) = ENTRIES.get(ctx, &key)? {
-                row.position = in_order.clone();
-                ENTRIES.put(ctx, &key, &row);
-            }
-        }
-    }
-    ORDER.insert(ctx, &(held_by, in_order, child));
-    Ok(())
-}
-
-fn again_next_block(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
-    let env = ctx.env();
-    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
-    let next = scheduler_contract::Op::Schedule {
-        height: env.height.saturating_add(1),
-        target: env.program.clone(),
-        payload: abi::encode(op),
-    };
-    ctx.emit(scheduler, &next, ::program::Reply::None);
-    Ok(())
-}
-
-pub(crate) fn migrate_order(ctx: &ExecCtx) -> Result<(), Error> {
-    let page = store::LISTED;
-    let kept_apart = LEVELS.scan(ctx, LEVELS.prefix_of(&()).limit(page + 1))?;
-    let rows_remain = kept_apart.len() as u64 > page;
-    for row in kept_apart.into_iter().take(page as usize) {
-        into_one_order(ctx, row)?;
-    }
-    if rows_remain {
-        again_next_block(ctx, &Op::MigrateOrder)?;
-    }
-    ctx.set_return_data(abi::encode(&!rows_remain));
-    Ok(())
-}
-
-fn into_one_order_what_a_rename_moves(ctx: &ExecCtx, from: &str) -> Result<(), Error> {
-    for (_, row) in ENTRIES.scan(ctx, ENTRIES.prefix_of(&from.to_owned()))? {
-        let kept_apart = (
-            holder(&row.parent)?,
-            ENTRY_ROW,
-            row.position,
-            Child::Entry(row.address),
-        );
-        if LEVELS.has(ctx, &kept_apart) {
-            into_one_order(ctx, kept_apart)?;
-        }
-    }
-    for row in LEVELS.scan(ctx, kept_apart_under_entries_of(from))? {
-        into_one_order(ctx, row)?;
-    }
-    Ok(())
+pub(crate) fn migrate_order() -> Result<(), Error> {
+    Err(wrong_state(
+        "each level's folders and entries are in one order already: nothing is left to move",
+    ))
 }
 
 fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -541,7 +463,6 @@ fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), E
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    into_one_order_what_a_rename_moves(ctx, from)?;
     rename_entries(ctx, from, to)?;
     rehome_what_entries_hold(ctx, from, to)
 }
@@ -565,7 +486,6 @@ pub(crate) fn level(
     parent: &Parent,
     page: &PageRequest,
 ) -> Result<PageResponse<Placed>, Error> {
-    in_one_order(ctx)?;
     if let Parent::Folder(folder) = parent {
         stored_folder(ctx, *folder)?;
     }
@@ -607,7 +527,6 @@ fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
 }
 
 pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(String, bool)>, Error> {
-    in_one_order(ctx)?;
     addresses
         .iter()
         .map(|held| Ok((held.clone(), holds_entries(ctx, held)?)))
