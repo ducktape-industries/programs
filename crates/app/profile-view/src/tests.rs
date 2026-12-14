@@ -1,0 +1,212 @@
+use super::*;
+use std::cell::Cell;
+use std::rc::Rc;
+use view::testing::{TestAppContext, TestNotifier};
+
+fn entries(digest: Option<Digest>) -> profile::Reply {
+    let entry = digest.map(|digest| profile::Entry {
+        value: profile::Value::Blob {
+            id: BlobId::Sha256(digest),
+            media: "image/png".into(),
+        },
+        set_by: 1,
+        height: 2,
+    });
+    profile::Reply::Entries(vec![(LOGO.into(), entry)])
+}
+
+#[test]
+fn the_unopened_view_publishes_replacements_and_removal_to_a_capable_host() {
+    let mut cx = TestNotifier::<Mark>::new();
+    let host = cx.host();
+    host.handle::<HostMethods>(|_| {
+        Ok(Hosted {
+            kinds: vec![HostNetworkMark::KIND.into()],
+            ..Default::default()
+        })
+    });
+    host.handle::<HostNetworkMark>(|_| Ok(()));
+    let logo = Rc::new(Cell::new(Some([1; 32])));
+    let read = logo.clone();
+    host.handle::<Query<Profile>>(move |query| {
+        assert_eq!(
+            query,
+            profile::Query::Entries {
+                names: vec![LOGO.into()]
+            }
+        );
+        Ok(entries(read.get()))
+    });
+    let changes = host.stream::<Changes<Profile>>();
+    cx.start();
+    cx.run_until_parked();
+    for digest in [Some([2; 32]), None] {
+        logo.set(digest);
+        changes.send(None);
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        host.requests::<HostNetworkMark>(),
+        [Some([1; 32]), Some([2; 32]), None]
+    );
+}
+
+#[test]
+fn an_older_host_is_not_asked_for_a_mark() {
+    let mut cx = TestNotifier::<Mark>::new();
+    let host = cx.host();
+    host.handle::<HostMethods>(|_| Ok(Hosted::default()));
+    cx.start();
+    cx.run_until_parked();
+    assert!(host.requests::<HostNetworkMark>().is_empty());
+    assert!(host.requests::<Query<Profile>>().is_empty());
+}
+
+fn applied() -> Submitted {
+    Submitted::Applied {
+        frame: [1; 32],
+        until: 0,
+        output: Vec::new(),
+    }
+}
+
+fn opened(member: bool, supported: bool) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    let host = cx.host();
+    host.handle::<Query<Profile>>(move |query| {
+        Ok(match query {
+            profile::Query::Kinds => profile::Reply::Kinds(if supported {
+                vec![(
+                    LOGO.into(),
+                    profile::Kind::Blob {
+                        media: "image/".into(),
+                    },
+                )]
+            } else {
+                vec![]
+            }),
+            profile::Query::Owners => profile::Reply::Owners(Some(3)),
+            profile::Query::Entries { .. } => entries(Some([1; 32])),
+            other => panic!("{other:?}"),
+        })
+    });
+    host.handle::<Query<ownership::Contract>>(move |query| {
+        assert_eq!(
+            query,
+            ownership::Query::InGroup {
+                group: 3,
+                account: 1
+            }
+        );
+        Ok(ownership::Reply::InGroup(member))
+    });
+    host.handle::<FilePick>(|pick| {
+        assert!(!pick.multiple);
+        Ok(vec![Picked {
+            name: "logo.png".into(),
+            file: 7,
+            size: 42,
+        }])
+    });
+    host.handle::<Submit<Profile>>(|_| Ok(applied()));
+    host.handle::<Submit<blobs::Blobs>>(|_| Ok(applied()));
+    let _ = host.stream::<Changes<Profile>>();
+    let _ = host.stream::<Changes<ownership::Ownership>>();
+    let _ = host.stream::<OpPut>();
+    cx.open::<Editor>();
+    host.stream::<HostSession>().send(Session {
+        connected: true,
+        chain_id: "lab#12345678".into(),
+        account: Some(1),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
+    let mut cx = opened(true, true);
+    cx.simulate_click("change");
+    cx.run_until_parked();
+    let host = cx.host();
+    assert!(cx.find("cancel").is_some());
+    assert!(host.requests::<Submit<Profile>>().is_empty());
+    let put = host.stream::<OpPut>();
+    put.send(Putting::Sent(42));
+    cx.run_until_parked();
+    assert!(host.requests::<Submit<Profile>>().is_empty());
+    put.send(Putting::Held(vec![[5; 32]]));
+    cx.run_until_parked();
+    let id = BlobId::Sha256([5; 32]);
+    assert_eq!(
+        host.requests::<Submit<Profile>>(),
+        [profile::Op::Set {
+            name: LOGO.into(),
+            value: profile::Value::Blob {
+                id,
+                media: "image/png".into()
+            }
+        }]
+    );
+    assert!(
+        matches!(&host.requests::<Submit<blobs::Blobs>>()[..], [blobs::Op::Taken { blobs }] if blobs == &[id])
+    );
+}
+
+#[test]
+fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() {
+    for (member, supported) in [(false, true), (true, false)] {
+        let cx = opened(member, supported);
+        assert!(cx.find("change").is_none());
+        assert!(cx.find("remove").is_none());
+    }
+    let mut cx = opened(true, true);
+    cx.simulate_click("remove");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Profile>>(),
+        [profile::Op::Clear { name: LOGO.into() }]
+    );
+    assert!(cx.host().requests::<OpPut>().is_empty());
+}
+
+#[test]
+fn leaving_the_seat_or_cancelling_drops_the_pending_upload() {
+    for leave in [true, false] {
+        let mut cx = opened(true, true);
+        let host = cx.host();
+        let put = host.stream::<OpPut>();
+        cx.simulate_click("change");
+        cx.run_until_parked();
+        assert!(put.subscribed());
+        if leave {
+            host.stream::<HostSession>().send(Session::default());
+        } else {
+            cx.simulate_click("cancel");
+        }
+        cx.run_until_parked();
+        assert!(!put.subscribed());
+        assert!(host.requests::<Submit<Profile>>().is_empty());
+        assert_eq!(cx.find("change").is_some(), !leave);
+    }
+}
+
+#[test]
+fn a_refused_write_never_claims_the_program_took_custody() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    host.refuse::<Submit<Profile>>("refused", "membership changed");
+    cx.simulate_click("change");
+    cx.run_until_parked();
+    host.stream::<OpPut>().send(Putting::Held(vec![[8; 32]]));
+    cx.run_until_parked();
+    assert!(!host.requests::<Submit<Profile>>().is_empty());
+    assert!(host.requests::<Submit<blobs::Blobs>>().is_empty());
+    assert!(cx.find("change").is_some());
+    host.handle::<Query<ownership::Contract>>(|_| Ok(ownership::Reply::InGroup(false)));
+    host.stream::<Changes<ownership::Ownership>>().send(None);
+    cx.run_until_parked();
+    assert!(cx.find("change").is_none());
+    assert!(cx.find("remove").is_none());
+}

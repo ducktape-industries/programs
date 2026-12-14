@@ -1948,6 +1948,7 @@ methods! {
     /// `host.badge`: the count of things unread in the view, shown on its
     /// tab (the app words it "N unread").
     HostBadge, "host.badge", i64, ();
+    HostNetworkMark, "host.network_mark", Option<[u8; 32]>, ();
     /// `link.open`: a `duck://` link, opened in the app, or an `https://`
     /// one, opened in the view that declares [`Capability::Browse`] (as its
     /// `host.route`) when the app has one and a web view, else handed to

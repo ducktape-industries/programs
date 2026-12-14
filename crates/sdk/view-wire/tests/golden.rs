@@ -524,6 +524,8 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<HostBadge>(3, ()),
+        exchange::<HostNetworkMark>(Some([7; 32]), ()),
+        exchange::<HostNetworkMark>(None, ()),
         exchange::<HostTitle>("general".into(), ()),
         exchange::<HostShow>(Place::Account, ()),
         exchange::<HostShow>(Place::CameraSettings, ()),

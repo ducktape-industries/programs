@@ -1,0 +1,21 @@
+[package]
+name = "profile-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi.workspace = true
+blobs = { path = "../../system/blobs" }
+ducklink = { path = "../../sdk/ducklink" }
+ownership = { path = "../../system/ownership" }
+profile = { path = "../profile" }
+serde.workspace = true
+view = { path = "../../sdk/view" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "profile"

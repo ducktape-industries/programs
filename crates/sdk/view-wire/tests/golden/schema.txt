@@ -43,6 +43,7 @@ host.items None () -> ItemAsk
 host.key None () -> KeyState
 host.log None String -> ()
 host.methods None () -> Hosted
+host.network_mark None Option<[u8; 32]> -> ()
 host.notice_counts None String -> NoticeCounts
 host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
@@ -376,6 +377,7 @@ Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", 
 Option<TxPlace> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "TxPlace")] }
 Option<Vec<PeerPath>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Vec<PeerPath>")] }
 Option<Vec<u8>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Vec<u8>")] }
+Option<[u8; 32]> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "[u8; 32]")] }
 Option<bool> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "bool")] }
 Option<u32> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "u32")] }
 Option<u64> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "u64")] }

@@ -6,6 +6,15 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+`host.network_mark` (wire level 75) sets the picture the shell draws for the
+view's own network. It takes the SHA-256 digest of one held image blob, as
+returned by `op.put`, or `None` to remove the picture. No network, account,
+path or URL is supplied. The host uses its own connection and the program
+bound to the network's `profile` role, not a network chosen by a view. The
+last picture can remain visible when the network is not connected. A host
+without this method keeps drawing initials. Views discover it through
+`host.methods`; its absence does not prevent reading or changing a profile.
+
 The `voice` capability (wire level 9) makes WebRTC voice calls on the app's
 own voice I/O: the echo-cancelled microphone and the speaker, encoded as
 Opus, which only the host touches. The view never sees audio; it relays the

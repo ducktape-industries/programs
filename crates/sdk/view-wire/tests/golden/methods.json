@@ -1175,6 +1175,49 @@
     "request": 3
   },
   {
+    "kind": "host.network_mark",
+    "reply": null,
+    "request": [
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7
+    ]
+  },
+  {
+    "kind": "host.network_mark",
+    "reply": null,
+    "request": null
+  },
+  {
     "kind": "host.title",
     "reply": null,
     "request": "general"

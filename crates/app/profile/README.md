@@ -2,6 +2,12 @@
 
 `ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. The validators' vote names the ownership group whose members write it; anyone reads it.
 
+## The network mark
+
+The program ships `profile-view`. Its headless half reads `Entries` for `logo` on connection and again after changes. It passes the digest of the stored picture or an explicit clear to shells advertising `host.network_mark`. A failed read is not a clear. Other shells can still use the profile screen. The shell does not need to understand this program's entries or watch its tables.
+
+The screen reads `Kinds`, `Owners` and ownership's `InGroup` before offering edits. The program still authorizes each write. Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`, followed by `Taken` on the blob's original custody. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
+
 ## Entries
 
 A profile takes the names `kinds()` lists (lib.rs), each with the kind of value it takes:

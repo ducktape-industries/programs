@@ -6147,6 +6147,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blobs",
+ "ducklink",
+ "ownership",
+ "profile",
+ "serde",
+ "view",
+]
+
+[[package]]
 name = "program"
 version = "0.1.0"
 dependencies = [
