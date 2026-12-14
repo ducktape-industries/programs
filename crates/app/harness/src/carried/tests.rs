@@ -104,42 +104,30 @@ fn any_other_tool_is_routed_with_no_carry() {
 }
 
 #[test]
-fn an_op_is_carried_only_under_its_own_agents_open_call() {
+fn an_op_is_carried_into_its_own_agents_conversation_whatever_its_tool_call_says() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env("harness"));
-    let refused = |ctx: &ExecCtx| super::agents_open_call(ctx, THREAD, CALL, AGENT).unwrap_err();
+    let refused = |ctx: &ExecCtx| super::agents_conversation(ctx, THREAD, AGENT).unwrap_err();
     assert_eq!(
         refused(&ctx).code,
         code::UNAUTHORIZED,
         "no such conversation"
     );
     conversation(&ctx, 66);
-    tool_call(&ctx, CallState::Writing);
     assert_eq!(
         refused(&ctx).code,
         code::UNAUTHORIZED,
         "another agent's conversation"
     );
     conversation(&ctx, AGENT);
-    super::agents_open_call(&ctx, THREAD, CALL, AGENT).unwrap();
-    tool_call(
-        &ctx,
-        CallState::Done {
-            height: 2,
-            failed: false,
-        },
-    );
-    assert_eq!(
-        refused(&ctx).code,
-        code::UNAUTHORIZED,
-        "a call already done"
-    );
-    let other = super::agents_open_call(&ctx, THREAD, "toolu_2", AGENT).unwrap_err();
-    assert_eq!(
-        other.code,
-        code::UNAUTHORIZED,
-        "a call the conversation never made"
-    );
+    let streamed = CallState::Done {
+        height: 2,
+        failed: false,
+    };
+    for state in [CallState::Writing, streamed] {
+        tool_call(&ctx, state);
+        super::agents_conversation(&ctx, THREAD, AGENT).unwrap();
+    }
 }
 
 #[test]

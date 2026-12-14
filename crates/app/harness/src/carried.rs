@@ -1,6 +1,6 @@
-//! An op the command of a workspace call harness routed sends as the call's agent: sent once per
-//! ask as network_call sends one, never to harness or identity, and kept under the conversation's
-//! open tool call that routed the call, which must be the agent's own.
+//! An op the command of a workspace call harness routed sends as the call's agent, handed on by
+//! workspace while that command runs, whole or streamed: sent once per ask as network_call sends
+//! one, never to harness or identity, and kept under the agent's own conversation's tool call.
 #[cfg(test)]
 mod tests;
 
@@ -9,11 +9,11 @@ use serde_json::Value;
 use store::{PageRequest, PageResponse};
 use workspace::{Carried, CarriedAnswer, CarriedRequest};
 
+use crate::CarriedOp;
 use crate::calls::{refusal, written};
-use crate::state::{CALLS, CARRIED, CARRIED_ASKS, CARRIED_COUNT, THREADS};
+use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT, THREADS};
 use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
-use crate::{CallState, CarriedOp};
 
 pub(crate) fn routed(
     want: workspace::Want,
@@ -54,7 +54,7 @@ pub(crate) async fn carried(
             workspace::PROGRAM
         )));
     }
-    agents_open_call(ctx, thread, &call, carried.agent)?;
+    agents_conversation(ctx, thread, carried.agent)?;
     let answer = match &carried.request {
         CarriedRequest::Query(query) => {
             let read = json_of(query)
@@ -76,20 +76,11 @@ pub(crate) async fn carried(
     Ok(())
 }
 
-fn agents_open_call(
-    ctx: &QueryCtx,
-    thread: u64,
-    call: &str,
-    agent: AccountNumber,
-) -> Result<(), Error> {
+fn agents_conversation(ctx: &QueryCtx, thread: u64, agent: AccountNumber) -> Result<(), Error> {
     let owner = THREADS.get(ctx, &thread)?.map(|row| row.agent);
-    let state = CALLS
-        .get(ctx, &(thread, call.to_owned()))?
-        .map(|row| row.state);
-    let writing = state == Some(CallState::Writing);
-    if owner != Some(agent) || !writing {
+    if owner != Some(agent) {
         return Err(unauthorized(format!(
-            "conversation {thread} is not agent {agent}'s with call {call} open, so nothing is carried under it"
+            "conversation {thread} is not agent {agent}'s, so nothing its commands send is carried under it"
         )));
     }
     Ok(())

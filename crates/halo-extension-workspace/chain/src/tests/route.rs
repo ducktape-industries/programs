@@ -409,11 +409,11 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
     assert!(pending(&chain, &NODE_B).is_empty());
 }
 
-fn carrying(tool: Tool) -> Op {
+fn carrying(tool: Tool, delivery: Delivery) -> Op {
     Op::RouteCarrying {
         want: Want { labels: Vec::new() },
         call: Call { tool, every: None },
-        delivery: Delivery::Whole,
+        delivery,
         wait: None,
         carry: vec![super::CARRIED],
     }
@@ -435,25 +435,30 @@ fn acted(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
 
 #[test]
 fn a_call_routed_with_a_carry_hands_its_claiming_nodes_acts_to_harness_until_it_ends() {
-    let World { chain, .. } = world();
-    let scout = agent(&chain, "scout");
-    through_harness(&chain, scout, carrying(read()));
-    claimed(&chain, &NODE_B, 1).unwrap();
-    let other = acted(&chain, &NODE_A, 1).unwrap_err();
-    assert_eq!(other.code, code::UNAUTHORIZED, "{}", other.message);
-    let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
-    let said = format!("1 {scout} files {:?}", head());
-    assert_eq!(answer, CarriedAnswer::Answered(said));
-    let done = Op::Answer {
-        id: 1,
-        answer: Answer::Output(Vec::new()),
+    let streamed = Delivery::Events {
+        deliver: b"heard".to_vec(),
     };
-    chain.at(2, 0);
-    chain
-        .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
-        .unwrap();
-    let ended = acted(&chain, &NODE_B, 1).unwrap_err();
-    assert_eq!(ended.code, code::NOT_FOUND, "{}", ended.message);
+    for delivery in [Delivery::Whole, streamed] {
+        let World { chain, .. } = world();
+        let scout = agent(&chain, "scout");
+        through_harness(&chain, scout, carrying(read(), delivery));
+        claimed(&chain, &NODE_B, 1).unwrap();
+        let other = acted(&chain, &NODE_A, 1).unwrap_err();
+        assert_eq!(other.code, code::UNAUTHORIZED, "{}", other.message);
+        let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
+        let said = format!("1 {scout} files {:?}", head());
+        assert_eq!(answer, CarriedAnswer::Answered(said));
+        let done = Op::Answer {
+            id: 1,
+            answer: Answer::Output(Vec::new()),
+        };
+        chain.at(2, 0);
+        chain
+            .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
+            .unwrap();
+        let ended = acted(&chain, &NODE_B, 1).unwrap_err();
+        assert_eq!(ended.code, code::NOT_FOUND, "{}", ended.message);
+    }
 }
 
 #[test]
