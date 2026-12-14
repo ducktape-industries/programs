@@ -393,3 +393,50 @@ fn a_rename_never_lands_on_an_id_another_waiting_rename_lands_on() {
     let refused = schedule(&store, 5, rename("lens", "o/x")).unwrap_err();
     assert_eq!(refused.code, code::ALREADY_EXISTS, "{refused:?}");
 }
+
+#[test]
+fn every_old_id_answers_the_program_it_runs_as_once_each_rename_is_folded() {
+    let (store, _) = founded();
+    let boot = BlobId::Sha256([1; 32]);
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    fold_to(&store, 5);
+    schedule(&store, 10, rename("o/boot", "o/boot2")).unwrap();
+    fold_to(&store, 10);
+    for id in ["boot", "o/boot", "o/boot2"] {
+        assert_eq!(
+            program(&store, 11, id),
+            Some(("o/boot2".into(), boot)),
+            "{id}"
+        );
+    }
+    assert_eq!(program(&store, 11, "never"), None);
+}
+
+#[test]
+fn a_rename_onto_an_id_since_removed_holds_no_longer() {
+    let (store, code) = founded();
+    schedule(&store, 5, Change::Set(entry("o/new", code))).unwrap();
+    schedule(&store, 6, rename("o/new", "o/newer")).unwrap();
+    fold_to(&store, 6);
+    schedule(&store, 9, Change::Remove("o/newer".into())).unwrap();
+    assert_eq!(renames(&store, 8), [renamed("o/new", "o/newer")]);
+    assert_eq!(program(&store, 8, "o/new"), Some(("o/newer".into(), code)));
+    let none = Vec::<(String, String)>::new();
+    assert_eq!(renames(&store, 9), none, "the removal still due");
+    assert_eq!(program(&store, 9, "o/new"), None);
+    fold_to(&store, 9);
+    assert_eq!(renames(&store, 9), none);
+    assert_eq!(program(&store, 9, "o/new"), None);
+}
+
+#[test]
+fn a_program_asked_by_the_id_it_runs_as_reads_its_own_row_and_the_renames_alone() {
+    let (store, _) = founded();
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    fold_to(&store, 5);
+    let before = store.borrow().work;
+    assert!(program(&store, 6, "o/boot").is_some());
+    let after = store.borrow().work;
+    assert_eq!(after.scanned - before.scanned, 1, "the one landed rename");
+    assert_eq!(after.gets - before.gets, 1, "the program's own row");
+}

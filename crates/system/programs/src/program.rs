@@ -7,8 +7,8 @@ use abi::kernel;
 
 use crate::readers::Shown;
 use crate::rules::{
-    BY, NAMESPACES, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, lands, own,
-    own_namespace, renames_at, roles_at, roster, schedule_over, schedule_over_in, sections,
+    BY, Listed, NAMESPACES, at, cancel, fold, holder_of, hooks_at, init, landed_page, lands, own,
+    own_namespace, program_at, renames_at, roles_at, schedule_over, schedule_over_in, sections,
     sources, to_land, views_at,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
@@ -112,16 +112,12 @@ impl Program for Programs {
                 })
             }
             Query::Program(asked) => {
-                let renames = renames_at(ctx, height)?;
-                let moved = renames.into_iter().rev().find(|(from, _)| *from == asked);
-                let program = moved.map_or(asked, |(_, to)| to);
+                let running = program_at(ctx, height, asked)?;
                 let shown = Shown::to(ctx)?;
+                let entry = shown.only(running.into_iter().collect(), |entry| &entry.program);
                 Reply::Program {
                     height,
-                    entry: shown
-                        .only(at(ctx, height)?, |entry| &entry.program)
-                        .into_iter()
-                        .find(|entry| entry.program == program),
+                    entry: entry.into_iter().next(),
                 }
             }
             Query::Roles => Reply::Roles(roles_at(ctx, height)?),
@@ -129,12 +125,10 @@ impl Program for Programs {
                 Reply::Hooks(hooks_at(ctx, height)?)
             }
             Query::Roster => {
-                let Roster {
-                    programs, views, ..
-                } = roster(ctx, height, &[])?;
+                let listed = Listed::at(ctx, height)?;
+                let programs = listed.programs(ctx)?;
+                let views = listed.views(ctx)?;
                 let shown = Shown::to(ctx)?;
-                let programs = programs.into_values().collect();
-                let views = views.into_values().collect();
                 Reply::Roster {
                     height,
                     programs: shown.only(programs, |entry| &entry.program),

@@ -759,7 +759,7 @@ fn table(roles: &BTreeMap<String, ProgramId>) -> Roles {
 }
 
 pub(crate) fn roles_at(ctx: &QueryCtx, height: u64) -> Result<Roles, Error> {
-    Ok(table(&roster(ctx, height, &[])?.roles))
+    Listed::at(ctx, height)?.roles(ctx)
 }
 
 pub(crate) fn to_land(
@@ -787,7 +787,7 @@ pub(crate) fn lands(ctx: &QueryCtx, height: u64) -> Result<Option<u64>, Error> {
 }
 
 pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
-    Ok(roster(ctx, height, &[])?.programs.into_values().collect())
+    Listed::at(ctx, height)?.programs(ctx)
 }
 
 pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> {
@@ -858,11 +858,11 @@ fn section_layout(ctx: &QueryCtx, code: BlobId) -> SectionLayout {
 }
 
 pub(crate) fn views_at(ctx: &QueryCtx, height: u64) -> Result<Vec<View>, Error> {
-    Ok(roster(ctx, height, &[])?.views.into_values().collect())
+    Listed::at(ctx, height)?.views(ctx)
 }
 
 pub(crate) fn hooks_at(ctx: &QueryCtx, height: u64) -> Result<Vec<ProgramId>, Error> {
-    Ok(roster(ctx, height, &[])?.hooks.into_iter().collect())
+    Listed::at(ctx, height)?.hooks(ctx)
 }
 
 #[derive(Clone)]
@@ -934,14 +934,118 @@ fn apply(roster: &mut Roster, change: Change) {
     }
 }
 
-pub(crate) fn roster(ctx: &QueryCtx, height: u64, overruled: &[At]) -> Result<Roster, Error> {
+fn applied(ctx: &QueryCtx, due: impl IntoIterator<Item = (At, Change)>) -> Result<Roster, Error> {
     let mut roster = stored(ctx)?;
-    let due = due(ctx, height)?;
-    let due = due.into_iter().filter(|(at, _)| !overruled.contains(at));
     for (_, change) in due {
         apply(&mut roster, change);
     }
     Ok(roster)
+}
+
+pub(crate) fn roster(ctx: &QueryCtx, height: u64, overruled: &[At]) -> Result<Roster, Error> {
+    let due = due(ctx, height)?;
+    applied(
+        ctx,
+        due.into_iter().filter(|(at, _)| !overruled.contains(at)),
+    )
+}
+
+/// The roster at a height: the stored rows as they stand, or with the changes due by then applied.
+pub(crate) enum Listed {
+    /// Nothing is due by the height, so each answer reads the rows it names.
+    Stored,
+    /// Changes are due by the height: the roster with them applied, and the renames among them.
+    Applied {
+        roster: Roster,
+        renamed: Vec<(ProgramId, ProgramId)>,
+    },
+}
+
+impl Listed {
+    pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Listed, Error> {
+        let due = due(ctx, height)?;
+        if due.is_empty() {
+            return Ok(Listed::Stored);
+        }
+        let renamed = due
+            .iter()
+            .filter_map(|(at, change)| match change {
+                Change::Rename { to, .. } => Some((at.1.clone(), to.clone())),
+                _ => None,
+            })
+            .collect();
+        Ok(Listed::Applied {
+            roster: applied(ctx, due)?,
+            renamed,
+        })
+    }
+
+    pub(crate) fn programs(&self, ctx: &QueryCtx) -> Result<Vec<Entry>, Error> {
+        match self {
+            Listed::Stored => Ok(in_id_order(PROGRAMS.all(ctx)?)),
+            Listed::Applied { roster, .. } => Ok(roster.programs.values().cloned().collect()),
+        }
+    }
+
+    pub(crate) fn views(&self, ctx: &QueryCtx) -> Result<Vec<View>, Error> {
+        match self {
+            Listed::Stored => Ok(in_id_order(VIEWS.all(ctx)?)),
+            Listed::Applied { roster, .. } => Ok(roster.views.values().cloned().collect()),
+        }
+    }
+
+    fn hooks(&self, ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
+        match self {
+            Listed::Stored => {
+                let hooks: BTreeSet<ProgramId> = HOOKS.all(ctx)?.into_iter().collect();
+                Ok(hooks.into_iter().collect())
+            }
+            Listed::Applied { roster, .. } => Ok(roster.hooks.iter().cloned().collect()),
+        }
+    }
+
+    fn roles(&self, ctx: &QueryCtx) -> Result<Roles, Error> {
+        match self {
+            Listed::Stored => Ok(table(&ROLES.all(ctx)?.into_iter().collect())),
+            Listed::Applied { roster, .. } => Ok(table(&roster.roles)),
+        }
+    }
+
+    fn program(&self, ctx: &QueryCtx, id: &ProgramId) -> Result<Option<Entry>, Error> {
+        match self {
+            Listed::Stored => PROGRAMS.get(ctx, id),
+            Listed::Applied { roster, .. } => Ok(roster.programs.get(id).cloned()),
+        }
+    }
+
+    fn lists(&self, ctx: &QueryCtx, id: &ProgramId) -> bool {
+        match self {
+            Listed::Stored => {
+                let runs = PROGRAMS.has(ctx, id);
+                runs || VIEWS.has(ctx, id)
+            }
+            Listed::Applied { roster, .. } => lists(roster, id),
+        }
+    }
+
+    fn still_holds(&self, ctx: &QueryCtx, (from, to): &(ProgramId, ProgramId)) -> bool {
+        let new_id_is_listed = self.lists(ctx, to);
+        new_id_is_listed && !self.lists(ctx, from)
+    }
+
+    fn hops(&self, ctx: &QueryCtx, height: u64) -> Result<Vec<(ProgramId, ProgramId)>, Error> {
+        let landed = RENAMED.scan(ctx, RENAMED.below(&(height + 1)))?;
+        let landed = landed.into_iter().map(|((_, from), to)| (from, to));
+        Ok(match self {
+            Listed::Stored => landed.collect(),
+            Listed::Applied { renamed, .. } => landed.chain(renamed.iter().cloned()).collect(),
+        })
+    }
+}
+
+fn in_id_order<V>(rows: Vec<(ProgramId, V)>) -> Vec<V> {
+    let by_id: BTreeMap<ProgramId, V> = rows.into_iter().collect();
+    by_id.into_values().collect()
 }
 
 fn matching_change_waits(
@@ -982,29 +1086,40 @@ pub(crate) fn renames_at(
     ctx: &QueryCtx,
     height: u64,
 ) -> Result<Vec<(ProgramId, ProgramId)>, Error> {
-    let roster = roster(ctx, height, &[])?;
-    let landed = RENAMED.scan(ctx, RENAMED.below(&(height + 1)))?;
-    let due = due(ctx, height)?;
-    let due = due.into_iter().filter_map(|(at, change)| match change {
-        Change::Rename { to, .. } => Some((at, to)),
-        _ => None,
-    });
-    let hops: Vec<(ProgramId, ProgramId)> = landed
+    let listed = Listed::at(ctx, height)?;
+    let renames = through_later_hops(&listed.hops(ctx, height)?);
+    Ok(renames
         .into_iter()
-        .chain(due)
-        .map(|((_, from), to)| (from, to))
-        .collect();
-    let through_later_hops = |at: usize, to: &ProgramId| {
+        .filter(|rename| listed.still_holds(ctx, rename))
+        .collect())
+}
+
+pub(crate) fn program_at(
+    ctx: &QueryCtx,
+    height: u64,
+    asked: ProgramId,
+) -> Result<Option<Entry>, Error> {
+    let listed = Listed::at(ctx, height)?;
+    let renames = through_later_hops(&listed.hops(ctx, height)?);
+    let moved = renames
+        .into_iter()
+        .rev()
+        .filter(|(from, _)| *from == asked)
+        .find(|rename| listed.still_holds(ctx, rename));
+    let runs_as = moved.map_or(asked, |(_, to)| to);
+    listed.program(ctx, &runs_as)
+}
+
+fn through_later_hops(hops: &[(ProgramId, ProgramId)]) -> Vec<(ProgramId, ProgramId)> {
+    let runs_as = |at: usize, to: &ProgramId| {
         let later = hops[at + 1..].iter();
         later.fold(to.clone(), |id, (from, to)| match *from == id {
             true => to.clone(),
             false => id,
         })
     };
-    Ok(hops
-        .iter()
+    hops.iter()
         .enumerate()
-        .map(|(at, (from, to))| (from.clone(), through_later_hops(at, to)))
-        .filter(|(from, to)| lists(&roster, to) && !lists(&roster, from))
-        .collect())
+        .map(|(at, (from, to))| (from.clone(), runs_as(at, to)))
+        .collect()
 }
