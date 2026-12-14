@@ -303,9 +303,14 @@ fn rooms_list(
         .flex()
         .flex_col()
         .gap_1();
+    let gaps = design::sidebar_gaps(plain.iter().map(|line| match line {
+        Line::Room { depth, .. } => (*depth, false),
+        Line::Folder(_) => (0, true),
+    }));
     let mut index = 0;
-    for line in &plain {
-        box_ = box_.child(line_row(chat, line, open, index == at, cx, theme, ladder));
+    for (line, gap) in plain.iter().zip(gaps) {
+        let active = index == at;
+        box_ = box_.child(line_row(chat, line, open, active, gap, cx, theme, ladder));
         index += 1;
     }
     box_ = box_.child(section_header(
@@ -459,11 +464,13 @@ fn quiet(id: impl Into<ElementId>, text: impl Into<String>, theme: &Theme) -> im
 }
 
 // A line of the channel list: a channel's row, or a folder's.
+#[allow(clippy::too_many_arguments)]
 fn line_row(
     chat: &Chat,
     line: &Line,
     open: Option<&str>,
     active: bool,
+    gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -471,15 +478,16 @@ fn line_row(
     match line {
         Line::Room { info, depth } => {
             let selected = open == Some(info.channel.id.as_str());
-            channel_row(chat, info, *depth, selected, active, cx, theme, ladder)
+            channel_row(chat, info, *depth, selected, active, gap, cx, theme, ladder)
         }
-        Line::Folder(folder) => folder_row(folder, active, cx, theme, ladder),
+        Line::Folder(folder) => folder_row(folder, active, gap, cx, theme, ladder),
     }
 }
 
 fn folder_row(
     folder: &FolderLine,
     active: bool,
+    gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -491,7 +499,8 @@ fn folder_row(
         cx.notify();
     });
     let glyph = design::sidebar_fold(format!("{id}-fold"), folder.open, ladder, theme);
-    let row = design::sidebar_folder(id.clone(), active, 0, ladder, theme)
+    let row = design::sidebar_folder(id.clone(), active, 0, ladder, theme);
+    let row = design::sidebar_gap(row, gap)
         .cursor_pointer()
         .aria_selected(false)
         .aria_label(words::folder(&folder.name))
@@ -523,6 +532,7 @@ fn channel_row(
     depth: usize,
     selected: bool,
     active: bool,
+    gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -534,11 +544,13 @@ fn channel_row(
         super::room_menu::waits(chat, room),
         chat.huddles.live.contains(room),
     );
-    let deps = (info.clone(), depth, selected, active, read);
+    let deps = (info.clone(), depth, selected, active, gap, read);
     let (info, theme, ladder) = (info.clone(), *theme, *ladder);
     let id = format!("chat-sidebar-channel-{}", info.channel.id);
     cx.memo(id, deps, move |chat, _, cx| {
-        channel_button(chat, &info, depth, selected, active, cx, &theme, &ladder)
+        channel_button(
+            chat, &info, depth, selected, active, gap, cx, &theme, &ladder,
+        )
     })
     .into_any_element()
 }
@@ -576,6 +588,7 @@ fn channel_button(
     depth: usize,
     selected: bool,
     active: bool,
+    gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -598,7 +611,8 @@ fn channel_button(
         });
     let raised = selected || active;
     let row_id = format!("chat-sidebar-channel-{}", info.channel.id);
-    let mut row = design::sidebar_row(row_id, raised, ladder, theme)
+    let row = design::sidebar_row(row_id, raised, ladder, theme);
+    let mut row = design::sidebar_gap(row, gap)
         .cursor_pointer()
         .aria_selected(selected)
         .on_click(click)

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use view::methods::{FolderRow, Submit};
 use view::prelude::*;
 
-use crate::resources::Line;
-use crate::{FoldState, LOADING, MORE, Mode, Sidebar};
+use crate::resources::{Line, Mark};
+use crate::{FoldState, Holding, LOADING, MORE, Mode, Sidebar};
 
 /// What a level sits under: the top, a folder or an entry, as hierarchy's `Parent`, ordered so the
 /// sidebar keys its levels and unfolded rows by it.
@@ -83,12 +83,11 @@ impl Held {
     }
 }
 
-/// Where a dragged row lands in the workspace: under a folder, after an entry among its siblings,
-/// or back in Ungrouped.
+/// Where a dragged line lands in the workspace: in a level at a spot among what sits there, or
+/// back in Ungrouped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Landing {
-    Into(Holder),
-    After(Holder, String),
+    In(Holder, Place),
     Ungrouped,
 }
 
@@ -514,13 +513,7 @@ impl Sidebar {
             lines.push((depth, Line::Held(holder.clone(), words, false)));
             return;
         };
-        let folders_end = (rows.placed.iter())
-            .rposition(|row| matches!(row, Placed::Folder(_)))
-            .map_or(0, |at| at + 1);
-        for (at, row) in rows.placed.iter().enumerate() {
-            if at == folders_end {
-                self.naming_line(holder, depth, lines);
-            }
+        for row in &rows.placed {
             let drawn_here = drawn_under.get(&as_holder(row)) == Some(holder);
             if !drawn_here {
                 continue;
@@ -544,9 +537,7 @@ impl Sidebar {
                 }
             }
         }
-        if folders_end == rows.placed.len() {
-            self.naming_line(holder, depth, lines);
-        }
+        self.naming_line(holder, depth, lines);
         if rows.more {
             lines.push((depth, Line::Held(holder.clone(), MORE.to_owned(), true)));
         }
@@ -625,26 +616,126 @@ impl Sidebar {
         .detach();
     }
 
-    pub(crate) fn landed_in(&mut self, address: String, landing: Landing, cx: &mut Context<Self>) {
-        let filing = match landing {
-            Landing::Ungrouped => return self.unfile(address, cx),
-            Landing::Into(holder) => Filing {
-                address,
-                parent: holder.parent(),
-                spot: Place::Last,
-            },
-            Landing::After(holder, sibling) => Filing {
-                address,
-                parent: holder.parent(),
-                spot: Place::After(Child::Entry(sibling)),
-            },
+    pub(crate) fn landing_on(&self, held: &Holding, over: &str, down: f32) -> Option<Landing> {
+        let drawn_under = self.drawn_under();
+        let landing = match self.line_of(over)? {
+            Line::Folder {
+                folder, unfolded, ..
+            } => {
+                let level = drawn_under.get(&Holder::Folder(folder))?.clone();
+                landing_on_a_folder(folder, level, unfolded, down)
+            }
+            Line::Filed { address, .. } => {
+                let level = drawn_under.get(&Holder::Entry(address.clone())).cloned();
+                let sibling = Child::Entry(address);
+                match level {
+                    Some(level) if down < 0.5 => Landing::In(level, Place::Before(sibling)),
+                    Some(level) => Landing::In(level, Place::After(sibling)),
+                    None => Landing::Ungrouped,
+                }
+            }
+            Line::Head(..) | Line::Entry { .. } => Landing::Ungrouped,
+            _ => return None,
         };
-        self.file(vec![filing], cx);
+        self.takes(held, &landing).then_some(landing)
     }
 
-    pub(crate) fn holder_of(&self, address: &str) -> Option<Holder> {
-        self.drawn_under()
-            .remove(&Holder::Entry(address.to_owned()))
+    fn takes(&self, held: &Holding, landing: &Landing) -> bool {
+        let Landing::In(level, place) = landing else {
+            return matches!(held, Holding::Resource(_));
+        };
+        let next_to = match place {
+            Place::Before(sibling) | Place::After(sibling) => Some(sibling),
+            Place::First | Place::Last => None,
+        };
+        let next_to_itself = match (held, next_to) {
+            (Holding::Resource(address), Some(Child::Entry(sibling))) => sibling == address,
+            (Holding::Folder(folder), Some(Child::Folder(sibling))) => sibling == folder,
+            _ => false,
+        };
+        let where_a_folder_never_goes = match (held, level) {
+            (Holding::Folder(folder), Holder::Folder(into)) => self.folder_within(*into, *folder),
+            (Holding::Folder(_), Holder::Entry(_)) => true,
+            _ => false,
+        };
+        !next_to_itself & !where_a_folder_never_goes
+    }
+
+    fn folder_within(&self, inner: u64, outer: u64) -> bool {
+        let mut at = Some(inner);
+        while let Some(folder) = at {
+            if folder == outer {
+                return true;
+            }
+            at = self.folder_row(folder).and_then(|row| row.parent);
+        }
+        false
+    }
+
+    pub(crate) fn landed(&mut self, held: Holding, landing: Landing, cx: &mut Context<Self>) {
+        let op = match (held, landing) {
+            (Holding::Resource(address), Landing::Ungrouped) => return self.unfile(address, cx),
+            (Holding::Resource(address), Landing::In(level, spot)) => {
+                let filing = Filing {
+                    address,
+                    parent: level.parent(),
+                    spot,
+                };
+                return self.file(vec![filing], cx);
+            }
+            (Holding::Folder(folder), Landing::In(Holder::Top, spot)) => {
+                hierarchy::Op::MoveFolder {
+                    folder,
+                    parent: None,
+                    spot,
+                }
+            }
+            (Holding::Folder(folder), Landing::In(Holder::Folder(into), spot)) => {
+                hierarchy::Op::MoveFolder {
+                    folder,
+                    parent: Some(into),
+                    spot,
+                }
+            }
+            _ => return,
+        };
+        self.send_op(op, cx);
+    }
+}
+
+fn landing_on_a_folder(folder: u64, level: Holder, unfolded: bool, down: f32) -> Landing {
+    let sibling = Child::Folder(folder);
+    let inside = Holder::Folder(folder);
+    if down < 0.25 {
+        return Landing::In(level, Place::Before(sibling));
+    }
+    if down <= 0.75 {
+        return Landing::In(inside, Place::Last);
+    }
+    match unfolded {
+        true => Landing::In(inside, Place::First),
+        false => Landing::In(level, Place::After(sibling)),
+    }
+}
+
+pub(crate) fn mark_on(landing: &Landing, line: &Line) -> Option<Mark> {
+    let Landing::In(level, place) = landing else {
+        return matches!(line, Line::Head(..)).then_some(Mark::Below);
+    };
+    let on_this_line = |sibling: &Child| match (sibling, line) {
+        (Child::Folder(sibling), Line::Folder { folder, .. }) => sibling == folder,
+        (Child::Entry(sibling), Line::Filed { address, .. }) => sibling == address,
+        _ => false,
+    };
+    let into_this_folder = match (level, line) {
+        (Holder::Folder(into), Line::Folder { folder, .. }) => into == folder,
+        _ => false,
+    };
+    match place {
+        Place::Before(sibling) => on_this_line(sibling).then_some(Mark::Above),
+        Place::After(sibling) => on_this_line(sibling).then_some(Mark::Below),
+        Place::Last => into_this_folder.then_some(Mark::Inside),
+        Place::First => into_this_folder.then_some(Mark::Below),
     }
 }
 

@@ -38,7 +38,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   its conversation (`ui/join.rs`). A room sits under the workspace folder that files it directly
   (`filed.rs`: one standing hierarchy `Where` over the listed rooms' `chat/<room>` addresses, and a
   standing `Folder` for each folder it names), the folders first in their workspace place, each
-  folder's rooms by name; every other room follows in chat's order (`Chat::lines`). A closed folder
+  folder's rooms by name; every other room follows in chat's order (`Chat::lines`). Only the top level is spaced
+  (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
+  rooms. A closed folder
   counts the unread rooms inside, and which are closed is kept on this device under `folded`. Where
   a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
   new-channel form files a name typed with `/` once as the room is made (`FileByPath`), and the

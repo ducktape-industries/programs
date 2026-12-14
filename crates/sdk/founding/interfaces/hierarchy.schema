@@ -241,6 +241,11 @@
               7,
               "FileByPath",
               "Op__FileByPath"
+            ],
+            [
+              8,
+              "MigrateOrder",
+              "Op__MigrateOrder"
             ]
           ]
         }
@@ -338,6 +343,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__MigrateOrder",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -843,6 +856,10 @@
               [
                 "CreateFolder",
                 "u64"
+              ],
+              [
+                "MigrateOrder",
+                "bool"
               ]
             ]
           }
@@ -869,6 +886,11 @@
               2,
               "After",
               "Spot__After"
+            ],
+            [
+              3,
+              "Before",
+              "Spot__Before"
             ]
           ]
         }
@@ -876,6 +898,18 @@
     ],
     [
       "Spot__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Child"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot__Before",
       {
         "struct": {
           "fields": {
@@ -1002,6 +1036,10 @@
               [
                 "r/",
                 "u64"
+              ],
+              [
+                "o/",
+                "()"
               ]
             ]
           }

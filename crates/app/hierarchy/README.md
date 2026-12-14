@@ -14,8 +14,8 @@ names itself by `ctx.env().program`.
   the folder it sits in (or the top), its position, and who changed it last in which block.
 - **Entries**, by address: the folder or entry it sits under (or the top), its position, and who
   filed it last in which block. Any entry may hold entries, as a sub-page sits under its page.
-- **Levels**: under each parent, its folders in their order, then its entries in theirs. A position
-  is a byte string strictly between its neighbours' (`crates/app/hierarchy/src/order.rs`), so placing a row writes that
+- **Levels**: under each parent, its folders and entries in one order, as they were placed: a folder
+  may sit before or after an entry. A position is a byte string strictly between its neighbours' (`crates/app/hierarchy/src/order.rs`), so placing a row writes that
   row alone and never renumbers its siblings.
 
 ## Addresses
@@ -35,7 +35,7 @@ Every op is for any account of this network. An account of a linked network (its
 `abi::FOREIGN`) is refused: the hierarchy is this network's own.
 
 - `create_folder {name, description, parent, spot}`: a folder under the top (`parent` null) or a
-  folder, at `spot` among the folders there. Returns its number.
+  folder, at `spot` among what sits there. Returns its number.
 - `rename_folder {folder, name}`, `describe_folder {folder, description}`: the same text writes
   nothing.
 - `move_folder {folder, parent, spot}`: never into itself or a folder it holds.
@@ -50,13 +50,14 @@ Every op is for any account of this network. An account of a linked network (its
   the folder made first. With no names it files at the top. A view's create dialog and an agent use
   it to place a new resource whose name a person wrote with `/`.
 
-A `spot` is `first`, `last` or `after` a sibling of the same kind under the same parent; any other
-sibling is refused.
+A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an entry alike, under
+the same parent; a sibling under another parent is refused. `last` is after everything there, so a
+new folder made last goes after the entries already there.
 
 ## Queries
 
-- `level {parent, page}`: a page of what sits under the top, a folder or an entry, folders first,
-  each as its whole row. A folder that does not exist is refused.
+- `level {parent, page}`: a page of what sits under the top, a folder or an entry, in its one
+  order, each as its whole row. A folder that does not exist is refused.
 - `where {addresses}`: for each address asked, in order, what it sits under, or null when it is
   Ungrouped (never filed, unfiled, filed in a folder since deleted, or not an address in its one
   spelling).
@@ -69,17 +70,31 @@ sibling is refused.
   it again takes a new one. `limit` 0 answers `last` alone, so a reader starting fresh begins at
   the end without reading what came before.
 
+## Moving the order into one list
+
+Each level once kept its folders apart from its entries (`l/`, keyed by holder, kind, position and
+child), so folders always came first. `migrate_order` moves every row into the one order (`o/`): a
+row's position becomes its kind (folders 0, entries 1) followed by the position it had, so every
+level shows as it did, its folders and then its entries, and the folder's or entry's own row takes
+the same position. A run moves the store's page of rows and, while rows remain, books the next run
+for the next block through the scheduler; it answers true once nothing is left. Anyone may send
+it, again or at once: it moves only what is left. While `l/` holds a row, every op and the `level`
+and `holds` queries are refused with a sentence naming `migrate_order`; `where`, `folder` and
+`arrivals` answer as always.
+
 ## A program's rename
 
 When the roster renames a program, the kernel calls `renamed(from, to)`: every entry whose address
 names `from` takes the same path under `to`, keeping its place, and every entry under an entry that names
 `from` moves under its new address, whether that entry is filed or not: a level keys its rows'
 holder entry by program and rest of path, so one prefix scan finds them all. Each moved entry keeps
-its arrival number under its new address.
+its arrival number under its new address. A rename while `migrate_order` still has rows left moves
+the rows it touches into the one order first, so no row keeps an old address.
 
 ## Tables
 
-`next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `l/` the
-levels' rows (holder, kind, position, child), `n/` folders by parent and name, `arrived` the last
+`next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
+level's rows in one order (holder, position, child), `l/` the rows as each level kept them before,
+folders apart from entries (holder, kind, position, child), read only by `migrate_order`, `n/` folders by parent and name, `arrived` the last
 arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
 number by program and rest of path.

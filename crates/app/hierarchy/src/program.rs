@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
     arrivals, create_folder, delete_folder, describe_folder, file, file_by_path, folder, holding,
-    level, move_folder, rename_folder, renamed, unfile, where_filed,
+    level, migrate_order, move_folder, rename_folder, renamed, unfile, where_filed,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -56,6 +56,7 @@ impl Program for Hierarchy {
             Op::File { filings } => file(ctx, &filings),
             Op::Unfile { addresses } => unfile(ctx, &addresses),
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
+            Op::MigrateOrder => migrate_order(ctx),
         }
     }
 

@@ -105,3 +105,7 @@ pub(crate) fn arrivals() -> Query {
         limit: Some(20),
     }
 }
+
+pub(crate) fn migrate_order() -> Op {
+    Op::MigrateOrder
+}

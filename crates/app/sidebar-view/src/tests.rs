@@ -1555,11 +1555,10 @@ impl Tree {
         let answered_then = |address: &String| shot.is_none_or(|shot| shot.asked.contains(address));
         match asked {
             hierarchy::Query::Level { parent, .. } => {
-                let mut items: Vec<Placed> = (rows.iter())
+                let items: Vec<Placed> = (rows.iter())
                     .filter(|(under, _)| *under == parent)
                     .map(|(_, placed)| placed.clone())
                     .collect();
-                items.sort_by_key(|placed| matches!(placed, Placed::Entry(_)));
                 hierarchy::Reply::Level(hierarchy::PageResponse {
                     items,
                     next: None,
@@ -1925,7 +1924,7 @@ fn the_plus_menu_names_a_new_folder_at_the_top() {
     );
     assert!(
         cx.find("folder-naming").is_some(),
-        "it is named where it goes, under the top's folders"
+        "it is named where it goes, last at the top"
     );
 }
 
@@ -2217,4 +2216,135 @@ fn an_entry_moved_while_its_old_folder_is_behind_is_drawn_in_the_new_one() {
 #[test]
 fn an_entry_moved_while_its_new_folder_is_behind_waits_for_it() {
     an_entry_moved_between_two_open_folders_while(Parent::Folder(2), false);
+}
+
+fn let_go(cx: &mut TestAppContext, from: (&str, f32), onto: (&str, f32)) {
+    let at = |y: f32| view::Point {
+        x: view::px(100.),
+        y: view::px(y),
+    };
+    cx.simulate_mouse_down(from.0, press(at(from.1)));
+    cx.simulate_mouse_move(onto.0, moved(at(onto.1)));
+    cx.simulate_mouse_up(onto.0, release(at(onto.1)));
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
+    use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, folder(2, "ops"));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["notes"]));
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 120.), (200., 40.));
+    cx.simulate_bounds("bounds-head-ungrouped", (0., 160.), (200., 40.));
+    let at = |y: f32| view::Point {
+        x: view::px(100.),
+        y: view::px(y),
+    };
+    cx.simulate_mouse_down("folder-2", press(at(100.)));
+    cx.simulate_mouse_move("folder-1", moved(at(45.)));
+    cx.run_until_parked();
+    let marked = view.read(|sidebar| sidebar.lands_on_line("folder-1"));
+    assert_eq!(
+        marked,
+        Some(crate::resources::Mark::Above),
+        "a folder's top quarter lands right before it"
+    );
+    cx.simulate_mouse_up("folder-1", release(at(45.)));
+    cx.run_until_parked();
+    let_go(&mut cx, ("filed-chat/notes", 140.), ("folder-1", 45.));
+    let_go(&mut cx, ("folder-1", 60.), ("filed-chat/notes", 150.));
+    let_go(&mut cx, ("folder-1", 60.), ("folder-2", 100.));
+    let_go(&mut cx, ("folder-1", 60.), ("head-ungrouped", 180.));
+    let_go(&mut cx, ("folder-2", 100.), ("folder-2", 101.));
+    let notes = hierarchy::Child::Entry("chat/notes".to_owned());
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [
+            hierarchy::Op::MoveFolder {
+                folder: 2,
+                parent: None,
+                spot: hierarchy::Spot::Before(hierarchy::Child::Folder(1)),
+            },
+            hierarchy::Op::File {
+                filings: vec![hierarchy::Filing {
+                    address: "chat/notes".to_owned(),
+                    parent: Parent::Top,
+                    spot: hierarchy::Spot::Before(hierarchy::Child::Folder(1)),
+                }]
+            },
+            hierarchy::Op::MoveFolder {
+                folder: 1,
+                parent: None,
+                spot: hierarchy::Spot::After(notes),
+            },
+            hierarchy::Op::MoveFolder {
+                folder: 1,
+                parent: Some(2),
+                spot: hierarchy::Spot::Last,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
+    use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["infra", "notes"]));
+    cx.run_until_parked();
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    assert!(cx.find("filed-chat/infra").is_some());
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 160.), (200., 40.));
+    let_go(&mut cx, ("filed-chat/notes", 180.), ("folder-1", 75.));
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [hierarchy::Op::File {
+            filings: vec![hierarchy::Filing {
+                address: "chat/notes".to_owned(),
+                parent: Parent::Folder(1),
+                spot: hierarchy::Spot::First,
+            }]
+        }]
+    );
 }

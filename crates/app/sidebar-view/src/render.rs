@@ -307,12 +307,15 @@ impl Sidebar {
             |view, bounds| view.desk_drawn.head = bounds,
             cx,
         );
-        design::sidebar_folder("desk-head", false, 0, ladder, theme)
-            .relative()
-            .child(drawn)
-            .child(pressable(names, "Desk"))
-            .children(clear)
-            .child(pressable(fold, "Fold Desk"))
+        design::sidebar_gap(
+            design::sidebar_folder("desk-head", false, 0, ladder, theme),
+            true,
+        )
+        .relative()
+        .child(drawn)
+        .child(pressable(names, "Desk"))
+        .children(clear)
+        .child(pressable(fold, "Fold Desk"))
     }
 
     fn dragged(
@@ -342,6 +345,7 @@ impl Sidebar {
         &self,
         writing: &Writing,
         depth: usize,
+        gap: bool,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -354,7 +358,8 @@ impl Sidebar {
         let field = view::Input::new(NAMING, &writing.field, label)
             .on_submit(named)
             .flex_1();
-        let row = design::sidebar_folder("folder-naming-row", true, depth, ladder, theme)
+        let row = design::sidebar_folder("folder-naming-row", true, depth, ladder, theme);
+        let row = design::sidebar_gap(row, gap)
             .aria_label(label)
             .aria_selected(true)
             .child(field);
@@ -514,6 +519,9 @@ impl Sidebar {
             },
         ));
         let front = model::front(&self.windows);
+        let gaps = design::sidebar_gaps(
+            (lines.iter()).map(|(depth, line)| (*depth, line.opens_a_group())),
+        );
         let mut children: Vec<AnyElement> = Vec::new();
         for (index, (depth, line)) in lines.iter().enumerate() {
             let renamed = match (line, self.naming.as_ref()) {
@@ -527,7 +535,7 @@ impl Sidebar {
                 _ => None,
             };
             if let Some(writing) = renamed {
-                children.push(self.naming_row(writing, *depth, ladder, theme, cx));
+                children.push(self.naming_row(writing, *depth, gaps[index], ladder, theme, cx));
                 continue;
             }
             let active = line_spots[index].is_some() & (line_spots[index] == picked);
@@ -539,7 +547,16 @@ impl Sidebar {
                 _ => Wears::default(),
             };
             children.push(resources::line(
-                index, *depth, line, active, landing, wears, ladder, theme, &raise,
+                index,
+                *depth,
+                line,
+                active,
+                landing,
+                gaps[index],
+                wears,
+                ladder,
+                theme,
+                &raise,
             ));
         }
         let list = self.list(LIST, "Sidebar", spots, at, cx);

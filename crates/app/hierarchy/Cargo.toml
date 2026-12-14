@@ -10,4 +10,5 @@ describe = { path = "../../sdk/describe" }
 # an entry's address is the chain-less duck:// path, read and written in its one spelling
 ducklink = { path = "../../sdk/ducklink" }
 program = { path = "../../sdk/program" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }

@@ -1,6 +1,6 @@
-//! Every table the workspace keeps: folders by number and the number the next one takes, entries
-//! by program and the rest of their address, each level's rows in order under their holder,
-//! folders by name, and each filed entry's arrival number both ways with the last one taken.
+//! Every table the workspace keeps: folders by number and the next number, entries by address, each
+//! level's folders and entries in one order (LEVELS is the table that kept them apart, read only by
+//! the move into ORDER), folders by name, and each filed entry's arrival both ways with the last one.
 use ::program::Range;
 use store::{Item, KeyCodec, Map, Set};
 
@@ -14,6 +14,7 @@ pub const NAMED: Set<(Option<FolderId>, String, FolderId)> = Set::new("n/");
 pub const LAST_ARRIVAL: Item<u64> = Item::new("arrived");
 pub const ARRIVED: Map<u64, String> = Map::new("a/");
 pub const ARRIVAL: Map<(String, String), u64> = Map::new("r/");
+pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
 
 pub const FOLDER_ROW: u8 = 0;
 pub const ENTRY_ROW: u8 = 1;
@@ -31,6 +32,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LAST_ARRIVAL.table(),
     ARRIVED.table(),
     ARRIVAL.table(),
+    ORDER.table(),
 ];
 
 /// What a level's rows sit under, as their key: an entry by its program and the rest of its address.
@@ -45,6 +47,10 @@ pub enum Holder {
 }
 
 pub(crate) fn held_by_entries_of(program: &str) -> Range {
+    ORDER.prefix_of(&(ENTRY, program.to_owned()))
+}
+
+pub(crate) fn kept_apart_under_entries_of(program: &str) -> Range {
     LEVELS.prefix_of(&(ENTRY, program.to_owned()))
 }
 

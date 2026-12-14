@@ -70,6 +70,22 @@ impl Line {
             Line::End { program, .. } => format!("fold-end-{program}"),
         }
     }
+
+    pub(crate) fn opens_a_group(&self) -> bool {
+        matches!(
+            self,
+            Line::Shelf { .. } | Line::Folder { .. } | Line::Naming
+        )
+    }
+}
+
+/// Where a held line would land, drawn on the line it lands next to: above it, below it or inside
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Above,
+    Below,
+    Inside,
 }
 
 /// What an item's row shows of the item: whether it is in front, whether it is unread.
@@ -99,7 +115,8 @@ pub(crate) fn line(
     depth: usize,
     line: &Line,
     active: bool,
-    landing: bool,
+    landing: Option<Mark>,
+    gap: bool,
     wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
@@ -123,10 +140,7 @@ pub(crate) fn line(
                 .relative()
                 .child(head)
                 .child(placed);
-            let head = match landing {
-                true => head.border_b_2().border_color(theme.accent),
-                false => head,
-            };
+            let head = design::sidebar_gap(marked(head, landing, theme), gap);
             return head.into_any_element();
         }
         Line::Naming => return div().into_any_element(),
@@ -229,10 +243,7 @@ pub(crate) fn line(
                 drawn(&Raised::Drawn(at, *bounds), window, app)
             },
         );
-    let row = match landing {
-        true => row.border_b_2().border_color(theme.accent),
-        false => row,
-    };
+    let row = design::sidebar_gap(marked(row, landing, theme), gap);
     let row = row
         .relative()
         .child(placed)
@@ -258,6 +269,15 @@ pub(crate) fn line(
         false => row,
     };
     design::item(row, view::Role::ListBoxOption, active).into_any_element()
+}
+
+fn marked<E: Styled>(line: E, landing: Option<Mark>, theme: &Theme) -> E {
+    match landing {
+        Some(Mark::Above) => line.border_t_2().border_color(theme.accent),
+        Some(Mark::Below) => line.border_b_2().border_color(theme.accent),
+        Some(Mark::Inside) => line.border_2().border_color(theme.accent),
+        None => line,
+    }
 }
 
 fn star(id: &str, at: usize, wears: Wears, ladder: &Ladder, raise: &Raise) -> Stateful<Div> {

@@ -108,8 +108,8 @@ one of two ways, picked there and kept with the view's state on the device (a st
 Linear way this view once had reads as Workspace). Each item line of either carries a star that
 pins its item to Desk, or unpins it:
 
-- Workspace (the default): the hierarchy's top level as everyone sees it, its folders first as
-  folding heads, then its entries; pressing a head unfolds that folder's level one step in, in place,
+- Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
+  heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
   every line above and below staying. An entry shows its program's icon and the title its program's
   notifier tells, and opens its item; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
@@ -119,9 +119,17 @@ pins its item to Desk, or unpins it:
   each program's own first level (`slot.folder_list`, as Resources reads it), a row showing there
   only once the standing `Where` over the addresses listed names it unfiled and no shown level
   holds it, so a new network is never empty and no row shows twice; an Ungrouped entry something is filed under folds as a filed one does
-  (one standing `Holds` over the same addresses). A line dragged onto a folder's head is filed last in it (`File`), onto an
-  entry under that entry, onto Ungrouped's head taken out (`Unfile`). The + offers New folder, made
-  at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
+  (one standing `Holds` over the same addresses). A line or a folder's head dragged and let go lands
+  where the pointer is: on a folder's head, its top quarter right before that folder, its bottom
+  quarter right after it (first inside it when it is unfolded, as the line under it is its first),
+  and in between last inside it; on an entry, its top half right before it and its bottom half right
+  after it, in the level it sits in; the quarters are the Pages tree's
+  (`crates/app/pages-view/src/tree.rs`). An entry is filed there (`File`) and a folder moved there
+  (`MoveFolder`); a line let go on Ungrouped's head or an Ungrouped line is taken out (`Unfile`). A
+  folder shows no landing in itself, in a folder it holds, under an entry or in Ungrouped. Only the
+  top level is spaced: a gap opens above each top-level folder and above the first top-level line
+  after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
+  chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
   New for each creatable, made and filed there, then Rename, Describe and Delete; a new or renamed
   folder is named in place. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
@@ -158,8 +166,8 @@ read before go, and closes when the pointer leaves the sidebar or a row is opene
 The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
 what the store holds, what each opening, retitle, notice and placing adds, which section each row
 is in, and the order the rows show in. `crates/app/sidebar-view/src/workspace.rs` reads the
-Workspace (each unfolded level, which entries hold something, what Ungrouped leaves out) and sends
-its ops; it keeps nothing of the hierarchy but what it last read.
+Workspace (each unfolded level, which entries hold something, what Ungrouped leaves out), decides where a held line or folder lands, and
+sends its ops; it keeps nothing of the hierarchy but what it last read.
 `crates/app/sidebar-view/src/resources.rs` draws Resources from what the view hands it and holds
 nothing. `slot.windows` says which row is in front and which copy files notices: the copy in the focused
 window, else, while no window of this network is focused, the copy in its lowest-numbered window.

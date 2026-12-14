@@ -40,7 +40,7 @@ pub enum Child {
     Entry(String),
 }
 
-/// Where among its siblings of its own kind a folder or an entry goes.
+/// Where among its siblings, folders and entries alike, a folder or an entry goes.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Spot {
     /// Before every sibling.
@@ -49,6 +49,8 @@ pub enum Spot {
     Last,
     /// Right after this sibling.
     After(Child),
+    /// Right before this sibling.
+    Before(Child),
 }
 
 /// Who last placed or changed a row, and in which block.
@@ -113,10 +115,10 @@ pub struct Arrivals {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders before entries. A resource no entry names is Ungrouped. File a new resource where it belongs with file or file_by_path: read the folders' names and descriptions with level first, and make a folder only when none fits."
+    "Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders and entries in one order. A resource no entry names is Ungrouped. File a new resource where it belongs with file or file_by_path: read the folders' names and descriptions with level first, and make a folder only when none fits."
 )]
 pub enum Op {
-    #[tool_op(description = "Make a folder under the top (parent null) or a folder, at spot among the folders there. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
+    #[tool_op(description = "Make a folder under the top (parent null) or a folder, at spot among what sits there, folders and entries alike. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
     CreateFolder {
         name: String,
         description: String,
@@ -130,7 +132,7 @@ pub enum Op {
         folder: FolderId,
         description: String,
     },
-    #[tool_op(description = "Move a folder under the top (parent null) or another folder, at spot among the folders there; a folder is never moved into itself or a folder it holds. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
+    #[tool_op(description = "Move a folder under the top (parent null) or another folder, at spot among what sits there, folders and entries alike; a folder is never moved into itself or a folder it holds. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
     MoveFolder {
         folder: FolderId,
         parent: Option<FolderId>,
@@ -138,7 +140,7 @@ pub enum Op {
     },
     #[tool_op(description = "Delete a folder that holds no folder; one that does is refused. The entries it held are Ungrouped, and filing one again places it anew. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
     DeleteFolder { folder: FolderId },
-    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among the entries there; one already filed moves. An address not in its one spelling, a folder that does not exist, or an entry put under itself or an entry it holds refuses the whole. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
+    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. An address not in its one spelling, a folder that does not exist, or an entry put under itself or an entry it holds refuses the whole. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
     File { filings: Vec<Filing> },
     #[tool_op(description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
     Unfile { addresses: Vec<String> },
@@ -147,6 +149,8 @@ pub enum Op {
         address: String,
         folders: Vec<String>,
     },
+    #[tool_op(description = "Move the workspace's order out of the table that kept each level's folders apart from its entries into the one order of folders and entries, the store's page of rows a run, keeping every level as it showed (its folders, then its entries), and book the next run for the next block while rows remain. Until it ends, every op and the level and holds queries are refused, naming this op. Returns true once nothing is left to move. Anyone may send it, again or at once: it moves only what is left.", returns = bool, example = crate::examples::migrate_order)]
+    MigrateOrder,
 }
 
 #[derive(
@@ -163,8 +167,8 @@ pub enum Op {
 #[ask(Hierarchy)]
 pub enum Query {
     #[ask(Reply::Level(PageResponse<Placed>))]
-    #[reads(state::LEVELS, state::FOLDERS, state::ENTRIES)]
-    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in order: its folders first, then its entries. A folder that does not exist is refused.", example = crate::examples::level)]
+    #[reads(state::ORDER, state::LEVELS, state::FOLDERS, state::ENTRIES)]
+    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused, and so is every level while migrate_order has rows left to move.", example = crate::examples::level)]
     Level { parent: Parent, page: PageRequest },
     #[ask(Reply::Where(Vec<(String, Option<Parent>)>))]
     #[reads(state::ENTRIES, state::FOLDERS)]
@@ -175,8 +179,8 @@ pub enum Query {
     #[tool_query(description = "One folder by number; null for none.", example = crate::examples::folder)]
     Folder { folder: FolderId },
     #[ask(Reply::Holds(Vec<(String, bool)>))]
-    #[reads(state::LEVELS)]
-    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not.", example = crate::examples::holds)]
+    #[reads(state::ORDER, state::LEVELS)]
+    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not. Refused while migrate_order has rows left to move.", example = crate::examples::holds)]
     Holds { addresses: Vec<String> },
     #[ask(Reply::Arrivals(Arrivals))]
     #[reads(state::ARRIVED, state::LAST_ARRIVAL)]
@@ -228,6 +232,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("folders", Value::text(folders.join("/"))),
             ],
         ),
+        Op::MigrateOrder => (
+            "Move the workspace's order into one list per level".to_owned(),
+            vec![],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -244,7 +252,8 @@ fn op_variants_only_append() {
             "DeleteFolder",
             "File",
             "Unfile",
-            "FileByPath"
+            "FileByPath",
+            "MigrateOrder"
         ]
     );
 }
@@ -261,6 +270,9 @@ fn query_and_reply_variants_only_append() {
     );
     assert_eq!(describe::variants::<Parent>(), ["Top", "Folder", "Entry"]);
     assert_eq!(describe::variants::<Child>(), ["Folder", "Entry"]);
-    assert_eq!(describe::variants::<Spot>(), ["First", "Last", "After"]);
+    assert_eq!(
+        describe::variants::<Spot>(),
+        ["First", "Last", "After", "Before"]
+    );
     assert_eq!(describe::variants::<Placed>(), ["Folder", "Entry"]);
 }

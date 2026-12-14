@@ -1052,9 +1052,7 @@ pub fn sidebar_folder(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    sidebar_row(id, raised, ladder, theme)
-        .mt(space::SM)
-        .pl(sidebar_indent(depth))
+    sidebar_row(id, raised, ladder, theme).pl(sidebar_indent(depth))
 }
 
 pub fn sidebar_folder_name(name: impl Into<SharedString>, lit: bool, theme: &Theme) -> Div {
@@ -1093,6 +1091,29 @@ pub fn sidebar_fold(
 
 pub fn sidebar_indent(depth: usize) -> Rems {
     space::SM * (depth + 1) as f32
+}
+
+pub fn sidebar_gaps(lines: impl IntoIterator<Item = (usize, bool)>) -> Vec<bool> {
+    let mut after_a_group = false;
+    lines
+        .into_iter()
+        .map(|(depth, opens_a_group)| {
+            let nested = depth > 0;
+            if nested {
+                return false;
+            }
+            let gap = opens_a_group | after_a_group;
+            after_a_group = opens_a_group;
+            gap
+        })
+        .collect()
+}
+
+pub fn sidebar_gap<E: Styled>(row: E, gap: bool) -> E {
+    match gap {
+        true => row.mt(space::SM),
+        false => row,
+    }
 }
 
 const SECTION_HEAD: Rems = rem(40.);
@@ -3146,6 +3167,25 @@ mod tests {
     use crate::testing::drawn_px;
     use crate::wire;
     use gpui::Toggled;
+
+    #[test]
+    fn only_the_top_level_is_spaced_a_gap_opening_and_closing_each_folders_group() {
+        let lines = [
+            (0, true),
+            (1, false),
+            (1, true),
+            (2, false),
+            (0, false),
+            (0, false),
+            (0, true),
+            (0, true),
+            (0, false),
+        ];
+        assert_eq!(
+            sidebar_gaps(lines),
+            [true, false, false, false, true, false, true, true, true]
+        );
+    }
 
     fn lower(element: impl IntoElement) -> wire::Node {
         lower_styled(element).0

@@ -31,7 +31,7 @@ use view::store::Store;
 use view::{Point, Task, TextField};
 
 use model::{ARRIVED, Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
-use resources::Line;
+use resources::{Line, Mark};
 use workspace::{Held, Holder, Landing};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -284,11 +284,13 @@ enum Icon {
     Refused,
 }
 
-/// What the pointer holds: one of the user's rows, or a resource to file in the workspace.
+/// What the pointer holds: one of the user's rows, a resource to file in the workspace, or a
+/// workspace folder to move.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Holding {
+pub(crate) enum Holding {
     Row(String),
     Resource(String),
+    Folder(u64),
 }
 
 /// Where a held row would land if let go now: onto another row of its section, or in the
@@ -1189,6 +1191,7 @@ impl Sidebar {
                 Line::Entry { program, item, .. } => {
                     workspace::address(&program, &item).map(Holding::Resource)
                 }
+                Line::Folder { folder, .. } => Some(Holding::Folder(folder)),
                 _ => None,
             }),
         };
@@ -1213,7 +1216,11 @@ impl Sidebar {
                 let lands = self.rows.shares_a_section(key, &over);
                 lands.then_some(Onto::Row(over))
             }
-            Holding::Resource(address) => self.landing_on(address, &over).map(Onto::Land),
+            held => {
+                let down = self.fraction_down(&over, at);
+                let landing = down.and_then(|down| self.landing_on(held, &over, down));
+                landing.map(Onto::Land)
+            }
         };
         if let Some(drag) = self.drag.as_mut().filter(|drag| drag.onto != onto) {
             drag.onto = onto;
@@ -1221,17 +1228,11 @@ impl Sidebar {
         }
     }
 
-    fn landing_on(&self, held: &str, over: &str) -> Option<Landing> {
-        match self.line_of(over)? {
-            Line::Folder { folder, .. } => Some(Landing::Into(Holder::Folder(folder))),
-            Line::Filed { address, .. } if address == held => None,
-            Line::Filed { address, .. } => Some(match self.holder_of(&address) {
-                Some(holder) => Landing::After(holder, address),
-                None => Landing::Ungrouped,
-            }),
-            Line::Head(..) | Line::Entry { .. } => Some(Landing::Ungrouped),
-            _ => None,
-        }
+    fn fraction_down(&self, key: &str, at: Point<Pixels>) -> Option<f32> {
+        let bounds = self.drawn_rows.get(key)?;
+        let down: f32 = (at.y - bounds.origin.y).into();
+        let tall: f32 = bounds.size.height.into();
+        Some(down / tall)
     }
 
     fn drop_row(&mut self, cx: &mut Context<Self>) {
@@ -1244,9 +1245,7 @@ impl Sidebar {
                 let writes = self.rows.placed(&key, &row);
                 self.write(writes, cx);
             }
-            (Holding::Resource(address), Some(Onto::Land(landing))) => {
-                self.landed_in(address, landing, cx)
-            }
+            (held, Some(Onto::Land(landing))) => self.landed(held, landing, cx),
             _ => {}
         }
     }
@@ -1270,19 +1269,12 @@ impl Sidebar {
         Some(at(held)? < at(key)?)
     }
 
-    fn lands_on_line(&self, id: &str) -> bool {
+    fn lands_on_line(&self, id: &str) -> Option<Mark> {
         let onto = self.drag.as_ref().and_then(|drag| drag.onto.as_ref());
         let Some(Onto::Land(landing)) = onto else {
-            return false;
+            return None;
         };
-        match (landing, self.line_of(id)) {
-            (Landing::Into(Holder::Folder(into)), Some(Line::Folder { folder, .. })) => {
-                *into == folder
-            }
-            (Landing::After(_, after), Some(Line::Filed { address, .. })) => *after == address,
-            (Landing::Ungrouped, Some(Line::Head(..))) => true,
-            _ => false,
-        }
+        workspace::mark_on(landing, &self.line_of(id)?)
     }
 
     fn by_level(&self, program: &str) -> Option<bool> {

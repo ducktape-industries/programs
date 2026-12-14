@@ -1,6 +1,6 @@
 //! What each op checks and writes and each query answers: any account of this network places
-//! folders and entries among their siblings; a folder holding a folder is not deleted, a deleted
-//! folder's entries answer Ungrouped, and an entry's first filing takes the next arrival number.
+//! folders and entries in one order among their siblings; a folder holding a folder is not deleted,
+//! a deleted folder's entries answer Ungrouped, and the old two-list order moves into the one order.
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
 };
@@ -8,13 +8,25 @@ use ::program::{
 use crate::address::{self, Address};
 use crate::order::between;
 use crate::state::{
-    ARRIVAL, ARRIVED, ENTRIES, ENTRY_ROW, FOLDER_ROW, FOLDERS, Holder, LAST_ARRIVAL, LEVELS, NAMED,
-    NEXT, held_by_entries_of,
+    ARRIVAL, ARRIVED, ENTRIES, ENTRY_ROW, FOLDERS, Holder, LAST_ARRIVAL, LEVELS, NAMED, NEXT,
+    ORDER, held_by_entries_of, kept_apart_under_entries_of,
 };
 use crate::{
-    Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
-    Placed, Spot, Stamp,
+    Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, Op, PageRequest, PageResponse,
+    Parent, Placed, Spot, Stamp,
 };
+
+type KeptApart = (Holder, u8, Vec<u8>, Child);
+
+fn in_one_order(ctx: &QueryCtx) -> Result<(), Error> {
+    let kept_apart = LEVELS.scan(ctx, LEVELS.prefix_of(&()).limit(1))?;
+    match kept_apart.is_empty() {
+        true => Ok(()),
+        false => Err(wrong_state(
+            "the workspace is moving each level into one order of folders and entries: send migrate_order until it answers true",
+        )),
+    }
+}
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     let account = ctx.sender_account()?;
@@ -24,6 +36,7 @@ fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
             "the workspace is this network's own: an account of a linked network does not change it",
         ));
     }
+    in_one_order(ctx)?;
     Ok(account)
 }
 
@@ -66,13 +79,6 @@ fn holder(parent: &Parent) -> Result<Holder, Error> {
     })
 }
 
-fn kind_of(child: &Child) -> u8 {
-    match child {
-        Child::Folder(_) => FOLDER_ROW,
-        Child::Entry(_) => ENTRY_ROW,
-    }
-}
-
 fn placed_at(ctx: &QueryCtx, child: &Child) -> Result<(Parent, Vec<u8>), Error> {
     match child {
         Child::Folder(folder) => {
@@ -89,13 +95,24 @@ fn placed_at(ctx: &QueryCtx, child: &Child) -> Result<(Parent, Vec<u8>), Error> 
 }
 
 fn first_key(ctx: &QueryCtx, range: Range) -> Result<Option<Vec<u8>>, Error> {
-    let rows = LEVELS.scan(ctx, range.limit(1))?;
-    Ok(rows.into_iter().next().map(|(_, _, position, _)| position))
+    let rows = ORDER.scan(ctx, range.limit(1))?;
+    Ok(rows.into_iter().next().map(|(_, position, _)| position))
 }
 
-fn position(ctx: &QueryCtx, parent: &Parent, kind: u8, spot: &Spot) -> Result<Vec<u8>, Error> {
+fn sibling_here(ctx: &QueryCtx, parent: &Parent, sibling: &Child) -> Result<Vec<u8>, Error> {
+    let (sibling_parent, sibling_position) = placed_at(ctx, sibling)?;
+    let is_elsewhere = sibling_parent != *parent;
+    if is_elsewhere {
+        return Err(invalid(format!(
+            "{sibling:?} does not sit where this goes, so nothing goes next to it there"
+        )));
+    }
+    Ok(sibling_position)
+}
+
+fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Error> {
     let held_by = holder(parent)?;
-    let siblings = LEVELS.prefix_of(&(held_by.clone(), kind));
+    let siblings = ORDER.prefix_of(&held_by);
     match spot {
         Spot::First => {
             let first = first_key(ctx, siblings)?;
@@ -106,46 +123,34 @@ fn position(ctx: &QueryCtx, parent: &Parent, kind: u8, spot: &Spot) -> Result<Ve
             Ok(between(last.as_deref().unwrap_or(&[]), None))
         }
         Spot::After(sibling) => {
-            let is_another_kind = kind_of(sibling) != kind;
-            if is_another_kind {
-                return Err(invalid(
-                    "a folder goes after a folder, and an entry after an entry",
-                ));
-            }
-            let (sibling_parent, sibling_position) = placed_at(ctx, sibling)?;
-            let is_elsewhere = sibling_parent != *parent;
-            if is_elsewhere {
-                return Err(invalid(format!(
-                    "{sibling:?} does not sit where this goes, so nothing goes right after it there"
-                )));
-            }
+            let sibling_position = sibling_here(ctx, parent, sibling)?;
             let mut after_sibling =
-                LEVELS.key(&(held_by, kind, sibling_position.clone(), sibling.clone()));
+                ORDER.key(&(held_by, sibling_position.clone(), sibling.clone()));
             after_sibling.push(0);
             let next = first_key(ctx, Range::new(after_sibling, siblings.end.clone()))?;
             Ok(between(&sibling_position, next.as_deref()))
+        }
+        Spot::Before(sibling) => {
+            let sibling_position = sibling_here(ctx, parent, sibling)?;
+            let at_sibling = ORDER.key(&(held_by, sibling_position.clone(), sibling.clone()));
+            let before_sibling = Range::new(siblings.start.clone(), Some(at_sibling));
+            let previous = first_key(ctx, before_sibling.reverse())?;
+            Ok(between(
+                previous.as_deref().unwrap_or(&[]),
+                Some(&sibling_position),
+            ))
         }
     }
 }
 
 fn place(ctx: &ExecCtx, parent: &Parent, spot: &Spot, child: &Child) -> Result<Vec<u8>, Error> {
-    let kind = kind_of(child);
-    let position = position(ctx, parent, kind, spot)?;
-    LEVELS.insert(
-        ctx,
-        &(holder(parent)?, kind, position.clone(), child.clone()),
-    );
+    let position = position(ctx, parent, spot)?;
+    ORDER.insert(ctx, &(holder(parent)?, position.clone(), child.clone()));
     Ok(position)
 }
 
 fn lift(ctx: &ExecCtx, parent: &Parent, position: &[u8], child: &Child) -> Result<(), Error> {
-    let row = (
-        holder(parent)?,
-        kind_of(child),
-        position.to_vec(),
-        child.clone(),
-    );
-    LEVELS.remove(ctx, &row);
+    ORDER.remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()));
     Ok(())
 }
 
@@ -278,8 +283,8 @@ pub(crate) fn move_folder(
 pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error> {
     writer(ctx)?;
     let row = stored_folder(ctx, folder)?;
-    let subfolders = LEVELS.prefix_of(&(Holder::Folder(folder), FOLDER_ROW));
-    let holds_a_folder = first_key(ctx, subfolders)?.is_some();
+    let subfolders = NAMED.prefix_of(&Some(folder));
+    let holds_a_folder = !NAMED.scan(ctx, subfolders.limit(1))?.is_empty();
     if holds_a_folder {
         return Err(wrong_state(format!(
             "workspace folder {folder} holds folders: move or delete them first"
@@ -404,6 +409,77 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
     file_one(ctx, by, &filing)
 }
 
+fn into_one_order(ctx: &ExecCtx, row: KeptApart) -> Result<(), Error> {
+    let (held_by, kind, position, child) = row;
+    LEVELS.remove(
+        ctx,
+        &(held_by.clone(), kind, position.clone(), child.clone()),
+    );
+    let mut in_order = vec![kind];
+    in_order.extend(position);
+    match &child {
+        Child::Folder(folder) => {
+            if let Some(mut row) = FOLDERS.get(ctx, folder)? {
+                row.position = in_order.clone();
+                FOLDERS.put(ctx, folder, &row);
+            }
+        }
+        Child::Entry(address) => {
+            let key = address::read(address)?.key();
+            if let Some(mut row) = ENTRIES.get(ctx, &key)? {
+                row.position = in_order.clone();
+                ENTRIES.put(ctx, &key, &row);
+            }
+        }
+    }
+    ORDER.insert(ctx, &(held_by, in_order, child));
+    Ok(())
+}
+
+fn again_next_block(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
+    let env = ctx.env();
+    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
+    let next = scheduler_contract::Op::Schedule {
+        height: env.height.saturating_add(1),
+        target: env.program.clone(),
+        payload: abi::encode(op),
+    };
+    ctx.emit(scheduler, &next, ::program::Reply::None);
+    Ok(())
+}
+
+pub(crate) fn migrate_order(ctx: &ExecCtx) -> Result<(), Error> {
+    let page = store::LISTED;
+    let kept_apart = LEVELS.scan(ctx, LEVELS.prefix_of(&()).limit(page + 1))?;
+    let rows_remain = kept_apart.len() as u64 > page;
+    for row in kept_apart.into_iter().take(page as usize) {
+        into_one_order(ctx, row)?;
+    }
+    if rows_remain {
+        again_next_block(ctx, &Op::MigrateOrder)?;
+    }
+    ctx.set_return_data(abi::encode(&!rows_remain));
+    Ok(())
+}
+
+fn into_one_order_what_a_rename_moves(ctx: &ExecCtx, from: &str) -> Result<(), Error> {
+    for (_, row) in ENTRIES.scan(ctx, ENTRIES.prefix_of(&from.to_owned()))? {
+        let kept_apart = (
+            holder(&row.parent)?,
+            ENTRY_ROW,
+            row.position,
+            Child::Entry(row.address),
+        );
+        if LEVELS.has(ctx, &kept_apart) {
+            into_one_order(ctx, kept_apart)?;
+        }
+    }
+    for row in LEVELS.scan(ctx, kept_apart_under_entries_of(from))? {
+        into_one_order(ctx, row)?;
+    }
+    Ok(())
+}
+
 fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     for ((_, rest), _) in ENTRIES.scan(ctx, ENTRIES.prefix_of(&from.to_owned()))? {
         let named_before = (from.to_owned(), rest.clone());
@@ -420,13 +496,12 @@ fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
             &row.position,
             &Child::Entry(row.address.clone()),
         )?;
-        let level_row = (
+        let in_order = (
             holder(&row.parent)?,
-            ENTRY_ROW,
             row.position.clone(),
             Child::Entry(moved.clone()),
         );
-        LEVELS.insert(ctx, &level_row);
+        ORDER.insert(ctx, &in_order);
         let row = Entry {
             address: moved,
             ..row
@@ -442,7 +517,7 @@ fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
 }
 
 fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    for (held_by, kind, position, child) in LEVELS.scan(ctx, held_by_entries_of(from))? {
+    for (held_by, position, child) in ORDER.scan(ctx, held_by_entries_of(from))? {
         let Holder::Entry(_, rest) = &held_by else {
             continue;
         };
@@ -450,11 +525,8 @@ fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), E
             continue;
         };
         let moved_holder = Holder::Entry(to.to_owned(), rest.clone());
-        LEVELS.remove(
-            ctx,
-            &(held_by.clone(), kind, position.clone(), child.clone()),
-        );
-        LEVELS.insert(ctx, &(moved_holder, kind, position, child.clone()));
+        ORDER.remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
+        ORDER.insert(ctx, &(moved_holder, position, child.clone()));
         let Child::Entry(held) = child else {
             continue;
         };
@@ -469,6 +541,7 @@ fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), E
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    into_one_order_what_a_rename_moves(ctx, from)?;
     rename_entries(ctx, from, to)?;
     rehome_what_entries_hold(ctx, from, to)
 }
@@ -492,12 +565,13 @@ pub(crate) fn level(
     parent: &Parent,
     page: &PageRequest,
 ) -> Result<PageResponse<Placed>, Error> {
+    in_one_order(ctx)?;
     if let Parent::Folder(folder) = parent {
         stored_folder(ctx, *folder)?;
     }
-    LEVELS
+    ORDER
         .range_of(ctx, &holder(parent)?, page)?
-        .try_map(|(_, _, _, child)| placed(ctx, child))
+        .try_map(|(_, _, child)| placed(ctx, child))
 }
 
 fn filed_under(ctx: &QueryCtx, filed: &str) -> Result<Option<Parent>, Error> {
@@ -529,10 +603,11 @@ fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
         after: None,
         limit: Some(1),
     };
-    Ok(!LEVELS.range_of(ctx, &held, &first)?.items.is_empty())
+    Ok(!ORDER.range_of(ctx, &held, &first)?.items.is_empty())
 }
 
 pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(String, bool)>, Error> {
+    in_one_order(ctx)?;
     addresses
         .iter()
         .map(|held| Ok((held.clone(), holds_entries(ctx, held)?)))
