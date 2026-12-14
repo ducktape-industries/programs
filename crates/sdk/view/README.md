@@ -1064,6 +1064,11 @@ else the test does nothing. The app draws a frame with `dev/screens/png.sh`
 export for a view whose screens are states: each `Screen` names a state,
 its size and its ladder, `open` makes the state, and every screen is written
 light and dark with the manifest.
+Kept trees: `testing::assert_tree_kept(name, &cx)` holds the view's whole
+frame to `crates/sdk/view-wire/trees/<name>.json` and fails while they
+differ; `VIEW_TREES_WRITE=1` writes the file from the view instead. The app's
+host draws those files in its own tests (`view_wire::trees`, feature
+`scenario`), so the tree it is tested on is the one the view sends.
 Scenario replay (feature `scenario`): `testing::Replay::new(&cx, &scenario,
 seat)` plays one of view-wire's scenarios (`view_wire::scenario`, the files
 under `crates/sdk/view-wire/scenarios/`) for one of its seats. The fake host

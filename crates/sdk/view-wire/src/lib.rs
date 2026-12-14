@@ -122,6 +122,8 @@ pub mod methods;
 pub mod notifier;
 #[cfg(feature = "scenario")]
 pub mod scenario;
+#[cfg(feature = "scenario")]
+pub mod trees;
 
 mod sanitization;
 pub use sanitization::SanitizeReport;

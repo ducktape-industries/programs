@@ -195,3 +195,17 @@ next one it hears. A behaviour change adds a scenario at its new level and leave
 old one as it is. The app pins merged programs, so a scenario changed on one
 side breaks the other side's replay at the app's next pin bump, not at the
 edit.
+
+## Trees
+
+`trees/*.json` (feature `scenario`, `src/trees.rs`) are whole frames views
+send, as JSON in the serde shape of `Frame`: the tree and the styles it
+names. Each is written and checked by its view's own test
+(`view::testing::assert_tree_kept`), which fails while the view lowers a
+different tree and rewrites the file under `VIEW_TREES_WRITE=1`; the app's
+host draws the same files (`trees::tree(name)`) at the programs commit it
+pins. `pages-comments-open` is pages-view with a block's comments open and
+undragged; `conversation-fitting` is conversations-view at a block's
+conversation in a frame that fits it, and `conversation-fitting-long` the
+same conversation holding more than the frame's most. As with scenarios, a tree a view changes
+reaches the host's tests at the app's next pin bump.
