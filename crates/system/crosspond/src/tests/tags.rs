@@ -2,7 +2,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 17] = [
+const LIVE_OPS: &[(&str, i64)] = &[
     ("Open", 0),
     ("Repin", 1),
     ("Close", 2),
@@ -20,11 +20,15 @@ const LIVE_OPS: [(&str, i64); 17] = [
     ("Halos", 16),
     ("Genesis", 17),
     ("Link", 18),
+    ("Introduce", 19),
+    ("Connect", 20),
+    ("Discovered", 21),
+    ("DiscoveryFailed", 22),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
 
-const LIVE_QUERIES: [(&str, i64); 15] = [
+const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Link", 0),
     ("Receipts", 2),
     ("Status", 3),
@@ -40,6 +44,7 @@ const LIVE_QUERIES: [(&str, i64); 15] = [
     ("Offered", 16),
     ("Genesis", 17),
     ("Outbound", 18),
+    ("Introduction", 19),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
@@ -64,14 +69,14 @@ fn live(tags: &[(&str, i64)]) -> Vec<(String, i64)> {
 #[test]
 fn each_op_keeps_its_tag_and_tags_6_and_8_name_none() {
     let tags = tags_of("Op");
-    assert_eq!(tags, live(&LIVE_OPS));
+    assert_eq!(tags, live(LIVE_OPS));
     assert!(tags.iter().all(|(_, tag)| !RETIRED_OPS.contains(tag)));
 }
 
 #[test]
 fn each_query_keeps_its_tag_and_the_retired_name_queries_name_none() {
     let tags = tags_of("Query");
-    assert_eq!(tags, live(&LIVE_QUERIES));
+    assert_eq!(tags, live(LIVE_QUERIES));
     assert!(tags.iter().all(|(_, tag)| !RETIRED_QUERIES.contains(tag)));
 }
 

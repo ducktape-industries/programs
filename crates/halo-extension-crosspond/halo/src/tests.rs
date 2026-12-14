@@ -7,6 +7,8 @@ use crate::relay::{carried, delivered, dialable, fitted, undialable};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
+mod discovery;
+
 const HOME: LinkId = 1;
 const FAR: LinkId = 5;
 

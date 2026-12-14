@@ -93,6 +93,7 @@ impl Program for Crosspond {
                 let (offered, next) = offered(ctx, after, limit)?;
                 Ok(Reply::Offered { offered, next })
             }
+            Query::Introduction => Ok(Reply::Introduction(crate::state::INTRODUCTION.get(ctx)?)),
             Query::Genesis => Ok(Reply::Genesis(genesis(ctx)?)),
         }
     }
@@ -209,6 +210,17 @@ impl Awaiting for Crosspond {
             } => confirm(&ctx, link, peer, header, opened),
             Op::Halos { halos: named } => halos(&ctx, named),
             Op::Genesis { time, epoch_length } => take_genesis(&ctx, time, epoch_length),
+            Op::Introduce { invitation } => crate::rules::introduction::prepare(&ctx, invitation),
+            Op::Connect { approval } => crate::rules::introduction::connect(&ctx, approval),
+            Op::DiscoveryFailed { attempt, why } => {
+                crate::rules::introduction::failed(&ctx, attempt, why)
+            }
+            Op::Discovered {
+                attempt,
+                header,
+                halos,
+                proof,
+            } => crate::rules::introduction::discovered(&ctx, attempt, header, halos, proof),
             Op::Link { network } => open_offered(&ctx, network),
         }
     }

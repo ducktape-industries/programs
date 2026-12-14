@@ -88,3 +88,4 @@ pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
+pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");

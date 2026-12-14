@@ -274,6 +274,50 @@ pub enum Op {
     Link {
         network: NetworkId,
     } = 18,
+    Introduce {
+        invitation: Invitation,
+    } = 19,
+    Connect {
+        approval: u64,
+    } = 20,
+    Discovered {
+        attempt: Attempt,
+        header: Header,
+        halos: Vec<Relay>,
+        proof: StateProof,
+    } = 21,
+    DiscoveryFailed {
+        attempt: Attempt,
+        why: String,
+    } = 22,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Invitation {
+    pub network: NetworkId,
+    pub origin: String,
+    pub asker: AccountNumber,
+    pub signer: AccountNumber,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Introduction {
+    pub invitation: Invitation,
+    pub since: u64,
+    pub discovery: Discovery,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Attempt {
+    pub approval: u64,
+    pub number: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Discovery {
+    Offered,
+    Requested(Attempt),
+    Failed { attempt: Attempt, why: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -323,6 +367,7 @@ pub enum Query {
         after: u64,
         limit: Option<u32>,
     } = 18,
+    Introduction = 19,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -355,6 +400,7 @@ pub enum Reply {
         packets: Vec<Packet>,
         next: Option<u64>,
     } = 18,
+    Introduction(Option<Introduction>) = 19,
 }
 
 pub const PROGRAM: &str = "crosspond";

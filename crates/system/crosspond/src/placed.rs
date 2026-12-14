@@ -13,6 +13,14 @@ use crate::state::{
 };
 use crate::{Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Receipt, Relay};
 
+pub fn introduction_key() -> Vec<u8> {
+    crate::state::INTRODUCTION.key()
+}
+
+pub fn introduction(ctx: &QueryCtx, program: &str) -> Result<Option<crate::Introduction>, Error> {
+    crate::state::INTRODUCTION.row_of(ctx, program)
+}
+
 pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {
     HOME.row_of(ctx, program)?
         .ok_or_else(|| wrong_state("crosspond holds no network id: its init did not run"))

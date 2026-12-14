@@ -2053,6 +2053,7 @@ name = "crosspond"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals",
  "awaits",
  "borsh",
  "commonware-codec",
@@ -2068,6 +2069,7 @@ dependencies = [
  "describe",
  "egress",
  "egress-contract",
+ "halo-contract",
  "identity",
  "identity-contract",
  "keyscheme",

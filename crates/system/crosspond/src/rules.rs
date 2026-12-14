@@ -1,4 +1,6 @@
 //! The rules: who may call each op, and what each op checks and writes.
+pub(crate) mod introduction;
+
 use ::program::Principal;
 use ::program::{
     Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, already_exists,
@@ -132,27 +134,31 @@ fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> 
 }
 
 fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<LinkId, Error> {
-    let Anchor {
-        network,
-        name,
-        epoch_length,
-        epoch,
-        kind,
-        validators,
-        relays,
-        ports,
-    } = anchor;
+    let (row, relays, ports) = offered_link(anchor)?;
+    keep_anchored(ctx, row, relays, ports)
+}
+
+fn offered_link(anchor: Anchor) -> Result<(LinkRow, Vec<Relay>, Vec<String>), Error> {
     let opening = Opening {
-        network,
-        name,
-        epoch_length,
-        epoch,
-        kind,
-        validators,
+        network: anchor.network,
+        name: anchor.name,
+        epoch_length: anchor.epoch_length,
+        epoch: anchor.epoch,
+        kind: anchor.kind,
+        validators: anchor.validators,
         peer: None,
     };
-    let id = opened(ctx, opening)?;
-    let relays = named(relays)?;
+    Ok((starting(opening)?, named(anchor.relays)?, anchor.ports))
+}
+
+fn keep_anchored(
+    ctx: &ExecCtx,
+    row: LinkRow,
+    relays: Vec<Relay>,
+    ports: Vec<String>,
+) -> Result<LinkId, Error> {
+    let id = next_link(ctx)?;
+    keep(ctx, id, &row)?;
     if !relays.is_empty() {
         RELAYS.put(ctx, &id, &relays);
     }
@@ -258,11 +264,13 @@ fn pair(
     Ok(())
 }
 
-fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow) {
+fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
+    introduction::finish(ctx, row.network)?;
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
     LINKS.put(ctx, &id, row);
     pin(ctx, id, row);
+    Ok(())
 }
 
 pub(crate) struct Opening {
@@ -283,6 +291,16 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<(), Error> {
 }
 
 fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
+    let row = starting(opening)?;
+    let id = next_link(ctx)?;
+    if let Some(peer) = row.peer {
+        pair(ctx, row.network, peer, &row.trusted.validators, id)?;
+    }
+    keep(ctx, id, &row)?;
+    Ok(id)
+}
+
+fn starting(opening: Opening) -> Result<LinkRow, Error> {
     let Opening {
         network,
         name,
@@ -296,11 +314,7 @@ fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
         return Err(invalid("an epoch is at least one block long"));
     }
     let validators = light::seated(&validators)?;
-    let id = next_link(ctx)?;
-    if let Some(peer) = peer {
-        pair(ctx, network, peer, &validators, id)?;
-    }
-    let row = LinkRow {
+    Ok(LinkRow {
         network,
         peer,
         name,
@@ -313,9 +327,7 @@ fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
         refused: None,
         closed: false,
         asked: None,
-    };
-    keep(ctx, id, &row);
-    Ok(id)
+    })
 }
 
 pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
@@ -333,7 +345,7 @@ pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
     } = admitted(ctx, joining, held, paired)?;
     let id = next_link(ctx)?;
     PAIRED.put(ctx, &pairing, &id);
-    keep(ctx, id, &row);
+    keep(ctx, id, &row)?;
     JOINED.put(ctx, &id, &door.roles);
     RELAYS.put(ctx, &id, &relays);
     let welcomed = door.welcome.and_then(|Welcome { role, op }| {

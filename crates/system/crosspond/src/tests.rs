@@ -36,6 +36,7 @@ mod described;
 mod founding;
 mod genesis;
 mod header;
+mod introduction;
 mod join;
 mod links;
 mod low;

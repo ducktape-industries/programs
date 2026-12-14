@@ -1,5 +1,6 @@
 //! crosspond's placed code: on each head it carries what this network owes each linked network to
 //! a relay of that network, and it serves the linked networks' relays that open a stream to it.
+mod discovery;
 mod hosted;
 mod relay;
 mod served;
@@ -40,12 +41,11 @@ async fn arrived(ctx: &Ctx, lane: &str, arrived: Arrived) -> Result<(), Error> {
 impl Awaiting for CrosspondHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. }
-            | Event::Unfinished { .. }
-            | Event::Seeded { .. }
-            | Event::Changed { .. }
-            | Event::Cut { .. }
-            | Event::Unanswered { .. } => Ok(()),
+            Event::Placed { .. } | Event::Unfinished { .. } => discovery::follow(&ctx).await,
+            Event::Seeded { .. } | Event::Changed { .. } => discovery::requested(&ctx).await,
+            Event::Cut { why, .. } | Event::Unanswered { why, .. } => {
+                Err(program::wrong_state(why))
+            }
             Event::Head { .. } => relay::every_link(&ctx).await,
             Event::Lane {
                 lane,

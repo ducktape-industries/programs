@@ -107,6 +107,25 @@
       }
     ],
     [
+      "Attempt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "approval",
+                "u64"
+              ],
+              [
+                "number",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BTreeMap<String, Vec<u64>>",
       {
         "sequence": {
@@ -139,6 +158,70 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Discovery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Offered",
+              "Discovery__Offered"
+            ],
+            [
+              1,
+              "Requested",
+              "Discovery__Requested"
+            ],
+            [
+              2,
+              "Failed",
+              "Discovery__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Discovery__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "attempt",
+                "Attempt"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Discovery__Offered",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Discovery__Requested",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Attempt"
+            ]
+          }
         }
       }
     ],
@@ -308,6 +391,56 @@
       }
     ],
     [
+      "Introduction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "invitation",
+                "Invitation"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "discovery",
+                "Discovery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Invitation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "origin",
+                "String"
+              ],
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "signer",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Link",
       {
         "struct": {
@@ -452,6 +585,26 @@
               18,
               "Link",
               "Op__Link"
+            ],
+            [
+              19,
+              "Introduce",
+              "Op__Introduce"
+            ],
+            [
+              20,
+              "Connect",
+              "Op__Connect"
+            ],
+            [
+              21,
+              "Discovered",
+              "Op__Discovered"
+            ],
+            [
+              22,
+              "DiscoveryFailed",
+              "Op__DiscoveryFailed"
             ]
           ]
         }
@@ -519,6 +672,21 @@
       }
     ],
     [
+      "Op__Connect",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "approval",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__DeliverProven",
       {
         "struct": {
@@ -543,6 +711,52 @@
               [
                 "packets",
                 "Vec<Proven>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Discovered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "attempt",
+                "Attempt"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "halos",
+                "Vec<Relay>"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DiscoveryFailed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "attempt",
+                "Attempt"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -626,6 +840,21 @@
               [
                 "holder",
                 "Holder"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Introduce",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "invitation",
+                "Invitation"
               ]
             ]
           }
@@ -915,6 +1144,26 @@
               1,
               "Some",
               "Header"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Introduction>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Introduction"
             ]
           ]
         }
@@ -1331,6 +1580,11 @@
               18,
               "Outbound",
               "Query__Outbound"
+            ],
+            [
+              19,
+              "Introduction",
+              "Query__Introduction"
             ]
           ]
         }
@@ -1370,6 +1624,14 @@
     ],
     [
       "Query__Home",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Introduction",
       {
         "struct": {
           "fields": "empty"
@@ -1691,6 +1953,11 @@
               18,
               "Outbound",
               "Reply__Outbound"
+            ],
+            [
+              19,
+              "Introduction",
+              "Reply__Introduction"
             ]
           ]
         }
@@ -1751,6 +2018,18 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Introduction",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Introduction>"
             ]
           }
         }

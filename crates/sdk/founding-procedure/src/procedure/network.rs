@@ -159,13 +159,52 @@ pub async fn linked(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     });
     halos.sort_by(|one, other| one.key.cmp(&other.key));
     let named = crosspond::Op::Halos { halos };
+    configure_link(port, named).await
+}
+
+pub async fn introduce(port: &impl Port, asker: u64, signer: u64) -> Result<(), Refused> {
+    let Some((network, origin)) = super::pack::INTRODUCTION else {
+        return Ok(());
+    };
+    if !super::runs(port, "ducktape-industries/approvals").await? {
+        return Ok(());
+    }
+    let current: crosspond::Reply =
+        call::query(port, crosspond::PROGRAM, &crosspond::Query::Introduction).await?;
+    match current {
+        crosspond::Reply::Introduction(Some(_)) => return Ok(()),
+        crosspond::Reply::Introduction(None) => {}
+        _ => return Err("crosspond did not answer Introduction".to_owned()),
+    }
+    let to = crosspond::Query::To {
+        network,
+        after: None,
+        limit: Some(1),
+    };
+    let prior: crosspond::Reply = call::query(port, crosspond::PROGRAM, &to).await?;
+    let crosspond::Reply::Linked { links, .. } = prior else {
+        return Err("crosspond did not answer To".to_owned());
+    };
+    if !links.is_empty() {
+        return Ok(());
+    }
+    let invitation = crosspond::Invitation {
+        network,
+        origin: origin.to_owned(),
+        asker,
+        signer,
+    };
+    configure_link(port, crosspond::Op::Introduce { invitation }).await
+}
+
+async fn configure_link(port: &impl Port, op: crosspond::Op) -> Result<(), Refused> {
     let motion = valset::Motion::Role {
         role: abi::role::CROSSPOND.to_owned(),
-        op: abi::encode(&named),
+        op: abi::encode(&op),
     };
     match call::made(port, VALSET, &valset::Op::Vote(motion)).await? {
         valset::Voted::Counted { votes, needed } => Err(format!(
-            "Your vote to name this node where other networks reach this one is counted, {votes} of the {needed} it needs: it holds once the other validators vote for it."
+            "Your vote to configure outgoing links is counted, {votes} of the {needed} it needs: it holds once the other validators vote for it."
         )),
         valset::Voted::Enacted => Ok(()),
     }

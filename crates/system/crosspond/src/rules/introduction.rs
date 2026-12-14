@@ -1,0 +1,200 @@
+//! A founding's invitation becomes a request only on the signer's answer and the enacted vote.
+//! Only a proof against the offered trust can turn that request into a link.
+use ::program::{
+    Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, unauthorized, wrong_state,
+};
+use approvals::{Answered, Target};
+use halo_contract as halo;
+
+use crate::admit::named;
+use crate::light;
+use crate::state::{INTRODUCTION, OFFERED, TO};
+use crate::{Attempt, Discovery, Header, Introduction, Invitation, NetworkId, Relay, StateProof};
+
+pub(crate) fn prepare(ctx: &ExecCtx, invitation: Invitation) -> Result<(), Error> {
+    ctx.env().authority()?;
+    let network = invitation.network;
+    let existing = TO.scan(ctx, TO.prefix_of(&network).limit(1))?;
+    let taken = INTRODUCTION.get(ctx)?.is_some() || !existing.is_empty();
+    if taken {
+        return Err(already_exists("already introduced or linked"));
+    }
+    let anchor = OFFERED
+        .get(ctx, &network)?
+        .ok_or_else(|| not_found("no such founding offer"))?;
+    if !anchor.relays.is_empty() {
+        return Err(invalid(
+            "an introduction takes an offer without copied relays",
+        ));
+    }
+    if invitation.origin.is_empty() {
+        return Err(invalid("an introduction names a public node"));
+    }
+    INTRODUCTION.put(
+        ctx,
+        &Introduction {
+            invitation,
+            since: ctx.env().height,
+            discovery: Discovery::Offered,
+        },
+    );
+    Ok(())
+}
+
+fn pending(ctx: &QueryCtx) -> Result<Introduction, Error> {
+    INTRODUCTION
+        .get(ctx)?
+        .ok_or_else(|| not_found("no outstanding introduction"))
+}
+
+fn granted(ctx: &QueryCtx) -> Result<halo::Grants, Error> {
+    let name = ctx.env().role(abi::role::HALO)?.clone();
+    let query = halo::Query::Grants {
+        program: ctx.env().program.clone(),
+    };
+    let answer: halo::Reply = ctx.query(&name, &query)?;
+    let halo::Reply::Grants(Some(grants)) = answer else {
+        return Err(wrong_state("the relay has no grant"));
+    };
+    if !grants.grants.contains(&halo::Capability::Http) {
+        return Err(wrong_state("the relay's HTTP grant has not taken effect"));
+    }
+    Ok(grants)
+}
+
+fn consent(ctx: &QueryCtx, intro: &Introduction, n: u64) -> Result<(), Error> {
+    let asked = approvals::Query::Approval { n };
+    let answer: approvals::Reply = ctx.query(approvals::PROGRAM, &asked)?;
+    let approvals::Reply::Approval(Some(request)) = answer else {
+        return Err(not_found("no such approval"));
+    };
+    let invitation = &intro.invitation;
+    let ran = request
+        .answers
+        .iter()
+        .any(|answer| answer.by == invitation.signer && answer.answered == Answered::Ran);
+    let matches = request.asker == invitation.asker
+        && request.signers == [invitation.signer]
+        && request.height >= intro.since
+        && ran;
+    if !matches {
+        return Err(unauthorized(
+            "the chosen signer must run the asker's request",
+        ));
+    }
+    let Target::Vote { role, op } = request.target else {
+        return Err(invalid("the request must be a vote"));
+    };
+    if role != abi::role::HALO {
+        return Err(invalid("the vote must be for halo"));
+    }
+    let halo::Op::Grants {
+        program,
+        grants: Some(mut proposed),
+    } = abi::decode(&op).map_err(::program::kernel::error_from)?
+    else {
+        return Err(invalid("the vote must name the relay's grants"));
+    };
+    proposed.grants.sort();
+    proposed.grants.dedup();
+    proposed.targets.sort();
+    proposed.targets.dedup();
+    let applied = program == ctx.env().program && proposed == granted(ctx)?;
+    if !applied {
+        return Err(wrong_state(
+            "the request does not match the relay's enacted grant",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn connect(ctx: &ExecCtx, approval: u64) -> Result<(), Error> {
+    let mut intro = pending(ctx)?;
+    if ctx.sender_account()? != intro.invitation.asker {
+        return Err(unauthorized(
+            "the introduction's asker initiates the connection",
+        ));
+    }
+    consent(ctx, &intro, approval)?;
+    let number = match intro.discovery {
+        Discovery::Offered => 1,
+        Discovery::Requested(previous)
+        | Discovery::Failed {
+            attempt: previous, ..
+        } => previous
+            .number
+            .checked_add(1)
+            .ok_or_else(|| wrong_state("discovery attempt numbers exhausted"))?,
+    };
+    intro.discovery = Discovery::Requested(Attempt { approval, number });
+    INTRODUCTION.put(ctx, &intro);
+    Ok(())
+}
+
+fn answering(ctx: &QueryCtx, attempt: Attempt) -> Result<Introduction, Error> {
+    let intro = pending(ctx)?;
+    if intro.discovery != Discovery::Requested(attempt) {
+        return Err(wrong_state("no relay proof requested for this attempt"));
+    }
+    let env = ctx.env();
+    let node = env.signer()?;
+    let program = env.program.clone();
+    let ask = halo::Query::SlotOf { program, node };
+    let answer: halo::Reply = ctx.query(env.role(abi::role::HALO)?, &ask)?;
+    match answer {
+        halo::Reply::SlotOf(Some(_)) => Ok(intro),
+        halo::Reply::SlotOf(None) => Err(unauthorized(
+            "only a node running this relay can answer its request",
+        )),
+        other => Err(::program::unexpected_reply(
+            abi::role::HALO,
+            "SlotOf",
+            &other,
+        )),
+    }
+}
+
+pub(crate) fn failed(ctx: &ExecCtx, attempt: Attempt, why: String) -> Result<(), Error> {
+    let mut intro = answering(ctx, attempt)?;
+    intro.discovery = Discovery::Failed { attempt, why };
+    INTRODUCTION.put(ctx, &intro);
+    Ok(())
+}
+
+pub(crate) fn discovered(
+    ctx: &ExecCtx,
+    attempt: Attempt,
+    header: Header,
+    halos: Vec<Relay>,
+    proof: StateProof,
+) -> Result<(), Error> {
+    let intro = answering(ctx, attempt)?;
+    consent(ctx, &intro, attempt.approval)?;
+    let anchor = OFFERED
+        .get(ctx, &intro.invitation.network)?
+        .ok_or_else(|| not_found("no such founding offer"))?;
+    let (mut row, _, ports) = super::offered_link(anchor)?;
+    let checked = light::check(ctx, &row, &header)?;
+    light::named_halos(&checked.header.root, &halos, &proof)?;
+    let relays = named(halos)?;
+    if relays.iter().all(|relay| relay.at.is_empty()) {
+        return Err(wrong_state(
+            "the other network publishes no reachable relay address",
+        ));
+    }
+    row.header = Some(checked.header);
+    row.trusted = checked.trusted;
+    let id = super::keep_anchored(ctx, row, relays, ports)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+pub(super) fn finish(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
+    if INTRODUCTION
+        .get(ctx)?
+        .is_some_and(|intro| intro.invitation.network == network)
+    {
+        ctx.delete(INTRODUCTION.key());
+    }
+    Ok(())
+}

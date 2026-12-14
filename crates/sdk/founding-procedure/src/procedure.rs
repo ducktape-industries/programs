@@ -130,10 +130,10 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
             )
             .await?;
     }
-    if stages
+    let crosspond = stages
         .run("Checking network links", runs(port, CROSSPOND))
-        .await?
-    {
+        .await?;
+    if crosspond {
         stages
             .run(
                 "Setting up outgoing network links",
@@ -178,6 +178,15 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
             "The pack's onboarding names no team.".to_owned(),
         ));
     };
+    if crosspond {
+        let proposal = network::introduce(port, chief.account, number);
+        stages
+            .run(
+                "Preparing the owner's optional network introduction",
+                proposal,
+            )
+            .await?;
+    }
     stages.complete();
     let welcome = team::greet(port, number, chief, &action);
     stages

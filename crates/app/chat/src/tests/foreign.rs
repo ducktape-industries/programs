@@ -69,6 +69,7 @@ impl Program for Heard {
             | role::Query::Holder
             | role::Query::Halos
             | role::Query::Offered { .. }
+            | role::Query::Introduction
             | role::Query::Genesis => return Err(Error::new(code::UNSUPPORTED, "not here")),
         })
     }

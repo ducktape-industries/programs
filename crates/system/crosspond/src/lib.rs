@@ -193,6 +193,34 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("epoch length", Value::count(*epoch_length)),
             ],
         ),
+        Op::Introduce { invitation } => (
+            "Prepare an introduction without connecting".to_owned(),
+            vec![
+                network(&invitation.network),
+                field("origin", Value::Text(invitation.origin.clone())),
+                field("asker", Value::count(invitation.asker)),
+                field("signer", Value::count(invitation.signer)),
+            ],
+        ),
+        Op::Connect { approval } => (
+            "Fetch the approved network's relay proof".to_owned(),
+            vec![field("approval", Value::count(*approval))],
+        ),
+        Op::Discovered { attempt, .. } => (
+            "Open the approved link with proven relays".to_owned(),
+            vec![
+                field("approval", Value::count(attempt.approval)),
+                field("attempt", Value::count(attempt.number)),
+            ],
+        ),
+        Op::DiscoveryFailed { attempt, why } => (
+            "Record the failed relay discovery".to_owned(),
+            vec![
+                field("approval", Value::count(attempt.approval)),
+                field("attempt", Value::count(attempt.number)),
+                field("why", Value::Text(why.clone())),
+            ],
+        ),
         Op::Link { network: id } => (
             "Link to a network this network's founding offered".to_owned(),
             vec![network(id)],

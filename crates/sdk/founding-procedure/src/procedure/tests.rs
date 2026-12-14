@@ -53,6 +53,7 @@ struct Chain {
     logins: Vec<String>,
     policies: Vec<ownership::Policy>,
     halos: Vec<crosspond::Relay>,
+    introduction: Option<crosspond::Introduction>,
     welcome: welcome::Welcome,
 }
 
@@ -208,12 +209,17 @@ impl Fake {
             }
             "ducktape-industries/conversations" => chain.welcome.conversations(query),
             "harness" => chain.welcome.harness(decoded(query)),
-            "crosspond" => {
-                let crosspond::Query::Halos = decoded(query) else {
-                    panic!("crosspond is asked another query than Halos");
-                };
-                abi::encode(&crosspond::Reply::Halos(chain.halos.clone()))
-            }
+            "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
+                crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
+                crosspond::Query::Introduction => {
+                    crosspond::Reply::Introduction(chain.introduction.clone())
+                }
+                crosspond::Query::To { .. } => crosspond::Reply::Linked {
+                    links: vec![],
+                    next: None,
+                },
+                other => panic!("unexpected crosspond query {other:?}"),
+            }),
             "ownership" => abi::encode(&ownership::Reply::Policies(page(chain.policies.clone()))),
             "programs" => {
                 let programs_contract::Query::Program(id) = decoded(query) else {
@@ -278,12 +284,18 @@ impl Fake {
                     panic!("valset is sent another op than a role vote");
                 };
                 match role.as_str() {
-                    abi::role::CROSSPOND => {
-                        let crosspond::Op::Halos { halos } = decoded(&op) else {
-                            panic!("the crosspond vote carries another op than Halos");
-                        };
-                        chain.halos = halos;
-                    }
+                    abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
+                        crosspond::Op::Halos { halos } => chain.halos = halos,
+                        crosspond::Op::Introduce { invitation } => {
+                            assert!(chain.introduction.is_none());
+                            chain.introduction = Some(crosspond::Introduction {
+                                invitation,
+                                since: 0,
+                                discovery: crosspond::Discovery::Offered,
+                            });
+                        }
+                        other => panic!("unexpected crosspond vote {other:?}"),
+                    },
                     _ => {
                         let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
                             panic!("the vote carries another op than PlaceOn");
@@ -486,6 +498,21 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         at: String::new(),
     };
     assert_eq!(fake.chain.borrow().halos, [own]);
+    let chain = fake.chain.borrow();
+    let intro = chain.introduction.as_ref().unwrap();
+    assert_eq!(intro.discovery, crosspond::Discovery::Offered);
+    assert_eq!(intro.invitation.signer, FOUNDER_ACCOUNT);
+    let chief = chain
+        .agents
+        .iter()
+        .find(|(name, ..)| name == "chief")
+        .unwrap();
+    assert_eq!(intro.invitation.asker, chief.1);
+    assert_eq!(
+        Some((intro.invitation.network, intro.invitation.origin.as_str())),
+        super::pack::INTRODUCTION
+    );
+    drop(chain);
     assert!(fake.chain.borrow().attached);
     let agents = fake
         .chain

@@ -188,7 +188,11 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Confirm { .. }
         | Op::Halos { .. }
         | Op::Genesis { .. }
-        | Op::Link { .. } => false,
+        | Op::Link { .. }
+        | Op::Introduce { .. }
+        | Op::Connect { .. }
+        | Op::DiscoveryFailed { .. }
+        | Op::Discovered { .. } => false,
     }
 }
 

@@ -112,9 +112,35 @@ fn onboarding(out: &mut String) {
     out.push_str("] };\n");
 }
 
+fn introduction(out: &mut String) {
+    let anchors = table("../founding/anchors.toml");
+    let candidates = rows(&anchors, "offered");
+    let mut marked = candidates
+        .into_iter()
+        .filter(|row| row.contains_key("bootstrap"));
+    let contact = marked.next().map(|offer| {
+        let id = word(offer, "network");
+        let keys: Vec<u8> = (0..id.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&id[i..i + 2], 16).expect("a network id is hex"))
+            .collect();
+        (keys, word(offer, "bootstrap"))
+    });
+    assert!(
+        marked.next().is_none(),
+        "the pack has one founding introduction"
+    );
+    writeln!(
+        out,
+        "pub const INTRODUCTION: Option<([u8; 32], &str)> = {contact:?};"
+    )
+    .expect("a string takes a write");
+}
+
 fn main() {
     let mut out = String::new();
     founded(&mut out);
+    introduction(&mut out);
     onboarding(&mut out);
     let dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     std::fs::write(Path::new(&dir).join("pack.rs"), out).expect("OUT_DIR takes pack.rs");

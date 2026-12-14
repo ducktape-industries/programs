@@ -249,6 +249,50 @@ impl Described for Ops {
                 "Open the link to a network this network's founding offered (Offered lists them), exactly as an anchored link opens at founding: a link with no peer that trusts the offered epoch and validators, the offered relays as its Relays, and the offered roles ported to it. The offer stays. The validators' vote, or the holder it named (Hold); not_found for a network no offer names, already_exists while a link to that network is open (To lists it and it is not closed). Returns the link's handle.",
                 Op::Link { network: NETWORK },
             ),
+            op(
+                "Introduce",
+                "Prepare the founding's introduction to one offered network. Name its public node origin, the account to ask and the account to sign. This grants nothing, sends nothing and opens no link. The validators' vote.",
+                Op::Introduce {
+                    invitation: crate::Invitation {
+                        network: NETWORK,
+                        origin: "https://pond.example".into(),
+                        asker: 2,
+                        signer: 1,
+                    },
+                },
+            ),
+            op(
+                "Connect",
+                "Ask for the offered network's proved relay list. Only the introduction's asker, after the signer ran that asker's approvals vote for this program's HTTP grant and the grant holds. Give that request's number. No manual Link follows.",
+                Op::Connect { approval: 3 },
+            ),
+            op(
+                "DiscoveryFailed",
+                "Finish a failed fetch or rejected proof with its reason. Only a node hosting this program, for the current request. The asker can start a fresh attempt with Connect under the same approval.",
+                Op::DiscoveryFailed {
+                    attempt: crate::Attempt {
+                        approval: 3,
+                        number: 1,
+                    },
+                    why: "no Halos proof".into(),
+                },
+            ),
+            op(
+                "Discovered",
+                "Finish the requested introduction: prove the entire Halos row under a header signed by the offered network, then open the link with those relays and roles. Only a node hosting this program, for the pending attempt and while the grant holds.",
+                Op::Discovered {
+                    attempt: crate::Attempt {
+                        approval: 3,
+                        number: 1,
+                    },
+                    header: header(),
+                    halos: vec![Relay {
+                        key: vec![1; 32],
+                        at: "halo.example:9100".into(),
+                    }],
+                    proof: proof(),
+                },
+            ),
         ]
     }
 }
@@ -352,6 +396,11 @@ impl Described for Queries {
                 "Genesis",
                 "This network's genesis as crosspond kept it: its name, its genesis time and its epoch length, what another network's Open of a link here names; null before crosspond's init ran, and the epoch length null where founding named none.",
                 Query::Genesis,
+            ),
+            query(
+                "Introduction",
+                "The founding's introduction: who asks whom for access to contact the offered network, and whether offered, requested or failed with a reason. None if not configured or the link was opened.",
+                Query::Introduction,
             ),
         ]
     }
