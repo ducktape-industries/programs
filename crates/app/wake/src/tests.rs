@@ -208,8 +208,9 @@ impl Program for ProgramsStand {
                 }
                 Ok(programs::Reply::Program { height, entry })
             }
+            programs::Query::Renames(_) => Ok(programs::Reply::Renames(Vec::new())),
             _ => Err(invalid(
-                "the programs stand-in answers Scheduled and Program",
+                "the programs stand-in answers Scheduled, Program and Renames",
             )),
         }
     }

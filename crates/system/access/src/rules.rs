@@ -19,7 +19,7 @@ use store::{KeyCodec, Map, Mentions, PageRequest, PageResponse};
 
 use crate::Listed;
 
-const LISTS: Map<(ProgramId, String), Ownership> = Map::new("l/");
+pub(crate) const LISTS: Map<(ProgramId, String), Ownership> = Map::new("l/");
 // the lists that name each program among their writers
 const NAMING: Mentions<(ProgramId, String)> = Mentions::new("n/", "named-walk");
 

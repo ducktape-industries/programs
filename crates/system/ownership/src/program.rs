@@ -1,10 +1,14 @@
-//! The program: every op and every query, each handed to its rule.
+//! The program: every op and every query, each handed to its rule with every program it names read
+//! as the id that program runs under now.
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{self, create, edit, relink, retire, set_default, switch, transfer};
+use crate::rules::{
+    self, adopted_now, create, edit, id_now, party_now, relink, retire, scope_now, set_default,
+    switch, transfer, writers_now,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Ownership;
@@ -25,22 +29,24 @@ impl Program for Ownership {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Create { name, write } => create(ctx, name, write),
+            Op::Create { name, write } => create(ctx, name, writers_now(ctx, write)?),
             Op::Edit {
                 policy,
                 name,
                 write,
-            } => edit(ctx, policy, name, write),
+            } => edit(ctx, policy, name, writers_now(ctx, write)?),
             Op::Retire { policy } => retire(ctx, policy),
             Op::Switch { from, to } => switch(ctx, from, to),
             Op::Relink {
                 program,
                 key,
                 policy,
-            } => relink(ctx, program, key, policy),
-            Op::Transfer { program, key, to } => transfer(ctx, program, key, to),
-            Op::SetDefault { scope, policy } => set_default(ctx, scope, policy),
-            Op::Adopt { items } => rules::adopt(ctx, items),
+            } => relink(ctx, id_now(ctx, &program)?, key, policy),
+            Op::Transfer { program, key, to } => {
+                transfer(ctx, id_now(ctx, &program)?, key, party_now(ctx, to)?)
+            }
+            Op::SetDefault { scope, policy } => set_default(ctx, scope_now(ctx, scope)?, policy),
+            Op::Adopt { items } => rules::adopt(ctx, adopted_now(ctx, items)?),
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
             Op::Migrate { height, rows } => rules::migrate(ctx, height, rows),
             Op::Index { limit } => rules::index(ctx, limit),
@@ -48,17 +54,20 @@ impl Program for Ownership {
                 name,
                 manager,
                 members,
-            } => rules::create_group(ctx, name, manager, members),
+            } => rules::create_group(ctx, name, party_now(ctx, manager)?, members),
             Op::EditGroup {
                 group,
                 name,
                 manager,
-            } => rules::edit_group(ctx, group, name, manager),
+            } => rules::edit_group(ctx, group, name, party_now(ctx, manager)?),
             Op::SetMembers { group, add, remove } => rules::set_members(ctx, group, add, remove),
-            Op::CreateFor { owner, name, write } => rules::create_for(ctx, owner, name, write),
-            Op::Offer { to } => rules::offer(ctx, to),
-            Op::Withdraw { to } => rules::withdraw(ctx, to),
-            Op::Take { from, keys } => rules::take(ctx, from, keys),
+            Op::CreateFor { owner, name, write } => {
+                let owner = party_now(ctx, owner)?;
+                rules::create_for(ctx, owner, name, writers_now(ctx, write)?)
+            }
+            Op::Offer { to } => rules::offer(ctx, id_now(ctx, &to)?),
+            Op::Withdraw { to } => rules::withdraw(ctx, id_now(ctx, &to)?),
+            Op::Take { from, keys } => rules::take(ctx, id_now(ctx, &from)?, keys),
         }
     }
 
@@ -77,20 +86,24 @@ impl Program for Ownership {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::Record { program, key } => Reply::Record(rules::record(ctx, program, key)?),
+            Query::Record { program, key } => {
+                Reply::Record(rules::record(ctx, id_now(ctx, &program)?, key)?)
+            }
             Query::Effective { program, key } => {
-                Reply::Policy(rules::effective_of(ctx, program, key)?)
+                Reply::Policy(rules::effective_of(ctx, id_now(ctx, &program)?, key)?)
             }
             Query::Policy { id } => Reply::Policy(rules::policy_of(ctx, id)?),
             Query::Policies { owner, page } => {
-                Reply::Policies(rules::policies(ctx, &owner, &page)?)
+                Reply::Policies(rules::policies(ctx, &party_now(ctx, owner)?, &page)?)
             }
             Query::Linked { policy, page } => Reply::Linked(rules::linked(ctx, policy, &page)?),
             Query::Defaults { owner, page } => {
-                Reply::Defaults(rules::defaults(ctx, &owner, &page)?)
+                Reply::Defaults(rules::defaults(ctx, &party_now(ctx, owner)?, &page)?)
             }
-            Query::Open { owner } => Reply::Open(rules::open(ctx, &owner)?),
-            Query::OnlyMe { owner } => Reply::OnlyMe(rules::only_me_of(ctx, &owner)?),
+            Query::Open { owner } => Reply::Open(rules::open(ctx, &party_now(ctx, owner)?)?),
+            Query::OnlyMe { owner } => {
+                Reply::OnlyMe(rules::only_me_of(ctx, &party_now(ctx, owner)?)?)
+            }
             Query::Group { id } => Reply::Group(rules::group_of(ctx, id)?),
             Query::Members { group, page } => Reply::Members(rules::members(ctx, group, &page)?),
             Query::InGroup { group, account } => {

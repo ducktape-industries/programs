@@ -214,6 +214,11 @@ Its queries: `List { program, key }` (the list set on the key, if any),
 `Writers::Listed { at, owner, list }`, the list that decides and where) and
 `Lists { program, page }` (every list a program's keys carry). Its state is
 one map, `LISTS` (prefix `l/`), from `(program, key)` to `Ownership`.
+Every `program` an op or query names, and each program a list or an actor
+names, is read as the id it runs under now by the programs role's renames,
+so a caller still naming an id a rename moved away from sets and reads the
+same lists; the ownership program reads the programs its ops and queries
+name the same way, by the same renames.
 
 What each program asks:
 

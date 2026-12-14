@@ -40,6 +40,15 @@ fn migrate_at(height: u64, first: Option<(&str, &str)>, last: Option<(&str, &str
     }
 }
 
+fn listed_at(chain: &MockChain, program: &str, key: &str) -> bool {
+    let at = crate::rules::LISTS.key(&(program.to_owned(), key.to_owned()));
+    chain
+        .host(PROGRAM)
+        .borrow()
+        .state
+        .contains_key(at.as_slice())
+}
+
 fn lists_of(chain: &MockChain, program: &str) -> Vec<(String, Ownership)> {
     let asked = Query::Lists {
         program: program.into(),
@@ -155,6 +164,7 @@ fn chain() -> MockChain {
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     identity_contract::mock::answer_identity(&chain);
+    chain.seat::<Renamer>("programs");
     chain.seat::<Access>(PROGRAM);
     chain.seat::<Notes>("notes");
     chain.register(PROGRAM, 900);
@@ -474,7 +484,7 @@ fn migrate_moves_a_renamed_programs_lists_and_renames_the_programs_lists_name() 
         .submit(signed(CY), PROGRAM, &migrate(None, None))
         .unwrap();
     let o_relay = || Party::Program("o/relay".into());
-    assert!(lists_of(&chain, "notes").is_empty());
+    assert!(!listed_at(&chain, "notes", "docs") && !listed_at(&chain, "notes", "post"));
     assert_eq!(
         lists_of(&chain, "o/notes"),
         [
@@ -523,12 +533,13 @@ fn migrate_rewrites_only_the_lists_inside_its_range() {
             .map(|(key, _)| key)
             .collect::<Vec<_>>()
     };
-    assert_eq!(keys("notes"), ["a", "c"]);
+    let under_notes = |key| listed_at(&chain, "notes", key);
+    assert_eq!(["a", "b", "c"].map(under_notes), [true, false, true]);
     assert_eq!(keys("o/notes"), ["b"]);
     chain
         .submit(signed(CY), PROGRAM, &migrate(None, None))
         .unwrap();
-    assert!(keys("notes").is_empty());
+    assert_eq!(["a", "b", "c"].map(under_notes), [false; 3]);
     assert_eq!(keys("o/notes"), ["a", "b", "c"]);
 }
 
@@ -543,6 +554,54 @@ fn migrate_refuses_a_height_not_reached_and_leaves_a_rename_not_landed_alone() {
         refused(chain.submit(signed(CY), PROGRAM, &ahead)),
         code::INVALID_INPUT
     );
-    assert_eq!(lists_of(&chain, "notes").len(), 1);
-    assert!(lists_of(&chain, "o/notes").is_empty());
+    assert!(listed_at(&chain, "notes", "docs"));
+    assert!(!listed_at(&chain, "o/notes", "docs"));
+}
+
+#[test]
+fn a_renamed_programs_old_id_sets_and_reads_the_lists_kept_at_its_id_now() {
+    let mut chain = chain();
+    for (program, number) in [("o/notes", 904), ("o/relay", 905)] {
+        chain.seat::<Notes>(program);
+        chain.register(program, number);
+    }
+    renamed(&mut chain, &[("notes", "o/notes"), ("relay", "o/relay")]);
+    let own_since = Note::Own {
+        key: "docs".into(),
+        default: None,
+    };
+    chain.submit(signed(ADA), "o/notes", &own_since).unwrap();
+    let named = Ownership::Listed(vec![Party::Account(BEA), Party::Program("relay".into())]);
+    set(&chain, ADA, "docs", Some(named)).unwrap();
+    let now = Ownership::Listed(vec![Party::Account(BEA), Party::Program("o/relay".into())]);
+    assert!(listed_at(&chain, "o/notes", "docs") && !listed_at(&chain, "notes", "docs"));
+    assert_eq!(
+        lists_of(&chain, "o/notes"),
+        [("docs".to_owned(), now.clone())]
+    );
+    assert_eq!(lists_of(&chain, "notes"), lists_of(&chain, "o/notes"));
+    let Writers::Listed { list, .. } = writers(&chain, "docs/a") else {
+        panic!("docs is listed")
+    };
+    assert_eq!(list, now);
+    let need = || Need::write("docs/a".to_owned());
+    assert_eq!(judged(&chain, Party::Program("relay".into()), need()), None);
+    assert!(judged(&chain, Party::Account(CY), need()).is_some());
+    let write = |account| {
+        let op = Note::Write {
+            key: "docs/a".into(),
+        };
+        chain.submit(signed(account), "o/notes", &op)
+    };
+    write(BEA).unwrap();
+    assert_eq!(refused(write(CY)), code::UNAUTHORIZED);
+    let by_itself = Op::Set {
+        program: "notes".into(),
+        key: "docs".into(),
+        list: Some(Ownership::Anyone),
+    };
+    chain
+        .submit(Origin::Program("o/notes".into()), PROGRAM, &by_itself)
+        .unwrap();
+    write(CY).unwrap();
 }

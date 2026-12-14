@@ -72,10 +72,14 @@ impl Program for Roster {
     }
 
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
-        let programs::Query::Program(program) = query else {
-            return Err(::program::invalid(
-                "the roster stand-in answers Program alone",
-            ));
+        let program = match query {
+            programs::Query::Program(program) => program,
+            programs::Query::Renames(_) => return Ok(programs::Reply::Renames(Vec::new())),
+            _ => {
+                return Err(::program::invalid(
+                    "the roster stand-in answers Program and Renames",
+                ));
+            }
         };
         ASKED.with(|asked| asked.set(asked.get() + 1));
         let params = ROOTS.with(|roots| abi::encode(&*roots.borrow()));

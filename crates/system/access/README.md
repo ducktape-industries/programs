@@ -9,7 +9,9 @@ program keeps its owners itself and answers a key's owner and default list from 
 stores (`Program::resource`: `Resource { owner, default }`); this program keeps only the
 lists set on keys (`LISTS`): `Op::Set { program, key, list }`, by the key's owner or the
 program itself, and `Op::Move { program, from, to }`, by the program alone, when a path
-is renamed. A write is allowed by the nearest list at or above the key (its
+is renamed. Every program an op or query names, and each program a list or an actor names, is
+read as the id it runs under now (the programs role's renames), so an id a rename moved away
+from reaches the same lists. A write is allowed by the nearest list at or above the key (its
 `/`-separated ancestors, the key first), else that key's default, else anyone; a delete
 also by the owner of any key above it, and drops the lists at and below it. Queries:
 `List`, `Resource`, `Writers`, `Lists { program, page }`, and

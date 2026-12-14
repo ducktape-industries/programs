@@ -25,6 +25,11 @@ key with nothing guarding it. Chat hands its message ids and custom emoji to con
 An owner, and each party a `Listed` policy names, is an account, a program (which acts as its
 account), a foreign account, a group or the validators' vote.
 
+A program an op or query names, as the program whose key it is, an owner, a party, a scope, or
+the giver or taker of a hand-over, is read as the id that program runs under now by the programs
+role's renames: an id a rename moved away from reaches the records, policies and defaults kept
+at the new one, and an id listed again is itself.
+
 - **Group** (`Party::Group(id)`): a named set of accounts with a manager. Any account it lists
   acts for it: writes the rows it owns, edits, relinks and transfers them and its policies, and
   writes what a policy listing the group lets it write. `CreateGroup { name, manager, members }`

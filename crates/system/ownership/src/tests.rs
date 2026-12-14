@@ -67,6 +67,7 @@ fn chain() -> MockChain {
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     identity_contract::mock::answer_identity(&chain);
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     chain.seat::<Notes>("notes");
     chain.seat::<Bot>("bot");
     chain.seat::<Ownership>(PROGRAM);
@@ -769,12 +770,59 @@ fn a_rename_guards_a_renamed_programs_records_at_its_new_id_from_its_own_step() 
     assert_eq!(refused.code, code::UNAUTHORIZED);
     let hers: Writes = vec![("n/b".into(), Some("still hers".into()))];
     chain.submit(by("ada"), "o/notes", &hers).unwrap();
-    assert_eq!(
-        record_of(&chain, "notes", "n/b"),
-        None,
-        "her write moved it"
-    );
+    assert!(!kept_under(&chain, "notes", "n/b"), "her write moved it");
+    assert!(kept_under(&chain, "o/notes", "n/b"));
     assert_eq!(record_of(&chain, "o/notes", "n/b").unwrap().owner, ADA);
+}
+
+fn kept_under(chain: &MockChain, program: &str, key: &str) -> bool {
+    let at = RECORDS.key(&(program.to_owned(), key.as_bytes().to_vec()));
+    chain
+        .host(PROGRAM)
+        .borrow()
+        .state
+        .contains_key(at.as_slice())
+}
+
+#[test]
+fn an_owner_names_a_renamed_program_by_either_id_and_reaches_what_it_keeps_now() {
+    let mut chain = chain();
+    note(&chain, "ada", "n/a", Some("hers")).unwrap();
+    chain.seat::<Notes>("o/notes");
+    chain.register("o/notes", 104);
+    chain
+        .host("o/notes")
+        .borrow_mut()
+        .state
+        .insert(b"n/a".to_vec(), b"hers".to_vec());
+    chain.rename("notes", "o/notes").unwrap();
+    renamed(&mut chain, &[("notes", "o/notes")]);
+    let notes = || Party::Program("notes".into());
+    let o_notes = || Party::Program("o/notes".into());
+    let mine = made(&chain, "ada", "mine", Writers::Listed(vec![notes(), BOB]));
+    let Reply::Policy(Some(kept)) = ask(&chain, Query::Policy { id: mine }) else {
+        panic!("mine is kept")
+    };
+    assert_eq!(kept.write, Writers::Listed(vec![o_notes(), BOB]));
+    let relink = Op::Relink {
+        program: "notes".into(),
+        key: b"n/a".to_vec(),
+        policy: mine,
+    };
+    act(&chain, "ada", &relink).unwrap();
+    assert!(kept_under(&chain, "o/notes", "n/a") && !kept_under(&chain, "notes", "n/a"));
+    assert_eq!(record_of(&chain, "o/notes", "n/a").unwrap().policy, mine);
+    assert_eq!(
+        record_of(&chain, "notes", "n/a"),
+        record_of(&chain, "o/notes", "n/a")
+    );
+    let bobs: Writes = vec![("n/a".into(), Some("his".into()))];
+    chain.submit(by("bob"), "o/notes", &bobs).unwrap();
+    default(&chain, "ada", Scope::Program("notes".into()), Some(mine));
+    assert_eq!(
+        defaults_of(&chain, ADA),
+        [(Scope::Program("o/notes".into()), mine)]
+    );
 }
 
 #[test]
@@ -811,7 +859,10 @@ fn migrate_moves_a_renamed_programs_records_and_the_kernel_guards_them_at_its_ne
     migrate(&chain, only_b);
     let owner = record_of(&chain, "o/notes", "n/b").map(|kept| kept.owner);
     assert_eq!(owner, Some(ADA));
-    assert!(record(&chain, "n/a").is_some(), "n/a is outside the range");
+    assert!(
+        kept_under(&chain, "notes", "n/a"),
+        "n/a is outside the range"
+    );
     let every = || Rows::Records {
         first: None,
         last: None,
@@ -822,7 +873,7 @@ fn migrate_moves_a_renamed_programs_records_and_the_kernel_guards_them_at_its_ne
         policy: only,
         kind: Some("test.note".into()),
     };
-    assert_eq!(record(&chain, "n/a"), None);
+    assert!(!kept_under(&chain, "notes", "n/a"));
     assert_eq!(
         record_of(&chain, "o/notes", "n/a"),
         Some(hers),
@@ -887,7 +938,7 @@ fn migrate_moves_a_renamed_programs_policies_and_built_ins_and_follows_it_where_
     };
     migrate(&chain, every());
     assert_eq!(built_ins(&chain, o_bot()), (Some(only), Some(open)));
-    assert_eq!(built_ins(&chain, bot()), (None, None));
+    assert_eq!(built_ins(&chain, bot()), built_ins(&chain, o_bot()));
     let policies = |owner| {
         let page = PageRequest::default();
         let Reply::Policies(policies) = ask(&chain, Query::Policies { owner, page }) else {
@@ -900,7 +951,7 @@ fn migrate_moves_a_renamed_programs_policies_and_built_ins_and_follows_it_where_
             .collect::<Vec<_>>()
     };
     assert_eq!(policies(o_bot()), [(only, o_bot()), (open, o_bot())]);
-    assert!(policies(bot()).is_empty());
+    assert_eq!(policies(bot()), policies(o_bot()));
     let Reply::Policy(Some(listed)) = ask(&chain, Query::Policy { id: team }) else {
         panic!("team is kept")
     };
@@ -990,4 +1041,25 @@ fn migrate_moves_defaults_for_a_renamed_programs_scope_and_its_converted_lists()
         before,
         "a second run writes nothing"
     );
+}
+
+#[test]
+fn a_name_listed_again_after_its_rename_is_read_as_itself() {
+    let mut chain = chain();
+    chain.seat::<Notes>("o/notes");
+    chain.register("o/notes", 104);
+    chain.rename("notes", "o/notes").unwrap();
+    renamed(&mut chain, &[]);
+    chain.seat::<Notes>("notes");
+    note(&chain, "ada", "n/b", Some("hers")).unwrap();
+    assert_eq!(record(&chain, "n/b").unwrap().owner, ADA);
+    let mine = made(&chain, "ada", "mine", Writers::Listed(vec![BOB]));
+    let relink = Op::Relink {
+        program: "notes".into(),
+        key: b"n/b".to_vec(),
+        policy: mine,
+    };
+    act(&chain, "ada", &relink).unwrap();
+    assert!(kept_under(&chain, "notes", "n/b") && !kept_under(&chain, "o/notes", "n/b"));
+    assert_eq!(record(&chain, "n/b").unwrap().policy, mine);
 }

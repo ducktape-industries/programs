@@ -444,6 +444,53 @@ fn current(ctx: &QueryCtx, program: &ProgramId) -> Result<ProgramId, Error> {
     Ok(now)
 }
 
+pub(crate) fn id_now(ctx: &QueryCtx, program: &ProgramId) -> Result<ProgramId, Error> {
+    Ok(ctx.renames(ctx.env().height)?.id(program))
+}
+
+pub(crate) fn party_now(ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
+    match party {
+        Party::Program(program) => Ok(Party::Program(id_now(ctx, &program)?)),
+        Party::Account(_) | Party::Group(_) | Party::Vote => Ok(party),
+    }
+}
+
+pub(crate) fn writers_now(ctx: &QueryCtx, write: Writers) -> Result<Writers, Error> {
+    match write {
+        Writers::Listed(parties) => {
+            let now = parties.into_iter().map(|party| party_now(ctx, party));
+            Ok(Writers::Listed(now.collect::<Result<_, _>>()?))
+        }
+        Writers::Anyone | Writers::Owner => Ok(write),
+    }
+}
+
+pub(crate) fn scope_now(ctx: &QueryCtx, scope: Scope) -> Result<Scope, Error> {
+    match scope {
+        Scope::Program(program) => Ok(Scope::Program(id_now(ctx, &program)?)),
+        Scope::Kind(_) | Scope::Global => Ok(scope),
+    }
+}
+
+pub(crate) fn adopted_now(ctx: &QueryCtx, items: Vec<Adopted>) -> Result<Vec<Adopted>, Error> {
+    let item_now = |item: Adopted| -> Result<Adopted, Error> {
+        let rule = match item.rule {
+            Rule::List { at, by, write } => Rule::List {
+                at,
+                by: party_now(ctx, by)?,
+                write: writers_now(ctx, write)?,
+            },
+            Rule::Open | Rule::OwnerOnly => item.rule,
+        };
+        Ok(Adopted {
+            owner: party_now(ctx, item.owner)?,
+            rule,
+            ..item
+        })
+    };
+    items.into_iter().map(item_now).collect()
+}
+
 type At = (ProgramId, Vec<u8>);
 
 fn placed(ctx: &QueryCtx, at: &At) -> Result<Option<(At, Record)>, Error> {
