@@ -481,6 +481,23 @@ fn a_walk_whose_params_name_no_root_of_files_own_ends_refused() {
     assert_eq!(refused(&host, ada(), op).code, code::NOT_FOUND);
 }
 
+#[test]
+fn a_renamed_files_keeps_the_root_its_params_name_under_its_old_id() {
+    RENAMED.with(|renamed| *renamed.borrow_mut() = vec![(PROGRAM.into(), "o/files".into())]);
+    let host = host();
+    let env = MockHost::env("o/files");
+    let op = Op::HoldHead { after: None };
+    host.attempt(|| Files::execute(&host.exec(env), op))
+        .unwrap();
+    walk_ended(&host);
+    let ctx = host.query(MockHost::env("o/files"));
+    let kept = crate::gate::resource(&ctx, "/files/hold-head").unwrap();
+    assert_eq!(
+        kept.owner,
+        Some(::program::Party::Program("o/files".into()))
+    );
+}
+
 fn held_tree() -> MockHost {
     let host = host();
     commit(

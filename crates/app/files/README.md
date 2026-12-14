@@ -58,7 +58,9 @@ put before files held them there runs as a chain of bounded calls. Anyone starts
 `after`, so an end always follows a walk of the whole head. The call that finds no folder
 left commits the walk's end, as the network, to `/<root>/hold-head`, where `<root>` is the
 root files' params give the program (`Owner::Program`, depth 1 or more, so the chain alone
-writes it), with the height it ended at: the end is a commit anyone can wait on. With no
+writes it; the program a root names is read as the id it runs under now, by the programs
+role's Renames, so a renamed files keeps the root it was founded with), with the height it
+ended at: the end is a commit anyone can wait on. With no
 such root in its params, that last call is refused and nothing marks the end. A file whose object or
 a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
 (its path, its file object and the ids the network lacks), so the chain goes on past it;

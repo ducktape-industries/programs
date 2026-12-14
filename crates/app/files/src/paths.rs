@@ -1,8 +1,9 @@
 //! Paths as files spells them (NFC, absolute, `/`-separated), and the namespace roots a network
 //! names in files' params: each a top folder and the folders `depth` levels beneath it, which the
-//! chain alone writes, owned by the account each is named after or by one program.
+//! chain alone writes, owned by the account each is named after or by one program, by its id now.
 use ::program::{Error, QueryCtx, invalid, unauthorized, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSerialize};
+use programs_contract::renames::{ReadRenames as _, Renames};
 use unicode_normalization::UnicodeNormalization;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -44,13 +45,26 @@ impl Roots {
     pub fn read(ctx: &QueryCtx) -> Result<Roots, Error> {
         let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
         let asked = programs::Query::Program(ctx.env().program.clone());
-        match ctx.query::<programs::Query, programs::Reply>(&role, &asked)? {
+        let named = match ctx.query::<programs::Query, programs::Reply>(&role, &asked)? {
             programs::Reply::Program { entry, .. } => match entry {
-                Some(entry) => Roots::of(&entry.params),
-                None => Ok(Roots::default()),
+                Some(entry) => Roots::of(&entry.params)?,
+                None => return Ok(Roots::default()),
             },
-            other => Err(unexpected_reply(&role, "Program", &other)),
-        }
+            other => return Err(unexpected_reply(&role, "Program", &other)),
+        };
+        Ok(named.followed(&ctx.renames(ctx.env().height)?))
+    }
+
+    pub fn followed(self, renamed: &Renames) -> Roots {
+        let follow = |owner: Owner| match owner {
+            Owner::Program(program) => Owner::Program(renamed.id(&program)),
+            Owner::Named => Owner::Named,
+        };
+        let roots = self.0.into_iter().map(|root| Root {
+            owner: root.owner.map(follow),
+            ..root
+        });
+        Roots(roots.collect())
     }
 
     fn root(&self, segments: &[String]) -> Option<(&Root, usize)> {

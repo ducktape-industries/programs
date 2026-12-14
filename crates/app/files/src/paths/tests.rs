@@ -121,3 +121,19 @@ fn the_roots_read_from_params_and_none_named_means_none() {
         ::program::code::INVALID_INPUT
     );
 }
+
+#[test]
+fn a_root_whose_keeper_was_renamed_is_kept_by_its_id_now() {
+    let named = Roots::new(vec![Root {
+        name: "srv".into(),
+        depth: 1,
+        owner: Some(Owner::Program("forge".into())),
+    }]);
+    let roots = named.followed(&Renames::of("forge", "o/forge"));
+    assert_eq!(
+        roots.keeper(&at("/srv/site")),
+        Some(Keeper::Program("o/forge"))
+    );
+    assert_eq!(roots.kept_by("o/forge"), Some("srv"));
+    assert_eq!(roots.kept_by("forge"), None);
+}

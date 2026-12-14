@@ -31,6 +31,7 @@ fn profile(number: u64, name: &str) -> Profile {
 thread_local! {
     static ROOTS: RefCell<Vec<paths::Root>> = RefCell::new(founded());
     static ASKED: Cell<u64> = const { Cell::new(0) };
+    static RENAMED: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn founded() -> Vec<paths::Root> {
@@ -74,7 +75,10 @@ impl Program for Roster {
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
         let program = match query {
             programs::Query::Program(program) => program,
-            programs::Query::Renames(_) => return Ok(programs::Reply::Renames(Vec::new())),
+            programs::Query::Renames(_) => {
+                let renamed = RENAMED.with(|renamed| renamed.borrow().clone());
+                return Ok(programs::Reply::Renames(renamed));
+            }
             _ => {
                 return Err(::program::invalid(
                     "the roster stand-in answers Program and Renames",
