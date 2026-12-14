@@ -106,6 +106,12 @@ temporary files remain until native completion. Unsupported or unavailable items
 retain their names and positions. A host without a native preview refuses the
 method. Desktop views may retain their app-drawn viewer instead.
 
+From wire level 73 (`Hosted::draws_svg_pictures`) a host draws an SVG's bytes
+(`ImageData::Encoded`) or blobs (`ImageData::Blobs`) in a `Node::Image` as a
+picture in its own colours, and hands an SVG item of `file.preview` to its
+native viewer as the picture it drew. Views give a host below it no SVG
+picture: they show such a file as any other file.
+
 `host.quickchat_agents` and `host.choose_quickchat_agent` (wire level 68) are
 withdrawn at level 72: which agents a reader may ask is harness's `Askable`,
 which quickchat-view reads itself, and the agent it opens new quickchats with is

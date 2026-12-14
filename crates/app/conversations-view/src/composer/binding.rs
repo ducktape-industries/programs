@@ -343,6 +343,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     offers_channel: bool,
     choices: &[MentionChoice],
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
+    shows: view::file_preview::Shows,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -371,6 +372,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         cx,
         &design::POINTER,
         pictures,
+        shows,
     );
     let field_row = rows.len();
 
@@ -626,6 +628,7 @@ fn tool_control(
 
 // The draft's files not sent yet, under the field: each one's name, how far
 // it is up or why it failed, and the way to take it out.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn chips<V: 'static>(
     draft: &Draft,
     key: &str,
@@ -634,6 +637,7 @@ pub(crate) fn chips<V: 'static>(
     cx: &Context<V>,
     ladder: &Ladder,
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
+    shows: view::file_preview::Shows,
 ) -> Option<Div> {
     let files: Vec<_> = draft.attachments.iter().filter(|file| !file.sent).collect();
     if files.is_empty() {
@@ -700,7 +704,7 @@ pub(crate) fn chips<V: 'static>(
             .border_1()
             .border_color(edge)
             .bg(theme.surface);
-        match file.is_picture() {
+        match file.is_picture(shows) {
             true => chip
                 .w(px(crate::ui::attachment::gallery::thumbnail().0))
                 .child(picture_cell(

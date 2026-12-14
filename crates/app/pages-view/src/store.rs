@@ -157,7 +157,7 @@ pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>,
     };
     let object: files::FileObj = abi::decode(&read_blob(&host, &file).await?)
         .map_err(|refusal| view::host::malformed(refusal.sentence))?;
-    picture_in_chunks(&host, &object.chunks).await
+    picture_in_chunks(&host, &object.chunks, view::file_preview::Shows::default()).await
 }
 
 pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {

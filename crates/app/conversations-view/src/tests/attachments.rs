@@ -74,7 +74,7 @@ fn holding_text(id: &str) -> Option<Vec<u8>> {
     let named = format!("sha256:{}", abi::hex(&OBJECT[..]));
     match id == named {
         true => stored(id),
-        false => Some(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec()),
+        false => Some(b"a tape's notes, no picture".to_vec()),
     }
 }
 

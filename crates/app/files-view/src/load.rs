@@ -81,13 +81,21 @@ impl Files {
             self,
             |view| &mut view.file,
             move |view, cx| {
-                queries::file(cx.host(), path, view.reader.account, kept, view.device())
+                let device = view.device();
+                queries::file(
+                    cx.host(),
+                    path,
+                    view.reader.account,
+                    kept,
+                    device,
+                    view.shows,
+                )
             },
             Self::reread_file,
         );
     }
 
-    fn reread_file(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reread_file(&mut self, cx: &mut Context<Self>) {
         if let Route::File(path) = self.page().clone() {
             self.read_file(path, false, cx);
         }

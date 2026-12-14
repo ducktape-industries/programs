@@ -4,7 +4,8 @@
 use files::Node;
 
 use super::*;
-use crate::state::{Holds, Opened, is_page, name_of};
+use crate::state::{Opened, name_of};
+use view::file_preview::Preview;
 
 const ZOOM_MIN: f32 = 0.25;
 const ZOOM_MAX: f32 = 4.;
@@ -43,21 +44,22 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     };
     let under = format!(
         "{} · {}",
-        words::kind(&entry.node, file.holds()),
+        words::kind(&entry.node, file.holds(view.shows)),
         view::design::byte_size(file.size())
     );
     page.child(title("files-file-title", name_of(path), Some(under), k))
         .children(page_actions(view, cx, k))
         .children(crate::policies::row(view, cx, &k.ladder, &k.theme))
-        .children(shown_as(view, path, cx, k))
+        .children(shown_as(view, file, cx, k))
         .child(body(view, file, &entry.node, cx, k))
         .into_any_element()
 }
 
-fn shown_as(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    if !is_page(path) {
+fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    if !view.drawn_beside_its_source(file) {
         return None;
     }
+    let path = file.path.as_str();
     let held = path.to_owned();
     let pick = cx.processor(move |view: &mut Files, index: usize, _window, cx| {
         view.show_source(&held, index == 1);
@@ -89,16 +91,16 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
             .child(line(words::TARGET, data(target.clone()), k))
             .into_any_element();
     }
-    if let Some(link) = view.page_link(&file.path) {
+    if let Some(link) = view.page_link(file) {
         let page = artifact("files-html", link).open().w_full();
         return body.child(page).into_any_element();
     }
-    if file.holds() == Holds::Video {
+    if file.holds(view.shows) == Preview::Video {
         return body
             .child(video_screen(view, file, cx, k))
             .into_any_element();
     }
-    if file.holds() == Holds::Picture {
+    if file.holds(view.shows) == Preview::Picture && !view.shows_source(&file.path) {
         return body.child(picture(view, file, cx, k)).into_any_element();
     }
     let Some(text) = file.text() else {

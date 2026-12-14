@@ -1521,6 +1521,10 @@ impl Hosted {
         self.level >= crate::NODE_EMBED_LEVEL
     }
 
+    pub fn draws_svg_pictures(&self) -> bool {
+        self.level >= crate::SVG_PICTURE_LEVEL
+    }
+
     pub fn seals_for_chosen_nodes(&self) -> bool {
         self.level >= crate::MODEL_NODE_LEVEL
     }

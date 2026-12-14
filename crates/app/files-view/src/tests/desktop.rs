@@ -14,8 +14,9 @@ use view::{Point, Styled, wire};
 
 use super::*;
 use crate::menu::MENU;
-use crate::state::{Holds, Note};
+use crate::state::Note;
 use crate::words;
+use view::file_preview::Preview;
 
 fn place_of(cx: &TestAppContext, part: &str) -> usize {
     cx.texts()
@@ -573,7 +574,7 @@ fn a_wide_pane_keeps_the_tabs_and_lists_a_folder_in_columns() {
     cx.run_until_parked();
     assert!(cx.has_text(words::KIND), "a wide folder lists in columns");
     assert!(
-        cx.has_text(words::kind(&file(), Holds::Text)),
+        cx.has_text(words::kind(&file(), Preview::Text)),
         "{:?}",
         cx.texts()
     );
@@ -645,7 +646,7 @@ fn an_image_shows_as_its_picture() {
     cx.run_until_parked();
     let under = format!(
         "{} · {}",
-        words::kind(&file(), Holds::Picture),
+        words::kind(&file(), Preview::Picture),
         view::design::byte_size(PNG.len() as u64)
     );
     assert!(shows(&cx, &under), "{:?}", cx.texts());

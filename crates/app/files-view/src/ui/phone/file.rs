@@ -5,7 +5,8 @@ use files::Node;
 use view::design::space;
 
 use super::*;
-use crate::state::{Holds, Opened, is_page, name_of};
+use crate::state::{Opened, name_of};
+use view::file_preview::Preview;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-file", name_of(path).to_owned(), view, cx, k).caption(path.to_owned());
@@ -37,7 +38,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let facts = design::section(&k.theme)
         .child(key_value(
             words::KIND,
-            words::kind(&entry.node, file.holds()),
+            words::kind(&entry.node, file.holds(view.shows)),
             k,
         ))
         .child(key_value(
@@ -45,8 +46,8 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             view::design::byte_size(file.size()),
             k,
         ));
-    let page = view.page_link(&file.path);
-    let shown = match (&entry.node, file.holds(), file.text(), page) {
+    let page = view.page_link(file);
+    let shown = match (&entry.node, file.holds(view.shows), file.text(), page) {
         (Node::Symlink { target }, _, _, _) => design::section(&k.theme)
             .child(key_value(words::TARGET, data(target.clone(), k), k))
             .into_any_element(),
@@ -54,7 +55,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .open()
             .w_full()
             .into_any_element(),
-        (_, Holds::Picture, _, _) => picture(file, k),
+        (_, Preview::Picture, _, _) if !view.shows_source(&file.path) => picture(file, k),
         (_, _, Some(text), _) => text_block(view, text, file, cx, k),
         (_, _, None, _) => quiet("files-not-text", words::not_text(file.size()), k),
     };
@@ -62,15 +63,16 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         .flex()
         .flex_col()
         .child(facts)
-        .children(shown_as(view, &file.path, cx, k))
+        .children(shown_as(view, file, cx, k))
         .child(shown)
         .into_any_element()
 }
 
-fn shown_as(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    if !is_page(path) {
+fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    if !view.drawn_beside_its_source(file) {
         return None;
     }
+    let path = file.path.as_str();
     let held = path.to_owned();
     let pick = cx.processor(move |view: &mut Files, index: usize, _window, cx| {
         view.show_source(&held, index == 1);

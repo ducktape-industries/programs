@@ -9,6 +9,7 @@ use files::{BlobId, DiffEntry, EntryInfo, Node, Party, PinRow, SnapshotRow};
 use serde::{Deserialize, Serialize};
 use view::borsh_bytes;
 use view::design::Pages;
+use view::file_preview::{Preview, Shows};
 use view::prelude::*;
 
 use crate::menu::Menu;
@@ -25,47 +26,6 @@ pub const HISTORY_GLYPH: &str = "clock";
 pub const SNAPSHOT_GLYPH: &str = "git-commit-horizontal";
 pub const PIN_GLYPH: &str = "pin";
 
-/// What a file holds, as both designs draw it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Holds {
-    /// a picture the app draws
-    Picture,
-    /// a video the host plays
-    Video,
-    Text,
-    /// bytes neither: shown by their size
-    Bytes,
-}
-
-/// What a file named `name` holds, by what its name ends with: a listing
-/// carries no bytes. The page that opens it reads the bytes and knows.
-pub fn holds_by_name(name: &str) -> Holds {
-    const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
-    const VIDEOS: [&str; 3] = ["mp4", "m4v", "mov"];
-    const TEXTS: [&str; 18] = [
-        "txt", "md", "markdown", "json", "toml", "yaml", "yml", "csv", "log", "html", "css", "js",
-        "ts", "rs", "py", "sh", "svg", "xml",
-    ];
-    let extension = match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => extension.to_ascii_lowercase(),
-        _ => return Holds::Bytes,
-    };
-    if PICTURES.contains(&extension.as_str()) {
-        Holds::Picture
-    } else if VIDEOS.contains(&extension.as_str()) {
-        Holds::Video
-    } else if TEXTS.contains(&extension.as_str()) {
-        Holds::Text
-    } else {
-        Holds::Bytes
-    }
-}
-
-pub fn is_page(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name.ends_with(".html") || name.ends_with(".htm")
-}
-
 /// The glyph an entry's row leads with: a folder's, a link's, else what
 /// its name says the file holds.
 pub fn entry_glyph(entry: &EntryInfo) -> &'static str {
@@ -78,15 +38,13 @@ pub fn entry_glyph(entry: &EntryInfo) -> &'static str {
 
 /// The glyph a file's row leads with, by what its name says it holds.
 pub fn file_glyph(name: &str) -> &'static str {
-    match holds_by_name(name) {
-        Holds::Picture => "image",
-        Holds::Video => "circle-play",
-        Holds::Text => "file-text",
-        Holds::Bytes => "file",
+    match view::file_preview::of_name(name) {
+        Preview::Picture => "image",
+        Preview::Video => "circle-play",
+        Preview::Text | Preview::Page => "file-text",
+        Preview::Sound | Preview::File => "file",
     }
 }
-
-pub use view::picture::picture_format;
 
 /// The places beside the reader's home, in the order both designs list
 /// them; each opens its folder.
@@ -282,14 +240,8 @@ impl Opened {
         }
     }
 
-    pub fn holds(&self) -> Holds {
-        let named_as_video = holds_by_name(name_of(&self.path)) == Holds::Video;
-        match (picture_format(&self.bytes), named_as_video, self.text()) {
-            (Some(_), _, _) => Holds::Picture,
-            (None, true, _) => Holds::Video,
-            (None, false, Some(_)) => Holds::Text,
-            (None, false, None) => Holds::Bytes,
-        }
+    pub fn holds(&self, shows: Shows) -> Preview {
+        view::file_preview::of_bytes(name_of(&self.path), &self.bytes, self.whole, shows)
     }
 
     pub fn content(&self) -> Option<BlobId> {
@@ -302,16 +254,7 @@ impl Opened {
     /// The bytes as text, when they are UTF-8; a read cut inside a
     /// character's bytes still is, up to that character.
     pub fn text(&self) -> Option<&str> {
-        if picture_format(&self.bytes).is_some() {
-            return None;
-        }
-        match std::str::from_utf8(&self.bytes) {
-            Ok(text) => Some(text),
-            Err(cut) if cut.error_len().is_none() && !self.whole => {
-                std::str::from_utf8(&self.bytes[..cut.valid_up_to()]).ok()
-            }
-            Err(_) => None,
-        }
+        view::file_preview::text(&self.bytes, self.whole)
     }
 
     /// The file's size as its tree records it; a link's, the length of
@@ -449,6 +392,8 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) host_draws_videos: bool,
     #[serde(skip)]
+    pub(crate) shows: Shows,
+    #[serde(skip)]
     pub(crate) watching: Option<crate::video::Watching>,
     #[serde(skip)]
     pub(crate) watch_refused: Option<(BlobId, String)>,
@@ -486,6 +431,7 @@ impl Default for Files {
             sealing: Default::default(),
             searching: Default::default(),
             host_draws_videos: false,
+            shows: Shows::default(),
             watching: None,
             watch_refused: None,
             labels: Default::default(),
@@ -506,11 +452,16 @@ impl Files {
         self.source = source.then(|| path.to_owned());
     }
 
-    pub(crate) fn page_link(&self, path: &str) -> Option<String> {
-        let drawn = is_page(path) && !self.shows_source(path);
+    pub(crate) fn page_link(&self, file: &Opened) -> Option<String> {
+        let drawn = file.holds(self.shows) == Preview::Page && !self.shows_source(&file.path);
         drawn
-            .then(|| crate::actions::link(&self.chain, path))
+            .then(|| crate::actions::link(&self.chain, &file.path))
             .flatten()
+    }
+
+    pub(crate) fn drawn_beside_its_source(&self, file: &Opened) -> bool {
+        let drawn = matches!(file.holds(self.shows), Preview::Page | Preview::Picture);
+        drawn && file.text().is_some()
     }
 
     pub(crate) fn is_root(&self, path: &str) -> bool {

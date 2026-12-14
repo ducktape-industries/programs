@@ -1,5 +1,5 @@
-//! Which pictures a view draws, told by a file's first bytes: the formats
-//! the app decodes, each picture's width and height as its header says,
+//! What picture a file's first bytes hold: the raster formats every host
+//! decodes or an SVG, each picture's width and height as its header says,
 //! and the size it draws at in the room it has.
 use crate::ImageFormat;
 
@@ -29,36 +29,179 @@ pub fn picture_format(bytes: &[u8]) -> Option<ImageFormat> {
     }
 }
 
-// Whether a file whose declared media type is `content_type` is a picture
-// the app draws: the types of the formats `picture_format` tells, their
-// parameters and case aside.
-pub fn draws(content_type: &str) -> bool {
-    let essence = content_type.split(';').next().unwrap_or_default().trim();
-    [
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/webp",
-        "image/bmp",
-    ]
-    .iter()
-    .any(|drawn| essence.eq_ignore_ascii_case(drawn))
+// The picture the bytes hold: a raster format `picture_format` tells, or an
+// SVG that names its size.
+pub fn format_of(bytes: &[u8]) -> Option<ImageFormat> {
+    picture_format(bytes).or_else(|| svg_size(bytes).map(|_| ImageFormat::Svg))
 }
 
 // A picture's width and height in pixels, as its header names them: a
 // PNG's IHDR, a GIF's logical screen, a BMP's info header, a JPEG's frame
-// (SOFn), a WebP's VP8, VP8L or VP8X chunk. `None` where it names none, or
-// a side of zero.
+// (SOFn), a WebP's VP8, VP8L or VP8X chunk, an SVG's root element. `None`
+// where it names none, or a side of zero.
 pub fn picture_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    let size = match picture_format(bytes)? {
-        ImageFormat::Png => (be32(bytes, 16)?, be32(bytes, 20)?),
-        ImageFormat::Gif => (le16(bytes, 6)?, le16(bytes, 8)?),
-        ImageFormat::Bmp => bmp_dimensions(bytes)?,
-        ImageFormat::Jpeg => jpeg_frame_dimensions(bytes)?,
-        ImageFormat::Webp => webp_canvas_dimensions(bytes)?,
-        _ => return None,
+    let size = match picture_format(bytes) {
+        Some(ImageFormat::Png) => (be32(bytes, 16)?, be32(bytes, 20)?),
+        Some(ImageFormat::Gif) => (le16(bytes, 6)?, le16(bytes, 8)?),
+        Some(ImageFormat::Bmp) => bmp_dimensions(bytes)?,
+        Some(ImageFormat::Jpeg) => jpeg_frame_dimensions(bytes)?,
+        Some(ImageFormat::Webp) => webp_canvas_dimensions(bytes)?,
+        Some(_) => return None,
+        None => svg_size(bytes)?,
     };
     (size.0 > 0 && size.1 > 0).then_some(size)
+}
+
+// usvg's `Options::default()`, which the app sizes and draws an SVG with.
+const DEFAULT_SIDE: f64 = 100.;
+const DEFAULT_FONT_SIZE: f64 = 12.;
+
+// An SVG's size as usvg sizes it: its root's width and height, a missing or
+// unreadable side as 100%; an absolute unit or em and ex of the root's font
+// size as they say, a percentage of its viewBox's side, else of usvg's default
+// side. `None` where the first element is no `<svg>`, or a side is under a pixel.
+pub fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let tag = svg_root(bytes)?;
+    let view_box = attribute(tag, "viewBox").and_then(view_box);
+    let font = match attribute(tag, "font-size").map(|size| length(size, DEFAULT_FONT_SIZE)) {
+        Some(Length::Absolute(size)) => size,
+        Some(Length::Percent(share)) => DEFAULT_FONT_SIZE * share / 100.,
+        None => DEFAULT_FONT_SIZE,
+    };
+    let side = |name, of_box: Option<f64>| {
+        let read = attribute(tag, name).map(|value| length(value, font));
+        match read.unwrap_or(Length::Percent(100.)) {
+            Length::Absolute(pixels) => pixels,
+            Length::Percent(share) => of_box.unwrap_or(DEFAULT_SIDE) * share / 100.,
+        }
+    };
+    let width = side("width", view_box.map(|(width, _)| width));
+    let height = side("height", view_box.map(|(_, height)| height));
+    let pixels = |side: f64| {
+        let side = side.round();
+        (1. ..=f64::from(u32::MAX))
+            .contains(&side)
+            .then_some(side as u32)
+    };
+    Some((pixels(width)?, pixels(height)?))
+}
+
+enum Length {
+    Absolute(f64),
+    Percent(f64),
+}
+
+fn length(value: &str, font: f64) -> Length {
+    let value = value.trim();
+    let (number, unit) = value.split_at(number_end(value));
+    let Ok(number) = number.parse::<f64>() else {
+        return Length::Percent(100.);
+    };
+    let per_unit = match unit {
+        "" | "px" => 1.,
+        "pt" => 4. / 3.,
+        "pc" => 16.,
+        "in" => 96.,
+        "cm" => 96. / 2.54,
+        "mm" => 96. / 25.4,
+        "em" => font,
+        "ex" => font / 2.,
+        "%" => return Length::Percent(number),
+        _ => return Length::Percent(100.),
+    };
+    Length::Absolute(number * per_unit)
+}
+
+fn number_end(value: &str) -> usize {
+    let bytes = value.as_bytes();
+    let digits = |from: usize| {
+        let run = bytes.get(from..).unwrap_or_default();
+        from + run.iter().take_while(|byte| byte.is_ascii_digit()).count()
+    };
+    let mut end = digits(usize::from(matches!(bytes.first(), Some(b'+' | b'-'))));
+    if bytes.get(end) == Some(&b'.') {
+        end = digits(end + 1);
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let signed = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent = digits(signed);
+        if exponent > signed {
+            end = exponent;
+        }
+    }
+    end
+}
+
+fn view_box(value: &str) -> Option<(f64, f64)> {
+    let numbers: Vec<f64> = value
+        .split(|c: char| c.is_ascii_whitespace() || c == ',')
+        .filter(|number| !number.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    match numbers[..] {
+        [_, _, width, height] if width > 0. && height > 0. => Some((width, height)),
+        _ => None,
+    }
+}
+
+fn svg_root(bytes: &[u8]) -> Option<&str> {
+    let text = match std::str::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(cut) => std::str::from_utf8(&bytes[..cut.valid_up_to()]).ok()?,
+    };
+    let mut rest = text.strip_prefix('\u{feff}').unwrap_or(text);
+    loop {
+        rest = rest.trim_start();
+        rest = match () {
+            _ if rest.starts_with("<?") => rest.split_once("?>")?.1,
+            _ if rest.starts_with("<!--") => rest.split_once("-->")?.1,
+            _ if rest.starts_with("<!DOCTYPE") => after_doctype(rest)?,
+            _ => break,
+        };
+    }
+    let tag = rest.strip_prefix("<svg")?;
+    let tag = &tag[..tag_end(tag)?];
+    let named_svg =
+        tag.is_empty() || tag.starts_with(|c: char| c.is_ascii_whitespace() || c == '/');
+    named_svg.then_some(tag)
+}
+
+fn after_doctype(rest: &str) -> Option<&str> {
+    let open = rest.find(['[', '>'])?;
+    let end = match rest[open..].starts_with('[') {
+        true => open + rest[open..].find(']')?,
+        false => open,
+    };
+    let close = end + rest[end..].find('>')?;
+    Some(&rest[close + 1..])
+}
+
+fn tag_end(tag: &str) -> Option<usize> {
+    let mut quote = None;
+    for (at, c) in tag.char_indices() {
+        match (quote, c) {
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(open), _) if c == open => quote = None,
+            (None, '>') => return Some(at),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn attribute<'a>(tag: &'a str, wanted: &str) -> Option<&'a str> {
+    let mut rest = tag;
+    loop {
+        let (name, after) = rest.split_once('=')?;
+        let after = after.trim_start();
+        let quote = after.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let (value, next) = after[1..].split_once(quote)?;
+        if name.trim_matches(|c: char| c.is_ascii_whitespace() || c == '/') == wanted {
+            return Some(value);
+        }
+        rest = next;
+    }
 }
 
 // The size a picture of `natural` size draws at in `room`: its own where it
@@ -193,32 +336,54 @@ mod tests {
         assert_eq!(picture_size(&png(640, 480)[..20]), None);
         assert_eq!(picture_size(&png(0, 480)), None);
         assert_eq!(picture_size(&[0xff, 0xd8, 0xff, 0xd9]), None);
-        assert_eq!(picture_size(b"<svg width=\"640\"/>"), None);
     }
 
     #[test]
-    fn a_declared_type_draws_only_where_its_format_is_one_the_app_decodes() {
-        let drawn = [
-            "image/png",
-            "image/jpeg",
-            "image/gif",
-            "image/webp",
-            "image/bmp",
-            "IMAGE/PNG",
-            "image/png; name=a",
-        ];
-        for kind in drawn {
-            assert!(draws(kind), "{kind}");
-        }
-        for kind in [
-            "image/svg+xml",
-            "image/heic",
-            "image/tiff",
-            "text/plain",
-            "",
-        ] {
-            assert!(!draws(kind), "{kind}");
-        }
+    fn an_svg_is_sized_as_usvg_sizes_it() {
+        let size = |svg: &str| svg_size(svg.as_bytes());
+        assert_eq!(size(r#"<svg width="640" height="480"/>"#), Some((640, 480)));
+        assert_eq!(size(r#"<svg width="64px" height="1in">"#), Some((64, 96)));
+        assert_eq!(
+            size(r#"<svg width="30pt" height="2.54cm">"#),
+            Some((40, 96))
+        );
+        let mermaid =
+            r#"<svg width="100%" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">"#;
+        assert_eq!(size(mermaid), Some((320, 180)));
+        assert_eq!(
+            size(r#"<svg width="50%" viewBox="0,0,320,180">"#),
+            Some((160, 180))
+        );
+        assert_eq!(
+            size(r#"<svg width="10em" height="2em" viewBox="0 0 30 20">"#),
+            Some((120, 24))
+        );
+        assert_eq!(
+            size(r#"<svg font-size="20" width="2em" height="1ex">"#),
+            Some((40, 10))
+        );
+        assert_eq!(size(r#"<svg width="1e2" height="5E1">"#), Some((100, 50)));
+        let unsized_svg = r#"<svg xmlns="http://www.w3.org/2000/svg">"#;
+        assert_eq!(size(unsized_svg), Some((100, 100)), "usvg's default side");
+        assert_eq!(size(r#"<svg width="640"/>"#), Some((640, 100)));
+        assert_eq!(size(r#"<svg width="50%" height="wide">"#), Some((50, 100)));
+        let declared = "\u{feff}<?xml version=\"1.0\"?>\n<!-- drawn > by hand -->\n<!DOCTYPE svg [ <!ENTITY a \">\"> ]>\n<svg title='a > b' viewBox=\"0 0 12 8\">";
+        assert_eq!(size(declared), Some((12, 8)));
+        assert_eq!(format_of(declared.as_bytes()), Some(ImageFormat::Svg));
+        assert_eq!(picture_size(declared.as_bytes()), Some((12, 8)));
+    }
+
+    #[test]
+    fn bytes_that_are_no_svg_or_name_no_size_have_none() {
+        let size = |svg: &str| svg_size(svg.as_bytes());
+        assert_eq!(size(r#"<svg width="0" height="10">"#), None);
+        assert_eq!(size(r#"<svg width="0.4" height="10">"#), None);
+        assert_eq!(size(r#"<html><svg width="10" height="10">"#), None);
+        assert_eq!(size(r#"<svgx width="10" height="10">"#), None);
+        assert_eq!(size(r#"<svg width="10" height="10""#), None);
+        assert_eq!(size("plain words"), None);
+        assert_eq!(format_of(b"plain words"), None);
+        assert_eq!(picture_format(br#"<svg width="1" height="1"/>"#), None);
     }
 
     #[test]

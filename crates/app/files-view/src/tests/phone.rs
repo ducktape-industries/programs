@@ -8,8 +8,8 @@ use files::DiffKind;
 use view::testing::sweep;
 
 use super::*;
-use crate::state::Holds;
 use crate::words;
+use view::file_preview::Preview;
 
 fn tap(cx: &mut TestAppContext, key: &str) {
     cx.simulate_click(key);
@@ -54,7 +54,7 @@ fn a_file_screen_shows_what_it_is_and_its_text() {
     tap(&mut cx, "files/place/home");
     tap(&mut cx, "files/entry/notes.txt");
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());
-    assert!(cx.has_text(words::kind(&file(), Holds::Text)));
+    assert!(cx.has_text(words::kind(&file(), Preview::Text)));
     assert!(cx.has_text(&view::design::byte_size(NOTES.len() as u64)));
 }
 
@@ -65,7 +65,7 @@ fn an_image_screen_shows_its_picture() {
     tap(&mut cx, "files/place/shared");
     tap(&mut cx, "files/entry/dot.png");
     assert!(
-        cx.has_text(words::kind(&file(), Holds::Picture)),
+        cx.has_text(words::kind(&file(), Preview::Picture)),
         "{:?}",
         cx.texts()
     );

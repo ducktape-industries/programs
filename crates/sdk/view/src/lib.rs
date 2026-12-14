@@ -101,6 +101,7 @@ pub use text::TextField;
 pub mod borsh_bytes;
 pub mod create;
 pub mod design;
+pub mod file_preview;
 pub mod find;
 pub mod host;
 pub mod labels;

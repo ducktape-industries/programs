@@ -874,6 +874,7 @@ fn found_drawn(
         whose.author,
         &sites,
         chat.host_draws_embeds,
+        chat.shows.unwrap_or_default(),
     )
     .into_iter()
     .filter(|(_, piece)| !piece.drawn_by(whose.carded))

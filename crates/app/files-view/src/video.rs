@@ -2,6 +2,7 @@
 //! resumes it, and its end or the host's refusal to play it closes it; a press on a refused video
 //! plays it again.
 use files::BlobId;
+use view::file_preview::Shows;
 use view::prelude::*;
 
 use crate::{Files, words};
@@ -20,6 +21,11 @@ impl Files {
             let _ = this.update(cx, |view, cx| {
                 view.host_draws_videos =
                     hosted.as_ref().is_some_and(|hosted| hosted.draws_videos());
+                let shows = Shows::of(hosted.as_ref());
+                if view.shows != shows {
+                    view.shows = shows;
+                    view.reread_file(cx);
+                }
                 cx.notify();
             });
         })

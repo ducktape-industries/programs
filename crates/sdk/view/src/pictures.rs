@@ -89,11 +89,19 @@ pub async fn read_pieces(
     Ok(bytes)
 }
 
-pub async fn picture_in_chunks(host: &Host, chunks: &[BlobId]) -> Result<Option<Picture>, Error> {
+pub async fn picture_in_chunks(
+    host: &Host,
+    chunks: &[BlobId],
+    shows: crate::file_preview::Shows,
+) -> Result<Option<Picture>, Error> {
     let Some(first) = chunks.first() else {
         return Ok(None);
     };
-    let size = crate::picture::picture_size(&read_blob(host, first).await?);
+    let first = read_blob(host, first).await?;
+    let drawn = crate::file_preview::drawn_format(&first, shows).is_some();
+    let size = drawn
+        .then(|| crate::picture::picture_size(&first))
+        .flatten();
     Ok(size.map(|size| Picture {
         blobs: chunks.iter().map(blob_get_id).collect(),
         size,

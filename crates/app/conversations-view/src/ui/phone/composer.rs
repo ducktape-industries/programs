@@ -100,7 +100,8 @@ pub(super) fn band(
         }
     };
     let pictures = |file: &conversations::message::Attachment| chat.shown_picture(file);
-    let chips = chips(draft, &key, editable, &handle, cx, ladder, &pictures);
+    let shows = chat.shows.unwrap_or_default();
+    let chips = chips(draft, &key, editable, &handle, cx, ladder, &pictures, shows);
     let tick =
         offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
     let restore =

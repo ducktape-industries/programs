@@ -9,6 +9,7 @@ use conversations::message::Attachment;
 use conversations::view::Names;
 use conversations::{Block, Mark};
 use markdown::OnLink;
+use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -76,13 +77,22 @@ pub(crate) fn embedded_in(
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &Attachment| chat.holds_a_site(file);
     let chain = &chat.session.chain_id;
-    pieces(blocks, names, chain, author, &sites, chat.host_draws_embeds)
-        .into_iter()
-        .filter_map(|(_, piece)| match piece {
-            Piece::Embed(link, _) | Piece::Remark(link) => Some(link),
-            _ => None,
-        })
-        .collect()
+    let shows = chat.shows.unwrap_or_default();
+    pieces(
+        blocks,
+        names,
+        chain,
+        author,
+        &sites,
+        chat.host_draws_embeds,
+        shows,
+    )
+    .into_iter()
+    .filter_map(|(_, piece)| match piece {
+        Piece::Embed(link, _) | Piece::Remark(link) => Some(link),
+        _ => None,
+    })
+    .collect()
 }
 
 pub(crate) fn pieces<'a>(
@@ -92,15 +102,19 @@ pub(crate) fn pieces<'a>(
     author: Option<&Principal>,
     sites: &dyn Fn(&Attachment) -> bool,
     host_draws_embeds: bool,
+    shows: Shows,
 ) -> Vec<(usize, Piece<'a>)> {
     let pages = embeds_links(author, host_draws_embeds);
-    let images: Vec<_> = blocks.iter().filter_map(picture).collect();
+    let images: Vec<_> = blocks
+        .iter()
+        .filter_map(|block| picture(block, shows))
+        .collect();
     let grouped = images.len() > 1;
     let mut gallery_drawn = false;
     let mut out = Vec::new();
     let mut at = 0;
     while at < blocks.len() {
-        let in_gallery = grouped && picture(&blocks[at]).is_some();
+        let in_gallery = grouped && picture(&blocks[at], shows).is_some();
         if in_gallery {
             if !gallery_drawn {
                 out.push((at, Piece::Gallery(images.clone())));
@@ -157,16 +171,16 @@ pub(crate) fn opens(cx: &mut Context<Conversation>) -> OnLink {
 
 fn attached_page(block: &Block, chain: &str) -> Option<String> {
     match block {
-        Block::Attachment(file) if drawn_by_its_view(&file.path) => {
+        Block::Attachment(file) if drawn_by_its_view(file) => {
             crate::links::file_link(chain, &file.path)
         }
         _ => None,
     }
 }
 
-fn drawn_by_its_view(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    names_a_page(name) || names_a_canvas(name)
+fn drawn_by_its_view(file: &Attachment) -> bool {
+    let page = of_type(&file.content_type, &file.name, Shows::default()) == Preview::Page;
+    page || names_a_canvas(&file.name)
 }
 
 fn embedded_links(block: &Block, chain: &str) -> Vec<String> {
@@ -189,9 +203,13 @@ fn embedded_links(block: &Block, chain: &str) -> Vec<String> {
 }
 
 // A file a message carries that draws as a picture, and so joins its gallery.
-fn picture(block: &Block) -> Option<&Attachment> {
+fn picture(block: &Block, shows: Shows) -> Option<&Attachment> {
     match block {
-        Block::Attachment(file) if view::picture::draws(&file.content_type) => Some(file),
+        Block::Attachment(file)
+            if of_type(&file.content_type, &file.name, shows) == Preview::Picture =>
+        {
+            Some(file)
+        }
         _ => None,
     }
 }
@@ -243,16 +261,13 @@ fn site_page(block: &Block, chain: &str, sites: &dyn Fn(&Attachment) -> bool) ->
         .flatten()
 }
 
-fn names_a_page(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name.ends_with(".html") || name.ends_with(".htm")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use conversations::Span;
     use markdown::{Marks, Text};
+
+    const NONE: Shows = Shows { svg: false };
 
     fn plain(text: &str) -> Block {
         Block::paragraph(text)
@@ -293,7 +308,7 @@ mod tests {
     #[test]
     fn a_posted_table_reads_as_one_table_its_marks_kept() {
         let blocks = j131_message_15();
-        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, NONE);
         let opens: Vec<usize> = pieces.iter().map(|(at, _)| *at).collect();
         assert_eq!(opens, [0, 1, 11, 12], "the table takes blocks 1 to 10");
         let (_, Piece::Markdown(markdown::Block::Table(rows))) = &pieces[1] else {
@@ -354,7 +369,15 @@ mod tests {
         let alone = Block::Paragraph(vec![linked(code)]);
         let elsewhere = Block::Paragraph(vec![linked("duck://dognet-b5b6ea90/files/a.html")]);
         let blocks = vec![sentence, alone, elsewhere];
-        let pieces = pieces(&blocks, &Names::empty(), chain, None, &|_| false, true);
+        let pieces = pieces(
+            &blocks,
+            &Names::empty(),
+            chain,
+            None,
+            &|_| false,
+            true,
+            NONE,
+        );
         let drawn: Vec<(usize, Option<(&str, usize)>)> = pieces
             .iter()
             .map(|(at, piece)| match piece {
@@ -381,13 +404,22 @@ mod tests {
             Some(&foreign),
             &|_| false,
             true,
+            NONE,
         );
         assert_eq!(
             from_elsewhere.len(),
             1,
             "another network's sentence embeds nothing"
         );
-        let older = super::pieces(&blocks, &Names::empty(), chain, None, &|_| false, false);
+        let older = super::pieces(
+            &blocks,
+            &Names::empty(),
+            chain,
+            None,
+            &|_| false,
+            false,
+            NONE,
+        );
         assert!(
             older
                 .iter()
@@ -399,7 +431,7 @@ mod tests {
     #[test]
     fn pipes_without_a_separator_under_them_stay_paragraphs() {
         let blocks = vec![plain("| a | b |"), plain("| 1 | 2 |"), plain("|---|")];
-        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, NONE);
         assert_eq!(pieces.len(), 3);
         assert!(
             pieces
@@ -411,7 +443,7 @@ mod tests {
     #[test]
     fn an_escaped_pipe_stays_in_its_cell_and_a_short_row_is_padded() {
         let blocks = vec![plain("| a \\| b | c |"), plain("|:--|--:|"), plain("| 1")];
-        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, NONE);
         let [(_, Piece::Markdown(markdown::Block::Table(rows)))] = &pieces[..] else {
             panic!("one table");
         };
@@ -427,7 +459,7 @@ mod tests {
             plain("####### seven"),
             plain("#"),
         ];
-        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, NONE);
         let (_, Piece::Markdown(markdown::Block::Heading(2, text))) = &pieces[0] else {
             panic!("a level-2 heading");
         };
@@ -452,7 +484,7 @@ mod tests {
             ]),
             plain("|---|"),
         ];
-        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, NONE);
         let [(_, Piece::Markdown(markdown::Block::Table(rows)))] = &pieces[..] else {
             panic!("one table");
         };
@@ -472,13 +504,28 @@ mod tests {
     }
 
     #[test]
+    fn an_svg_joins_the_gallery_where_the_host_draws_one() {
+        let blocks = vec![
+            attached("a.png", "image/png"),
+            attached("H.svg", "image/svg+xml"),
+        ];
+        let shows = Shows { svg: true };
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, shows);
+        let [(0, Piece::Gallery(pictures))] = &pieces[..] else {
+            panic!("one gallery of both");
+        };
+        let names: Vec<&str> = pictures.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, ["a.png", "H.svg"]);
+    }
+
+    #[test]
     fn only_files_the_app_draws_as_pictures_join_a_gallery() {
         let blocks = vec![
             attached("a.png", "image/png"),
             attached("H.svg", "image/svg+xml"),
             attached("c.jpg", "image/jpeg"),
         ];
-        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true);
+        let pieces = pieces(&blocks, &Names::empty(), "", None, &|_| false, true, NONE);
         let [
             (0, Piece::Gallery(pictures)),
             (1, Piece::Conversation(Block::Attachment(svg))),

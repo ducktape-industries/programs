@@ -98,7 +98,15 @@ fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
     let link = comment_link("9");
     let notice = [Block::Notice(activity(&link))];
     let chain = session().chain_id;
-    let pieces = crate::markup::pieces(&notice, &Names::empty(), &chain, None, &|_| false, true);
+    let pieces = crate::markup::pieces(
+        &notice,
+        &Names::empty(),
+        &chain,
+        None,
+        &|_| false,
+        true,
+        Default::default(),
+    );
     assert!(matches!(
         &pieces[..],
         [(0, crate::markup::Piece::Remark(_))]

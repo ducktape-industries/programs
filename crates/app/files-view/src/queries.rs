@@ -9,9 +9,8 @@ use view::prelude::*;
 
 use crate::policies::guard_item;
 use crate::sealing::Device;
-use crate::state::{
-    Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot, picture_format,
-};
+use crate::state::{Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot};
+use view::file_preview::{Shows, drawn_format};
 
 async fn sealed_at(host: &Host, path: &str) -> Result<Option<files::SealedState>, Error> {
     if path == ROOT {
@@ -129,11 +128,12 @@ pub(crate) async fn file(
     reader: Option<u64>,
     kept: Option<(BlobId, Arc<Image>)>,
     device: Option<Device>,
+    shows: Shows,
 ) -> Result<Opened, Error> {
     if let Some(sealed) = sealed_at(&host, &path).await? {
-        return sealed_file(&host, path, reader, device, &sealed).await;
+        return sealed_file(&host, path, reader, device, &sealed, shows).await;
     }
-    open_file(&host, &path, reader, kept).await
+    open_file(&host, &path, reader, kept, shows).await
 }
 
 async fn sealed_file(
@@ -142,6 +142,7 @@ async fn sealed_file(
     reader: Option<u64>,
     device: Option<Device>,
     sealed: &files::SealedState,
+    shows: Shows,
 ) -> Result<Opened, Error> {
     let found = crate::sealing::file(host, device.as_ref(), sealed, &path, PREVIEW).await?;
     let (snapshot, entry, bytes, whole) = match found {
@@ -152,7 +153,7 @@ async fn sealed_file(
         Some(_) => guard(host, &sealed.folder, reader).await?,
         None => None,
     };
-    let picture = picture_format(&bytes)
+    let picture = drawn_format(&bytes, shows)
         .filter(|_| whole)
         .map(|format| Arc::new(Image::from_bytes(format, bytes.clone())));
     let mut opened = Opened {
@@ -175,6 +176,7 @@ async fn open_file(
     path: &str,
     reader: Option<u64>,
     kept: Option<(BlobId, Arc<Image>)>,
+    shows: Shows,
 ) -> Result<Opened, Error> {
     let (snapshot, entry) = host
         .query(files::ask::Stat {
@@ -189,7 +191,7 @@ async fn open_file(
             let whole = first.len() as u64 == object.size;
             let picture = match kept {
                 Some((was, kept)) if was == *file => Some(kept),
-                _ => picture_of(host, &object, &first).await?,
+                _ => picture_of(host, &object, &first, shows).await?,
             };
             (first, whole, picture, chunks_of(&object))
         }
@@ -244,8 +246,9 @@ async fn picture_of(
     host: &Host,
     object: &files::FileObj,
     first: &[u8],
+    shows: Shows,
 ) -> Result<Option<Arc<Image>>, Error> {
-    let Some(format) = picture_format(first) else {
+    let Some(format) = drawn_format(first, shows) else {
         return Ok(None);
     };
     let read = first.len() as u64;

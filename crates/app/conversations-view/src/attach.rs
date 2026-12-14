@@ -9,6 +9,7 @@ use conversations::Block;
 use conversations::message::Attachment;
 use files::{BlobId, Change, Content};
 use futures::StreamExt;
+use view::file_preview::{Preview, Shows};
 use view::prelude::*;
 
 use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
@@ -103,12 +104,6 @@ pub(crate) struct Watching {
     pub(crate) key: FileKey,
     pub(crate) file: SaveFile,
     pub(crate) paused: bool,
-}
-
-pub(crate) fn is_video(file: &Attachment) -> bool {
-    let typed_as_video = file.content_type.starts_with("video/");
-    let named_as_video = attachments::content_type(&file.name).starts_with("video/");
-    typed_as_video || named_as_video
 }
 
 #[derive(Clone)]
@@ -543,7 +538,7 @@ impl Conversation {
             .drafts
             .values()
             .flat_map(|draft| draft.attachments.iter())
-            .filter(|file| file.is_picture())
+            .filter(|file| file.is_picture(self.shows.unwrap_or_default()))
             .filter_map(Attaching::landed);
         let mut unread: Vec<Attachment> = Vec::new();
         let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
@@ -605,10 +600,13 @@ impl Conversation {
         self.read_next(cx);
     }
 
-    fn read_next(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_next(&mut self, cx: &mut Context<Self>) {
         if self.file_out.is_some() {
             return;
         }
+        let Some(shows) = self.shows else {
+            return;
+        };
         while let Some(key) = self.files_turns.pop_front() {
             let Some((file, _)) = self.unread_files.get(&key) else {
                 continue;
@@ -617,7 +615,7 @@ impl Conversation {
             self.file_out = Some(key.clone());
             let host = cx.host();
             cx.spawn(async move |this, cx| {
-                let found = read_attachment(host, &file, |chunks| {
+                let found = read_attachment(host, &file, shows, |chunks| {
                     let _ = this.update(cx, |chat, cx| {
                         if chat.unread_files.contains_key(&key) {
                             chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
@@ -933,27 +931,6 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn open_on_device(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        let key = (file.path.clone(), file.snapshot);
-        let again = self
-            .opening
-            .as_ref()
-            .is_some_and(|opening| opening.key == key);
-        if again {
-            return;
-        }
-        let Some(asked) = self.saving(file, cx) else {
-            return;
-        };
-        let at = self.spot();
-        self.opening = Some(Opening {
-            key,
-            at,
-            _asked: asked,
-        });
-        cx.notify();
-    }
-
     pub(crate) fn settle_opening(&mut self) {
         let here = self.spot();
         let left = self
@@ -1056,6 +1033,7 @@ fn folder_of(paths: &[&str]) -> String {
 async fn read_attachment(
     host: Host,
     file: &Attachment,
+    shows: Shows,
     mut metadata: impl FnMut(Vec<[u8; 32]>),
 ) -> Result<Found, Error> {
     let asked = conversations::ask::Attached {
@@ -1079,15 +1057,16 @@ async fn read_attachment(
             BlobId::Sha1(_) => None,
         })
         .collect();
-    let drawn = view::picture::draws(&file.content_type);
+    let preview = view::file_preview::of_type(&file.content_type, &file.name, shows);
+    let drawn = preview == Preview::Picture;
     if drawn {
         metadata(chunks.clone());
     }
     let picture = match drawn {
-        true => view::pictures::picture_in_chunks(&host, &object.chunks).await?,
+        true => view::pictures::picture_in_chunks(&host, &object.chunks, shows).await?,
         false => None,
     };
-    let snippet = crate::snippets::is_snippet(file);
+    let snippet = preview == Preview::Text;
     let text = match (snippet, object.chunks.first()) {
         (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
         _ => None,

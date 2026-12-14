@@ -330,6 +330,7 @@ pub fn composer(
         offers_channel,
         &choices,
         &|file| chat.shown_picture(file),
+        chat.shows.unwrap_or_default(),
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

@@ -166,6 +166,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) host_draws_embeds: bool,
     #[serde(skip)]
+    pub(crate) shows: Option<view::file_preview::Shows>,
+    #[serde(skip)]
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
     #[serde(skip)]
     pub(crate) menu_picture: Option<crate::attach::FileKey>,

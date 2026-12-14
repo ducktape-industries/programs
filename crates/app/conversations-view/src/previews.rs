@@ -5,6 +5,7 @@ use conversations::{Block, Mark};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use view::Task;
+use view::file_preview::{Preview, Shows, of_type};
 use view::methods::{LinkAsk, LinkContent, LinkRead};
 use view::prelude::*;
 
@@ -158,8 +159,9 @@ impl Conversation {
     fn read_link(&self, link: String, cx: &mut Context<Self>) -> Task<()> {
         let host = cx.host();
         let asked = link.clone();
+        let shows = self.shows.unwrap_or_default();
         cx.land(
-            async move { read_content(&host, asked).await },
+            async move { read_content(&host, asked, shows).await },
             move |chat, read, cx| {
                 chat.previews.reads_landed += 1;
                 let reading = match read {
@@ -211,14 +213,18 @@ fn lasting(refusal: &view::host::Error) -> bool {
     [MALFORMED_REQUEST, UNKNOWN_REQUEST].contains(&refusal.code.as_str())
 }
 
-async fn read_content(host: &view::Host, link: String) -> Result<LinkShown, view::host::Error> {
+async fn read_content(
+    host: &view::Host,
+    link: String,
+    shows: Shows,
+) -> Result<LinkShown, view::host::Error> {
     let first = LinkAsk {
         link: link.clone(),
         offset: 0,
         limit: FIRST_READ,
     };
     let first = host.ask::<LinkRead>(first).await?;
-    match probed(first) {
+    match probed(first, shows) {
         Probed::Shown(shown) => Ok(shown),
         Probed::Whole(limit) => {
             let whole = LinkAsk {
@@ -226,36 +232,34 @@ async fn read_content(host: &view::Host, link: String) -> Result<LinkShown, view
                 offset: 0,
                 limit,
             };
-            Ok(shown(host.ask::<LinkRead>(whole).await?))
+            Ok(shown(host.ask::<LinkRead>(whole).await?, shows))
         }
     }
 }
 
-fn probed(content: LinkContent) -> Probed {
+fn probed(content: LinkContent, shows: Shows) -> Probed {
     let answered = (200..300).contains(&content.status);
     let kind = content.content_type.as_deref().unwrap_or_default();
-    let picture = answered && view::picture::draws(kind);
+    let picture = answered && of_type(kind, "", shows) == Preview::Picture;
     let fits = content.total.filter(|total| *total <= READ_MOST);
     match (answered, picture && content.next.is_some(), fits) {
         (false, _, _) => Probed::Shown(sized(&content)),
         (true, true, Some(total)) => Probed::Whole(total),
         (true, true, None) => Probed::Shown(sized(&content)),
-        (true, false, _) => Probed::Shown(shown(content)),
+        (true, false, _) => Probed::Shown(shown(content, shows)),
     }
 }
 
-fn shown(content: LinkContent) -> LinkShown {
+fn shown(content: LinkContent, shows: Shows) -> LinkShown {
     let whole = content.next.is_none();
-    let format = view::picture::picture_format(&content.body);
+    let format = view::file_preview::drawn_format(&content.body, shows);
     let size = view::picture::picture_size(&content.body);
     if let (true, Some(format), Some(size)) = (whole, format, size) {
         let image = Arc::new(view::Image::from_bytes(format, content.body));
         return LinkShown::Picture { image, size };
     }
-    let is_text = content
-        .content_type
-        .as_deref()
-        .is_some_and(|kind| kind.starts_with("text/"));
+    let kind = content.content_type.as_deref().unwrap_or_default();
+    let is_text = of_type(kind, "", shows) == Preview::Text;
     let text = is_text
         .then(|| crate::snippets::text(&content.body))
         .flatten();

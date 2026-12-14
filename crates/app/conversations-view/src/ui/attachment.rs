@@ -55,7 +55,7 @@ pub(crate) fn view(
         let open = {
             let file = file.clone();
             cx.listener(move |chat, _: &ClickEvent, _, cx| match touch {
-                true => chat.open_on_device(&file, cx),
+                true => chat.preview_gallery(vec![file.clone()], 0, cx),
                 false => chat.enlarge(&file, cx),
             })
         };
@@ -116,12 +116,17 @@ pub(crate) fn view(
         save,
     )
     .enabled(saves);
-    let glyph = match file.content_type.starts_with("image/") {
+    let glyph = match view::file_preview::is_picture(&file.content_type, &file.name) {
         true => "image",
         false => "file",
     };
     let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
-    let video = chat.host_plays_videos && crate::attach::is_video(file);
+    let preview = view::file_preview::of_type(
+        &file.content_type,
+        &file.name,
+        chat.shows.unwrap_or_default(),
+    );
+    let video = chat.host_plays_videos && preview == view::file_preview::Preview::Video;
     let watching = chat
         .watching
         .as_ref()
@@ -148,7 +153,7 @@ pub(crate) fn view(
             (words::FILE_READING.to_owned(), theme.muted)
         }
     };
-    let sound = file.content_type.starts_with("audio/");
+    let sound = preview == view::file_preview::Preview::Sound;
     let lead = match (video, sound) {
         (true, _) => video_button(&id, file, playing, saves, cx, theme, ladder),
         (false, true) => sound_button(&id, file, playing, saves, cx, theme, ladder),

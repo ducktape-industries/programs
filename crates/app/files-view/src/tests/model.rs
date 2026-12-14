@@ -4,20 +4,17 @@
 use std::collections::BTreeMap;
 
 use files::{BlobId, Change, Content, EntryInfo, Node, Ownership, Party};
-use view::ImageFormat;
 use view::TextField;
 use view::prelude::Loadable;
 
 use crate::Files;
-use crate::state::{
-    Folder, Guard, Holds, Opened, Reader, child_of, holds_by_name, name_of, parent_of,
-    picture_format,
-};
+use crate::state::{Folder, Guard, Opened, Reader, child_of, file_glyph, name_of, parent_of};
 use crate::tests::{PNG, file, founded_roots};
 use crate::ui::Layout;
 use crate::upload::{puts, sent, uploads};
 use crate::words;
 use crate::write::{Form, ListChoice, Write, built, files_of, write_list};
+use view::file_preview::{Preview, Shows};
 use view::methods::{BlobBody, NewBlob, Picked};
 
 const DEV: u64 = 7;
@@ -386,43 +383,34 @@ fn a_path_is_named_by_its_last_segment_and_made_in_its_folder() {
 
 #[test]
 fn a_picture_is_known_by_its_first_bytes_and_is_never_text() {
-    assert_eq!(picture_format(&PNG), Some(ImageFormat::Png));
-    assert_eq!(
-        picture_format(&[0xff, 0xd8, 0xff, 0xe0]),
-        Some(ImageFormat::Jpeg)
-    );
-    assert_eq!(picture_format(b"GIF89a.."), Some(ImageFormat::Gif));
-    assert_eq!(
-        picture_format(b"RIFF\0\0\0\0WEBPVP8 "),
-        Some(ImageFormat::Webp)
-    );
-    assert_eq!(
-        picture_format(b"BM\x36\0\0\0\0\0\0\0"),
-        Some(ImageFormat::Bmp)
-    );
-    assert_eq!(picture_format(b"BMW owners' notes"), None);
+    let shows = Shows::default();
     let picture = opened(&PNG, true);
-    assert_eq!(picture.holds(), Holds::Picture);
+    assert_eq!(picture.holds(shows), Preview::Picture);
     assert_eq!(picture.text(), None);
     assert!(
         !picture.editable(),
         "a picture's bytes are not edited as text"
     );
-    assert_eq!(opened(b"plain", true).holds(), Holds::Text);
-    assert_eq!(opened(&[0xff, 0xfe], true).holds(), Holds::Bytes);
+    assert_eq!(opened(b"plain", true).holds(shows), Preview::Text);
+    assert_eq!(opened(&[0xff, 0xfe], true).holds(shows), Preview::File);
+}
+
+#[test]
+fn an_svg_draws_where_the_host_draws_one_and_its_source_stays_text() {
+    let svg = opened(br#"<svg viewBox="0 0 4 3"/>"#, true);
+    assert_eq!(svg.holds(Shows { svg: true }), Preview::Picture);
+    assert_eq!(svg.holds(Shows::default()), Preview::Text);
+    assert!(svg.text().is_some(), "its code stays one press away");
 }
 
 #[test]
 fn a_listed_file_is_known_by_its_name() {
-    assert_eq!(holds_by_name("cat.JPG"), Holds::Picture);
-    assert_eq!(holds_by_name("notes.md"), Holds::Text);
-    assert_eq!(holds_by_name("archive.zip"), Holds::Bytes);
-    assert_eq!(
-        holds_by_name(".png"),
-        Holds::Bytes,
-        "a dotfile has no extension"
-    );
-    assert_eq!(holds_by_name("README"), Holds::Bytes);
+    assert_eq!(file_glyph("cat.JPG"), "image");
+    assert_eq!(file_glyph("plan.svg"), "image");
+    assert_eq!(file_glyph("notes.md"), "file-text");
+    assert_eq!(file_glyph("archive.zip"), "file");
+    assert_eq!(file_glyph(".png"), "file", "a dotfile has no extension");
+    assert_eq!(file_glyph("README"), "file");
 }
 
 #[test]

@@ -35,6 +35,8 @@ impl Conversation {
                     hosted.as_ref().is_some_and(|hosted| hosted.draws_videos());
                 chat.host_draws_embeds =
                     hosted.as_ref().is_some_and(|hosted| hosted.draws_embeds());
+                chat.shows = Some(view::file_preview::Shows::of(hosted.as_ref()));
+                chat.read_next(cx);
                 cx.notify();
             });
         })

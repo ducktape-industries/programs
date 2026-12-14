@@ -7,8 +7,9 @@ use files::{Change, DiffEntry, DiffKind, EntryInfo, Node, Principal, SnapshotRow
 use view::Image;
 use view::design::{byte_size, date, grouped, plural};
 
-use crate::state::{Holds, Names, NoHome, Note, Opened, PREVIEW, Place, holds_by_name, name_of};
+use crate::state::{Names, NoHome, Note, Opened, PREVIEW, Place, name_of};
 use crate::write::{ListChoice, Naming, Write};
+use view::file_preview::Preview;
 
 pub const RESIZE_LIST: &str = "Resize file list";
 pub const ZOOM_IN: &str = "Zoom in";
@@ -209,22 +210,25 @@ pub fn entry_size(node: &Node) -> String {
 }
 
 /// What a node holds, in a word: a folder, a link, an image, text, or
-/// bytes that are neither; a file by `holds`.
-pub fn kind(node: &Node, holds: Holds) -> &'static str {
-    match (node, holds) {
+/// bytes that are neither; a file by its preview.
+pub fn kind(node: &Node, preview: Preview) -> &'static str {
+    match (node, preview) {
         (Node::Symlink { .. }, _) => "Link",
         (Node::Dir { .. }, _) => "Folder",
-        (_, Holds::Picture) => "Image",
-        (_, Holds::Video) => "Video",
-        (_, Holds::Text) => "Text",
-        (_, Holds::Bytes) => "File",
+        (_, Preview::Picture) => "Image",
+        (_, Preview::Video) => "Video",
+        (_, Preview::Text | Preview::Page) => "Text",
+        (_, Preview::Sound | Preview::File) => "File",
     }
 }
 
 /// What a folder's entry holds, in a word, by its name: a listing
 /// carries no bytes.
 pub fn entry_kind(entry: &EntryInfo) -> &'static str {
-    kind(&entry.node, holds_by_name(name_of(&entry.path)))
+    kind(
+        &entry.node,
+        view::file_preview::of_name(name_of(&entry.path)),
+    )
 }
 
 pub fn picture(file: &Opened) -> Result<&Arc<Image>, String> {

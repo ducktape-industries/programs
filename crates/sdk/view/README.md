@@ -449,11 +449,16 @@ picture and draws it at no more than the window's pixels. Until it lands
 the image draws its `with_loading` child, and its `with_fallback` child
 where the read or the decode fails. The view's memory holds the ids
 alone, whatever the picture's size; its width and height for layout come
-from the first blob's header (`picture::picture_size`). Which files a view
-draws as pictures is `picture`'s one judgement: `picture_format` tells a
-picture by its bytes (PNG, JPEG, GIF, WebP and BMP), and `draws` tells it by
-a file's declared media type, naming the same formats. Any other file, an
-SVG included, is no picture a view draws.
+from the first blob's header (`picture::picture_size`). What preview each
+file gets (a picture, a video, a sound, text, a page or a plain file row) is
+`file_preview`'s one judgement, for every view: `of_type` reads a file's declared
+media type (else its name), `of_bytes` its first bytes, `of_name` its name
+alone for a listing, and `content_type` names an upload's type. `picture`
+tells what picture bytes hold: `picture_format` the raster formats every host
+decodes (PNG, JPEG, GIF, WebP and BMP), and `svg_size` an SVG's size as usvg
+reads it. An SVG is a picture only where the host draws one:
+`file_preview::Shows::of(hosted)` reads that from `host.methods`
+(`Hosted::draws_svg_pictures`, wire level 73).
 
 `Session` (`methods.rs`, `cx.follow::<HostSession>`) is what every view is handed:
 `connected`, `chain_id`, `signer` (the seated key, hex), `account` (its

@@ -1,5 +1,15 @@
 use super::*;
 
+const SHOWS: Shows = Shows { svg: true };
+
+fn probed(content: LinkContent) -> Probed {
+    super::probed(content, SHOWS)
+}
+
+fn shown(content: LinkContent) -> LinkShown {
+    super::shown(content, SHOWS)
+}
+
 fn content(status: u16, content_type: &str, body: &[u8], total: Option<u64>) -> LinkContent {
     LinkContent {
         status,
@@ -55,6 +65,21 @@ fn whole_picture_bytes_draw_as_a_picture_at_their_size() {
 }
 
 #[test]
+fn an_svg_draws_as_a_picture_only_where_the_host_draws_one() {
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"/>"#;
+    let link = || content(200, "image/svg+xml", svg, Some(svg.len() as u64));
+    let LinkShown::Picture { size, .. } = shown(link()) else {
+        panic!("an svg draws")
+    };
+    assert_eq!(size, (30, 20));
+    let older = super::shown(link(), Shows::default());
+    assert!(matches!(older, LinkShown::Sized { .. }));
+    let mut first = link();
+    first.next = Some(9);
+    assert!(matches!(probed(first), Probed::Whole(_)));
+}
+
+#[test]
 fn part_of_a_picture_is_not_drawn() {
     let mut part = content(206, "image/png", PNG, Some(9000));
     part.next = Some(29);
@@ -67,6 +92,15 @@ fn text_shows_as_text_and_other_bytes_as_their_size() {
         panic!("text shows")
     };
     assert_eq!(text, "one\ntwo");
+    let LinkShown::Text(json) = shown(content(200, "application/json", b"{}", Some(2))) else {
+        panic!("json shows as text")
+    };
+    assert_eq!(json, "{}");
+    let page = shown(content(200, "text/html", b"<p>hi", Some(5)));
+    assert!(
+        matches!(page, LinkShown::Sized { .. }),
+        "a page is no snippet"
+    );
     let other = shown(content(200, "application/octet-stream", b"\0\x01", Some(2)));
     assert!(matches!(other, LinkShown::Sized { total: Some(2), .. }));
     let cut = shown(content(206, "text/plain", &"hé".as_bytes()[..2], Some(3)));
