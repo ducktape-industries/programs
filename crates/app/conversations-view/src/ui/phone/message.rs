@@ -335,13 +335,13 @@ fn byline(
         ))
         .children(crate::origins::draw(message, theme, ladder))
         .children(badge)
-        .children((message.time > 0).then(|| {
+        .children(message.time.map(|time| {
             div()
                 .id(format!("chat-message-{}-time", message.id))
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .whitespace_nowrap()
-                .child(design::clock(message.time))
+                .child(design::clock(time))
         }))
         .children(saved.then(|| crate::saved::saved_mark(&message.id, theme, ladder)))
 }

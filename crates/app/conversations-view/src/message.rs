@@ -46,8 +46,7 @@ pub struct ChatMessage {
     /// by Dev", "Program · forge" ([`Names::badge`])
     pub badge: Option<String>,
     pub height: u64,
-    /// block time in milliseconds; 0 for a pending row
-    pub time: u64,
+    pub time: Option<u64>,
     pub reactions: Vec<Reaction>,
     // a program's own post ([`conversations::program_post`]): shown as that program's event, not as a
     // code block
@@ -136,6 +135,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
     let joined = chat::joined_by(&row.message_id, &row.blocks)
         .filter(|_| !row.deleted)
         .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
+    let time = (row.seq != 0).then_some(row.time);
     let edited = row.rev > 0;
     let (body, edit_body, blocks) = if row.deleted {
         (
@@ -158,20 +158,20 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         body: joined.unwrap_or(body),
         edit_body,
         blocks,
-        pending: row.seq == 0,
+        pending: time.is_none(),
         rev: row.rev,
         edited,
         deleted: row.deleted,
         reply_count: row.reply_count,
         thread: row.thread,
         show_author: true,
-        opens_day: row.time > 0,
+        opens_day: time.is_some(),
         initial: design::initial(&names.member(&row.author)),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
         from: row.author,
         height: row.height,
-        time: row.time,
+        time,
         reactions: row.reactions,
         system,
         origin: None,
@@ -266,7 +266,8 @@ pub fn day_of(millis: u64) -> u64 {
 // of its day as `mark_message_groups` found it.
 pub fn new_day(messages: &[ChatMessage], index: usize, today: Option<u64>) -> Option<String> {
     let message = messages.get(index)?;
-    message.opens_day.then(|| day_label(message.time, today))
+    let time = message.time?;
+    message.opens_day.then(|| day_label(time, today))
 }
 
 // A day as both designs' separators say it: Today and Yesterday by `today`, the chain's day in
@@ -287,11 +288,13 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 /// none above) opens its day; pending rows carry no time and open nothing.
 pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) {
     let unread = unread_seq(messages, boundary);
+    let mut last_day = None;
     for index in 0..messages.len() {
         let this = &messages[index];
-        let served_above = messages[..index].iter().rev().find(|above| above.time > 0);
-        let opens_day = this.time > 0
-            && served_above.is_none_or(|above| day_of(above.time) != day_of(this.time));
+        let opens_day = this.time.is_some_and(|time| {
+            let day = day_of(time);
+            last_day.replace(day) != Some(day)
+        });
         let opens = index.checked_sub(1).is_none_or(|i| {
             let above = &messages[i];
             this.deleted
@@ -299,10 +302,11 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
                 || above.from != this.from
                 || above.conversation() != this.conversation()
                 || unread == Some(this.seq)
-                || this.time.saturating_sub(above.time) > GROUP_GAP_MS
-                || (above.time > 0
-                    && this.time > 0
-                    && design::local(above.time) / DAY_MS != design::local(this.time) / DAY_MS)
+                || opens_day
+                || this
+                    .time
+                    .zip(above.time)
+                    .is_some_and(|(now, then)| now.saturating_sub(then) > GROUP_GAP_MS)
         });
         messages[index].show_author = opens;
         messages[index].opens_day = opens_day;
@@ -847,6 +851,17 @@ mod tests {
         mark_message_groups(&mut messages, None);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
+    }
+
+    #[test]
+    fn only_acceptance_gives_a_message_its_time() {
+        let mut messages = [at(1, 0), at(0, DAY_MS)];
+        mark_message_groups(&mut messages, None);
+        assert_eq!(messages[0].time, Some(0));
+        assert_eq!(messages[1].time, None);
+        assert!(messages[0].opens_day);
+        assert!(!messages[1].opens_day);
+        assert!(!messages[1].show_author);
     }
 
     #[test]

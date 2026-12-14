@@ -1069,8 +1069,8 @@ fn header(
             background,
         ));
     }
-    if message.time > 0 {
-        let clock = design::clock(message.time);
+    if let Some(time) = message.time {
+        let clock = design::clock(time);
         header = header.child(
             div()
                 .id(format!("chat-message-{}-time", message.id))

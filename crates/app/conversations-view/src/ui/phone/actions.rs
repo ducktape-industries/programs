@@ -109,7 +109,7 @@ pub(super) fn reactors(
 }
 
 fn head(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let when = (message.time > 0).then(|| design::clock(message.time));
+    let when = message.time.map(design::clock);
     let about = [
         Some(message.author.clone()),
         when,

@@ -54,7 +54,8 @@ What the two say to each other is `conversations::frame`, each in borsh:
   stays its own. `reached` is the place in the embedder's order, larger newer, of the oldest entry
   the page read. On a new revision the view reads again from the top until a page reaches the
   newest place it had read, and replaces each row in place; the embedder answers each ask by its
-  `after` alone.
+  `after` alone. Only accepted messages divide the rows by block time. Rows after the last
+  accepted message (all rows if none are accepted) stay above any pending posts.
 - `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal }`: the embedder's settings and the
   place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
   the line under the reader's posts (0 asks none); only the linked post (`inline`); the intro over

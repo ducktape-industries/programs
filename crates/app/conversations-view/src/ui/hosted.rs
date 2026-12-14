@@ -1,5 +1,4 @@
-//! The embedder's rows among the timeline's messages: each above the message after it, the newest
-//! under the last, every row one line of its pieces that opens its link and unfolds its details.
+//! The embedder's rows among accepted messages, ahead of the timeline's pending posts.
 use conversations::frame::{Piece, Row, Tone};
 use view::FontWeight;
 use view::design::Ladder;
@@ -23,13 +22,18 @@ pub(crate) fn around(
     if pane != Pane::Timeline {
         return drawn;
     }
-    let before = at.checked_sub(1).and_then(|before| messages.get(before));
-    let above = chat
-        .hosted
-        .between(before.map(|before| before.time), Some(message.time));
-    let below = match at + 1 == messages.len() {
-        true => chat.hosted.between(Some(message.time), None),
-        false => Vec::new(),
+    let (above, below) = match message.time {
+        Some(time) => {
+            let before = at.checked_sub(1).and_then(|i| messages[i].time);
+            let next = messages.get(at + 1).and_then(|next| next.time);
+            let below = match next {
+                Some(_) => Vec::new(),
+                None => chat.hosted.between(Some(time), None),
+            };
+            (chat.hosted.between(before, Some(time)), below)
+        }
+        None if at == 0 => (chat.hosted.between(None, None), Vec::new()),
+        None => return drawn,
     };
     let alone = above.is_empty() && below.is_empty();
     if alone {

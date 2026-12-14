@@ -491,6 +491,63 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
 }
 
 #[test]
+fn hosted_rows_stay_in_place_through_pending_sends() {
+    for accepted in [true, false] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = match accepted {
+            true => vec![MsgRow {
+                time: 2,
+                ..row(1, 8, "served")
+            }],
+            false => vec![],
+        };
+        let rows = Rows {
+            items: vec![hosted_row("new", 3), hosted_row("old", 1)],
+            ..Rows::default()
+        };
+        let (mut cx, view, _) = open_on(talk, |cx| {
+            rows_answered(cx, rows);
+        });
+        cx.host().stream::<FrameGiven>().send(Framed {
+            given: borsh::to_vec(&Given {
+                rows: Some(1),
+                ..Given::default()
+            })
+            .unwrap(),
+            ..Framed::default()
+        });
+        cx.run_until_parked();
+        for id in ["first", "second"] {
+            cx.update(&view, |chat, _, cx| {
+                let target = crate::composer::Target::Post {
+                    channel: place(),
+                    thread: None,
+                };
+                let pending = MsgRow {
+                    message_id: id.into(),
+                    ..row(0, 7, id)
+                };
+                chat.hold(&target, pending, cx);
+            });
+            cx.run_until_parked();
+            assert!(cx.has_text(id));
+            let (anchor, new_at) = match accepted {
+                true => {
+                    assert!(cx.find("chat-message-first-hosted").is_none());
+                    ("chat-message-m1-hosted", 2)
+                }
+                false => ("chat-message-first-hosted", 1),
+            };
+            let children = cx.node(anchor).children();
+            assert_eq!(children.len(), 3);
+            assert_eq!(children[0].key(), Some("hosted-old"));
+            assert_eq!(children[new_at].key(), Some("hosted-new"));
+            assert!(cx.find("chat-message-second-hosted").is_none());
+        }
+    }
+}
+
+#[test]
 fn a_frame_handed_no_rows_asks_for_none() {
     let mut asked_by = None;
     let (mut cx, _view, _) = opened_with(|cx| asked_by = Some(rows_answered(cx, Rows::default())));
