@@ -15,6 +15,19 @@ pub(crate) fn add() -> Op {
     }
 }
 
+pub(crate) fn add_many() -> Op {
+    Op::AddMany {
+        node: NODE.to_vec(),
+        accounts: vec![Addition {
+            name: "team".into(),
+            base: "https://api.anthropic.com".into(),
+            kind: Kind::Key,
+            sealed: b"age-encryption.org/v1 ...".to_vec(),
+            allow_failure: true,
+        }],
+    }
+}
+
 pub(crate) fn remove() -> Op {
     Op::Remove {
         provider: "anthropic".into(),

@@ -269,6 +269,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Followed(_)
         | Reply::Watching(_)
         | Reply::Chosen { .. }
+        | Reply::HasPosted(_)
         | Reply::PostedIn(_)
         | Reply::ChosenBy(_)
         | Reply::Busy(_)

@@ -6,6 +6,6 @@ mod port;
 mod procedure;
 mod wasm;
 
-pub use drive::{Driven, Running};
+pub use drive::{Driven, Running, Stop};
 pub use port::{Port, Refused};
 pub use procedure::found;

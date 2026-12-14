@@ -516,6 +516,13 @@ pub(crate) fn chosen_by() -> Query {
     }
 }
 
+pub(crate) fn has_posted() -> Query {
+    Query::HasPosted {
+        account: 21,
+        resource: room(),
+    }
+}
+
 pub(crate) fn posted_in() -> Query {
     Query::PostedIn {
         account: 21,

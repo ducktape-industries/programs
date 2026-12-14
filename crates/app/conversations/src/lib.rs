@@ -855,6 +855,13 @@ pub enum Query {
     #[reads(state::LAST_RESPONDERS)]
     #[tool_query(description = "Every place's last responder, a page at a time in place order: the agent that last wrote at a place (a resource's conversation or part, its top level or one thread of it), or that a person's tag there last passed the turn to, with the seq of that message.", example = examples::last_responders)]
     LastResponders { page: PageRequest } = 70,
+    #[ask(Reply::HasPosted(bool))]
+    #[reads(state::POSTED_IN, state::NAMES)]
+    #[tool_query(description = "Whether this account has written a top-level post in this resource, using the same record as PostedIn.", example = examples::has_posted)]
+    HasPosted {
+        account: AccountNumber,
+        resource: Resource,
+    } = 71,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -930,6 +937,7 @@ pub enum Reply {
     Hears(Vec<(AccountNumber, Hears)>) = 61,
     Hearers(PageResponse<Hearer>) = 62,
     LastResponders(PageResponse<LastResponder>) = 63,
+    HasPosted(bool) = 64,
 }
 
 #[derive(

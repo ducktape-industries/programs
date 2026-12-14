@@ -13,6 +13,8 @@ use crate::{
     QueryPolicy, Reply, Role, Valset, Voted,
 };
 
+mod founding;
+
 const NETWORK: &[u8] = b"net";
 const TIME: u64 = 1_000;
 
@@ -573,7 +575,7 @@ fn halo_cleared(store: &MockHost) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn only_explicit_member_action_clears_a_direct_halo() {
+fn only_explicit_member_action_clears_a_registered_direct_halo() {
     let store = founded();
     assert!(halo_cleared(&store).is_empty());
     run(&store, 1, Op::SetHalo { halo: halo(1) }).unwrap();

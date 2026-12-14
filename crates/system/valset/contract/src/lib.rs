@@ -118,7 +118,7 @@ pub enum Query {
     QueryPolicy,
     /// The keys of the members that have no direct halo address.
     #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]
-    #[tool_query(description = "The keys of members that explicitly cleared their direct halo address, in key order.", example = crate::tools::halo_cleared)]
+    #[tool_query(description = "The keys of members with no direct halo address, whether founded without one or cleared by the member, in key order.", example = crate::tools::halo_cleared)]
     HaloCleared,
 }
 

@@ -462,6 +462,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::ChosenBy { resource, accounts } => {
             (chosen_by(ctx, &key(&resource)?, &accounts)?, vec![])
         }
+        Query::HasPosted { account, resource } => (
+            Reply::HasPosted(crate::order::has_posted(ctx, account, key(&resource)?)),
+            vec![],
+        ),
         Query::PostedIn { account, page } => (
             Reply::PostedIn(crate::order::posted_in(ctx, account, &page)?),
             vec![],

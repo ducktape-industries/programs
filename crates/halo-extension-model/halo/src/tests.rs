@@ -565,7 +565,8 @@ fn login(base: &str) -> Account {
 
 #[test]
 fn each_login_reads_its_providers_usage_address_and_a_key_reads_none() {
-    use crate::usage::{Source, source_of};
+    use crate::usage::source_of;
+    use contract::usage::Source;
     let claude = login("https://api.anthropic.com");
     assert_eq!(source_of(&claude), Ok(Source::ClaudeLogin));
     let chatgpt = login("https://chatgpt.com/backend-api/codex");
@@ -578,55 +579,6 @@ fn each_login_reads_its_providers_usage_address_and_a_key_reads_none() {
         ..login("https://api.anthropic.com")
     };
     assert!(source_of(&key).is_err());
-}
-
-#[test]
-fn a_claude_logins_usage_reads_each_window_in_millionths_with_its_reset() {
-    use crate::usage::{Source, windows_of};
-    let answered = br#"{"five_hour":{"utilization":7.0,"resets_at":"2026-11-28T06:00:00.446826+00:00"},"seven_day":{"utilization":1.0,"resets_at":"2026-12-05T01:00:00Z"},"seven_day_opus":null}"#;
-    let windows = windows_of(Source::ClaudeLogin, 200, answered).unwrap();
-    let read: Vec<(&str, u64, u64)> = windows
-        .iter()
-        .map(|window| (window.name.as_str(), window.used, window.reset))
-        .collect();
-    assert_eq!(
-        read,
-        [
-            ("five_hour", 70_000, 1_795_845_600_446),
-            ("seven_day", 10_000, 1_796_432_400_000)
-        ]
-    );
-    let refused = windows_of(Source::ClaudeLogin, 429, b"rate_limited").unwrap_err();
-    assert!(refused.contains("answered 429"), "{refused}");
-}
-
-#[test]
-fn a_chatgpt_logins_usage_reads_its_windows_from_rate_limit() {
-    use crate::usage::{Source, windows_of};
-    let answered = br#"{"plan_type":"plus","rate_limit":{"allowed":true,"primary_window":{"used_percent":42,"reset_at":1796300000},"secondary_window":null}}"#;
-    let windows = windows_of(Source::ChatGptLogin, 200, answered).unwrap();
-    let read: Vec<(&str, u64, u64)> = windows
-        .iter()
-        .map(|window| (window.name.as_str(), window.used, window.reset))
-        .collect();
-    assert_eq!(read, [("primary_window", 420_000, 1_796_300_000_000)]);
-    assert!(windows_of(Source::ChatGptLogin, 200, b"{}").is_err());
-}
-
-#[test]
-fn an_rfc_3339_time_reads_as_unix_milliseconds_whatever_its_offset() {
-    use crate::usage::unix_ms;
-    assert_eq!(unix_ms("1970-01-01T00:00:00Z"), Some(0));
-    assert_eq!(unix_ms("2026-11-28T06:00:00Z"), Some(1_795_845_600_000));
-    assert_eq!(
-        unix_ms("2026-11-28T15:00:00+09:00"),
-        Some(1_795_845_600_000)
-    );
-    assert_eq!(
-        unix_ms("2000-02-29T12:00:00.5-01:30"),
-        Some(951_825_600_500 + 5_400_000)
-    );
-    assert_eq!(unix_ms("28 Nov 2026"), None);
 }
 
 fn sealed_for(program: &str, key: [u8; 32], value: &[u8]) -> Vec<u8> {

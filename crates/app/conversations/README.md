@@ -205,7 +205,7 @@ its `network_query` and tool files' queries to chat included, so an agent's own 
 inside harness's and is refused.
 
 Channel rows (`Channels`, `Channel`, `Names`, `Seated`) and each account's own lists (`Listening`,
-`Notices`, `Watching`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `Unread`, `Busy`, `Holders`)
+`Notices`, `Watching`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`)
 still answer anyone.
 
 ## Attachments
@@ -334,6 +334,10 @@ arcade) left their rows under their new names. A retired name is never given to 
 
 chat keeps no reader's order of their lists: chat-view keeps it on the device. `SetRoomOrder`
 (op tag 23) and `RoomOrder` (query and reply tag 20) are retired, their tags refused.
+
+`Query::HasPosted { account, resource }` checks one entry in the same index without listing
+other resources. It answers whether the account has posted at the top level, not whether it
+replied or received a notice. A new network's founding procedure uses it for chief's first post.
 
 `Query::PostedIn { account, page }` answers the channels an account wrote in the timeline of, kept
 as each post is noted (beside `Followed`'s room seq): a post adds its room whenever the author's

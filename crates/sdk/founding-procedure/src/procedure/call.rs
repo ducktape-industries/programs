@@ -1,6 +1,6 @@
 //! One call per request, each reading back the one answer it takes and naming any other.
 
-use abi::founding::{Answer, Blob, Consent, Found, Genesis, Input, InputKind, Key, Reply, Request};
+use abi::founding::{Answer, Blob, Consent, Genesis, Key, Request};
 use abi::{BlobId, Outcome, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{Ask, Interface};
@@ -71,23 +71,6 @@ pub async fn made<O: BorshSerialize, R: BorshDeserialize>(
     abi::decode(&output).map_err(|refusal| refusal.sentence)
 }
 
-pub async fn ask(
-    port: &impl Port,
-    title: &str,
-    caption: &str,
-    kind: InputKind,
-) -> Result<Reply, Refused> {
-    let input = Input {
-        title: title.to_owned(),
-        caption: caption.to_owned(),
-        kind,
-    };
-    match port.call(Request::Ask(input)).await {
-        Answer::Answered(reply) => Ok(reply),
-        other => Err(unexpected("a question", &other)),
-    }
-}
-
 pub async fn founder_key(port: &impl Port, network: &str) -> Result<Key, Refused> {
     let request = Request::FounderKey {
         network: network.to_owned(),
@@ -98,8 +81,12 @@ pub async fn founder_key(port: &impl Port, network: &str) -> Result<Key, Refused
     }
 }
 
-pub async fn genesis(port: &impl Port, found: Found) -> Result<Genesis, Refused> {
-    match port.call(Request::Found(found)).await {
+pub async fn genesis(
+    port: &impl Port,
+    picked: Vec<String>,
+    params: Vec<(String, Vec<u8>)>,
+) -> Result<Genesis, Refused> {
+    match port.call(Request::Create { picked, params }).await {
         Answer::Genesis(made) => made,
         other => Err(unexpected("the founding", &other)),
     }

@@ -93,6 +93,37 @@
       }
     ],
     [
+      "Addition",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "base",
+                "String"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ],
+              [
+                "allow_failure",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -148,6 +179,123 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Availability",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Available",
+              "Availability__Available"
+            ],
+            [
+              1,
+              "Waiting",
+              "Availability__Waiting"
+            ],
+            [
+              2,
+              "NeedsUsage",
+              "Availability__NeedsUsage"
+            ],
+            [
+              3,
+              "Limited",
+              "Availability__Limited"
+            ],
+            [
+              4,
+              "Unavailable",
+              "Availability__Unavailable"
+            ],
+            [
+              5,
+              "Missing",
+              "Availability__Missing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Availability__Available",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Availability__Limited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "until",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Availability__Missing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Availability__NeedsUsage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Availability__Unavailable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Availability__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "u64"
+              ]
             ]
           }
         }
@@ -750,6 +898,11 @@
               20,
               "Rejoin",
               "Op__Rejoin"
+            ],
+            [
+              21,
+              "AddMany",
+              "Op__AddMany"
             ]
           ]
         }
@@ -803,6 +956,25 @@
               [
                 "sealed",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AddMany",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "accounts",
+                "Vec<Addition>"
               ]
             ]
           }
@@ -1470,6 +1642,11 @@
               14,
               "Owners",
               "Query__Owners"
+            ],
+            [
+              15,
+              "Availability",
+              "Query__Availability"
             ]
           ]
         }
@@ -1499,6 +1676,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Availability",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "usage",
+                "UsageCheck"
               ]
             ]
           }
@@ -1721,6 +1917,59 @@
       }
     ],
     [
+      "Registration",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Added",
+              "Registration__Added"
+            ],
+            [
+              1,
+              "Kept",
+              "Registration__Kept"
+            ],
+            [
+              2,
+              "Rejected",
+              "Registration__Rejected"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Registration__Added",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Registration__Kept",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Registration__Rejected",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1790,6 +2039,11 @@
               14,
               "Owners",
               "Reply__Owners"
+            ],
+            [
+              15,
+              "Availability",
+              "Reply__Availability"
             ]
           ]
         }
@@ -1814,6 +2068,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Availability",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Availability"
             ]
           }
         }
@@ -1956,7 +2222,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "AddMany",
+                "Vec<Registration>"
+              ]
+            ]
           }
         }
       }
@@ -2187,6 +2458,10 @@
                 "u64"
               ],
               [
+                "window/",
+                "Window"
+              ],
+              [
                 "used/",
                 "u64"
               ],
@@ -2228,6 +2503,59 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "UsageCheck",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Known",
+              "UsageCheck__Known"
+            ],
+            [
+              1,
+              "Refresh",
+              "UsageCheck__Refresh"
+            ],
+            [
+              2,
+              "After",
+              "UsageCheck__After"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "UsageCheck__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageCheck__Known",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageCheck__Refresh",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2308,6 +2636,19 @@
       }
     ],
     [
+      "Vec<Addition>",
+      {
+        "sequence": {
+          "elements": "Addition",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<BlobId>",
       {
         "sequence": {
@@ -2351,6 +2692,19 @@
       {
         "sequence": {
           "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Registration>",
+      {
+        "sequence": {
+          "elements": "Registration",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2447,6 +2801,29 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Window",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reported",
+                "u64"
+              ],
+              [
+                "full_until",
+                "Option<u64>"
+              ],
+              [
+                "answered_at",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

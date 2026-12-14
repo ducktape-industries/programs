@@ -1,6 +1,8 @@
 //! The model extension's ops: the accounts of one network pool, each added sealed to a node model
 //! runs on and kept ready, lapsed or failed by that node, a model call harness asks in the harness
 //! wire, and the answers, events, ends, limits and usage reads nodes send back.
+pub mod usage;
+
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -79,11 +81,27 @@ pub struct Ask {
     pub body: Vec<BlobId>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Addition {
+    pub name: String,
+    pub base: String,
+    pub kind: Kind,
+    pub sealed: Vec<u8>,
+    pub allow_failure: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Registration {
+    Added,
+    Kept,
+    Rejected(String),
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account in its provider's order (each added at its end, moved by the owners group's Order), whatever account the call names, so calls stay on one account until its provider limits it, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a call stays open until its node answers, fails or loses it, its requester withdraws it, or halo says its node holds model's placement no more, and no number of blocks ends it."
+    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account in its provider's order (each added at its end, moved by the owners group's Order), whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a call stays open until its node answers, fails or loses it, its requester withdraws it, or halo says its node holds model's placement no more, and no number of blocks ends it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -131,7 +149,7 @@ pub enum Op {
     Migrate { limit: u64 },
     #[tool_op(description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, as the accounts screen does when it opens.", example = crate::examples::ask_usage)]
     AskUsage,
-    #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node.", example = crate::examples::usage)]
+    #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node. A full account-wide window limits that account through its reset even before a call is refused.", example = crate::examples::usage)]
     Usage(Vec<Used>),
     #[tool_op(description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A call delivered whole is named by no delivery.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery },
@@ -153,4 +171,9 @@ pub enum Op {
     SetOwners { group: u64 },
     #[tool_op(description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
+    #[tool_op(description = "Add sealed accounts on one node in order. Returns one result per input: added, kept (you already own this provider and name, nothing replaced), or rejected with the reason if that entry allows failure. A rejection without allow_failure refuses the whole request. Use Add to replace an account.", returns = Vec<Registration>, example = crate::examples::add_many)]
+    AddMany {
+        node: Vec<u8>,
+        accounts: Vec<Addition>,
+    },
 }

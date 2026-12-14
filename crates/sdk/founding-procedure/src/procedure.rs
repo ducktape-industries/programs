@@ -1,4 +1,4 @@
-//! The founding, top to bottom: the network named and founded, then each thing set up on it.
+//! The pack declares the three stages it shows. A running stage names its current operation.
 
 mod call;
 mod models;
@@ -11,58 +11,79 @@ mod tests;
 
 use std::future::Future;
 
-use abi::founding::{Founded, Progress, Start, Step};
+use abi::founding::{Build, Created, LEVEL, Progress, Step};
+use model::PROGRAM as MODEL;
 
-use crate::drive::Driven;
+use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 
-const MODEL: &str = "model";
 const CROSSPOND: &str = "crosspond";
 const HARNESS: &str = "harness";
 const PROGRAMS: &str = "programs";
 
-/// The steps a person sees, in order, each with where it stands.
-#[derive(Default)]
-pub(crate) struct Steps {
+struct Stages<'a, P> {
+    port: &'a P,
     steps: Vec<Step>,
+    current: usize,
 }
 
-impl Steps {
-    fn add(&mut self, title: &str, caption: impl Into<String>) -> usize {
-        self.steps.push(Step {
-            title: title.to_owned(),
-            caption: caption.into(),
+impl<'a, P: Port> Stages<'a, P> {
+    fn new(port: &'a P) -> Self {
+        let steps = [
+            "The network".to_owned(),
+            "Your team".to_owned(),
+            team::hello(),
+        ]
+        .into_iter()
+        .map(|title| Step {
+            title,
+            caption: String::new(),
             progress: Progress::Waiting,
-        });
-        self.steps.len() - 1
+        })
+        .collect();
+        Self {
+            port,
+            steps,
+            current: 0,
+        }
     }
 
-    fn mark(&mut self, port: &impl Port, nth: usize, progress: Progress) {
-        if let Some(step) = self.steps.get_mut(nth) {
-            step.progress = progress;
-        }
-        port.show(self.steps.clone());
+    fn show(&self) {
+        self.port.show(self.steps.clone());
+    }
+
+    fn complete(&mut self) {
+        self.complete_with(String::new());
+    }
+
+    fn complete_with(&mut self, caption: String) {
+        let step = &mut self.steps[self.current];
+        step.progress = Progress::Done;
+        step.caption = caption;
+        self.current += 1;
+        self.show();
     }
 
     async fn run<T>(
         &mut self,
-        port: &impl Port,
-        nth: usize,
+        caption: impl Into<String>,
         work: impl Future<Output = Result<T, Refused>>,
     ) -> Result<T, Refused> {
-        self.mark(port, nth, Progress::Running);
-        let done = work.await;
-        let progress = match done {
-            Ok(_) => Progress::Done,
-            Err(_) => Progress::Failed,
-        };
-        self.mark(port, nth, progress);
-        done
+        let step = &mut self.steps[self.current];
+        step.caption = caption.into();
+        step.progress = Progress::Running;
+        self.show();
+        let result = work.await;
+        if result.is_err() {
+            self.steps[self.current].progress = Progress::Failed;
+            self.show();
+        }
+        result
     }
 }
 
-pub async fn found(port: Driven, start: Start) -> Result<(), Refused> {
-    founding(&port, start).await
+pub async fn found(port: Driven, build: Build) -> Result<(), Stop> {
+    founding(&port, build).await
 }
 
 async fn runs(port: &impl Port, program: &str) -> Result<bool, Refused> {
@@ -71,83 +92,98 @@ async fn runs(port: &impl Port, program: &str) -> Result<bool, Refused> {
     Ok(entry.is_some())
 }
 
-pub(crate) async fn founding(port: &impl Port, start: Start) -> Result<(), Refused> {
-    let Founded { found, genesis } = match start.founded {
-        Some(founded) => founded,
-        None => setup::found(port, &start).await?,
+pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop> {
+    let Build { details, created } = build;
+    if details.level != LEVEL {
+        return Err(Stop::Failed(
+            "Update the app or node: the founding details do not match this pack.".into(),
+        ));
+    }
+    let mut stages = Stages::new(port);
+    let Created {
+        key,
+        genesis,
+        action,
+    } = match created {
+        Some(created) => *created,
+        None => {
+            stages
+                .run("Creating the network", setup::create(port, &details))
+                .await?
+        }
     };
-    let model_runs = runs(port, MODEL).await?;
-    let link_runs = runs(port, CROSSPOND).await?;
-    let team_runs = runs(port, HARNESS).await?;
-    let mut steps = Steps::default();
-    let founded = steps.add("Network founded", format!("Reached at {}", found.halo));
-    let account = steps.add("Your account", "Named as you asked, for this device's key");
-    let vote = steps.add(
-        "Your validator vote",
-        "Giving your account this node's vote",
-    );
-    let model = model_runs.then(|| {
-        steps.add(
-            "Models",
-            "Placing them on this node, which holds the model accounts you add",
-        )
-    });
-    let link = link_runs.then(|| {
-        steps.add(
-            "Links to other networks",
-            "Placing them on this node, which other networks reach this one at",
-        )
-    });
-    steps.mark(port, founded, Progress::Done);
-    let number = (steps.run(port, account, network::account(port, &found.founder))).await?;
-    let voted = network::vote(port, &found.founder, number, &genesis.node);
-    steps.run(port, vote, voted).await?;
-    if let Some(model) = model {
-        steps
-            .run(port, model, network::place(port, &genesis.halo, MODEL))
+    let number = stages
+        .run("Finding your account", network::account(port, &key.founder))
+        .await?;
+    let voted = network::vote(port, &key.founder, number, &genesis.node);
+    stages
+        .run("Giving your account the validator vote", voted)
+        .await?;
+    if stages
+        .run("Checking model support", runs(port, MODEL))
+        .await?
+    {
+        stages
+            .run(
+                "Starting the model pool",
+                network::place(port, &genesis.halo, MODEL),
+            )
             .await?;
     }
-    if let Some(link) = link {
-        let linked = network::linked(port, &genesis.halo, &found.halo);
-        steps.run(port, link, linked).await?;
+    if stages
+        .run("Checking network links", runs(port, CROSSPOND))
+        .await?
+    {
+        stages
+            .run(
+                "Setting up outgoing network links",
+                network::linked(port, &genesis.halo),
+            )
+            .await?;
     }
-    if !team_runs {
+    if !stages
+        .run("Checking team support", runs(port, HARNESS))
+        .await?
+    {
+        stages.steps.truncate(1);
+        stages.complete();
         return Ok(());
     }
-    let names = team::names();
-    let picking = steps.add(
-        "Your team's model",
-        "The model your team's agents think with",
-    );
-    let accounts = steps.add(
-        "Team accounts",
-        format!("Creating {}, managed by your account", names.join(", ")),
-    );
-    let files = steps.add(
-        "Prompts and tools",
-        "Writing each member's prompt and where it listens to files",
-    );
-    let rooms = steps.add("Rooms", team::rooms());
-    let hello = steps.add(&team::hello(), format!("In #{}", team::room()));
-    let picked = models::team_model(port, &genesis.halo);
-    let picked = steps.run(port, picking, picked).await?;
-    let members = steps
-        .run(port, accounts, team::accounts(port, number))
-        .await?;
+    let registration = models::prepare(port, &genesis.halo, &details, &action);
+    let notice = stages
+        .run("Registering model accounts", registration)
+        .await
+        .map_err(Stop::Recover)?;
+    stages.complete_with(notice);
+    let selected = models::team_model(port, &details, &action);
+    let model = stages
+        .run("Checking the team's model account", selected)
+        .await
+        .map_err(Stop::Recover)?;
+    let caption = format!("Creating {}", team::names().join(", "));
+    let members = stages.run(caption, team::accounts(port, number)).await?;
     let at = team::Where {
-        network: &found.network,
+        network: &details.network,
         node: &genesis.halo,
-        reached: &found.halo,
         read: &genesis.read,
     };
-    let wanted = team::files(&members, &picked, &at);
+    let wanted = team::files(&members, &model, &at);
     let configured = team::configure(port, number, &members, &wanted);
-    steps.run(port, files, configured).await?;
-    steps.run(port, rooms, team::open_rooms(port)).await?;
+    stages
+        .run("Setting up prompts and tools", configured)
+        .await?;
+    stages.run(team::rooms(), team::open_rooms(port)).await?;
     let Some(chief) = members.first() else {
-        return Err("The pack's onboarding names no team.".to_owned());
+        return Err(Stop::Failed(
+            "The pack's onboarding names no team.".to_owned(),
+        ));
     };
-    steps
-        .run(port, hello, team::greet(port, number, chief))
+    stages.complete();
+    let welcome = team::greet(port, number, chief, &action);
+    stages
+        .run(format!("Waiting in #{}", team::room()), welcome)
         .await
+        .map_err(Stop::Recover)?;
+    stages.complete();
+    Ok(())
 }

@@ -7,7 +7,9 @@ leave, and the validators' vote on members, the door, and an op of the program t
 fills a role (`Motion::Role`: programs changes, which include publishing a program with
 the roles it fills, and halo's lanes).
 
-Only member-signed `ClearHalo` marks that member without a direct halo address. It
-preserves its registered halo and membership; `HaloCleared` answers the marked keys
-in key order for current core's node and egress seating. `SetHalo`, re-enrollment,
-leaving and removal erase the choice. A core pin or program Set opts no member in.
+`HaloCleared` names members with no direct halo address in key order for node and
+egress seating. A founding validator may start without an address: only in genesis,
+an empty `Member.halo` means none was supplied. Every supplied address is validated.
+After genesis only a member's own signed `ClearHalo` clears its direct address,
+preserving any previous registration and its membership. `SetHalo`, re-enrollment,
+leaving and removal erase the mark. A core pin or program Set opts no member in.

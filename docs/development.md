@@ -189,7 +189,18 @@ does not.
 It also carries `founding.wasm` (`crates/sdk/founding-procedure`): the founding procedure
 itself, built from this pack's own contract crates with the onboarding and catalog baked in.
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in
-core), and the app and CLI only draw the progress it reports and the inputs it asks for.
+core). The app and CLI collect the network name, founder name, model and logins before founding.
+They seal usable logins to the founder halo, not the validator, and give the node one `Begin`.
+The procedure submits them in one `AddMany`, selected login first, allowing individual failures.
+It reports rejected names and reasons in progress, keeps successes and checks whether the chosen
+provider can answer. A refusal at registration is distinct from a login failing to open later.
+The procedure checks the bundle level and asks for the founder key before `Create`. It never
+supplies an address. The validator publishes its own registration; the separate founder halo
+is an outgoing crosspond relay. `Build` carries the sealed answers on either side of genesis,
+with the created network's keys on resume. The client draws the procedure's stages and signs
+requests. `model` reports availability and `harness` reports the greeting turn.
+Only a failed model check or greeting requests `Recover` after genesis, so the person
+can try again, add a model account, or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. A founding's

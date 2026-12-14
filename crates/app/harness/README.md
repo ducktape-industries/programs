@@ -271,11 +271,26 @@ order a page at a time: each active agent whose script calls harness and that id
 hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
 ask from (the app's quickchat agent, in Settings and the quickchat window), so no reader guesses
 it from identity's accounts. It walks identity's `Profiles` from the cursor, as `Cards` does.
+Any account may send `model` one `AddMany` with accounts sealed to one node model runs on.
+In input order each is `Added`, `Kept` if the sender already owns that provider and name
+(no change to its credential, node, usage or order), or `Rejected` with its reason. A rejection
+only skips that entry if its `allow_failure` is true; otherwise the whole op is refused.
+New names join their provider's order at the end. Only the adder can replace a login with `Add`.
 What each account has used is model's to read: `AskUsage` has each node that holds an account read
 its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node answers `Usage`,
 and `Query::Usage { page }` reads each held account's last reading (its windows with their share
 used and reset, or why they could not be read, and when), with the calls it answered and the
-times its provider limited it since model began counting. harness keeps none of it.
+times its provider limited a call since model began counting. A full account-wide window limits the account
+through the last reset of its full account windows, without waiting for a call to fail.
+Opus and Sonnet weekly windows are reported, not applied to the whole login. A new account reading
+replaces that window limit, not a provider's refusal of a call; an unreadable result clears neither.
+A successful call clears both limits. `Availability { provider, usage: Known }` counts ready
+unlimited accounts, counting a login only with a readable measurement. With none it reports the
+earliest reset, an account still opening, a login needing a usage read, a failure or an empty pool.
+For a fresh measurement on retry use `Refresh`. On `NeedsUsage { after }` send `AskUsage` once
+and read with `After(after)`; while still needed, wait for model writes after the returned height.
+`Ready` still counts the earliest limited destination when none is unlimited.
+Harness keeps none of these facts.
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account and service moves and ordinary Resume calls. Each retry within it
 goes on the next block, or once the model's own named wait ends. A call the node answering it

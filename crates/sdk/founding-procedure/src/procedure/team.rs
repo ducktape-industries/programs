@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use abi::founding::Blob;
+use abi::founding::{Action, Blob};
 use access_contract::{Ownership, Party};
 use conversations::message::Status;
 use conversations::{Address, Notice, Resource};
@@ -12,7 +12,7 @@ use identity_contract::{self as identity, PageRequest};
 use ownership_contract::{self as ownership, Policy, Writers};
 
 use super::call;
-use super::models::Offered;
+use super::models::Selected;
 use super::network::{self, IDENTITY};
 use super::pack::{ONBOARDING, Seeded};
 use crate::port::{Port, Refused};
@@ -40,7 +40,6 @@ pub struct Member {
 pub struct Where<'a> {
     pub network: &'a str,
     pub node: &'a [u8],
-    pub reached: &'a str,
     pub read: &'a [String],
 }
 
@@ -118,7 +117,7 @@ async fn self_rooted(port: &impl Port, founder: u64, root: &str) -> Result<Optio
     Ok(None)
 }
 
-pub fn files(members: &[Member], model: &Offered, at: &Where<'_>) -> Vec<(String, Vec<u8>)> {
+pub fn files(members: &[Member], model: &Selected<'_>, at: &Where<'_>) -> Vec<(String, Vec<u8>)> {
     let mut wanted = Vec::new();
     for Member { name, .. } in members {
         let seeded = (ONBOARDING.members.iter()).find(|seeded| seeded.name == name);
@@ -141,16 +140,15 @@ fn where_things_run(at: &Where<'_>) -> String {
         read => read.join(", "),
     };
     format!(
-        "# Where things run on {}\n\n- Node {}, reached at {}: the founder halo and model. Folders it reads: {read}.\n\nNo node runs compute or the agents' workspace yet.\n",
+        "# Where things run on {}\n\n- Node {}: the founder halo and model. Folders it reads: {read}.\n\nNo node runs compute or the agents' workspace yet.\n",
         at.network,
         abi::hex(at.node),
-        at.reached,
     )
 }
 
-fn configuration(seeded: &Seeded, model: &Offered) -> String {
+fn configuration(seeded: &Seeded, model: &Selected<'_>) -> String {
     let config = Config {
-        model: model.id.clone(),
+        model: model.id.to_owned(),
         max_tokens: ONBOARDING.max_tokens,
         wait: None,
         thinking: None,
@@ -165,7 +163,7 @@ fn configuration(seeded: &Seeded, model: &Offered) -> String {
         single_conversation: seeded.single_conversation,
     };
     let pin = Pin {
-        provider: Some(model.provider.clone()),
+        provider: Some(model.provider.to_owned()),
         ..Pin::default()
     };
     config.write(&pin)
@@ -383,14 +381,40 @@ fn once(sent: Result<Vec<u8>, abi::Refusal>) -> Result<(), Refused> {
     }
 }
 
-pub async fn greet(port: &impl Port, founder: u64, chief: &Member) -> Result<(), Refused> {
+pub async fn greet(
+    port: &impl Port,
+    founder: u64,
+    chief: &Member,
+    action: &Action,
+) -> Result<(), Refused> {
     open_room(port, ONBOARDING.room).await?;
+    let agent = chief.account;
+    let current = greeting(port, agent).await?;
+    let previous = match (&current, action) {
+        (Greeting::New { .. }, _) => {
+            notify(port, agent, format!("founded-{founder}")).await?;
+            None
+        }
+        (Greeting::Failed { thread, .. }, Action::Retry | Action::AddModel(_)) => {
+            call::send(port, HARNESS, &harness::Op::Retry { thread: *thread }).await?;
+            None
+        }
+        (Greeting::Silent { thread, turn, .. }, Action::Retry | Action::AddModel(_)) => {
+            notify(port, agent, format!("founded-{founder}-{thread}-{turn}")).await?;
+            Some((*thread, *turn))
+        }
+        _ => return finish(port, agent, current, None).await,
+    };
+    finish(port, agent, greeting(port, agent).await?, previous).await
+}
+
+async fn notify(port: &impl Port, agent: u64, message_id: String) -> Result<(), Refused> {
     let notify = conversations::Op::Notify {
         at: Address {
             resource: Resource::new(CHAT, ROOM, ONBOARDING.room),
             anchor: Vec::new(),
         },
-        message_id: format!("founded-{founder}"),
+        message_id,
         notice: Notice {
             kind: "network".to_owned(),
             group: "founded".to_owned(),
@@ -398,10 +422,102 @@ pub async fn greet(port: &impl Port, founder: u64, chief: &Member) -> Result<(),
             link: None,
             status: Status::Note,
             detail: "Nobody has asked for anything yet.".to_owned(),
-            concerns: vec![chief.account],
+            concerns: vec![agent],
         },
         by: None,
         text: None,
     };
     once(call::sent(port, CONVERSATIONS, &notify).await)
+}
+
+enum Greeting {
+    New { after: u64 },
+    Working { after: u64 },
+    Posted,
+    Failed { thread: u64, why: String },
+    Silent { thread: u64, turn: u64, after: u64 },
+}
+
+async fn finish(
+    port: &impl Port,
+    agent: u64,
+    mut status: Greeting,
+    previous: Option<(u64, u64)>,
+) -> Result<(), Refused> {
+    loop {
+        let after = match status {
+            Greeting::New { after } | Greeting::Working { after } => after,
+            Greeting::Posted => return Ok(()),
+            Greeting::Failed { why, .. } => return Err(why),
+            Greeting::Silent {
+                thread,
+                turn,
+                after,
+            } if previous == Some((thread, turn)) => after,
+            Greeting::Silent { .. } => {
+                return Err(format!("The team did not post a welcome in #{}.", room()));
+            }
+        };
+        call::written(port, HARNESS, after).await?;
+        status = greeting(port, agent).await?;
+    }
+}
+
+async fn greeting(port: &impl Port, agent: u64) -> Result<Greeting, Refused> {
+    let place = harness::Place::Channel {
+        channel: room().to_owned(),
+    }
+    .key();
+    let page = PageRequest {
+        after: None,
+        limit: None,
+    };
+    let errors = call::asked(port, HARNESS, harness::ask::FinalErrors { agent, page }).await?;
+    let after = errors.height;
+    let reached = harness::ask::ThreadAt { agent, place };
+    let Some(row) = call::asked(port, HARNESS, reached).await? else {
+        return Ok(Greeting::New { after });
+    };
+    let thread = row.id;
+    let turn = call::asked(port, HARNESS, harness::ask::LastTurn { thread }).await?;
+    let wakes = call::asked(port, HARNESS, harness::ask::Wakes { thread }).await?;
+    if welcomed(port, agent).await? {
+        return Ok(Greeting::Posted);
+    }
+    if row.closed {
+        return Err(format!("The team's conversation in #{} closed.", room()));
+    }
+    if row.last_height > after {
+        return Ok(Greeting::Working { after });
+    }
+    if turn.is_some_and(|height| height > after) {
+        return Ok(Greeting::Working { after });
+    }
+    if !wakes.is_empty() {
+        return Ok(Greeting::Working { after });
+    }
+    let failure = errors
+        .items
+        .into_iter()
+        .find(|error| error.thread == thread);
+    if let Some(error) = failure {
+        return Ok(Greeting::Failed {
+            thread,
+            why: error.text,
+        });
+    }
+    match turn {
+        Some(turn) => Ok(Greeting::Silent {
+            thread,
+            turn,
+            after,
+        }),
+        _ => Ok(Greeting::Working { after }),
+    }
+}
+
+async fn welcomed(port: &impl Port, account: u64) -> Result<bool, Refused> {
+    let resource = Resource::new(CHAT, ROOM, room());
+    let asked = conversations::ask::HasPosted { account, resource };
+    call::asked(port, CONVERSATIONS, asked).await
 }

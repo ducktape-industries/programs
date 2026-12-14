@@ -1,269 +1,173 @@
-//! The team's model: a model account sealed to the node that runs model when the network has none,
-//! the models its providers list, and the one the founder picks, newest of its family first.
+//! The device chose a model before founding. The pool alone knows when its provider can answer.
 
-use abi::founding::{Choice, InputKind, Reply};
-use identity_contract::PageRequest;
+use abi::founding::{Action, Details, ModelAccount};
+use model::{Addition, Availability, PROGRAM, Registration, UsageCheck};
 
 use super::call;
 use crate::port::{Port, Refused};
 
-const MODEL: &str = "model";
-const HARNESS: &str = "harness";
-const AWAITS: &str = "awaits";
-const PAGE: u64 = 100;
-
-/// A model a provider lists.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Offered {
-    pub provider: String,
-    pub id: String,
-    pub name: String,
+pub struct Selected<'a> {
+    pub provider: &'a str,
+    pub id: &'a str,
 }
 
-/// A model account by its provider and name.
-struct Added {
-    provider: String,
-    name: String,
-}
-
-pub async fn team_model(port: &impl Port, node: &[u8]) -> Result<Offered, Refused> {
-    let mut providers = ready(port, node, None).await?;
-    if providers.is_empty() {
-        let added = connect(port, node).await?;
-        providers = ready(port, node, Some(&added)).await?;
-    }
-    let mut offered = Vec::new();
-    for provider in &providers {
-        offered.extend(listed(port, provider).await?);
-    }
-    pick(port, offered).await
-}
-
-async fn accounts(port: &impl Port) -> Result<(u64, Vec<model::Account>), Refused> {
-    let mut first = None;
-    let mut accounts = Vec::new();
-    let mut after = None;
-    loop {
-        let page = PageRequest {
-            after,
-            limit: Some(PAGE),
-        };
-        let held = call::asked(port, MODEL, model::ask::Accounts { page }).await?;
-        let height = *first.get_or_insert(held.height);
-        accounts.extend(held.items.into_iter().map(|held| held.account));
-        match held.next {
-            Some(next) => after = Some(next),
-            None => return Ok((height, accounts)),
-        }
-    }
-}
-
-async fn ready(
+async fn availability(
     port: &impl Port,
-    node: &[u8],
-    added: Option<&Added>,
-) -> Result<Vec<String>, Refused> {
-    loop {
-        let (height, accounts) = accounts(port).await?;
-        let waits = |account: &model::Account| {
-            let said = !matches!(account.state, model::State::Waiting);
-            (account.node == node) & !said
-        };
-        if accounts.iter().any(waits) {
-            call::written(port, MODEL, height).await?;
-            continue;
-        }
-        if let Some(added) = added {
-            let held = accounts.iter().find(|account| {
-                (account.provider == added.provider) & (account.name == added.name)
-            });
-            match held.map(|account| &account.state) {
-                Some(model::State::Ready) => {}
-                Some(model::State::Failed(why) | model::State::Lapsed(why)) => {
-                    return Err(format!(
-                        "The model account {} cannot be used: {why}",
-                        added.name
-                    ));
-                }
-                _ => {
-                    return Err(format!(
-                        "model holds no account {} of {}",
-                        added.name, added.provider
-                    ));
-                }
-            }
-        }
-        let mut providers: Vec<String> = Vec::new();
-        for account in accounts {
-            let ready = matches!(account.state, model::State::Ready);
-            if ready & !providers.contains(&account.provider) {
-                providers.push(account.provider);
-            }
-        }
-        return Ok(providers);
-    }
-}
-
-fn kind(kind: &str) -> Result<model::Kind, Refused> {
-    match kind {
-        "none" => Ok(model::Kind::None),
-        "key" => Ok(model::Kind::Key),
-        "grant" => Ok(model::Kind::Grant),
-        other => Err(format!(
-            "The model account's kind {other} is none model takes."
-        )),
-    }
-}
-
-async fn connect(port: &impl Port, node: &[u8]) -> Result<Added, Refused> {
-    let asked = InputKind::ModelAccount {
-        node: node.to_vec(),
-    };
-    let caption = "The account your team's agents think with, held by this node";
-    let Reply::ModelAccount(account) = call::ask(port, "Model account", caption, asked).await?
-    else {
-        return Err("Model account: the answer was not a model account".to_owned());
-    };
-    let added = Added {
-        provider: account.provider,
-        name: account.name.clone(),
-    };
-    let add = model::Op::Add {
-        node: node.to_vec(),
-        name: account.name,
-        base: account.base,
-        kind: kind(&account.kind)?,
-        sealed: account.sealed,
-    };
-    call::send(port, MODEL, &add).await?;
-    Ok(added)
-}
-
-async fn listed(port: &impl Port, provider: &str) -> Result<Vec<Offered>, Refused> {
-    let (asked_at, _) = provider_models(port, provider).await?;
-    let list = harness::Op::ListModels {
+    provider: &str,
+    usage: UsageCheck,
+) -> Result<Availability, Refused> {
+    let ask = model::ask::Availability {
+        usage,
         provider: provider.to_owned(),
     };
-    call::send(port, HARNESS, &list).await?;
-    loop {
-        let (height, offered) = provider_models(port, provider).await?;
-        if !offered.is_empty() {
-            return Ok(offered);
-        }
-        if !listing(port, asked_at).await? {
-            let (_, offered) = provider_models(port, provider).await?;
-            return match offered.is_empty() {
-                true => Err(format!("The provider {provider} listed no models.")),
-                false => Ok(offered),
-            };
-        }
-        call::written(port, AWAITS, height).await?;
-    }
+    call::asked(port, PROGRAM, ask).await
 }
 
-async fn provider_models(port: &impl Port, provider: &str) -> Result<(u64, Vec<Offered>), Refused> {
-    let mut first = None;
-    let mut offered = Vec::new();
-    let mut after = None;
-    loop {
-        let page = PageRequest {
-            after,
-            limit: Some(PAGE),
-        };
-        let asked = harness::ask::ProviderModels {
-            provider: provider.to_owned(),
-            page,
-        };
-        let models = call::asked(port, HARNESS, asked).await?;
-        let height = *first.get_or_insert(models.height);
-        offered.extend(models.items.into_iter().map(|model| Offered {
-            provider: model.provider,
-            id: model.id,
-            name: model.name,
-        }));
-        match models.next {
-            Some(next) => after = Some(next),
-            None => return Ok((height, offered)),
-        }
-    }
+fn kind(account: &ModelAccount) -> Result<model::Kind, Refused> {
+    Ok(match account.kind.as_str() {
+        "none" => model::Kind::None,
+        "key" => model::Kind::Key,
+        "grant" => model::Kind::Grant,
+        other => return Err(format!("Unknown model account kind: {other}")),
+    })
 }
 
-async fn listing(port: &impl Port, since: u64) -> Result<bool, Refused> {
-    let mut after = None;
-    loop {
-        let owed = awaits_contract::Query::Owed {
-            target: MODEL.to_owned(),
-            after,
-            limit: PAGE as u32,
-        };
-        let reply: awaits_contract::Reply = call::query(port, AWAITS, &owed).await?;
-        let awaits_contract::Reply::Tickets(tickets) = reply else {
-            return Err("awaits answered another question than Owed".to_owned());
-        };
-        let ours =
-            |row: &awaits_contract::TicketRow| (row.caller == HARNESS) & (row.opened >= since);
-        if tickets.iter().any(ours) {
-            return Ok(true);
-        }
-        match tickets.last() {
-            Some(last) if tickets.len() as u64 == PAGE => after = Some(last.ticket),
-            _ => return Ok(false),
-        }
-    }
-}
-
-async fn pick(port: &impl Port, offered: Vec<Offered>) -> Result<Offered, Refused> {
-    if offered.is_empty() {
-        return Err("No provider of your model accounts lists a model.".to_owned());
-    }
-    let first = newest(&offered).first().copied().unwrap_or_default();
-    let choices = (offered.iter().enumerate())
-        .map(|(nth, model)| Choice {
-            id: nth.to_string(),
-            title: model.name.clone(),
-            caption: model.provider.clone(),
-            chosen: nth == first,
-        })
-        .collect();
-    let kind = InputKind::Choose {
-        choices,
-        many: false,
+async fn replace(port: &impl Port, node: &[u8], account: &ModelAccount) -> Result<(), Refused> {
+    let op = model::Op::Add {
+        node: node.to_vec(),
+        name: account.name.clone(),
+        base: account.base.clone(),
+        kind: kind(account)?,
+        sealed: account.sealed.clone(),
     };
-    let caption = "The model your team's agents think with";
-    let Reply::Chosen(chosen) = call::ask(port, "Your team's model", caption, kind).await? else {
-        return Err("Your team's model: the answer was not a choice".to_owned());
-    };
-    let nth = chosen.first().and_then(|nth| nth.parse::<usize>().ok());
-    nth.and_then(|nth| offered.get(nth).cloned())
-        .ok_or_else(|| "Your team's model: none of the models offered was chosen".to_owned())
+    call::send(port, PROGRAM, &op).await.map(drop)
 }
 
-pub fn newest(models: &[Offered]) -> Vec<usize> {
-    let mut held: Vec<(&str, &str, Vec<u64>, usize)> = Vec::new();
-    for (nth, model) in models.iter().enumerate() {
-        let (family, version) = versioned(&model.name);
-        let kin = held
-            .iter_mut()
-            .find(|(provider, kin, ..)| *provider == model.provider.as_str() && *kin == family);
-        match kin {
-            Some(kin) if version > kin.2 => {
-                kin.2 = version;
-                kin.3 = nth;
+async fn register(port: &impl Port, node: &[u8], details: &Details) -> Result<String, Refused> {
+    let mut accounts = Vec::new();
+    let mut names = Vec::new();
+    let mut refused = Vec::new();
+    for account in std::iter::once(&details.account).chain(&details.others) {
+        let name = format!("{} {}", account.provider, account.name);
+        let kind = match kind(account) {
+            Ok(kind) => kind,
+            Err(why) => {
+                refused.push(format!("{name}: {why}"));
+                continue;
             }
-            Some(_) => {}
-            None => held.push((&model.provider, family, version, nth)),
+        };
+        names.push(name);
+        accounts.push(Addition {
+            name: account.name.clone(),
+            base: account.base.clone(),
+            kind,
+            sealed: account.sealed.clone(),
+            allow_failure: true,
+        });
+    }
+    if !accounts.is_empty() {
+        let op = model::Op::AddMany {
+            node: node.to_vec(),
+            accounts,
+        };
+        let results: Vec<Registration> = call::made(port, PROGRAM, &op).await?;
+        if results.len() != names.len() {
+            return Err("The model pool did not report a result for each login.".into());
+        }
+        for (name, result) in names.into_iter().zip(results) {
+            if let Registration::Rejected(why) = result {
+                refused.push(format!("{name}: {why}"));
+            }
         }
     }
-    held.into_iter().map(|(.., nth)| nth).collect()
+    if refused.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(format!("Not registered: {}", refused.join("; ")))
 }
 
-fn versioned(name: &str) -> (&str, Vec<u64>) {
-    let Some((family, last)) = name.trim().rsplit_once(' ') else {
-        return (name, Vec::new());
+async fn usage(port: &impl Port, provider: &str, since: u64) -> Result<Availability, Refused> {
+    call::send(port, PROGRAM, &model::Op::AskUsage).await?;
+    loop {
+        match availability(port, provider, UsageCheck::After(since)).await? {
+            Availability::NeedsUsage { after } => call::written(port, PROGRAM, after).await?,
+            status => return Ok(status),
+        };
+    }
+}
+
+pub async fn prepare(
+    port: &impl Port,
+    node: &[u8],
+    details: &Details,
+    action: &Action,
+) -> Result<String, Refused> {
+    let provider = &details.account.provider;
+    match action {
+        Action::AddModel(account) => {
+            if account.provider != *provider {
+                return Err(format!(
+                    "Choose a {provider} account for {}.",
+                    details.model
+                ));
+            }
+            replace(port, node, account).await?;
+            Ok(String::new())
+        }
+        Action::Continue => register(port, node, details).await,
+        Action::Retry => match availability(port, provider, UsageCheck::Known).await? {
+            Availability::Missing => register(port, node, details).await,
+            _ => Ok(String::new()),
+        },
+    }
+}
+
+pub async fn team_model<'a>(
+    port: &impl Port,
+    details: &'a Details,
+    action: &Action,
+) -> Result<Selected<'a>, Refused> {
+    let provider = &details.account.provider;
+    let known = availability(port, provider, UsageCheck::Known).await?;
+    let mut status = match (known, action) {
+        (Availability::Unavailable(_) | Availability::Limited { .. }, Action::Retry) => {
+            availability(port, provider, UsageCheck::Refresh).await?
+        }
+        (status, _) => status,
     };
-    let version: Option<Vec<u64>> = last.split('.').map(|part| part.parse().ok()).collect();
-    match version {
-        Some(version) => (family, version),
-        None => (name, Vec::new()),
+    loop {
+        status = match status {
+            Availability::Available(_) => {
+                return Ok(Selected {
+                    provider,
+                    id: &details.model,
+                });
+            }
+            Availability::Waiting { after } => {
+                call::written(port, PROGRAM, after).await?;
+                availability(port, provider, UsageCheck::Known).await?
+            }
+            Availability::NeedsUsage { after } => usage(port, provider, after).await?,
+            Availability::Limited { until: Some(reset) } => {
+                let reset = i64::try_from(reset)
+                    .ok()
+                    .and_then(chrono::DateTime::from_timestamp_millis);
+                let Some(reset) = reset else {
+                    return Err(format!(
+                        "All {provider} accounts are limited. The reset time is unavailable."
+                    ));
+                };
+                return Err(format!(
+                    "All {provider} accounts are limited until {reset}."
+                ));
+            }
+            Availability::Limited { until: None } => {
+                return Err(format!(
+                    "All {provider} accounts are limited. The provider gave no reset time."
+                ));
+            }
+            Availability::Unavailable(why) => return Err(why),
+            Availability::Missing => return Err(format!("No {provider} account was added.")),
+        };
     }
 }

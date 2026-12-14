@@ -26,7 +26,11 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     CAP.put(ctx, &genesis.member_cap);
     QUERIES.put(ctx, &genesis.queries);
     for member in genesis.validators {
-        registered(&member.halo)?;
+        if member.halo.is_empty() {
+            HALOLESS.insert(ctx, &member.key);
+        } else {
+            registered(&member.halo)?;
+        }
         let membership = Membership {
             key: member.key,
             address: member.address,

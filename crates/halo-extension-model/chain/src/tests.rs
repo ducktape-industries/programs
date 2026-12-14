@@ -15,6 +15,9 @@ use ::identity;
 
 use crate::*;
 
+mod availability;
+mod registration;
+
 const NODE: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [8; 32];
 const RIVAL: [u8; 32] = [6; 32];
@@ -1292,6 +1295,7 @@ fn op_variants_only_append() {
             "Order",
             "SetOwners",
             "Rejoin",
+            "AddMany",
         ]
     );
 }
@@ -1314,6 +1318,7 @@ fn query_and_reply_variants_only_append() {
         "Opener",
         "Order",
         "Owners",
+        "Availability",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

@@ -15,6 +15,10 @@ pub(crate) fn posted_in(
     Ok(crate::listen::resources(page, |key| key.as_str()).map(|(resource, _)| resource))
 }
 
+pub(crate) fn has_posted(ctx: &QueryCtx, account: AccountNumber, root_key: String) -> bool {
+    POSTED_IN.has(ctx, &(account, root_key))
+}
+
 pub(crate) fn note_posted_in(ctx: &ExecCtx, account: AccountNumber, root_key: &str) {
     let written_in = (account, root_key.to_owned());
     if !POSTED_IN.has(ctx, &written_in) {

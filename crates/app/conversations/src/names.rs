@@ -196,6 +196,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Parts { resource, .. }
         | Query::PartHeads { resource, .. }
         | Query::Archived { resource, .. }
+        | Query::HasPosted { resource, .. }
         | Query::Hearing { resource }
         | Query::Hears { resource, .. }
         | Query::Hearers { resource, .. }
@@ -305,6 +306,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::AccountKey(_)
         | Reply::AccountUploads(_)
         | Reply::Hearing(_)
+        | Reply::HasPosted(_)
         | Reply::Reached(_)
         | Reply::Answering(_)
         | Reply::Misplaced(_)

@@ -7,11 +7,23 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use abi::founding::{Answer, Next, Request, Start, Step};
+use abi::founding::{Answer, Next, Request, Step};
 
-use crate::port::{Port, Refused};
+use crate::port::Port;
 
-type Procedure = Pin<Box<dyn Future<Output = Result<(), Refused>>>>;
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stop {
+    Failed(String),
+    Recover(String),
+}
+
+impl From<String> for Stop {
+    fn from(why: String) -> Self {
+        Self::Failed(why)
+    }
+}
+
+type Procedure = Pin<Box<dyn Future<Output = Result<(), Stop>>>>;
 
 #[derive(Default)]
 struct Slot {
@@ -66,10 +78,10 @@ pub struct Running {
 }
 
 impl Running {
-    pub fn start<P, F>(start: Start, procedure: P) -> (Running, Next)
+    pub fn start<I, P, F>(start: I, procedure: P) -> (Running, Next)
     where
-        P: FnOnce(Driven, Start) -> F,
-        F: Future<Output = Result<(), Refused>> + 'static,
+        P: FnOnce(Driven, I) -> F,
+        F: Future<Output = Result<(), Stop>> + 'static,
     {
         let port = Driven::default();
         let procedure = Box::pin(procedure(port.clone(), start));
@@ -89,7 +101,8 @@ impl Running {
         let mut slot = self.port.slot.borrow_mut();
         let request = match polled {
             Poll::Ready(Ok(())) => Request::Done,
-            Poll::Ready(Err(why)) => Request::Failed(why),
+            Poll::Ready(Err(Stop::Failed(why))) => Request::Failed(why),
+            Poll::Ready(Err(Stop::Recover(why))) => Request::Recover(why),
             Poll::Pending => match slot.request.take() {
                 Some(request) => request,
                 None => Request::Failed("The founding waited on nothing it asked for.".to_owned()),
@@ -104,17 +117,10 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
-    use abi::founding::{Answer, Progress, Request, Start, Step};
+    use abi::founding::{Answer, Progress, Request, Step};
 
     use super::Running;
     use crate::port::Port;
-
-    fn start() -> Start {
-        Start {
-            halo: Vec::new(),
-            founded: None,
-        }
-    }
 
     fn step(title: &str) -> Step {
         Step {
@@ -126,7 +132,7 @@ mod tests {
 
     #[test]
     fn each_request_waits_for_its_answer_and_the_end_is_done() {
-        let (mut running, first) = Running::start(start(), |port, _| async move {
+        let (mut running, first) = Running::start((), |port, _| async move {
             port.show(vec![step("ask")]);
             let answer = port
                 .call(Request::FounderKey {
@@ -135,7 +141,7 @@ mod tests {
                 .await;
             match answer {
                 Answer::Keyed(_) => Ok(()),
-                other => Err(format!("{other:?}")),
+                other => Err(format!("{other:?}").into()),
             }
         });
         assert_eq!(
@@ -155,7 +161,11 @@ mod tests {
 
     #[test]
     fn a_procedure_that_stops_says_why() {
-        let (_, next) = Running::start(start(), |_, _| async { Err("no".to_owned()) });
+        let (_, next) = Running::start((), |_, _| async { Err("no".to_owned().into()) });
         assert_eq!(next.request, Request::Failed("no".into()));
+        let (_, next) = Running::start((), |_, _| async {
+            Err(super::Stop::Recover("limit".into()))
+        });
+        assert_eq!(next.request, Request::Recover("limit".into()));
     }
 }

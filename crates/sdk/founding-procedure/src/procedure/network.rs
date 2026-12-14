@@ -142,23 +142,21 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
     }
 }
 
-pub async fn linked(port: &impl Port, node: &[u8], at: &str) -> Result<(), Refused> {
+pub async fn linked(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     place(port, node, crosspond::PROGRAM).await?;
-    let own = crosspond::Relay {
-        key: node.to_vec(),
-        at: at.to_owned(),
-    };
     let listed: crosspond::Reply =
         call::query(port, crosspond::PROGRAM, &crosspond::Query::Halos).await?;
     let crosspond::Reply::Halos(listed) = listed else {
         return Err("crosspond answered another question than its halos".to_owned());
     };
-    if listed.contains(&own) {
+    if listed.iter().any(|relay| relay.key == node) {
         return Ok(());
     }
-    let others = listed.into_iter().filter(|relay| relay.key != own.key);
-    let mut halos: Vec<crosspond::Relay> = others.collect();
-    halos.push(own);
+    let mut halos = listed;
+    halos.push(crosspond::Relay {
+        key: node.to_vec(),
+        at: String::new(),
+    });
     halos.sort_by(|one, other| one.key.cmp(&other.key));
     let named = crosspond::Op::Halos { halos };
     let motion = valset::Motion::Role {

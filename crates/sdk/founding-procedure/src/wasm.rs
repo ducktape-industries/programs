@@ -15,7 +15,7 @@ thread_local! {
 
 fn next_of(answer: Answer) -> Next {
     RUNNING.with_borrow_mut(|running| match (answer, running.as_mut()) {
-        (Answer::Start(start), _) => {
+        (Answer::Build(start), None) => {
             let (started, next) = Running::start(start, found);
             *running = Some(started);
             next

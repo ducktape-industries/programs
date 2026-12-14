@@ -34,6 +34,24 @@ fn forget_posted_in(chain: &MockChain) {
 }
 
 #[test]
+fn a_single_resource_check_uses_the_timeline_author_not_a_replier() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.open_room("random", Posting::Anyone);
+    let posted = |chat: &Talk, account, id| {
+        chat.ask(Query::HasPosted {
+            account,
+            resource: room(id),
+        })
+    };
+    assert_eq!(posted(&chat, 2, "general"), Reply::HasPosted(false));
+    chat.post(&BO, "m1", "hi", None);
+    chat.post(&ADA, "m2", "reply", Some(1));
+    assert_eq!(posted(&chat, 2, "general"), Reply::HasPosted(true));
+    assert_eq!(posted(&chat, 2, "random"), Reply::HasPosted(false));
+    assert_eq!(posted(&chat, 1, "general"), Reply::HasPosted(false));
+}
+
+#[test]
 fn a_post_in_the_timeline_lists_its_room_for_its_author() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.open_room("random", Posting::Anyone);

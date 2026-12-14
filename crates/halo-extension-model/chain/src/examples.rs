@@ -42,6 +42,13 @@ pub(crate) fn ready() -> Query {
     }
 }
 
+pub(crate) fn availability() -> Query {
+    Query::Availability {
+        usage: crate::UsageCheck::Known,
+        provider: "anthropic".into(),
+    }
+}
+
 pub(crate) fn delivering() -> Query {
     Query::Delivering {
         requester: "harness".into(),

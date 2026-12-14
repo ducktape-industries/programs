@@ -4357,6 +4357,11 @@
               70,
               "LastResponders",
               "Query__LastResponders"
+            ],
+            [
+              71,
+              "HasPosted",
+              "Query__HasPosted"
             ]
           ]
         }
@@ -4789,6 +4794,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HasPosted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
               [
                 "resource",
                 "Resource"
@@ -6080,6 +6104,11 @@
               63,
               "LastResponders",
               "Reply__LastResponders"
+            ],
+            [
+              64,
+              "HasPosted",
+              "Reply__HasPosted"
             ]
           ]
         }
@@ -6303,6 +6332,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Group>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HasPosted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
