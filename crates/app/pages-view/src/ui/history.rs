@@ -27,33 +27,9 @@ fn ordered<'a>(versions: &'a [Version], runs: &'a [Run]) -> Vec<Item<'a>> {
     items.into_iter().map(|(_, item)| item).collect()
 }
 
-pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
+pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let theme = k.theme;
-    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
-    let head = div()
-        .px(space::BLOCK)
-        .py(space::MD)
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .flex_1()
-                .font_weight(FontWeight::MEDIUM)
-                .child(words::HISTORY),
-        )
-        .when(!k.ladder.touch, |head| {
-            head.child(design::icon_button(
-                "pages-history-close",
-                design::icon("x", k.ladder.icon_row),
-                words::CLOSE,
-                &k.ladder,
-                &theme,
-                close,
-            ))
-        });
+    let head = design::Section::REGULAR.title_bar(words::HISTORY, close, &k.ladder, &theme);
     if let Some(n) = view.history.viewing {
         return div()
             .id("pages-history")

@@ -3,7 +3,7 @@
 //! split into shares with its key, and the widths a column takes.
 use super::{Ladder, rem, space};
 use crate::prelude::*;
-use crate::{AnyElement, Div, Hsla, Rems, Stateful};
+use crate::{AnyElement, Div, FontWeight, Hsla, Rems, Stateful};
 
 pub mod widths {
     use super::rem;
@@ -18,26 +18,66 @@ pub mod widths {
 
 const SWATCH: Rems = rem(10.);
 
+pub struct Section {
+    inset: Rems,
+    gap: Rems,
+}
+
+impl Section {
+    pub const REGULAR: Self = Self {
+        inset: space::BLOCK,
+        gap: space::MD,
+    };
+    pub const COMPACT: Self = Self {
+        inset: space::MD,
+        gap: space::SM,
+    };
+
+    fn ruled(&self, body: Div, theme: &Theme, control: Option<&Ladder>) -> Div {
+        let frame = body.px(self.inset).border_b_1().border_color(theme.border);
+        match control {
+            Some(ladder) if ladder.touch => frame.flex_none(),
+            _ => frame.py(self.gap),
+        }
+    }
+
+    fn bar(&self, title: impl IntoElement, aside: Option<AnyElement>) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(self.gap)
+            .child(title)
+            .children(aside)
+    }
+
+    pub fn title_bar(
+        &self,
+        title: impl Into<SharedString>,
+        action: Option<AnyElement>,
+        ladder: &Ladder,
+        theme: &Theme,
+    ) -> Div {
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .font_weight(FontWeight::MEDIUM)
+            .child(title.into());
+        let control = action.as_ref().map(|_| ladder);
+        self.ruled(self.bar(title, action), theme, control)
+    }
+}
+
 pub fn section(theme: &Theme) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::SM)
-        .px(space::BLOCK)
-        .py(space::MD)
-        .border_b_1()
-        .border_color(theme.border)
+    let column = div().flex().flex_col().gap(space::SM);
+    Section::REGULAR.ruled(column, theme, None)
 }
 
 pub fn section_bar(title: impl IntoElement, aside: impl IntoElement) -> Div {
-    div()
-        .flex()
+    Section::REGULAR
+        .bar(title, Some(aside.into_any_element()))
         .flex_wrap()
-        .items_center()
         .justify_between()
-        .gap(space::MD)
-        .child(title)
-        .child(aside)
 }
 
 pub fn status_line(
@@ -246,6 +286,8 @@ pub fn legend<Words: Into<SharedString> + Clone>(
 
 #[cfg(test)]
 mod tests {
+    mod title_bar;
+
     use super::*;
     use crate::design::{POINTER, TOUCH};
     use crate::wire;

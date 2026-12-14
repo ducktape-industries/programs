@@ -1346,6 +1346,8 @@ mod tests {
 
 #[cfg(test)]
 mod row_tests {
+    mod panel_heads;
+
     use view::prelude::*;
     use view::testing::TestAppContext;
 

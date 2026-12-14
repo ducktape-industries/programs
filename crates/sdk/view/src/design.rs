@@ -40,8 +40,8 @@ mod timeline;
 mod web_tests;
 mod words;
 pub use blocks::{
-    Column, cell, fact, figures, legend, section, section_bar, share_part, share_row, share_track,
-    status_line, table_head, table_row, widths,
+    Column, Section, cell, fact, figures, legend, section, section_bar, share_part, share_row,
+    share_track, status_line, table_head, table_row, widths,
 };
 pub use chart::{
     Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,

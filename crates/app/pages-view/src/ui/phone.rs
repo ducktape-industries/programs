@@ -30,7 +30,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
             design::sheet("pages-history-sheet", words::HISTORY, &k.ladder, &k.theme)
                 .detents(DETENTS)
                 .on_dismiss(dismiss)
-                .child(super::history::panel(view, cx, k).h_full())
+                .child(super::history::panel(view, cx, k, None).h_full())
                 .into_any_element(),
         ),
         (Some(_), Side::Discussion) => Some(
@@ -42,7 +42,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
             )
             .detents(DETENTS)
             .on_dismiss(dismiss)
-            .child(super::discussion::panel(view, cx, k).h_full())
+            .child(super::discussion::panel(view, k, None).h_full())
             .into_any_element(),
         ),
         _ => None,

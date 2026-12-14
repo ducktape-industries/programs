@@ -425,12 +425,39 @@ fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     )
 }
 
+fn close_button(
+    id: impl Into<ElementId>,
+    k: &Kit,
+    close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    design::icon_button(
+        id,
+        design::icon("x", k.ladder.icon_row),
+        words::CLOSE,
+        &k.ladder,
+        &k.theme,
+        close,
+    )
+    .into_any_element()
+}
+
 fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     view.doc.as_ref()?;
     let panel = match view.side {
         Side::None => return None,
-        Side::History => history::panel(view, cx, k).into_any_element(),
-        Side::Discussion => discussion::panel(view, cx, k).into_any_element(),
+        Side::History => {
+            let close =
+                cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
+            let button = close_button("pages-history-close", k, close);
+            history::panel(view, cx, k, Some(button))
+        }
+        Side::Discussion => {
+            let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+                view.show_side(Side::Discussion, cx)
+            });
+            let button = close_button("pages-discussion-close", k, close);
+            discussion::panel(view, k, Some(button))
+        }
     };
     let aside = div()
         .id("pages-side")
