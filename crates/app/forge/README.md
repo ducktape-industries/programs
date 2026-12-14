@@ -485,6 +485,9 @@ is refused, telling no one. It answers to the gate a `Push` answers to (the same
 need on the repository, and its custody written again for the ownership guard), so whoever
 may push may dispatch and nobody else. `payload` reaches the watchers as given; forge's CI runs
 the workflows whose `on.dispatch` names `event_type` at that commit.
+Before reusing a run, forge resolves every job’s forge inputs once.
+An earlier run of the same workflow at that commit answers the same event and payload only if every job’s pinned inputs match and its latest attempt is still going or passed.
+If any input moved, the new run uses the commits just resolved, even for a job that starts later.
 
 ### Collecting objects no root reaches
 

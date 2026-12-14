@@ -935,6 +935,52 @@ fn a_change_checks_out_its_target_head_down_to_their_merge_base() {
 }
 
 #[test]
+fn a_dispatch_reuses_only_a_run_with_the_same_inputs_even_for_a_waiting_job() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let workflow = format!(
+        "{ON_DISPATCH_GOING_ON_ONCE_STARTED}inputs = [{{path = 'extra', forge = {{repo = '{REPO}', rev = 'extra'}}}}]"
+    );
+    let tip = with_workflow(&mut store, &[], Some(&workflow));
+    push(
+        &mut rig,
+        &store,
+        &[
+            (zero(), tip, "refs/heads/main"),
+            (zero(), tip, "refs/heads/extra"),
+        ],
+    );
+    let release = Op::Dispatch {
+        repo: REPO.into(),
+        event_type: "nightly".into(),
+        payload: Vec::new(),
+        at: forge::Revision::Ref(MAIN.to_vec()),
+    };
+    let commit = tip.to_hex();
+    rig.execute(&release).unwrap();
+    let build = check_of(&rig, &commit, "build");
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+    rig.execute(&release).unwrap();
+    assert_eq!(checks(&rig, &commit).len(), 2);
+
+    let moved = with_workflow(&mut store, &[tip], None);
+    push(&mut rig, &store, &[(tip, moved, "refs/heads/extra")]);
+    rig.execute(&release).unwrap();
+    let runs = checks(&rig, &commit);
+    assert_eq!(runs.len(), 4);
+    for job in ["build", "mirror"] {
+        let check = runs
+            .iter()
+            .find(|check| check.run != build.run && check.job.id == job)
+            .unwrap();
+        as_runner(&mut rig, &Op::Claim { check: check.id }).unwrap();
+        as_runner(&mut rig, &passed(check.id)).unwrap();
+    }
+    rig.execute(&release).unwrap();
+    assert_eq!(checks(&rig, &commit).len(), 4);
+}
+
+#[test]
 fn a_forge_input_places_a_repositorys_commit_read_as_the_run_starts() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     with_compute(&mut rig);

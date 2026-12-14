@@ -265,14 +265,6 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
             record(ctx, started, &file, named, Some(why))?;
             continue;
         };
-        if let Some(answering) = answering_run(ctx, started, &file, handed.as_deref())? {
-            let why = format!(
-                "run {answering} already answers this dispatch at {}",
-                short(started.commit)
-            );
-            stored(ctx, started, &file, named, Some(why))?;
-            continue;
-        }
         let pinned = match pinned_forge_inputs(ctx, &parsed) {
             Ok(pinned) => pinned,
             Err(why) => {
@@ -280,6 +272,14 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
                 continue;
             }
         };
+        if let Some(answering) = answering_run(ctx, started, &file, handed.as_deref(), &pinned)? {
+            let why = format!(
+                "run {answering} already answers this dispatch at {}",
+                short(started.commit)
+            );
+            stored(ctx, started, &file, named, Some(why))?;
+            continue;
+        }
         let run = record(ctx, started, &file, named, None)?;
         keep_forge_inputs(ctx, run.id, pinned);
         for mut job in parsed.jobs {
@@ -1703,6 +1703,7 @@ fn answering_run(
     started: &Started,
     workflow: &str,
     payload: Option<&str>,
+    pinned: &PinnedForgeInputs,
 ) -> Result<Option<u64>, Error> {
     let Some(payload) = payload else {
         return Ok(None);
@@ -1733,12 +1734,20 @@ fn answering_run(
         let still_answers = state.going() || state == CiState::Passed;
         *answers.entry(run).or_insert(true) &= still_answers;
     }
-    for (run, still_answers) in answers {
-        let same_event = load_run(ctx, run)?.event == started.event;
-        let answers_it = still_answers && same_event;
-        if answers_it {
-            return Ok(Some(run));
+    'candidate: for (run, still_answers) in answers {
+        if !still_answers {
+            continue;
         }
+        if load_run(ctx, run)?.event != started.event {
+            continue;
+        }
+        for (job, inputs) in pinned {
+            let held = CI_FORGE_INPUTS.get(ctx, &(run, job.clone()))?;
+            if held.as_ref() != Some(inputs) {
+                continue 'candidate;
+            }
+        }
+        return Ok(Some(run));
     }
     Ok(None)
 }
