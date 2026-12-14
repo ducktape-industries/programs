@@ -332,6 +332,24 @@ impl Host {
         let asked = self.ask::<methods::HostMethods>(());
         async move { asked.await.ok() }
     }
+    pub fn framing(
+        &self,
+    ) -> impl Stream<Item = Result<methods::Framing, Error>> + Unpin + 'static + use<> {
+        let host = self.clone();
+        futures::stream::once(self.hosted())
+            .flat_map(move |hosted| {
+                let answers_framing = hosted
+                    .is_some_and(|hosted| hosted.has(<methods::FramingGiven as Method>::KIND));
+                match answers_framing {
+                    true => host.subscribe::<methods::FramingGiven>(()).left_stream(),
+                    false => host
+                        .subscribe::<methods::FrameGiven>(())
+                        .map(|framed| framed.map(methods::Framing::from))
+                        .right_stream(),
+                }
+            })
+            .boxed_local()
+    }
     pub(crate) fn learn(&self, hosted: methods::Hosted) {
         self.0.borrow_mut().hosted = Some(hosted);
     }

@@ -205,20 +205,29 @@ decides the rest (a root that fills its body takes that most, one sized to its c
 its content's height and scrolls past it). `.flows()` says the frame flows in the embedder's
 page instead: a host from level 63 lays it out at its content's height whatever height the
 piece's style names, draws no scroll box around it, and hands the framed view
-`Framed::flows`, so that view sets its content out whole (a list sized by its rows, never a
+the layout `Flow`, so that view sets its content out whole (a list sized by its rows, never a
 viewport of its own) and the page alone scrolls it. Only an embedder that knows the view it
 frames lays itself out whole says `.flows()`. A host before level 63 reads neither and draws
 it as any other frame, by the piece's style; an embedder keeps that style only while a
-published app is below level 63. Pointer and scroll go to the view under the
+published app is below level 63. `.fits()` says the frame stands at its content's height up to
+the most its style names, and the framed view shrinks what it holds to fit inside it: a host
+from level 74 hands the framed view the layout `Fit` and draws the frame by its style and its
+view's root as any other. `.flows()` wins where both are said. A host before level 74 hands
+`Fill`, and the framed view fills its frame as before. In a fitted column,
+`modal_overlay(..).fit_base(true)` keeps the closed wrapper in that column as a shrinkable
+item instead of giving it a height of 100%. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
 nothing for it: `Hosted::draws_embeds` says which. The embedder may hand the framed view bytes
-(`.given(bytes)`), which that view reads by subscribing to `host.framed` (`Framed`: the bytes,
-whether its embedder hears it, and whether it flows in its embedder's page, an item at once and one per change), and may hear what it
+(`.given(bytes)`), which that view reads with `cx.follow_framing` (`Framing`: the bytes,
+whether its embedder hears it, and how the embed lays the frame out, `FrameLayout` `Fill`,
+`Flow` or `Fit`, an item at once and one per change). It follows `host.framing` where the host
+lists that kind (`Hosted::has`), and otherwise `host.framed` (`Framed`, the shape a host
+before level 74 answers, whose `flows` reads as `Flow` and anything else as `Fill`), and may hear what it
 asks (`.on_ask(listener)`): the framed view's `host.frame_ask` reaches the listener as a
 `FrameAsked`, which the embedder answers with `host.frame_answer` naming its `ask`, at once or
 later. Each ask ends once: answered, or refused `unheard` when nothing hears it as it is asked
-(a view in a pane, handed `Framed::default()`, or an embed with no `on_ask`), when its embed
+(a view in a pane, handed `Framing::default()`, or an embed with no `on_ask`), when its embed
 drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends
 its asks with it. A notice that wants no answer is `host.frame_tell`: the host answers it as it
 hands it on, the listener hears a `FrameAsked` with no `ask`, and nothing stays open. A host before level 50 draws the frame

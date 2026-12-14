@@ -710,7 +710,7 @@ pub struct Placement {
     pub floating: bool,
     pub on_top: bool,
 }
-/// What a view drawn in another's [`Node::Embed`](crate::Node::Embed) is handed ([`FrameGiven`]): the embed's `given` bytes, whether its embedder hears its asks, and whether the frame flows in its embedder's page (`flows`), sized by its content and scrolled by that page.
+/// What a host before [`FramingGiven`] hands a view drawn in another's [`Node::Embed`](crate::Node::Embed) ([`FrameGiven`]): the embed's `given` bytes, whether its embedder hears its asks, and whether the frame flows in its embedder's page (`flows`); a host from level 74 hands the same as [`Framing`] too, and keeps this shape for views built before it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -721,6 +721,72 @@ pub struct Framed {
     pub hears: bool,
     #[serde(default)]
     pub flows: bool,
+}
+
+/// How the view that embeds a frame lays it out ([`Framing`]), from the embed's `flows` and `fits`.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum FrameLayout {
+    /// The frame takes the box its style gives, and a view whose root fills it fills it.
+    #[default]
+    Fill,
+    /// The frame stands at its view's whole height in its embedder's page, which scrolls it.
+    Flow,
+    /// The frame stands at its view's height up to its box, and the view shrinks what it holds to fit inside.
+    Fit,
+}
+
+impl FrameLayout {
+    pub fn of(flows: bool, fits: bool) -> Self {
+        match (flows, fits) {
+            (true, _) => Self::Flow,
+            (false, true) => Self::Fit,
+            (false, false) => Self::Fill,
+        }
+    }
+}
+
+/// What a view drawn in another's [`Node::Embed`](crate::Node::Embed) is handed ([`FramingGiven`]): the embed's `given` bytes, whether its embedder hears its asks, and how the embed lays the frame out.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Framing {
+    #[serde(with = "crate::codec::bin")]
+    pub given: Vec<u8>,
+    pub hears: bool,
+    pub layout: FrameLayout,
+}
+
+impl From<Framed> for Framing {
+    fn from(framed: Framed) -> Self {
+        Self {
+            given: framed.given,
+            hears: framed.hears,
+            layout: FrameLayout::of(framed.flows, false),
+        }
+    }
+}
+
+impl From<&Framing> for Framed {
+    fn from(framing: &Framing) -> Self {
+        Self {
+            given: framing.given.clone(),
+            hears: framing.hears,
+            flows: framing.layout == FrameLayout::Flow,
+        }
+    }
 }
 
 /// An ask of the view that embeds this one ([`FrameAsk`]): a kind the two agree on, and its body.
@@ -2276,6 +2342,8 @@ methods! {
     KeyMls, "key.mls", KeysAsk, Vec<u8>;
     /// `key.mls_turn`: a subscription that IS this view's turn on a program's MLS member, exclusive across every view and process of this device: its one item says the turn is held, and the host saves the member as it ends. `unknown_request` before.
     KeyMlsTurn, "key.mls_turn", String, ();
+    /// `host.framing`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it and how the embed lays the frame out ([`Framing`]), an item at subscribe and one per change. A view in a pane is handed `Framing::default()`. A host serves it beside `host.framed`. `unknown_request` before.
+    FramingGiven, "host.framing", (), Framing;
 }
 
 /// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.

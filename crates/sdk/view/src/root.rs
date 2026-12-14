@@ -422,6 +422,20 @@ impl<V: 'static> Context<'_, V> {
         })
     }
 
+    pub fn follow_framing(
+        &mut self,
+        mut each: impl FnMut(&mut V, Result<crate::methods::Framing, Error>, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        let mut framing = self.host().framing();
+        self.spawn(async move |this, cx| {
+            while let Some(item) = framing.next().await {
+                if this.update(cx, |view, cx| each(view, item, cx)).is_err() {
+                    return;
+                }
+            }
+        })
+    }
+
     /// Runs `work` and hands its answer, the value or the refusal, to
     /// `land`, and does nothing else: `land` changes what it changes and
     /// calls `cx.notify()` if that moved what the view shows. For a write,

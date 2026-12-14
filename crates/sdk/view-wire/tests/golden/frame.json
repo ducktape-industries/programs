@@ -822,7 +822,8 @@
               "on_ask": 24,
               "on_stopped": 25,
               "flows": true,
-              "retired_lend": false
+              "retired_lend": false,
+              "fits": true
             }
           },
           {

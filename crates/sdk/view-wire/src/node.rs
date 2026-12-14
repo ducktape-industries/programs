@@ -530,7 +530,7 @@ pub enum Node {
         paused: bool,
         on_state: Option<u32>,
     },
-    /// The view that opens `link`, run in a seat of its own in the node's box, handed `given`, heard through `on_ask`, told it stopped through `on_stopped`, and flowing in its embedder's page at its content's height when `flows`.
+    /// The view that opens `link`, run in a seat of its own in the node's box, handed `given`, heard through `on_ask`, told it stopped through `on_stopped`, flowing in its embedder's page at its content's height when `flows`, and standing at its content's height up to its box when `fits` alone ([`crate::methods::FrameLayout`]).
     Embed {
         id: ElementIdWire,
         link: String,
@@ -546,6 +546,8 @@ pub enum Node {
         /// Field 7, `lend` before task 1171: views built before it write it, no host reads it, the sdk writes false.
         #[serde(default)]
         retired_lend: bool,
+        #[serde(default)]
+        fits: bool,
     },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know

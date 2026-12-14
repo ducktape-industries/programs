@@ -36,6 +36,7 @@ host.frame_answer None FrameAnswering -> ()
 host.frame_ask None FrameAsking -> Vec<u8>
 host.frame_tell None FrameAsking -> ()
 host.framed None () -> Framed
+host.framing None () -> Framing
 host.id None String -> String
 host.item None ItemIs -> ()
 host.items None () -> ItemAsk
@@ -260,7 +261,12 @@ FolderRow__Folder = Struct { fields: NamedFields([("path", "String"), ("title", 
 FolderRow__Item = Struct { fields: UnnamedFields(["ListRow"]) }
 FrameAnswering = Struct { fields: NamedFields([("ask", "u64"), ("body", "Vec<u8>")]) }
 FrameAsking = Struct { fields: NamedFields([("kind", "String"), ("body", "Vec<u8>")]) }
+FrameLayout = Enum { tag_width: 1, variants: [(0, "Fill", "FrameLayout__Fill"), (1, "Flow", "FrameLayout__Flow"), (2, "Fit", "FrameLayout__Fit")] }
+FrameLayout__Fill = Struct { fields: Empty }
+FrameLayout__Fit = Struct { fields: Empty }
+FrameLayout__Flow = Struct { fields: Empty }
 Framed = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("flows", "bool")]) }
+Framing = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("layout", "FrameLayout")]) }
 HaloCounts = Struct { fields: NamedFields([("bytes_received", "u64"), ("bytes_sent", "u64"), ("streams_opened", "u64"), ("streams_active", "u64"), ("datagrams_received", "u64"), ("datagrams_sent", "u64"), ("open_failures", "u64"), ("read_failures", "u64"), ("write_failures", "u64"), ("datagram_failures", "u64"), ("datagrams_dropped", "u64")]) }
 HaloKey = Struct { fields: NamedFields([("lane", "String"), ("peer", "Vec<u8>")]) }
 HaloPage = Struct { fields: NamedFields([("total", "HaloCounts"), ("rows", "Vec<HaloRow>"), ("next", "Option<HaloKey>")]) }
@@ -1536,6 +1542,7 @@ Node enum
     on_stopped: Option(U32)
     flows: Bool
     retired_lend: Bool
+    fits: Bool
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

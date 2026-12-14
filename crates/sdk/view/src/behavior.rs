@@ -170,8 +170,9 @@ impl Element for ResizeHandle {
 pub struct ModalOverlay {
     id: ElementId,
     base: AnyElement,
+    fit_base: bool,
     modal: Option<AnyElement>,
-    label: String,
+    label: Box<str>,
     style: Box<StyleRefinement>,
     backdrop: Hsla,
     on_dismiss: Option<EventListener<()>>,
@@ -200,8 +201,9 @@ pub fn modal_overlay(
     ModalOverlay {
         id: id.into(),
         base: base.into_any_element(),
+        fit_base: false,
         modal: modal.map(IntoElement::into_any_element),
-        label,
+        label: label.into_boxed_str(),
         style: Box::default(),
         backdrop: Hsla::transparent_black(),
         on_dismiss: None,
@@ -209,6 +211,11 @@ pub fn modal_overlay(
 }
 
 impl ModalOverlay {
+    pub fn fit_base(mut self, fit: bool) -> Self {
+        self.fit_base = fit;
+        self
+    }
+
     pub fn backdrop(mut self, color: impl Into<Hsla>) -> Self {
         self.backdrop = color.into();
         self
@@ -233,12 +240,16 @@ impl Element for ModalOverlay {
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         let Some(modal) = self.modal else {
-            let base = div().id(self.id).size_full().child(self.base);
-            return Element::lower(Box::new(base), lowering);
+            let base = div().id(self.id);
+            let base = match self.fit_base {
+                true => base.w_full().flex_initial().min_h_0().flex().flex_col(),
+                false => base.size_full(),
+            };
+            return Element::lower(Box::new(base.child(self.base)), lowering);
         };
         wire::Node::Overlay {
             id: wire_id(self.id),
-            label: Some(self.label),
+            label: Some(self.label.into_string()),
             style: lowering.style(&self.style.bg(self.backdrop)),
             on_dismiss: self
                 .on_dismiss

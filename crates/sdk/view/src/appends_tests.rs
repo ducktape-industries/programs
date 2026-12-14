@@ -407,3 +407,35 @@ fn under_the_update_line_the_views_back_stays_at_the_root() {
     cx.simulate_back();
     assert_eq!(cx.update(&view, |view, _, _| view.backed), 1);
 }
+
+#[test]
+fn a_host_without_framing_still_hands_a_frame_its_bytes_and_layout() {
+    use methods::{FrameGiven, FrameLayout, Framed, Framing, FramingGiven};
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<HostMethods>(|_| Ok(hosting_without(FramingGiven::KIND)));
+    let old = cx.host().stream::<FrameGiven>();
+    let view = cx.open::<Asks>();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let items = heard.clone();
+    cx.update(&view, |_, _, cx| {
+        cx.follow_framing(move |_, item, _| items.borrow_mut().push(item.unwrap()))
+            .detach();
+    });
+    cx.run_until_parked();
+    assert!(cx.host().requests::<FramingGiven>().is_empty());
+    for flows in [false, true] {
+        old.send(Framed {
+            given: vec![7],
+            hears: true,
+            flows,
+        });
+        cx.run_until_parked();
+    }
+    let expected = [FrameLayout::Fill, FrameLayout::Flow].map(|layout| Framing {
+        given: vec![7],
+        hears: true,
+        layout,
+    });
+    assert_eq!(*heard.borrow(), expected);
+}

@@ -934,6 +934,30 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 flows: true,
             },
         ),
+        exchange::<methods::FramingGiven>(
+            (),
+            methods::Framing {
+                given: vec![1, 2],
+                hears: true,
+                layout: methods::FrameLayout::Fill,
+            },
+        ),
+        exchange::<methods::FramingGiven>(
+            (),
+            methods::Framing {
+                given: vec![3],
+                hears: false,
+                layout: methods::FrameLayout::Flow,
+            },
+        ),
+        exchange::<methods::FramingGiven>(
+            (),
+            methods::Framing {
+                given: Vec::new(),
+                hears: true,
+                layout: methods::FrameLayout::Fit,
+            },
+        ),
         exchange::<methods::FrameAsk>(
             methods::FrameAsking {
                 kind: "thread.open".into(),

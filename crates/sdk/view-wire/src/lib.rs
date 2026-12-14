@@ -100,7 +100,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 71: a taken conversation's route handed as `manifest::Taken::marked_route`, its kind first.
 // Level 72: level 68's quickchat agents withdrawn: quickchat-view reads harness `Askable`.
 // Level 73: `Node::Image` draws an SVG's bytes or blobs as a picture, in its own colours.
-pub const WIRE_LEVEL: u32 = 73;
+// Level 74: `Node::Embed`'s `fits` and `host.framing`, whose `Framing` says how the embed lays
+// its frame out (`FrameLayout`), beside `host.framed`.
+pub const WIRE_LEVEL: u32 = 74;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

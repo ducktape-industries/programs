@@ -2320,6 +2320,38 @@
     "request": null
   },
   {
+    "kind": "host.framing",
+    "reply": {
+      "given": [
+        1,
+        2
+      ],
+      "hears": true,
+      "layout": "Fill"
+    },
+    "request": null
+  },
+  {
+    "kind": "host.framing",
+    "reply": {
+      "given": [
+        3
+      ],
+      "hears": false,
+      "layout": "Flow"
+    },
+    "request": null
+  },
+  {
+    "kind": "host.framing",
+    "reply": {
+      "given": [],
+      "hears": true,
+      "layout": "Fit"
+    },
+    "request": null
+  },
+  {
     "kind": "host.frame_ask",
     "reply": [
       4

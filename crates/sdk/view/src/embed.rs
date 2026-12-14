@@ -46,6 +46,7 @@ pub struct Embed {
     on_ask: Option<EventListener<FrameAsked>>,
     on_stopped: Option<EventListener<FrameStopped>>,
     flows: bool,
+    fits: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -57,6 +58,7 @@ pub fn embed(id: impl Into<ElementId>, link: impl Into<String>) -> Embed {
         on_ask: None,
         on_stopped: None,
         flows: false,
+        fits: false,
         style: Box::default(),
     }
 }
@@ -85,6 +87,11 @@ impl Embed {
 
     pub fn flows(mut self) -> Self {
         self.flows = true;
+        self
+    }
+
+    pub fn fits(mut self) -> Self {
+        self.fits = true;
         self
     }
 }
@@ -118,6 +125,7 @@ impl Element for Embed {
             on_stopped,
             flows: self.flows,
             retired_lend: false,
+            fits: self.fits,
         }
     }
 }
@@ -274,6 +282,7 @@ mod tests {
             on_ask,
             on_stopped,
             flows,
+            fits,
             ..
         } = cx.node("frame").clone()
         else {
@@ -281,6 +290,7 @@ mod tests {
         };
         assert_eq!(link, LINK);
         assert!(!flows, "an embed is a pane unless told it flows");
+        assert!(!fits, "or that it fits what its frame holds");
         assert!(given.is_empty(), "an embed hands nothing unless told");
         assert_eq!(on_ask, None, "and hears nothing unless told");
         assert_eq!(on_stopped, None, "nor that its frame stopped");
@@ -312,6 +322,33 @@ mod tests {
                 (None, "thread.shown".to_owned(), vec![9])
             ]
         );
+    }
+
+    #[derive(Default, serde::Deserialize, serde::Serialize)]
+    struct Fitting;
+
+    impl View for Fitting {
+        const NAME: &'static str = "Fitting";
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+            Self
+        }
+    }
+
+    impl Render for Fitting {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().child(crate::embed("frame", LINK).fits().w_full().max_h(px(440.)))
+        }
+    }
+
+    #[test]
+    fn a_fitting_embed_says_so_to_its_host_and_flows_nowhere() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Fitting>();
+        let crate::wire::Node::Embed { flows, fits, .. } = cx.node("frame").clone() else {
+            panic!("the piece is an embed");
+        };
+        assert!(fits, "a fitting embed says so to its host");
+        assert!(!flows, "and never flows in the page");
     }
 
     #[test]
