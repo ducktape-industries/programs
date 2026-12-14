@@ -116,6 +116,28 @@ pub struct Sidebar {
 struct DeskDrawn {
     whole: Bounds<Pixels>,
     head: Bounds<Pixels>,
+    modes: Bounds<Pixels>,
+}
+
+#[derive(Clone, Copy)]
+struct DeskRoom {
+    column: Pixels,
+    row: Pixels,
+}
+
+impl DeskRoom {
+    fn of(window: &Window) -> Self {
+        Self {
+            column: window.viewport_size().height,
+            row: design::POINTER.row.to_pixels(window.rem_size()),
+        }
+    }
+}
+
+struct DeskSpan {
+    from: f32,
+    least: f32,
+    most: f32,
 }
 
 type Placings = Vec<(String, Option<hierarchy::Parent>)>;
@@ -632,14 +654,26 @@ impl Sidebar {
     }
 
     fn scroll_desk(&mut self, event: &ScrollWheelEvent, window: &Window, cx: &mut Context<Self>) {
-        let row = design::POINTER.row.to_pixels(window.rem_size());
-        let moved = f32::from(event.delta.pixel_delta(row).y);
-        let most = f32::from(window.viewport_size().height) * DESK_SHARE;
-        let drawn = self.desk_drawn;
-        let least = f32::from(drawn.head.bottom() - drawn.whole.top() + row);
-        let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
-        self.desk_height = Some((from.min(most) + moved).min(most).max(least));
+        let room = DeskRoom::of(window);
+        let moved = f32::from(event.delta.pixel_delta(room.row).y);
+        self.size_desk(room, moved);
         cx.notify();
+    }
+
+    fn desk_span(&self, room: DeskRoom) -> DeskSpan {
+        let drawn = self.desk_drawn;
+        let most = f32::from(room.column - (drawn.modes.bottom() - drawn.whole.bottom()));
+        let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
+        DeskSpan {
+            from: from.min(most),
+            least: f32::from(drawn.head.bottom() - drawn.whole.top() + room.row),
+            most,
+        }
+    }
+
+    fn size_desk(&mut self, room: DeskRoom, moved: f32) {
+        let span = self.desk_span(room);
+        self.desk_height = Some((span.from + moved).min(span.most).max(span.least));
     }
 
     fn opened(&mut self, opened: SlotShowing, cx: &mut Context<Self>) {

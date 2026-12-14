@@ -980,7 +980,7 @@ fn desk_takes_at_most_half_the_column_and_scrolls_past_it() {
     assert_eq!(
         group.max_size.height,
         Some(view::relative(0.5).into()),
-        "Desk takes at most half the column"
+        "Desk takes at most half the column until its height is set"
     );
     let list = cx.style("sidebar-desk");
     assert_eq!(
@@ -1014,7 +1014,7 @@ fn pixels(y: f32) -> view::ScrollDelta {
 }
 
 #[test]
-fn the_wheel_on_the_line_under_desk_sets_its_height_between_one_row_and_half_the_column() {
+fn the_wheel_on_the_line_under_desk_sets_its_height_up_to_the_column_less_the_picker() {
     use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     cx.simulate_resize(300., 800.);
@@ -1035,6 +1035,7 @@ fn the_wheel_on_the_line_under_desk_sets_its_height_between_one_row_and_half_the
     cx.run_until_parked();
     cx.simulate_bounds("sidebar-desk-drawn", (0., 0.), (300., 300.));
     cx.simulate_bounds("sidebar-desk-head-drawn", (0., 8.), (300., 28.));
+    cx.simulate_bounds("sidebar-modes-drawn", (0., 308.), (300., 40.));
     let row = f32::from(view::design::POINTER.row.to_pixels(cx.rem_size()));
     let height = |cx: &TestAppContext| cx.style("sidebar-desk-group").size.height;
     assert_eq!(height(&cx), None, "sized by its rows at first");
@@ -1057,17 +1058,100 @@ fn the_wheel_on_the_line_under_desk_sets_its_height_between_one_row_and_half_the
     cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(1000.)));
     assert_eq!(
         height(&cx),
-        Some(view::px(400.).into()),
-        "at most half the column"
+        Some(view::px(752.).into()),
+        "past half, up to the column less the line and the picker"
     );
     cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-10.)));
     assert_eq!(
         height(&cx),
-        Some(view::px(390.).into()),
+        Some(view::px(742.).into()),
         "and back from there at once"
     );
 
     cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-1000.)));
+    assert_eq!(
+        height(&cx),
+        Some(view::px(36. + row).into()),
+        "at least its head and one row"
+    );
+}
+
+#[test]
+fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
+    use view::methods::{HostSession, Session};
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(300., 800.);
+    let session = cx.host().stream::<HostSession>();
+    let openings = cx.host().stream::<WatchSlotShowing>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    openings.send(opened(0, "programs", "a", "Roster"));
+    cx.run_until_parked();
+    cx.simulate_click(&format!("star-{}", open_key("programs", "a")));
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-desk-drawn", (0., 0.), (300., 300.));
+    cx.simulate_bounds("sidebar-desk-head-drawn", (0., 8.), (300., 28.));
+    cx.simulate_bounds("sidebar-modes-drawn", (0., 308.), (300., 40.));
+    let row = f32::from(view::design::POINTER.row.to_pixels(cx.rem_size()));
+    let height = |cx: &TestAppContext| cx.style("sidebar-desk-group").size.height;
+    let hold = |cx: &TestAppContext| match cx.find("sidebar-desk-edge") {
+        Some(view::wire::Node::ResizeHandle { hold, .. }) => *hold,
+        _ => panic!("the line under Desk is a resize handle"),
+    };
+    assert_eq!(
+        hold(&cx),
+        None,
+        "with no height set, a drag moves Desk move by move"
+    );
+
+    cx.simulate_drag("sidebar-desk-edge", 0., 50.);
+    assert_eq!(
+        height(&cx),
+        Some(view::px(350.).into()),
+        "the first drag starts from the height Desk is drawn at"
+    );
+    let group = cx.style("sidebar-desk-group");
+    assert_eq!(
+        (
+            group.max_size.height,
+            group.flex_shrink,
+            group.min_size.height
+        ),
+        (None, Some(1.), Some(view::px(0.).into())),
+        "a set height has no half cap and gives way to a shorter column"
+    );
+    assert_eq!(
+        hold(&cx),
+        Some(view::wire::ResizeHold {
+            side: view::wire::HoldSide::Before,
+            axis: view::wire::HoldAxis::Height,
+            size: 350.,
+            min: 36. + row,
+            max: 752.,
+        }),
+        "then the host holds Desk at the drag until the line is let go"
+    );
+
+    cx.simulate_drag("sidebar-desk-edge", 0., 1000.);
+    assert_eq!(
+        height(&cx),
+        Some(view::px(752.).into()),
+        "past half, up to the column less the line and the picker"
+    );
+    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-52.)));
+    assert_eq!(
+        height(&cx),
+        Some(view::px(700.).into()),
+        "the wheel moves the same height"
+    );
+    cx.simulate_drag("sidebar-desk-edge", 0., -1000.);
     assert_eq!(
         height(&cx),
         Some(view::px(36. + row).into()),

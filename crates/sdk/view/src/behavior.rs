@@ -140,6 +140,12 @@ impl InteractiveElement for ResizeHandle {
 }
 impl StatefulInteractiveElement for ResizeHandle {}
 
+impl Styled for ResizeHandle {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.interactivity.base_style
+    }
+}
+
 impl Element for ResizeHandle {
     fn id(&self) -> Option<ElementId> {
         self.interactivity.id.clone()

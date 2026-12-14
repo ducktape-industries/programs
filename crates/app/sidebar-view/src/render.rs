@@ -5,7 +5,10 @@ use std::rc::Rc;
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::preview::PreviewBody;
-use view::{Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Stateful, relative};
+use view::{
+    Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, ResizeHandle, Stateful,
+    relative,
+};
 
 use crate::model::{self, OpenItem};
 use crate::resources::{self, Line, Raise, Raised, Wears};
@@ -25,7 +28,7 @@ impl Render for Sidebar {
             self.fits = fits;
             self.refit(cx);
         }
-        let desk = self.desk(&ladder, &theme, cx);
+        let desk = self.desk(window, &ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let body = match self.mode {
             Mode::Workspace => {
@@ -99,13 +102,20 @@ impl Sidebar {
             .relative()
             .child(new)
             .when(waits, |new| new.child(self.anchor(cx)));
+        let drawn = self.desk_sensor(
+            "sidebar-modes-drawn",
+            |view, bounds| view.desk_drawn.modes = bounds,
+            cx,
+        );
         div()
+            .relative()
             .flex()
             .flex_none()
             .items_center()
             .gap(design::space::SM)
             .px(design::space::SM)
             .py(design::space::XS)
+            .child(drawn)
             .child(modes.flex_1())
             .child(new)
     }
@@ -154,7 +164,13 @@ impl Sidebar {
             .overflow_y_scroll()
     }
 
-    fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn desk(
+        &self,
+        window: &Window,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let rows = self.rows.shown();
         if rows.is_empty() {
             return Vec::new();
@@ -168,16 +184,19 @@ impl Sidebar {
         let desk = div()
             .id("sidebar-desk-group")
             .relative()
-            .flex_none()
+            .flex_initial()
+            .min_h_0()
             .flex()
             .flex_col()
-            .max_h(relative(crate::DESK_SHARE))
             .child(whole)
             .child(self.desk_head(clears, ladder, theme, cx));
         if self.desk_folded {
             return vec![desk.into_any_element()];
         }
-        let desk = desk.when_some(self.desk_height, |desk, height| desk.h(view::px(height)));
+        let desk = match self.desk_height {
+            Some(height) => desk.h(view::px(height)),
+            None => desk.max_h(relative(crate::DESK_SHARE)),
+        };
         let shows = self.desk_shows() as usize;
         let more = rows.len() > shows;
         let rows: Vec<(&String, &OpenItem)> = rows.into_iter().take(shows).collect();
@@ -209,7 +228,8 @@ impl Sidebar {
         let desk = desk.child(list.children(children));
         vec![
             desk.into_any_element(),
-            self.desk_edge(theme, cx).into_any_element(),
+            self.desk_edge(crate::DeskRoom::of(window), theme, cx)
+                .into_any_element(),
         ]
     }
 
@@ -226,19 +246,33 @@ impl Sidebar {
             .on_bounds(heard)
     }
 
-    fn desk_edge(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn desk_edge(
+        &self,
+        room: crate::DeskRoom,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> ResizeHandle {
         let scrolled = cx.listener(|view, event: &ScrollWheelEvent, window, cx| {
             view.scroll_desk(event, window, cx)
         });
-        let line = div().w_full().h(view::px(1.)).bg(theme.border);
-        div()
-            .id("sidebar-desk-edge")
-            .flex_none()
-            .flex()
-            .items_center()
-            .h(design::space::SM)
-            .child(line)
-            .on_scroll_wheel(scrolled)
+        let held = (self.desk_height).map(|_| {
+            let span = self.desk_span(room);
+            design::Held::before(span.from, span.least, span.most)
+        });
+        design::edge(
+            "sidebar-desk-edge",
+            "Resize Desk",
+            held,
+            theme,
+            cx,
+            move |view, moved| view.size_desk(room, moved),
+        )
+        .flex_none()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .h(design::space::SM)
+        .on_scroll_wheel(scrolled)
     }
 
     fn desk_head(

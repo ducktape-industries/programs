@@ -319,6 +319,8 @@ names that label. A host before level 57 refuses all four `unknown_request`.
   and `design::edge` an optional one: the host draws that pane at the drag while
   the line is held and hands `drag` the whole move as it is let go
   (`ResizeHandle::holds`, the wire's `hold`).
+  A `ResizeHandle` is `Styled`: a view sizes the box its line sits in, where
+  the handle's own listeners (the wheel) hear, as it sizes a `Div`.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked
