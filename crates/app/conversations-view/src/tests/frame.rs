@@ -1,11 +1,11 @@
-//! The embed contract: what the frame is handed (`host.framed`), what it tells its embedder
+//! The embed contract: what the frame is handed (`host.framing`), what it tells its embedder
 //! (`host.frame_tell`) and the thread it asks it to open (`host.frame_ask`).
 use super::*;
 use conversations::frame::{
     Given, LANDED, Landed, NamedRoom, NamedRooms, Piece, ROOMS, ROWS, Row, Rows, RowsAsk,
     SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
-use view::methods::{FrameAsk, FrameAsking, FrameGiven, FrameTell, Framed};
+use view::methods::{FrameAsk, FrameAsking, FrameLayout, FrameTell, Framing, FramingGiven};
 
 fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
     let told = Rc::new(RefCell::new(Vec::new()));
@@ -23,10 +23,10 @@ fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
         ..Given::default()
     })
     .expect("a given encodes");
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given,
         hears,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
 }
@@ -37,10 +37,10 @@ fn framed_whole(cx: &mut TestAppContext) {
         ..Given::default()
     })
     .expect("a given encodes");
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given,
         hears: true,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
 }
@@ -293,10 +293,10 @@ fn a_given_carrying_fields_this_view_does_not_know_still_stands_its_unread_line(
     })
     .expect("a given encodes");
     given.extend([1, 2, 3]);
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given,
         hears: false,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.reads.boundary, 1));
@@ -371,15 +371,15 @@ fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash
             ..Given::default()
         };
         let given = borsh::to_vec(&given).expect("a given encodes");
-        Framed {
+        Framing {
             given,
             hears: true,
-            ..Framed::default()
+            ..Framing::default()
         }
     };
-    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.host().stream::<FramingGiven>().send(given(1));
     cx.run_until_parked();
-    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.host().stream::<FramingGiven>().send(given(1));
     cx.run_until_parked();
     assert_eq!(*asks.borrow(), 1, "one revision is asked once");
     let offered = view.read(|chat| chat.naming_choices('#', ""));
@@ -388,7 +388,7 @@ fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash
     };
     assert_eq!(room.token, format!("[#general]({link})"));
     assert_eq!(room.group.as_deref(), Some("jobs"));
-    cx.host().stream::<FrameGiven>().send(given(2));
+    cx.host().stream::<FramingGiven>().send(given(2));
     cx.run_until_parked();
     assert_eq!(*asks.borrow(), 2, "a moved revision is asked again");
 }
@@ -418,15 +418,15 @@ fn a_sealed_row_its_embedder_could_not_open_is_asked_again_once_the_seal_moves()
             ..Given::default()
         };
         let given = borsh::to_vec(&given).expect("a given encodes");
-        Framed {
+        Framing {
             given,
             hears: true,
-            ..Framed::default()
+            ..Framing::default()
         }
     };
-    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.host().stream::<FramingGiven>().send(given(1));
     cx.run_until_parked();
-    cx.host().stream::<FrameGiven>().send(given(1));
+    cx.host().stream::<FramingGiven>().send(given(1));
     cx.run_until_parked();
     assert_eq!(
         asks.borrow().as_slice(),
@@ -434,7 +434,7 @@ fn a_sealed_row_its_embedder_could_not_open_is_asked_again_once_the_seal_moves()
         "one seal revision asks once"
     );
     view.read(|chat| assert!(chat.sealed(&place())));
-    cx.host().stream::<FrameGiven>().send(given(2));
+    cx.host().stream::<FramingGiven>().send(given(2));
     cx.run_until_parked();
     assert_eq!(
         asks.borrow().as_slice(),
@@ -469,10 +469,10 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
         ..Given::default()
     })
     .expect("a given encodes");
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given,
         hears: false,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
     assert_eq!(asked.borrow().len(), 1, "one page answered whole");
@@ -508,13 +508,13 @@ fn hosted_rows_stay_in_place_through_pending_sends() {
         let (mut cx, view, _) = open_on(talk, |cx| {
             rows_answered(cx, rows);
         });
-        cx.host().stream::<FrameGiven>().send(Framed {
+        cx.host().stream::<FramingGiven>().send(Framing {
             given: borsh::to_vec(&Given {
                 rows: Some(1),
                 ..Given::default()
             })
             .unwrap(),
-            ..Framed::default()
+            ..Framing::default()
         });
         cx.run_until_parked();
         for id in ["first", "second"] {
@@ -558,10 +558,10 @@ fn a_frame_handed_no_rows_asks_for_none() {
 
 fn flowing(cx: &mut TestAppContext) {
     let given = borsh::to_vec(&Given::default()).expect("a given encodes");
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given,
         hears: false,
-        flows: true,
+        layout: FrameLayout::Flow,
     });
     cx.run_until_parked();
 }
@@ -587,7 +587,7 @@ fn a_frame_that_flows_in_its_page_sets_its_timeline_out_whole() {
     let (mut cx, view, _) = opened();
     flowing(&mut cx);
     assert!(
-        view.read(|chat| chat.flows),
+        view.read(|chat| chat.frame_layout == FrameLayout::Flow),
         "the host said the frame flows"
     );
     let (sizing, capped) = timeline_sizing(&cx);
@@ -602,9 +602,83 @@ fn a_frame_that_flows_in_its_page_sets_its_timeline_out_whole() {
 fn a_pane_frame_keeps_its_timeline_scrolling_in_the_box_it_fills() {
     let (mut cx, view, _) = opened();
     framed(&mut cx, None, false);
-    assert!(!view.read(|chat| chat.flows));
+    assert_eq!(view.read(|chat| chat.frame_layout), FrameLayout::Fill);
     let (sizing, _) = timeline_sizing(&cx);
     assert!(matches!(sizing, view::wire::ListSizingBehavior::Auto));
+}
+
+fn fitting(cx: &mut TestAppContext) {
+    let given = borsh::to_vec(&Given::default()).expect("a given encodes");
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given,
+        hears: false,
+        layout: FrameLayout::Fit,
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
+    let (mut cx, view, _) = opened();
+    fitting(&mut cx);
+    assert_eq!(view.read(|chat| chat.frame_layout), FrameLayout::Fit);
+    let mut whole = div().max_h_full();
+    let most = whole.style().max_size.height;
+    let root = &cx.styles()[cx.root().style().unwrap()];
+    assert_eq!(root.size.height, None, "the root stands at what it holds");
+    assert_eq!(
+        root.max_size.height, most,
+        "and never past the frame it is drawn in"
+    );
+    let (sizing, capped) = timeline_sizing(&cx);
+    assert!(
+        matches!(sizing, view::wire::ListSizingBehavior::Infer),
+        "the timeline is as tall as its rows"
+    );
+    assert!(!capped, "the frame, not a number, holds it in");
+    assert_shrinking_path(&cx);
+    assert!(cx.find("chat-room-compose").is_some());
+    let timeline = cx.style("chat-timeline");
+    assert_eq!(
+        (timeline.flex_grow, timeline.flex_shrink),
+        (Some(0.), Some(1.)),
+        "it grows no further than its rows and shrinks once the frame is full"
+    );
+    assert!(
+        cx.find("chat-room-under-composer").is_none(),
+        "the composer comes after the list, never over it"
+    );
+}
+
+fn assert_shrinking_path(cx: &TestAppContext) {
+    let mut node = cx.root();
+    while !matches!(node, view::wire::Node::List { .. }) {
+        node = node
+            .children()
+            .iter()
+            .find(|child| first_list(child).is_some())
+            .expect("the column holding the list");
+        let style = &cx.styles()[node.style().unwrap()];
+        assert_eq!(style.size.height, None, "{:?}", node.key());
+        assert_eq!(view::testing::drawn_px(style.min_size.height), Some(0.));
+    }
+}
+
+#[test]
+fn a_frame_that_fits_on_a_phone_stands_at_what_it_holds_up_to_its_box() {
+    let (mut cx, view, _) = opened();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    fitting(&mut cx);
+    assert_eq!(view.read(|chat| chat.frame_layout), FrameLayout::Fit);
+    let root = &cx.styles()[cx.root().style().unwrap()];
+    assert_shrinking_path(&cx);
+    assert!(cx.find("send").is_some());
+    assert_eq!(root.size.height, None, "the root stands at what it holds");
+    assert!(
+        cx.find("chat").is_some(),
+        "with the phone's conversation inside"
+    );
 }
 
 #[test]

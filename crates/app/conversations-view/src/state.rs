@@ -226,7 +226,7 @@ pub struct Conversation {
     #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
-    pub(crate) flows: bool,
+    pub(crate) frame_layout: view::methods::FrameLayout,
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]

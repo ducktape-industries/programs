@@ -2,7 +2,7 @@
 //! the frame with its messages and its composer, under no title of its own.
 use super::*;
 use conversations::frame::Given;
-use view::methods::{FrameGiven, Framed};
+use view::methods::{Framing, FramingGiven};
 
 fn pages_own() -> String {
     let at = Address::of_root_key("ducktape-industries/pages page 7").expect("a page's address");
@@ -15,10 +15,10 @@ fn a_pages_own_conversation_framed_on_a_phone_draws_its_messages_and_its_compose
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
     cx.host().stream::<HostRoute>().send(pages_own());
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given::default()),
         hears: false,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
     view.read(|chat| {
@@ -38,10 +38,10 @@ fn a_thread_framed_alone_on_a_phone() -> (TestAppContext, Entity<Conversation>) 
     let (mut cx, view, _) = opened();
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given::default()),
         hears: false,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
     cx.run_until_parked();

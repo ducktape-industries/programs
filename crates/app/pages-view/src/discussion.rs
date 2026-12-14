@@ -446,7 +446,7 @@ impl Pages {
     }
 
     pub(crate) fn drag_comments(&mut self, dy: f32) {
-        self.comments_h = Some((crate::ui::discussion::comments_h(self) + dy).max(0.));
+        self.comments_h = Some((crate::ui::discussion::drag_start(self) + dy).max(0.));
     }
 
     pub(crate) fn drag_side(&mut self, dx: f32) {

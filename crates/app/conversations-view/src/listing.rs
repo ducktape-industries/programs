@@ -231,7 +231,7 @@ pub(crate) fn edged(
     }
     let edge = match chat.list_fit(pane) {
         ListFit::Whole => show_older(pane, cx, theme, ladder),
-        ListFit::Fill | ListFit::Capped(_) => {
+        ListFit::Fill | ListFit::Capped(_) | ListFit::Shrinks => {
             let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
                 chat.reached_first(pane, cx);
             });

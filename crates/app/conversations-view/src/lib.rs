@@ -144,11 +144,12 @@ impl Render for Conversation {
         self.settle_typing(cx);
         // the one pick: a phone draws the Expo app's own screens, every
         // other window the desktop's (STRUCTURE v2)
-        if window.touch() {
+        let screen = if window.touch() {
             ui::phone::render(self, cx)
         } else {
             ui::render(self, cx).into_any_element()
-        }
+        };
+        self.in_its_frame(screen)
     }
 }
 

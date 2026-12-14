@@ -76,14 +76,16 @@ impl Conversation {
     }
 
     pub(crate) fn list_fit(&self, pane: Pane) -> ListFit {
-        if self.flows {
-            return ListFit::Whole;
-        }
+        let in_its_frame = match self.frame_layout {
+            view::methods::FrameLayout::Flow => return ListFit::Whole,
+            view::methods::FrameLayout::Fit => ListFit::Shrinks,
+            view::methods::FrameLayout::Fill => ListFit::Fill,
+        };
         let Pane::Thread(root) = pane else {
-            return ListFit::Fill;
+            return in_its_frame;
         };
         let Some(room) = (self.room.as_ref()).filter(|_| self.boxed_below_its_message(root)) else {
-            return ListFit::Fill;
+            return in_its_frame;
         };
         let tallest = self
             .threads_open
@@ -194,6 +196,8 @@ pub(crate) enum ListFit {
     Capped(Pixels),
     /// It is as tall as all its rows, and the page its frame flows in scrolls it.
     Whole,
+    /// It is as tall as its rows until the frame that fits it is full, then shrinks and scrolls inside it.
+    Shrinks,
 }
 
 impl ListFit {
@@ -204,7 +208,7 @@ impl ListFit {
     pub(crate) fn cap(self) -> Option<Pixels> {
         match self {
             ListFit::Capped(cap) => Some(cap),
-            ListFit::Fill | ListFit::Whole => None,
+            ListFit::Fill | ListFit::Whole | ListFit::Shrinks => None,
         }
     }
 }

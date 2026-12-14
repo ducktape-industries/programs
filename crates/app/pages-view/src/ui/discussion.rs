@@ -1,6 +1,6 @@
 //! A page's discussion: a block's conversation, conversations-view in an embed, in a box of the
-//! page's flow right under its block, as tall as the person drags it; and the side panel at the
-//! page's own conversation, where the page's activity is told.
+//! page's flow right under its block, as tall as it holds up to its most or as the person drags
+//! it; and the side panel at the page's own conversation, where the page's activity is told.
 use pages::BlockId;
 use view::design::{self, space};
 use view::prelude::*;
@@ -8,10 +8,12 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::{Cx, Kit, Pages, Side, words};
 
-const COMMENTS_H: f32 = 440.;
+const COMMENTS_MOST_H: f32 = 440.;
 
-pub(crate) fn comments_h(view: &Pages) -> f32 {
-    view.comments_h.unwrap_or(COMMENTS_H)
+pub(crate) fn drag_start(view: &Pages) -> f32 {
+    (view.comments_h)
+        .or(view.comments_drawn_h)
+        .unwrap_or(COMMENTS_MOST_H)
 }
 
 pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -45,13 +47,19 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         ));
     let frame = view::embed(id("-frame"), link)
         .given(view.framing())
-        .flex_1()
         .min_h_0()
         .w_full();
+    let frame = match view.comments_h {
+        Some(_) => frame.flex_1(),
+        None => frame.fits().max_h(px(COMMENTS_MOST_H)),
+    };
     let bubble = div()
         .id(id(""))
         .w_full()
-        .h(px(comments_h(view)))
+        .map(|bubble| match view.comments_h {
+            Some(dragged) => bubble.h(px(dragged)),
+            None => bubble.max_h(px(COMMENTS_MOST_H)),
+        })
         .flex()
         .flex_col()
         .bg(theme.surface_raised)
@@ -64,6 +72,10 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         .aria_label(words::COMMENTS)
         .child(head)
         .child(frame);
+    let drawn = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, _| {
+        view.comments_drawn_h = Some(f32::from(bounds.size.height));
+    });
+    let bubble = sensor(id("-drawn"), bubble).w_full().on_bounds(drawn);
     let resize = design::edge(
         id("-resize"),
         words::RESIZE_COMMENTS,

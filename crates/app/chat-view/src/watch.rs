@@ -49,9 +49,9 @@ impl Chat {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        cx.follow::<view::methods::FrameGiven>((), |chat, framed, cx| match framed {
-            Ok(framed) => {
-                let inline = view::Given::of(&framed.given).inline;
+        cx.follow_framing(|chat, framing, cx| match framing {
+            Ok(framing) => {
+                let inline = view::Given::of(&framing.given).inline;
                 if chat.inline != inline {
                     chat.inline = inline;
                     cx.notify();

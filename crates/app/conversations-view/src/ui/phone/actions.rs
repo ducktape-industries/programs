@@ -392,6 +392,7 @@ pub(super) fn confirm(
 }
 
 pub(super) fn with_confirm(
+    chat: &Conversation,
     screen: AnyElement,
     dialog: Option<Stateful<Div>>,
     cx: &mut Context<Conversation>,
@@ -411,6 +412,7 @@ pub(super) fn with_confirm(
         screen,
         dialog,
     )
+    .fit_base(chat.fits_frame())
     .flex()
     .flex_col()
     .justify_center()

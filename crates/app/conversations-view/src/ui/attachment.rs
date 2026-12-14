@@ -351,6 +351,7 @@ pub(crate) fn over(
         None => (String::new(), None),
     };
     modal_overlay(WHOLE_OVERLAY, label, screen, whole)
+        .fit_base(chat.fits_frame())
         .flex()
         .items_center()
         .justify_center()

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use conversations::frame::{Given, SHOWN, Shown};
-use view::methods::{FrameAsking, FrameGiven, FrameTell, Framed, ReadPlace, TellShown};
+use view::methods::{FrameAsking, FrameTell, Framing, ReadPlace, TellShown};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -20,18 +20,18 @@ pub(crate) struct Reads {
 
 impl Conversation {
     pub(crate) fn follow_frame(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<FrameGiven>((), |chat, framed, cx| match framed {
-            Ok(framed) => chat.framed_by(framed, cx),
+        cx.follow_framing(|chat, framing, cx| match framing {
+            Ok(framing) => chat.framed_by(framing, cx),
             Err(refusal) => cx.log_refused("what the embedder hands", &refusal),
         })
         .detach();
     }
 
-    fn framed_by(&mut self, framed: Framed, cx: &mut Context<Self>) {
-        let given = conversations::frame::decode::<Given>(&framed.given).unwrap_or_default();
-        self.framed = !framed.given.is_empty() || framed.hears;
-        self.flows = framed.flows;
-        self.reads.hears = framed.hears;
+    fn framed_by(&mut self, framing: Framing, cx: &mut Context<Self>) {
+        let given = conversations::frame::decode::<Given>(&framing.given).unwrap_or_default();
+        self.framed = !framing.given.is_empty() || framing.hears;
+        self.frame_layout = framing.layout;
+        self.reads.hears = framing.hears;
         self.reads.whole = given.whole;
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;

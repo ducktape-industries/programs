@@ -27,7 +27,7 @@ pub(super) fn screen(
         let alone = crate::ui::below::alone(chat, room, root, true, cx, theme, ladder);
         return div()
             .id("chat-thread-alone")
-            .size_full()
+            .map(|thread| chat.frame_box(thread))
             .flex()
             .flex_col()
             .children(alone)
@@ -41,9 +41,9 @@ pub(super) fn screen(
     let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
     let place = div()
         .id("chat-room-place")
+        .map(|room| chat.frame_box(room))
         .flex()
         .flex_col()
-        .size_full()
         .children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))

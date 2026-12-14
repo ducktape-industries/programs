@@ -16,7 +16,7 @@ with no header of its own and the embedder draws whatever surrounds it. Opened i
 own, it names the conversation by the label its program gives, with no Back, and reads that label
 again on each block of that program that touches it, so a rename shows as it lands.
 
-In a frame that flows in its embedder's page (`Framed::flows`, from a host at wire level 63), the
+In a frame that flows in its embedder's page (`FrameLayout::Flow`, from a host at wire level 63), the
 view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
 viewport of its own, and the page that holds the frame scrolls them. Older messages come from a
 Show older control above the first row, where a list that scrolls itself pages them in as its
@@ -28,8 +28,15 @@ takes the page to its own end, under the composer, and keeps it there as rows ar
 reader scrolls off it. The end a pane opens at and the row it holds as older ones load ask nothing of it. A pane frame, and any
 frame under an earlier host, fills the box its embedder lays out and scrolls inside it.
 
+In a frame that fits what it holds (`FrameLayout::Fit`, from a host at wire level 74), the
+view's root stands at its content's height up to the frame's. The closed overlays and the room
+form a column that can shrink all the way down to the list: the pane's list is as tall as its rows (`ListFit::Shrinks`)
+until the frame is full, then shrinks and scrolls inside it, and the composer stays under it.
+The list follows its end and pages older rows in as a capped thread box's does.
+
 Framed at a part of a resource (a page's block, or the page's own comments at its title block),
-the conversation is a linear comment list. It fills the box its embedder lays out, and its list is
+the conversation is a linear comment list. It fills the box its embedder lays out, or in a frame
+that fits stands at its rows up to that box, and its list is
 the one thing that scrolls: the rows grow inside it and overflow, its list state owns the offset,
 and nothing measures the content to set a height. A room's parts stay out
 of it: no Jump to latest. A thread an older post holds draws its

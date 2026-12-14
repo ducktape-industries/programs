@@ -3,13 +3,13 @@
 //! their root.
 use super::*;
 use conversations::frame::Given;
-use view::methods::{FrameGiven, Framed};
+use view::methods::{Framing, FramingGiven};
 
 fn framed(cx: &mut TestAppContext) {
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given::default()),
         hears: false,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
 }

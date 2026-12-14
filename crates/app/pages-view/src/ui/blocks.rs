@@ -2600,29 +2600,59 @@ mod row_tests {
         assert!(cx.find("pages-discussion-bubble").is_none());
     }
 
+    fn fits(cx: &TestAppContext, name: &str) -> bool {
+        matches!(cx.node(name), view::wire::Node::Embed { fits: true, .. })
+    }
+
     #[test]
-    fn a_blocks_comments_are_as_tall_as_dragged_and_the_panels_take_the_column_measuring_nothing() {
+    fn a_blocks_comments_stand_at_what_they_hold_up_to_their_most_then_as_tall_as_dragged() {
         let mut cx = discussed(2000., |view| {
             view.side = crate::Side::Discussion;
             view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
-        let tall =
-            |cx: &TestAppContext| view::testing::drawn_px(cx.style("pages-bubble-5").size.height);
-        assert_eq!(tall(&cx), Some(440.));
+        let bubble = cx.style("pages-bubble-5");
+        assert_eq!(bubble.size.height, None, "the box stands at what it holds");
+        assert_eq!(
+            view::testing::drawn_px(bubble.max_size.height),
+            Some(440.),
+            "up to its most, its head included"
+        );
         let frame = cx.style("pages-bubble-5-frame");
-        assert_eq!(frame.flex_grow, Some(1.));
-        assert_eq!((frame.size.height, frame.max_size.height), (None, None));
+        assert_eq!(
+            frame.flex_grow, None,
+            "the frame grows no taller than it holds"
+        );
+        assert_eq!(view::testing::drawn_px(frame.max_size.height), Some(440.));
+        assert!(
+            fits(&cx, "pages-bubble-5-frame"),
+            "and asks to fit what it holds"
+        );
+        cx.simulate_bounds("pages-bubble-5-drawn", (0., 0.), (600., 150.));
         cx.simulate_drag("pages-bubble-5-resize", 0., 120.);
         cx.run_until_parked();
-        assert_eq!(tall(&cx), Some(560.));
+        let tall =
+            |cx: &TestAppContext| view::testing::drawn_px(cx.style("pages-bubble-5").size.height);
+        assert_eq!(
+            tall(&cx),
+            Some(270.),
+            "a drag moves the box from the height it was drawn at"
+        );
+        let frame = cx.style("pages-bubble-5-frame");
+        assert_eq!(frame.flex_grow, Some(1.), "a dragged box's frame fills it");
+        assert_eq!((frame.size.height, frame.max_size.height), (None, None));
+        assert!(!fits(&cx, "pages-bubble-5-frame"));
         cx.simulate_drag("pages-bubble-5-resize", 0., -900.);
         cx.run_until_parked();
         assert_eq!(tall(&cx), Some(0.));
         let panel = cx.style("pages-discussion-frame");
         assert_eq!(panel.max_size.height, None);
         assert_eq!(panel.flex_grow, Some(1.));
+        assert!(
+            !fits(&cx, "pages-discussion-frame"),
+            "the panel's frame fills the column"
+        );
         assert!(cx.find("pages-discussion-room").is_none());
     }
 
@@ -2737,8 +2767,13 @@ mod row_tests {
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
         let frame = cx.style("pages-bubble-5-frame");
         assert_eq!(frame.size.width, full);
-        assert_eq!(frame.flex_grow, Some(1.), "the box less its head");
-        assert!(cx.style("pages-bubble-5").size.height.is_some());
+        assert_eq!(frame.flex_grow, None, "the frame stands at what it holds");
+        assert!(
+            fits(&cx, "pages-bubble-5-frame"),
+            "up to the box less its head"
+        );
+        let most = cx.style("pages-bubble-5").max_size.height;
+        assert_eq!(view::testing::drawn_px(most), Some(440.));
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
         let shut = cx.find("pages-bubble-5").is_none();

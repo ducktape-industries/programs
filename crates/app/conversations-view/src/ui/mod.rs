@@ -31,6 +31,32 @@ use view::design::Ladder;
 
 pub(crate) const INSET: Pixels = px(24.);
 
+impl Conversation {
+    pub(crate) fn fits_frame(&self) -> bool {
+        self.frame_layout == view::methods::FrameLayout::Fit
+    }
+
+    fn frame_box<T: Styled>(&self, node: T) -> T {
+        match self.fits_frame() {
+            true => node.w_full().flex_initial().min_h_0().flex().flex_col(),
+            false => node.size_full(),
+        }
+    }
+
+    pub(crate) fn in_its_frame(&self, screen: AnyElement) -> AnyElement {
+        if !self.fits_frame() {
+            return screen;
+        }
+        div()
+            .w_full()
+            .max_h_full()
+            .flex()
+            .flex_col()
+            .child(screen)
+            .into_any_element()
+    }
+}
+
 /// The desktop's conversation: a window under a pointer (a phone draws
 /// [`phone::render`] instead).
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoElement {
@@ -61,7 +87,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .id("chat-root")
         .relative()
         .flex()
-        .size_full()
+        .map(|root| chat.frame_box(root))
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
@@ -106,6 +132,7 @@ fn with_adding(
     });
     let card = emoji_add::dialog(chat, cx, theme, ladder);
     modal_overlay("chat-emoji-overlay", words::ADD_EMOJI, screen, card)
+        .fit_base(chat.fits_frame())
         .flex()
         .items_center()
         .justify_center()
@@ -138,6 +165,7 @@ fn with_menu(
         screen,
         menu::floating(chat, cx, theme, ladder),
     )
+    .fit_base(chat.fits_frame())
     .on_dismiss(dismiss);
     let confirming = mode == Some(crate::Mode::Delete);
     match confirming {
@@ -168,6 +196,6 @@ fn connected(
         .id("chat-panes")
         .relative()
         .flex()
-        .size_full()
+        .map(|panes| chat.frame_box(panes))
         .child(pane)
 }

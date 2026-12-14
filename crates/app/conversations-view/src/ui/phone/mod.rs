@@ -39,7 +39,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
     let screen = div()
         .id("chat-root")
         .relative()
-        .size_full()
+        .map(|root| chat.frame_box(root))
         .flex()
         .flex_col()
         .bg(theme.background)
@@ -50,11 +50,11 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .child(screen(chat, cx, &theme, ladder))
         .children(sheet)
         .into_any_element();
-    let screen = actions::with_confirm(screen, confirm, cx, &theme);
+    let screen = actions::with_confirm(chat, screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
     div()
         .id("chat")
-        .size_full()
+        .map(|root| chat.frame_box(root))
         .when_some(back, |root, back| root.on_back(back))
         .child(screen)
         .into_any_element()

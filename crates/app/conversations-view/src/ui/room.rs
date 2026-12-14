@@ -20,9 +20,11 @@ pub fn render(
 ) -> impl IntoElement {
     let pane = div()
         .id("chat-room")
-        .flex_1()
+        .map(|pane| match chat.fits_frame() {
+            true => chat.frame_box(pane),
+            false => pane.flex_1().h_full(),
+        })
         .min_w(px(0.))
-        .h_full()
         .flex()
         .flex_col()
         .bg(theme.background)
@@ -206,6 +208,7 @@ fn compose(
     let editable = chat.session.connected;
     div()
         .id("chat-room-compose")
+        .when(chat.fits_frame(), |compose| compose.flex_none())
         .p_3()
         .block_mouse_except_scroll()
         .child(div().shadow_md().child(composer(

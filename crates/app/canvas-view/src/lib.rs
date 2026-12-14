@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use files::{BlobId, Change, Content, EntryInfo, PageRequest};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use view::methods::FrameGiven;
 use view::prelude::*;
 use view::{Div, Stateful, Web};
 
@@ -104,8 +103,8 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the canvases opened here", &refusal),
         })
         .detach();
-        cx.follow::<FrameGiven>((), |view, framed, cx| match framed {
-            Ok(framed) => view.placed(framed, cx),
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => view.placed(framing, cx),
             Err(refusal) => cx.log_refused("the frame it is drawn in", &refusal),
         })
         .detach();
@@ -416,8 +415,8 @@ impl Canvas {
             .into_any_element()
     }
 
-    fn placed(&mut self, framed: view::methods::Framed, cx: &mut Context<Self>) {
-        self.in_place = framed.hears;
+    fn placed(&mut self, framing: view::methods::Framing, cx: &mut Context<Self>) {
+        self.in_place = framing.hears;
         cx.notify();
     }
 

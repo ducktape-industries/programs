@@ -210,7 +210,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
     cx.host()
         .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
     let _ = cx.host().stream::<view::methods::LiveTracks>();
-    let _ = cx.host().stream::<view::methods::FrameGiven>();
+    let _ = cx.host().stream::<view::methods::FramingGiven>();
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()

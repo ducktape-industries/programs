@@ -111,6 +111,7 @@ pub(super) fn band(
             .and(press(editable, "restore".into(), &editor_id, &handle, cx));
     let column = div()
         .relative()
+        .when(chat.fits_frame(), |column| column.flex_none())
         .flex()
         .flex_col()
         .border_t_1()

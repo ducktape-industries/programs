@@ -220,6 +220,7 @@ pub(crate) fn over(
             .child(card)
     });
     modal_overlay("chat-peek-overlay", words::LINK_PREVIEW, screen, popover)
+        .fit_base(chat.fits_frame())
         .on_dismiss(close(cx))
         .into_any_element()
 }

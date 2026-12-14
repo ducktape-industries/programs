@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use files::{BlobId, EntryInfo, Node, PageResponse, Reply};
 use serde_json::{Value, json};
-use view::methods::{BlobGet, Change as Changed, Framed};
+use view::methods::{BlobGet, Change as Changed, Framing};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::{self, Event, WebCommand};
 
@@ -301,7 +301,7 @@ fn no_canvases_and_a_refused_list_each_say_so() {
 
 const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
 
-fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FrameGiven>) {
+fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
@@ -326,14 +326,14 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FrameGiven>) {
         });
     holds(&mut cx, FRAMED);
     let routes = cx.host().stream::<HostRoute>();
-    let framed = cx.host().stream::<FrameGiven>();
+    let framed = cx.host().stream::<FramingGiven>();
     cx.open::<Canvas>();
     cx.run_until_parked();
     routes.send(route.to_owned());
-    framed.send(Framed {
+    framed.send(Framing {
         given: Vec::new(),
         hears: true,
-        ..Framed::default()
+        ..Framing::default()
     });
     cx.run_until_parked();
     let wire::Node::Web {
@@ -391,7 +391,7 @@ fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
         cx.find("canvas/open").is_none(),
         "live in place, the canvas takes its own presses"
     );
-    framed.send(Framed::default());
+    framed.send(Framing::default());
     cx.run_until_parked();
     assert!(
         cx.find("canvas/previous").is_some(),
