@@ -233,7 +233,8 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::OwedResponses { .. }
         | Query::OwedFor { .. }
         | Query::LastResponders { .. }
-        | Query::Renamed { .. } => Ok(()),
+        | Query::Renamed { .. }
+        | Query::KeptAs { .. } => Ok(()),
     }
 }
 
@@ -311,6 +312,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Answering(_)
         | Reply::Misplaced(_)
         | Reply::Renamed(_)
+        | Reply::KeptAs(_)
         | Reply::Hears(_)
         | Reply::Hearers(_)
         | Reply::LastResponders(_) => Ok(()),

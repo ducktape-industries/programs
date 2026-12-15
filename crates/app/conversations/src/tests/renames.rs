@@ -93,6 +93,25 @@ fn renames_follow_to_the_first_name_and_a_rename_back_ends_the_follow() {
 }
 
 #[test]
+fn kept_as_answers_the_name_a_programs_conversations_are_kept_under() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    let kept = |talk: &Talk, program: &str| {
+        let asked = Query::KeptAs {
+            program: program.into(),
+        };
+        let Reply::KeptAs(kept) = talk.ask(asked) else {
+            panic!("KeptAs answers a name");
+        };
+        kept
+    };
+    assert_eq!(kept(&talk, ROOMS), ROOMS, "a name never renamed is its own");
+    renamed(&mut talk, ROOMS, RENAMED);
+    renamed(&mut talk, RENAMED, AGAIN);
+    assert_eq!(kept(&talk, AGAIN), ROOMS, "the name it runs under now");
+    assert_eq!(kept(&talk, ROOMS), ROOMS, "the name it is kept under");
+}
+
+#[test]
 fn a_view_matches_what_a_renamed_program_writes_by_the_name_it_is_kept_under() {
     let mut talk = Talk::with_room(Posting::Anyone);
     renamed(&mut talk, ROOMS, RENAMED);

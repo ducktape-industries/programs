@@ -684,6 +684,12 @@ pub(crate) fn renamed() -> Query {
     Query::Renamed { page: twenty() }
 }
 
+pub(crate) fn kept_as() -> Query {
+    Query::KeptAs {
+        program: "ducktape-industries/files".into(),
+    }
+}
+
 pub(crate) fn parts() -> Query {
     Query::Parts {
         resource: room(),

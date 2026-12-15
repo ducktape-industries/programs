@@ -4362,6 +4362,11 @@
               71,
               "HasPosted",
               "Query__HasPosted"
+            ],
+            [
+              72,
+              "KeptAs",
+              "Query__KeptAs"
             ]
           ]
         }
@@ -4945,6 +4950,21 @@
               [
                 "seqs",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KeptAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -6109,6 +6129,11 @@
               64,
               "HasPosted",
               "Reply__HasPosted"
+            ],
+            [
+              65,
+              "KeptAs",
+              "Reply__KeptAs"
             ]
           ]
         }
@@ -6416,6 +6441,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeptAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }

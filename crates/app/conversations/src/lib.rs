@@ -781,7 +781,7 @@ pub enum Query {
     PlaceOf { object: Resource } = 60,
     #[ask(Reply::Renamed(PageResponse<(String, Name)>))]
     #[reads(state::NAMES)]
-    #[tool_query(description = "A page of the renamed programs' names: a current name with the name its conversations are kept under (StoredAs, the first it had), and that kept name with the current one (Now). A client that builds conversations' keys or cursors itself (a view matching written keys, a sealed client naming its device group) builds them from the kept name.", example = examples::renamed)]
+    #[tool_query(description = "A page of the renamed programs' names: a current name with the name its conversations are kept under (StoredAs, the first it had), and that kept name with the current one (Now). A client that builds conversations' keys or cursors itself (a view matching written keys, a sealed client naming its device group) builds them from the kept name, which KeptAs answers for one program.", example = examples::renamed)]
     Renamed { page: PageRequest } = 61,
     #[ask(Reply::Newest(Vec<(Resource, u64, bool)>))]
     #[reads(state::HEADS, state::SEQ_PLACES, state::MESSAGES)]
@@ -862,6 +862,10 @@ pub enum Query {
         account: AccountNumber,
         resource: Resource,
     } = 71,
+    #[ask(Reply::KeptAs(::program::ProgramId))]
+    #[reads(state::NAMES)]
+    #[tool_query(description = "The name a program's conversations are kept under: the first name it had once conversations followed its renames, else the name asked. A client that keys conversations' places itself keys them by this name, so a key it wrote before a rename is the key it reads after one.", example = examples::kept_as)]
+    KeptAs { program: ::program::ProgramId } = 72,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -938,6 +942,7 @@ pub enum Reply {
     Hearers(PageResponse<Hearer>) = 62,
     LastResponders(PageResponse<LastResponder>) = 63,
     HasPosted(bool) = 64,
+    KeptAs(::program::ProgramId) = 65,
 }
 
 #[derive(

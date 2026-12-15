@@ -366,7 +366,9 @@ dropped); `saves_written(keys, account, stored)`, the account's saves taken or d
 stored)`, the rows written or reacted to in any place, each as (root key, seq), read again by
 `Quotes`. Every helper that matches written keys takes the `Stored` names `Renamed` answers
 (`view::stored`): it matches a renamed program's keys under the name its rows are kept under, and
-names resources and root keys as the program is now, as replies do.
+names resources and root keys as the program is now, as replies do. A client that keeps keys of its
+own across a rename (harness's bindings and owed answers) keys each place by the one name
+`Query::KeptAs { program }` answers: the name the program's conversations are kept under.
 
 ## What is meant for a reader
 

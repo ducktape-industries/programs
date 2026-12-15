@@ -709,6 +709,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Renamed(crate::state::NAMES.range(ctx, &page)?),
             vec![],
         ),
+        Query::KeptAs { program } => (Reply::KeptAs(crate::names::stored(ctx, &program)?), vec![]),
         Query::Wraps { resource, devices } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
