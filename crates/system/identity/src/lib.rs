@@ -191,6 +191,18 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("name", Value::Text(name.clone())),
             ],
         ),
+        Op::ForeignCard {
+            link,
+            account,
+            card,
+        } => (
+            "Foreign card".into(),
+            vec![
+                field("link", Value::Text(link.to_string())),
+                field("account", Value::Text(account.to_string())),
+                field("name", Value::Text(card.name.clone())),
+            ],
+        ),
         Op::PublishDeviceEntry {
             kind,
             program,
@@ -247,6 +259,7 @@ fn op_variants_only_append() {
             "Foreign",
             "PublishDeviceEntry",
             "RetireDeviceEntry",
+            "ForeignCard",
         ]
     );
 }
@@ -280,6 +293,8 @@ fn query_and_reply_variants_only_append() {
             "Removals",
             "Founder",
             "LinkPreviews",
+            "Being",
+            "HomeCard",
         ]
     );
     assert_eq!(
@@ -303,6 +318,8 @@ fn query_and_reply_variants_only_append() {
             "Devices",
             "Removals",
             "LinkPreviews",
+            "Being",
+            "HomeCard",
         ]
     );
 }

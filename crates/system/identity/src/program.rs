@@ -86,6 +86,11 @@ impl Program for Identity {
                 signature,
             ),
             Op::RetireDeviceEntry { program } => retire(ctx, program),
+            Op::ForeignCard {
+                link,
+                account,
+                card,
+            } => crate::rules::foreign_card(ctx, link, account, card),
         }
     }
 
@@ -194,6 +199,8 @@ impl Program for Identity {
                     account_label(ctx, path)
                 })?)
             }
+            Query::Being { number } => Reply::Being(crate::rules::being(ctx, number)?),
+            Query::HomeCard { number } => Reply::HomeCard(crate::rules::home_card(ctx, number)?),
         })
     }
 }

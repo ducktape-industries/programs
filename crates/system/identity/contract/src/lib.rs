@@ -45,6 +45,34 @@ pub enum Standing {
     Revoked,
 }
 
+/// What an account is to the people who see it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Being {
+    /// A person holding their own keys.
+    Person,
+    /// An agent, a program account, with its standing.
+    Agent { standing: Standing },
+    /// A program's own account.
+    Program,
+}
+
+/// The card a network gives other networks for one of its own accounts: what crosses a link.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct HomeCard {
+    pub name: String,
+    pub avatar: Option<BlobId>,
+    pub updated_at: u64,
+    pub being: Being,
+}
+
+/// What a foreign account's network last said of it beside its name and picture: what it is, and
+/// when its card changed there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Home {
+    pub being: Being,
+    pub updated_at: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Profile {
     pub number: AccountNumber,
@@ -203,6 +231,16 @@ pub enum Life {
     Revoked,
 }
 
+impl Life {
+    pub fn standing(&self) -> Standing {
+        match self {
+            Life::Active { .. } => Standing::Active,
+            Life::Suspended { .. } => Standing::Suspended,
+            Life::Revoked => Standing::Revoked,
+        }
+    }
+}
+
 impl Account {
     /// The keys that act as this account: none for a system account or a
     /// revoked program account.
@@ -246,11 +284,7 @@ impl Account {
             } => Kind::Program {
                 manager: *manager,
                 category: *category,
-                standing: match life {
-                    Life::Active { .. } => Standing::Active,
-                    Life::Suspended { .. } => Standing::Suspended,
-                    Life::Revoked => Standing::Revoked,
-                },
+                standing: life.standing(),
                 script: script.clone(),
             },
             Control::System { program } => Kind::System(program.clone()),
@@ -259,6 +293,33 @@ impl Account {
                 account: *account,
             },
         }
+    }
+
+    /// What this account is; none for another network's, which its card says (`Query::Being`).
+    pub fn being(&self) -> Option<Being> {
+        match &self.control {
+            Control::User { .. } => Some(Being::Person),
+            Control::Program {
+                category: Category::Agent,
+                life,
+                ..
+            } => Some(Being::Agent {
+                standing: life.standing(),
+            }),
+            Control::System { .. } => Some(Being::Program),
+            Control::Foreign { .. } => None,
+        }
+    }
+
+    /// The card other networks get for this account; none for another network's.
+    pub fn home_card(&self) -> Option<HomeCard> {
+        let being = self.being()?;
+        Some(HomeCard {
+            name: self.card.name.clone(),
+            avatar: self.card.avatar,
+            updated_at: self.card.updated_at,
+            being,
+        })
     }
 
     /// How others show this account.
@@ -396,6 +457,12 @@ pub enum Op {
     },
     #[tool_op(description = "Take one program's entry off the device record of the key that signs this frame, into the removal log; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
     RetireDeviceEntry { program: ProgramId },
+    #[tool_op(description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with the card that network's packet carries: its name, its picture, when it changed there and what it is (a person, an agent with its standing, or a program's own account). A card older at home than the one kept changes nothing. Its picture must be readable on this network, and identity holds it on the account's own line; a card naming a picture this network can't read is refused. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign_card)]
+    ForeignCard {
+        link: LinkId,
+        account: AccountNumber,
+        card: HomeCard,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -524,6 +591,14 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Being(Option<Being>))]
+    #[reads(tables::ACCOUNTS, tables::HOMES)]
+    #[tool_query(description = "What an account is: a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
+    Being { number: AccountNumber },
+    #[ask(Reply::HomeCard(Option<HomeCard>))]
+    #[reads(tables::ACCOUNTS)]
+    #[tool_query(description = "The card this network gives linked networks for one of its own accounts: its name, picture, when it changed and what it is; null for no account and for another network's.", example = examples::home_card)]
+    HomeCard { number: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -557,6 +632,8 @@ pub enum Reply {
         head: u64,
     },
     LinkPreviews(::store::labels::Labels),
+    Being(Option<Being>),
+    HomeCard(Option<HomeCard>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -642,10 +719,11 @@ mod tests {
 pub mod tables {
     use store::Map;
 
-    use crate::{Account, AccountNumber, Ownership};
+    use crate::{Account, AccountNumber, Home, Ownership};
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
     pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
+    pub const HOMES: Map<AccountNumber, Home> = Map::new("home/");
 }
 
 pub mod written {

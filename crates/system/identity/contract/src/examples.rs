@@ -2,7 +2,9 @@
 //! what an agent edits rather than build one from the schema.
 use ::program::Scheme;
 
-use crate::{Consent, DeviceKind, Op, Ownership, PageRequest, Query, Reference, Script};
+use crate::{
+    Being, Consent, DeviceKind, HomeCard, Op, Ownership, PageRequest, Query, Reference, Script,
+};
 
 fn key() -> Vec<u8> {
     vec![0; 32]
@@ -253,6 +255,27 @@ pub(crate) fn foreign_named() -> Query {
         after: None,
         limit: 8,
     }
+}
+
+pub(crate) fn foreign_card() -> Op {
+    Op::ForeignCard {
+        link: 1,
+        account: 18,
+        card: HomeCard {
+            name: "eddy".into(),
+            avatar: None,
+            updated_at: 0,
+            being: Being::Person,
+        },
+    }
+}
+
+pub(crate) fn being() -> Query {
+    Query::Being { number: 18 }
+}
+
+pub(crate) fn home_card() -> Query {
+    Query::HomeCard { number: 18 }
 }
 
 pub(crate) fn publish_device_entry() -> Op {

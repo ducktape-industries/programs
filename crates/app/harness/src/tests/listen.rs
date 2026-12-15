@@ -231,6 +231,13 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: "crosspond".into(),
+    };
+    world
+        .chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
     let chain = &world.chain;
     let thread = listening(&world);
     block(chain, 4);

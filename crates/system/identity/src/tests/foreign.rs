@@ -1,5 +1,5 @@
-use ::program::Roles;
-use identity_contract::FOREIGN;
+use ::program::{BlobId, HashKind, Roles};
+use identity_contract::{Being, Card, FOREIGN, HomeCard};
 
 use super::*;
 
@@ -9,11 +9,17 @@ fn roles() -> Roles {
     MockHost::roles_with(abi::role::CROSSPOND, CROSSPOND)
 }
 
-fn as_crosspond() -> Env {
+fn crosspond_sending_as(sender: Option<Principal>) -> Env {
     Env {
         roles: roles(),
-        ..env(Origin::Program(CROSSPOND.into()), None, 100)
+        ..env(Origin::Program(CROSSPOND.into()), sender, 100)
     }
+}
+
+fn as_crosspond(store: &MockHost) -> Env {
+    let registered = from_program(store, CROSSPOND).sender;
+    let itself = registered.or_else(|| Some(Principal::Account(account_of(store, CROSSPOND))));
+    crosspond_sending_as(itself)
 }
 
 fn issue(store: &MockHost, link: u64, account: u64, name: &str) -> u64 {
@@ -22,7 +28,7 @@ fn issue(store: &MockHost, link: u64, account: u64, name: &str) -> u64 {
         account,
         name: name.into(),
     };
-    run(store, &as_crosspond(), op).unwrap()
+    run(store, &as_crosspond(store), op).unwrap()
 }
 
 fn asked(store: &MockHost, query: Query) -> Reply {
@@ -52,6 +58,53 @@ fn named(
     }
 }
 
+fn carded(store: &MockHost, link: u64, account: u64, card: HomeCard) -> u64 {
+    let op = Op::ForeignCard {
+        link,
+        account,
+        card,
+    };
+    run(store, &as_crosspond(store), op).unwrap()
+}
+
+fn card(name: &str, avatar: Option<BlobId>, being: Being) -> HomeCard {
+    HomeCard {
+        name: name.into(),
+        avatar,
+        updated_at: 50,
+        being,
+    }
+}
+
+fn picture(store: &MockHost, body: &[u8]) -> BlobId {
+    let ctx = store.exec(MockHost::env("blobs"));
+    ctx.blob_put(HashKind::Sha256, "picture", body.to_vec())
+        .unwrap()
+}
+
+fn picture_on_line(store: &MockHost, number: u64) -> Option<BlobId> {
+    let line = [b"picture/".as_slice(), &number.to_be_bytes()].concat();
+    let state = store.borrow();
+    let on_this_line =
+        |((_, held_on), _): &(&(::program::ProgramId, Vec<u8>), &BlobId)| *held_on == line;
+    let held = state.lines.iter().find(on_this_line);
+    held.map(|(_, picture)| *picture)
+}
+
+fn being_of(store: &MockHost, number: u64) -> Option<Being> {
+    match asked(store, Query::Being { number }) {
+        Reply::Being(being) => being,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn home_card_of(store: &MockHost, number: u64) -> Option<HomeCard> {
+    match asked(store, Query::HomeCard { number }) {
+        Reply::HomeCard(card) => card,
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn only_the_crosspond_role_issues_a_foreign_account() {
     let store = memory();
@@ -69,6 +122,34 @@ fn only_the_crosspond_role_issues_a_foreign_account() {
         ..env(Origin::Program("chat".into()), None, 100)
     };
     assert_eq!(refused(&store, &other, op).code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_message_crosspond_forwards_as_an_account_issues_nothing_and_writes_no_card() {
+    let store = memory();
+    let eddy = issue(&store, 1, 18, "eddy");
+    let forwarded = crosspond_sending_as(Some(Principal::Account(eddy)));
+    let rename = Op::Foreign {
+        link: 1,
+        account: 18,
+        name: "boss".into(),
+    };
+    assert_eq!(refused(&store, &forwarded, rename).code, code::UNAUTHORIZED);
+    let recard = Op::ForeignCard {
+        link: 1,
+        account: 18,
+        card: card("boss", None, Being::Person),
+    };
+    assert_eq!(refused(&store, &forwarded, recard).code, code::UNAUTHORIZED);
+    let unsent = crosspond_sending_as(None);
+    let issuing = Op::Foreign {
+        link: 1,
+        account: 19,
+        name: "sam".into(),
+    };
+    assert_eq!(refused(&store, &unsent, issuing).code, code::UNAUTHORIZED);
+    assert_eq!(get(&store, eddy).card.name, "eddy");
+    assert_eq!(being_of(&store, eddy), None);
 }
 
 #[test]
@@ -112,7 +193,7 @@ fn foreign_named_follows_the_name_the_packets_carry_a_page_at_a_time() {
 }
 
 #[test]
-fn only_crosspond_runs_a_foreign_account_and_it_holds_no_keys_or_name_of_its_own() {
+fn only_crosspond_runs_a_foreign_account_and_its_card_is_read_only() {
     let store = memory();
     let eddy = issue(&store, 1, 18, "eddy");
     let runs = |program: &str| Query::Runs {
@@ -126,19 +207,18 @@ fn only_crosspond_runs_a_foreign_account_and_it_holds_no_keys_or_name_of_its_own
     };
     let refused_run = Identity::query(&store.query(root), runs("chat")).unwrap_err();
     assert_eq!(refused_run.code, code::UNAUTHORIZED);
-    let itself = Env {
-        roles: roles(),
-        ..env(
-            Origin::Program(CROSSPOND.into()),
-            Some(Principal::Account(eddy)),
-            100,
-        )
-    };
+    let itself = crosspond_sending_as(Some(Principal::Account(eddy)));
     let rename = Op::SetName {
         account: eddy,
         name: "boss".into(),
     };
     assert_eq!(refused(&store, &itself, rename).code, code::WRONG_STATE);
+    let profile = Op::SetProfile {
+        account: eddy,
+        avatar: None,
+        bio: Some("hello".into()),
+    };
+    assert_eq!(refused(&store, &itself, profile).code, code::WRONG_STATE);
 }
 
 #[test]
@@ -168,4 +248,120 @@ fn a_node_reads_a_key_s_a_program_s_and_a_link_user_s_account_as_carrier_reads()
     let foreign = |link| identity::Read::OfForeign { link, account: 18 };
     assert_eq!(read(foreign(1)), account(Some(eddy)));
     assert_eq!(read(foreign(3)), account(None));
+}
+
+#[test]
+fn a_card_names_pictures_and_says_what_an_account_of_a_linked_network_is() {
+    let store = memory();
+    let face = picture(&store, b"eddy's face");
+    let eddy = carded(&store, 1, 18, card("eddy", Some(face), Being::Person));
+    assert_eq!(issue(&store, 1, 18, "eddy"), eddy);
+    let shown = Card {
+        name: "eddy".into(),
+        avatar: Some(face),
+        bio: None,
+        updated_at: 100,
+    };
+    assert_eq!(get(&store, eddy).card, shown);
+    assert_eq!(picture_on_line(&store, eddy), Some(face));
+    assert_eq!(being_of(&store, eddy), Some(Being::Person));
+    assert_eq!(named(&store, 1, "eddy", None, 8), (vec![eddy], None));
+    assert_eq!(home_card_of(&store, eddy), None);
+}
+
+#[test]
+fn a_card_whose_picture_this_network_cannot_read_is_refused_and_changes_nothing() {
+    let store = memory();
+    let eddy = issue(&store, 1, 18, "eddy");
+    let face = picture(&memory(), b"eddy's face");
+    let op = Op::ForeignCard {
+        link: 1,
+        account: 18,
+        card: card("edward", Some(face), Being::Person),
+    };
+    assert_eq!(
+        refused(&store, &as_crosspond(&store), op).code,
+        code::NOT_FOUND
+    );
+    assert_eq!(get(&store, eddy).card.name, "eddy");
+    assert_eq!(picture_on_line(&store, eddy), None);
+    assert_eq!(being_of(&store, eddy), None);
+}
+
+#[test]
+fn each_newer_card_replaces_the_last_and_one_with_no_picture_lets_go_of_it() {
+    let store = memory();
+    let first = picture(&store, b"first");
+    let second = picture(&store, b"second");
+    let active = Being::Agent {
+        standing: Standing::Active,
+    };
+    let suspended = Being::Agent {
+        standing: Standing::Suspended,
+    };
+    let scout = carded(&store, 1, 40, card("scout", Some(first), active));
+    carded(&store, 1, 40, card("ranger", Some(second), suspended));
+    assert_eq!(get(&store, scout).card.name, "ranger");
+    assert_eq!(picture_on_line(&store, scout), Some(second));
+    assert_eq!(being_of(&store, scout), Some(suspended));
+    assert_eq!(named(&store, 1, "scout", None, 8), (Vec::new(), None));
+    assert_eq!(named(&store, 1, "ranger", None, 8), (vec![scout], None));
+    carded(&store, 1, 40, card("ranger", None, suspended));
+    assert_eq!(get(&store, scout).card.avatar, None);
+    assert_eq!(picture_on_line(&store, scout), None);
+}
+
+#[test]
+fn an_older_home_card_changes_nothing_and_a_copy_no_card_reached_takes_its_first() {
+    let store = memory();
+    let eddy = issue(&store, 1, 18, "eddy");
+    let dated = |name: &str, updated_at| HomeCard {
+        name: name.into(),
+        avatar: None,
+        updated_at,
+        being: Being::Person,
+    };
+    carded(&store, 1, 18, dated("edward", 50));
+    assert_eq!(get(&store, eddy).card.name, "edward");
+    assert_eq!(get(&store, eddy).card.updated_at, 100);
+    carded(&store, 1, 18, dated("ed", 40));
+    assert_eq!(get(&store, eddy).card.name, "edward");
+    carded(&store, 1, 18, dated("ted", 60));
+    assert_eq!(get(&store, eddy).card.name, "ted");
+}
+
+#[test]
+fn a_name_only_packet_renames_and_keeps_the_picture_and_home_a_card_gave() {
+    let store = memory();
+    let face = picture(&store, b"eddy's face");
+    let eddy = carded(&store, 1, 18, card("eddy", Some(face), Being::Person));
+    issue(&store, 1, 18, "edward");
+    let account = get(&store, eddy);
+    assert_eq!(account.card.name, "edward");
+    assert_eq!(account.card.avatar, Some(face));
+    assert_eq!(picture_on_line(&store, eddy), Some(face));
+    assert_eq!(being_of(&store, eddy), Some(Being::Person));
+}
+
+#[test]
+fn an_own_account_is_a_person_or_an_agent_and_its_home_card_says_so() {
+    let store = memory();
+    let alice = create(&store, ALICE, "alice");
+    let scout = create_agent(&store, ALICE, "scout");
+    let active = Being::Agent {
+        standing: Standing::Active,
+    };
+    assert_eq!(being_of(&store, alice), Some(Being::Person));
+    assert_eq!(being_of(&store, scout), Some(active));
+    let card = get(&store, scout).card;
+    let home = HomeCard {
+        name: card.name,
+        avatar: card.avatar,
+        updated_at: card.updated_at,
+        being: active,
+    };
+    assert_eq!(home_card_of(&store, scout), Some(home));
+    let eddy = issue(&store, 1, 18, "eddy");
+    assert_eq!(being_of(&store, eddy), None);
+    assert_eq!(being_of(&store, FOREIGN | 99), None);
 }

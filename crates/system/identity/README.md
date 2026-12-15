@@ -34,10 +34,31 @@ The removal log numbers, from 1, each record that went with its key (`RemoveKey`
 `Removals { after, limit }` reads it with its head. Programs whose MLS groups hold device leaves
 (chat, files) sweep it to mark the groups those devices sat in.
 
+## Accounts of linked networks
+
+A person or agent of a network linked through crosspond acts here as the account identity
+issues them, `FOREIGN | n`, one per link and remote account (`OfForeign`, `ForeignNamed`). Only
+the program bound to the crosspond role, acting as itself, issues one or writes its card; a
+message crosspond forwards as an account does neither. `Foreign { link, account, name }` serves
+a packet that carries only its sender's name: it renames the copy and keeps the rest of its
+card. `ForeignCard { link, account, card }` serves one that carries the account's `HomeCard`: its
+name, picture, when it changed there and its `Being`. A card older at home than the one kept
+(`HOMES`: the `Being` and home time of the last card taken) changes nothing; a copy no card
+reached yet takes its first whatever its time. The card's picture must be readable on this
+network: identity holds it on the account's own picture line, named by the account's number,
+and refuses a card naming one it can't read; a card with no picture lets go of the line. The
+copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName` and
+`SetProfile` refuse a foreign account.
+
+`Being { number }` says what an account is: a person, an agent with its standing, or a program's
+own account; for a foreign account, what its network's last card said, null before one came.
+`HomeCard { number }` is the card crosspond gives linked networks for one of this network's own
+accounts, and null for another network's.
+
 ## Reading what a block wrote
 
-The contract's `tables` names the rows `Get`, `List`, `Profile`, `Answers` and `Narrowed` read
-(`ACCOUNTS`, `ANSWERS`), and each declares them in `#[reads]`, so a view hears which identity
+The contract's `tables` names the rows `Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`
+and `HomeCard` read (`ACCOUNTS`, `ANSWERS`, `HOMES`), and each declares them in `#[reads]`, so a view hears which identity
 blocks moved them. `written::accounts(keys)` names the accounts whose record a block wrote, each
 read again by `Get`; `written::answers(keys)` names the program accounts whose narrowing it set
 or dropped, each read again by `Answers` (no row answers anyone).

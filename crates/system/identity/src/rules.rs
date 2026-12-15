@@ -17,7 +17,7 @@ use crate::{
     Reference, RemovalAgreement, Reply, Script, Status,
 };
 
-pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS};
+pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, HOMES};
 pub(crate) const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
@@ -401,48 +401,163 @@ pub(crate) fn foreign(
     account: AccountNumber,
     name: String,
 ) -> Result<(), Error> {
+    crosspond_as_itself(ctx)?;
+    let number = issued(ctx, link, account)?;
+    let held = ACCOUNTS.get(ctx, &number)?;
+    let named = held.as_ref().is_some_and(|held| held.card.name == name);
+    if !named {
+        let updated_at = ctx.env().time;
+        let card = match &held {
+            Some(held) => Card {
+                name,
+                updated_at,
+                ..held.card.clone()
+            },
+            None => Card {
+                name,
+                avatar: None,
+                bio: None,
+                updated_at,
+            },
+        };
+        keep_foreign(ctx, link, account, number, held, card);
+    }
+    ctx.set_return_data(abi::encode(&number));
+    Ok(())
+}
+
+pub(crate) fn foreign_card(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    home: crate::HomeCard,
+) -> Result<(), Error> {
+    crosspond_as_itself(ctx)?;
+    let number = issued(ctx, link, account)?;
+    let kept = HOMES.get(ctx, &number)?;
+    let older_than_kept = kept.is_some_and(|kept| home.updated_at < kept.updated_at);
+    if !older_than_kept {
+        take_card(ctx, link, account, number, kept, home)?;
+    }
+    ctx.set_return_data(abi::encode(&number));
+    Ok(())
+}
+
+fn take_card(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    number: AccountNumber,
+    kept: Option<crate::Home>,
+    home: crate::HomeCard,
+) -> Result<(), Error> {
+    match home.avatar {
+        Some(picture) => ctx.blob_hold_on(picture, picture_line(number))?,
+        None => ctx.blob_release_lines(picture_line(number)),
+    }
+    let held = ACCOUNTS.get(ctx, &number)?;
+    let shown = Card {
+        name: home.name,
+        avatar: home.avatar,
+        bio: None,
+        updated_at: ctx.env().time,
+    };
+    let shows_it_already = held.as_ref().is_some_and(|held| {
+        let unchanged = Card {
+            updated_at: held.card.updated_at,
+            ..shown.clone()
+        };
+        held.card == unchanged
+    });
+    if !shows_it_already {
+        keep_foreign(ctx, link, account, number, held, shown);
+    }
+    let at_home = crate::Home {
+        being: home.being,
+        updated_at: home.updated_at,
+    };
+    if kept != Some(at_home) {
+        HOMES.put(ctx, &number, &at_home);
+    }
+    Ok(())
+}
+
+pub(crate) fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<crate::Being>, Error> {
+    let Some(account) = ACCOUNTS.get(ctx, &number)? else {
+        return Ok(None);
+    };
+    match account.being() {
+        Some(being) => Ok(Some(being)),
+        None => Ok(HOMES.get(ctx, &number)?.map(|home| home.being)),
+    }
+}
+
+pub(crate) fn home_card(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<crate::HomeCard>, Error> {
+    Ok(ACCOUNTS
+        .get(ctx, &number)?
+        .and_then(|account| account.home_card()))
+}
+
+fn crosspond_as_itself(ctx: &ExecCtx) -> Result<(), Error> {
     let env = ctx.env();
     let crosspond = env.role(abi::role::CROSSPOND).ok();
     let from_crosspond =
         matches!(&env.origin, Origin::Program(program) if Some(program) == crosspond);
-    if !from_crosspond {
+    let its_own_account = match crosspond {
+        Some(program) => OF_PROGRAM.get(ctx, program)?,
+        None => None,
+    };
+    let as_itself = its_own_account
+        .is_some_and(|number| env.sender == Some(::program::Principal::Account(number)));
+    let issuing = from_crosspond && as_itself;
+    if !issuing {
         return Err(unauthorized(
-            "only the program bound to the crosspond role issues a foreign account",
+            "only the program bound to the crosspond role, acting as itself, issues a foreign account or writes its card",
         ));
     }
+    Ok(())
+}
+
+fn issued(ctx: &ExecCtx, link: LinkId, account: AccountNumber) -> Result<AccountNumber, Error> {
     let key = (link, account);
-    let number = match OF_FOREIGN.get(ctx, &key)? {
-        Some(number) => number,
-        None => {
-            let next = NEXT_FOREIGN.get(ctx)?.unwrap_or(1);
-            NEXT_FOREIGN.put(ctx, &(next + 1));
-            let number = FOREIGN | next;
-            OF_FOREIGN.put(ctx, &key, &number);
-            number
-        }
-    };
-    let held = ACCOUNTS.get(ctx, &number)?;
-    let named = held.as_ref().is_some_and(|held| held.card.name == name);
-    if !named {
+    if let Some(number) = OF_FOREIGN.get(ctx, &key)? {
+        return Ok(number);
+    }
+    let next = NEXT_FOREIGN.get(ctx)?.unwrap_or(1);
+    NEXT_FOREIGN.put(ctx, &(next + 1));
+    let number = FOREIGN | next;
+    OF_FOREIGN.put(ctx, &key, &number);
+    Ok(number)
+}
+
+fn keep_foreign(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    number: AccountNumber,
+    held: Option<Account>,
+    card: Card,
+) {
+    let renamed = held.as_ref().is_none_or(|held| held.card.name != card.name);
+    if renamed {
         if let Some(held) = &held {
             FOREIGN_NAMED.remove(ctx, &(link, held.card.name.clone(), number));
         }
-        FOREIGN_NAMED.insert(ctx, &(link, name.clone(), number));
-        let card = Card {
-            name,
-            avatar: None,
-            bio: None,
-            updated_at: env.time,
-        };
-        let row = Account {
-            number,
-            card,
-            control: Control::Foreign { link, account },
-        };
-        ACCOUNTS.put(ctx, &number, &row);
+        FOREIGN_NAMED.insert(ctx, &(link, card.name.clone(), number));
     }
-    ctx.set_return_data(abi::encode(&number));
-    Ok(())
+    let row = Account {
+        number,
+        card,
+        control: Control::Foreign { link, account },
+    };
+    ACCOUNTS.put(ctx, &number, &row);
+}
+
+fn picture_line(number: AccountNumber) -> Vec<u8> {
+    [b"picture/".as_slice(), &number.to_be_bytes()].concat()
 }
 
 pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
@@ -890,6 +1005,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AddKey { .. }
         | Op::AddReaderKey { .. }
         | Op::Foreign { .. }
+        | Op::ForeignCard { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
         | Op::RemoveKey { .. } => Vec::new(),
@@ -983,13 +1099,18 @@ pub(crate) fn foreign_named(
     Ok(Reply::Numbers { numbers, next })
 }
 
-pub(crate) fn set_name(ctx: &ExecCtx, number: AccountNumber, name: String) -> Result<(), Error> {
-    let mut account = editable(ctx, number)?;
+fn card_editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error> {
+    let account = editable(ctx, number)?;
     if let Control::Foreign { .. } = account.control {
         return Err(wrong_state(
-            "a foreign account goes by the name its network's packets carry",
+            "a foreign account shows the card its network's packets carry",
         ));
     }
+    Ok(account)
+}
+
+pub(crate) fn set_name(ctx: &ExecCtx, number: AccountNumber, name: String) -> Result<(), Error> {
+    let mut account = card_editable(ctx, number)?;
     account.card.name = named(name)?;
     save(ctx, account);
     Ok(())
@@ -1001,7 +1122,7 @@ pub(crate) fn set_profile(
     avatar: Option<abi::BlobId>,
     bio: Option<String>,
 ) -> Result<(), Error> {
-    let mut account = editable(ctx, number)?;
+    let mut account = card_editable(ctx, number)?;
     account.card.avatar = avatar;
     account.card.bio = bio
         .map(|bio| bio.trim().to_owned())

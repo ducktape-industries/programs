@@ -53,6 +53,62 @@
       }
     ],
     [
+      "Being",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Person",
+              "Being__Person"
+            ],
+            [
+              1,
+              "Agent",
+              "Being__Agent"
+            ],
+            [
+              2,
+              "Program",
+              "Being__Program"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Being__Agent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Being__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Being__Program",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -370,6 +426,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HomeCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "avatar",
+                "Option<BlobId>"
+              ],
+              [
+                "updated_at",
+                "u64"
+              ],
+              [
+                "being",
+                "Being"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -710,6 +793,11 @@
               21,
               "RetireDeviceEntry",
               "Op__RetireDeviceEntry"
+            ],
+            [
+              22,
+              "ForeignCard",
+              "Op__ForeignCard"
             ]
           ]
         }
@@ -816,6 +904,29 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ForeignCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "card",
+                "HomeCard"
               ]
             ]
           }
@@ -1124,6 +1235,26 @@
       }
     ],
     [
+      "Option<Being>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Being"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -1158,6 +1289,26 @@
               1,
               "Some",
               "Device"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<HomeCard>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "HomeCard"
             ]
           ]
         }
@@ -1682,6 +1833,16 @@
               23,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              24,
+              "Being",
+              "Query__Being"
+            ],
+            [
+              25,
+              "HomeCard",
+              "Query__HomeCard"
             ]
           ]
         }
@@ -1695,6 +1856,21 @@
             "named_fields": [
               [
                 "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Being",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
                 "u64"
               ]
             ]
@@ -1813,6 +1989,21 @@
               ],
               [
                 "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HomeCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
                 "u64"
               ]
             ]
@@ -2301,6 +2492,16 @@
               17,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              18,
+              "Being",
+              "Reply__Being"
+            ],
+            [
+              19,
+              "HomeCard",
+              "Reply__HomeCard"
             ]
           ]
         }
@@ -2337,6 +2538,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Ownership>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Being",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Being>"
             ]
           }
         }
@@ -2385,6 +2598,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HomeCard",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<HomeCard>"
             ]
           }
         }
@@ -2563,6 +2788,10 @@
               ],
               [
                 "Foreign",
+                "u64"
+              ],
+              [
+                "ForeignCard",
                 "u64"
               ]
             ]
