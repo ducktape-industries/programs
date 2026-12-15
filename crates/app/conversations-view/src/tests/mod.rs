@@ -14,6 +14,7 @@ use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod attachments;
 mod cards;
+mod debug;
 mod frame;
 mod gates;
 mod held;
@@ -74,6 +75,7 @@ struct Talk {
     replies: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
+    busy: Option<conversations::Holder>,
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
 }
 
@@ -85,6 +87,7 @@ impl Talk {
             replies: Rc::default(),
             sealing: Rc::default(),
             posted: Rc::default(),
+            busy: None,
             switches: Rc::default(),
         }
     }
@@ -151,7 +154,7 @@ impl Talk {
             Query::Attached { .. } => Reply::Attached(None),
             Query::Saved { .. } => Reply::Saved(page(Vec::new())),
             Query::SavedIn { .. } => Reply::SavedIn(page(Vec::new())),
-            Query::Busy { .. } => Reply::Busy(None),
+            Query::Busy { .. } => Reply::Busy(self.busy.clone()),
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
@@ -210,6 +213,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
     cx.host()
         .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
     let _ = cx.host().stream::<view::methods::LiveTracks>();
+    let _ = cx.host().stream::<view::methods::HostDebug>();
     let _ = cx.host().stream::<view::methods::FramingGiven>();
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     let _ = cx.host().stand::<harness::Harness>();
@@ -219,19 +223,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
             harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
             _ => panic!("unexpected harness question"),
         });
-    cx.host().handle::<Ask<Identity>>(|query| match query {
-        identity::Query::List { .. } => Ok(identity::Reply::Accounts(identity::PageResponse {
-            height: 1,
-            items: vec![person(7, "eddy"), person(8, "ada")],
-            next: None,
-        })),
-        identity::Query::Narrowed { .. } => Ok(identity::Reply::Narrowed(identity::PageResponse {
-            height: 1,
-            items: Vec::new(),
-            next: None,
-        })),
-        query => panic!("unexpected identity query: {query:?}"),
-    });
+    roster(cx, vec![person(7, "eddy"), person(8, "ada")]);
     cx.host().handle::<Ask<ownership::Ownership>>(|query| {
         Ok(match query {
             ownership::Query::Record { .. } => ownership::Reply::Record(None),
@@ -247,6 +239,22 @@ fn empty<T>() -> harness::PageResponse<T> {
         items: Vec::new(),
         next: None,
     }
+}
+
+fn roster(cx: &mut TestAppContext, accounts: Vec<identity::Account>) {
+    cx.host().handle::<Ask<Identity>>(move |query| match query {
+        identity::Query::List { .. } => Ok(identity::Reply::Accounts(identity::PageResponse {
+            height: 1,
+            items: accounts.clone(),
+            next: None,
+        })),
+        identity::Query::Narrowed { .. } => Ok(identity::Reply::Narrowed(identity::PageResponse {
+            height: 1,
+            items: Vec::new(),
+            next: None,
+        })),
+        query => panic!("unexpected identity query: {query:?}"),
+    });
 }
 
 fn person(number: u64, name: &str) -> identity::Account {

@@ -38,7 +38,7 @@ pub(super) fn sheet(
         .id("chat-actions")
         .flex()
         .flex_col()
-        .child(head(message, theme, ladder))
+        .child(head(chat, message, theme, ladder))
         .children(
             chat.offered(pane, message.seq)
                 .react
@@ -108,12 +108,18 @@ pub(super) fn reactors(
     )
 }
 
-fn head(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn head(
+    chat: &Conversation,
+    message: &ChatMessage,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let when = message.time.map(design::clock);
+    let block = chat.post_debug.block(message.height);
     let about = [
         Some(message.author.clone()),
         when,
-        Some(format!("block {}", message.height)),
+        block.map(|height| format!("block {height}")),
     ]
     .into_iter()
     .flatten()

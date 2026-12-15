@@ -296,13 +296,12 @@ fn rows(
                     Some(draft) => {
                         let seen: &Conversation = chat;
                         let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
+                        let look = (&theme, &ladder);
                         let held = held.map(|holder| {
-                            let said = crate::words::since(holder.height);
-                            super::answering::hold(seen, pane, said, (&theme, &ladder), cx)
+                            super::answering::hold(seen, pane, holder, None, look, cx)
                         });
                         let face = message::still_face(seen, &draft.author, cx, &theme);
                         let frame = |row: Stateful<Div>| row.px_4();
-                        let look = (&theme, &ladder);
                         super::answering::row(seen, draft, look, frame, face, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {

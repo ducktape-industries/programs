@@ -116,12 +116,13 @@ pub(crate) fn doing(what: &str) -> String {
     format!("{what}…")
 }
 
-pub(crate) fn busy(name: &str, height: u64) -> String {
-    format!("{name} is answering here since block {height}")
-}
-
-pub(crate) fn since(height: u64) -> String {
-    format!("since block {height}")
+pub(crate) fn busy(name: Option<&str>, height: Option<u64>) -> String {
+    match (name, height) {
+        (Some(name), Some(height)) => format!("{name} is answering here since block {height}"),
+        (Some(name), None) => answering(name),
+        (None, Some(height)) => format!("since block {height}"),
+        (None, None) => "Answering here".to_owned(),
+    }
 }
 
 pub(crate) const BREAK: &str = "Break";

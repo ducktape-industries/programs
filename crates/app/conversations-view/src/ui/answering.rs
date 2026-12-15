@@ -94,17 +94,19 @@ pub(crate) fn busy(
     frame: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
-    let said = words::busy(&name(chat, &holder.principal), holder.height);
-    frame(hold(chat, pane, said, (theme, ladder), cx)).into_any_element()
+    let who = name(chat, &holder.principal);
+    frame(hold(chat, pane, holder, Some(&who), (theme, ladder), cx)).into_any_element()
 }
 
 pub(crate) fn hold(
     chat: &Conversation,
     pane: Pane,
-    said: String,
+    holder: &Holder,
+    who: Option<&str>,
     (theme, ladder): (&Theme, &Ladder),
     cx: &mut Context<Conversation>,
 ) -> Stateful<Div> {
+    let said = words::busy(who, chat.post_debug.block(holder.height));
     let (id, thread) = match pane {
         Pane::Timeline => ("chat-busy-timeline", None),
         Pane::Thread(root) => ("chat-busy-thread", Some(root)),

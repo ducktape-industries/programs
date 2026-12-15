@@ -10,11 +10,7 @@ use identity::Identity;
 impl Conversation {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
         cx.follow::<HostDebug>((), |chat, item, cx| {
-            let enabled = item.unwrap_or(false);
-            if chat.post_debug.enabled != enabled {
-                chat.post_debug.enabled = enabled;
-                cx.notify();
-            }
+            chat.set_debug(item.unwrap_or(false), cx);
         })
         .detach();
         cx.follow::<view::methods::WatchKey>((), |chat, key, cx| match key {

@@ -1,15 +1,35 @@
-//! Debug-only diagnostics belong to the recorded message, not its author's current setup.
+//! The conversation's debug setting controls block metadata and recorded agent diagnostics.
 use crate::Conversation;
 use crate::message::ChatMessage;
 use view::design::Ladder;
 use view::prelude::*;
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct PostDebug {
-    pub enabled: bool,
+    enabled: bool,
+}
+
+impl PostDebug {
+    pub(crate) fn block(self, height: u64) -> Option<u64> {
+        (self.enabled && height > 0).then_some(height)
+    }
 }
 
 impl Conversation {
+    pub(crate) fn set_debug(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.post_debug.enabled == enabled {
+            return;
+        }
+        self.post_debug.enabled = enabled;
+        for pane in self.panes() {
+            let cursor = self.cursor_mut(pane);
+            cursor.cell = 0;
+            cursor.controls.clear();
+            cursor.controls_of = None;
+        }
+        cx.notify();
+    }
+
     pub(crate) fn post_debug_line(&self, message: &ChatMessage) -> Option<String> {
         let visible =
             self.post_debug.enabled && message.agent && !message.pending && !message.deleted;

@@ -176,6 +176,7 @@ fn answering_under(chat: &Conversation, pane: Pane, seq: u64) -> Vec<String> {
 
 #[derive(PartialEq)]
 pub(crate) struct Shared {
+    debug: crate::post_debug::PostDebug,
     names: Option<Names>,
     writable: bool,
     chain: String,
@@ -187,6 +188,7 @@ pub(crate) struct Shared {
 impl Shared {
     pub(crate) fn of(chat: &Conversation) -> std::rc::Rc<Self> {
         std::rc::Rc::new(Self {
+            debug: chat.post_debug,
             names: chat.names.ready().cloned(),
             writable: chat.may_write(),
             chain: chat.session.chain_id.clone(),
@@ -683,15 +685,7 @@ fn content(
     ladder: &Ladder,
 ) -> AnyElement {
     let header = match message.show_author {
-        true => Some(header(
-            &message,
-            chat.is_saved(message.seq),
-            pane,
-            cells,
-            cx,
-            theme,
-            ladder,
-        )),
+        true => Some(header(chat, &message, pane, cells, cx, theme, ladder)),
         false => None,
     };
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
@@ -1017,8 +1011,8 @@ fn replies(
 }
 
 fn header(
+    chat: &Conversation,
     message: &ChatMessage,
-    saved: bool,
     pane: Pane,
     cells: &mut Cells,
     cx: &mut Context<Conversation>,
@@ -1070,6 +1064,7 @@ fn header(
             background,
         ));
     }
+    let block = chat.post_debug.block(message.height);
     if let Some(time) = message.time {
         let clock = design::clock(time);
         header = header.child(
@@ -1078,17 +1073,17 @@ fn header(
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
                 .whitespace_nowrap()
-                .child(match message.height > 0 {
-                    true => format!("{clock} ·"),
-                    false => clock,
+                .child(match block {
+                    Some(_) => format!("{clock} ·"),
+                    None => clock,
                 }),
         );
     }
-    if message.height > 0 {
-        let href = crate::links::block_link(message.height);
+    if let Some(height) = block {
+        let href = crate::links::block_link(height);
         let active = cells.push(Control::Height(href.clone()));
         let id = format!("chat-message-{}-height", message.id);
-        let label = format!("block {}", design::grouped(message.height));
+        let label = format!("block {}", design::grouped(height));
         let link = design::link(id.clone(), label.clone(), href, ladder, theme)
             .aria_label(format!("Open {label} in Explorer"));
         header = header.child(cell(
@@ -1097,7 +1092,7 @@ fn header(
             design::item(link, view::Role::Link, active),
         ));
     }
-    if saved {
+    if chat.is_saved(message.seq) {
         header = header.child(crate::saved::saved_mark(&message.id, theme, ladder));
     }
     header.into_any_element()

@@ -120,6 +120,14 @@ the reader opened keeps its root and the rows between it and the window; a comme
 keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
 a session.
 
+## Block numbers
+
+The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a
+recorded block number: beside the time as an Explorer link on desktop, in the message actions
+on a phone, and on the line that says who is answering. Switching modes updates the open
+conversation, including posts by people. The time, answering status and Break action do not
+depend on debug mode.
+
 ## Agent marks
 
 While an agent works in the conversation, a small mark under the text of the message it answers
