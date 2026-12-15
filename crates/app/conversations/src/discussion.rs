@@ -1,6 +1,6 @@
 //! The discussion each message is said in and who takes part in it, one fact for every place:
-//! a thread, or the top level of a place that uses no threads. The turn, attribution and the
-//! readers of who follows a thread all read it from here.
+//! a thread, or the top level of a place that uses no threads. Attribution and the readers of who
+//! follows a thread read it from here.
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
 
 use crate::attributed::mentioned;
@@ -35,11 +35,6 @@ pub(crate) fn uses_threads(ctx: &QueryCtx, root_key: &str) -> Result<bool, Error
 
 pub(crate) fn of(ctx: &QueryCtx, row: &MsgRow) -> Result<Discussion, Error> {
     Ok(Discussion::of_row(row, uses_threads(ctx, &row.root_key)?))
-}
-
-pub(crate) fn in_room(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
-    let said_at_the_top_level = row.thread.is_none();
-    Ok(said_at_the_top_level && uses_threads(ctx, &row.root_key)?)
 }
 
 pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {

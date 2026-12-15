@@ -4,16 +4,12 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract as role;
-use serde::{Deserialize, Serialize};
 
-use crate::state::{
-    FOLLOWING, LAST_RESPONDERS, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING,
-};
+use crate::state::{FOLLOWING, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING};
 use crate::{
-    AccountChoice, AccountNumber, Address, Followed, MsgRow, Notices, PageRequest, PageResponse,
-    Principal, Resource,
+    AccountChoice, AccountNumber, Followed, MsgRow, Notices, PageRequest, PageResponse, Principal,
+    Resource,
 };
 
 pub(crate) fn resources<T>(
@@ -220,99 +216,6 @@ pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
         crate::order::note_posted_in(ctx, account, &crate::state::seq_key(&row.root_key));
     }
     crate::discussion::note(ctx, row)
-}
-
-pub(crate) fn author_kind(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<role::Kind>, Error> {
-    match row.author {
-        Principal::Account(author) => kind(ctx, author),
-        Principal::Root => Ok(None),
-    }
-}
-
-pub(crate) fn responded(
-    ctx: &ExecCtx,
-    row: &MsgRow,
-    author: Option<&role::Kind>,
-) -> Result<(), Error> {
-    let Principal::Account(agent) = row.author else {
-        return Ok(());
-    };
-    let by_agent = matches!(author, Some(role::Kind::Program { .. }));
-    if !by_agent {
-        return Ok(());
-    }
-    let discussion = crate::discussion::of(ctx, row)?;
-    hold(ctx, row, discussion.thread, agent)?;
-    if crate::discussion::in_room(ctx, row)? {
-        hold(ctx, row, None, agent)?;
-    }
-    Ok(())
-}
-
-pub(crate) fn tagged(ctx: &ExecCtx, row: &MsgRow, agent: AccountNumber) -> Result<(), Error> {
-    let discussion = crate::discussion::of(ctx, row)?;
-    hold(ctx, row, discussion.thread, agent)
-}
-
-fn hold(
-    ctx: &ExecCtx,
-    row: &MsgRow,
-    thread: Option<u64>,
-    agent: AccountNumber,
-) -> Result<(), Error> {
-    let part = (row.root_key.clone(), thread);
-    let newest = (LAST_RESPONDERS.get(ctx, &part)?).is_none_or(|(_, seq)| seq < row.seq);
-    if newest {
-        LAST_RESPONDERS.put(ctx, &part, &(agent, row.seq));
-    }
-    Ok(())
-}
-
-pub(crate) fn last_responder(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<AccountNumber>, Error> {
-    let part = (row.root_key.clone(), row.thread);
-    Ok(LAST_RESPONDERS.get(ctx, &part)?.map(|(agent, _)| agent))
-}
-
-/// The agent that last answered a place: its address, the thread it answered in (none for the
-/// top level) and the seq of the message that made it so.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct LastResponder {
-    pub at: Address,
-    pub thread: Option<u64>,
-    pub agent: AccountNumber,
-    pub seq: u64,
-}
-
-pub(crate) fn last_responders(
-    ctx: &QueryCtx,
-    page: &PageRequest,
-) -> Result<PageResponse<LastResponder>, Error> {
-    let rows = LAST_RESPONDERS.range(ctx, page)?;
-    let items = (rows.items.into_iter())
-        .filter_map(|((root_key, thread), (agent, seq))| {
-            Some(LastResponder {
-                at: Address::of_root_key(&root_key)?,
-                thread,
-                agent,
-                seq,
-            })
-        })
-        .collect();
-    Ok(PageResponse {
-        height: rows.height,
-        items,
-        next: rows.next,
-    })
 }
 
 pub(crate) fn followed(

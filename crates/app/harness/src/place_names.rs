@@ -112,18 +112,6 @@ pub(crate) fn reply(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
         }
         Reply::Place(at) => Reply::Place(at.map(|at| address(ctx, at)).transpose()?),
         Reply::Linked(Some((at, seq))) => Reply::Linked(Some((resource(ctx, at)?, seq))),
-        Reply::Owed(Some(mut owed)) => {
-            owed.at = address(ctx, owed.at)?;
-            Reply::Owed(Some(owed))
-        }
-        Reply::LastResponders(page) => {
-            let mut items = Vec::new();
-            for mut last in page.items {
-                last.at = address(ctx, last.at)?;
-                items.push(last);
-            }
-            Reply::LastResponders(PageResponse { items, ..page })
-        }
         other => other,
     })
 }

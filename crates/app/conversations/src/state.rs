@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use mls_groups::{
     ACCOUNT_KEYS, ACCOUNT_UPLOADS, COMMITS, GROUPS, KEY_PACKAGES, SWEPT, WELCOMES,
 };
-use store::{Item, Kind, Map, Owned, Set};
+use store::{Kind, Map, Owned, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
 
@@ -37,19 +37,12 @@ pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
 pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
 pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
 pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
-pub const LAST_RESPONDERS: Map<(RootKey, Option<Seq>), (AccountNumber, Seq)> =
-    Map::new("last-responder/");
-pub const TURNS: Map<(RootKey, Seq), Vec<AccountNumber>> = Map::new("turn/");
-pub const OWED_NEXT: Item<u64> = Item::new("owed-next");
-pub const OWED: Map<(AccountNumber, u64), crate::owed::Owed> = Map::new("owed/");
-pub const OWED_AT: Map<(RootKey, RootKey, Seq, AccountNumber), u64> = Map::new("owed-at/");
 pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("taking-part/");
 
 pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
 pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
 pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
 pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
-pub const ANSWERING: Map<(RootKey, Option<Seq>, AccountNumber), u64> = Map::new("answering/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const POST_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("post-watcher/");
 pub const NAMES: Map<ProgramId, crate::names::Name> = Map::new("program-name/");
@@ -89,16 +82,16 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ANSWERED.table(),
     LISTENERS.table(),
     POSTED.table(),
-    LAST_RESPONDERS.table(),
-    TURNS.table(),
-    OWED_NEXT.table(),
-    OWED.table(),
-    OWED_AT.table(),
+    crate::retired::LAST_RESPONDERS.table(),
+    crate::retired::TURNS.table(),
+    crate::retired::OWED_NEXT.table(),
+    crate::retired::OWED.table(),
+    crate::retired::OWED_AT.table(),
     TAKING_PART.table(),
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),
-    ANSWERING.table(),
+    crate::retired::ANSWERING.table(),
     PLACE_WATCHERS.table(),
     POST_WATCHERS.table(),
     NAMES.table(),

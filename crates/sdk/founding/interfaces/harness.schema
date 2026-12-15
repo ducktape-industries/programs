@@ -2784,33 +2784,6 @@
       }
     ],
     [
-      "Floor",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "tagged",
-                "Vec<u64>"
-              ],
-              [
-                "said_to",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Flow",
       {
         "enum": {
@@ -3694,68 +3667,6 @@
               [
                 "body",
                 "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Held",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "root",
-                "Option<u64>"
-              ],
-              [
-                "envelope",
-                "Envelope"
-              ],
-              [
-                "held_by",
-                "Option<u64>"
-              ],
-              [
-                "closed",
-                "Option<Closed>"
-              ],
-              [
-                "asked",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "HeldTag",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "text",
-                "String"
               ]
             ]
           }
@@ -13751,14 +13662,6 @@
                 "Listed"
               ],
               [
-                "floor/",
-                "Floor"
-              ],
-              [
-                "held-tag/",
-                "Vec<HeldTag>"
-              ],
-              [
                 "network-context/",
                 "ContextRoot"
               ],
@@ -13937,14 +13840,6 @@
               [
                 "inherited-tally-at",
                 "Option<(u64, u64, Tally)>"
-              ],
-              [
-                "stall-told/",
-                "u64"
-              ],
-              [
-                "owed-held/",
-                "Held"
               ],
               [
                 "taken-over",
@@ -16151,19 +16046,6 @@
       {
         "sequence": {
           "elements": "HeardInput",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<HeldTag>",
-      {
-        "sequence": {
-          "elements": "HeldTag",
           "length_range": {
             "end": 4294967295,
             "start": 0

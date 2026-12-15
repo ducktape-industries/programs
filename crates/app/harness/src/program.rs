@@ -31,9 +31,7 @@ impl Program for Harness {
             deliver: attributed_as(),
         };
         ctx.emit(attribution::PROGRAM, &register, ::program::Reply::None);
-        crate::take_over::watch_posts(ctx);
-        let nothing_to_take_over = (crate::take_over::Stage::Done, None);
-        crate::take_over::TAKEN_OVER.put(ctx, &nothing_to_take_over);
+        crate::posted::watch_posts(ctx);
         Ok(())
     }
 
@@ -360,7 +358,10 @@ impl Awaiting for Harness {
                 let agent = ctx.sender_account()?;
                 crate::owed::marked(&ctx, agent, &at, seq)
             }
-            Op::TakeOverTurns { limit } => crate::take_over::take_over(&ctx, limit).await,
+            Op::TakeOverTurns { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses TakeOverTurns: it took the turn over from conversations once, and harness alone keeps it",
+            )),
             Op::Covers {
                 resource,
                 place,

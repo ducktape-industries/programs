@@ -1,6 +1,6 @@
 //! What conversations tells attribution as a message is posted, edited or deleted: who it is for
-//! (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's concerns,
-//! and who takes its turn), none where they turned it off (a direct room's agent aside), who watches.
+//! (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's concerns),
+//! none where they turned it off (a direct room's agent aside), and who watches.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
@@ -8,10 +8,8 @@ use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{PageRequest, PageResponse};
 
-use crate::hearing::Hearing;
 use crate::listen::{InRoom, in_room, listeners, manager, watchers};
-use crate::state::{MESSAGE_IDS, TURNS, message};
-use crate::turn::{Hears, Said, Who};
+use crate::state::{MESSAGE_IDS, message};
 use crate::{AccountNumber, Block, Kind, Mark, MsgRow, Principal, RoomMention};
 
 pub const MESSAGE: &str = "message";
@@ -24,7 +22,6 @@ pub const CHANNEL: &str = "channel";
 pub const HERE: &str = "here";
 pub const NOTICE: &str = "notice";
 pub const REACTION: &str = "reaction";
-pub const TURN: &str = "turn";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Reacted {
@@ -50,20 +47,6 @@ pub fn room_mentions(blocks: &[Block]) -> impl Iterator<Item = RoomMention> + '_
             Mark::RoomMention(mention) => Some(*mention),
             _ => None,
         })
-}
-
-fn tagged(row: &MsgRow) -> Vec<AccountNumber> {
-    let named: Vec<AccountNumber> = match row.notice() {
-        Some(notice) => notice.concerns.clone(),
-        None => mentioned(&row.blocks).collect(),
-    };
-    let mut tags = Vec::new();
-    for account in named {
-        if !tags.contains(&account) {
-            tags.push(account);
-        }
-    }
-    tags
 }
 
 pub fn calls_agents(row: &MsgRow) -> bool {
@@ -171,8 +154,7 @@ pub(crate) fn report(
     old: Option<&MsgRow>,
     row: &MsgRow,
 ) -> Result<(), Error> {
-    let turn = turned_to(ctx, row)?;
-    let after = reached(ctx, old, row, turn)?;
+    let after = reached(ctx, old, row)?;
     let unrelated = after.is_empty() && (old.is_none() || !held(ctx, row)?);
     if unrelated {
         return Ok(());
@@ -199,12 +181,7 @@ pub(crate) fn report(
     Ok(())
 }
 
-fn reached(
-    ctx: &QueryCtx,
-    old: Option<&MsgRow>,
-    row: &MsgRow,
-    turn: Vec<AccountNumber>,
-) -> Result<Vec<Relation>, Error> {
+fn reached(ctx: &QueryCtx, old: Option<&MsgRow>, row: &MsgRow) -> Result<Vec<Relation>, Error> {
     let thread = taking_part_before(ctx, row)?;
     let listening = listeners(ctx, row)?;
     let watching = watchers(ctx, row)?;
@@ -222,28 +199,10 @@ fn reached(
     let asked: BTreeSet<AccountNumber> = related(row, &BTreeSet::new())
         .into_iter()
         .map(|relation| relation.recipient)
-        .chain(turn.iter().copied())
         .filter(|recipient| !peer_agents.contains(recipient))
         .collect();
     let muted = crate::hearing::muted(ctx, &row.root_key, &asked)?;
-    let mut after = related(row, &muted);
-    let heard_turn = turn.into_iter().filter(|taker| !muted.contains(taker));
-    after.extend(heard_turn.map(|recipient| Relation {
-        recipient,
-        reason: Reason::Defined(TURN.into()),
-        detail: Vec::new(),
-    }));
-    Ok(after)
-}
-
-fn turned_to(ctx: &ExecCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
-    let key = (row.root_key.clone(), row.seq);
-    if row.deleted {
-        TURNS.remove(ctx, &key);
-        crate::owed::withdrawn(ctx, row)?;
-        return Ok(Vec::new());
-    }
-    Ok(TURNS.get(ctx, &key)?.unwrap_or_default())
+    Ok(related(row, &muted))
 }
 
 pub(crate) fn reached_by(
@@ -266,95 +225,18 @@ fn reached_accounts(ctx: &QueryCtx, message_id: &str) -> Result<BTreeSet<Account
         return Ok(accounts);
     };
     let row = message(ctx, &root_key, seq)?;
-    let turn = TURNS.get(ctx, &(root_key, seq))?.unwrap_or_default();
-    let turn_reason = Reason::Defined(TURN.into());
-    for relation in reached(ctx, None, &row, turn)? {
-        let took_its_turn = relation.reason == turn_reason;
+    for relation in reached(ctx, None, &row)? {
         let tagged = relation.reason == Reason::Mention;
         let is_person = matches!(
             crate::listen::kind(ctx, relation.recipient)?,
             Some(Kind::User)
         );
-        let reaches = took_its_turn || tagged || is_person;
+        let reaches = tagged || is_person;
         if reaches {
             accounts.insert(relation.recipient);
         }
     }
     Ok(accounts)
-}
-
-pub(crate) fn pass_turn(ctx: &ExecCtx, row: &MsgRow, author: Option<&Kind>) -> Result<(), Error> {
-    let tags = tagged(row);
-    let direct_peers = crate::opened::peers(ctx, &row.root_key)?;
-    let said = Said {
-        author: row.author.account(),
-        by_person: matches!(author, Some(Kind::User)),
-        top_level: row.thread.is_none(),
-        in_room: crate::discussion::in_room(ctx, row)?,
-        tags: &tags,
-        notice: row.notice().is_some(),
-        calls_agents: room_mentions(&row.blocks).any(RoomMention::wakes_agents),
-        direct_peers: direct_peers.as_deref(),
-    };
-    let place = Gathered {
-        ctx,
-        row,
-        stated: crate::hearing::stated(ctx, &row.root_key)?,
-    };
-    let passed = crate::turn::passed(&said, &place)?;
-    if said.by_person
-        && let crate::turn::Turn::Tagged(agent) = passed
-    {
-        crate::listen::tagged(ctx, row, agent)?;
-    }
-    let takers = passed.takers();
-    if !takers.is_empty() {
-        TURNS.put(ctx, &(row.root_key.clone(), row.seq), &takers);
-    }
-    crate::owed::owe(ctx, row, &takers)
-}
-
-struct Gathered<'a> {
-    ctx: &'a QueryCtx,
-    row: &'a MsgRow,
-    stated: Option<Hearing>,
-}
-
-impl crate::turn::Place for Gathered<'_> {
-    fn who(&self, account: AccountNumber) -> Result<Who, Error> {
-        Ok(match crate::listen::kind(self.ctx, account)? {
-            Some(Kind::User) => Who::Person,
-            Some(Kind::Program { .. }) => Who::Agent(self.hears(account)?),
-            Some(Kind::System(_) | Kind::Foreign { .. }) | None => Who::Other,
-        })
-    }
-
-    fn listening(&self) -> Result<Vec<AccountNumber>, Error> {
-        crate::hearing::listening(
-            self.ctx,
-            &self.row.root_key,
-            self.row.height,
-            self.stated.as_ref(),
-        )
-    }
-
-    fn last_responder(&self) -> Result<Option<AccountNumber>, Error> {
-        crate::listen::last_responder(self.ctx, self.row)
-    }
-
-    fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
-        Ok(in_room(self.ctx, self.row)?.agents)
-    }
-
-    fn answering(&self) -> Result<crate::turn::Answering, Error> {
-        crate::answering::at(self.ctx, &self.row.root_key, self.row.thread)
-    }
-}
-
-impl Gathered<'_> {
-    fn hears(&self, agent: AccountNumber) -> Result<Hears, Error> {
-        crate::hearing::hears(self.ctx, agent, &self.row.root_key, self.stated.as_ref())
-    }
 }
 
 fn peer_agents(ctx: &QueryCtx, peers: &[AccountNumber]) -> Result<Vec<AccountNumber>, Error> {

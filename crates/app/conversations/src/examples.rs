@@ -292,10 +292,6 @@ pub(crate) fn hearers() -> Query {
     }
 }
 
-pub(crate) fn last_responders() -> Query {
-    Query::LastResponders { page: twenty() }
-}
-
 pub(crate) fn register_part_label() -> Op {
     Op::RegisterPartLabel {
         part_label: Tags {
@@ -389,15 +385,8 @@ pub(crate) fn fill_discussions() -> Op {
     }
 }
 
-pub(crate) fn responded() -> Op {
-    Op::Responded {
-        owed: vec![7],
-        at: Some(thread_of(room(), 4)),
-    }
-}
-
-pub(crate) fn ended_unanswered() -> Op {
-    Op::EndedUnanswered { owed: 7 }
+pub(crate) fn retire_turns() -> Op {
+    Op::RetireTurns { limit: 20 }
 }
 
 pub(crate) fn by_id() -> Query {
@@ -872,52 +861,5 @@ pub(crate) fn archived() -> Query {
         account: 15,
         from: 0,
         limit: 10,
-    }
-}
-
-pub(crate) fn answer() -> Op {
-    Op::Answer {
-        resource: room(),
-        thread: Some(4),
-        answering: true,
-    }
-}
-
-pub(crate) fn answer_for() -> Op {
-    Op::AnswerFor {
-        account: 21,
-        resource: room(),
-        thread: Some(4),
-        answering: false,
-    }
-}
-
-pub(crate) fn answering() -> Query {
-    Query::Answering {
-        resource: room(),
-        thread: Some(4),
-        page: twenty(),
-    }
-}
-
-pub(crate) fn owed_responses() -> Query {
-    Query::OwedResponses {
-        account: 21,
-        page: twenty(),
-    }
-}
-
-pub(crate) fn misplaced() -> Query {
-    Query::Misplaced {
-        account: 21,
-        owed: vec![7],
-        at: thread_of(room(), 4),
-    }
-}
-
-pub(crate) fn owed_for() -> Query {
-    Query::OwedFor {
-        account: 21,
-        message_id: "design-2".into(),
     }
 }

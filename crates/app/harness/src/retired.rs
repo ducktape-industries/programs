@@ -1,10 +1,10 @@
-//! Rows read only to let them go, a bounded page a call: RetireRoutes the routes, pool switches,
-//! preferred and passed-over services and the retired budget's paces and login facts;
-//! RetireUnanswered the notice queue kept before conversations owned owed answers.
+//! Rows kept only until they go: RetireRoutes lets the routes, pool switches, preferred and
+//! passed-over services and the budget's paces and login facts go, RetireUnanswered the old notice
+//! queue, a bounded page a call; the finished take-over's marker stays, read by nothing.
 use ::program::{Error, ExecCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::{Kind, Map, Owned, PageRequest, Set};
+use store::{Item, Kind, Map, Owned, PageRequest, Set};
 
 use crate::Wire;
 
@@ -49,6 +49,22 @@ pub struct Pace {
 
 pub const BUDGET_FACTS: Map<(String, String), BudgetFacts> = Map::new("budget-facts/");
 pub const PACES: Map<String, Pace> = Map::new("pace/");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Stage {
+    Answers,
+    LastAnswered,
+    MessageWaits,
+    Owed,
+    Stalls,
+    HandedOn,
+    Floors,
+    HeldTags,
+    Bridged,
+    Done,
+}
+
+pub const TAKEN_OVER: Item<(Stage, Option<Vec<u8>>)> = Item::new("taken-over");
 
 fn first(left: u64) -> PageRequest {
     PageRequest {

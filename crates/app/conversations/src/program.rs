@@ -58,7 +58,6 @@ impl Program for Conversations {
         "Listen",
         "SetNotices",
         "Relay",
-        "EndedUnanswered",
     ];
 
     fn execute(ctx: &ExecCtx, mut op: Op) -> Result<(), Error> {
@@ -167,23 +166,6 @@ impl Program for Conversations {
             }
             Op::Release { resource, thread } => {
                 crate::leases::release(ctx, &sender, &key(&resource)?, thread)
-            }
-            Op::Answer {
-                resource,
-                thread,
-                answering,
-            } => {
-                let account = ctx.sender_account()?;
-                crate::answering::answer(ctx, &key(&resource)?, thread, account, answering)
-            }
-            Op::AnswerFor {
-                account,
-                resource,
-                thread,
-                answering,
-            } => {
-                let account = crate::answering::run_by_sender(ctx, account)?;
-                crate::answering::answer(ctx, &key(&resource)?, thread, account, answering)
             }
             Op::Break { resource, thread } => {
                 crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)
@@ -312,8 +294,7 @@ impl Program for Conversations {
             }
             Op::Migrate { .. } => crate::names::migrate(),
             Op::FillDiscussions { .. } => crate::discussion::walked(),
-            Op::Responded { owed, at } => crate::owed::responded(ctx, &sender, &owed, at.as_ref()),
-            Op::EndedUnanswered { owed } => crate::owed::ended_unanswered(ctx, &sender, owed),
+            Op::RetireTurns { limit } => crate::retired::retire_turns(ctx, limit),
         }
     }
 
@@ -623,38 +604,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         ),
         Query::Hearers { resource, page } => (
             Reply::Hearers(crate::hearing::hearers(ctx, &key(&resource)?, &page)?),
-            vec![],
-        ),
-        Query::LastResponders { page } => (
-            Reply::LastResponders(crate::listen::last_responders(ctx, &page)?),
-            vec![],
-        ),
-        Query::Answering {
-            resource,
-            thread,
-            page,
-        } => (
-            Reply::Answering(crate::answering::answering(
-                ctx,
-                &key(&resource)?,
-                thread,
-                &page,
-            )?),
-            vec![],
-        ),
-        Query::OwedResponses { account, page } => (
-            Reply::OwedResponses(crate::owed::owed_responses(ctx, account, &page)?),
-            vec![],
-        ),
-        Query::Misplaced { account, owed, at } => (
-            Reply::Misplaced(crate::owed::misplaced(ctx, account, &owed, &at)?),
-            vec![],
-        ),
-        Query::OwedFor {
-            account,
-            message_id,
-        } => (
-            Reply::Owed(crate::owed::owed_for(ctx, account, &message_id)?),
             vec![],
         ),
         Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),

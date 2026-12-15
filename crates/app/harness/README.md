@@ -243,16 +243,10 @@ The notice queue harness kept before conversations owned the answers each accoun
 mention, direct message or thread reply a conversation held until its agent posted in its place)
 is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a call, run again until
 it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
-each answer an agent owes itself. `TakeOverTurns { limit }`, sent by anyone, takes over one page of
-at most limit rows a block, booking its next page itself until done, what conversations and
-harness's older tables kept of the turn: each place a bound conversation's agent answers, each
-place's last answerer (conversations' `LastResponders`), each message wait by its channel, and each
-answer a conversation held that conversations still owes (`OwedFor`), as a record; then it lets
-the older rows go (`owed-held/`, `owed-by/`, `owed-unheard/`, `stall-told/`, `handed-on/`,
-`floor/`, `held-tag/`). Its first page asks conversations for every post from then on
-(`WatchPosts`), which a code Set never asks since it runs no `init`; until then the first relation
-attribution brings for a post hears it as its `Posted` would, once (`bridged/`, let go by the
-stream's last stage), so the switch drops no post and hears none twice.
+each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn over from
+conversations once, and harness alone keeps it; `init` asks conversations for every post
+(`WatchPosts`). The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
+as it was written, read by nothing.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,

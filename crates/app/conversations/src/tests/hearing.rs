@@ -191,35 +191,3 @@ fn hearers_answer_the_owner_hearing_whole_then_each_listener_a_page_at_a_time() 
     assert_eq!(second.items, vec![listener]);
     assert_eq!(second.next, None);
 }
-
-#[test]
-fn last_responders_answer_each_place_an_agent_last_wrote_in_a_page_at_a_time() {
-    let mut talk = Talk::with_room(Posting::Anyone);
-    let agent = AGENT;
-    talk.ok(
-        &Principal::Account(agent),
-        Op::Post {
-            at: Address::of(room(GENERAL)),
-            message_id: "by-the-agent".into(),
-            blocks: parse_message("done"),
-            in_timeline: false,
-        },
-    );
-    let Reply::LastResponders(page) = talk.ask(Query::LastResponders {
-        page: PageRequest {
-            after: None,
-            limit: Some(10),
-        },
-    }) else {
-        panic!("LastResponders answers LastResponders");
-    };
-    let answered: Vec<(Option<u64>, u64)> = (page.items.iter())
-        .map(|last| (last.thread, last.agent))
-        .collect();
-    assert!(answered.contains(&(None, agent)), "{answered:?}");
-    assert!(
-        page.items
-            .iter()
-            .all(|last| last.at.resource == room(GENERAL))
-    );
-}

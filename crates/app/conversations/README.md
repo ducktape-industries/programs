@@ -55,8 +55,6 @@ whole when no other agent answers there. Each registration replaces the program'
 `Query::Hearers { resource, page }` lists who hears the resource's top level a page at a time:
 those hearing every top-level post first (`listening`: the owner hearing it whole, then each
 listener in the order it chose), then each account following it, each with what it hears.
-`Query::LastResponders { page }` lists, a page at a time, the last agent to answer each place
-(`LastResponder { at, thread, agent, seq }`), so harness takes them over in one stream.
 
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
@@ -411,69 +409,31 @@ room details offer the reader's own choice, then a row for each active agent the
 
 ## Whose turn a message is
 
-A new message passes its turn to at most one account other than its author, or to nobody; a
-person's top-level `@agents` passes it to every agent of the place, and a notice to every agent
-it concerns. `turn.rs` holds that rule
-and nothing else holds any part of it: `turn::passed` reads the message (its author, whether it
-is said at the top level, its tags in order or a notice's `concerns`, whether it calls `@agents`,
-a direct room's peers) and what the place knows, and conversations relates whoever it names for
-`turn` (`attributed::TURN`). harness no longer wakes on it: it decides the turn itself from each
-post conversations tells it (`WatchPosts`; harness README), so this rule and its relation wake
-nobody until they are retired.
+conversations decides no turn. harness owns it: conversations tells it every post
+(`WatchPosts`), and harness decides from it whose move the post passes and what each agent owes
+(harness README). conversations keeps what the post says and who hears its place (`Hears`,
+`Hearers` above), which harness reads.
 
-The first branch that matches decides:
+Every message is said in one discussion, and the resource program's `Threads` switch alone says
+which. Where the program uses threads (the default), a thread is a discussion: a reply is said in
+its thread and a top-level message opens the thread it roots, while the top level itself is a
+room its listeners hear. Where the program turned `Threads` off (pages, task, quickchat), the
+conversation at each place (the resource's own, or one part's such as `block:5`) is one
+discussion, and every message there is said in it.
 
-- A notice passes it to every agent its `concerns` name other than its sender that didn't turn
-  the place `Off`, and to nobody when they name no such agent: a notice is addressed to each
-  account it concerns, not handed from one agent to the next, in a direct room too.
-- In a direct room any other message passes it to the peer that didn't write it, whatever it
-  chose.
-- A person's top-level `@agents` passes it to the place's agents (the accounts that follow the
-  place or listen there and have a manager in identity), but not to one that turned it `Off`.
-- A message that tags anyone passes it to the first tagged agent other than its author that
-  didn't turn the place `Off`. Tagging only people passes it to nobody: they get the mention.
-- An untagged message a person didn't write passes it to nobody.
-- Every message is said in one discussion, and the resource program's `Threads` switch alone
-  says which. Where the program uses threads (the default), a thread is a discussion: a reply is
-  said in its thread and a top-level message opens the thread it roots, while the top level
-  itself is a room its listeners hear. Where the program turned `Threads` off (pages, task,
-  quickchat), the conversation at each place (the resource's own, or one part's such as
-  `block:5`) is one discussion, and every message there is said in it.
-- A person's untagged message said in a discussion passes it to that discussion's last
-  responder (below) unless that agent cut the place to `Mentions` or turned it `Off`; where no
-  such agent wrote there, to the first agent to say it answers there (`Answer`). One answering
-  there that turned the place `Off` is skipped, and a cut to `Mentions` does not stop it, since
-  answering there is its own word that the place is its to take.
-- A person's untagged message at a room's top level passes it to the first agent answering
-  there, else to an agent that listens there, by its choice or as the owner the resource's
-  program has hear everything: of them, the room's last responder (below), else the one that
-  chose first, the owner before anyone. With none listening, it goes to the room's last
-  responder unless that agent cut the place to `Mentions` or turned it `Off`. An agent that chose
-  Listen hears only a room's top level: a thread no agent answered there reaches it by a tag.
-- Where those find no one, it goes to the first agent answering at a part around it (a thread's
-  room, a part's resource), the nearest part first; else to the owner the resource's program has
-  hear everything, which hears its threads too; else to nobody.
+The rows conversations kept while it decided the turn are retired: whom each message passed it
+to (`turn/`), each place's last responder (`last-responder/`), each owed line (`owed/`,
+`owed-at/` and the counter `owed-next`) and who said they answer where (`answering/`).
+`RetireTurns { limit }`, sent by anyone, removes at most limit of them a block and books its next
+page itself while a row is left (`retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
+`EndedUnanswered` and the queries `Answering`, `OwedResponses`, `Misplaced`, `OwedFor` and
+`LastResponders` are retired with their tags kept.
 
-`Answer { resource, thread, answering }` is its sender's word that it answers at a resource's
-conversation or one thread of it (`thread` its root seq), kept in `ANSWERING` with the height it
-said so until it says `answering: false`; `Query::Answering { resource, thread, page }` pages who
-answers there, in account order. `AnswerFor { account, resource, thread, answering }` is the
-same word said by the program identity names as the account's script, as itself and whatever the
-account's standing. harness no longer says either: it keeps the places its agents answer itself
-(harness README), and the rows said before stay until they are retired.
-
-An agent's post makes it its discussion's last responder (`LAST_RESPONDERS`), a newer post only,
-and a top-level post in a room the room's last responder too. A person's message whose tag
-passes the turn to an agent makes that agent the last responder of the discussion it is said in,
-so a person's untagged message after a tag goes to the agent tagged, also before it has
-answered. A tag never moves a room's last responder: an untagged top-level message there still
-goes to listeners and posts alone. A post
-keeps whom its turn went to (`TURNS`), and its edit relates the same accounts again, so
-attribution sees nothing new and nobody wakes twice; deleting it takes the turn back.
 `Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by
-itself: each person it relates to, each account it tags and each agent its turn went to, by the
+itself: each person it relates to and each account it tags, by the
 same relations and muting `report` tells attribution; an agent it relates only by a thread,
-listening or watching is not among them, since that relation wakes no one. A program told of a
+listening or watching is not among them, since that relation wakes no one, and neither is an agent
+harness passed a person's untagged post to, since that turn is harness's alone. A program told of a
 post (`WatchPosts`) leaves them out of a notice of it, so nobody is told one post twice.
 Who takes part in each discussion is one table, `TAKING_PART`: (place, the thread's root seq or
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
@@ -481,37 +441,6 @@ there, noted as each message lands. attribution is told them as a message's thre
 (`thread`), `Query::Concerned` answers them to a notifier, and `Query::Followed` reads a
 thread's from it. `FillDiscussions` (op 45) filled these facts in once for the messages kept
 before them and is refused now, kept as a variant so its tag stays taken.
-
-## Owed responses
-
-A message that passes its turn (above) also leaves each account it passes to a line that account
-owes: an owed response, numbered by conversations (`owed.rs`, tables `owed/`, `owed-at/` and the
-counter `owed-next`). None is written for a notice, for the message's own author, for an account
-the place doesn't let post, or in a sealed conversation. `OwedResponses { account, page }` pages
-an account's open lines in id order, each with the address its message was said at, its seq,
-message_id and author. `OwedFor { account, message_id }` answers the one open line that message
-left the account, or none, so whoever hears the message can name its line.
-
-A line closes in four ways, and in no other:
-
-- `Responded { owed, at }` from the account that owes it. It closes the sender's own lines and
-  passes over any other id. With `at`, the address its answer was written at, it is refused
-  unless `at` answers every line it names; without `at` it closes them as they are, for an answer
-  that is no message of this program. `Misplaced { account, owed, at }` asks the same rule first
-  and answers the ids `at` would not answer, so a client that answers for an agent checks the
-  place before it writes and sends `Responded` once its answer applied.
-- `EndedUnanswered { owed }` from the account that owes it closes the line, whatever its right
-  to post there, and writes a notice (kind `ended-unanswered`) in the line's discussion where
-  the place still admits its posts, saying it ended its turn without answering. Its message id is minted in conversations' own namespace, which no sender may
-  write. The notice concerns no one, so it passes no turn, in a direct room too, and owes
-  nothing.
-- Deleting the message closes the lines it left.
-- A place whose program closes its posting, or no longer discusses it (`Retell`), closes every
-  line in it.
-
-Where an answer answers a line is decided in `owed.rs` alone: at the same place, in the
-message's discussion (its thread, or the place's one discussion where `Threads` is off), or at a
-room's top level when the message was said there.
 
 ## Notices
 
@@ -526,8 +455,9 @@ at, message_id, notice, by, text }` posts a message whose one block is `Block::N
 `text`, when it holds anything, is markdown as `Post` takes it (`parse_message`), written as the
 blocks after the notice's own, so a line whose event has words of its own (a review's body and line
 comments) shows them under it. A notice is a message whose first block is the `Notice`
-(`MsgRow::notice`), and a mention in its text tells no one, since a notice is told only to its
-`concerns`. `by`, when given, names who did what the line reports (a review, a merge), a
+(`MsgRow::notice`), and a mention in its text relates no one in attribution, since a notice
+relates only its `concerns` there; harness still reads the mention for the turn (Whose turn a
+message is). `by`, when given, names who did what the line reports (a review, a merge), a
 `Principal`, an account that exists, never `Root`: `by` follows the line's thread as if it had
 replied there, so the replies under the line reach it by the thread rule (`Why::Thread`,
 attribution's `THREAD`), while the line itself is told only to `concerns`, which leaves out whoever
@@ -543,7 +473,9 @@ agent only when it ends a message wait, as that wait's wake; otherwise the agent
 
 conversations tells attribution a notice only for the accounts in `concerns` (`attributed::NOTICE`) and for
 a wait watching the room (`WATCH`), never for the room's listeners, a mention or a thread's
-participants, and its turn goes to every agent it concerns (Whose turn a message is). `notice::why`
+participants. Those relations are what each account's notify stream reads, and they pass no turn:
+harness passes a notice's turn as any post's, so a notice whose text tags no agent wakes none but a
+message wait on its room (Whose turn a message is). `notice::why`
 (`Why::Notice`) counts it only for the accounts it concerns, unless they turned
 the room `Off`; a cut to `Mentions` keeps it. The notice's own text (`notice_text`) is one line:
 the subject, the status word, the detail and the link, and a row's `text` follows it with its

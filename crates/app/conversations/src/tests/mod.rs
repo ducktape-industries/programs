@@ -12,7 +12,6 @@ use crate::{
 };
 use rooms::{KIND, ROOMS, Rooms, RoomsOp, Row};
 
-mod answering;
 mod attachments;
 mod attributed;
 mod confined;
@@ -31,7 +30,6 @@ mod messages;
 mod moved;
 mod order;
 mod origin;
-mod owed;
 mod parts;
 mod posts_watched;
 mod previews;
@@ -40,6 +38,7 @@ mod quotes;
 mod reactions;
 mod readers;
 mod renames;
+mod retired;
 mod rooms;
 mod saved;
 mod sealed;

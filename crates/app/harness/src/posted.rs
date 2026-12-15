@@ -13,6 +13,13 @@ use crate::turn::{Answering, Place as _, Said, Turn, Who};
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
     Map::new("last-answered/");
 
+pub(crate) fn watch_posts(ctx: &ExecCtx) {
+    let watch = ::conversations::Op::WatchPosts {
+        deliver: crate::posted_as(),
+    };
+    ctx.emit(::conversations::PROGRAM, &watch, ::program::Reply::None);
+}
+
 pub(crate) async fn posted(ctx: Ctx, posted: Posted) -> Result<(), Error> {
     if ctx.sent_by(::conversations::PROGRAM).is_err() {
         return Err(unauthorized("only conversations tells harness of a post"));
@@ -204,46 +211,4 @@ impl Gathered<'_> {
         *self.hearers.borrow_mut() = Some(hearers.clone());
         Ok(hearers)
     }
-}
-
-// until harness watches every post (from TakeOverTurns' first page, as a Set runs no init), each
-// post's relations from attribution stand in for the Posted conversations could not send yet: the
-// first whose recipient reads the post hears it, once
-pub(crate) fn before_watching(
-    ctx: &ExecCtx,
-    change: &attribution::Change,
-) -> Result<Option<Vec<crate::agents::Hearing>>, Error> {
-    let reaction = matches!(
-        &change.reason,
-        attribution::Reason::Defined(name) if name == ::conversations::attributed::REACTION
-    );
-    let of_a_post = ctx.same_program(&change.source.program, ::conversations::PROGRAM)?
-        && change.source.object.kind == ::conversations::attributed::MESSAGE
-        && !reaction;
-    let from_attribution = ctx.sent_by(attribution::PROGRAM).is_ok();
-    if !of_a_post || !from_attribution || crate::take_over::watching(ctx)? {
-        return Ok(None);
-    }
-    let message_id = change.source.object.id.clone();
-    if crate::take_over::BRIDGED.has(ctx, &message_id) {
-        return Ok(Some(Vec::new()));
-    }
-    let reader = Principal::Account(change.recipient);
-    let Ok(Some(row)) = said(ctx, reader, &message_id) else {
-        return Ok(Some(Vec::new()));
-    };
-    crate::take_over::BRIDGED.insert(ctx, &message_id);
-    let Some(resource) = Resource::of_key(&row.root_key) else {
-        return Ok(Some(Vec::new()));
-    };
-    let posted = Posted {
-        resource,
-        seq: row.seq,
-        message_id,
-        author: row.author.clone(),
-        thread: row.thread,
-        mentions: ::conversations::attributed::mentioned(&row.blocks).collect(),
-        notice: row.notice().is_some(),
-    };
-    passed(ctx, posted).map(Some)
 }

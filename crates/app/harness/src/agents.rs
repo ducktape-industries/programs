@@ -843,14 +843,8 @@ fn named_by_notice(
 }
 
 pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
-    let hearings = match crate::posted::before_watching(&ctx, &change)? {
-        Some(hearings) => hearings,
-        None => vec![heard(&ctx, change)?],
-    };
-    for hearing in hearings {
-        settle(&ctx, hearing).await?;
-    }
-    Ok(())
+    let hearing = heard(&ctx, change)?;
+    settle(&ctx, hearing).await
 }
 
 pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {

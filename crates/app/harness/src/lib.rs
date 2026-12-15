@@ -89,7 +89,6 @@ pub use usage::{
 };
 mod owed;
 mod posted;
-mod take_over;
 mod turn;
 mod waits;
 mod wakes;
@@ -405,7 +404,7 @@ mod op {
             seq: u64,
         } = 86,
         #[tool_op(
-            description = "Take over what conversations and harness's older tables kept of the turn, walking at most limit rows a block and continuing in later blocks until done: each bound place an agent answers, each place's last answerer, each message wait by its channel, and each answer an agent owes as a record; then let the older rows go. Anyone may; once done it does nothing."
+            description = "Refused: harness took the turn over from conversations once, and keeps it alone."
         )]
         TakeOverTurns { limit: u64 } = 87,
     }
@@ -2510,7 +2509,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("seq", Value::count(*seq))],
         ),
         Op::TakeOverTurns { limit } => (
-            format!("Take over the turn's facts, at most {limit} rows a block"),
+            format!("Refused: take over the turn's facts, at most {limit} rows a block"),
             vec![field("limit", Value::count(*limit))],
         ),
         Op::Carried { carried, .. } => (

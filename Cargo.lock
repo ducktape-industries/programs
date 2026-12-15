@@ -1654,6 +1654,7 @@ dependencies = [
  "programs-contract",
  "proptest",
  "scheduler",
+ "scheduler-contract",
  "serde",
  "sha2 0.10.9",
  "store",

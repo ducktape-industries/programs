@@ -137,19 +137,6 @@ pub(crate) fn store(
     store_placed(ctx, author, root_key, message_id, blocks, thread, false)
 }
 
-pub(crate) fn store_minted(
-    ctx: &ExecCtx,
-    sender: &Principal,
-    root_key: String,
-    name: &str,
-    blocks: Vec<Block>,
-    thread: Option<u64>,
-) -> Result<(), Error> {
-    let message_id = crate::namespace::id(crate::PROGRAM, name);
-    rules::id("message_id", &message_id)?;
-    store_placed(ctx, sender, root_key, message_id, blocks, thread, false)
-}
-
 fn store_placed(
     ctx: &ExecCtx,
     sender: &Principal,
@@ -171,10 +158,7 @@ fn store_placed(
         in_timeline,
     )?;
     note(ctx, &row)?;
-    let author = crate::listen::author_kind(ctx, &row)?;
-    crate::attributed::pass_turn(ctx, &row, author.as_ref())?;
     report(ctx, sender, None, &row)?;
-    crate::listen::responded(ctx, &row, author.as_ref())?;
     crate::leases::release(ctx, sender, &row.root_key, thread)?;
     tell(ctx, &row.author, &row, posted(ctx, &row)?)
 }

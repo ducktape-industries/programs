@@ -129,8 +129,6 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Follow { resource, .. }
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
-        | Op::Answer { resource, .. }
-        | Op::AnswerFor { resource, .. }
         | Op::Break { resource, .. }
         | Op::SealGroup { resource }
         | Op::Commit { resource, .. }
@@ -157,8 +155,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
-        | Op::EndedUnanswered { .. } => Ok(()),
-        Op::Responded { at, .. } => at.iter_mut().try_for_each(|at| names.address(at)),
+        | Op::RetireTurns { .. } => Ok(()),
     }
 }
 
@@ -168,8 +165,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         Query::Roots { at, .. }
         | Query::MessagesAroundAt { at, .. }
         | Query::InTimelineAt { at, .. }
-        | Query::PlaceLabel { at }
-        | Query::Misplaced { at, .. } => names.address(at),
+        | Query::PlaceLabel { at } => names.address(at),
         Query::ThreadAttention { resource, .. }
         | Query::MessagesAround { resource, .. }
         | Query::Thread { resource, .. }
@@ -180,7 +176,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Concerned { resource, .. }
         | Query::Busy { resource, .. }
         | Query::Holders { resource, .. }
-        | Query::Answering { resource, .. }
         | Query::Clients { resource, .. }
         | Query::Repliers { resource, .. }
         | Query::InTimeline { resource, .. }
@@ -230,9 +225,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Swept
         | Query::Linked { .. }
         | Query::Reached { .. }
-        | Query::OwedResponses { .. }
-        | Query::OwedFor { .. }
-        | Query::LastResponders { .. }
         | Query::Renamed { .. }
         | Query::KeptAs { .. } => Ok(()),
     }
@@ -263,17 +255,10 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
         Reply::Newest(newest) => names.resources(newest.iter_mut().map(|(at, _, _)| at)),
         Reply::Place(at) => at.iter_mut().try_for_each(|at| names.address(at)),
-        Reply::OwedResponses(page) => page
-            .items
-            .iter_mut()
-            .try_for_each(|owed| names.address(&mut owed.at)),
         Reply::Quoted(page) => page.items.iter_mut().try_for_each(|((at, _), row)| {
             names.resource(at)?;
             names.rows(row.iter_mut())
         }),
-        Reply::Owed(owed) => owed
-            .iter_mut()
-            .try_for_each(|owed| names.address(&mut owed.at)),
         Reply::Saved(page) => names.rows(page.items.iter_mut().map(|saved| &mut saved.message)),
         Reply::Reactors(_)
         | Reply::Followed(_)
@@ -309,12 +294,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Hearing(_)
         | Reply::HasPosted(_)
         | Reply::Reached(_)
-        | Reply::Answering(_)
-        | Reply::Misplaced(_)
         | Reply::Renamed(_)
         | Reply::KeptAs(_)
         | Reply::Hears(_)
-        | Reply::Hearers(_)
-        | Reply::LastResponders(_) => Ok(()),
+        | Reply::Hearers(_) => Ok(()),
     }
 }

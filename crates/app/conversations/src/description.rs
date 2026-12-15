@@ -186,19 +186,6 @@ pub fn describe(op: &Op) -> Description {
         ),
         Op::Take { resource, thread } => ("Hold a place", place(resource, thread)),
         Op::Release { resource, thread } => ("Let go of a place", place(resource, thread)),
-        Op::Answer {
-            resource, thread, ..
-        } => ("Answer at a place", place(resource, thread)),
-        Op::AnswerFor {
-            account,
-            resource,
-            thread,
-            ..
-        } => {
-            let mut fields = place(resource, thread);
-            fields.push(field("account", Value::Account(*account)));
-            ("Answer for an account at a place", fields)
-        }
         Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
         Op::WatchPlaces { .. } => ("Be told when holds end", vec![]),
         Op::WatchPosts { .. } => ("Be told every post", vec![]),
@@ -288,15 +275,9 @@ pub fn describe(op: &Op) -> Description {
             "Migrate (refused: renames are followed as they land)",
             vec![field("height", Value::text(height.to_string()))],
         ),
-        Op::Responded { owed, at } => {
-            let mut fields = at.as_ref().map(at_fields).unwrap_or_default();
-            let ids: Vec<String> = owed.iter().map(u64::to_string).collect();
-            fields.push(field("owed", Value::text(ids.join(", "))));
-            ("Close owed responses", fields)
-        }
-        Op::EndedUnanswered { owed } => (
-            "End an owed response unanswered",
-            vec![field("owed", Value::text(owed.to_string()))],
+        Op::RetireTurns { limit } => (
+            "Retire the turn's older rows",
+            vec![field("limit", Value::text(limit.to_string()))],
         ),
         Op::FillDiscussions { limit, .. } => (
             "Note discussions (refused: each is noted as it lands)",

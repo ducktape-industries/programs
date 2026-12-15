@@ -5,10 +5,9 @@ pub use access::{
     Access, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers, Switch, Tags,
     Told,
 };
+pub use address::{Address, Part, Resource};
 pub use conversations_contract::access;
 pub use conversations_contract::address;
-mod answering;
-pub use address::{Address, Part, Resource};
 mod attached;
 pub mod attributed;
 pub use conversations_contract::citations;
@@ -25,7 +24,6 @@ mod examples;
 mod gate;
 pub mod hearing;
 pub use hearing::{Hearer, Hearing, Hears, Level};
-pub use listen::LastResponder;
 pub mod frame;
 mod index;
 mod leases;
@@ -47,8 +45,6 @@ mod opened;
 mod ops;
 mod order;
 mod origin;
-mod owed;
-pub use owed::OwedResponse;
 mod parent;
 mod previews;
 pub use previews::{message_label, message_preview};
@@ -57,6 +53,7 @@ mod queries;
 mod quoted;
 pub use quoted::this_chain;
 mod reader;
+mod retired;
 mod rules;
 mod saved;
 pub use saved::SavedMessage;
@@ -65,7 +62,6 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod text;
-pub mod turn;
 pub mod view;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -303,28 +299,13 @@ pub enum Op {
     } = 40,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
     RegisterPlaceOf { place_of: Tags } = 42,
-    #[tool_op(description = "Say whether you answer at a place: a resource's conversation, or one thread of it (thread its root seq). A person's untagged message said right there then passes its turn to the first to say so: at a room's top level before its listeners and its last responder, in a discussion (a thread, or a place that uses no threads) only where no agent that takes it wrote there. One said in a thread or part inside that place passes to you only when no one answers at that thread or part and the agent it answers doesn't take it. answering false takes it back.", example = examples::answer)]
-    Answer {
-        resource: Resource,
-        thread: Option<u64>,
-        answering: bool,
-    } = 43,
-    #[tool_op(description = "From a program, as itself: Answer for an account it runs (identity names it as the account's script), whatever the account's standing, so the program that binds an agent to a place takes its word back even once the agent no longer acts.", example = examples::answer_for)]
-    AnswerFor {
-        account: AccountNumber,
-        resource: Resource,
-        thread: Option<u64>,
-        answering: bool,
-    } = 44,
-    #[tool_op(description = "Refused: conversations notes who takes part in each discussion and its last responder as each message lands, and the messages kept before that were filled in once, so there is nothing to fill.", returns = Option<(String, u64)>, example = examples::fill_discussions)]
+    #[tool_op(description = "Refused: conversations notes who takes part in each discussion as each message lands, and the messages kept before that were filled in once, so there is nothing to fill.", returns = Option<(String, u64)>, example = examples::fill_discussions)]
     FillDiscussions {
         from: Option<(String, u64)>,
         limit: u32,
     } = 45,
-    #[tool_op(description = "Close owed responses of your own (OwedResponses names them by id) once you answered them; an id you don't owe, or one already closed, is passed over. With at, the address your answer was written at, it is refused unless at answers every one of them where its message was said (Misplaced asks the same first); without at it closes them as they are, for an answer that is no message here.", example = examples::responded)]
-    Responded { owed: Vec<u64>, at: Option<Address> } = 46,
-    #[tool_op(description = "End an owed response of your own unanswered: it closes, and a notice in its message's discussion says you ended your turn without answering. An id you don't owe, or one already closed, is passed over.", example = examples::ended_unanswered)]
-    EndedUnanswered { owed: u64 } = 47,
+    #[tool_op(description = "Sent by anyone: removes a page of limit rows of the turn conversations decided before harness owned it (whom each message passed its turn to, each place's last responder, the owed lines and who said they answer where) and books the next page for the next block while a row is left.", example = examples::retire_turns)]
+    RetireTurns { limit: u64 } = 48,
 }
 
 #[derive(
@@ -760,7 +741,6 @@ pub enum Query {
     #[reads(
         state::MESSAGE_IDS,
         state::MESSAGES,
-        state::TURNS,
         state::ACCESS,
         state::FOLLOWING,
         state::TAKING_PART,
@@ -769,7 +749,7 @@ pub enum Query {
         state::LISTENING,
         state::NOTICES
     )]
-    #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to, each account it tags and each agent its turn went to, none where they turned its place off.", example = examples::reached)]
+    #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to and each account it tags, none where they turned its place off.", example = examples::reached)]
     Reached {
         message_id: String,
         page: PageRequest,
@@ -795,40 +775,6 @@ pub enum Query {
         parts: Vec<Vec<Part>>,
         page: PageRequest,
     } = 63,
-    #[ask(Reply::Answering(PageResponse<AccountNumber>))]
-    #[reads(state::ANSWERING)]
-    #[tool_query(description = "The accounts that answer at a place (Answer): a resource's conversation, or one thread of it (thread its root seq), a page at a time in account order.", example = examples::answering)]
-    #[reads(state::NAMES)]
-    Answering {
-        resource: Resource,
-        thread: Option<u64>,
-        page: PageRequest,
-    } = 64,
-    #[ask(Reply::OwedResponses(PageResponse<OwedResponse>))]
-    #[reads(state::OWED)]
-    #[tool_query(description = "The responses an account still owes, a page at a time in id order: each message that gave it the turn, by id, with the address it was said at, its seq, its message_id and who said it. A line closes when its account answers it (Responded) or ends it unanswered (EndedUnanswered), when the message is deleted, or when its place closes.", example = examples::owed_responses)]
-    #[reads(state::NAMES)]
-    OwedResponses {
-        account: AccountNumber,
-        page: PageRequest,
-    } = 65,
-    #[ask(Reply::Misplaced(Vec<u64>))]
-    #[reads(state::OWED, state::MESSAGES)]
-    #[tool_query(description = "Of the owed responses of account given by id, the ones an answer written at at would not answer. at answers a line where its message was said: in the message's discussion (its thread, or the place's one discussion where threads are off), or at a room's top level when the message was said there. Ids the account doesn't owe are left out.", example = examples::misplaced)]
-    #[reads(state::NAMES)]
-    Misplaced {
-        account: AccountNumber,
-        owed: Vec<u64>,
-        at: Address,
-    } = 66,
-    #[ask(Reply::Owed(Option<OwedResponse>))]
-    #[reads(state::MESSAGE_IDS, state::OWED_AT, state::OWED)]
-    #[tool_query(description = "The response account still owes to the message of message_id: its line, when that message gave account its turn and the line is still open; null otherwise.", example = examples::owed_for)]
-    #[reads(state::NAMES)]
-    OwedFor {
-        account: AccountNumber,
-        message_id: String,
-    } = 67,
     #[ask(Reply::Hears(Vec<(AccountNumber, Hears)>))]
     #[reads(state::HEARING, state::LISTENING, state::NOTICES)]
     #[tool_query(description = "What each of accounts hears at a resource, in the order asked: its own choice there (listens, mentions or off) over the default the resource's program states through its hearing hook, where its owner hears it whole and everyone else unchosen.", example = examples::hears)]
@@ -851,10 +797,6 @@ pub enum Query {
         resource: Resource,
         page: PageRequest,
     } = 69,
-    #[ask(Reply::LastResponders(PageResponse<LastResponder>))]
-    #[reads(state::LAST_RESPONDERS)]
-    #[tool_query(description = "Every place's last responder, a page at a time in place order: the agent that last wrote at a place (a resource's conversation or part, its top level or one thread of it), or that a person's tag there last passed the turn to, with the seq of that message.", example = examples::last_responders)]
-    LastResponders { page: PageRequest } = 70,
     #[ask(Reply::HasPosted(bool))]
     #[reads(state::POSTED_IN, state::NAMES)]
     #[tool_query(description = "Whether this account has written a top-level post in this resource, using the same record as PostedIn.", example = examples::has_posted)]
@@ -934,13 +876,8 @@ pub enum Reply {
     Place(Option<Address>) = 54,
     Renamed(PageResponse<(String, Name)>) = 55,
     Newest(Vec<(Resource, u64, bool)>) = 56,
-    Answering(PageResponse<AccountNumber>) = 57,
-    OwedResponses(PageResponse<OwedResponse>) = 58,
-    Misplaced(Vec<u64>) = 59,
-    Owed(Option<OwedResponse>) = 60,
     Hears(Vec<(AccountNumber, Hears)>) = 61,
     Hearers(PageResponse<Hearer>) = 62,
-    LastResponders(PageResponse<LastResponder>) = 63,
     HasPosted(bool) = 64,
     KeptAs(::program::ProgramId) = 65,
 }
@@ -1321,11 +1258,12 @@ fn op_variants_only_append() {
             "PostAccountMls",
             "-",
             "RegisterPlaceOf",
-            "Answer",
-            "AnswerFor",
+            "-",
+            "-",
             "FillDiscussions",
-            "Responded",
-            "EndedUnanswered",
+            "-",
+            "-",
+            "RetireTurns",
         ]
     );
 }

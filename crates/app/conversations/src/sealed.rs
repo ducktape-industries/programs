@@ -36,8 +36,6 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Delete { resource, .. }
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
-        | Op::Answer { resource, .. }
-        | Op::AnswerFor { resource, .. }
         | Op::Break { resource, .. }
         | Op::PrepareLive { resource }
         | Op::Listen { resource, .. }
@@ -79,8 +77,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Move { .. }
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. }
-        | Op::Responded { .. }
-        | Op::EndedUnanswered { .. } => return None,
+        | Op::RetireTurns { .. } => return None,
     };
     Some((resource, takes))
 }

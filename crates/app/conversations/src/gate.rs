@@ -37,8 +37,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Follow { .. }
         | Op::Take { .. }
         | Op::Release { .. }
-        | Op::Answer { .. }
-        | Op::AnswerFor { .. }
         | Op::Break { .. }
         | Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
@@ -65,8 +63,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Archive { .. }
         | Op::AccountKey { .. }
         | Op::PublishAccountKeyPackages { .. }
-        | Op::Responded { .. }
-        | Op::EndedUnanswered { .. } => Vec::new(),
+        | Op::RetireTurns { .. } => Vec::new(),
     })
 }
 
