@@ -48,7 +48,7 @@ fn drawn(output_format: Option<&str>) -> Value {
 }
 
 #[test]
-fn the_codex_body_names_the_image_tool_with_what_was_asked() {
+fn the_image_model_defaults_to_flare_without_changing_the_turn_model() {
     let body = codex::body(&asked(Image {
         size: Some("1024x1024".into()),
         background: Some("transparent".into()),
@@ -56,10 +56,12 @@ fn the_codex_body_names_the_image_tool_with_what_was_asked() {
     }));
     let tool = json!({
         "type": "image_generation",
+        "model": "gpt-image-2.5-flare",
         "output_format": "png",
         "size": "1024x1024",
         "background": "transparent",
     });
+    assert_eq!(body["model"], "gpt-test");
     assert_eq!(body["tools"], json!([tool]));
 }
 
@@ -93,6 +95,7 @@ fn every_option_asked_reaches_the_image_tool_and_the_mask_goes_as_a_data_url() {
         "output_compression": 80,
         "input_image_mask": { "image_url": "data:image/png;base64,iVBORw0KGgo=" },
     });
+    assert_eq!(body["model"], "gpt-test");
     assert_eq!(body["tools"], json!([tool]));
 }
 

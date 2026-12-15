@@ -122,7 +122,7 @@ pub(crate) struct Generate;
 
 impl Tool for Generate {
     const NAME: &'static str = "image_generate";
-    const DESCRIPTION: &'static str = "Make one image from a text prompt, optionally from reference images and a mask, drawn by the image tool of the Codex account harness's openai route names first, on the model that account's catalog ranks highest. Every option goes to the image tool in the provider's own words; one left out keeps the tool's default, and a value the provider refuses fails the call with its message. The image is committed to files as you under /shared/images/<date>/, named by the format it came in (PNG unless asked), and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
+    const DESCRIPTION: &'static str = "Make one image from a text prompt, optionally from reference images and a mask, drawn by the image tool of the Codex account harness's openai route names first, on the model that account's catalog ranks highest. The Codex adapter supplies the image model and output format when omitted. Other omitted options keep the provider's defaults. A value the provider refuses fails the call with its message. The image is committed to files as you under /shared/images/<date>/, named by the format it came in (PNG unless asked), and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
     const WRITES: bool = true;
     type Args = GenerateArgs;
 
@@ -134,7 +134,7 @@ impl Tool for Generate {
                 "quality": { "type": "string", "description": "auto, low, medium or high; high takes longer" },
                 "background": { "type": "string", "description": "auto, opaque or transparent" },
                 "action": { "type": "string", "description": "generate, edit or auto: draw anew or edit the references; the tool decides if omitted" },
-                "model": { "type": "string", "description": "the image model that draws, like gpt-image-1; the tool's default if omitted (the turn's own model is chosen apart)" },
+                "model": { "type": "string", "description": format!("the image model that draws; {} if omitted (the turn's model is chosen separately)", model_wire::codex::DEFAULT_IMAGE_MODEL) },
                 "moderation": { "type": "string", "description": "auto or low" },
                 "input_fidelity": { "type": "string", "description": "high or low: how closely an edit keeps the references' details" },
                 "output_format": { "type": "string", "description": "png, jpeg or webp; the file is named by it; png if omitted" },

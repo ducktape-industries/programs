@@ -104,6 +104,23 @@ fn content_of(chain: &MockChain, path: &str) -> Vec<u8> {
 }
 
 #[test]
+fn the_image_tool_tells_the_agent_which_model_codex_uses_when_omitted() {
+    let world = world();
+    world.opened("draw", "draw a duck", Some(WINDOW));
+    let (row, _) = open_request(&world.chain);
+    let request = provider_body(&world.chain, &row);
+    let tool = request["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "image_generate")
+        .unwrap();
+    let description = &tool["input_schema"]["properties"]["model"]["description"];
+    let default = format!("{} if omitted", codex::DEFAULT_IMAGE_MODEL);
+    assert!(description.as_str().unwrap().contains(&default));
+}
+
+#[test]
 fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     let world = world();
     let chain = &world.chain;

@@ -17,6 +17,7 @@ pub const RESPONSES: &str = "/responses";
 pub const CLIENT_VERSION: &str = "0.177.1";
 const CLIENT_VERSION_HEADER: &str = "version";
 const RETRY_AFTER: &str = "retry-after";
+pub const DEFAULT_IMAGE_MODEL: &str = "gpt-image-2.5-flare";
 const FORMAT_UNASKED: &str = "png";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];
 
@@ -135,6 +136,7 @@ fn image_tool(image: &Image) -> Value {
     let format = image.output_format.as_deref().unwrap_or(FORMAT_UNASKED);
     let mut tool = json!({
         "type": "image_generation",
+        "model": image.model.as_deref().unwrap_or(DEFAULT_IMAGE_MODEL),
         "output_format": format,
     });
     let asked = [
@@ -142,7 +144,6 @@ fn image_tool(image: &Image) -> Value {
         ("quality", &image.quality),
         ("background", &image.background),
         ("action", &image.action),
-        ("model", &image.model),
         ("moderation", &image.moderation),
         ("input_fidelity", &image.input_fidelity),
     ];

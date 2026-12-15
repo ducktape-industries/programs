@@ -94,11 +94,12 @@ before it sends history to an adapter, so both layers use the originating provid
 
 ## Codex image generation
 
-`ServerTool::ImageGeneration(Image { .. })` adds the Codex `image_generation` hosted tool,
-naming only the options asked, each in the provider's own word: `size`, `quality`, `background`,
-`action`, `model` (the image model), `moderation`, `input_fidelity`, `output_format` (png when
-none is asked) and `output_compression`, and `input_image_mask`, an `ImageMask { media, data }`
-sent as a data URL; the provider's defaults hold for the rest. A turn's reference pictures are its
+`ServerTool::ImageGeneration` adds the Codex `image_generation` hosted tool. The adapter sends
+its `model` and `output_format` as asked, using `gpt-image-2.5-flare` and `png` respectively
+when omitted. The image model is independent of the turn's `model`. The adapter sends `size`,
+`quality`, `background`, `action`, `moderation`, `input_fidelity` and `output_compression` only
+when asked, and sends an `input_image_mask` as a data URL when given an `ImageMask { media, data }`.
+A turn's reference pictures are its
 user `Image` blocks, sent as `input_image`. The Codex adapter answers `GET /models`
 in the catalog's `priority` order, highest first, unranked models last, each `Offered` carrying
 its `priority`; a key's `/v1/models` and Anthropic's list rank nothing, so their rows carry none. The completed `image_generation_call` item reads as

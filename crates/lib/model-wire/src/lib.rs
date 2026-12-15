@@ -110,8 +110,6 @@ impl ServerTool {
     }
 }
 
-// the image a turn's image tool draws: each option asked in the provider's own word and value,
-// the provider's default where none is asked
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
     #[serde(default, skip_serializing_if = "Option::is_none")]

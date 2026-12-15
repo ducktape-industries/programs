@@ -900,8 +900,9 @@ models (the harness wire's `GET /models`), then sends one turn, preferring the a
 answer names (its `x-harness-account`), on the model that catalog ranks highest (the first with a `priority`), whose only
 tool is model-wire's `ImageGeneration`, each delivered whole (`Run::Model`). The call's options
 (size, quality, background, action, model, moderation, input_fidelity, output_format,
-output_compression) go to that tool as given, each optional, the tool's default where one is left
-out; `model` there is the image model, apart from the turn's. Its `references` and `mask` are
+output_compression) go to that tool as given, each optional. The Codex adapter in model-wire
+uses `gpt-image-2.5-flare` when the caller omits the image `model`. This never changes the
+turn's model. The call's `references` and `mask` are
 files paths read as the agent at the call's `snapshot` before anything is asked, each sent as
 the file holds it: the references as images ahead of the prompt, the mask as the tool's
 `input_image_mask`; one that is not a png, jpeg, gif or webp fails the call naming it. A list that is refused or ranks no model (a key's
