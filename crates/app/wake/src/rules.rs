@@ -960,7 +960,7 @@ pub(crate) fn placed(ctx: &ExecCtx, event: conversations::PlaceEvent) -> Result<
     let Some(room) = conversations::Resource::of_key(&root_key) else {
         return Ok(());
     };
-    if room.program != chat::PROGRAM || room.kind != chat::ROOM {
+    if room.kind != chat::ROOM || !ctx.same_program(&room.program, chat::PROGRAM)? {
         return Ok(());
     }
     settle_place(ctx, room.id, thread)

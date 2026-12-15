@@ -15,6 +15,16 @@ pub fn bound(program: &str, agent: u64, node: &str) -> Vec<u8> {
     format!("{program} {agent} {node}").into_bytes()
 }
 
+pub fn program_of(bound: &[u8]) -> Option<(&str, &[u8])> {
+    let at = bound.iter().position(|byte| *byte == b' ')?;
+    let program = std::str::from_utf8(&bound[..at]).ok()?;
+    Some((program, &bound[at..]))
+}
+
+pub fn bound_as(program: &str, rest: &[u8]) -> Vec<u8> {
+    [program.as_bytes(), rest].concat()
+}
+
 pub fn sealed(request: &Request) -> BTreeSet<String> {
     let mut blobs = BTreeSet::new();
     for message in &request.messages {

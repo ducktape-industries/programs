@@ -26,6 +26,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 view = { path = "../../sdk/view", features = ["rig"] }
 # the screen export writes the fixtures as JSON
 serde_json.workspace = true
+# the programs role a test answers harness's name from
+programs = { path = "../../system/programs" }
 
 [package.metadata.ducktape]
 ships = true

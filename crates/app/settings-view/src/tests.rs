@@ -749,7 +749,24 @@ fn scripted(calls: &str) -> identity::Account {
 }
 
 fn with_scout(state: &str, agent: identity::Account) -> TestAppContext {
+    with_scout_on(state, agent, "harness")
+}
+
+fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> TestAppContext {
     let (mut cx, props) = seated(state, false);
+    let harness_now = harness_now.to_owned();
+    cx.host()
+        .handle::<Query<programs::Programs>>(move |q| match q {
+            programs::Query::Program(name) => Ok(programs::Reply::Program {
+                height: 42,
+                entry: (name == "harness" || name == harness_now).then(|| programs::Entry {
+                    program: harness_now.clone(),
+                    code: abi::BlobId::Sha256([8; 32]),
+                    params: Vec::new(),
+                }),
+            }),
+            q => panic!("unexpected programs query: {q:?}"),
+        });
     let listed = agent.clone();
     cx.host().handle::<Query<Identity>>(move |q| {
         Ok(match q {
@@ -803,6 +820,22 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
         ["duck://garage-0a1b2c3d/harness/12".to_owned()]
+    );
+}
+
+#[test]
+fn an_agent_harness_runs_under_its_new_name_still_opens_in_agents() {
+    let renamed = "ducktape-industries/harness";
+    let cx = with_scout_on("ready", scripted(renamed), renamed);
+    assert!(
+        cx.has_text("Open in ducktape-industries/harness"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.find("settings/agents/12/rename").is_none(),
+        "{:?}",
+        cx.texts()
     );
 }
 

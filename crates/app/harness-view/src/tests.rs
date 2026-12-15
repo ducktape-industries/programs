@@ -328,6 +328,7 @@ struct Net {
     pending: Vec<model::Call>,
     runs_no_model: bool,
     model_runs_as: &'static str,
+    harness_runs_as: &'static str,
     halo: Vec<(Vec<u8>, Vec<&'static str>)>,
     halo_refuses: bool,
     here: Option<Vec<u8>>,
@@ -496,6 +497,7 @@ impl Default for Net {
             kept: Vec::new(),
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
+            harness_runs_as: harness::PROGRAM,
             halo: Vec::new(),
             halo_refuses: false,
             here: None,
@@ -1049,6 +1051,22 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     program: net.model_runs_as.to_owned(),
                     params: Vec::new(),
                 }),
+            },
+            programs::Query::Program(name)
+                if name == harness::PROGRAM || name == net.harness_runs_as =>
+            {
+                programs::Reply::Program {
+                    height: 1,
+                    entry: Some(programs::Entry {
+                        code: abi::BlobId::Sha256([8; 32]),
+                        program: net.harness_runs_as.to_owned(),
+                        params: Vec::new(),
+                    }),
+                }
+            }
+            programs::Query::Program(_) => programs::Reply::Program {
+                height: 1,
+                entry: None,
             },
             query => panic!("unexpected programs query: {query:?}"),
         })
@@ -2237,6 +2255,31 @@ fn an_agent_whose_configuration_harness_cannot_run_says_what_is_wrong() {
 #[test]
 fn a_create_link_to_an_agent_harness_runs_opens_the_agent() {
     let mut cx = seated(Net::default(), EDDY).0;
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("create/{SCOUT}"));
+    cx.run_until_parked();
+    assert!(cx.find("create-next").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_create_link_to_an_agent_harness_runs_under_its_new_name_opens_the_agent() {
+    const RENAMED: &str = "ducktape-industries/harness";
+    let mut net = Net {
+        harness_runs_as: RENAMED,
+        ..Net::default()
+    };
+    for account in &mut net.accounts {
+        if let identity::Control::Program {
+            script: Some(script),
+            ..
+        } = &mut account.control
+        {
+            script.calls = RENAMED.into();
+        }
+    }
+    let mut cx = seated(net, EDDY).0;
     cx.host()
         .stream::<HostRoute>()
         .send(format!("create/{SCOUT}"));

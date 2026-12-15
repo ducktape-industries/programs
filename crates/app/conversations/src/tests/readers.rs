@@ -20,6 +20,10 @@ fn listing(proxies: &[&str]) -> Vec<u8> {
 }
 
 fn rooms_with(params: Vec<u8>) -> Talk {
+    rooms_renamed(params, Vec::new())
+}
+
+fn rooms_renamed(params: Vec<u8>, renames: Vec<(String, String)>) -> Talk {
     let mut chat = Talk::default();
     let keys = (1..=7).map(|number| (key_of(number), number)).collect();
     let profiles = roster().into_iter().map(|p| (p.number, p)).collect();
@@ -31,9 +35,14 @@ fn rooms_with(params: Vec<u8>) -> Talk {
     };
     chat.store.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
-        Box::new(move |_: Env, _: &[u8]| {
-            let entry = Some(entry.clone());
-            Ok(abi::encode(&programs::Reply::Program { height: 0, entry }))
+        Box::new(move |_: Env, asked: &[u8]| match abi::decode(asked) {
+            Ok(programs::Query::Renames(_)) => {
+                Ok(abi::encode(&programs::Reply::Renames(renames.clone())))
+            }
+            _ => {
+                let entry = Some(entry.clone());
+                Ok(abi::encode(&programs::Reply::Program { height: 0, entry }))
+            }
         }),
     );
     chat.open_dm(1, 2);
@@ -275,6 +284,26 @@ fn a_proxy_in_chats_params_reads_for_the_reader_it_names() {
     );
     let for_cy = as_reader(CY, roots(DM));
     assert_eq!(refused(chat.read_as(harness(), for_cy)), code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_proxy_the_params_name_reads_for_the_reader_under_the_name_it_runs_under_now() {
+    let renamed = vec![(
+        "harness".to_owned(),
+        "ducktape-industries/harness".to_owned(),
+    )];
+    let chat = rooms_renamed(listing(&["harness"]), renamed);
+    let harness = || Origin::Program("ducktape-industries/harness".into());
+    let for_bo = as_reader(BO, roots(DM));
+    assert_eq!(
+        texts(chat.read_as(harness(), for_bo)),
+        ["the plan is secret"]
+    );
+    let for_cy = as_reader(CY, roots(DM));
+    assert_eq!(refused(chat.read_as(harness(), for_cy)), code::UNAUTHORIZED);
+    let bot = Origin::Program("ducktape-industries/bot".into());
+    let for_bo = as_reader(BO, roots(DM));
+    assert_eq!(refused(chat.read_as(bot, for_bo)), code::UNAUTHORIZED);
 }
 
 #[test]

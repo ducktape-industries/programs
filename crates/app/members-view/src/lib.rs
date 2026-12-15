@@ -229,6 +229,8 @@ struct Row {
     // the card's picture; a snapshot from before it reads as none
     #[serde(default, with = "view::borsh_bytes")]
     avatar: Option<abi::BlobId>,
+    #[serde(default)]
+    harnessed: bool,
 }
 
 impl Row {
@@ -748,6 +750,8 @@ impl Members {
 ///
 /// Both programs answer in pages; the roster follows every `next` cursor to
 /// the end, since the screen shows the whole network.
+const HARNESS: &str = "harness";
+
 async fn roster(host: Host) -> Result<Vec<Row>, Error> {
     let page = |after| PageRequest {
         after,
@@ -759,13 +763,22 @@ async fn roster(host: Host) -> Result<Vec<Row>, Error> {
     let members = host
         .query_all(|after| valset::ask::Memberships { page: page(after) })
         .await?;
-    Ok(accounts
-        .iter()
-        .filter(|account| {
-            identity::view::account_listed(account) && identity::view::listed(&account.kind())
-        })
-        .map(|account| row(account, &members))
-        .collect())
+    let mut names = view::renamed::Names::default();
+    let mut rows = Vec::new();
+    let shown = |account: &&identity::Account| {
+        identity::view::account_listed(account) && identity::view::listed(&account.kind())
+    };
+    for account in accounts.iter().filter(shown) {
+        let harnessed = match account.kind() {
+            identity::Kind::Program {
+                script: Some(script),
+                ..
+            } => names.same(&host, &script.calls, HARNESS).await?,
+            _ => false,
+        };
+        rows.push(row(account, &members, harnessed));
+    }
+    Ok(rows)
 }
 
 /// The keys account `number` holds in `rows`, if it is there.
@@ -774,8 +787,9 @@ fn keys(rows: &[Row], number: u64) -> Option<Vec<&[u8]>> {
     Some(row.devices.iter().map(|device| &device.key[..]).collect())
 }
 
-fn row(account: &identity::Account, members: &[valset::Membership]) -> Row {
+fn row(account: &identity::Account, members: &[valset::Membership], harnessed: bool) -> Row {
     Row {
+        harnessed,
         number: account.number,
         name: account.card.name.clone(),
         bio: account.card.bio.clone(),

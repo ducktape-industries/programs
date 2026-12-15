@@ -1175,6 +1175,7 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
             nodes.push(held.account.node);
         }
     }
+    let mut names = view::renamed::Names::default();
     let mut waits = Vec::new();
     for node in nodes {
         let pending = host
@@ -1184,7 +1185,7 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
             })
             .await?;
         for row in pending {
-            if row.requester != harness::PROGRAM {
+            if !names.same(host, &row.requester, harness::PROGRAM).await? {
                 continue;
             }
             let Ok(ask) = abi::decode::<model::Ask>(&row.ask) else {

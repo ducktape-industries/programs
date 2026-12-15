@@ -53,7 +53,7 @@ pub(super) fn page(
         body = body.children(activity(view, ladder, theme));
     }
     if row.group() == Group::Agents {
-        let note = words::managed_where(&row.kind);
+        let note = words::managed_where(row.harnessed);
         body = body.child(quiet("members-managed-in-settings", note, ladder, theme));
     }
     design::page(

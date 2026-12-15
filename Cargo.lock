@@ -7232,6 +7232,7 @@ dependencies = [
  "image",
  "ownership",
  "policy-view",
+ "programs",
  "serde",
  "serde_json",
  "valset",

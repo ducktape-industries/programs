@@ -24,6 +24,8 @@ const CHANGES: Item<Vec<(String, u64, bool, forge::Revision)>> = Item::new("chan
 const WATCHING: Item<Vec<u8>> = Item::new("watching");
 const RUNNING: Item<Vec<Entry>> = Item::new("running");
 const PLANNED: Item<Vec<programs::Pending>> = Item::new("planned");
+const RENAMED: Item<Vec<(String, String)>> = Item::new("renamed");
+const CHAT_NOW: &str = "ducktape-industries/chat";
 
 struct ForgeStand;
 
@@ -157,6 +159,7 @@ fn change_row(n: u64, state: forge::ChangeState, from: forge::Revision) -> forge
 enum Plan {
     Running(Vec<Entry>),
     Scheduled(Vec<programs::Pending>),
+    Renamed(Vec<(String, String)>),
 }
 
 struct ProgramsStand;
@@ -171,6 +174,7 @@ impl Program for ProgramsStand {
         match op {
             Plan::Running(entries) => RUNNING.put(ctx, &entries),
             Plan::Scheduled(pending) => PLANNED.put(ctx, &pending),
+            Plan::Renamed(renames) => RENAMED.put(ctx, &renames),
         }
         Ok(())
     }
@@ -208,7 +212,9 @@ impl Program for ProgramsStand {
                 }
                 Ok(programs::Reply::Program { height, entry })
             }
-            programs::Query::Renames(_) => Ok(programs::Reply::Renames(Vec::new())),
+            programs::Query::Renames(_) => Ok(programs::Reply::Renames(
+                RENAMED.get(ctx)?.unwrap_or_default(),
+            )),
             _ => Err(invalid(
                 "the programs stand-in answers Scheduled, Program and Renames",
             )),
@@ -1193,6 +1199,35 @@ fn waiting_peers_discount_their_own_holds_but_not_a_thirds_hold() {
     assert_eq!(
         world.told(world.bo),
         [format!("Wake {bo} is over: #general is clear.")]
+    );
+}
+
+#[test]
+fn a_clear_wake_ends_on_a_room_conversations_names_by_chats_name_now() {
+    let mut world = world();
+    let renamed = Plan::Renamed(vec![(chat::PROGRAM.into(), CHAT_NOW.into())]);
+    world
+        .chain
+        .submit(signed(ADA), programs::PROGRAM, &renamed)
+        .unwrap();
+    world.take_foot(BO);
+    let held = world.wake_on(ADA, clear_in(None)).unwrap();
+    world.forget_place_watch();
+    world.after(1_000);
+    world.release_foot(BO);
+    assert!(world.told(world.ada).is_empty());
+    let cleared = conversations::PlaceEvent::Cleared {
+        root_key: conversations::Resource::new(CHAT_NOW, chat::ROOM, "general").key(),
+        thread: None,
+    };
+    let by_conversations = Origin::Program(conversations::PROGRAM.into());
+    world
+        .chain
+        .submit(by_conversations, PROGRAM, &Op::Placed(cleared))
+        .unwrap();
+    assert_eq!(
+        world.told(world.ada),
+        [format!("Wake {held} is over: #general is clear.")]
     );
 }
 

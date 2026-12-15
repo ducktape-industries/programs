@@ -57,6 +57,27 @@ fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_
 }
 
 #[test]
+fn a_call_asked_under_harnesss_old_or_new_id_is_its_wait_across_the_rename() {
+    const RENAMED: &str = "ducktape-industries/harness";
+    for requester in [harness::PROGRAM, RENAMED] {
+        let mut net = Net {
+            harness_runs_as: RENAMED,
+            ..Net::default()
+        };
+        net.pending[0].requester = requester.into();
+        let (cx, _) = opened(net);
+        assert!(cx.has_text(WAITING), "{requester}: {:?}", cx.texts());
+    }
+    let mut net = Net {
+        harness_runs_as: RENAMED,
+        ..Net::default()
+    };
+    net.pending[0].requester = "ducktape-industries/other".into();
+    let (cx, _) = opened(net);
+    assert!(cx.has_text(LOST), "{:?}", cx.texts());
+}
+
+#[test]
 fn learning_the_window_says_its_request() {
     let mut net = Net::default();
     net.threads[0].asking = Asking::Learning;

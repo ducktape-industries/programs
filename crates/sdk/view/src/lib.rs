@@ -18,6 +18,7 @@ pub use gpui::{
 pub use view_derive::IntoElement;
 pub use view_wire as wire;
 pub use wire::manifest::Tint;
+pub mod renamed;
 mod theme;
 pub use theme::Theme;
 mod behavior;

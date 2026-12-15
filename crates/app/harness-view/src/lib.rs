@@ -1045,15 +1045,31 @@ impl Agents {
 
     fn continue_create(&mut self, agent: u64, cx: &mut Context<Self>) {
         let host = cx.host();
-        let named = async move { host.query(identity::ask::Profile { number: agent }).await };
-        self.routing = Some(cx.land(named, move |view, profile, cx| {
+        let named = async move {
+            let profile = host.query(identity::ask::Profile { number: agent }).await?;
+            let calls = profile.as_ref().and_then(|profile| match &profile.kind {
+                identity::Kind::Program {
+                    script: Some(script),
+                    ..
+                } => Some(script.calls.clone()),
+                _ => None,
+            });
+            let harnessed = match calls {
+                Some(calls) => {
+                    let mut names = view::renamed::Names::default();
+                    names.same(&host, &calls, harness::PROGRAM).await?
+                }
+                None => false,
+            };
+            Ok::<_, view::host::Error>((profile, harnessed))
+        };
+        self.routing = Some(cx.land(named, move |view, read, cx| {
             view.routing = None;
-            match profile {
-                Ok(Some(profile)) => match &profile.kind {
+            match read {
+                Ok((Some(profile), harnessed)) => match &profile.kind {
                     identity::Kind::Program {
-                        script: Some(script),
-                        ..
-                    } if script.calls == harness::PROGRAM => view.go(Screen::Agent(agent), cx),
+                        script: Some(_), ..
+                    } if harnessed => view.go(Screen::Agent(agent), cx),
                     identity::Kind::Program {
                         manager,
                         category: identity::Category::Agent,
@@ -1068,7 +1084,7 @@ impl Agents {
                         cx.notify();
                     }
                 },
-                Ok(None) => {
+                Ok((None, _)) => {
                     view.notice = Some(format!("No account {agent} to hand to harness."));
                     cx.notify();
                 }

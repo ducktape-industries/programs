@@ -51,6 +51,8 @@ pub struct Agent {
     #[serde(with = "view::borsh_bytes")]
     pub ownership: Ownership,
     pub names: BTreeMap<u64, String>,
+    #[serde(default)]
+    pub on_harness: bool,
     // its card's picture and bio, which its manager sets as their own
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
@@ -86,7 +88,7 @@ impl Agent {
     }
 
     pub fn harnessed(&self) -> Option<&Script> {
-        self.script().filter(|script| script.calls == HARNESS)
+        self.script().filter(|_| self.on_harness)
     }
 
     pub fn party_name(&self, party: &Party) -> String {
@@ -207,6 +209,7 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
             .into_iter()
             .collect(),
     };
+    let mut names = view::renamed::Names::default();
     let mut agents = Vec::new();
     for agent in listed.into_iter().filter(identity::view::account_listed) {
         let kind @ Kind::Program { .. } = agent.kind() else {
@@ -214,6 +217,13 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
                 "identity lists account {} as managed, and it is not",
                 agent.number
             )));
+        };
+        let on_harness = match &kind {
+            Kind::Program {
+                script: Some(script),
+                ..
+            } => names.same(host, &script.calls, HARNESS).await?,
+            _ => false,
         };
         let number = agent.number;
         let ownership = narrowed.get(&number).cloned().unwrap_or(Ownership::Anyone);
@@ -226,6 +236,7 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
             kind,
             ownership,
             names: BTreeMap::new(),
+            on_harness,
         });
     }
     let named: BTreeSet<u64> = agents

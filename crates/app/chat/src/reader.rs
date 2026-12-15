@@ -101,7 +101,7 @@ impl Reader {
                     program: program.clone(),
                 },
             )?,
-            Asking::Proxied { program, reader } => match proxies(ctx)?.contains(program) {
+            Asking::Proxied { program, reader } => match proxied_by(ctx, program)? {
                 true => Some(reader.clone()),
                 false => acting(
                     ctx,
@@ -145,6 +145,19 @@ fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Principal>, Error> {
         Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
         Err(fault) => Err(fault),
     }
+}
+
+fn proxied_by(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
+    let proxies = proxies(ctx)?;
+    if proxies.iter().any(|proxy| proxy == program) {
+        return Ok(true);
+    }
+    for proxy in &proxies {
+        if ctx.same_program(proxy, program)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn proxies(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {

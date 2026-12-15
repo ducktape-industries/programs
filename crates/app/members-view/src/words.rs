@@ -42,13 +42,10 @@ pub(crate) const MANAGED_IN_SETTINGS: &str =
 pub(crate) const MANAGED_IN_AGENTS: &str =
     "Rename, suspend and revoke live in Agents, for the manager; its photo in Account → Agents.";
 
-pub(crate) fn managed_where(kind: &identity::Kind) -> &'static str {
-    match kind {
-        identity::Kind::Program {
-            script: Some(script),
-            ..
-        } if script.calls == "harness" => MANAGED_IN_AGENTS,
-        _ => MANAGED_IN_SETTINGS,
+pub(crate) fn managed_where(harnessed: bool) -> &'static str {
+    match harnessed {
+        true => MANAGED_IN_AGENTS,
+        false => MANAGED_IN_SETTINGS,
     }
 }
 

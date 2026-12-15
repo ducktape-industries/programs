@@ -18,16 +18,37 @@ pub(crate) async fn opened(ctx: &Ctx, request: &mut Request, requester: &str) ->
         return Ok(());
     }
     let seed = opening::seed(ctx).await?;
+    let requester = opening::runs_as(ctx, requester)
+        .await?
+        .unwrap_or_else(|| requester.to_owned());
     let mut opened = BTreeMap::new();
     for blob in sealed {
-        let unsealed = open(ctx, seed.as_ref(), &blob).await?;
+        let unsealed = open(ctx, seed.as_ref(), &blob, &requester).await?;
         opened.insert(blob, unsealed);
     }
-    unseal::unseal(request, requester, &opened);
+    unseal::unseal(request, &requester, &opened);
     Ok(())
 }
 
-async fn open(ctx: &Ctx, seed: Option<&[u8; 32]>, blob: &str) -> Result<Unsealed, Error> {
+async fn bound_now(ctx: &Ctx, bound: Vec<u8>, requester: &str) -> Result<Vec<u8>, Error> {
+    let Some((program, rest)) = unseal::program_of(&bound) else {
+        return Ok(bound);
+    };
+    if program == requester {
+        return Ok(bound);
+    }
+    Ok(match opening::runs_as(ctx, program).await? {
+        Some(now) => unseal::bound_as(&now, rest),
+        None => bound,
+    })
+}
+
+async fn open(
+    ctx: &Ctx,
+    seed: Option<&[u8; 32]>,
+    blob: &str,
+    requester: &str,
+) -> Result<Unsealed, Error> {
     let unshown = |why: String| Unsealed::Words(format!("screenshot {blob}: not shown, {why}"));
     let Some(id) = blob_id(blob) else {
         return Ok(unshown("as it names no blob".to_owned()));
@@ -56,7 +77,7 @@ async fn open(ctx: &Ctx, seed: Option<&[u8; 32]>, blob: &str) -> Result<Unsealed
     };
     Ok(match opening::for_me(me, &sealed_for, runs_as.as_deref()) {
         true => Unsealed::Shot {
-            bound,
+            bound: bound_now(ctx, bound, requester).await?,
             data: STANDARD.encode(png),
         },
         false => unshown(format!("as it was sealed for {sealed_for}, not {me}")),

@@ -430,7 +430,7 @@ fn detail(
                 .pt(space::LG)
                 .text_size(text::SECONDARY)
                 .text_color(theme.muted)
-                .child(words::managed_where(&row.kind)),
+                .child(words::managed_where(row.harnessed)),
         );
     }
     detail.into_any_element()

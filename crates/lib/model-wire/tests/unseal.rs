@@ -125,3 +125,16 @@ fn a_sealed_image_left_unopened_is_not_spelled_for_any_provider() {
         assert_eq!(failure.class, Class::Wire, "{provider:?}");
     }
 }
+
+#[test]
+fn a_binding_names_its_program_apart_from_its_agent_and_node() {
+    use model_wire::unseal::{bound, bound_as, program_of};
+    let sealed = bound("harness", 7, "ab");
+    let (program, rest) = program_of(&sealed).unwrap();
+    assert_eq!(program, "harness");
+    assert_eq!(
+        bound_as("ducktape-industries/harness", rest),
+        bound("ducktape-industries/harness", 7, "ab")
+    );
+    assert_eq!(program_of(b"harness"), None);
+}
