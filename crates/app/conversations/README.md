@@ -332,8 +332,9 @@ arcade) left their rows under their new names. A retired name is never given to 
 
 ## Each reader's own lists
 
-chat keeps no reader's order of their lists: chat-view keeps it on the device. `SetRoomOrder`
-(op tag 23) and `RoomOrder` (query and reply tag 20) are retired, their tags refused.
+Workspace orders the shared top-level folders and rooms. Chat keeps which folders the reader
+folded on the device, not a private room order. `SetRoomOrder` (op tag 23) and `RoomOrder`
+(query and reply tag 20) are retired, their tags refused.
 
 `Query::HasPosted { account, resource }` checks one entry in the same index without listing
 other resources. It answers whether the account has posted at the top level, not whether it

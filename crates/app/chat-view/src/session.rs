@@ -391,6 +391,7 @@ impl Chat {
             }
             Err(refusal) => {
                 if chat.seated.take().is_some() {
+                    chat.settle_filed(cx);
                     cx.notify();
                 }
                 cx.log_refused("the rooms the reader is seated in", &refusal)

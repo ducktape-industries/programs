@@ -1,13 +1,43 @@
-//! Where the workspace files each room the list holds, and each folder holding one: the list draws
-//! a room under the folder it sits in directly, and every other room below the folders.
-use std::collections::BTreeSet;
+//! Workspace placement of the listed rooms: their direct parents, the top rooms' positions
+//! among their siblings and the folders that hold listed rooms.
+use std::collections::{BTreeMap, BTreeSet};
 
-use hierarchy::{Folder, Parent};
+use hierarchy::{Folder, Hierarchy, Parent, Placed, ask};
 use view::prelude::*;
 
 use crate::Chat;
 
-pub(crate) type Placings = Vec<(String, Option<Parent>)>;
+pub(crate) type Placings = BTreeMap<String, Option<Parent>>;
+pub(crate) type Positions = BTreeMap<String, Vec<u8>>;
+
+pub(crate) enum Place<'a> {
+    Top(&'a [u8]),
+    Folder(u64),
+}
+
+fn top_level(after: Option<Vec<u8>>) -> ask::Level {
+    ask::Level {
+        parent: Parent::Top,
+        page: hierarchy::PageRequest { after, limit: None },
+    }
+}
+
+async fn positions(host: Host, mut wanted: BTreeSet<String>) -> Result<Positions, Error> {
+    let mut positions = Positions::new();
+    let mut after = None;
+    while !wanted.is_empty() {
+        let page = host.query(top_level(after)).await?;
+        for row in page.items {
+            let Placed::Entry(entry) = row else { continue };
+            if wanted.remove(&entry.address) {
+                positions.insert(entry.address, entry.position);
+            }
+        }
+        let Some(next) = page.next else { break };
+        after = Some(next);
+    }
+    Ok(positions)
+}
 
 /// The address the workspace files a room under.
 pub(crate) fn address(room: &str) -> Option<String> {
@@ -27,14 +57,19 @@ pub(crate) fn folders_named(typed: &str) -> (Vec<String>, String) {
 }
 
 impl Chat {
-    /// The folder the workspace files `room` in directly, once that is read.
-    pub(crate) fn folder_of(&self, room: &str) -> Option<u64> {
+    pub(crate) fn placement(&self, room: &str) -> Option<Place<'_>> {
         let address = address(room)?;
-        let placings = self.filed.ready()?;
-        let (_, parent) = placings.iter().find(|(filed, _)| *filed == address)?;
-        match parent {
-            Some(Parent::Folder(folder)) => Some(*folder),
-            _ => None,
+        match self.filed.ready()?.get(&address)?.as_ref()? {
+            Parent::Top => Some(Place::Top(self.top_positions.ready()?.get(&address)?)),
+            Parent::Folder(folder) => Some(Place::Folder(*folder)),
+            Parent::Entry(_) => None,
+        }
+    }
+
+    pub(crate) fn folder_of(&self, room: &str) -> Option<u64> {
+        match self.placement(room)? {
+            Place::Folder(folder) => Some(folder),
+            Place::Top(_) => None,
         }
     }
 
@@ -70,6 +105,7 @@ impl Chat {
     pub(crate) fn settle_filed(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.filed_ask() else {
             self.filed = Live::default();
+            self.top_positions = Reread::default();
             self.folders.clear();
             return;
         };
@@ -77,7 +113,7 @@ impl Chat {
             self,
             |chat| &mut chat.filed,
             ask,
-            Some,
+            |rows| Some(rows.into_iter().collect()),
             |chat, cx| chat.read_filed(cx),
             |chat, cx| chat.settle_folders(cx),
         );
@@ -92,15 +128,60 @@ impl Chat {
             |chat| &mut *chat.filed,
             move |_, cx| {
                 let host = cx.host().clone();
-                async move { host.query(ask).await }
+                async move { host.query(ask).await.map(Placings::from_iter) }
             },
             |chat, cx| chat.read_filed(cx),
             |chat, cx| chat.settle_folders(cx),
         );
     }
 
+    pub(crate) fn workspace_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        let touches = |read: &dyn program::Reads| {
+            change.is_none_or(|change| change.touches::<Hierarchy, _>(read))
+        };
+        if !touches(&top_level(None)) {
+            return;
+        }
+        if self.filed.stands() {
+            self.read_top(cx);
+        } else {
+            self.read_filed(cx);
+        }
+        let moved: Vec<_> = self
+            .folders
+            .iter()
+            .filter(|(id, slot)| !slot.stands() && touches(&ask::Folder { folder: **id }))
+            .map(|(id, _)| *id)
+            .collect();
+        for folder in moved {
+            self.read_folder(folder, cx);
+        }
+    }
+
+    fn read_top(&mut self, cx: &mut Context<Self>) {
+        let wanted: BTreeSet<_> = self
+            .filed
+            .ready()
+            .into_iter()
+            .flatten()
+            .filter(|(_, parent)| matches!(parent, Some(Parent::Top)))
+            .map(|(address, _)| address.clone())
+            .collect();
+        if wanted.is_empty() {
+            self.top_positions = Reread::default();
+            return;
+        }
+        cx.reread(
+            self,
+            |chat| &mut chat.top_positions,
+            move |_, cx| positions(cx.host(), wanted),
+            Self::read_top,
+        );
+    }
+
     // Each folder a room sits in is read, standing; one that holds no listed room any more is let go.
     fn settle_folders(&mut self, cx: &mut Context<Self>) {
+        self.read_top(cx);
         let held: BTreeSet<u64> = (self.filed.ready().into_iter().flatten())
             .filter_map(|(_, parent)| match parent {
                 Some(Parent::Folder(folder)) => Some(*folder),

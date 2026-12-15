@@ -1,6 +1,5 @@
-//! The rooms both lists draw: every channel its room's rules list for the reader, under the workspace
-//! folder that files it directly, the rest below the folders in the program's order, then their
-//! direct rooms newest first. Order and moves are the workspace's, made in the sidebar.
+//! Both room lists project the visible channels onto Workspace's mixed top level. A folder
+//! groups its direct rooms by name. Other channels keep chat's order and DMs come last.
 use std::collections::BTreeMap;
 
 use crate::ChannelInfo;
@@ -8,6 +7,7 @@ use chat::Principal;
 use view::prelude::*;
 
 use crate::Chat;
+use crate::filed::Place;
 use crate::names::NO_NAMES;
 pub(crate) use crate::rooms::{DmEntry, RoomList};
 use crate::rooms::{held, newest};
@@ -82,41 +82,53 @@ impl Chat {
         seats.contains(&info.channel.id) || open || self.meant_unread(info)
     }
 
-    // `channels` as the list draws them: each workspace folder that files one of them directly, in
-    // its place in the workspace, with its rooms by name while it is open; then every other room in
-    // the program's order.
     pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {
-        let mut filed: BTreeMap<u64, Vec<&'a ChannelInfo>> = BTreeMap::new();
+        enum Group<'a, 'f> {
+            Room(&'a ChannelInfo),
+            Folder(&'f hierarchy::Folder, Vec<&'a ChannelInfo>),
+        }
+        let mut filed = BTreeMap::new();
+        let mut placed = Vec::new();
         let mut loose = Vec::new();
         for &info in channels {
-            let folder = self.folder_of(&info.channel.id);
-            match folder.filter(|folder| self.folder(*folder).is_some()) {
-                Some(folder) => filed.entry(folder).or_default().push(info),
+            match self.placement(&info.channel.id) {
+                Some(Place::Top(position)) => placed.push(((false, position), Group::Room(info))),
+                Some(Place::Folder(id)) => match self.folder(id) {
+                    Some(folder) => {
+                        let (_, rooms) = filed.entry(id).or_insert_with(|| (folder, Vec::new()));
+                        rooms.push(info);
+                    }
+                    None => loose.push(info),
+                },
                 None => loose.push(info),
             }
         }
-        let mut folders: Vec<_> = (filed.into_iter())
-            .filter_map(|(id, rooms)| Some((self.folder(id)?, rooms)))
-            .collect();
-        folders.sort_by_key(|(folder, _)| {
-            (folder.parent.is_some(), folder.position.clone(), folder.id)
-        });
+        for (folder, rooms) in filed.into_values() {
+            let key = (folder.parent.is_some(), folder.position.as_slice());
+            placed.push((key, Group::Folder(folder, rooms)));
+        }
+        placed.sort_by_key(|(key, _)| *key);
         let mut lines = Vec::new();
-        for (folder, mut rooms) in folders {
-            rooms.sort_by_key(|info| info.channel.name.to_lowercase());
-            let open = !self.folded.contains(&folder.id);
-            let unread = match open {
-                true => 0,
-                false => rooms.iter().filter(|info| self.unread(info)).count(),
-            };
-            lines.push(Line::Folder(FolderLine {
-                id: folder.id,
-                name: folder.name.clone(),
-                open,
-                unread,
-            }));
-            if open {
-                lines.extend(rooms.into_iter().map(|info| Line::Room { info, depth: 1 }));
+        for (_, group) in placed {
+            match group {
+                Group::Room(info) => lines.push(Line::Room { info, depth: 0 }),
+                Group::Folder(folder, mut rooms) => {
+                    let open = !self.folded.contains(&folder.id);
+                    let unread = match open {
+                        true => 0,
+                        false => rooms.iter().filter(|info| self.unread(info)).count(),
+                    };
+                    lines.push(Line::Folder(FolderLine {
+                        id: folder.id,
+                        name: folder.name.clone(),
+                        open,
+                        unread,
+                    }));
+                    if open {
+                        rooms.sort_by_cached_key(|info| info.channel.name.to_lowercase());
+                        lines.extend(rooms.into_iter().map(|info| Line::Room { info, depth: 1 }));
+                    }
+                }
             }
         }
         lines.extend(loose.into_iter().map(|info| Line::Room { info, depth: 0 }));

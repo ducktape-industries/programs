@@ -35,10 +35,15 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header and a strip under
-  its conversation (`ui/join.rs`). A room sits under the workspace folder that files it directly
-  (`filed.rs`: one standing hierarchy `Where` over the listed rooms' `chat/<room>` addresses, and a
-  standing `Folder` for each folder it names), the folders first in their workspace place, each
-  folder's rooms by name; every other room follows in chat's order (`Chat::lines`). Only the top level is spaced
+  its conversation (`ui/join.rs`). `Chat::lines` shows listed top-level rooms and folders together
+  in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
+  Nested folders follow the top level in their existing position order. Rooms under entries and
+  unfiled rooms follow in chat's order. Direct rooms stay separate.
+  `filed.rs` stands one hierarchy `Where` over the listed rooms' `chat/<room>` addresses and a
+  `Folder` for each distinct folder they name. For rooms filed at the top it takes their positions
+  from `Level(Top)`, following the cursor only until the last wanted room. Folder positions come
+  from their own rows. Hierarchy changes refresh the positions even when no parent changed, and
+  refresh the other reads when they no longer stand. Only the top level is spaced
   (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
   rooms. A closed folder
   counts the unread rooms inside, and which are closed is kept on this device under `folded`. Where

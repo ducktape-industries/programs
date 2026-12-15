@@ -1,9 +1,7 @@
-//! Workspace folders in the room lists: a room sits under the workspace folder that files it
-//! directly and the rest below the folders, a folder opens and closes and stays so on the device, a
-//! closed one counts its unread, and a new room's typed folders file it once as it is made.
+//! Workspace order, direct folder contents, folding, unread counts and filing a new room.
 use super::*;
 use crate::room_list::Line;
-use hierarchy::{Folder, Parent};
+use hierarchy::{Folder, Hierarchy, Parent, Placed};
 use std::collections::{BTreeMap, BTreeSet};
 use view::methods::{self, StoreGet, StoreSet};
 
@@ -59,9 +57,16 @@ fn workspace(cx: &TestAppContext) {
 // The view over `rooms` in `workspace`, eddy's cursors kept on the device (infra unread at 0 of
 // 4) and the folders `folded`.
 fn desk(folded: &[u64]) -> (TestAppContext, Entity<Chat>) {
+    desk_with(folded, workspace)
+}
+
+fn desk_with(
+    folded: &[u64],
+    setup: impl FnOnce(&TestAppContext),
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    workspace(&cx);
+    setup(&cx);
     let reads = BTreeMap::from([("infra".to_owned(), 0u64), ("ci".to_owned(), 6)]);
     let folded: BTreeSet<u64> = folded.iter().copied().collect();
     cx.host().handle::<StoreGet>(move |key| {
@@ -103,6 +108,158 @@ fn lined(pane: &Entity<Chat>) -> Vec<String> {
             })
             .collect()
     })
+}
+
+fn entry(address: &str, position: u8) -> Placed {
+    Placed::Entry(hierarchy::Entry {
+        address: address.into(),
+        parent: Parent::Top,
+        position: vec![position],
+        changed: hierarchy::Stamp { by: 15, height: 1 },
+    })
+}
+
+fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
+    use hierarchy::{Query, Reply};
+    cx.host().handle::<Ask<Hierarchy>>(move |query| {
+        let first = folder(1, "tf", 3);
+        let last = folder(2, "engineering", 7);
+        Ok(match query {
+            Query::Where { addresses } => Reply::Where(
+                addresses
+                    .into_iter()
+                    .map(|address| {
+                        let parent = match address.as_str() {
+                            "chat/general" => Some(general.clone()),
+                            "chat/random" => Some(Parent::Top),
+                            "chat/infra" | "chat/lets-go" => Some(Parent::Folder(1)),
+                            "chat/ci" => Some(Parent::Folder(2)),
+                            other => panic!("not a listed channel: {other}"),
+                        };
+                        (address, parent)
+                    })
+                    .collect(),
+            ),
+            Query::Folder { folder: 1 } => Reply::Folder(Some(first)),
+            Query::Folder { folder: 2 } => Reply::Folder(Some(last)),
+            Query::Level {
+                parent: Parent::Top,
+                page: request,
+            } => {
+                assert_ne!(request.limit, Some(u64::MAX));
+                let mut rows = vec![
+                    entry("@ducktape-industries/pages/9", 1),
+                    entry("chat/hidden", 2),
+                    Placed::Folder(first),
+                    Placed::Folder(folder(3, "empty", 4)),
+                    entry("chat/random", 5),
+                    Placed::Folder(last),
+                ];
+                if general == Parent::Top {
+                    rows.push(entry("chat/general", position));
+                }
+                rows.sort_by_key(|row| match row {
+                    Placed::Folder(folder) => folder.position[0],
+                    Placed::Entry(entry) => entry.position[0],
+                });
+                let items = match request.after.as_deref() {
+                    None => rows.drain(..2).collect(),
+                    Some([1]) => rows.into_iter().skip(2).collect(),
+                    _ => panic!("read beyond the listed top rooms"),
+                };
+                let cursor = if request.after.is_none() { 1 } else { 2 };
+                Reply::Level(hierarchy::PageResponse {
+                    next: Some(vec![cursor]),
+                    ..page(items)
+                })
+            }
+            _ => panic!("unexpected hierarchy question"),
+        })
+    });
+}
+
+#[test]
+fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
+    let (mut cx, pane) = desk_with(&[1], |cx| {
+        let _ = cx.host().stand::<Hierarchy>();
+        mixed(cx, Parent::Top, 8);
+    });
+    let changes = cx.host().stream::<Changes<Hierarchy>>();
+    let node = cx.host().stand::<Hierarchy>();
+    assert!(node.standing() > 0);
+    assert_eq!(
+        lined(&pane),
+        [
+            "folder tf",
+            "0:random",
+            "folder engineering",
+            "1:ci",
+            "0:general"
+        ]
+    );
+    mixed(&cx, Parent::Top, 6);
+    node.moved();
+    changes.send(block(2, vec![b"e/chat/general".to_vec()]));
+    cx.run_until_parked();
+    assert_eq!(
+        lined(&pane),
+        [
+            "folder tf",
+            "0:random",
+            "0:general",
+            "folder engineering",
+            "1:ci"
+        ]
+    );
+    mixed(&cx, Parent::Top, 0);
+    node.moved();
+    changes.send(block(3, vec![b"e/chat/general".to_vec()]));
+    cx.run_until_parked();
+    assert_eq!(
+        lined(&pane),
+        [
+            "0:general",
+            "folder tf",
+            "0:random",
+            "folder engineering",
+            "1:ci"
+        ]
+    );
+    assert!(cx.find("chat-sidebar-folder-1-count").is_some());
+    cx.simulate_touch(true);
+    assert!(cx.find("chat-rooms-folder-1-count").is_some());
+    assert!(cx.find("chat-rooms-channel-infra").is_none());
+}
+
+#[test]
+fn a_reopened_link_without_standings_replaces_the_projection_not_the_membership() {
+    let (mut cx, pane) = desk_with(&[], |cx| mixed(cx, Parent::Folder(1), 0));
+    let changes = cx.host().stream::<Changes<Hierarchy>>();
+    assert_eq!(
+        &lined(&pane)[..4],
+        ["folder tf", "1:general", "1:infra", "1:lets-go"]
+    );
+    mixed(&cx, Parent::Top, 0);
+    changes.send(None);
+    cx.run_until_parked();
+    assert_eq!(
+        lined(&pane),
+        [
+            "0:general",
+            "folder tf",
+            "1:infra",
+            "1:lets-go",
+            "0:random",
+            "folder engineering",
+            "1:ci"
+        ]
+    );
+    workspace(&cx);
+    changes.send(None);
+    cx.run_until_parked();
+    let lines = lined(&pane);
+    assert_eq!(&lines[..2], ["folder engineering", "1:ci"]);
+    assert_eq!(&lines[5..], ["0:general", "0:random"]);
 }
 
 #[test]

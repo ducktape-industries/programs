@@ -1,7 +1,6 @@
 //! What chat follows while it is open: the session, routes opened into it, whether it is on
 //! screen, the read positions another pane keeps, and the live heads of chat, conversations,
-//! identity and ownership.
-//! Every follower says what a refusal means to it; none ends on one.
+//! identity, ownership and the workspace.
 use view::prelude::*;
 
 use crate::{Chat, heard::Heard, links};
@@ -24,6 +23,11 @@ impl Chat {
         cx.follow::<Changes<::chat::Chat>>((), |chat, change, cx| match change {
             Ok(change) => chat.changed(Heard::chat(change.as_ref()), cx),
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<hierarchy::Hierarchy>>((), |chat, change, cx| match change {
+            Ok(change) => chat.workspace_changed(change.as_ref(), cx),
+            Err(refusal) => cx.log_refused("the workspace's changes", &refusal),
         })
         .detach();
         cx.follow::<Changes<::conversations::Conversations>>((), |chat, change, cx| match change {

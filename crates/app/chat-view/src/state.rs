@@ -130,6 +130,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) filed: Live<crate::filed::Placings>,
     #[serde(skip)]
+    pub(crate) top_positions: Reread<crate::filed::Positions>,
+    #[serde(skip)]
     pub(crate) folders: BTreeMap<u64, Live<Option<hierarchy::Folder>>>,
     // moves each time the rooms `#` names do: what the frame's `Given::rooms` says
     #[serde(skip)]
