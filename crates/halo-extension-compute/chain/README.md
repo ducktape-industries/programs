@@ -17,13 +17,12 @@ id as the programs roster names it, the one this guide was read under.
 
 1. **A computer that confines runs.** Linux, where the halo runs as a systemd service (its cgroup
    v2 delegated to it) with `bwrap` (bubblewrap) and `git` on its `PATH`; or macOS with `git`,
-   where Seatbelt confines each run. On a Mac a run the owner asks for runs as the halo's own
-   user. A run any other account asks for, an agent's among them, runs as a hidden user of its
-   own, which needs a root-owned copy of the `halo` binary at `/usr/local/libexec/halo-run-as`
-   (`sudo install -o root -g wheel -m 755 <halo> /usr/local/libexec/halo-run-as`) and the
-   sudoers line `<user> ALL=(root) NOPASSWD: /usr/local/libexec/halo-run-as`; without them the
-   Mac refuses those runs and runs its owner's. Other systems run no compute. `git-remote-duck`
-   needs no install: the halo puts its own on each run's `PATH`.
+   where Seatbelt confines each run. Use a halo that runs all admitted jobs under the operating
+   system account the operator chose for it. Do not give it administrative privileges or install
+   a helper to switch accounts. If a build requires either, do not offer it for compute. On macOS
+   tools must use the run's writable folders, not the host account's shared temporary files or
+   caches. Other systems run no compute. `git-remote-duck` needs no install: the halo puts its
+   own on each run's `PATH`.
 2. **A halo on it.** A founded node runs a halo of its own already, keyed by
    `halo/identity.key` in the node's workspace. On another computer, install the release's
    `halo` and run `halo --workspace <folder> --join <a member node's http address> --owner
@@ -63,7 +62,6 @@ id as the programs roster names it, the one this guide was read under.
 | `git is not on this computer's PATH` | install git |
 | `its service needs Delegate=yes and DelegateSubgroup=halo` | run the halo as the service step 2 installs |
 | `confined runs need Linux or macOS, …` | use a Linux computer or a Mac |
-| `this Mac gives no run a user of its own: …` | install the helper of step 1 |
 | `the chunks were refused: … this frame holds none` | step 4 |
 
 ## Who may call each op
