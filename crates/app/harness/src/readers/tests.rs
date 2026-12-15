@@ -104,3 +104,14 @@ fn every_tool_that_reads_files_or_accounts_refuses_an_agent_kept_from_them() {
         assert_eq!(refused.as_deref(), Some(code::UNAUTHORIZED), "{name}");
     }
 }
+
+#[test]
+fn a_read_list_keeps_a_program_from_an_agent_under_either_of_its_names() {
+    let host = listed();
+    host.renamed("compute", "ducktape-industries/compute");
+    let ctx = host.query(harness());
+    let kept = read::<u8>(&ctx, DESIGNER, "ducktape-industries/compute", |_| {
+        panic!("a read the lists keep from the agent never runs")
+    });
+    assert_eq!(kept.unwrap_err().code, code::UNAUTHORIZED);
+}

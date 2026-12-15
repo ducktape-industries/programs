@@ -149,7 +149,7 @@ pub(crate) fn queried(ctx: &QueryCtx, tool: &str, input: &str) -> Option<QueryAr
         return None;
     }
     let args: QueryArgs = serde_json::from_str(input).ok()?;
-    let asks_harness = args.program == ctx.env().program;
+    let asks_harness = ctx.same_program(&args.program, &ctx.env().program).ok()?;
     match asks_harness {
         true => None,
         false => Some(args),
@@ -166,7 +166,7 @@ pub(crate) fn asked_of(
     })?;
     let query = spoken(&args.query);
     let asked = interface.encode_query(&query).map_err(refused)?;
-    Ok(crate::reading::asked_as(agent, &args.program, asked))
+    crate::reading::asked_as(ctx, agent, &args.program, asked)
 }
 
 pub(crate) fn replied(ctx: &QueryCtx, program: &str, reply: &[u8]) -> Result<Value, Error> {
@@ -262,7 +262,7 @@ pub(crate) fn reading(
         .env()
         .roles
         .get(abi::role::EGRESS)
-        .is_some_and(|bound| bound == program);
+        .is_some_and(|bound| ctx.same_program(bound, program).is_ok_and(|same| same));
     if to_egress && discover::asks_http(payload) {
         return Box::new(|output| Ok(discover::http_answer(output)));
     }

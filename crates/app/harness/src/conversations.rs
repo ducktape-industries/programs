@@ -6,6 +6,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use identity_contract::AccountNumber;
+use programs_contract::renames::ReadRenames as _;
 use store::PageRequest;
 
 use crate::agents::{Agent, agent_named, managed, thread};
@@ -119,7 +120,7 @@ pub(crate) fn review_requested(
     let Some(notice) = row.notice() else {
         return Ok(None);
     };
-    let told_to_the_agent = ::conversations::namespace::is_of(&row.message_id, forge::PROGRAM)
+    let told_to_the_agent = posted_by(ctx, &row.message_id, forge::PROGRAM)?
         && notice.kind == forge::NOTICE
         && notice.concerns.contains(&agent.number);
     if !told_to_the_agent {
@@ -128,7 +129,7 @@ pub(crate) fn review_requested(
     let Some(at) = ::conversations::Address::of_root_key(&row.root_key) else {
         return Ok(None);
     };
-    let in_a_change_of_forge = at.resource.program == forge::PROGRAM;
+    let in_a_change_of_forge = ctx.same_program(&at.resource.program, forge::PROGRAM)?;
     let change = forge::change_named(&at.resource.kind, &at.resource.id);
     let Some((repo, n)) = change.filter(|_| in_a_change_of_forge) else {
         return Ok(None);
@@ -160,6 +161,15 @@ pub(crate) fn review_requested(
     }
     let row = open(ctx, agent, key.clone(), &Opening::Bound(place))?;
     Ok(Some((row, key)))
+}
+
+pub(crate) fn posted_by(ctx: &QueryCtx, message_id: &str, program: &str) -> Result<bool, Error> {
+    let named = |id: &str| ::conversations::namespace::is_of(message_id, id);
+    if named(program) {
+        return Ok(true);
+    }
+    let renames = ctx.renames(ctx.env().height)?;
+    Ok(named(&renames.id(&program.to_owned())))
 }
 
 pub(crate) fn bound_at(
@@ -679,7 +689,7 @@ pub(crate) fn in_place(
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
     for write in writes {
-        let Some((channel, thread, posting)) = written_in(ctx, row.agent, write) else {
+        let Some((channel, thread, posting)) = written_in(ctx, row.agent, write)? else {
             continue;
         };
         let (covered, within) = covers_post(ctx, row, &places, &channel, thread)?;
@@ -814,22 +824,31 @@ fn written_in(
     ctx: &QueryCtx,
     agent: AccountNumber,
     write: &crate::tools::Write,
-) -> Option<(String, Option<u64>, bool)> {
-    if write.target == conversations::PROGRAM {
+) -> Result<Option<(String, Option<u64>, bool)>, Error> {
+    if ctx.same_program(&write.target, conversations::PROGRAM)? {
         return room_written(ctx, agent, &write.payload);
     }
-    if write.target != ctx.env().program {
-        return None;
+    if !ctx.same_program(&write.target, &ctx.env().program)? {
+        return Ok(None);
     }
-    match abi::decode(&write.payload).ok()? {
+    let Ok(op) = abi::decode::<crate::Op>(&write.payload) else {
+        return Ok(None);
+    };
+    match op {
         crate::Op::Wait {
             event: crate::WaitFor::Message { channel, .. },
             ..
-        } => Some((channel, None, false)),
+        } => Ok(Some((
+            crate::place_names::room(ctx, &channel)?,
+            None,
+            false,
+        ))),
         crate::Op::Book {
             target, payload, ..
-        } if target == conversations::PROGRAM => room_written(ctx, agent, &payload),
-        _ => None,
+        } if ctx.same_program(&target, conversations::PROGRAM)? => {
+            room_written(ctx, agent, &payload)
+        }
+        _ => Ok(None),
     }
 }
 
@@ -849,32 +868,38 @@ fn room_written(
     ctx: &QueryCtx,
     agent: AccountNumber,
     payload: &[u8],
-) -> Option<(String, Option<u64>, bool)> {
-    let op: conversations::Op = abi::decode(payload).ok()?;
-    let (at, thread, posts) = match op {
+) -> Result<Option<(String, Option<u64>, bool)>, Error> {
+    let Ok(op) = abi::decode::<conversations::Op>(payload) else {
+        return Ok(None);
+    };
+    let written = match op {
         conversations::Op::Post { at, .. }
         | conversations::Op::PostText { at, .. }
         | conversations::Op::PostMls { at, .. } => {
             let thread = at.thread();
-            (at, thread, true)
+            Some((at, thread, true))
         }
         conversations::Op::Edit { resource, seq, .. }
         | conversations::Op::Delete { resource, seq } => {
-            (said_at(ctx, agent, resource, seq)?, Some(seq), true)
+            said_at(ctx, agent, resource, seq).map(|at| (at, Some(seq), true))
         }
-        conversations::Op::Notify { at, .. } => (at, None, false),
+        conversations::Op::Notify { at, .. } => Some((at, None, false)),
         conversations::Op::React { resource, seq, .. } => {
-            (said_at(ctx, agent, resource, seq)?, None, false)
+            said_at(ctx, agent, resource, seq).map(|at| (at, None, false))
         }
         conversations::Op::Listen { resource, .. }
         | conversations::Op::SetNotices { resource, .. }
         | conversations::Op::ChooseForMany { resource, .. }
         | conversations::Op::Watch { resource, .. } => {
-            (conversations::Address::of(resource), None, false)
+            Some((conversations::Address::of(resource), None, false))
         }
-        _ => return None,
+        _ => None,
     };
-    Some((crate::rooms::of(&at), thread, posts))
+    let Some((at, thread, posts)) = written else {
+        return Ok(None);
+    };
+    let at = crate::place_names::address(ctx, at)?;
+    Ok(Some((crate::rooms::of(&at), thread, posts)))
 }
 
 fn single(ctx: &QueryCtx, agent: &Agent, what: &str) -> Result<(), Error> {
@@ -910,7 +935,7 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
             let asked = conversations::Query::Access {
                 resource: resource.clone(),
             };
-            match ctx.query(conversations::PROGRAM, &asked)? {
+            match crate::place_names::ask(ctx, &asked)? {
                 conversations::Reply::Access(Some(_)) => {}
                 conversations::Reply::Access(None) => {
                     return Err(not_found(format!(

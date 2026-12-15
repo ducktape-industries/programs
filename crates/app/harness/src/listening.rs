@@ -133,7 +133,7 @@ pub(crate) fn chosen(
         account: agent,
         resource: crate::rooms::address_of(channel)?.resource,
     };
-    match ctx.query(conversations::PROGRAM, &asked)? {
+    match crate::place_names::ask(ctx, &asked)? {
         conversations::Reply::Chosen { listening, notices } => Ok((listening, notices)),
         other => Err(unexpected_reply(conversations::PROGRAM, "Chosen", &other)),
     }

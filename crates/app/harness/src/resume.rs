@@ -1128,7 +1128,7 @@ async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Resu
         viewer: Vec::new(),
         page: conversations::PageRequest::first(1),
     };
-    let head = match ctx.query(conversations::PROGRAM, &newest)? {
+    let head = match crate::place_names::ask(ctx, &newest)? {
         conversations::Reply::Roots(page) => page.items.first().map_or(0, |row| row.seq),
         other => {
             return Err(::program::unexpected_reply(

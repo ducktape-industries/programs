@@ -22,16 +22,18 @@ pub(crate) struct Call<'a> {
     pub call: &'a str,
 }
 
-pub(crate) fn arming(writes: &[Write]) -> Option<Arming> {
-    let write = writes.last()?;
-    if write.target != wake::PROGRAM {
-        return None;
+pub(crate) fn arming(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Arming>, Error> {
+    let Some(write) = writes.last() else {
+        return Ok(None);
+    };
+    if !ctx.same_program(&write.target, wake::PROGRAM)? {
+        return Ok(None);
     }
-    match abi::decode::<wake::Op>(&write.payload) {
+    Ok(match abi::decode::<wake::Op>(&write.payload) {
         Ok(wake::Op::WakeOn { .. }) => Some(Arming::On),
         Ok(wake::Op::Cancel { id }) => Some(Arming::Off(id)),
         _ => None,
-    }
+    })
 }
 
 fn key(call: &Call) -> (AccountNumber, u64, String) {
@@ -123,10 +125,10 @@ fn arming_now(ctx: &ExecCtx, agent: AccountNumber) -> Result<bool, Error> {
     Ok(!ARMING.scan(ctx, ARMING.prefix_of(&agent))?.is_empty())
 }
 
-pub(crate) fn from_wake(change: &Change) -> bool {
-    change.source.program == wake::PROGRAM
+pub(crate) fn from_wake(ctx: &QueryCtx, change: &Change) -> Result<bool, Error> {
+    Ok(ctx.same_program(&change.source.program, wake::PROGRAM)?
         && change.source.object.kind == wake::KIND
-        && change.reason == Reason::Result
+        && change.reason == Reason::Result)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, change: &Change) -> Result<Option<u64>, Error> {

@@ -1148,7 +1148,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         };
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call, &writes).await;
-        let arming = crate::woken::arming(&writes);
+        let arming = crate::woken::arming(ctx, &writes)?;
         let arm = crate::woken::Call {
             agent: owner.agent,
             thread: id,
@@ -1156,7 +1156,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         };
         crate::woken::sending(ctx, &arm, &arming);
         let post_call = crate::gather::origin(ctx, id, call)?;
-        let posts = crate::agents::posts_in(&writes);
+        let posts = crate::agents::posts_in(ctx, &writes)?;
         let handed = crate::owed::handed_in(ctx, &writes);
         let wrote = written(ctx, owner.agent, id, call, writes).await;
         if wrote.is_ok() {

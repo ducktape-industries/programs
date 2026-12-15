@@ -71,7 +71,7 @@ fn in_the_order_they_said_so(
 
 fn reviews(ctx: &QueryCtx, agent: AccountNumber, place: &Place) -> Result<bool, Error> {
     let resource = place.resource();
-    let in_forge = resource.program == forge::PROGRAM;
+    let in_forge = ctx.same_program(&resource.program, forge::PROGRAM)?;
     let change = forge::change_named(&resource.kind, &resource.id);
     let Some((repo, n)) = change.filter(|_| in_forge) else {
         return Ok(false);

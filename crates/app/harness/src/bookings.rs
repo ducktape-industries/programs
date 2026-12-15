@@ -132,7 +132,7 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
         }
         Err(refused) => Err(refused),
     };
-    let sent_wake = match (&sent, booking.target == wake::PROGRAM) {
+    let sent_wake = match (&sent, ctx.same_program(&booking.target, wake::PROGRAM)?) {
         (Ok(_), true) => abi::decode::<wake::Op>(&booking.payload).ok(),
         _ => None,
     };

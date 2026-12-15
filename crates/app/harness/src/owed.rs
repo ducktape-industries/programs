@@ -91,7 +91,7 @@ pub(crate) fn owed_for(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
     let sealing = ::conversations::Query::Sealing {
         resources: vec![resource.clone()],
     };
-    match ctx.query(::conversations::PROGRAM, &sealing)? {
+    match crate::place_names::ask(ctx, &sealing)? {
         ::conversations::Reply::Sealing(sealed) if sealed.is_empty() => {}
         ::conversations::Reply::Sealing(_) => return Ok(false),
         other => {
@@ -103,7 +103,7 @@ pub(crate) fn owed_for(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
         }
     }
     let asked = ::conversations::Query::Access { resource };
-    match ctx.query(::conversations::PROGRAM, &asked)? {
+    match crate::place_names::ask(ctx, &asked)? {
         ::conversations::Reply::Access(access) => {
             Ok(access
                 .is_none_or(|access| !matches!(access.posting, ::conversations::Posting::Closed)))
@@ -260,20 +260,21 @@ pub(crate) fn marked(
     answered(ctx, agent, &at.root_key(), at.thread(), seq)
 }
 
-fn answer_at(writes: &[Write]) -> Option<Address> {
-    let mut said = writes
-        .iter()
-        .filter(|write| write.target == ::conversations::PROGRAM);
-    said.find_map(
-        |write| match abi::decode::<::conversations::Op>(&write.payload) {
-            Ok(
-                ::conversations::Op::Post { at, .. }
-                | ::conversations::Op::PostText { at, .. }
-                | ::conversations::Op::Notify { at, .. },
-            ) => Some(at),
-            _ => None,
-        },
-    )
+fn answer_at(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Address>, Error> {
+    for write in writes {
+        if !ctx.same_program(&write.target, ::conversations::PROGRAM)? {
+            continue;
+        }
+        if let Ok(
+            ::conversations::Op::Post { at, .. }
+            | ::conversations::Op::PostText { at, .. }
+            | ::conversations::Op::Notify { at, .. },
+        ) = abi::decode::<::conversations::Op>(&write.payload)
+        {
+            return crate::place_names::address(ctx, at).map(Some);
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) fn answering(
@@ -285,7 +286,7 @@ pub(crate) fn answering(
     let Some(owed) = owed else {
         return Ok(None);
     };
-    let Some(at) = answer_at(writes) else {
+    let Some(at) = answer_at(ctx, writes)? else {
         return Ok(Some(owed));
     };
     let (root_key, thread) = (at.root_key(), at.thread());

@@ -115,17 +115,17 @@ pub(crate) fn message_of(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource,
     let Ok(parsed) = ducklink::Link::parse(link) else {
         return Ok(None);
     };
-    if parsed.program == conversations::PROGRAM {
+    if ctx.same_program(&parsed.program, conversations::PROGRAM)? {
         let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
         return Ok(match conversations::link::of(&tail) {
-            Some((at, Some(seq))) => Some((at.resource, seq)),
+            Some((at, Some(seq))) => Some((crate::place_names::resource(ctx, at.resource)?, seq)),
             _ => None,
         });
     }
     let asked = conversations::Query::Linked {
         link: link.to_owned(),
     };
-    match ctx.query(conversations::PROGRAM, &asked)? {
+    match crate::place_names::ask(ctx, &asked)? {
         conversations::Reply::Linked(Some((resource, Some(seq)))) => Ok(Some((resource, seq))),
         conversations::Reply::Linked(_) => Ok(None),
         other => Err(unexpected_reply(conversations::PROGRAM, "Linked", &other)),

@@ -170,7 +170,7 @@ fn answers(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> 
 
 fn last_answered(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let asked = ::conversations::Query::LastResponders { page: page.clone() };
-    let batch = match ctx.query(::conversations::PROGRAM, &asked)? {
+    let batch = match crate::place_names::ask(ctx, &asked)? {
         ::conversations::Reply::LastResponders(batch) => batch,
         other => {
             return Err(unexpected_reply(

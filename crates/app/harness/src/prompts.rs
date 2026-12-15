@@ -45,7 +45,7 @@ fn source_message(
         },
         viewer: vec![Principal::Account(by)],
     };
-    let rows = match ctx.query(conversations::PROGRAM, &asked)? {
+    let rows = match crate::place_names::ask(ctx, &asked)? {
         conversations::Reply::Messages(rows) => rows,
         other => {
             return Err(unexpected_reply(

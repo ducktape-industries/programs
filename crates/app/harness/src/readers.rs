@@ -34,7 +34,13 @@ fn admitted(ctx: &QueryCtx, agent: AccountNumber, program: &str) -> Result<(), E
         access::Reply::Readable(readable) => readable.unread,
         other => return Err(unexpected_reply(&bound, "Readable", &other)),
     };
-    let kept = unread.iter().any(|name| name == program);
+    let mut kept = false;
+    for name in &unread {
+        if ctx.same_program(name, program)? {
+            kept = true;
+            break;
+        }
+    }
     match kept {
         true => Err(unauthorized(format!(
             "{program} is read only by the readers its read list admits, and account {agent} is not one"

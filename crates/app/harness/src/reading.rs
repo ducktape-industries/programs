@@ -123,7 +123,8 @@ pub(crate) fn said_for(
         reader: conversations::Principal::Account(agent),
         query: abi::encode(query),
     };
-    crate::readers::query(ctx, agent, conversations::PROGRAM, &asked)
+    let reply = crate::readers::query(ctx, agent, conversations::PROGRAM, &asked)?;
+    crate::place_names::reply(ctx, reply)
 }
 
 pub(crate) fn message_for(
@@ -148,28 +149,33 @@ pub(crate) fn raw_for(
     program: String,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    if program == ctx.env().program {
+    if ctx.same_program(&program, &ctx.env().program)? {
         return answered_here(ctx, &payload);
     }
-    let asked = asked_as(agent, &program, payload);
+    let asked = asked_as(ctx, agent, &program, payload)?;
     crate::readers::read(ctx, agent, &program, |ctx| {
         ctx.query_raw(program.clone(), asked)
     })
 }
 
-pub(crate) fn asked_as(agent: AccountNumber, program: &str, payload: Vec<u8>) -> Vec<u8> {
-    if program == conversations::PROGRAM {
+pub(crate) fn asked_as(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    program: &str,
+    payload: Vec<u8>,
+) -> Result<Vec<u8>, Error> {
+    if ctx.same_program(program, conversations::PROGRAM)? {
         let reader = conversations::Principal::Account(agent);
-        return abi::encode(&conversations::Query::As {
+        return Ok(abi::encode(&conversations::Query::As {
             reader,
             query: payload,
-        });
+        }));
     }
-    let asks_chat = program == chat::PROGRAM;
-    match asks_chat {
+    let asks_chat = ctx.same_program(program, chat::PROGRAM)?;
+    Ok(match asks_chat {
         true => abi::encode(&as_agent(agent, payload)),
         false => payload,
-    }
+    })
 }
 
 pub(crate) fn replied(

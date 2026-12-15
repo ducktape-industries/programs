@@ -38,7 +38,7 @@ impl Program for Harness {
     }
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
-        crate::gate::needs(ctx, op)
+        crate::gate::needs(ctx, &crate::place_names::op(ctx, op.clone())?)
     }
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {
@@ -226,6 +226,7 @@ impl Program for Harness {
             Query::Calls { thread, page } => Ok(Reply::Calls(queries::calls(ctx, thread, &page)?)),
             Query::Tools => Ok(Reply::Tools(tools::infos())),
             Query::ThreadAt { agent, place } => {
+                let place = crate::place_names::place_key(ctx, &place)?;
                 Ok(Reply::Thread(queries::thread_at(ctx, agent, place)?))
             }
             Query::Withheld { thread } => Ok(Reply::Withheld(queries::withheld(ctx, thread)?)),
@@ -300,6 +301,7 @@ impl Program for Harness {
 
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        let op = crate::place_names::op(&ctx, op)?;
         match op {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,

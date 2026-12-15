@@ -27,11 +27,12 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
     let Some(row) = said(ctx, posted.author.clone(), &posted.message_id)? else {
         return Ok(Vec::new());
     };
-    let threads = crate::agents::takes_threads(ctx, &posted.resource.program)?;
+    let resource = crate::place_names::resource(ctx, posted.resource.clone())?;
+    let threads = crate::agents::takes_threads(ctx, &resource.program)?;
     let place = Gathered {
         ctx,
         row: &row,
-        resource: &posted.resource,
+        resource: &resource,
         hearers: RefCell::new(None),
     };
     let author = match posted.author {
@@ -78,7 +79,7 @@ pub(crate) fn said(
         reader,
         query: abi::encode(&by_id),
     };
-    match ctx.query(::conversations::PROGRAM, &asked)? {
+    match crate::place_names::ask(ctx, &asked)? {
         ::conversations::Reply::Message(row) => Ok(row),
         other => Err(unexpected_reply(
             ::conversations::PROGRAM,
@@ -165,7 +166,7 @@ impl Gathered<'_> {
             resource: self.resource.clone(),
             accounts: vec![account],
         };
-        let heard = match self.ctx.query(::conversations::PROGRAM, &asked)? {
+        let heard = match crate::place_names::ask(self.ctx, &asked)? {
             ::conversations::Reply::Hears(heard) => heard,
             other => return Err(unexpected_reply(::conversations::PROGRAM, "Hears", &other)),
         };
@@ -184,7 +185,7 @@ impl Gathered<'_> {
                 resource: self.resource.clone(),
                 page: PageRequest { after, limit: None },
             };
-            let page = match self.ctx.query(::conversations::PROGRAM, &asked)? {
+            let page = match crate::place_names::ask(self.ctx, &asked)? {
                 ::conversations::Reply::Hearers(page) => page,
                 other => {
                     return Err(unexpected_reply(
@@ -216,7 +217,7 @@ pub(crate) fn before_watching(
         &change.reason,
         attribution::Reason::Defined(name) if name == ::conversations::attributed::REACTION
     );
-    let of_a_post = change.source.program == ::conversations::PROGRAM
+    let of_a_post = ctx.same_program(&change.source.program, ::conversations::PROGRAM)?
         && change.source.object.kind == ::conversations::attributed::MESSAGE
         && !reaction;
     let from_attribution = ctx.sent_by(attribution::PROGRAM).is_ok();

@@ -50,6 +50,7 @@ mod optional_compaction;
 mod pairing;
 mod payloads;
 mod pictures;
+mod place_names;
 mod post_facts;
 mod program;
 mod promises;

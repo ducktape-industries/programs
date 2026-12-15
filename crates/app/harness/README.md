@@ -40,6 +40,12 @@ channel is `{"resource": {"program": "chat", "kind": "room", "id": "<channel id>
 heard input names the `at` to answer it with, as its `post=` key. Harness keys every
 place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
 and its conversations root key; a `/` place that names no conversations place is refused.
+Every place is keyed under the name conversations keeps its program's conversations under
+(conversations `KeptAs`), not the name the program runs under now: `place_names` turns each place
+a conversations reply, an op or a tool write names into that name where it enters harness, so a
+binding, an owed answer or a wait made before a program's rename still matches what is heard
+after it. Harness tells one program from another by identity through the programs role's
+renames (`same_program`), never by how its name is spelled.
 
 `post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied

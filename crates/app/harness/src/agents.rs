@@ -563,9 +563,13 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
 // a post reaches an agent from conversations' watch on every post (posted.rs), or before harness
 // watches them from the post's relations standing in for it; what attribution still brings is a
 // reaction to a message, and a program's mention of the agent elsewhere
-pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
-    let from_conversations = program == conversations::PROGRAM;
-    match reason {
+pub(crate) fn heard_as(
+    ctx: &QueryCtx,
+    program: &str,
+    reason: &Reason,
+) -> Result<Option<Heard>, Error> {
+    let from_conversations = ctx.same_program(program, conversations::PROGRAM)?;
+    Ok(match reason {
         Reason::Mention if !from_conversations => Some(Heard::Mention),
         Reason::Defined(name)
             if from_conversations && name == conversations::attributed::REACTION =>
@@ -573,7 +577,7 @@ pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
             Some(Heard::Reaction)
         }
         _ => None,
-    }
+    })
 }
 
 pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Result<Vec<String>, Error> {
@@ -598,7 +602,7 @@ fn designation(
     if let Some((row, emoji)) = reacted_on(ctx, change)? {
         return reacted(ctx, row, actor, &emoji);
     }
-    let from_chat = change.source.program == conversations::PROGRAM
+    let from_chat = ctx.same_program(&change.source.program, conversations::PROGRAM)?
         && change.source.object.kind == conversations::attributed::MESSAGE;
     let message = match from_chat {
         true => {
@@ -625,7 +629,7 @@ fn designation(
         let asked = conversations::Query::PlaceOf {
             object: resource.clone(),
         };
-        let post = match ctx.query(conversations::PROGRAM, &asked) {
+        let post = match crate::place_names::ask(ctx, &asked) {
             Ok(conversations::Reply::Place(at)) => at,
             _ => None,
         };
@@ -661,7 +665,7 @@ fn reacted_on(
     ctx: &QueryCtx,
     change: &Change,
 ) -> Result<Option<(conversations::MsgRow, String)>, Error> {
-    let reaction = change.source.program == conversations::PROGRAM
+    let reaction = ctx.same_program(&change.source.program, conversations::PROGRAM)?
         && change.source.object.kind == conversations::attributed::REACTION;
     if !reaction {
         return Ok(None);
@@ -753,7 +757,7 @@ fn spot(
     let asked = conversations::Query::Label {
         resource: resource.clone(),
     };
-    let label = match ctx.query(conversations::PROGRAM, &asked) {
+    let label = match crate::place_names::ask(ctx, &asked) {
         Ok(conversations::Reply::Label(label)) => label,
         _ => None,
     };
@@ -768,7 +772,7 @@ pub(crate) fn takes_threads(ctx: &QueryCtx, program: &str) -> Result<bool, Error
     let asked = conversations::Query::Switches {
         program: program.to_owned(),
     };
-    match ctx.query(conversations::PROGRAM, &asked)? {
+    match crate::place_names::ask(ctx, &asked)? {
         conversations::Reply::Switches(switches) => Ok(switches
             .into_iter()
             .any(|(switch, on)| matches!(switch, conversations::Switch::Threads) && on)),
@@ -880,20 +884,24 @@ pub(crate) fn hear_again(ctx: &ExecCtx, changes: Vec<Change>) {
     }
 }
 
-pub(crate) fn posts_in(writes: &[crate::tools::Write]) -> Vec<String> {
-    let said = writes
-        .iter()
-        .filter(|write| write.target == conversations::PROGRAM);
-    said.filter_map(
-        |write| match abi::decode::<conversations::Op>(&write.payload) {
-            Ok(
-                conversations::Op::Post { message_id, .. }
-                | conversations::Op::PostText { message_id, .. },
-            ) => Some(message_id),
-            _ => None,
-        },
-    )
-    .collect()
+pub(crate) fn posts_in(
+    ctx: &QueryCtx,
+    writes: &[crate::tools::Write],
+) -> Result<Vec<String>, Error> {
+    let mut posts = Vec::new();
+    for write in writes {
+        if !ctx.same_program(&write.target, conversations::PROGRAM)? {
+            continue;
+        }
+        if let Ok(
+            conversations::Op::Post { message_id, .. }
+            | conversations::Op::PostText { message_id, .. },
+        ) = abi::decode::<conversations::Op>(&write.payload)
+        {
+            posts.push(message_id);
+        }
+    }
+    Ok(posts)
 }
 
 pub(crate) fn own_posts(
@@ -925,7 +933,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             "only attribution delivers a change, and harness one it held back",
         ));
     }
-    if crate::woken::from_wake(&change) {
+    if crate::woken::from_wake(ctx, &change)? {
         let woke = crate::woken::told(ctx, &change)?;
         return Ok(Hearing {
             woke,
@@ -937,7 +945,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         Actor::Account(number) => Principal::Account(*number),
         Actor::Key(_) | Actor::Program(_) | Actor::System => return Ok(Hearing::default()),
     };
-    let Some(why) = heard_as(&change.source.program, &change.reason) else {
+    let Some(why) = heard_as(ctx, &change.source.program, &change.reason)? else {
         return Ok(Hearing::default());
     };
     let by_another = actor != Principal::Account(change.recipient);
@@ -1183,7 +1191,7 @@ fn posted_row(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::M
     if let Some((row, _)) = reacted_on(ctx, change)? {
         return Ok(Some(row));
     }
-    let from_chat = change.source.program == conversations::PROGRAM
+    let from_chat = ctx.same_program(&change.source.program, conversations::PROGRAM)?
         && change.source.object.kind == conversations::attributed::MESSAGE;
     if !from_chat {
         return Ok(None);
