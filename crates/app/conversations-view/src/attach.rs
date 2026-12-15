@@ -82,6 +82,13 @@ pub(crate) enum Tile<'a> {
     NoPicture,
 }
 
+#[derive(Default)]
+pub(crate) struct FileChanges {
+    seen: Option<BlobId>,
+    diff: Option<view::Task<()>>,
+    again: bool,
+}
+
 enum Found {
     Shown(Shown),
     Absent(Option<BlobId>),
@@ -523,7 +530,10 @@ impl Conversation {
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
             self.drop_unread_files(|_| false);
-            self.files_turns.clear();
+            self.follow_unread(cx);
+            return;
+        };
+        let Some(shows) = self.shows else {
             return;
         };
         let posted = room
@@ -538,23 +548,25 @@ impl Conversation {
             .drafts
             .values()
             .flat_map(|draft| draft.attachments.iter())
-            .filter(|file| file.is_picture(self.shows.unwrap_or_default()))
+            .filter(|file| file.is_picture(shows))
             .filter_map(Attaching::landed);
         let mut unread: Vec<Attachment> = Vec::new();
         let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
         for file in posted.chain(drafted) {
             let key = (file.path.clone(), file.snapshot);
             let known = self.shown_files.contains_key(&key) || self.unread_files.contains_key(&key);
-            let wanted = !known && !unread.contains(file);
+            let wanted = held.insert(key) && !known;
             if wanted {
                 unread.push(file.clone());
             }
-            held.insert(key);
         }
         self.drop_unread_files(|key| held.contains(key));
-        self.files_turns.retain(|key| held.contains(key));
+        let expanded = !unread.is_empty() && self.file_changes.diff.is_some();
         for file in unread {
             self.read_file(file, cx);
+        }
+        if expanded {
+            self.diff_unread(cx);
         }
         self.follow_unread(cx);
     }
@@ -580,63 +592,54 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn forget_files(&mut self) {
+        self.file_reads.clear();
+        self.unread_files.clear();
+        self.shown_files.clear();
+        self.files_moved = None;
+        self.file_changes = FileChanges::default();
+    }
+
     fn drop_unread_files(&mut self, keep: impl Fn(&FileKey) -> bool) {
         let dropped: Vec<FileKey> = (self.unread_files.keys())
             .filter(|key| !keep(key))
             .cloned()
             .collect();
         for key in dropped {
+            self.file_reads.remove(&key);
             self.unread_files.remove(&key);
             self.shown_files.remove(&key);
+        }
+        if self.unread_files.is_empty() {
+            self.file_changes = FileChanges::default();
         }
     }
 
     fn read_file(&mut self, file: Attachment, cx: &mut Context<Self>) {
         let key = (file.path.clone(), file.snapshot);
-        if !self.files_turns.contains(&key) {
-            self.files_turns.push_back(key.clone());
-        }
-        self.unread_files.insert(key, (file, Unread::Reading));
-        self.read_next(cx);
-    }
-
-    pub(crate) fn read_next(&mut self, cx: &mut Context<Self>) {
-        if self.file_out.is_some() {
-            return;
-        }
         let Some(shows) = self.shows else {
             return;
         };
-        while let Some(key) = self.files_turns.pop_front() {
-            let Some((file, _)) = self.unread_files.get(&key) else {
-                continue;
-            };
-            let file = file.clone();
-            self.file_out = Some(key.clone());
-            let host = cx.host();
-            cx.spawn(async move |this, cx| {
-                let found = read_attachment(host, &file, shows, |chunks| {
-                    let _ = this.update(cx, |chat, cx| {
-                        if chat.unread_files.contains_key(&key) {
-                            chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
-                            cx.notify();
-                        }
-                    });
-                })
-                .await;
-                let _ = this.update(cx, |chat, cx| chat.file_read(key, found, cx));
+        self.unread_files
+            .insert(key.clone(), (file.clone(), Unread::Reading));
+        let host = cx.host();
+        let reading = key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let found = read_attachment(host, &file, shows, |chunks| {
+                let _ = this.update(cx, |chat, cx| {
+                    chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
+                    cx.notify();
+                });
             })
-            .detach();
-            return;
-        }
-    }
-
-    fn file_read(&mut self, key: FileKey, found: Result<Found, Error>, cx: &mut Context<Self>) {
-        self.file_out = None;
-        if let Some((file, was)) = self.unread_files.remove(&key) {
-            self.file_landed(key, file, was, found, cx);
-        }
-        self.read_next(cx);
+            .await;
+            let _ = this.update(cx, |chat, cx| {
+                chat.file_reads.remove(&key);
+                if let Some((file, was)) = chat.unread_files.remove(&key) {
+                    chat.file_landed(key, file, was, found, cx);
+                }
+            });
+        });
+        self.file_reads.insert(reading, task);
     }
 
     fn file_landed(
@@ -653,9 +656,7 @@ impl Conversation {
                 None
             }
             Ok(Found::Absent(at)) => {
-                if self.files_seen.is_none() {
-                    self.files_seen = at;
-                }
+                self.file_changes.seen = self.file_changes.seen.or(at);
                 Some(Unread::Absent)
             }
             Err(_) => Some(match was {
@@ -677,7 +678,7 @@ impl Conversation {
     fn follow_unread(&mut self, cx: &mut Context<Self>) {
         if self.unread_files.is_empty() {
             self.files_moved = None;
-            self.files_seen = None;
+            self.file_changes = FileChanges::default();
             return;
         }
         if self.files_moved.is_some() {
@@ -708,16 +709,17 @@ impl Conversation {
                 *unread = Unread::Retrying;
             }
         }
-        if self.files_seen.is_none() {
+        if self.file_changes.seen.is_none() {
             return self.read_again(false, cx);
         }
-        match self.files_diffing {
-            true => self.files_diff_again = true,
-            false => self.diff_unread(cx),
+        match self.file_changes.diff {
+            Some(_) => self.file_changes.again = true,
+            None => self.diff_unread(cx),
         }
     }
 
     fn files_reopened(&mut self, cx: &mut Context<Self>) {
+        self.file_changes = FileChanges::default();
         self.read_again(true, cx);
     }
 
@@ -748,7 +750,7 @@ impl Conversation {
     }
 
     fn diff_unread(&mut self, cx: &mut Context<Self>) {
-        let Some(from) = self.files_seen else {
+        let Some(from) = self.file_changes.seen else {
             return;
         };
         let waiting: Vec<&str> = self
@@ -761,9 +763,9 @@ impl Conversation {
             return;
         }
         let prefix = folder_of(&waiting);
-        self.files_diffing = true;
+        self.file_changes.again = false;
         let host = cx.host();
-        cx.spawn(async move |this, cx| {
+        self.file_changes.diff = Some(cx.spawn(async move |this, cx| {
             let touched = async {
                 let Some(head) = host.query(files::ask::Head).await? else {
                     return Ok((from, Vec::new()));
@@ -779,15 +781,14 @@ impl Conversation {
             }
             .await;
             let _ = this.update(cx, |chat, cx| chat.diffed(touched, cx));
-        })
-        .detach();
+        }));
     }
 
     fn diffed(&mut self, touched: Result<(BlobId, Vec<String>), Error>, cx: &mut Context<Self>) {
-        self.files_diffing = false;
+        self.file_changes.diff = None;
         match touched {
             Ok((head, paths)) => {
-                self.files_seen = Some(head);
+                self.file_changes.seen = Some(head);
                 let mut again = Vec::new();
                 for ((path, _), (file, unread)) in self.unread_files.iter_mut() {
                     if !paths.contains(path) {
@@ -811,7 +812,7 @@ impl Conversation {
             }
             Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),
         }
-        if std::mem::take(&mut self.files_diff_again) {
+        if self.file_changes.again {
             self.diff_unread(cx);
         }
     }
@@ -1036,19 +1037,30 @@ async fn read_attachment(
     shows: Shows,
     mut metadata: impl FnMut(Vec<[u8; 32]>),
 ) -> Result<Found, Error> {
-    let asked = conversations::ask::Attached {
-        path: file.path.clone(),
-        snapshot: file.snapshot,
+    let key = format!("attachment/{}/{}", abi::hex(&file.snapshot), file.path);
+    let object = match view::store::get::<BlobId>(&host, &key).await {
+        Ok(Some(id)) => file_object(&host, &id).await?,
+        _ => {
+            let recorded = Some(BlobId::Sha256(file.snapshot));
+            let asked = conversations::ask::Attached {
+                path: file.path.clone(),
+                snapshot: file.snapshot,
+            };
+            let (at, id) = match host.query(asked).await? {
+                Some(id) => (recorded, Some(id)),
+                None => named_at(&host, file).await?,
+            };
+            let Some(id) = id else {
+                return Ok(Found::Absent(at));
+            };
+            let object = file_object(&host, &id).await?;
+            let reusable = at == recorded && !object.meta.contains_key(files::sealed::WRAP);
+            if reusable {
+                view::store::set(&host, &key, Some(&id));
+            }
+            object
+        }
     };
-    let object = match host.query(asked).await? {
-        Some(object) => object,
-        None => match named_at(&host, file).await? {
-            (_, Some(object)) => object,
-            (at, None) => return Ok(Found::Absent(at)),
-        },
-    };
-    let object: files::FileObj = abi::decode(&blob(&host, &object).await?)
-        .map_err(|refusal| view::host::malformed(refusal.sentence))?;
     let chunks: Vec<_> = object
         .chunks
         .iter()
@@ -1082,6 +1094,10 @@ async fn read_attachment(
         site,
         text,
     }))
+}
+
+async fn file_object(host: &Host, id: &BlobId) -> Result<files::FileObj, Error> {
+    abi::decode(&blob(host, id).await?).map_err(|refusal| view::host::malformed(refusal.sentence))
 }
 
 async fn named_at(

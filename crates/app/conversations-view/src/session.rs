@@ -57,6 +57,7 @@ impl Conversation {
         if reader_replaced {
             self.origins.facts = Default::default();
             self.quotes.clear();
+            self.forget_files();
             self.previews = Default::default();
             for draft in self.drafts.values_mut() {
                 draft.quote_preview = None;

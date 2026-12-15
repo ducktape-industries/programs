@@ -120,6 +120,14 @@ the reader opened keeps its root and the rows between it and the window; a comme
 keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
 a session.
 
+The view remembers an attachment’s file object id under its snapshot and full path in the
+host’s per-network, per-account view store. On a miss it asks conversations (`Attached`),
+then files (`Stat`) if the message holds no object. Only a match at the recorded snapshot
+is kept, never a sealed file’s wrapped object or a different version found at the head
+when files has pruned that snapshot. The object and chunks still come from the host’s
+blob store, not a second copy. Reads belong to the individual attachments in the open
+window and drafts: one waiting for the network does not hold up any other.
+
 ## Block numbers
 
 The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a
