@@ -11,7 +11,7 @@ pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 19] = [
+pub const LINES: [&str; 20] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -31,6 +31,7 @@ pub const LINES: [&str; 19] = [
     "stills",
     "creates",
     "takes",
+    "acts",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -228,6 +229,18 @@ pub const fn is_creates_label(label: &str) -> bool {
     !bytes.is_empty() && !has_control(label)
 }
 
+pub fn acts(text: &str) -> Vec<String> {
+    let listed = text
+        .split('\n')
+        .nth(19)
+        .and_then(comma_terminated_items)
+        .unwrap_or_default();
+    match listed.iter().all(|label| is_creates_label(label)) {
+        true => listed.into_iter().map(str::to_owned).collect(),
+        false => Vec::new(),
+    }
+}
+
 pub fn takes(text: &str) -> Vec<String> {
     let listed = text
         .split('\n')
@@ -418,6 +431,11 @@ pub fn read_creates(bytes: &[u8]) -> Vec<String> {
 #[cfg(feature = "manifest")]
 pub fn read_takes(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes).map(takes).unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_acts(bytes: &[u8]) -> Vec<String> {
+    manifest_section_text(bytes).map(acts).unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -915,6 +933,27 @@ mod tests {
         );
         assert_eq!(creates(&format!("{base}\nchat/room,")), ["Chat"]);
         assert!(Manifest::parse(&format!("{base}\nchat/room,")).is_some());
+    }
+
+    #[test]
+    fn a_manifest_lists_the_actions_its_view_takes_and_one_built_before_it_lists_none() {
+        let base = "ducktape.view.manifest\nApp\n\n\n320\n76\n\n\nnone\n420\n\n13\n\n\n780\n2\n\nChat,\nchat/room,";
+        assert_eq!(
+            acts(&format!("{base}\nrename,delete,")),
+            ["rename", "delete"]
+        );
+        assert_eq!(acts(&format!("{base}\nrename,\nlater")), ["rename"]);
+        assert!(acts(&format!("{base}\n")).is_empty());
+        assert!(acts(base).is_empty());
+        for unreadable in ["rename", ",", "rename,,", "ren\u{7}ame,"] {
+            assert!(
+                acts(&format!("{base}\n{unreadable}")).is_empty(),
+                "{unreadable}"
+            );
+        }
+        assert_eq!(takes(&format!("{base}\nrename,")), ["chat/room"]);
+        assert_eq!(creates(&format!("{base}\nrename,")), ["Chat"]);
+        assert!(Manifest::parse(&format!("{base}\nrename,")).is_some());
     }
 
     #[test]

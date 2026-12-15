@@ -382,6 +382,13 @@ impl Host {
     pub fn open_link(&self, link: &str) {
         self.notify::<methods::LinkOpen>(link.to_owned());
     }
+    pub fn open_link_from(&self, link: &str, origin: u64) {
+        let from = methods::LinkFrom {
+            link: link.to_owned(),
+            origin,
+        };
+        self.notify::<methods::LinkOpenFrom>(from);
+    }
     pub fn open_link_pane(&self, link: &str) {
         self.notify::<methods::LinkPane>(link.to_owned());
     }

@@ -724,6 +724,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const ORDER: Option<u32> = Some(3);
         const CREATES: &'static [&'static str] = &["Chat", "Page"];
         const TAKES: &'static [&'static str] = &["chat/room"];
+        const ACTS: &'static [&'static str] = &["rename"];
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -737,7 +738,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\nrename,",
             wire::WIRE_LEVEL
         )
     );
@@ -819,6 +820,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         stills: false,
         creates: &[],
         takes: &[],
+        acts: &[],
     }
 }
 
@@ -831,7 +833,7 @@ const fn taking(takes: &'static [&'static str]) -> crate::Manifested {
 const CHAT: crate::Manifested = taking(&["chat/room", "ducktape-industries/pages/page"]);
 
 #[test]
-fn a_view_lists_the_resource_types_it_takes_on_the_last_line() {
+fn a_view_lists_the_resource_types_it_takes_on_their_line() {
     let bytes = CHAT.bytes::<{ CHAT.encoded_len() }>();
     let text = std::str::from_utf8(&bytes).unwrap();
     assert_eq!(
@@ -840,6 +842,29 @@ fn a_view_lists_the_resource_types_it_takes_on_the_last_line() {
     );
     assert!(wire::manifest::creates(text).is_empty());
     assert!(wire::manifest::Manifest::parse(text).is_some());
+}
+
+const fn acting(acts: &'static [&'static str]) -> crate::Manifested {
+    let mut manifested = taking(&["chat/room"]);
+    manifested.acts = acts;
+    manifested
+}
+
+const RENAMING: crate::Manifested = acting(&["rename", "delete"]);
+
+#[test]
+fn a_view_lists_the_actions_it_takes_on_the_last_line() {
+    let bytes = RENAMING.bytes::<{ RENAMING.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert_eq!(wire::manifest::acts(text), ["rename", "delete"]);
+    assert_eq!(wire::manifest::takes(text), ["chat/room"]);
+    assert!(wire::manifest::Manifest::parse(text).is_some());
+}
+
+#[test]
+#[should_panic(expected = "ACTS lists labels of one line with no comma")]
+fn an_action_holding_a_comma_fails_the_build() {
+    acting(&["re,name"]).bytes::<200>();
 }
 
 #[test]

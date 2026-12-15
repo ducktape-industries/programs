@@ -3127,6 +3127,78 @@
     }
   },
   {
+    "kind": "slot.actables",
+    "reply": {
+      "rows": [
+        {
+          "action": "rename",
+          "program": "chat"
+        }
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.act",
+    "reply": {
+      "Refused": "only its owner renames it"
+    },
+    "request": {
+      "action": "rename",
+      "item": "general",
+      "link": "duck://net/chat/general",
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "host.act_asks",
+    "reply": {
+      "action": "delete",
+      "ask": 9,
+      "item": "general"
+    },
+    "request": null
+  },
+  {
+    "kind": "host.acted",
+    "reply": null,
+    "request": {
+      "ask": 9,
+      "outcome": "Done"
+    }
+  },
+  {
+    "kind": "host.acted",
+    "reply": null,
+    "request": {
+      "ask": 10,
+      "outcome": "Cancelled"
+    }
+  },
+  {
+    "kind": "link.open_from",
+    "reply": null,
+    "request": {
+      "link": "duck://net/chat/general",
+      "origin": 3
+    }
+  },
+  {
+    "kind": "slot.showing_from",
+    "reply": {
+      "origin": 3,
+      "showing": {
+        "before": "random",
+        "item": "general",
+        "program": "chat",
+        "retitled": false,
+        "title": "#general",
+        "window": 2
+      }
+    },
+    "request": null
+  },
+  {
     "kind": "text.measure",
     "reply": [
       {

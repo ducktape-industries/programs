@@ -2335,6 +2335,12 @@ methods! {
     WatchCreateAsks, "host.create_asks", (), CreateAsk;
     /// `host.created`: this view's one answer to an ask, which ends it.
     AnswerCreated, "host.created", CreateAnswer, ();
+    WatchSlotActables, "slot.actables", (), Actables;
+    SlotAct, "slot.act", ActOn, Acted;
+    WatchActAsks, "host.act_asks", (), ActAsk;
+    AnswerActed, "host.acted", ActAnswer, ();
+    LinkOpenFrom, "link.open_from", LinkFrom, ();
+    WatchSlotShowingFrom, "slot.showing_from", (), SlotShowingFrom;
     /// `text.measure`: how big each run draws on this host, in the view's style units before the host's text scale, in the order asked. `unknown_request` before.
     MeasureText, "text.measure", Vec<TextRun>, Vec<TextSize>;
     /// `op.held`: a subscription to the writes the host holds for this view's program, network and key ([`Held`]). `unknown_request` before.
@@ -2472,6 +2478,93 @@ pub struct CreateAsk {
 pub struct CreateAnswer {
     pub ask: u64,
     pub item: Option<String>,
+}
+
+/// What the app's views act on, a row per action a manifest's `acts` line names.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Actables {
+    pub rows: Vec<Actable>,
+}
+
+/// One action a program's view takes on its items, by the label its manifest names it with.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Actable {
+    pub program: String,
+    pub action: String,
+}
+
+/// An ask to act on one item of a program, opened by its link, by an action its view's `acts` line names.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActOn {
+    pub program: String,
+    pub item: String,
+    pub link: String,
+    pub action: String,
+}
+
+/// How an act ask ended.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Acted {
+    /// The view did it.
+    Done,
+    /// The view did not: its reason, in the reader's words.
+    Refused(String),
+    /// Nothing was done: the person let it go, or its pane or view went first.
+    #[default]
+    Cancelled,
+}
+
+/// One act ask handed a view: its number, which `host.acted` names, the item and the action.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActAsk {
+    pub ask: u64,
+    pub item: String,
+    pub action: String,
+}
+
+/// A view's one answer to an act ask.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActAnswer {
+    pub ask: u64,
+    pub outcome: Acted,
+}
+
+/// A link to open, with the opener's own number for it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct LinkFrom {
+    pub link: String,
+    pub origin: u64,
+}
+
+/// A pane's change, with the number of the `link.open_from` that made it, none when another open did.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotShowingFrom {
+    pub showing: SlotShowing,
+    pub origin: Option<u64>,
 }
 
 /// An item of a program, as `host.showing`'s grammar names it.

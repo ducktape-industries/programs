@@ -99,6 +99,7 @@ pub mod prelude {
 }
 mod text;
 pub use text::TextField;
+pub mod act;
 pub mod borsh_bytes;
 pub mod create;
 pub mod design;
@@ -164,6 +165,7 @@ pub struct Manifested {
     pub stills: bool,
     pub creates: &'static [&'static str],
     pub takes: &'static [&'static str],
+    pub acts: &'static [&'static str],
 }
 
 impl Manifested {
@@ -184,6 +186,7 @@ impl Manifested {
             stills: V::STILLS,
             creates: V::CREATES,
             takes: V::TAKES,
+            acts: V::ACTS,
         }
     }
 
@@ -204,6 +207,7 @@ impl Manifested {
             stills: false,
             creates: &[],
             takes: &[],
+            acts: &[],
         }
     }
 
@@ -258,6 +262,12 @@ impl Manifested {
         let mut i = 0;
         while i < self.takes.len() {
             len += self.takes[i].len() + 1;
+            i += 1;
+        }
+        len += 1;
+        let mut i = 0;
+        while i < self.acts.len() {
+            len += self.acts[i].len() + 1;
             i += 1;
         }
         len
@@ -377,6 +387,17 @@ impl Manifested {
             at = put(&mut out, at, b",");
             i += 1;
         }
+        at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.acts.len() {
+            assert!(
+                wire::manifest::is_creates_label(self.acts[i]),
+                "ACTS lists labels of one line with no comma (rename)"
+            );
+            at = put(&mut out, at, self.acts[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
         assert!(at == N);
         out
     }
@@ -387,7 +408,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 19);
+const _: () = assert!(wire::manifest::LINES.len() == 20);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],

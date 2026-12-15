@@ -1346,6 +1346,67 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             (),
         ),
         exchange::<AnswerCreated>(CreateAnswer { ask: 8, item: None }, ()),
+        exchange::<methods::WatchSlotActables>(
+            (),
+            methods::Actables {
+                rows: vec![methods::Actable {
+                    program: "chat".into(),
+                    action: "rename".into(),
+                }],
+            },
+        ),
+        exchange::<methods::SlotAct>(
+            methods::ActOn {
+                program: "chat".into(),
+                item: "general".into(),
+                link: "duck://net/chat/general".into(),
+                action: "rename".into(),
+            },
+            methods::Acted::Refused("only its owner renames it".into()),
+        ),
+        exchange::<methods::WatchActAsks>(
+            (),
+            methods::ActAsk {
+                ask: 9,
+                item: "general".into(),
+                action: "delete".into(),
+            },
+        ),
+        exchange::<methods::AnswerActed>(
+            methods::ActAnswer {
+                ask: 9,
+                outcome: methods::Acted::Done,
+            },
+            (),
+        ),
+        exchange::<methods::AnswerActed>(
+            methods::ActAnswer {
+                ask: 10,
+                outcome: methods::Acted::Cancelled,
+            },
+            (),
+        ),
+        exchange::<methods::LinkOpenFrom>(
+            methods::LinkFrom {
+                link: "duck://net/chat/general".into(),
+                origin: 3,
+            },
+            (),
+        ),
+        exchange::<methods::WatchSlotShowingFrom>(
+            (),
+            methods::SlotShowingFrom {
+                showing: SlotShowing {
+                    window: 2,
+                    program: "chat".into(),
+                    item: "general".into(),
+                    title: "#general".into(),
+                    retitled: false,
+                    before: "random".into(),
+                },
+                origin: Some(3),
+            },
+        ),
         exchange::<methods::MeasureText>(
             vec![methods::TextRun {
                 text: "흐름도".into(),

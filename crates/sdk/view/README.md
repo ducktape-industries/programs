@@ -255,6 +255,25 @@ making one and answers once with `host.created` (`CreateAnswer`): the item it ma
 `Created::Made(item)` or `Created::Cancelled`, and `Cancelled` too when that pane closes or
 the view goes before answering. `slot.create` is refused `unheard` when no view the app runs
 names that label. A host before level 57 refuses all four `unknown_request`.
+
+A view that names actions in `ACTS` takes them on its own items when the app asks. The
+sidebar lists every action the app's views name (`slot.actables`: `Actable` rows of a program
+and an action, an item at subscribe and one per change) and asks for one with `slot.act`
+(`ActOn`: a program, an item, its link and an action). The host opens that link where a link
+opens, or raises the pane already showing the item, and hands its view the ask on `host.act_asks` (`ActAsk`: a number, the item and the
+action). The view acts its own way, with its own program's ops, and answers once with
+`host.acted` (`ActAnswer`): `Acted::Done`, `Acted::Refused` with its reason in the reader's
+words, or `Acted::Cancelled` when the person let it go; `view::act::Acting` holds an ask and
+answers `Cancelled` when dropped unanswered. The host answers `slot.act` the same, and
+`Cancelled` when that pane closes or the view goes before answering. `slot.act` is refused
+`unheard` when no view the app runs names that action for that program. A host before level
+76 refuses all four `unknown_request`.
+
+`link.open_from` (`LinkFrom`: a link and the opener's own number) opens a link as
+`link.open` does. When that open makes a pane show another item, `slot.showing_from` hands
+that pane's `SlotShowing` back with the number as its `origin`; a change another open makes
+comes with none, and an open that changes no pane tells nothing. A host before level 76
+refuses both `unknown_request`.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an
@@ -857,7 +876,10 @@ for none (`manifest::takes`, since level 59: the app's router opens a conversati
 resource of one of those types in this view, handed the route `host.route`'s doc spells and
 `manifest::Taken` writes and reads (from level 71 its kind first, `room:<id>`, so it never reads as
 a route of the view's own; `Taken::of_taken` also reads an older app's unmarked form), and in conversations' own view where no view takes it;
-no comma or space each, or the build fails); the line list is
+no comma or space each, or the build fails); then `ACTS`, the actions the view takes on its own
+items, each followed by a comma, or empty or absent for none (`manifest::acts`, since level 76:
+the app lists them in `slot.actables` and hands the view `slot.act`'s asks; one line with no
+comma each, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or
