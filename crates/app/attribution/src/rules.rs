@@ -7,14 +7,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Profile, Standing};
+use notifications_contract::tables::{LIVE_NOTICES, NOTICES, newest_first};
 use programs_contract::renames::Renames;
 
+use crate::reader::Reader;
 use crate::state::{
-    CHANGES, FOLLOWS, LIVE, LIVE_WALK, OBJECTS, OF, ObjectKey, REGISTERED, SEQ, TO, Walk,
+    CHANGES, FOLLOWS, LIVE, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, ObjectKey,
+    REGISTERED, SEQ, TO, Walk,
 };
 use crate::{
-    AccountNumber, Actor, Change, Kind, PageRequest, PageResponse, ProgramId, Reason, Relation,
-    Relations, Rows, Source, Transfer, Update,
+    AccountNumber, Actor, Change, Kind, Notice, PageRequest, PageResponse, ProgramId, Reason,
+    Relation, Relations, Report, Rows, Source, Strength, Transfer, Update,
 };
 
 type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
@@ -51,10 +54,6 @@ fn move_object(ctx: &ExecCtx, at: &ObjectKey, to: &ObjectKey) -> Result<(), Erro
         OF.insert(ctx, &(to.0.clone(), to.1.clone(), to.2.clone(), seq));
     }
     Ok(())
-}
-
-fn newest_first(seq: u64) -> u64 {
-    u64::MAX - seq
 }
 
 fn added_at(
@@ -153,10 +152,60 @@ fn kinds(
     Ok(kinds)
 }
 
+/// The strengths a report names for its relations.
+enum Told {
+    /// `Attribute` names none: each addition is told as a change recorded before notices is.
+    Unnamed,
+    /// `Report` names each relation's, or none for a relation that is no notice.
+    Named(BTreeMap<(AccountNumber, Reason), Strength>),
+}
+
+impl Told {
+    fn strength_of(&self, change: &Change) -> Option<Strength> {
+        let made_by_its_recipient = change.actor == Actor::Account(change.recipient);
+        if made_by_its_recipient {
+            return None;
+        }
+        match self {
+            Told::Unnamed => Some(Strength::Quiet),
+            Told::Named(strengths) => strengths
+                .get(&(change.recipient, change.reason.clone()))
+                .copied(),
+        }
+    }
+}
+
 pub(crate) fn attribute(ctx: &ExecCtx, updates: Vec<Update>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     for update in updates {
-        attribute_one(ctx, &program, update)?;
+        attribute_one(ctx, &program, update, &Told::Unnamed)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn report(ctx: &ExecCtx, reports: Vec<Report>) -> Result<(), Error> {
+    let program = ctx.env().sending_program()?;
+    for report in reports {
+        let mut strengths = BTreeMap::new();
+        let mut relations = Vec::new();
+        for noted in report.relations {
+            if let Some(strength) = noted.strength {
+                strengths.insert((noted.recipient, noted.reason.clone()), strength);
+            }
+            relations.push(Relation {
+                recipient: noted.recipient,
+                reason: noted.reason,
+                detail: noted.detail,
+            });
+        }
+        let update = Update {
+            object: report.object,
+            revision: report.revision,
+            actor: report.actor,
+            relations,
+            transfers: report.transfers,
+        };
+        attribute_one(ctx, &program, update, &Told::Named(strengths))?;
     }
     Ok(())
 }
@@ -197,7 +246,34 @@ fn handed_to(
         .map(|deliver| (calls.clone(), deliver)))
 }
 
-fn attribute_one(ctx: &ExecCtx, program: &ProgramId, update: Update) -> Result<(), Error> {
+fn notices_since(ctx: &ExecCtx, next: u64) -> Result<u64, Error> {
+    if let Some(since) = NOTICES_SINCE.get(ctx)? {
+        return Ok(since);
+    }
+    NOTICES_SINCE.put(ctx, &next);
+    Ok(next)
+}
+
+fn strength_ended(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    since: u64,
+    notices_since: u64,
+) -> Result<Option<Strength>, Error> {
+    let recorded_before_notices = since < notices_since;
+    Ok(match NOTICES.get(ctx, &(recipient, since))? {
+        Some(strength) => Some(strength),
+        None if recorded_before_notices => Some(Strength::Quiet),
+        None => None,
+    })
+}
+
+fn attribute_one(
+    ctx: &ExecCtx,
+    program: &ProgramId,
+    update: Update,
+    told: &Told,
+) -> Result<(), Error> {
     well_formed(&update)?;
     let source = Source {
         program: program.clone(),
@@ -239,6 +315,7 @@ fn attribute_one(ctx: &ExecCtx, program: &ProgramId, update: Update) -> Result<(
     };
     OBJECTS.put(ctx, &key, &row);
     let mut seq = SEQ.get(ctx)?.unwrap_or(0);
+    let notices_since = notices_since(ctx, seq + 1)?;
     for ((recipient, reason), kind) in kinds {
         seq += 1;
         let detail = after
@@ -262,11 +339,20 @@ fn attribute_one(ctx: &ExecCtx, program: &ProgramId, update: Update) -> Result<(
         match change.kind {
             Kind::Added | Kind::TransferredIn { .. } => {
                 LIVE.insert(ctx, &(change.recipient, newest_first(seq)));
+                if let Some(strength) = told.strength_of(&change) {
+                    NOTICES.put(ctx, &(change.recipient, seq), &strength);
+                    LIVE_NOTICES.insert(ctx, &(change.recipient, newest_first(seq)));
+                }
             }
             Kind::Withdrawn | Kind::TransferredOut { .. } => {
                 let held = added.get(&(change.recipient, change.reason.clone()));
                 if let Some(&since) = held {
                     LIVE.remove(ctx, &(change.recipient, newest_first(since)));
+                    let ended = strength_ended(ctx, change.recipient, since, notices_since)?;
+                    if let Some(strength) = ended {
+                        NOTICES.put(ctx, &(change.recipient, seq), &strength);
+                        LIVE_NOTICES.remove(ctx, &(change.recipient, newest_first(since)));
+                    }
                 }
             }
         }
@@ -307,6 +393,54 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     };
     let done = matches!(walk, Walk::Done);
     LIVE_WALK.put(ctx, &walk);
+    ctx.set_return_data(abi::encode(&done));
+    Ok(())
+}
+
+pub(crate) fn index_notices(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    if limit == 0 {
+        return Err(invalid("a notices walk reads at least one change"));
+    }
+    let after = match NOTICE_WALK.get(ctx)? {
+        Some(Walk::Done) => {
+            ctx.set_return_data(abi::encode(&true));
+            return Ok(());
+        }
+        Some(Walk::After(after)) => Some(after),
+        None => None,
+    };
+    let next_seq = SEQ.get(ctx)?.unwrap_or(0) + 1;
+    let notices_since = notices_since(ctx, next_seq)?;
+    let batch = CHANGES.batch(ctx, after.as_deref(), limit)?;
+    let mut reached_the_notices = false;
+    for (seq, change) in &batch.rows {
+        if *seq >= notices_since {
+            reached_the_notices = true;
+            break;
+        }
+        let at = (change.recipient, *seq);
+        match change.kind {
+            Kind::Added | Kind::TransferredIn { .. } => {
+                let made_by_another = change.actor != Actor::Account(change.recipient);
+                if made_by_another {
+                    NOTICES.put(ctx, &at, &Strength::Quiet);
+                    let standing = (change.recipient, newest_first(*seq));
+                    if LIVE.has(ctx, &standing) {
+                        LIVE_NOTICES.insert(ctx, &standing);
+                    }
+                }
+            }
+            Kind::Withdrawn | Kind::TransferredOut { .. } => {
+                NOTICES.put(ctx, &at, &Strength::Quiet);
+            }
+        }
+    }
+    let walk = match batch.next {
+        Some(next) if !reached_the_notices => Walk::After(next),
+        _ => Walk::Done,
+    };
+    let done = matches!(walk, Walk::Done);
+    NOTICE_WALK.put(ctx, &walk);
     ctx.set_return_data(abi::encode(&done));
     Ok(())
 }
@@ -474,4 +608,62 @@ pub(crate) fn registered(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
         .into_iter()
         .map(|(program, _)| program)
         .collect())
+}
+
+fn notice_of(ctx: &QueryCtx, seq: u64, strength: Strength) -> Result<Notice, Error> {
+    Ok(Notice {
+        change: change(ctx, seq)?,
+        strength,
+    })
+}
+
+pub(crate) fn notices(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    after: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<Notice>, Error> {
+    Reader::asking(ctx)?.reads(recipient)?;
+    let resumed = match &page.after {
+        Some(_) => page.clone(),
+        None => PageRequest {
+            after: Some(::abi::encode(&::store::Cursor {
+                height: ctx.env().height,
+                scope: NOTICES.key(&recipient),
+                after: NOTICES.key(&(recipient, after)),
+            })),
+            limit: page.limit,
+        },
+    };
+    NOTICES
+        .range_of(ctx, &recipient, &resumed)?
+        .try_map(|((_, seq), strength)| notice_of(ctx, seq, strength))
+}
+
+pub(crate) fn live_notices(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Notice>, Error> {
+    Reader::asking(ctx)?.reads(recipient)?;
+    LIVE_NOTICES
+        .range_of(ctx, &recipient, page)?
+        .try_map(|(_, since)| {
+            let seq = newest_first(since);
+            let strength = NOTICES.get(ctx, &(recipient, seq))?.ok_or_else(|| {
+                ::program::corrupt("notice/", &seq.to_be_bytes(), "standing but missing")
+            })?;
+            notice_of(ctx, seq, strength)
+        })
+}
+
+pub(crate) fn notice(ctx: &QueryCtx, seq: u64) -> Result<Option<Notice>, Error> {
+    let Some(change) = CHANGES.get(ctx, &seq)? else {
+        return Ok(None);
+    };
+    let Some(strength) = NOTICES.get(ctx, &(change.recipient, seq))? else {
+        return Ok(None);
+    };
+    Reader::asking(ctx)?.reads_notice(ctx, &change)?;
+    Ok(Some(Notice { change, strength }))
 }

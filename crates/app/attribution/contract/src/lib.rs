@@ -1,0 +1,190 @@
+//! The notifications role's interface: how a program reports whom one of its objects concerns and
+//! how strongly, how a reader follows one account's notices, and the keys a reader watches.
+//! Whatever program a network seats at the role speaks it.
+pub use abi::AccountNumber;
+pub use program::{Cause, ProgramId};
+pub use store::{PageRequest, PageResponse};
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+pub const ROLE: &str = "notifications";
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct Object {
+    pub kind: String,
+    pub id: String,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct Source {
+    pub program: ProgramId,
+    pub object: Object,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Actor {
+    Account(AccountNumber),
+    Key(Vec<u8>),
+    Program(ProgramId),
+    System,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub enum Reason {
+    Mention,
+    Authorship,
+    Ownership,
+    Assignment,
+    Credit,
+    Result,
+    Report,
+    Defined(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Transfer {
+    pub reason: Reason,
+    pub from: AccountNumber,
+    pub to: AccountNumber,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Kind {
+    Added,
+    Withdrawn,
+    TransferredIn { from: AccountNumber },
+    TransferredOut { to: AccountNumber },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Change {
+    pub seq: u64,
+    pub source: Source,
+    pub revision: u64,
+    pub recipient: AccountNumber,
+    pub reason: Reason,
+    pub kind: Kind,
+    pub detail: Vec<u8>,
+    pub actor: Actor,
+    pub cause: Cause,
+    pub height: u64,
+}
+
+impl Change {
+    pub fn payload(deliver: &[u8], change: &Change) -> Vec<u8> {
+        let mut payload = deliver.to_vec();
+        payload.extend(abi::encode(change));
+        payload
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Relation {
+    pub recipient: AccountNumber,
+    pub reason: Reason,
+    pub detail: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Relations {
+    pub source: Source,
+    pub revision: u64,
+    pub relations: Vec<Relation>,
+}
+
+/// How strongly a relation is told to the account it concerns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Strength {
+    /// Stands until its source withdraws it: a reader rings, and stops when the withdrawal comes.
+    Ring,
+    /// A reader may raise a banner or send a push.
+    Alert,
+    /// A notice only for a reader following as it happens; one catching up later passes it over.
+    Present,
+    /// Listed among the account's notices, with no banner and no push.
+    Quiet,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Noted {
+    pub recipient: AccountNumber,
+    pub reason: Reason,
+    pub detail: Vec<u8>,
+    pub strength: Option<Strength>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Report {
+    pub object: Object,
+    pub revision: u64,
+    pub actor: Actor,
+    pub relations: Vec<Noted>,
+    pub transfers: Vec<Transfer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Notice {
+    pub change: Change,
+    pub strength: Strength,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    /// From a program: be handed each change about an account whose script calls it.
+    Register { deliver: Vec<u8> } = 2,
+    /// From a program, about one of its objects: every account it concerns now and how strongly.
+    Report(Report) = 5,
+    /// Several reports of the sending program's objects, in order.
+    ReportBatch { reports: Vec<Report> } = 6,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    /// The accounts a program's object concerns at its latest revision; null for one never reported.
+    Relations { source: Source } = 0,
+    /// A page of one account's notices after `after`, oldest first, withdrawals included.
+    Notices {
+        recipient: AccountNumber,
+        after: u64,
+        page: PageRequest,
+    } = 8,
+    /// A page of the notices one account holds now, newest first.
+    LiveNotices {
+        recipient: AccountNumber,
+        page: PageRequest,
+    } = 9,
+    /// One notice by its number.
+    Notice { seq: u64 } = 10,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Reply {
+    Relations(Option<Relations>) = 0,
+    Notices(PageResponse<Notice>) = 4,
+    Notice(Option<Box<Notice>>) = 5,
+}
+
+pub mod tables {
+    use store::{Map, Set};
+
+    use crate::{AccountNumber, Strength};
+
+    pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
+    pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
+
+    pub fn newest_first(seq: u64) -> u64 {
+        u64::MAX - seq
+    }
+}

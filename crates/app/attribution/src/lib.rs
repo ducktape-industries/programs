@@ -1,76 +1,30 @@
-//! The `attribution` program: which accounts each program's objects relate to (a mention,
-//! an author, an owner, an assignee), every change to those relations, and the program each
-//! change is handed to: the one a scripted recipient's script calls, once it has registered.
+//! The `attribution` program, which fills the notifications role: which accounts each program's
+//! objects relate to and how strongly each is told, every change to those relations, each
+//! account's notices, and the program each change is handed to.
 mod examples;
 mod program;
+mod reader;
 mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
 
 pub use ::program::{AccountNumber, Cause, ProgramId};
+pub use notifications_contract::{
+    Actor, Change, Kind, Noted, Notice, Object, Reason, Relation, Relations, Report, Source,
+    Strength, Transfer,
+};
 pub use program::Attribution;
 pub use store::{PageRequest, PageResponse};
 
 pub mod tables {
     pub use crate::state::TO;
+    pub use notifications_contract::tables::{LIVE_NOTICES, NOTICES};
 }
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/attribution";
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct Object {
-    pub kind: String,
-    pub id: String,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct Source {
-    pub program: ProgramId,
-    pub object: Object,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Actor {
-    Account(AccountNumber),
-    Key(Vec<u8>),
-    Program(ProgramId),
-    System,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub enum Reason {
-    Mention,
-    Authorship,
-    Ownership,
-    Assignment,
-    Credit,
-    Result,
-    Report,
-    Defined(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Relation {
-    pub recipient: AccountNumber,
-    pub reason: Reason,
-    pub detail: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Transfer {
-    pub reason: Reason,
-    pub from: AccountNumber,
-    pub to: AccountNumber,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Update {
@@ -81,43 +35,14 @@ pub struct Update {
     pub transfers: Vec<Transfer>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Kind {
-    Added,
-    Withdrawn,
-    TransferredIn { from: AccountNumber },
-    TransferredOut { to: AccountNumber },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Change {
-    pub seq: u64,
-    pub source: Source,
-    pub revision: u64,
-    pub recipient: AccountNumber,
-    pub reason: Reason,
-    pub kind: Kind,
-    pub detail: Vec<u8>,
-    pub actor: Actor,
-    pub cause: Cause,
-    pub height: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Relations {
-    pub source: Source,
-    pub revision: u64,
-    pub relations: Vec<Relation>,
-}
-
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Which accounts each program's objects relate to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own), every change to those relations, and the program each change is handed to: the one a scripted recipient's script calls, once it has registered."
+    "The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); and each change is handed to the program a scripted recipient's script calls, once it has registered."
 )]
 pub enum Op {
-    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account.", example = crate::examples::attribute)]
+    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. Its relations name no strength: an addition another than its recipient made joins the recipient's notices as quiet. Report names each relation's strength.", example = crate::examples::attribute)]
     Attribute(Update),
     #[tool_op(description = "Attribute several of the sending program's objects in one op, each as Attribute does, in order; one refused refuses them all.", example = crate::examples::attribute_batch)]
     AttributeBatch { updates: Vec<Update> },
@@ -127,6 +52,12 @@ pub enum Op {
     Migrate { height: u64, rows: Rows },
     #[tool_op(description = "Index the relations reported before attribution kept them by the account that holds them, limit objects after the last this walk reached, so LiveTo lists them too. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
+    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: stands until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Each account added or withdrawn is recorded as a change and handed on as Attribute does. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
+    Report(Report),
+    #[tool_op(description = "Report several of the sending program's objects in one op, each as Report does, in order; one refused refuses them all.", example = crate::examples::report_batch)]
+    ReportBatch { reports: Vec<Report> },
+    #[tool_op(description = "Index the changes recorded before attribution kept notices, limit changes after the last this walk reached: an addition another than its recipient made joins the recipient's notices as quiet, and stands among them while its relation stands; every withdrawal joins them as quiet. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index_notices)]
+    IndexNotices { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -200,6 +131,25 @@ pub enum Query {
         after: u64,
         page: PageRequest,
     },
+    #[ask(Reply::Notices(PageResponse<Notice>))]
+    #[reads(tables::NOTICES, state::CHANGES)]
+    #[tool_query(description = "A page of one account's notices after change `after`, oldest first, each the change with the strength it is told at, withdrawals included: where a reader that read them up to `after` goes on. A page's cursor resumes it. Answered to a key identity says acts as the account or reads as it, to the account's own program and to the chain; refused to anyone else.", example = crate::examples::notices)]
+    Notices {
+        recipient: AccountNumber,
+        after: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::Notices(PageResponse<Notice>))]
+    #[reads(tables::LIVE_NOTICES, tables::NOTICES, state::CHANGES)]
+    #[tool_query(description = "A page of the notices one account holds now, newest first, each as the change that added it with its strength: one withdrawn since is gone. Where a reader that never read Notices starts. Answered as Notices is.", example = crate::examples::live_notices)]
+    LiveNotices {
+        recipient: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Notice(Option<Notice>))]
+    #[reads(tables::NOTICES, state::CHANGES)]
+    #[tool_query(description = "One notice by its change's number; null for no such change and for a change that is no notice. Answered to its recipient as Notices is, and to the program whose object it is about.", example = crate::examples::notice)]
+    Notice { seq: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -208,44 +158,53 @@ pub enum Reply {
     Changes(PageResponse<Change>),
     Registered(Vec<ProgramId>),
     Change(Option<Change>),
-}
-
-impl Change {
-    pub fn payload(deliver: &[u8], change: &Change) -> Vec<u8> {
-        let mut payload = deliver.to_vec();
-        payload.extend(abi::encode(change));
-        payload
-    }
+    Notices(PageResponse<Notice>),
+    Notice(Option<Notice>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
-    let object = |update: &Update| {
+    let object_of = |object: &Object| {
         field(
             "object",
-            Value::text(format!("{}/{}", update.object.kind, update.object.id)),
+            Value::text(format!("{}/{}", object.kind, object.id)),
         )
     };
-    let recipients = |update: &Update| {
+    let accounts = |recipients: Vec<AccountNumber>| {
         field(
             "recipients",
-            Value::List(
-                update
-                    .relations
-                    .iter()
-                    .map(|relation| Value::Account(relation.recipient))
-                    .collect(),
-            ),
+            Value::List(recipients.into_iter().map(Value::Account).collect()),
+        )
+    };
+    let attributed = |update: &Update| {
+        accounts(
+            update
+                .relations
+                .iter()
+                .map(|relation| relation.recipient)
+                .collect(),
+        )
+    };
+    let reported = |report: &Report| {
+        accounts(
+            report
+                .relations
+                .iter()
+                .map(|relation| relation.recipient)
+                .collect(),
         )
     };
     let (title, fields) = match op {
         Op::Attribute(update) => (
             format!("Attribute revision {}", update.revision),
-            vec![object(update), recipients(update)],
+            vec![object_of(&update.object), attributed(update)],
         ),
         Op::AttributeBatch { updates } => (
             format!("Attribute {} objects", updates.len()),
-            updates.iter().map(object).collect(),
+            updates
+                .iter()
+                .map(|update| object_of(&update.object))
+                .collect(),
         ),
         Op::Register { .. } => (
             "Register to be handed changes about the accounts whose script calls this program"
@@ -290,6 +249,21 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Index the relations each account holds · {limit} objects"),
             Vec::new(),
         ),
+        Op::Report(report) => (
+            format!("Report revision {}", report.revision),
+            vec![object_of(&report.object), reported(report)],
+        ),
+        Op::ReportBatch { reports } => (
+            format!("Report {} objects", reports.len()),
+            reports
+                .iter()
+                .map(|report| object_of(&report.object))
+                .collect(),
+        ),
+        Op::IndexNotices { limit } => (
+            format!("Index the notices each account holds · {limit} changes"),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -303,7 +277,10 @@ fn op_variants_only_append() {
             "AttributeBatch",
             "Register",
             "Migrate",
-            "Index"
+            "Index",
+            "Report",
+            "ReportBatch",
+            "IndexNotices"
         ]
     );
 }

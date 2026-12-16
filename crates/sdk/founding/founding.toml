@@ -106,6 +106,7 @@ params = "crosspond.params"
 [[programs]]
 id = "ducktape-industries/attribution"
 code = "attribution.wasm"
+roles = ["notifications"]
 
 [[programs]]
 id = "ducktape-industries/approvals"

@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+notifications-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }

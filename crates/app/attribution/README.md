@@ -1,15 +1,22 @@
 # attribution
 
-which accounts each program's objects relate to, and every change to that. A program
-reports an object of its own (`Attribute`: its relations as of a revision that only
-grows; a mention, an author, an owner, an assignee, or a reason it names) and
-attribution records what was added, withdrawn or transferred, indexed by recipient and
-by object. Each change is handed to one program at most: when its recipient is an active
-program account whose script names a program (identity's `SetScript`), and that program
-registered (`Register`, with the prefix of its own `Op` attribution puts before the
-change), attribution hands it the change as it is recorded; its refusal changes nothing.
-A change about any other account is recorded and handed to no one, and is read back by
-recipient (`ChangesTo`), by object (`ChangesOf`) or one at a time by its seq (`Change {
+which accounts each program's objects relate to, how strongly each is told, and every change
+to that. attribution fills the network's `notifications` role: a program that reports and a
+reader that follows speak the role's interface, the `notifications-contract` crate
+(`crates/app/attribution/contract`), to whatever program the role names, and name attribution
+nowhere.
+
+A program reports an object of its own (`Report`: its relations as of a revision that only
+grows; a mention, an author, an owner, an assignee, or a reason it names, each with the
+strength it is told at, or none for a relation that is no notice) and attribution records what
+was added, withdrawn or transferred, indexed by recipient and by object. `Attribute` is the
+same report naming no strength. Each change is handed to one program at most: when its
+recipient is an active program account whose script names a program (identity's `SetScript`),
+and that program registered (`Register`, with the prefix of its own `Op` attribution puts
+before the change), attribution hands it the change as it is recorded; its refusal changes
+nothing. The reporting program reads back what its object holds with `Relations`. A change
+about any other account is recorded and handed to no one, and is read back
+by recipient (`ChangesTo`), by object (`ChangesOf`) or one at a time by its seq (`Change {
 seq }`, `null` for a seq no change has): something off the network that follows
 attribution's `to/<recipient>/<seq>` rows reads each change this way. What an account
 holds now is read with `LiveTo`, newest first: each relation as the change that added it,
@@ -21,3 +28,44 @@ message's mentions, in a direct message the counterpart (`chat::attributed::DIRE
 and in a thread reply everyone who took part in the thread before it
 (`chat::attributed::THREAD`), and whoever takes the message's turn
 (`conversations::attributed::TURN`)
+
+## Notices
+
+An account's notices are the changes it is told of, each with its strength: `ring` stands
+until its source withdraws it, `alert` may raise a banner or a push, `present` is a notice
+only for a reader following as it happens, `quiet` is listed and no more. A change that adds a
+relation joins its recipient's notices when the report names a strength for it and another
+than the recipient made it: what an account did itself is no notice to it. An `Attribute`
+names no strength, so what it adds joins as `quiet`. A change that withdraws a relation whose
+addition joined the notices joins them too, at that addition's strength and whoever withdraws
+it, so a call answered on one device stops ringing on the others. A strength is fixed when its
+relation is added: reporting the same relation at another strength records no change.
+
+A reader starts from what stands now (`LiveNotices`, newest first, one withdrawn since gone)
+and goes on from the last change it read (`Notices { recipient, after }`, oldest first,
+withdrawals included); `Notice { seq }` reads one. Notices keep the numbers of the changes
+they are, so a number read from `ChangesToAfter` resumes `Notices`. Something off the network
+follows the rows themselves, `notice/<recipient>/<seq>` and `live-notice/<recipient>/<seq
+counted down>`, which the contract's `tables` name. Where a reader is among its notices is the
+reader's own: nothing here says what an account has read. A notice carries no words: a reader
+composes them from the change's object with the queries it may ask of that object's program.
+
+`IndexNotices` fills the notices for changes recorded before attribution kept them, `limit`
+changes a call, answering whether the walk is done: an addition another than its recipient
+made joins as `quiet` and stands among `LiveNotices` while its relation stands, and every
+withdrawal joins as `quiet`.
+
+## Who may call and who is answered
+
+- `Report`, `ReportBatch`, `Attribute`, `AttributeBatch`: a program, about its own objects.
+  An op a key signs is refused.
+- `Register`: a program, for itself.
+- `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
+- `Notices` and `LiveNotices` are not answered to anyone: only to a key identity says acts as
+  the recipient or reads as it, to the program whose own account the recipient is, and to the
+  chain. `Notice` is answered to those and to the program whose object the notice is about.
+- Every other query is answered to anyone.
+
+That gate is over what a node answers a query. A node's own state and its blocks still show
+which account was told of which object and when, as they show who posted where; only sealing
+hides what was said, and a notice carries none of it.

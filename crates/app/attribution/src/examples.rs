@@ -1,6 +1,9 @@
 //! A working value of each attribution op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
-use crate::{Actor, Object, Op, PageRequest, Query, Reason, Relation, Rows, Source, Update};
+use crate::{
+    Actor, Noted, Object, Op, PageRequest, Query, Reason, Relation, Report, Rows, Source, Strength,
+    Update,
+};
 
 fn object() -> Object {
     Object {
@@ -25,6 +28,21 @@ fn update() -> Update {
             recipient: 17,
             reason: Reason::Mention,
             detail: Vec::new(),
+        }],
+        transfers: Vec::new(),
+    }
+}
+
+fn reported() -> Report {
+    Report {
+        object: object(),
+        revision: 1,
+        actor: Actor::Account(21),
+        relations: vec![Noted {
+            recipient: 17,
+            reason: Reason::Mention,
+            detail: Vec::new(),
+            strength: Some(Strength::Alert),
         }],
         transfers: Vec::new(),
     }
@@ -56,6 +74,20 @@ pub(crate) fn migrate() -> Op {
 
 pub(crate) fn index() -> Op {
     Op::Index { limit: 500 }
+}
+
+pub(crate) fn report() -> Op {
+    Op::Report(reported())
+}
+
+pub(crate) fn report_batch() -> Op {
+    Op::ReportBatch {
+        reports: vec![reported()],
+    }
+}
+
+pub(crate) fn index_notices() -> Op {
+    Op::IndexNotices { limit: 500 }
 }
 
 pub(crate) fn relations() -> Query {
@@ -103,4 +135,23 @@ pub(crate) fn changes_to_after() -> Query {
         after: 1,
         page: PageRequest::default(),
     }
+}
+
+pub(crate) fn notices() -> Query {
+    Query::Notices {
+        recipient: 17,
+        after: 1,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn live_notices() -> Query {
+    Query::LiveNotices {
+        recipient: 17,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn notice() -> Query {
+    Query::Notice { seq: 1 }
 }

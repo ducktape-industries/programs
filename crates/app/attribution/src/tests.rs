@@ -625,3 +625,365 @@ fn index_lists_the_relations_reported_before_attribution_kept_them_by_account() 
     let refused = chain.submit(signed(ADA), PROGRAM, &Op::Index { limit: 0 });
     assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
 }
+
+fn noted(recipient: AccountNumber, strength: Option<Strength>) -> Noted {
+    Noted {
+        recipient,
+        reason: Reason::Mention,
+        detail: Vec::new(),
+        strength,
+    }
+}
+
+fn telling(id: &str, revision: u64, actor: Actor, relations: Vec<Noted>) -> crate::Report {
+    crate::Report {
+        object: Object {
+            kind: "task".into(),
+            id: id.into(),
+        },
+        revision,
+        actor,
+        relations,
+        transfers: Vec::new(),
+    }
+}
+
+fn tell(chain: &MockChain, told: crate::Report) {
+    report(chain, Op::Report(told)).unwrap();
+}
+
+fn notices_after(chain: &MockChain, recipient: AccountNumber, after: u64) -> Vec<Notice> {
+    let asked = Query::Notices {
+        recipient,
+        after,
+        page: PageRequest::default(),
+    };
+    let Reply::Notices(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    page.items
+}
+
+fn told_at(notices: &[Notice]) -> Vec<(String, Kind, Strength)> {
+    (notices.iter())
+        .map(|notice| {
+            let change = &notice.change;
+            (
+                change.source.object.id.clone(),
+                change.kind.clone(),
+                notice.strength,
+            )
+        })
+        .collect()
+}
+
+fn notices(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Kind, Strength)> {
+    told_at(&notices_after(chain, recipient, 0))
+}
+
+fn live_notices(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Kind, Strength)> {
+    let asked = Query::LiveNotices {
+        recipient,
+        page: PageRequest::default(),
+    };
+    let Reply::Notices(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    told_at(&page.items)
+}
+
+fn at(id: &str, kind: Kind, strength: Strength) -> (String, Kind, Strength) {
+    (id.to_string(), kind, strength)
+}
+
+#[test]
+fn a_report_tells_each_account_at_the_strength_it_names_and_no_one_of_a_relation_with_none() {
+    let chain = chain();
+    let relations = vec![noted(1, Some(Strength::Alert)), noted(2, None)];
+    tell(&chain, telling("t", 1, Actor::System, relations));
+    let alerted = [at("t", Kind::Added, Strength::Alert)];
+    assert_eq!(notices(&chain, 1), alerted);
+    assert_eq!(live_notices(&chain, 1), alerted);
+    assert!(notices(&chain, 2).is_empty());
+    assert!(live_notices(&chain, 2).is_empty());
+    assert_eq!(
+        changes_to(&chain, 2),
+        [("t".into(), Reason::Mention, Kind::Added)],
+        "a relation with no strength is recorded all the same"
+    );
+
+    report(&chain, update("u", 1, vec![owner(1)], Vec::new())).unwrap();
+    assert_eq!(
+        notices(&chain, 1),
+        [
+            at("t", Kind::Added, Strength::Alert),
+            at("u", Kind::Added, Strength::Quiet)
+        ],
+        "an Attribute names no strength: it tells quietly"
+    );
+    assert_eq!(
+        live_notices(&chain, 1),
+        [
+            at("u", Kind::Added, Strength::Quiet),
+            at("t", Kind::Added, Strength::Alert)
+        ],
+        "newest first"
+    );
+}
+
+#[test]
+fn an_account_is_not_told_what_it_did_itself() {
+    let chain = chain();
+    let relations = vec![
+        noted(1, Some(Strength::Alert)),
+        noted(2, Some(Strength::Alert)),
+    ];
+    tell(&chain, telling("t", 1, Actor::Account(1), relations));
+    assert!(notices(&chain, 1).is_empty());
+    assert!(live_notices(&chain, 1).is_empty());
+    let alerted = at("t", Kind::Added, Strength::Alert);
+    assert_eq!(notices(&chain, 2), [alerted]);
+
+    tell(&chain, telling("t", 2, Actor::Account(2), Vec::new()));
+    assert!(
+        notices(&chain, 1).is_empty(),
+        "what was no notice ends as none"
+    );
+    assert_eq!(
+        notices(&chain, 2),
+        [
+            at("t", Kind::Added, Strength::Alert),
+            at("t", Kind::Withdrawn, Strength::Alert)
+        ],
+        "a notice ends as one, whoever withdraws it"
+    );
+}
+
+#[test]
+fn a_withdrawal_is_told_at_the_strength_its_relation_was_added_with() {
+    let chain = chain();
+    let relations = vec![noted(1, Some(Strength::Ring)), noted(2, None)];
+    tell(&chain, telling("t", 1, Actor::System, relations));
+    let rung = notices_after(&chain, 1, 0);
+    let [ring] = rung.as_slice() else {
+        panic!("{rung:?}")
+    };
+    assert_eq!(ring.strength, Strength::Ring);
+
+    tell(&chain, telling("t", 2, Actor::Account(1), Vec::new()));
+    assert_eq!(
+        told_at(&notices_after(&chain, 1, ring.change.seq)),
+        [at("t", Kind::Withdrawn, Strength::Ring)],
+        "answered on one device, the ring comes down on every other"
+    );
+    assert!(live_notices(&chain, 1).is_empty());
+    assert!(
+        notices(&chain, 2).is_empty(),
+        "what was no notice ends as none"
+    );
+}
+
+fn asked_by(chain: &MockChain, origin: Origin, query: Query) -> Result<Reply, Error> {
+    chain.query_as(origin, PROGRAM, &query)
+}
+
+#[test]
+fn notices_are_answered_to_their_account_its_program_and_the_chain_alone() {
+    let chain = chain();
+    let relations = vec![
+        noted(1, Some(Strength::Alert)),
+        noted(903, Some(Strength::Alert)),
+    ];
+    tell(&chain, telling("t", 1, Actor::System, relations));
+    let asked = |origin: Origin, query: Query| asked_by(&chain, origin, query);
+    let after = |recipient| Query::Notices {
+        recipient,
+        after: 0,
+        page: PageRequest::default(),
+    };
+    let held = |recipient| Query::LiveNotices {
+        recipient,
+        page: PageRequest::default(),
+    };
+    let program = |name: &str| Origin::Program(name.into());
+
+    assert!(asked(signed(ADA), after(1)).is_ok());
+    assert!(asked(signed(ADA), held(1)).is_ok());
+    assert!(asked(program(LISTENER), after(903)).is_ok());
+    assert!(asked(program(LISTENER), held(903)).is_ok());
+    for (origin, query) in [
+        (signed(ADA), after(903)),
+        (signed(ADA), held(903)),
+        (signed(b"a key of no account"), after(1)),
+        (program(LISTENER), after(1)),
+        (program(REPORTER), held(1)),
+    ] {
+        let refused = asked(origin, query);
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+
+    let told = notices_after(&chain, 1, 0);
+    let [notice] = told.as_slice() else {
+        panic!("{told:?}")
+    };
+    let seq = notice.change.seq;
+    let one = Reply::Notice(Some(notice.clone()));
+    let own = asked(signed(ADA), Query::Notice { seq });
+    assert_eq!(own.unwrap(), one);
+    assert_eq!(
+        asked(program(REPORTER), Query::Notice { seq }).unwrap(),
+        one,
+        "the program whose object it is about"
+    );
+    for origin in [
+        signed(b"a key of no account"),
+        program(LISTENER),
+        program(OTHER),
+    ] {
+        let refused = asked(origin, Query::Notice { seq });
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+    let none = asked(program(OTHER), Query::Notice { seq: seq + 9 });
+    assert_eq!(none.unwrap(), Reply::Notice(None));
+}
+
+#[test]
+fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept() {
+    let chain = chain();
+    report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
+    report(&chain, update("u", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
+    report(&chain, update("u", 2, vec![owner(1)], Vec::new())).unwrap();
+    let by_its_holder = Op::Attribute(Update {
+        object: Object {
+            kind: "task".into(),
+            id: "v".into(),
+        },
+        revision: 1,
+        actor: Actor::Account(1),
+        relations: vec![owner(1)],
+        transfers: Vec::new(),
+    });
+    report(&chain, by_its_holder).unwrap();
+    let recorded = 5;
+    assert!(change_at(&chain, recorded).is_some());
+    assert!(change_at(&chain, recorded + 1).is_none());
+
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for (told, _) in tables::NOTICES.all(&ctx).unwrap() {
+        tables::NOTICES.remove(&ctx, &told);
+    }
+    for held in tables::LIVE_NOTICES.all(&ctx).unwrap() {
+        tables::LIVE_NOTICES.remove(&ctx, &held);
+    }
+    crate::state::NOTICES_SINCE.put(&ctx, &(recorded + 1));
+    assert!(
+        notices(&chain, 1).is_empty(),
+        "as it was before notices were kept"
+    );
+
+    report(&chain, update("t", 2, Vec::new(), Vec::new())).unwrap();
+    assert_eq!(
+        notices(&chain, 1),
+        [at("t", Kind::Withdrawn, Strength::Quiet)],
+        "a relation older than the notices ends quietly before the walk reaches it"
+    );
+
+    let index = || {
+        let out = chain
+            .submit(signed(ADA), PROGRAM, &Op::IndexNotices { limit: 1 })
+            .unwrap();
+        ::program::abi::decode::<bool>(&out).unwrap()
+    };
+    while !index() {}
+    assert_eq!(
+        notices(&chain, 1),
+        [
+            at("t", Kind::Added, Strength::Quiet),
+            at("u", Kind::Added, Strength::Quiet),
+            at("t", Kind::Withdrawn, Strength::Quiet)
+        ],
+        "its own act stays out"
+    );
+    assert_eq!(
+        notices(&chain, 2),
+        [
+            at("u", Kind::Added, Strength::Quiet),
+            at("u", Kind::Withdrawn, Strength::Quiet)
+        ]
+    );
+    assert_eq!(
+        live_notices(&chain, 1),
+        [at("u", Kind::Added, Strength::Quiet)],
+        "only what still stands"
+    );
+    assert!(live_notices(&chain, 2).is_empty());
+    assert!(index(), "a walk that ended answers done");
+    let refused = chain.submit(signed(ADA), PROGRAM, &Op::IndexNotices { limit: 0 });
+    assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
+}
+
+#[test]
+fn the_notifications_interface_is_this_programs_own_wire() {
+    use notifications_contract as role;
+    let chain = chain();
+    let rings = vec![noted(1, Some(Strength::Ring))];
+    let told = telling("t", 1, Actor::System, rings);
+    let ops = [
+        (
+            role::Op::Register { deliver: vec![1] },
+            Op::Register { deliver: vec![1] },
+        ),
+        (role::Op::Report(told.clone()), Op::Report(told.clone())),
+        (
+            role::Op::ReportBatch {
+                reports: vec![told.clone()],
+            },
+            Op::ReportBatch {
+                reports: vec![told.clone()],
+            },
+        ),
+    ];
+    for (asked, read) in ops {
+        assert_eq!(abi::encode(&asked), abi::encode(&read));
+    }
+
+    tell(&chain, told);
+    let rung = notices_after(&chain, 1, 0);
+    let asked = |query: role::Query| -> role::Reply {
+        let answer = chain.query_bytes(PROGRAM, &abi::encode(&query));
+        abi::decode(&answer.unwrap()).unwrap()
+    };
+    let after = role::Query::Notices {
+        recipient: 1,
+        after: 0,
+        page: PageRequest::default(),
+    };
+    let role::Reply::Notices(page) = asked(after) else {
+        panic!()
+    };
+    assert_eq!(page.items, rung);
+    let held = role::Query::LiveNotices {
+        recipient: 1,
+        page: PageRequest::default(),
+    };
+    let role::Reply::Notices(page) = asked(held) else {
+        panic!()
+    };
+    assert_eq!(page.items, rung);
+    let [ring] = rung.as_slice() else {
+        panic!("{rung:?}")
+    };
+    let seq = ring.change.seq;
+    assert_eq!(
+        asked(role::Query::Notice { seq }),
+        role::Reply::Notice(Some(Box::new(ring.clone())))
+    );
+    let reported = source("t");
+    let of_the_object = role::Query::Relations {
+        source: reported.clone(),
+    };
+    let role::Reply::Relations(held) = asked(of_the_object) else {
+        panic!()
+    };
+    assert_eq!(held, relations(&chain, reported));
+}

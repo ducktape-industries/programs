@@ -403,6 +403,52 @@
       }
     ],
     [
+      "Noted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "reason",
+                "Reason"
+              ],
+              [
+                "detail",
+                "Vec<u8>"
+              ],
+              [
+                "strength",
+                "Option<Strength>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Notice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "Change"
+              ],
+              [
+                "strength",
+                "Strength"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Object",
       {
         "struct": {
@@ -451,6 +497,21 @@
               4,
               "Index",
               "Op__Index"
+            ],
+            [
+              5,
+              "Report",
+              "Op__Report"
+            ],
+            [
+              6,
+              "ReportBatch",
+              "Op__ReportBatch"
+            ],
+            [
+              7,
+              "IndexNotices",
+              "Op__IndexNotices"
             ]
           ]
         }
@@ -499,6 +560,21 @@
       }
     ],
     [
+      "Op__IndexNotices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Migrate",
       {
         "struct": {
@@ -526,6 +602,33 @@
               [
                 "deliver",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Report",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Report"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ReportBatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reports",
+                "Vec<Report>"
               ]
             ]
           }
@@ -593,6 +696,26 @@
       }
     ],
     [
+      "Option<Notice>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Notice"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Relations>",
       {
         "enum": {
@@ -607,6 +730,26 @@
               1,
               "Some",
               "Relations"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Strength>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Strength"
             ]
           ]
         }
@@ -762,6 +905,29 @@
       }
     ],
     [
+      "PageResponse<Notice>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Notice>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -806,6 +972,21 @@
               7,
               "ChangesToAfter",
               "Query__ChangesToAfter"
+            ],
+            [
+              8,
+              "Notices",
+              "Query__Notices"
+            ],
+            [
+              9,
+              "LiveNotices",
+              "Query__LiveNotices"
+            ],
+            [
+              10,
+              "Notice",
+              "Query__Notice"
             ]
           ]
         }
@@ -903,6 +1084,25 @@
       }
     ],
     [
+      "Query__LiveNotices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LiveTo",
       {
         "struct": {
@@ -910,6 +1110,44 @@
             "named_fields": [
               [
                 "recipient",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Notice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Notices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "after",
                 "u64"
               ],
               [
@@ -1133,6 +1371,16 @@
               3,
               "Change",
               "Reply__Change"
+            ],
+            [
+              4,
+              "Notices",
+              "Reply__Notices"
+            ],
+            [
+              5,
+              "Notice",
+              "Reply__Notice"
             ]
           ]
         }
@@ -1163,6 +1411,30 @@
       }
     ],
     [
+      "Reply__Notice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Notice>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Notices",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Notice>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Registered",
       {
         "struct": {
@@ -1187,6 +1459,37 @@
       }
     ],
     [
+      "Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "object",
+                "Object"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "actor",
+                "Actor"
+              ],
+              [
+                "relations",
+                "Vec<Noted>"
+              ],
+              [
+                "transfers",
+                "Vec<Transfer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -1194,6 +1497,10 @@
             "named_fields": [
               [
                 "Index",
+                "bool"
+              ],
+              [
+                "IndexNotices",
                 "bool"
               ]
             ]
@@ -1303,6 +1610,68 @@
       }
     ],
     [
+      "Strength",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ring",
+              "Strength__Ring"
+            ],
+            [
+              1,
+              "Alert",
+              "Strength__Alert"
+            ],
+            [
+              2,
+              "Present",
+              "Strength__Present"
+            ],
+            [
+              3,
+              "Quiet",
+              "Strength__Quiet"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Strength__Alert",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Present",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Ring",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1383,10 +1752,49 @@
       }
     ],
     [
+      "Vec<Noted>",
+      {
+        "sequence": {
+          "elements": "Noted",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Notice>",
+      {
+        "sequence": {
+          "elements": "Notice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Relation>",
       {
         "sequence": {
           "elements": "Relation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Report>",
+      {
+        "sequence": {
+          "elements": "Report",
           "length_range": {
             "end": 4294967295,
             "start": 0

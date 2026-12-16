@@ -4,8 +4,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    attribute, change_at, changes, changes_of, changes_to, changes_to_after, index, live_to,
-    migrate, register, registered, relations,
+    attribute, change_at, changes, changes_of, changes_to, changes_to_after, index, index_notices,
+    live_notices, live_to, migrate, notice, notices, register, registered, relations, report,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -28,6 +28,9 @@ impl Program for Attribution {
             Op::Register { deliver } => register(ctx, deliver),
             Op::Migrate { height, rows } => migrate(ctx, height, rows),
             Op::Index { limit } => index(ctx, limit),
+            Op::Report(reported) => report(ctx, vec![reported]),
+            Op::ReportBatch { reports } => report(ctx, reports),
+            Op::IndexNotices { limit } => index_notices(ctx, limit),
         }
     }
 
@@ -61,6 +64,15 @@ impl Program for Attribution {
             } => Ok(Reply::Changes(changes_to_after(
                 ctx, recipient, after, &page,
             )?)),
+            Query::Notices {
+                recipient,
+                after,
+                page,
+            } => Ok(Reply::Notices(notices(ctx, recipient, after, &page)?)),
+            Query::LiveNotices { recipient, page } => {
+                Ok(Reply::Notices(live_notices(ctx, recipient, &page)?))
+            }
+            Query::Notice { seq } => Ok(Reply::Notice(notice(ctx, seq)?)),
         }
     }
 }
