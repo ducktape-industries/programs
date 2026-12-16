@@ -205,7 +205,7 @@ pub enum Op {
     SetBrief { task: TaskId, brief: String },
     #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking every agent involved in each but whoever acted.", example = crate::examples::forged)]
     Forged(forge::Watched),
-    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is), waking every agent involved in each but its author and whoever the post already reaches. Notices are not steps.", example = crate::examples::posted)]
+    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is). The post is its own message, so task sends no notice of it. Notices are not steps.", example = crate::examples::posted)]
     Posted(conversations::Posted),
     #[tool_op(description = "Register task's hearing with conversations, subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
@@ -227,6 +227,8 @@ pub enum Op {
         owner: AccountNumber,
         conversation: u64,
     },
+    #[tool_op(description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
+    WithdrawPostNotices { limit: u32 },
 }
 
 #[derive(
@@ -434,6 +436,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("conversation", Value::count(*conversation)),
             ],
         ),
+        Op::WithdrawPostNotices { limit } => (
+            "Delete the notices once sent for posts".to_owned(),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -460,7 +466,8 @@ fn op_variants_only_append() {
             "SetLinkKind",
             "FileByStatus",
             "SetThreads",
-            "Hand"
+            "Hand",
+            "WithdrawPostNotices"
         ]
     );
 }

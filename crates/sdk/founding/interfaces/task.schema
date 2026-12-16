@@ -616,6 +616,11 @@
               17,
               "Hand",
               "Op__Hand"
+            ],
+            [
+              18,
+              "WithdrawPostNotices",
+              "Op__WithdrawPostNotices"
             ]
           ]
         }
@@ -963,6 +968,21 @@
               [
                 "link",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawPostNotices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -2380,6 +2400,10 @@
               [
                 "FileByStatus",
                 "bool"
+              ],
+              [
+                "WithdrawPostNotices",
+                "bool"
               ]
             ]
           }
@@ -2683,6 +2707,10 @@
               ],
               [
                 "filing",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "withdrawing",
                 "Option<Vec<u8>>"
               ]
             ]

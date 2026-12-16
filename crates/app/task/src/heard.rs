@@ -193,43 +193,33 @@ fn from(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn message_link(ctx: &QueryCtx, resource: &conversations::Resource, seq: u64) -> Option<String> {
-    let chain = conversations::this_chain(ctx)?;
-    let at = conversations::Address::of(resource.clone());
-    let tail = conversations::link::path(&at, Some(seq));
-    let link = ducklink::Link::new(chain, conversations::PROGRAM, tail).ok()?;
-    Some(link.to_string())
-}
-
-struct Heard<'a> {
-    happened: Happened,
-    at: Stamp,
-    told: &'a [AccountNumber],
-    about: Option<String>,
-}
-
 fn happened_on(
     ctx: &ExecCtx,
     id: TaskId,
     link: Option<String>,
-    heard: &Heard,
+    happened: &Happened,
+    at: Stamp,
 ) -> Result<(), Error> {
     let Some(mut task) = TASKS.get(ctx, &id)? else {
         return Ok(());
     };
     let what = What::Happened {
         link,
-        happened: heard.happened.clone(),
+        happened: happened.clone(),
     };
-    step(ctx, &mut task, heard.at, what.clone());
+    step(ctx, &mut task, at, what.clone());
     TASKS.put(ctx, &task.id, &task);
-    let about = heard.about.clone();
-    crate::discussed::wake(ctx, &task, heard.at, heard.told, &what, about)
+    crate::discussed::wake(ctx, &task, at, &what)
 }
 
-fn happened(ctx: &ExecCtx, linking: Vec<(TaskId, String)>, heard: &Heard) -> Result<(), Error> {
+fn happened(
+    ctx: &ExecCtx,
+    linking: Vec<(TaskId, String)>,
+    what: &Happened,
+    at: Stamp,
+) -> Result<(), Error> {
     for (id, address) in linking {
-        happened_on(ctx, id, Some(address), heard)?;
+        happened_on(ctx, id, Some(address), what, at)?;
     }
     Ok(())
 }
@@ -237,13 +227,7 @@ fn happened(ctx: &ExecCtx, linking: Vec<(TaskId, String)>, heard: &Heard) -> Res
 fn on_change(ctx: &ExecCtx, repo: String, n: u64, what: Happened, at: Stamp) -> Result<(), Error> {
     let rows = CHANGES_LINKED.scan(ctx, CHANGES_LINKED.prefix_of(&(repo, n)))?;
     let linking = rows.into_iter().map(|((_, _, id), address)| (id, address));
-    let heard = Heard {
-        happened: what,
-        at,
-        told: &[],
-        about: None,
-    };
-    happened(ctx, linking.collect(), &heard)
+    happened(ctx, linking.collect(), &what, at)
 }
 
 fn keep_merged_commit(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
@@ -349,13 +333,8 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
                 context: status.context,
                 state: status.state.word().to_owned(),
             };
-            let heard = Heard {
-                happened: checked,
-                at: stamped(ctx, Some(&status.reporter))?,
-                told: &[],
-                about: None,
-            };
-            happened(ctx, linking, &heard)
+            let at = stamped(ctx, Some(&status.reporter))?;
+            happened(ctx, linking, &checked, at)
         }
         Watched::Moved { .. }
         | Watched::Dispatched { .. }
@@ -394,33 +373,11 @@ fn linking_the_post(
     Ok(linking)
 }
 
-fn reached_by(ctx: &QueryCtx, message_id: &str) -> Result<Vec<AccountNumber>, Error> {
-    let program = conversations::PROGRAM;
-    let mut reached = Vec::new();
-    let mut after = None;
-    loop {
-        let asked = conversations::Query::Reached {
-            message_id: message_id.to_owned(),
-            page: PageRequest { after, limit: None },
-        };
-        let page = match ctx.query::<_, conversations::Reply>(program, &asked)? {
-            conversations::Reply::Reached(page) => page,
-            other => return Err(unexpected_reply(program, "Reached", &other)),
-        };
-        reached.extend(page.items);
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(reached),
-        }
-    }
-}
-
 pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
     from(ctx, conversations::PROGRAM)?;
     let Posted {
         resource,
         seq,
-        message_id,
         author,
         thread,
         notice,
@@ -433,15 +390,10 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
     if linking.is_empty() {
         return Ok(());
     }
-    let told = reached_by(ctx, &message_id)?;
-    let heard = Heard {
-        happened: Happened::Said { seq, thread },
-        at: stamped(ctx, Some(&author))?,
-        told: &told,
-        about: message_link(ctx, &resource, seq),
-    };
+    let said = Happened::Said { seq, thread };
+    let at = stamped(ctx, Some(&author))?;
     for (id, link) in linking {
-        happened_on(ctx, id, link, &heard)?;
+        happened_on(ctx, id, link, &said, at)?;
     }
     Ok(())
 }

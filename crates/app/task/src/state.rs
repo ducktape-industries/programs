@@ -25,6 +25,7 @@ pub const REPORTING: Item<Option<(u8, Option<Vec<u8>>)>> = Item::new("reporting"
 pub const NEWEST_BY_STATUS: Set<(u8, TaskId)> = Set::new("bn/");
 pub const COUNTS: Map<u8, u64> = Map::new("bc/");
 pub const FILING: Item<Option<Vec<u8>>> = Item::new("filing");
+pub const WITHDRAWING: Item<Option<Vec<u8>>> = Item::new("withdrawing");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
@@ -47,4 +48,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     NEWEST_BY_STATUS.table(),
     COUNTS.table(),
     FILING.table(),
+    WITHDRAWING.table(),
 ];

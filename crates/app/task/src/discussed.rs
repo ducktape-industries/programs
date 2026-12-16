@@ -1,16 +1,14 @@
-//! What task answers conversations about a task's conversation (it exists, anyone reads it, it
-//! closes to posts once the task is finished, its title) and the ops it sends there and to
-//! harness: Register, RegisterHearing, Follow, Retell, the notice of a step (to every agent
-//! involved, and to the people involved only when its status changes),
-//! Covers, CloseBound, BindFor and the Switch that turns threads in its conversations on or off.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
+//! What task answers conversations about a task's conversation, and what it sends there and to
+//! harness: its hooks, Follow, Retell, a notice per step that is no post, the Delete of notices
+//! once sent for posts, Covers, CloseBound, BindFor and the threads Switch.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
 use borsh::BorshSerialize;
 use conversations::{
     Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Switch, Tags,
 };
 
-use crate::state::{PARTICIPANTS, TASKS};
-use crate::{Happened, Query, Reply, Stamp, TaskId, TaskRow, What};
+use crate::state::{PARTICIPANTS, STEPS, TASKS, WITHDRAWING};
+use crate::{Happened, PageRequest, Query, Reply, Stamp, TaskId, TaskRow, What};
 
 pub const TASK: &str = "task";
 const CONVERSATIONS: &str = conversations::PROGRAM;
@@ -108,8 +106,8 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-fn told(what: &What) -> String {
-    match what {
+fn told(what: &What) -> Option<String> {
+    let detail = match what {
         What::Opened(_) => "opened".to_owned(),
         What::Now(now) => format!("NOW: {now}"),
         What::Status(status) => format!("status: {status:?}"),
@@ -131,52 +129,41 @@ fn told(what: &What) -> String {
             Happened::Merged { commit } => format!("merged as {}", short(commit)),
             Happened::Closed => "change closed".to_owned(),
             Happened::Checked { context, state, .. } => format!("{context}: {state}"),
-            Happened::Said { .. } => "new message".to_owned(),
+            Happened::Said { .. } => return None,
         },
-    }
+    };
+    Some(detail)
 }
 
-pub(crate) fn wake(
-    ctx: &ExecCtx,
-    task: &TaskRow,
-    at: Stamp,
-    said_to: &[AccountNumber],
-    what: &What,
-    about: Option<String>,
-) -> Result<(), Error> {
+pub(crate) fn wake(ctx: &ExecCtx, task: &TaskRow, at: Stamp, what: &What) -> Result<(), Error> {
     if task.status.is_finished() {
         return Ok(());
     }
-    tell(ctx, task, at, said_to, what, about)
+    tell(ctx, task, at, what)
 }
 
-pub(crate) fn tell(
-    ctx: &ExecCtx,
-    task: &TaskRow,
-    at: Stamp,
-    said_to: &[AccountNumber],
-    what: &What,
-    about: Option<String>,
-) -> Result<(), Error> {
-    let concerns = involved_but(ctx, task, at.by, said_to, what)?;
+pub(crate) fn tell(ctx: &ExecCtx, task: &TaskRow, at: Stamp, what: &What) -> Result<(), Error> {
+    let Some(detail) = told(what) else {
+        return Ok(());
+    };
+    let concerns = involved_but(ctx, task, at.by, what)?;
     if concerns.is_empty() {
         return Ok(());
     }
-    let link = match (about, what) {
-        (Some(message), _) => Some(message),
-        (None, What::Happened { link, .. }) => link.clone(),
-        (None, _) => None,
+    let link = match what {
+        What::Happened { link, .. } => link.clone(),
+        _ => None,
     };
     let op = conversations::Op::Notify {
         at: Address::of(resource(task.id)),
-        message_id: format!("task-{}-step-{}", task.id, task.steps.saturating_sub(1)),
+        message_id: notice_id(task.id, task.steps.saturating_sub(1)),
         notice: Notice {
             kind: TASK.to_owned(),
             group: format!("task-{}", task.id),
             subject: task.title.clone(),
             link,
             status: conversations::message::Status::Note,
-            detail: told(what),
+            detail,
             concerns,
         },
         by: None,
@@ -190,7 +177,6 @@ fn involved_but(
     ctx: &QueryCtx,
     task: &TaskRow,
     author: AccountNumber,
-    said_to: &[AccountNumber],
     what: &What,
 ) -> Result<Vec<AccountNumber>, Error> {
     let people_hear_it = matches!(what, What::Status(_));
@@ -201,9 +187,8 @@ fn involved_but(
     let mut involved = Vec::new();
     for account in everyone {
         let made_it = account == author;
-        let the_post_already_tells_them = said_to.contains(&account);
         let counted = involved.contains(&account);
-        let stays_asleep = made_it || the_post_already_tells_them || counted;
+        let stays_asleep = made_it || counted;
         if stays_asleep {
             continue;
         }
@@ -224,6 +209,54 @@ fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
         })),
         other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
     }
+}
+
+fn notice_id(task: TaskId, step: u32) -> String {
+    format!("task-{task}-step-{step}")
+}
+
+fn standing_notice_of(ctx: &QueryCtx, task: TaskId, step: u32) -> Result<Option<u64>, Error> {
+    let asked = conversations::Query::MessageById {
+        message_id: notice_id(task, step),
+    };
+    let row = match ctx.query::<_, conversations::Reply>(CONVERSATIONS, &asked)? {
+        conversations::Reply::Message(row) => row,
+        other => return Err(unexpected_reply(CONVERSATIONS, "MessageById", &other)),
+    };
+    let its_conversation = resource(task).key();
+    let standing = row.filter(|row| {
+        let is_a_notice_of_task = row.notice().is_some_and(|notice| notice.kind == TASK);
+        is_a_notice_of_task && row.root_key == its_conversation
+    });
+    Ok(standing.map(|row| row.seq))
+}
+
+pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    if limit == 0 {
+        return Err(invalid("a withdrawing walk reads at least one step"));
+    }
+    let page = PageRequest {
+        after: WITHDRAWING.get(ctx)?.flatten(),
+        limit: Some(u64::from(limit)),
+    };
+    let walked = STEPS.range(ctx, &page)?;
+    for ((task, step), row) in walked.items {
+        let sends_a_notice = told(&row.what).is_some();
+        if sends_a_notice {
+            continue;
+        }
+        if let Some(seq) = standing_notice_of(ctx, task, step)? {
+            let delete = conversations::Op::Delete {
+                resource: resource(task),
+                seq,
+            };
+            send(ctx, CONVERSATIONS, &delete);
+        }
+    }
+    let ended = walked.next.is_none();
+    WITHDRAWING.put(ctx, &walked.next);
+    ctx.set_return_data(abi::encode(&ended));
+    Ok(ended)
 }
 
 pub(crate) fn cover(

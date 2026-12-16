@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::attributed::index;
-use crate::discussed::{discussable, hearing, label, register, set_threads};
+use crate::discussed::{discussable, hearing, label, register, set_threads, withdraw_post_notices};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
     Opening, assign, brief, counts, file_by_status, first_number, hand, involved, kinded_links,
@@ -96,6 +96,7 @@ impl Program for Task {
                 owner,
                 conversation,
             } => hand(ctx, task, owner, conversation),
+            Op::WithdrawPostNotices { limit } => withdraw_post_notices(ctx, limit).map(|_| ()),
         }
     }
 

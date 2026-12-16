@@ -113,6 +113,10 @@ pub(crate) fn hear() -> Op {
     Op::Hear { limit: 200 }
 }
 
+pub(crate) fn withdraw_post_notices() -> Op {
+    Op::WithdrawPostNotices { limit: 200 }
+}
+
 pub(crate) fn index() -> Op {
     Op::Index { limit: 200 }
 }

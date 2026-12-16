@@ -38,12 +38,24 @@ fn head() -> String {
     "ab".repeat(20)
 }
 
-thread_local! {
-    static REACHED: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-fn post_reaches(accounts: Vec<u64>) {
-    REACHED.with(|reached| *reached.borrow_mut() = accounts);
+fn notice_once_sent(message_id: &str) -> Option<conversations::MsgRow> {
+    let step: u64 = message_id.strip_prefix("task-1104-step-")?.parse().ok()?;
+    let notice = conversations::Notice {
+        kind: TASK.into(),
+        group: "task-1104".into(),
+        subject: "task view".into(),
+        link: None,
+        status: conversations::message::Status::Note,
+        detail: "new message".into(),
+        concerns: vec![TECH],
+    };
+    Some(conversations::MsgRow {
+        root_key: resource(1104).key(),
+        seq: 100 + step,
+        message_id: message_id.to_owned(),
+        blocks: vec![conversations::Block::Notice(notice)],
+        ..conversations::MsgRow::by(::program::Principal::Account(165))
+    })
 }
 
 fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
@@ -51,17 +63,12 @@ fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
         Ok(conversations::Query::Linked { link }) => {
             Ok(abi::encode(&conversations::Reply::Linked(named(&link))))
         }
-        Ok(conversations::Query::Reached { .. }) => {
-            let items = REACHED.with(|reached| reached.borrow().clone());
-            let page = PageResponse {
-                height: 77,
-                items,
-                next: None,
-            };
-            Ok(abi::encode(&conversations::Reply::Reached(page)))
+        Ok(conversations::Query::MessageById { message_id }) => {
+            let row = notice_once_sent(&message_id);
+            Ok(abi::encode(&conversations::Reply::Message(row)))
         }
         _ => Err(::program::invalid(
-            "this conversations answers Linked and Reached alone",
+            "this conversations answers Linked and MessageById alone",
         )),
     }
 }
@@ -1403,48 +1410,18 @@ fn a_check_that_ends_on_a_linked_changes_head_as_forge_reads_it_is_a_step_and_pe
 }
 
 #[test]
-fn a_post_in_its_own_conversation_wakes_every_agent_involved_but_its_author_and_whom_the_post_reaches()
- {
+fn a_post_is_a_step_that_sends_no_notice_since_the_post_is_its_own_message() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
-    let routed = Op::SetNow {
-        task: id,
-        now: "routed".into(),
-    };
-    send(&host, 17, routed).unwrap();
-    host.take_emitted();
     let room = || resource(id);
-    post_reaches(Vec::new());
     let plain = post_at(room(), ORTHORY, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, plain).unwrap();
     assert_eq!(last(&host, id), said(None));
-    let woken = told_owner(&host);
-    let [notice] = &woken[..] else {
-        panic!("one notice wakes every agent involved, not {woken:?}");
-    };
-    assert_eq!(notice.concerns, [TECH, 17]);
-    let link = notice.link.clone().expect("the notice names the message");
-    let parsed = ducklink::Link::parse(&link).unwrap();
-    let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
-    let message = (conversations::Address::of(room()), Some(4));
-    assert_eq!(conversations::link::of(&tail), Some(message));
-    post_reaches(vec![TECH]);
-    let tagging = post_at(room(), 17, vec![TECH], false);
-    from_program(&host, conversations::PROGRAM, tagging).unwrap();
-    assert!(
-        told_owner(&host).is_empty(),
-        "the post reached the agent, and a person hears no post through the task"
-    );
-    post_reaches(vec![ORTHORY]);
+    assert!(told_owner(&host).is_empty(), "a post sends no notice");
     let in_his_thread = post_in(room(), Some(2), 17, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, in_his_thread).unwrap();
-    assert_eq!(told_owner(&host)[0].concerns, [TECH]);
-    post_reaches(vec![TECH]);
-    let answered = post_in(room(), Some(2), ORTHORY, Vec::new(), false);
-    from_program(&host, conversations::PROGRAM, answered).unwrap();
     assert_eq!(last(&host, id), said_in(None, Some(2)));
-    assert_eq!(told_owner(&host)[0].concerns, [17]);
-    post_reaches(Vec::new());
+    assert!(told_owner(&host).is_empty(), "nor does one in a thread");
     let before = task(&host, id).steps;
     let notice = post_at(room(), ORTHORY, Vec::new(), true);
     from_program(&host, conversations::PROGRAM, notice).unwrap();
@@ -1839,22 +1816,40 @@ fn a_link_naming_a_place_covers_it_in_harness_until_it_is_unlinked_or_the_task_f
 }
 
 #[test]
-fn the_notice_of_a_post_in_a_linked_place_names_the_message() {
+fn a_post_in_a_linked_place_is_a_step_and_sends_no_notice() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE_TALK);
     let post = post_in(the_page(), Some(2), REVIEWER, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, post).unwrap();
-    let woken = told_owner(&host);
-    let [notice] = &woken[..] else {
-        panic!("one notice wakes the owner, not {woken:?}");
-    };
-    let link = notice.link.clone().expect("the notice names the message");
-    let parsed = ducklink::Link::parse(&link).unwrap();
-    assert_eq!(parsed.program, conversations::PROGRAM);
-    let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
-    let message = (conversations::Address::of(the_page()), Some(4));
-    assert_eq!(conversations::link::of(&tail), Some(message));
     assert_eq!(last(&host, id), said_in(Some(PAGE_TALK), Some(2)));
+    assert!(told_owner(&host).is_empty(), "a post sends no notice");
+}
+
+#[test]
+fn withdraw_post_notices_deletes_the_notice_once_sent_for_each_post_and_for_no_other_step() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, PAGE);
+    let first_post = u64::from(task(&host, id).steps);
+    for _ in 0..2 {
+        let post = post_at(resource(id), ORTHORY, Vec::new(), false);
+        from_program(&host, conversations::PROGRAM, post).unwrap();
+    }
+    host.take_emitted();
+    let mut deleted = Vec::new();
+    let mut ended = false;
+    while !ended {
+        send(&host, 17, Op::WithdrawPostNotices { limit: 2 }).unwrap();
+        ended = abi::decode::<bool>(&host.take_output()).unwrap();
+        for payload in sent_to(&host, conversations::PROGRAM) {
+            match abi::decode::<conversations::Op>(&payload) {
+                Ok(conversations::Op::Delete { resource: at, seq }) => deleted.push((at, seq)),
+                _ => panic!("a withdrawing walk sends Delete alone"),
+            }
+        }
+    }
+    let notice_of = |step: u64| (resource(id), 100 + step);
+    assert_eq!(deleted, [notice_of(first_post), notice_of(first_post + 1)]);
+    assert!(send(&host, 17, Op::WithdrawPostNotices { limit: 0 }).is_err());
 }
 
 #[test]
