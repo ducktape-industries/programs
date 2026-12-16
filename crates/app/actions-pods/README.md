@@ -64,7 +64,8 @@ line and leaves nothing in it. Each job keeps its own line, so a job's passed ru
 its own build used and nothing another job's build needs.
 With no `lines`, a run keeps this runner's own line, as every requester's run does. A run asks for
 no cores: the machine alone decides what each run holds. A job's `cpu`, `memory` and `scratch` asks
-(actions `Asks`) are not read: a run writes only its own folders. The repository is the check's commit alone (a forge input of `depth` 1:
+(actions `Asks`) are not read: a run writes only its own folders and those its computer's operator
+opens to runs (core `README.md`, Run compute work). The repository is the check's commit alone (a forge input of `depth` 1:
 no history and no branch heads), so a job that compares with another commit fetches that commit
 itself, as `interfaces.toml` fetches dev's tip with `git fetch --depth=1 origin dev`.
 
