@@ -185,3 +185,59 @@ fn reused_tool_id_cannot_relabel_a_successful_posts_answer() {
         before.items
     );
 }
+
+#[test]
+fn posts_keep_the_effort_of_their_request_across_a_pending_change() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("input", "hello", Some(WINDOW));
+    let (original, _) = open_request(chain);
+    assert!(body(chain, &original).get("thinking").is_none());
+    let expected = ModelKept {
+        model: MODEL.into(),
+        provider: model_wire::anthropic::PROVIDER.into(),
+        max_tokens: 1024,
+        thinking: None,
+        compact_at: None,
+        service: None,
+    };
+    chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                destination: ModelKept {
+                    thinking: Some(Thinking::Off),
+                    ..expected.clone()
+                },
+                expected,
+                compact: false,
+            },
+        )
+        .unwrap();
+    let input = json!({"at":room_at("general"), "text":"answer"});
+    assert_eq!(open_request(chain).0.id, original.id);
+    super::schedule::turn(&world, 3, &[("first", "post", input.clone())]);
+    let sent = body(chain, &open_request(chain).0);
+    assert_eq!(sent["thinking"], "off");
+    super::schedule::turn(&world, 5, &[("second", "post", input)]);
+    let messages = vec![
+        format!("harness-{thread}-first"),
+        format!("harness-{thread}-second"),
+    ];
+    let page = PageRequest::first(messages.len() as u64);
+    let old = facts(chain, messages.clone(), page.clone());
+    let Reply::PostDetails(details) = chain
+        .query(PROGRAM, &Query::PostDetails { messages, page })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(details.items.len(), 2);
+    assert_eq!(details.items[0].thinking, None);
+    assert_eq!(details.items[1].thinking, Some(Thinking::Off));
+    for (post, detail) in old.items.iter().zip(details.items) {
+        assert_eq!(post, &detail.facts);
+    }
+}

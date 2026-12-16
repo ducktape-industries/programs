@@ -16,6 +16,8 @@ use crate::{
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
 pub(crate) const POST_TURNS: Map<(u64, String), crate::post_facts::PostTurn> =
     Map::new("post-turn/");
+pub(crate) const POST_THINKING: Map<(u64, String), crate::Thinking> = Map::new("post-thinking/");
+pub(crate) const ASKED_THINKING: Map<u64, crate::Thinking> = Map::new("asked-thinking/");
 
 pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
 pub(crate) const ACTIVITY_INPUTS: Map<u64, (u64, Place)> = Map::new("activity-input/");
@@ -439,6 +441,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CARRIED_ASKS.table(),
     POST_ORIGINS.table(),
     POST_TURNS.table(),
+    POST_THINKING.table(),
+    ASKED_THINKING.table(),
     ACTIVITY_POSTS.table(),
     ACTIVITY_INPUTS.table(),
     ACTIVITY_ORIGINS.table(),

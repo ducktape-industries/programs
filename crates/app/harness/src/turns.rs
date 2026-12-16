@@ -51,6 +51,7 @@ impl Asked {
 
 struct Turn {
     asked: Asked,
+    thinking: Option<crate::Thinking>,
     lane: Lane,
     model: String,
     max_tokens: u32,
@@ -1276,6 +1277,7 @@ fn plan(
     let threshold = config.compact_at;
     let turn = Turn {
         asked,
+        thinking: config.thinking,
         lane: Lane {
             provider,
             model: model.name.clone(),
@@ -1307,6 +1309,10 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
     crate::replies::fresh(ctx, thread.id, &Partial::new(turn.asked.wire))?;
     PASSES.remove(ctx, &thread.id);
     ASKED.put(ctx, &thread.id, &turn.lane);
+    match turn.thinking {
+        Some(level) => crate::state::ASKED_THINKING.put(ctx, &thread.id, &level),
+        None => crate::state::ASKED_THINKING.remove(ctx, &thread.id),
+    }
     Ok(Some(Step::Ask {
         asked: turn.asked,
         upto,
@@ -1961,6 +1967,7 @@ fn record(
         ctx,
         thread.id,
         &reply.said,
+        crate::state::ASKED_THINKING.get(ctx, &thread.id)?,
         &crate::PostTurn {
             model: reply.model.clone(),
             usage,

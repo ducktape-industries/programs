@@ -7677,6 +7677,29 @@
       }
     ],
     [
+      "PageResponse<PostDetails>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PostDetails>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PostFacts>",
       {
         "struct": {
@@ -8500,6 +8523,25 @@
       }
     ],
     [
+      "PostDetails",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "facts",
+                "PostFacts"
+              ],
+              [
+                "thinking",
+                "Option<Thinking>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostFacts",
       {
         "struct": {
@@ -9191,6 +9233,11 @@
               91,
               "Owed",
               "Query__Owed"
+            ],
+            [
+              92,
+              "PostDetails",
+              "Query__PostDetails"
             ]
           ]
         }
@@ -9950,6 +9997,25 @@
               [
                 "after",
                 "Option<PieceAt>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PostDetails",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "messages",
+                "Vec<String>"
               ],
               [
                 "page",
@@ -11171,6 +11237,11 @@
               77,
               "Owed",
               "Reply__Owed"
+            ],
+            [
+              78,
+              "PostDetails",
+              "Reply__PostDetails"
             ]
           ]
         }
@@ -11591,6 +11662,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<PartialDelta>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PostDetails",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PostDetails>"
             ]
           }
         }
@@ -13232,6 +13315,14 @@
               [
                 "post-turn/",
                 "PostTurn"
+              ],
+              [
+                "post-thinking/",
+                "Thinking"
+              ],
+              [
+                "asked-thinking/",
+                "Thinking"
               ],
               [
                 "activity-post/",
@@ -16189,6 +16280,19 @@
       {
         "sequence": {
           "elements": "Place",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PostDetails>",
+      {
+        "sequence": {
+          "elements": "PostDetails",
           "length_range": {
             "end": 4294967295,
             "start": 0

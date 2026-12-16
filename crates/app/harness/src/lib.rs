@@ -59,7 +59,7 @@ mod providers;
 mod public_activity;
 mod recode;
 mod retired;
-pub use post_facts::{FactsWritten, PostFacts, PostTurn, post_facts_written};
+pub use post_facts::{FactsWritten, PostDetails, PostFacts, PostTurn, post_facts_written};
 mod queries;
 mod readers;
 mod reading;
@@ -2070,6 +2070,23 @@ pub enum Query {
         agent: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::PostDetails(PageResponse<PostDetails>))]
+    #[reads(
+        state::POST_ORIGINS,
+        state::POST_TURNS,
+        state::POST_THINKING,
+        state::THREADS,
+        state::CURRENT,
+        state::BY_AGENT,
+        state::BOUND,
+        state::TOPICS,
+        external::EXTERNAL
+    )]
+    #[tool_query(description = "The public PostFacts for the requested message ids plus the thinking effort requested for each recorded answer, a page at a time. Off is explicit; null means no recorded setting, including older or unfinished answers. Unknown posts are omitted. Anyone may read.", example = examples::post_details)]
+    PostDetails {
+        messages: Vec<String>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2139,6 +2156,7 @@ pub enum Reply {
     Askable(PageResponse<AskableAgent>),
     Carried(PageResponse<CarriedOp>),
     Owed(PageResponse<Owed>),
+    PostDetails(PageResponse<PostDetails>),
 }
 
 pub use owed::Owed;
@@ -2762,6 +2780,7 @@ fn query_variants_only_append() {
             "Askable",
             "Carried",
             "Owed",
+            "PostDetails",
         ]
     );
 }

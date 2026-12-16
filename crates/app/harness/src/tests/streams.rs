@@ -382,6 +382,11 @@ fn a_reply_that_ran_server_tools_measures_its_context_from_its_last_pass() {
 #[test]
 fn post_facts_join_streamed_success_to_its_completed_answer() {
     let world = world();
+    let deep = Config {
+        thinking: Some(Thinking::High),
+        ..scout()
+    };
+    commit(&world.chain, ADA, CONFIG, &md(&deep));
     let (thread, request) = asked(&world);
     let mut fixture: Vec<Value> = crate::wire::tests::TOOL_USE
         .lines()
@@ -402,11 +407,11 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
     world.chain.at(4, 0);
     let_call_run(&world.chain, "toolu_1");
     let read = || {
-        let Reply::PostFacts(page) = world
+        let Reply::PostDetails(page) = world
             .chain
             .query(
                 PROGRAM,
-                &Query::PostFacts {
+                &Query::PostDetails {
                     messages: vec![format!("harness-{thread}-toolu_1")],
                     page: PageRequest::first(1),
                 },
@@ -420,14 +425,17 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
     let streaming = read();
     assert_eq!(streaming.len(), 1);
     assert_eq!(
-        (&streaming[0].message, streaming[0].conversation),
+        (&streaming[0].facts.message, streaming[0].facts.conversation),
         (&format!("harness-{thread}-toolu_1"), thread)
     );
-    assert_eq!(streaming[0].turn, None);
+    assert_eq!(streaming[0].facts.turn, None);
+    assert_eq!(streaming[0].thinking, None);
+    commit(&world.chain, ADA, CONFIG, &md(&scout()));
     stream(&world.chain, &request, &events, &[5, 6]);
     end(&world.chain, &request, 7);
     let facts = read();
-    let turn = facts[0].turn.as_ref().unwrap();
+    assert_eq!(facts[0].thinking, Some(Thinking::High));
+    let turn = facts[0].facts.turn.as_ref().unwrap();
     assert_eq!(turn.model, "claude-sonnet-4-5");
     assert_eq!(turn.usage.input, 10);
     assert_eq!(turn.usage.output, 5);

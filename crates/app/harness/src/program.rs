@@ -149,8 +149,19 @@ impl Program for Harness {
                     .unwrap_or(0),
             )),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
-                ctx, messages, &page,
+                ctx,
+                messages,
+                &page,
+                |facts, _| Ok(facts),
             )?)),
+            Query::PostDetails { messages, page } => Ok(Reply::PostDetails(
+                crate::post_facts::read(ctx, messages, &page, |facts, key| {
+                    Ok(crate::PostDetails {
+                        facts,
+                        thinking: crate::state::POST_THINKING.get(ctx, key)?,
+                    })
+                })?,
+            )),
             Query::ModelChange { thread } => {
                 Ok(Reply::ModelChange(crate::model_change::read(ctx, thread)?))
             }

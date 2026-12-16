@@ -68,8 +68,13 @@ returns no prompt, transcript, tool arguments or results, and does not guess ori
 posts made before these facts were recorded. Each post also names the place its conversation
 is bound to (none for an unbound one, such as its agent's inbox), whether that conversation is
 its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
-they were at the post. Chat labels
-an agent's posts with this projection, and debug renderers show its turn facts.
+they were at the post.
+
+`PostDetails { messages, page }` returns those same facts with the thinking effort sent
+in the answering request. Harness keeps that setting with the ask, then records it with
+the first turn for each call. `off` is explicit. No setting is reported for an unset
+request, a turn still streaming or an older turn without a record. This is not a measure
+of reasoning tokens and is never inferred from the agent's current configuration.
 `post_facts_written(keys)` names what a block's keys may have moved of `PostFacts`: the posts
 whose origin it noted, the conversations whose row, topic, turn or external mark it wrote, the
 agents whose current conversation it may have moved, and whether it wrote a binding, which

@@ -522,6 +522,13 @@ pub(crate) fn post_facts() -> Query {
     }
 }
 
+pub(crate) fn post_details() -> Query {
+    Query::PostDetails {
+        messages: vec!["harness-11-post".into()],
+        page: page(),
+    }
+}
+
 pub(crate) fn tool() -> Query {
     Query::Tool {
         thread: 7,
