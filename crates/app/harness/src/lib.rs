@@ -407,6 +407,10 @@ mod op {
             description = "Refused: harness took the turn over from conversations once, and keeps it alone."
         )]
         TakeOverTurns { limit: u64 } = 87,
+        #[tool_op(
+            description = "Make harness's registrations again, as init did, since a Set runs no init: attribution hands harness each change that concerns an agent it runs, and conversations tells it every post. Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
+        )]
+        Register = 88,
     }
 }
 pub use op::Op;
@@ -2530,6 +2534,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Refused: take over the turn's facts, at most {limit} rows a block"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::Register => ("Make harness's registrations again".to_owned(), Vec::new()),
         Op::Carried { carried, .. } => (
             format!(
                 "Send an op to {} as account {} from workspace call {}",
@@ -2679,6 +2684,7 @@ fn op_variants_only_append() {
             "Posted",
             "Answered",
             "TakeOverTurns",
+            "Register",
         ]
     );
 }

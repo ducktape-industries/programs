@@ -1,5 +1,6 @@
 //! The turn a post passes, as harness decides it from each post conversations tells it: an agent's
-//! word with no tag hands it to no one, in a direct room as in any other, and its tag hands it on.
+//! word with no tag hands it to no one, in a direct room as in any other, and its tag hands it on;
+//! a harness conversations tells no post hears none until it registers again.
 use super::*;
 
 fn agent(world: &World, name: &str) -> AccountNumber {
@@ -44,4 +45,31 @@ fn an_agents_untagged_word_hands_the_turn_to_no_one_and_its_tag_to_the_agent_it_
         panic!("{taken:?}")
     };
     assert!(!taken.closed);
+}
+
+#[test]
+fn a_harness_conversations_tells_no_post_hears_a_tag_only_once_it_registers_again() {
+    let world = world();
+    let chain = &world.chain;
+    let id = harness();
+    let unwatch = ::conversations::Op::WatchPosts {
+        deliver: Vec::new(),
+    };
+    let as_harness = ::program::Origin::Program(id.clone());
+    chain
+        .submit(as_harness, ::conversations::PROGRAM, &unwatch)
+        .unwrap();
+    let before = world.threads().len();
+    let unheard = format!("<@{}> are you there", world.agent);
+    world.post_owing(ADA, "general", "m1", &unheard);
+    assert_eq!(
+        world.threads().len(),
+        before,
+        "a Set runs no init, so conversations tells this harness no post"
+    );
+    let anyone = key_of(world.agent);
+    chain.submit(signed(&anyone), &id, &Op::Register).unwrap();
+    let heard = format!("<@{}> and now", world.agent);
+    world.post_owing(ADA, "general", "m2", &heard);
+    assert_eq!(world.threads().len(), before + 1);
 }

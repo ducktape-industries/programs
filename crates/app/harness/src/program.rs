@@ -15,6 +15,14 @@ use crate::{
 
 pub struct Harness;
 
+fn registrations(ctx: &ExecCtx) {
+    let register = attribution::Op::Register {
+        deliver: attributed_as(),
+    };
+    ctx.emit(attribution::PROGRAM, &register, ::program::Reply::None);
+    crate::posted::watch_posts(ctx);
+}
+
 impl Program for Harness {
     const NAME: &'static str = PROGRAM;
     type Op = Op;
@@ -27,11 +35,7 @@ impl Program for Harness {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        let register = attribution::Op::Register {
-            deliver: attributed_as(),
-        };
-        ctx.emit(attribution::PROGRAM, &register, ::program::Reply::None);
-        crate::posted::watch_posts(ctx);
+        registrations(ctx);
         Ok(())
     }
 
@@ -373,6 +377,10 @@ impl Awaiting for Harness {
                 ::program::code::UNSUPPORTED,
                 "harness refuses TakeOverTurns: it took the turn over from conversations once, and harness alone keeps it",
             )),
+            Op::Register => {
+                registrations(&ctx);
+                Ok(())
+            }
             Op::Covers {
                 resource,
                 place,

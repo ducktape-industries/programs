@@ -250,7 +250,8 @@ is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a cal
 it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
 each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn over from
 conversations once, and harness alone keeps it; `init` asks conversations for every post
-(`WatchPosts`). The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
+(`WatchPosts`), and `Register` asks again where a Set put this code over a harness that never
+asked. The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
@@ -353,7 +354,9 @@ resolves for an account: its configuration path, the configuration and its provi
 or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so what conversations relates an agent to reaches harness. conversations tells
 harness of every post (`WatchPosts`, delivered as `Posted`), and harness alone decides whom a post
-passes its turn to (`turn.rs`), reading the post as its author wrote it. A tag hands it to the
+passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
+registrations are made at init, and a Set runs no init: a harness Set over code that made neither
+hears no post until `Register`, which anyone may send, makes them again. A tag hands it to the
 first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
 place that hears it at all. An agent's or a program's post that tags no agent hands it to no one,
 in a direct room as anywhere. A person's untagged post goes to the one agent answering its place:
