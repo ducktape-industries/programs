@@ -10,7 +10,7 @@ fn block(id: &str) -> Address {
     Address::at(a_page(), vec![Part::new("block", id)])
 }
 
-fn comment_link(block_id: &str) -> String {
+pub(super) fn comment_link(block_id: &str) -> String {
     links::conversation_link(&session().chain_id, &block(block_id), Some(2)).expect("a link")
 }
 
@@ -27,7 +27,7 @@ fn with_a_row_linking(link: &str) -> Talk {
     talk
 }
 
-fn activity(link: &str) -> Notice {
+pub(super) fn activity(link: &str) -> Notice {
     let (_, path) = (link.split_once("://"))
         .and_then(|(_, rest)| rest.split_once('/'))
         .expect("a link's path");
@@ -42,7 +42,7 @@ fn activity(link: &str) -> Notice {
     }
 }
 
-fn with_an_activity_notice_linking(link: &str) -> Talk {
+pub(super) fn with_an_activity_notice_linking(link: &str) -> Talk {
     let talk = Talk::new();
     let noticing = MsgRow {
         blocks: vec![Block::Notice(activity(link))],

@@ -288,7 +288,7 @@ pub struct Folded {
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
-    pub(crate) facts: Vec<harness::PostFacts>,
+    pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) boundary: Option<u64>,
     pub(crate) zone: u64,
     pub(crate) messages: Rc<[ChatMessage]>,

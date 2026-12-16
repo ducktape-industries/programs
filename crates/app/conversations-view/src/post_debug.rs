@@ -36,13 +36,14 @@ impl Conversation {
         if !visible {
             return None;
         }
-        let facts = self
-            .post_facts()
-            .iter()
-            .find(|facts| facts.message == message.id)?;
+        let post = message.post.as_ref()?;
+        let facts = &post.facts;
         let mut parts = vec![format!("C{}", facts.conversation)];
         if let Some(turn) = &facts.turn {
             parts.push(turn.model.clone());
+            if let Some(level) = post.thinking {
+                parts.push(format!("Effort {}", level.word()));
+            }
             let input = turn
                 .usage
                 .input

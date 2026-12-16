@@ -22,6 +22,7 @@ mod held;
 mod linear;
 mod menus;
 mod phone;
+mod post_debug;
 mod role_vote;
 mod send;
 mod threads;
@@ -235,7 +236,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()
         .handle::<Ask<harness::Harness>>(|asked| match asked {
-            harness::Query::PostFacts { .. } => Ok(harness::Reply::PostFacts(empty())),
+            harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
             harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
             _ => panic!("unexpected harness question"),
         });

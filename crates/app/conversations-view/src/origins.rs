@@ -2,6 +2,8 @@
 //! panes' agent posts in one bounded read, and the label each post wears after its author's name.
 use chat::Principal;
 use conversations::view::Names;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -15,24 +17,28 @@ pub(crate) struct Origins {
     pub facts: view::Live<Facts>,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Facts(pub(crate) harness::PageResponse<harness::PostFacts>);
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Facts(Rc<BTreeMap<String, Rc<harness::PostDetails>>>);
 
-impl std::ops::Deref for Facts {
-    type Target = harness::PageResponse<harness::PostFacts>;
-    fn deref(&self) -> &Self::Target {
-        &self.0
+impl Facts {
+    pub(crate) fn post(&self, row: &conversations::MsgRow) -> Option<&Rc<harness::PostDetails>> {
+        self.0.get(row.source_message_id())
     }
 }
 
-impl PartialEq for Facts {
-    fn eq(&self, other: &Self) -> bool {
-        crate::working::same_page(&self.0, &other.0, PartialEq::eq)
+impl From<harness::PageResponse<harness::PostDetails>> for Facts {
+    fn from(page: harness::PageResponse<harness::PostDetails>) -> Self {
+        Self(Rc::new(
+            page.items
+                .into_iter()
+                .map(|post| (post.facts.message.clone(), Rc::new(post)))
+                .collect(),
+        ))
     }
 }
 
 impl Conversation {
-    fn post_facts_ask(&self) -> Option<harness::ask::PostFacts> {
+    fn post_facts_ask(&self) -> Option<harness::ask::PostDetails> {
         if !self.session.connected {
             return None;
         }
@@ -42,7 +48,7 @@ impl Conversation {
             .into_iter()
             .flat_map(|pane| self.shown(pane))
             .filter(|row| crate::message::agent(names, &row.author) && !row.deleted)
-            .map(|row| row.message_id.clone())
+            .map(|row| row.source_message_id().to_owned())
             .collect();
         messages.sort();
         messages.dedup();
@@ -50,7 +56,7 @@ impl Conversation {
             return None;
         }
         let page = harness::PageRequest::first(messages.len() as u64);
-        Some(harness::ask::PostFacts { messages, page })
+        Some(harness::ask::PostDetails { messages, page })
     }
 
     pub(crate) fn stand_post_facts(&mut self, cx: &mut Context<Self>) {
@@ -62,7 +68,7 @@ impl Conversation {
             self,
             |chat| &mut chat.origins.facts,
             ask,
-            |page| Some(Facts(page)),
+            |page| Some(Facts::from(page)),
             Self::read_post_facts,
         );
     }
@@ -76,17 +82,10 @@ impl Conversation {
             |chat| &mut *chat.origins.facts,
             move |_, cx| {
                 let read = cx.host().query(ask);
-                async move { read.await.map(Facts) }
+                async move { read.await.map(Facts::from) }
             },
             Self::read_post_facts,
         );
-    }
-
-    pub(crate) fn post_facts(&self) -> &[harness::PostFacts] {
-        match self.origins.facts.ready() {
-            Some(page) => &page.items,
-            None => &[],
-        }
     }
 }
 

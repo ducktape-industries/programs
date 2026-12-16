@@ -52,6 +52,7 @@ pub struct ChatMessage {
     // code block
     pub system: Option<SystemLine>,
     pub origin: Option<Origin>,
+    pub(crate) post: Option<std::rc::Rc<harness::PostDetails>>,
 }
 
 /// The conversation an agent's post came from, as the label after its author's name says it.
@@ -175,6 +176,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         reactions: row.reactions,
         system,
         origin: None,
+        post: None,
     }
 }
 

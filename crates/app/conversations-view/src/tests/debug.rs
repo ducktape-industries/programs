@@ -2,12 +2,12 @@
 use super::*;
 use view::methods::{HostDebug, LiveAnnounce, LiveMode, LiveTracks, Watching};
 
-fn debug(cx: &mut TestAppContext, on: bool) {
+pub(super) fn debug(cx: &mut TestAppContext, on: bool) {
     cx.host().stream::<HostDebug>().send(on);
     cx.run_until_parked();
 }
 
-fn with_agent(cx: &mut TestAppContext) {
+pub(super) fn with_agent(cx: &mut TestAppContext) {
     let mut agent = person(8, "ada");
     agent.control = identity::Control::Program {
         manager: 7,

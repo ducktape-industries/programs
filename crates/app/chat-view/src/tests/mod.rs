@@ -195,8 +195,8 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stand::<Identity>();
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
-            harness::Query::PostFacts { .. } => {
-                Ok(harness::Reply::PostFacts(harness::PageResponse {
+            harness::Query::PostDetails { .. } => {
+                Ok(harness::Reply::PostDetails(harness::PageResponse {
                     height: 0,
                     items: vec![],
                     next: None,

@@ -264,7 +264,7 @@ impl Conversation {
         let zone = zone();
         let rooms = self.rooms();
         let stamps = self.row_stamps(pane);
-        let facts = self.post_facts();
+        let facts = self.origins.facts.ready();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let mut drawn = self.drawn(pane).borrow_mut();
@@ -275,7 +275,7 @@ impl Conversation {
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
-                && folded.facts == facts
+                && folded.facts.as_ref() == facts
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
@@ -301,14 +301,13 @@ impl Conversation {
                 _ => chat_message(row.clone(), names, &rooms),
             })
             .collect();
-        let by_message: BTreeMap<&str, &harness::PostFacts> = facts
-            .iter()
-            .map(|facts| (facts.message.as_str(), facts))
-            .collect();
-        for message in &mut messages {
+        for (row, message) in rows.iter().zip(&mut messages) {
             let labelled = message.agent && !message.deleted;
-            let facts = by_message.get(message.id.as_str()).filter(|_| labelled);
-            message.origin = facts.map(|facts| crate::origins::origin(facts, &message.from, names));
+            let post = facts.filter(|_| labelled).and_then(|facts| facts.post(row));
+            message.origin = post
+                .filter(|post| post.facts.message == message.id)
+                .map(|post| crate::origins::origin(&post.facts, &message.from, names));
+            message.post = post.cloned();
         }
         mark_message_groups(&mut messages, boundary);
         let context = usize::from(held_above && messages.len() > 1);
@@ -321,7 +320,7 @@ impl Conversation {
             rows,
             names: names.clone(),
             rooms,
-            facts: facts.to_vec(),
+            facts: facts.cloned(),
             boundary,
             zone,
             messages: messages.clone(),

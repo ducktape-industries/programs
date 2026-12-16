@@ -45,7 +45,7 @@ fn answering_with(
                         .cloned()
                         .collect(),
                 )),
-                harness::Query::PostFacts { .. } => Ok(harness::Reply::PostFacts(empty())),
+                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });
     }

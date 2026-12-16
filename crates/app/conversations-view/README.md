@@ -161,13 +161,20 @@ window and drafts: one waiting for the network does not hold up any other.
 
 On desktop a single picture and a gallery share the same modal. Pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses. A phone opens the selection in its device viewer instead.
 
-## Block numbers
+## Debug mode
 
 The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a
 recorded block number: beside the time as an Explorer link on desktop, in the message actions
 on a phone, and on the line that says who is answering. Switching modes updates the open
 conversation, including posts by people. The time, answering status and Break action do not
 depend on debug mode.
+
+On both desktop and phone, debug mode also shows each agent post’s conversation and,
+when the answer has recorded, its model, requested effort (when known), input and output
+tokens, cached input and available context percentage. One standing `PostDetails` read
+covers the visible agent posts. Parent activity notices such as those in Pages Discussion
+use the original post for diagnostics, not for the notice’s own links, actions or label.
+A later change of settings never supplies a missing effort.
 
 ## Agent marks
 
