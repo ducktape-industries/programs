@@ -165,7 +165,7 @@ with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
 units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop and for garage, the network that runs dev; a founding, and every
 program a hosted network (duckpond) runs, is always the release profile's
-bytes. A hosted network's trusted build machines, or eddy-claude (account 24), build
+bytes. A hosted network's compute machines, or eddy-claude (account 24), build
 a commit on the network's forge `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the

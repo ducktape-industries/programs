@@ -6,7 +6,6 @@ mod migrate;
 #[cfg(test)]
 mod tests;
 
-use ::program::decoded;
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
@@ -215,8 +214,7 @@ impl Awaiting for Compute {
                 Ok(())
             }
             Op::Migrate { rows, limit } => {
-                let trusted = config(&ctx)?.trusted;
-                let next = migrate::migrate(&ctx, rows, limit, &trusted)?;
+                let next = migrate::migrate(&ctx, rows, limit)?;
                 ctx.set_return_data(abi::encode(&next));
                 Ok(())
             }
@@ -293,18 +291,6 @@ fn honoured(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Offer>, Error> {
     };
     let current = claimed_owner(ctx, node)? == Some(made.owner);
     Ok(current.then_some(made.offer))
-}
-
-pub fn config(ctx: &QueryCtx) -> Result<Config, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Program(ctx.env().program.clone());
-    match ctx.query::<programs_contract::Query, programs_contract::Reply>(programs, &asked)? {
-        programs_contract::Reply::Program {
-            entry: Some(entry), ..
-        } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
-        programs_contract::Reply::Program { .. } => Ok(Config::default()),
-        _ => Err(wrong_state("programs answered Program with another reply")),
-    }
 }
 
 fn run_of(ask: &[u8]) -> Result<Run, Error> {
@@ -532,34 +518,16 @@ pub fn within(keep: &str, path: &str) -> bool {
     }
 }
 
-fn trusted_run(ctx: &QueryCtx, run: &Run, node: &[u8]) -> Result<bool, Error> {
-    let trusted = config(ctx)?.trusted;
-    let terms = halo_queue::terms_on(ctx, node)?;
-    Ok(trusts(&trusted, &terms, run))
-}
-
-pub fn trusts(trusted: &[String], terms: &halo_queue::Terms, run: &Run) -> bool {
-    let names_a_trusted_label = run.want.labels.iter().any(|label| trusted.contains(label));
-    let taken = terms.takes(&run.want.labels, Some(run.account));
-    names_a_trusted_label & taken
-}
-
-pub fn kept_by_compute(trusted: bool, policy: &ownership::Policy, program: &str) -> bool {
-    let listed = match &policy.write {
+pub fn kept_by_compute(policy: &ownership::Policy, program: &str) -> bool {
+    match &policy.write {
         ownership::Writers::Listed(parties) => {
             parties.contains(&ownership::Party::Program(program.to_owned()))
         }
         _ => false,
-    };
-    trusted && listed
+    }
 }
 
-fn writable(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    trusted: bool,
-    files_kept: &[KeptFile],
-) -> Result<(), Error> {
+fn writable(ctx: &QueryCtx, account: AccountNumber, files_kept: &[KeptFile]) -> Result<(), Error> {
     let program = ctx.env().program.clone();
     let ownership_program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let mut admitted: Vec<String> = Vec::new();
@@ -590,8 +558,8 @@ fn writable(
         };
         let admits = match policy {
             Some(policy) => {
-                kept_by_compute(trusted, &policy, &program)
-                    || halo_queue::admits(ctx, policy.id, account)?
+                let names_compute = kept_by_compute(&policy, &program);
+                names_compute || halo_queue::admits(ctx, policy.id, account)?
             }
             None => true,
         };
@@ -606,13 +574,7 @@ fn writable(
     Ok(())
 }
 
-async fn committed(
-    ctx: &Ctx,
-    id: u64,
-    run: &Run,
-    node: &[u8],
-    kept: &KeptFiles,
-) -> Result<BlobId, Error> {
+async fn committed(ctx: &Ctx, id: u64, run: &Run, kept: &KeptFiles) -> Result<BlobId, Error> {
     let outside = (kept.files.iter()).find(|file| !within(&run.keep, &file.path));
     if let Some(file) = outside {
         return Err(unauthorized(format!(
@@ -620,8 +582,7 @@ async fn committed(
             file.path, run.keep
         )));
     }
-    let trusted = trusted_run(ctx, run, node)?;
-    writable(ctx, run.account, trusted, &kept.files)?;
+    writable(ctx, run.account, &kept.files)?;
     let head = ctx.query_raw(files::PROGRAM, abi::encode(&files::Query::Head))?;
     let base = match abi::decode(&head).map_err(error_from)? {
         files::Reply::Head(row) => row.map(|row| row.id),
@@ -716,7 +677,7 @@ async fn keep(
         return Err(unauthorized(format!("run {id} is another node's")));
     }
     let run = run_of(&row.ask)?;
-    let committed = committed(ctx, id, &run, &row.node, &kept).await;
+    let committed = committed(ctx, id, &run, &kept).await;
     let data = event("ended", &ended(id, &run.keep, &kept, committed).to_string());
     let at = events.max(halo_queue::stream_next(ctx, id)?);
     let said = Event { id, seq: at, data };

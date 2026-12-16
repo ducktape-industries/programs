@@ -114,7 +114,7 @@ impl Described for Ops {
                 Op::Terms {
                     id: 0,
                     terms: Some(Terms {
-                        labels: vec!["trusted".into()],
+                        labels: vec!["host=a".into()],
                         reserved: false,
                         callers: None,
                     }),

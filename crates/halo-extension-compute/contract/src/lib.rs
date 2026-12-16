@@ -28,13 +28,6 @@ pub fn stream_end() -> Vec<u8> {
     })
 }
 
-/// compute's params: the labels a run's want names for compute to keep it where a folder's list
-/// names compute, once the slot of the node it was handed to carries them.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Config {
-    pub trusted: Vec<String>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Offer {
     pub read: Vec<String>,
@@ -130,7 +123,7 @@ pub struct KeptFiles {
 pub enum Op {
     #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds and the ports a run may connect to; no offer withdraws it.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> } = 0,
-    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inject: each env variable's name to a secret's chain path, which the node takes from secrets' vault into the run's env, waiting while the secret's owner or its value is awaited; inputs, outputs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, a wait compute no longer reads (a run handed to a node ends only by what that node sends, or is queued again once the node holds compute's placement no more), and how many blocks it may wait queued while no node takes it (none: until compute hands it to one or it is cancelled). A run naming a toolchain no node's offer holds is refused at once, saying so. The call answers when the run ends.", example = crate::examples::run)]
+    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inject: each env variable's name to a secret's chain path, which the node takes from secrets' vault into the run's env, waiting while the secret's owner or its value is awaited; inputs, outputs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write or the folder's write list names compute), the tag its events are delivered to the caller under, a wait compute no longer reads (a run handed to a node ends only by what that node sends, or is queued again once the node holds compute's placement no more), and how many blocks it may wait queued while no node takes it (none: until compute hands it to one or it is cancelled). A run naming a toolchain no node's offer holds is refused at once, saying so. The call answers when the run ends.", example = crate::examples::run)]
     Run {
         body: Vec<u8>,
         want: Want,
@@ -152,13 +145,13 @@ pub enum Op {
     Expire { id: u64 } = 7,
     #[tool_op(description = "The node a run is assigned to lost it, as when its halo restarted while the run ran (compute's new code takes up the runs its halo still holds): compute tells its caller a `note` whose `requeued` names the node and why, and hands the run, under its id, to the next node in turn whose slot takes it (queued while none does), which runs it from its start; a run being cancelled ends cut instead.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String } = 9,
-    #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, and answer where to go on (null once none is left). An old run whose want named owners names compute's trusted labels.", returns = Option<Migrating>, example = crate::examples::migrate)]
+    #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, and answer where to go on (null once none is left). An old run whose want named owners keeps its labels alone.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,
     #[tool_op(description = "Anyone: hand a page of the queued runs, oldest first, each to the next offering node in turn whose compute slot's terms take it, and answer where the next page starts (null once none is left); a run no node takes stays queued. A placed node sends it as its compute slot loads.", returns = Option<Vec<u8>>, example = crate::examples::hand_out)]
     HandOut { page: PageRequest } = 11,
     #[tool_op(description = "Anyone, once a node holds compute's placement no more (compute's placed nodes send it when they hear the placement go): up to limit of the runs handed to it go back, under their ids, to the next node in turn whose slot takes them (queued while none does), each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
-    #[tool_op(description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute commits the log and out to files under the folder the run's asker named, where that account may write, or where the folder's list names compute and the run's want names a label compute's params trust, which the terms of the slot it was handed to carry, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
+    #[tool_op(description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute commits the log and out to files under the folder the run's asker named, where that account may write or the folder's write list names compute, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
     KeptFiles {
         id: u64,
         events: u64,

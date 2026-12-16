@@ -45,12 +45,11 @@ pub(crate) fn migrate(
     ctx: &ExecCtx,
     rows: Migrating,
     limit: u32,
-    trusted: &[String],
 ) -> Result<Option<Migrating>, Error> {
     match rows {
         Migrating::Offers { after } => offers(ctx, after, limit),
         Migrating::Runs { after } => {
-            let next = halo_queue::recode_asks(ctx, after, limit, |ask| recoded(ask, trusted))?;
+            let next = halo_queue::recode_asks(ctx, after, limit, recoded)?;
             Ok(next.map(|after| Migrating::Runs { after: Some(after) }))
         }
     }
@@ -84,20 +83,12 @@ fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Mi
     Ok(Some(next))
 }
 
-fn recoded(ask: &[u8], trusted: &[String]) -> Result<Option<Vec<u8>>, Error> {
+fn recoded(ask: &[u8]) -> Result<Option<Vec<u8>>, Error> {
     if abi::decode::<Run>(ask).is_ok() {
         return Ok(None);
     }
     let old: OldRun = abi::decode(ask).map_err(error_from)?;
-    let mut labels = old.want.labels;
-    let named_owners = old.want.owners.is_some();
-    if named_owners {
-        for label in trusted {
-            if !labels.contains(label) {
-                labels.push(label.clone());
-            }
-        }
-    }
+    let labels = old.want.labels;
     let run = Run {
         account: old.account,
         body: old.body,

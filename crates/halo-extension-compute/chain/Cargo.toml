@@ -16,7 +16,6 @@ files = { path = "../../app/files" }
 halo-queue = { path = "../../lib/halo-queue" }
 ownership = { path = "../../system/ownership" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 

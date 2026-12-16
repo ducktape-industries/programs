@@ -116,7 +116,7 @@ fn world() -> World {
     chain.seat_awaiting::<Caller>(CALLER);
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
-    listed(&chain, &[TRUSTED]);
+    listed(&chain);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: CALLER.into(),
     };
@@ -146,8 +146,6 @@ fn world() -> World {
     let agent = agent(&chain, OWNER_KEY, "builder");
     World { chain, agent }
 }
-
-const TRUSTED: &str = "trusted";
 
 #[derive(Clone)]
 struct Offered {
@@ -218,20 +216,14 @@ fn module() -> Vec<u8> {
     code
 }
 
-fn listed(chain: &MockChain, trusted: &[&str]) {
-    let config = Config {
-        trusted: trusted.iter().map(|label| label.to_string()).collect(),
-    };
-    let entry = |program: &str, params: Vec<u8>| programs::Entry {
+fn listed(chain: &MockChain) {
+    let entry = |program: &str| programs::Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, module()).unwrap(),
-        params,
+        params: Vec::new(),
     };
     let genesis = programs::Genesis {
-        programs: vec![
-            entry(PROGRAM, abi::encode(&config)),
-            entry("valset", Vec::new()),
-        ],
+        programs: vec![entry(PROGRAM), entry("valset")],
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
@@ -553,27 +545,6 @@ fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_onc
 }
 
 #[test]
-fn compute_trusts_a_run_that_names_a_trusted_label_its_slot_carries_and_no_other() {
-    let run = |labels: &[&str]| Run {
-        account: 21,
-        body: Vec::new(),
-        want: Want {
-            labels: labels.iter().map(|label| label.to_string()).collect(),
-        },
-        every: 1000,
-        keep: "/shared/x".into(),
-    };
-    let trusted = vec![TRUSTED.to_owned()];
-    let carrying = offer(&["host=a", TRUSTED], false).terms;
-    let untrusted = offer(&["host=b"], false).terms;
-    assert!(trusts(&trusted, &carrying, &run(&[TRUSTED])));
-    assert!(trusts(&trusted, &carrying, &run(&["host=a", TRUSTED])));
-    assert!(!trusts(&trusted, &carrying, &run(&["host=a"])));
-    assert!(!trusts(&trusted, &untrusted, &run(&[TRUSTED])));
-    assert!(!trusts(&[], &carrying, &run(&[TRUSTED])));
-}
-
-#[test]
 fn a_program_that_asks_a_run_as_no_account_runs_it_as_its_own_and_cancels_it_itself() {
     let World { chain, .. } = world();
     let deliver = abi::encode(&Fake::Heard(Event {
@@ -749,7 +720,7 @@ fn each_kept_file_is_put_executable_as_the_run_left_it() {
 }
 
 #[test]
-fn compute_keeps_for_a_trusted_run_only_where_the_folders_list_names_compute() {
+fn compute_keeps_for_any_run_where_the_folders_list_names_compute() {
     let policy = |write| ownership::Policy {
         id: 1,
         name: "checked".into(),
@@ -763,14 +734,10 @@ fn compute_keeps_for_a_trusted_run_only_where_the_folders_list_names_compute() {
     let others = policy(ownership::Writers::Listed(vec![ownership::Party::Account(
         23,
     )]));
-    assert!(crate::kept_by_compute(true, &listed, "compute"));
-    assert!(!crate::kept_by_compute(false, &listed, "compute"));
-    assert!(!crate::kept_by_compute(true, &others, "compute"));
-    assert!(!crate::kept_by_compute(
-        true,
-        &policy(ownership::Writers::Anyone),
-        "compute"
-    ));
+    let anyone = policy(ownership::Writers::Anyone);
+    assert!(crate::kept_by_compute(&listed, "compute"));
+    assert!(!crate::kept_by_compute(&others, "compute"));
+    assert!(!crate::kept_by_compute(&anyone, "compute"));
 }
 
 #[test]
@@ -1331,7 +1298,7 @@ impl ::program::Program for HoldsEveryBlobAsCode {
         let holding = blob::contract::Holding {
             bundle: 1,
             len: 0,
-            kind: programs_contract::CODE_KIND.into(),
+            kind: programs::CODE_KIND.into(),
             since: 1,
         };
         Ok(blob::contract::Reply::Held(Some(holding)))

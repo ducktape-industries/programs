@@ -8,7 +8,7 @@ is a pod any more.
 A check asks compute's default want (any compute slot that names no reserved labels takes it)
 unless its job runs on a label the params map (`Config.wants`, label to a compute `Want`: the
 labels the terms of a node's compute slot must carry), as a job that runs only where the network
-named a slot `trusted` does. Every mapped label is registered with actions besides `Config.labels`. The params are read
+named a slot `udp` does. Every mapped label is registered with actions besides `Config.labels`. The params are read
 from the programs role at each run, so a Set naming other params changes the mapping from the
 next run on; a Set runs no `init`, so `Register` registers the labels they name.
 Shapes: `src/lib.rs`; checks: `src/rules.rs`.
