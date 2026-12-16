@@ -23,6 +23,10 @@ answered, each signer casting their own vote. Every answer is kept on the reques
 or `Declined`. `Sent`, `Applied { height }` and `Failed { why }` are retired: they told what an
 op approvals sent itself did, and approvals no longer sends one.
 
+Each answer is also listed under the account that gave it as it lands, so `History` reads one
+account's answers newest first without walking every request. `IndexHistory` lists the answers
+given before approvals kept that list.
+
 `Ran` is the signer's own record, sent after their op applied: approvals does not see the op,
 so the asker checks the signer's frame before relying on it. If the record never lands, the
 request stays open though the op ran.
@@ -34,6 +38,10 @@ request stays open though the op ran.
 - `Decline { n }`: a signer of `n` who has not answered, while `n` is open.
 - `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay.
 - `Approve { n }`: retired, always refused `invalid_input`.
+- `IndexHistory { page }`: anyone. Walks every request in number order, `page.limit` requests a
+  call (20 when null), and lists each answer under the account that gave it. It returns the
+  cursor to pass as `page.after` for the next call, null once every request is walked. It writes
+  only what the requests' answers already say, so walking again changes nothing.
 
 ## What it tells
 
@@ -48,6 +56,12 @@ that asked is woken by each answer.
 - `Waiting { signer, page }`: a page of the open requests a signer has not answered, oldest
   first, from an index kept as answers come in.
 - `Asked { by, page }`: a page of the requests an account asked, oldest first.
+- `History { signer, page }`: a page of the answers an account gave, newest first by the block
+  of the answer and then by the greater request number, each as
+  `AnsweredRequest { n, asker, why, height, answered }`: the request's number, asker and why,
+  and the block and kind of that account's own answer. It carries neither the request's op nor
+  its state or other answers, which `Approval { n }` reads. A request another signer closed, or
+  its asker withdrew, before the account answered is not in it.
 - `LinkPreviews` and `LinkPreview { path, lines }`: the link contract every program shares
   (`store::labels`, `program::preview`). A request's preview has its why as title, who asked
   it and how it stands as caption, and its op as `PreviewBody::Op { program, payload }`,

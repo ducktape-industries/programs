@@ -95,6 +95,16 @@ pub struct Approval {
     pub answers: Vec<Answer>,
 }
 
+/// One account's own answer beside the request it answered, without the request's op.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AnsweredRequest {
+    pub n: u64,
+    pub asker: AccountNumber,
+    pub why: String,
+    pub height: u64,
+    pub answered: Answered,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -116,6 +126,8 @@ pub enum Op {
     Withdraw { n: u64 },
     #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op; a vote closes once every signer answered.", example = crate::examples::ran)]
     Ran { n: u64 },
+    #[tool_op(description = "List under each account the answers it gave before approvals kept that list, which History reads: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests' answers already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
+    IndexHistory { page: PageRequest },
 }
 
 #[derive(
@@ -168,6 +180,13 @@ pub enum Query {
     #[reads(state::APPROVALS)]
     #[tool_query(description = "How the request a link names [n] stands once answered: Ran (good) or Declined (danger) for a request for an op, Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
+    #[ask(Reply::History(PageResponse<AnsweredRequest>))]
+    #[reads(state::ANSWERED, state::APPROVALS)]
+    #[tool_query(description = "A page of the answers an account gave, newest first by the block of the answer and then by the greater request number: each with its request's number, asker and why, and the block and kind of that account's own answer. It says what the account recorded, whatever became of the request since; approval reads the request itself, with its op, state and every answer.", example = crate::examples::history)]
+    History {
+        signer: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -178,6 +197,7 @@ pub enum Reply {
     LinkPreview(Option<Preview>),
     LinkActions(Vec<LinkAction>),
     LinkStatus(Option<LinkStatus>),
+    History(PageResponse<AnsweredRequest>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -207,14 +227,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
+        Op::IndexHistory { .. } => ("Index each account's answers".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        ["Ask", "Approve", "Decline", "Withdraw", "Ran"]
-    );
 }

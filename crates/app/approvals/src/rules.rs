@@ -2,13 +2,13 @@
 //! what each answer tells the asker through attribution, and what a request's link shows and
 //! offers.
 use ::program::preview::PreviewBody;
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state};
 use attribution::{Actor, Object, Reason, Relation, Update};
 
-use crate::state::{APPROVALS, ASKED, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, NEXT, WAITING};
 use crate::{
-    AccountNumber, Answer, Answered, Approval, LinkAction, LinkOp, LinkStatus, OBJECT, Op,
-    PageRequest, PageResponse, Preview, ProgramId, State, Target, Tone,
+    AccountNumber, Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus,
+    OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, State, Target, Tone,
 };
 
 pub(crate) fn ask(
@@ -92,6 +92,17 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
+    let walked = APPROVALS.range(ctx, page)?;
+    for (n, approval) in &walked.items {
+        for answer in &approval.answers {
+            ANSWERED.insert(ctx, &newest_answer_first(answer.by, answer.height, *n));
+        }
+    }
+    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(())
+}
+
 pub(crate) fn approval(ctx: &QueryCtx, n: u64) -> Result<Option<Approval>, Error> {
     APPROVALS.get(ctx, &n)
 }
@@ -112,6 +123,16 @@ pub(crate) fn asked(
 ) -> Result<PageResponse<Approval>, Error> {
     let keys = ASKED.range_of(ctx, &by, page)?;
     rows(ctx, keys)
+}
+
+pub(crate) fn history(
+    ctx: &QueryCtx,
+    signer: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<AnsweredRequest>, Error> {
+    ANSWERED
+        .range_of(ctx, &signer, page)?
+        .try_map(|listed| answered_request(ctx, listed))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
@@ -242,11 +263,13 @@ fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Erro
 }
 
 fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: Answered) {
+    let height = ctx.env().height;
     approval.answers.push(Answer {
         by,
-        height: ctx.env().height,
+        height,
         answered,
     });
+    ANSWERED.insert(ctx, &newest_answer_first(by, height, approval.n));
     let every_signer_answered = approval.answers.len() == approval.signers.len();
     let closes = match approval.target {
         Target::Op { .. } => true,
@@ -260,6 +283,35 @@ fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: A
         false => WAITING.remove(ctx, &(by, approval.n)),
     }
     keep(ctx, approval);
+}
+
+fn newest_answer_first(by: AccountNumber, height: u64, n: u64) -> (AccountNumber, u64, u64) {
+    (by, u64::MAX - height, u64::MAX - n)
+}
+
+fn answered_request(
+    ctx: &QueryCtx,
+    listed: (AccountNumber, u64, u64),
+) -> Result<AnsweredRequest, Error> {
+    let (by, newest_answer_first, newest_request_first) = listed;
+    let height = u64::MAX - newest_answer_first;
+    let n = u64::MAX - newest_request_first;
+    let unlisted = |what: &str| corrupt(ANSWERED.prefix(), &ANSWERED.key(&listed), what);
+    let approval = APPROVALS
+        .get(ctx, &n)?
+        .ok_or_else(|| unlisted("lists a request with no row"))?;
+    let answer = approval
+        .answers
+        .into_iter()
+        .find(|answer| answer.by == by && answer.height == height)
+        .ok_or_else(|| unlisted("lists an answer its request does not hold"))?;
+    Ok(AnsweredRequest {
+        n,
+        asker: approval.asker,
+        why: approval.why,
+        height: answer.height,
+        answered: answer.answered,
+    })
 }
 
 fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {

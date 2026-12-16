@@ -29,6 +29,12 @@ pub(crate) fn ran() -> Op {
     Op::Ran { n: 1 }
 }
 
+pub(crate) fn index_history() -> Op {
+    Op::IndexHistory {
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn approval() -> Query {
     Query::Approval { n: 1 }
 }
@@ -43,6 +49,13 @@ pub(crate) fn waiting() -> Query {
 pub(crate) fn asked() -> Query {
     Query::Asked {
         by: 21,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn history() -> Query {
+    Query::History {
+        signer: 15,
         page: PageRequest::default(),
     }
 }

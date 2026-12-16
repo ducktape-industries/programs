@@ -3,9 +3,10 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
-    actions, approval, approve, ask, asked, decline, label, preview, ran, status, waiting, withdraw,
+    actions, approval, approve, ask, asked, decline, history, index_history, label, preview, ran,
+    status, waiting, withdraw,
 };
-use crate::state::{APPROVALS, ASKED, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, NEXT, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -21,6 +22,7 @@ impl Program for Approvals {
         NEXT.table(),
         WAITING.table(),
         ASKED.table(),
+        ANSWERED.table(),
     ];
 
     fn tools() -> Tools {
@@ -38,6 +40,7 @@ impl Program for Approvals {
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
             Op::Ran { n } => ran(ctx, n),
+            Op::IndexHistory { page } => index_history(ctx, &page),
         }
     }
 
@@ -46,6 +49,7 @@ impl Program for Approvals {
             Query::Approval { n } => Ok(Reply::Approval(approval(ctx, n)?)),
             Query::Waiting { signer, page } => Ok(Reply::Approvals(waiting(ctx, signer, &page)?)),
             Query::Asked { by, page } => Ok(Reply::Approvals(asked(ctx, by, &page)?)),
+            Query::History { signer, page } => Ok(Reply::History(history(ctx, signer, &page)?)),
             Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(
                 ctx,
                 ask,

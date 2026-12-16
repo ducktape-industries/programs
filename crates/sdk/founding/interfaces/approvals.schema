@@ -77,6 +77,37 @@
       }
     ],
     [
+      "AnsweredRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "answered",
+                "Answered"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answered__Applied",
       {
         "struct": {
@@ -279,6 +310,11 @@
               4,
               "Ran",
               "Op__Ran"
+            ],
+            [
+              5,
+              "IndexHistory",
+              "Op__IndexHistory"
             ]
           ]
         }
@@ -331,6 +367,21 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexHistory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -530,6 +581,29 @@
       }
     ],
     [
+      "PageResponse<AnsweredRequest>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AnsweredRequest>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Approval>",
       {
         "struct": {
@@ -716,6 +790,11 @@
               6,
               "LinkStatus",
               "Query__LinkStatus"
+            ],
+            [
+              7,
+              "History",
+              "Query__History"
             ]
           ]
         }
@@ -744,6 +823,25 @@
             "named_fields": [
               [
                 "by",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__History",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "signer",
                 "u64"
               ],
               [
@@ -874,6 +972,11 @@
               5,
               "LinkStatus",
               "Reply__LinkStatus"
+            ],
+            [
+              6,
+              "History",
+              "Reply__History"
             ]
           ]
         }
@@ -898,6 +1001,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Approval>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__History",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<AnsweredRequest>"
             ]
           }
         }
@@ -960,6 +1075,10 @@
               [
                 "Ask",
                 "u64"
+              ],
+              [
+                "IndexHistory",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1079,6 +1198,10 @@
               ],
               [
                 "asked/",
+                "()"
+              ],
+              [
+                "answered/",
                 "()"
               ]
             ]
@@ -1224,6 +1347,19 @@
       {
         "sequence": {
           "elements": "Answer",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AnsweredRequest>",
+      {
+        "sequence": {
+          "elements": "AnsweredRequest",
           "length_range": {
             "end": 4294967295,
             "start": 0

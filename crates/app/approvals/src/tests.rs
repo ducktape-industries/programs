@@ -9,6 +9,8 @@ use crate::{
     State, Target, Tone,
 };
 
+mod history;
+
 const ASKER: AccountNumber = 21;
 const ORTHORY: AccountNumber = 15;
 const EDDY: AccountNumber = 18;
@@ -336,4 +338,19 @@ fn a_link_says_how_its_request_stands_once_answered() {
     };
     assert_eq!(preview.title, "let tech write a file");
     assert_eq!(preview.caption, "Asked by account 21 · run by account 15");
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Ask",
+            "Approve",
+            "Decline",
+            "Withdraw",
+            "Ran",
+            "IndexHistory"
+        ]
+    );
 }
