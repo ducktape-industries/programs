@@ -68,14 +68,17 @@ fn screen(
 ) -> AnyElement {
     match &chat.room {
         Some(room) => room::screen(chat, room, cx, theme, ladder),
-        None => design::empty_state(
-            "chat-no-conversation",
-            "messages-square",
-            words::NO_CONVERSATION,
-            words::OPEN_A_CONVERSATION,
+        None => chat.with_close(
+            design::empty_state(
+                "chat-no-conversation",
+                "messages-square",
+                words::NO_CONVERSATION,
+                words::OPEN_A_CONVERSATION,
+                ladder,
+                theme,
+            ),
+            cx,
             ladder,
-            theme,
-        )
-        .into_any_element(),
+        ),
     }
 }

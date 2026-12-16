@@ -29,9 +29,14 @@ pub(super) fn band(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let row = |field: AnyElement, cx: &mut Context<Conversation>| match pane {
+        Pane::Timeline => chat.with_close(field, cx, ladder),
+        Pane::Thread(_) => field,
+    };
     if let Some(gate) = chat.write_gate() {
         let failure = chat.key_failure().to_owned();
-        return parts::gate_strip(gate, &failure, cx, theme, ladder);
+        let notice = parts::gate_strip(gate, &failure, cx, theme, ladder);
+        return row(notice, cx);
     }
     let editing = chat
         .editing()
@@ -48,7 +53,7 @@ pub(super) fn band(
         }
     );
     let Some(draft) = chat.drafts.get(&key) else {
-        return div().into_any_element();
+        return row(div().into_any_element(), cx);
     };
     let label = match &target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
@@ -122,8 +127,12 @@ pub(super) fn band(
         ))
         .children(original.map(|original| edit_bar(&key, original, cx, theme, ladder)))
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
-        .child(field_row(
-            draft, &key, label, field, chips, tick, attach, send, edits, theme, ladder,
+        .child(row(
+            field_row(
+                draft, &key, label, field, chips, tick, attach, send, edits, theme, ladder,
+            )
+            .into_any_element(),
+            cx,
         ))
         .children((!draft.note.is_empty()).then(|| {
             let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);

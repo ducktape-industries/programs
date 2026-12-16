@@ -607,6 +607,134 @@ fn a_pane_frame_keeps_its_timeline_scrolling_in_the_box_it_fills() {
     assert!(matches!(sizing, view::wire::ListSizingBehavior::Auto));
 }
 
+#[test]
+fn a_snapshot_before_close_restores_the_open_conversation() {
+    let (mut cx, view, _) = opened();
+    fitting(&mut cx);
+    let mut old = view.read(|chat| serde_json::to_value(chat).unwrap());
+    old.as_object_mut().unwrap().remove("closable");
+    let restored: Conversation = view::wire::decode(&view::wire::encode(&old)).unwrap();
+    assert!(restored.framed);
+    assert!(!restored.closable);
+    assert_eq!(restored.room.unwrap().id, place());
+}
+
+fn close_only(cx: &mut TestAppContext, layout: FrameLayout) {
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: conversations::frame::encode(&Given {
+            close_only: true,
+            ..Given::default()
+        }),
+        hears: true,
+        layout,
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn only_the_input_and_not_the_list_shares_a_row_with_close() {
+    fn has_box(node: &view::wire::Node) -> bool {
+        node.key().is_some_and(|key| key.ends_with("/box")) || node.children().iter().any(has_box)
+    }
+    let mut centered = div().items_center();
+    for touch in [false, true] {
+        for count in [0, 1, 4] {
+            let talk = Talk::new();
+            *talk.rows.borrow_mut() = (1..=count).map(|n| row(n, 8, "comment")).collect();
+            let mut notices = None;
+            let (mut cx, view, _) = open_on(talk, |cx| notices = Some(told(cx)));
+            let notices = notices.unwrap();
+            cx.simulate_touch(touch);
+            framed(&mut cx, None, false);
+            assert!(cx.find("chat-frame-close").is_none());
+            for layout in [FrameLayout::Fit, FrameLayout::Fill] {
+                close_only(&mut cx, layout);
+                assert!(!view.read(|chat| chat.reads.hears));
+                let [input, button] = cx.node("chat-close-row").children() else {
+                    panic!("only the field and its close button");
+                };
+                assert!(has_box(input));
+                assert!(first_list(input).is_none());
+                assert_eq!(button.key(), Some("chat-frame-close"));
+                assert_eq!(
+                    cx.style("chat-close-row").align_items,
+                    centered.style().align_items
+                );
+                let action = cx.interactivity("chat-frame-close");
+                assert_eq!(action.aria.label.as_deref(), Some("Close"));
+                assert!(action.focusable);
+                let button = cx.style("chat-frame-close");
+                if touch {
+                    assert_eq!(button.size.width, Some(view::design::TOUCH.hit.into()));
+                    assert_eq!(button.size.height, Some(view::design::TOUCH.hit.into()));
+                } else {
+                    assert_eq!(
+                        button.min_size.height,
+                        Some(view::design::POINTER.hit.into())
+                    );
+                }
+            }
+            assert!(notices.borrow().is_empty());
+            cx.simulate_click("chat-frame-close");
+            cx.run_until_parked();
+            let notices = notices.borrow();
+            assert_eq!(notices.len(), 1);
+            assert_eq!(notices[0].kind, conversations::frame::CLOSE);
+            assert!(notices[0].body.is_empty());
+            drop(notices);
+            framed(&mut cx, None, true);
+            assert!(view.read(|chat| chat.reads.hears));
+            assert!(cx.find("chat-frame-close").is_none());
+        }
+    }
+}
+
+#[test]
+fn a_close_listener_does_not_hold_a_mention_or_own_threads() {
+    use crate::composer::{Send, Target};
+    let (mut cx, view, talk) = opened();
+    let asked = thread_opened_by(&mut cx, ThreadOpened::Opened);
+    close_only(&mut cx, FrameLayout::Fit);
+    cx.update(&view, |chat, _, cx| {
+        let target = Target::Post {
+            channel: place(),
+            thread: None,
+        };
+        let send = Send {
+            body: "hello <@8>".into(),
+            quote: None,
+            to_channel: false,
+        };
+        cx.notify();
+        chat.post_draft(target, send, cx);
+        chat.open_thread(2, cx);
+    });
+    cx.run_until_parked();
+    assert!(asked.borrow().is_empty());
+    assert!(view.read(|chat| chat.room.as_ref().unwrap().threads.contains_key(&2)));
+    assert!(
+        talk.posted
+            .borrow()
+            .iter()
+            .any(|op| matches!(op, conversations::Op::Post { .. }))
+    );
+}
+
+#[test]
+fn a_closed_conversation_keeps_its_frame_exit() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        *talk.access.borrow_mut() = Some(Access {
+            posting: conversations::Posting::Closed,
+            ..Access::OPEN
+        });
+        let (mut cx, _, _) = open_on(talk, |_| {});
+        cx.simulate_touch(touch);
+        close_only(&mut cx, FrameLayout::Fit);
+        assert!(cx.find("chat-frame-close").is_some());
+    }
+}
+
 fn fitting(cx: &mut TestAppContext) {
     let given = borsh::to_vec(&Given::default()).expect("a given encodes");
     cx.host().stream::<FramingGiven>().send(Framing {

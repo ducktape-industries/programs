@@ -91,6 +91,7 @@ impl Chat {
             whole: chat::is_direct(id),
             rooms: self.rooms_named,
             seal: self.seal_revision(id),
+            close_only: false,
         }
     }
 

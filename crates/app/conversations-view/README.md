@@ -51,6 +51,10 @@ What the two say to each other is `conversations::frame`, each in borsh:
 
 - `Given { entry }`: the embedder's read position for this reader, where the unread line stands.
   Read positions are the embedder's: the view never keeps or resets one.
+- `Given { close_only: true, .. }`: the embedder listens only for `CLOSE` (a notice with an
+  empty body). The conversation puts a close button just right of its main composer, not the
+  list or a reply. The embedder dismisses the frame and restores focus. As without a listener,
+  the conversation handles sends and threads itself and reports reads only to the host.
 - `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
   hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
   refusal or no answer opens it below its message here.

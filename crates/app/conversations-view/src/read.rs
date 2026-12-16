@@ -31,7 +31,8 @@ impl Conversation {
         let given = conversations::frame::decode::<Given>(&framing.given).unwrap_or_default();
         self.framed = !framing.given.is_empty() || framing.hears;
         self.frame_layout = framing.layout;
-        self.reads.hears = framing.hears;
+        self.closable = framing.hears && given.close_only;
+        self.reads.hears = framing.hears && !given.close_only;
         self.reads.whole = given.whole;
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;

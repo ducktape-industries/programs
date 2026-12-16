@@ -220,6 +220,8 @@ pub struct Conversation {
     #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
+    pub(crate) closable: bool,
+    #[serde(default)]
     pub(crate) frame_layout: view::methods::FrameLayout,
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,

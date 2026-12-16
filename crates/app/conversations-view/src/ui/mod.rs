@@ -32,6 +32,40 @@ use view::design::Ladder;
 pub(crate) const INSET: Pixels = px(24.);
 
 impl Conversation {
+    fn with_close(
+        &self,
+        field: impl IntoElement,
+        cx: &mut Context<Self>,
+        ladder: &Ladder,
+    ) -> AnyElement {
+        if !self.closable {
+            return field.into_any_element();
+        }
+        let close = cx.listener(|_, _: &ClickEvent, _, cx| {
+            cx.host()
+                .notify::<view::methods::FrameTell>(view::methods::FrameAsking {
+                    kind: conversations::frame::CLOSE.into(),
+                    body: Vec::new(),
+                });
+        });
+        div()
+            .id("chat-close-row")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().flex_1().min_w_0().child(field))
+            .child(design::icon_button(
+                "chat-frame-close",
+                design::icon("x", ladder.icon_row),
+                "Close",
+                ladder,
+                cx.global::<Theme>(),
+                close,
+            ))
+            .into_any_element()
+    }
+
     pub(crate) fn fits_frame(&self) -> bool {
         self.frame_layout == view::methods::FrameLayout::Fit
     }
@@ -101,15 +135,15 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .child(if chat.session.connected || !chat.session_heard {
             connected(chat, cx, &theme, ladder).into_any_element()
         } else {
-            empty_state(
+            let offline = empty_state(
                 "chat-disconnected",
                 "wifi-off",
                 "Not connected",
                 "Choose a network from the sidebar to reconnect.",
                 ladder,
                 &theme,
-            )
-            .into_any_element()
+            );
+            chat.with_close(offline, cx, ladder)
         })
         .children(crate::policies::sheet(chat, cx, ladder, &theme))
         .into_any_element();
@@ -182,15 +216,18 @@ fn connected(
 ) -> impl IntoElement {
     let pane = match &chat.room {
         Some(open) => room::render(chat, open, cx, theme, ladder).into_any_element(),
-        None => empty_state(
-            "chat-no-conversation",
-            "messages-square",
-            words::NO_CONVERSATION,
-            words::OPEN_A_CONVERSATION,
+        None => chat.with_close(
+            empty_state(
+                "chat-no-conversation",
+                "messages-square",
+                words::NO_CONVERSATION,
+                words::OPEN_A_CONVERSATION,
+                ladder,
+                theme,
+            ),
+            cx,
             ladder,
-            theme,
-        )
-        .into_any_element(),
+        ),
     };
     div()
         .id("chat-panes")

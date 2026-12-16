@@ -1,9 +1,5 @@
-//! What a conversation's view and its embedder say through the embed, in borsh: `Given` (`inline`:
-//! only the linked post; `whole`: its threads read with it at its foot), `Shown`, `Landed`,
-//! and the asks `ThreadOpen`, `RowsAsk`, `SendAsk` (a send held until the embedder lets it go),
-//! `NotesAsk` (its line under messages), `SealedOpen`, `PostAsk` (a post its embedder sends,
-//! `Given::posts`) and `RoomsAsk` (the rooms `#` names, `Given::rooms`); `Given::seal` moves when
-//! what the embedder's seal opens may have; fields are only appended.
+//! A conversation's frame: options from its embedder, notices and asks in borsh.
+//! Fields are only appended. A close-only listener takes no asks.
 use borsh::io::{Read, Result, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -24,6 +20,8 @@ fn each<T: BorshSerialize>(items: &[T]) -> Vec<Vec<u8>> {
 fn known<T: BorshDeserialize>(each: Vec<Vec<u8>>) -> Vec<T> {
     each.iter().map(Vec::as_slice).filter_map(decode).collect()
 }
+
+pub const CLOSE: &str = "conversations.close";
 
 pub const THREAD_OPEN: &str = "conversations.thread.open";
 
@@ -56,6 +54,7 @@ pub struct Given {
     pub whole: bool,
     pub rooms: u64,
     pub seal: u64,
+    pub close_only: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -74,6 +73,7 @@ impl BorshDeserialize for Given {
         let whole = bool::deserialize(&mut rest).unwrap_or_default();
         let rooms = u64::deserialize(&mut rest).unwrap_or_default();
         let seal = u64::deserialize(&mut rest).unwrap_or_default();
+        let close_only = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -86,6 +86,7 @@ impl BorshDeserialize for Given {
             whole,
             rooms,
             seal,
+            close_only,
         })
     }
 }
@@ -307,7 +308,17 @@ mod tests {
             whole: true,
             rooms: 2,
             seal: 3,
+            close_only: true,
         };
+        let mut previous = encode(&now);
+        previous.pop();
+        assert_eq!(
+            decode::<Given>(&previous),
+            Some(Given {
+                close_only: false,
+                ..now.clone()
+            })
+        );
         assert_eq!(decode::<Given>(&encode(&now)), Some(now));
     }
 
@@ -325,6 +336,7 @@ mod tests {
             whole: false,
             rooms: 0,
             seal: 0,
+            close_only: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

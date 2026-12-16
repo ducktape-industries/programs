@@ -199,25 +199,27 @@ fn compose(
 ) -> AnyElement {
     if let Some(gate) = chat.write_gate() {
         let failure = chat.key_failure().to_owned();
-        return write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
+        let notice = write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
+        return chat.with_close(notice, cx, ladder);
     }
     let target = Target::Post {
         channel: room.id.clone(),
         thread: None,
     };
     let editable = chat.session.connected;
+    let field = div().shadow_md().child(composer(
+        chat,
+        target,
+        &chat.composer_hint(room),
+        editable,
+        cx,
+    ));
     div()
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
         .p_3()
         .block_mouse_except_scroll()
-        .child(div().shadow_md().child(composer(
-            chat,
-            target,
-            &chat.composer_hint(room),
-            editable,
-            cx,
-        )))
+        .child(chat.with_close(field, cx, ladder))
         .into_any_element()
 }
 
