@@ -176,3 +176,24 @@ fn a_readers_lists_are_matched_under_the_kept_name_and_named_as_the_program_is_n
         std::collections::BTreeSet::from([general(ROOMS)])
     );
 }
+
+#[test]
+fn a_renamed_program_writes_ids_under_the_name_its_conversations_are_kept_under() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.store.sibling::<Rooms>(RENAMED, &talk.rooms);
+    renamed(&mut talk, ROOMS, RENAMED);
+    let origin = Origin::Program(RENAMED.into());
+    let ctx = talk.store.exec(talk.env(origin, Some(ROOM_PROGRAM)));
+    let namespace = |id: &str| crate::rules::namespace(id, &ctx);
+    assert!(
+        namespace("rooms:1:c1").is_ok(),
+        "the name its rows are kept under"
+    );
+    assert!(namespace("o-rooms:1:c1").is_ok(), "its name now");
+    assert!(namespace("plain").is_ok(), "an id without a colon");
+    assert_eq!(
+        namespace("forge:1:c1").unwrap_err().code,
+        code::UNAUTHORIZED,
+        "another program's namespace"
+    );
+}

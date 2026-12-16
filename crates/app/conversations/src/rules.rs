@@ -1,6 +1,6 @@
 //! The checks an op passes before it writes. Each refuses with the reason a
 //! view can act on (`program::refuse`); none writes.
-use ::program::{Env, Error, Origin, QueryCtx, invalid, unauthorized, wrong_state};
+use ::program::{Error, Origin, QueryCtx, invalid, unauthorized, wrong_state};
 use identity_contract::RequireAccount as _;
 
 use crate::{Block, MsgRow, Notice, Principal};
@@ -15,18 +15,21 @@ pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
+pub(crate) fn namespace(id: &str, ctx: &QueryCtx) -> Result<(), Error> {
     let Some(prefix) = crate::namespace::program(id) else {
         return Ok(());
     };
-    let allowed = match &env.origin {
-        Origin::Program(program) => prefix == ::program::slug(program),
+    let allowed = match &ctx.env().origin {
+        Origin::Program(program) => {
+            prefix == ::program::slug(program)
+                || prefix == ::program::slug(&crate::names::stored(ctx, program)?)
+        }
         Origin::Root => true,
         Origin::Signed(_) => false,
     };
     if !allowed {
         return Err(unauthorized(
-            "colon ids belong to their program namespace: use your program namespace or an id without a colon",
+            "colon ids belong to their program namespace: use your program's name now or the name its conversations are kept under, or an id without a colon",
         ));
     }
     Ok(())

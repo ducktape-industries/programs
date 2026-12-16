@@ -111,7 +111,7 @@ pub(crate) fn write_placed(
     in_timeline: bool,
 ) -> Result<(), Error> {
     rules::id("message_id", &message_id)?;
-    rules::namespace(&message_id, &ctx.env())?;
+    rules::namespace(&message_id, ctx)?;
     crate::opened::may_post(ctx, &root_key, sender)?;
     store_placed(
         ctx,
