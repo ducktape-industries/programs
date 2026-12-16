@@ -110,6 +110,7 @@ impl View for Conversation {
         if let Some(room) = &self.room {
             let id = room.id.clone();
             let threads: Vec<u64> = room.threads.keys().copied().collect();
+            self.read_room_gates(cx);
             self.open(id, cx);
             for root in threads {
                 self.reply_in_thread(root, cx);

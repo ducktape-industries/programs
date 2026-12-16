@@ -435,9 +435,7 @@ impl Conversation {
             self.stand_foot_busy(cx);
             self.read_place_title(&id, cx);
             self.read_head(cx);
-            self.read_access(cx);
-            self.read_switches(cx);
-            self.read_seal(cx);
+            self.read_room_gates(cx);
         }
         let reader = self.my_account();
         let room = self.room.get_or_insert_default();
@@ -1325,7 +1323,8 @@ impl Conversation {
                             thread.drawn.borrow_mut().aim.get_or_insert(crate::Aim::End);
                         }
                         chat.seek(root, cx);
-                        if reply {
+                        let focus_reply = reply && chat.may_write();
+                        if focus_reply {
                             let key = Target::Post {
                                 channel: id,
                                 thread: Some(root),
@@ -1652,6 +1651,12 @@ impl Conversation {
         Some(conversations::ask::Access {
             resource: crate::place::resource(&room.id),
         })
+    }
+
+    pub(crate) fn read_room_gates(&mut self, cx: &mut Context<Self>) {
+        self.read_access(cx);
+        self.read_switches(cx);
+        self.read_seal(cx);
     }
 
     fn read_access(&mut self, cx: &mut Context<Self>) {

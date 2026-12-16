@@ -77,3 +77,108 @@ fn a_message_with_replies_still_offers_open_thread_on_its_strip() {
     cx.run_until_parked();
     view.read(|chat| assert!(chat.thread(2).is_some()));
 }
+
+fn room_with_two_originals() -> (TestAppContext, Entity<Conversation>, Talk, Address) {
+    let address = Address::of(::chat::room("dm-7-8"));
+    let talk = Talk::new();
+    talk.rows.borrow_mut().truncate(2);
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = address.root_key();
+    }
+    talk.switches.borrow_mut().push((Switch::Threads, false));
+    let (mut cx, view, talk) = open_on(talk, |_| {});
+    cx.memo_checks(false);
+    let route = conversations::link::path(&address, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    (cx, view, talk, address)
+}
+
+#[test]
+fn retained_and_redrawn_originals_offer_the_same_first_reply() {
+    let (mut cx, view, talk, address) = room_with_two_originals();
+    let strips = |cx: &TestAppContext| {
+        ["m1", "m2"].map(|id| {
+            assert!(cx.find(&format!("chat-message-{id}-thumbs-up")).is_some());
+            cx.find(&format!("chat-message-{id}-thread")).is_some()
+        })
+    };
+    assert_eq!(strips(&cx), [false, false]);
+    let switch = |cx: &mut TestAppContext, enabled| {
+        *talk.switches.borrow_mut() = vec![(Switch::Threads, enabled)];
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(None);
+        cx.run_until_parked();
+    };
+    switch(&mut cx, true);
+    cx.update(&view, |chat, _, cx| {
+        chat.room.as_mut().unwrap().saved.insert(2);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m2-saved").is_some());
+    cx.simulate_hover("chat-message-m1-row", true);
+    view.read(|chat| {
+        assert!(chat.offered(Pane::Timeline, 1).thread);
+        assert!(chat.offered(Pane::Timeline, 2).thread);
+    });
+    assert_eq!(strips(&cx), [true, true]);
+    switch(&mut cx, false);
+    assert_eq!(strips(&cx), [false, false]);
+    switch(&mut cx, true);
+    cx.simulate_click("chat-message-m1-thread");
+    cx.run_until_parked();
+    assert!(cx.find("chat-thread-no-replies").is_some());
+    let draft = format!("draft-{}/1", address.place_key());
+    let editor = format!("{draft}/editor");
+    let focused = cx.focused().and_then(view::wire::Node::key);
+    assert_eq!(focused, Some(editor.as_str()));
+    cx.simulate_input(&editor, "first reply");
+    cx.simulate_click(&format!("{draft}/send"));
+    cx.run_until_parked();
+    let target = crate::place::in_thread(&address.place_key(), Some(1));
+    assert!(talk.posted.borrow().iter().any(|op| matches!(
+        op, conversations::Op::Post { at, blocks, .. }
+            if at == &target && blocks == &[conversations::Block::paragraph("first reply")]
+    )));
+}
+
+#[test]
+fn restored_originals_read_the_current_switch_without_a_new_route() {
+    let (mut cx, _, talk, _) = room_with_two_originals();
+    let snapshot = cx.snapshot().unwrap();
+    talk.switches.borrow_mut().clear();
+    let restored = cx.restore::<Conversation>(&snapshot).unwrap();
+    cx.run_until_parked();
+    restored.read(|chat| assert!(chat.offered(Pane::Timeline, 1).thread));
+    assert!(cx.find("chat-message-m1-thread").is_some());
+}
+
+#[test]
+fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
+    let (mut cx, _, talk, address) = room_with_two_originals();
+    let snapshot = cx.snapshot().unwrap();
+    talk.switches.borrow_mut().clear();
+    for sealed in [false, true] {
+        if sealed {
+            *talk.access.borrow_mut() = Some(Access::OPEN);
+            talk.sealing.borrow_mut().push(address.resource.clone());
+        } else {
+            *talk.access.borrow_mut() = Some(Access {
+                posting: conversations::Posting::Closed,
+                ..Access::OPEN
+            });
+        }
+        let restored = cx.restore::<Conversation>(&snapshot).unwrap();
+        cx.run_until_parked();
+        cx.simulate_click("chat-message-m1-thread");
+        cx.run_until_parked();
+        restored.read(|chat| {
+            assert!(chat.thread(1).is_some());
+            assert!(!chat.may_write());
+        });
+        let draft = format!("draft-{}/1/editor", address.place_key());
+        assert!(cx.find(&draft).is_none());
+    }
+}

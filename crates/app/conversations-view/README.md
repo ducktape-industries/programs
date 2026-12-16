@@ -191,7 +191,9 @@ Reply in thread is offered only where the place's program takes thread replies: 
 conversations' `Switches` for that program, and one that turned `Threads` off (quickchat) offers
 none. Until the switches are read no reply is offered; a refused read keeps the default, threads on.
 Where threads are offered, every message's action strip carries Open thread, whether or not the
-message has replies yet.
+message has replies yet. The list keeps a drawn strip only while the program's answer about
+threads still applies. After a view handover the room keeps its address, not its gates: the
+view reads access, switches and sealing again without waiting for another route or change.
 
 ## Tests
 
