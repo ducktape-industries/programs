@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use ::task::{Query, Reply, Stamp, Status, TaskRow};
 use view::methods::{
-    AnswerList, Change, ListAnswer, ListAsked, ListPage, ListRow, Listing, TitleAnswer, TitleAsked,
+    AnswerList, Change, ItemOf, ListAnswer, ListAsked, ListPage, ListRow, Listing, TitleAnswer,
+    TitleAsked,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestNotifier;
@@ -305,5 +306,31 @@ fn the_open_tasks_are_listed_newest_first_and_read_again_as_one_changes_status()
         reads.borrow().len(),
         read_before,
         "a closed ask is read no more"
+    );
+}
+
+#[test]
+fn an_items_of_ask_is_told_the_task_each_address_belongs_to_and_none_for_what_is_no_task() {
+    let mut notifier = notifier(&Tasks::default(), &Reads::default());
+    let asks = notifier.host().stream::<WatchItemsOfAsks>();
+    asks.send(TitleAsked::Open {
+        ask: 3,
+        items: vec!["1566".into(), "1566/27".into(), "channel-1".into()],
+    });
+    notifier.run_until_parked();
+    let belongs = |address: &str, item: &str| ItemOf {
+        address: address.into(),
+        item: item.into(),
+    };
+    assert_eq!(
+        notifier.host().requests::<AnswerItemsOf>(),
+        [ItemsOfAnswer {
+            ask: 3,
+            rows: vec![
+                belongs("1566", "1566"),
+                belongs("1566/27", "1566"),
+                belongs("channel-1", ""),
+            ],
+        }]
     );
 }

@@ -20,11 +20,11 @@ use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
     BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
-    FolderPage, FolderRow, HostSession, ListAsk, Listing, SetSlotFindable, SlotCreate, SlotEndings,
-    SlotFindable, SlotFolderList, SlotItem, SlotList, SlotRail, SlotRow, SlotShowing, SlotTitles,
-    SlotUnread, SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotCreatables,
-    WatchSlotFolderListed, WatchSlotListed, WatchSlotRail, WatchSlotShowing, WatchSlotTitled,
-    WatchSlotUnread, WatchSlotWindows, refusal,
+    FolderPage, FolderRow, HostSession, ItemsOf, ListAsk, Listing, SetSlotFindable, SlotCreate,
+    SlotEndings, SlotFindable, SlotFolderList, SlotItem, SlotItemsOf, SlotList, SlotRail, SlotRow,
+    SlotShowing, SlotTitles, SlotUnread, SlotWindows, StoreChanges, TitleAsk, Titles,
+    WatchSlotCreatables, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
+    WatchSlotShowing, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -74,6 +74,8 @@ pub struct Sidebar {
     titled: BTreeSet<String>,
     #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
+    #[serde(skip)]
+    judging: BTreeMap<String, (Vec<String>, Task<()>)>,
     #[serde(skip)]
     followed: BTreeMap<Level, Fold>,
     #[serde(skip)]
@@ -355,6 +357,7 @@ impl View for Sidebar {
             Ok(unread) => {
                 view.rows.heard_unread(&unread);
                 view.unread = Some(unread);
+                view.settle_items(cx);
                 view.settle(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -387,6 +390,16 @@ impl View for Sidebar {
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the slot's titled programs", &refused),
+        })
+        .detach();
+        cx.follow::<WatchSlotItemed>((), |view, itemed, cx| match itemed {
+            Ok(itemed) => {
+                view.rows.heard_itemed(itemed.programs);
+                view.settle_items(cx);
+                view.settle(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the slot's itemed programs", &refused),
         })
         .detach();
         cx.follow::<WatchSlotRail>((), |view, rail, cx| match rail {
@@ -446,6 +459,7 @@ impl Sidebar {
                 view.loaded = true;
                 view.settle(cx);
                 view.ask_titles(cx);
+                view.settle_items(cx);
             });
         })
         .detach();
@@ -465,6 +479,7 @@ impl Sidebar {
             let _ = this.update(cx, |view, cx| {
                 view.rows.kept(&key, kept);
                 view.ask_titles(cx);
+                view.settle_items(cx);
                 view.offer_findable(cx);
                 cx.notify();
             });
@@ -554,6 +569,7 @@ impl Sidebar {
         }
         self.rows.apply(&writes);
         self.ask_titles(cx);
+        self.settle_items(cx);
         self.offer_findable(cx);
         if writes.arrived.is_some() {
             self.follow_arrivals(cx);
@@ -752,6 +768,43 @@ impl Sidebar {
                 view.endings_heard(&heard, endings, cx)
             });
             self.item_asks.insert(program, (items, [titles, endings]));
+        }
+    }
+
+    fn settle_items(&mut self, cx: &mut Context<Self>) {
+        let asked = self.rows.addresses_to_judge();
+        self.rows.keep_told(&asked);
+        let asked: BTreeMap<String, Vec<String>> = (asked.into_iter())
+            .map(|(program, addresses)| (program, addresses.into_iter().collect()))
+            .collect();
+        (self.judging).retain(|program, (addresses, _)| asked.get(program) == Some(&*addresses));
+        for (program, addresses) in asked {
+            if self.judging.contains_key(&program) {
+                continue;
+            }
+            let ask = TitleAsk {
+                program: program.clone(),
+                items: addresses.clone(),
+            };
+            let heard = program.clone();
+            let judging = cx.follow::<SlotItemsOf>(ask, move |view, told, cx| {
+                view.items_heard(&heard, told, cx)
+            });
+            self.judging.insert(program, (addresses, judging));
+        }
+        let folded = self.rows.folded();
+        self.write(folded, cx);
+    }
+
+    fn items_heard(&mut self, program: &str, told: Result<ItemsOf, Error>, cx: &mut Context<Self>) {
+        match told {
+            Ok(told) => {
+                self.rows.items_told(program, &told.rows);
+                self.settle_items(cx);
+                self.settle(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("a program's items", &refused),
         }
     }
 

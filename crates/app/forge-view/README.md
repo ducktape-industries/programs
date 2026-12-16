@@ -89,6 +89,7 @@ has since moved, as forge's merge gate then refuses it.
 The pane names a change it shows `<repo>/change/<n>` (`forge::change_path`, the path forge's
 conversations label gives the change), and asked by the host (`host.items`) it names any route to
 a change that way (`navigate::item_of`), so a change's pane and its notices are one sidebar row.
+Its notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge::change_link`,

@@ -1,14 +1,16 @@
 //! Tasks' notifier: the sidebar's `notify.titles`, each task asked titled as its tab names it, read
-//! once when asked and again when a block of task writes that task's row, and `notify.lists`.
+//! once when asked and again when a block of task writes that task's row, `notify.lists`, and
+//! `notify.items_of`, the task each asked address belongs to.
 use std::collections::{BTreeMap, BTreeSet};
 
 use view::Notifier;
 use view::methods::{
-    AnswerTitles, Change, TitleAsked, TitleAsks, WatchListAsks, WatchTitleAsks, refusal,
+    AnswerItemsOf, AnswerTitles, Change, ItemsOfAnswer, TitleAsked, TitleAsks, WatchItemsOfAsks,
+    WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
-use crate::words::{route_of, tab_title};
+use crate::words::{item_of, route_of, tab_title};
 
 mod lists;
 #[cfg(test)]
@@ -34,6 +36,16 @@ impl Notifier for TaskTitles {
             Ok(asked) => titles.asked(asked, cx),
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => log_refused(cx, "the title asks", &refused),
+        })
+        .detach();
+        cx.follow::<WatchItemsOfAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                if let Some(answer) = ItemsOfAnswer::to(&asked, &item_of) {
+                    cx.host().notify::<AnswerItemsOf>(answer);
+                }
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the item asks", &refused),
         })
         .detach();
         cx.follow::<WatchListAsks>((), |titles, asked, cx| match asked {

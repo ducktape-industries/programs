@@ -87,6 +87,8 @@ notify.ended None EndedAnswer -> ()
 notify.endings None () -> TitleAsked
 notify.folder_list None FolderAnswer -> ()
 notify.folder_lists None () -> FolderAsked
+notify.item_of None ItemsOfAnswer -> ()
+notify.items_of None () -> TitleAsked
 notify.list None ListAnswer -> ()
 notify.lists None () -> ListAsked
 notify.needs None Needs -> ()
@@ -123,6 +125,8 @@ slot.endings None TitleAsk -> Endings
 slot.findable None SlotFindable -> ()
 slot.folder_list None FolderAsk -> FolderListing
 slot.folder_listed None () -> SlotListed
+slot.itemed None () -> SlotListed
+slot.items_of None TitleAsk -> ItemsOf
 slot.list None ListAsk -> Listing
 slot.listed None () -> SlotListed
 slot.oldest_unread None SlotItem -> Option<String>
@@ -301,6 +305,9 @@ HttpCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u
 Invite = Struct { fields: NamedFields([("invite", "String"), ("notes", "Vec<Error>")]) }
 ItemAsk = Struct { fields: NamedFields([("ask", "u64"), ("route", "String")]) }
 ItemIs = Struct { fields: NamedFields([("ask", "u64"), ("item", "String")]) }
+ItemOf = Struct { fields: NamedFields([("address", "String"), ("item", "String")]) }
+ItemsOf = Struct { fields: NamedFields([("rows", "Vec<ItemOf>")]) }
+ItemsOfAnswer = Struct { fields: NamedFields([("ask", "u64"), ("rows", "Vec<ItemOf>")]) }
 KeyState = Enum { tag_width: 1, variants: [(0, "Closed", "KeyState__Closed"), (1, "Opening", "KeyState__Opening"), (2, "Open", "KeyState__Open"), (3, "Password", "KeyState__Password"), (4, "Locked", "KeyState__Locked"), (5, "Failed", "KeyState__Failed"), (6, "Absent", "KeyState__Absent")] }
 KeyState__Absent = Struct { fields: Empty }
 KeyState__Closed = Struct { fields: Empty }
@@ -556,6 +563,7 @@ Vec<FolderRow> = Sequence { length_width: 4, length_range: 0..=4294967295, eleme
 Vec<HaloRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HaloRow" }
 Vec<HeldEnd> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HeldEnd" }
 Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostCalls" }
+Vec<ItemOf> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ItemOf" }
 Vec<ListRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ListRow" }
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
 Vec<Need> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Need" }

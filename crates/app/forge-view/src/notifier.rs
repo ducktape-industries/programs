@@ -22,7 +22,7 @@ use std::rc::Rc;
 
 use forge::{ChangeSummary, PageRequest, Principal, Query, Reply};
 use view::host::{all_pages, malformed};
-use view::methods::{RecipientList, refusal};
+use view::methods::{AnswerItemsOf, ItemsOfAnswer, RecipientList, WatchItemsOfAsks, refusal};
 use view::prelude::*;
 use view::{Entity, Notifier, store};
 
@@ -84,6 +84,16 @@ impl Notifier for ForgeNotices {
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => log_refused(cx, "the recipients", &refused),
+        })
+        .detach();
+        cx.follow::<WatchItemsOfAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                if let Some(answer) = ItemsOfAnswer::to(&asked, &crate::navigate::item_of) {
+                    cx.host().notify::<AnswerItemsOf>(answer);
+                }
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the item asks", &refused),
         })
         .detach();
         cx.follow::<Changes<forge::Forge>>((), |notices, change, cx| match change {

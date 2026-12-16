@@ -26,7 +26,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 ## Panes and screens
 - A room window shows the room alone: the app's global sidebar (`crates/app/sidebar`) holds the
   rows the reader opened. Asked by the host (`host.items`), chat names a route's item as its room
-  (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row.
+  (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row. Its
+  notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree: every
   channel the reader joined (chat's `Seated`, one read for every room), a channel they have not

@@ -1,12 +1,12 @@
 //! Desk's rows as one state machine: what the store holds, what each opening, notice, arrival in
-//! the workspace, program's titles and endings, star, clear and placing by hand do to them, and the
-//! order they show in. The view hands it the host's events and writes what it answers.
+//! the workspace, program's titles, endings and items, star, clear and placing by hand do to them,
+//! and the order they show in. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use view::methods::{ListRow, SlotShowing, SlotUnread, SlotWindows};
+use view::methods::{ItemOf, ListRow, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
 
 use crate::workspace;
 
@@ -54,15 +54,27 @@ fn hex(text: &str) -> String {
     text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The rows and the newest unread post each item was listed for, as the store holds them by their
-/// row's key, the rows whose item the notification centre holds unread notices about
-/// (`slot.unread`), and the last workspace arrival Desk has taken in.
+/// The rows and the newest unread post each address was listed for, as the store holds them, the
+/// last workspace arrival taken in, what the centre holds unread (`slot.unread`) with the rows it
+/// dots, and the item each program's notifier told an address belongs to (`slot.items_of`).
 #[derive(Default)]
 pub(crate) struct Rows {
     pub(crate) open: BTreeMap<String, OpenItem>,
     pub(crate) unread: BTreeSet<String>,
     pub(crate) handled: BTreeMap<String, u64>,
     pub(crate) arrived: Option<u64>,
+    pub(crate) listed_unread: Vec<SlotUnreadItem>,
+    pub(crate) itemed: BTreeSet<String>,
+    pub(crate) told: BTreeMap<(String, String), String>,
+}
+
+/// Where an address of a program belongs, as that program's notifier told it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Belongs {
+    /// To this item, which the notifier names as an item of its own.
+    To(String),
+    /// To none of the program's items.
+    Nowhere,
 }
 
 /// What one update asks the store to keep and to drop; `dropped` names store keys.
@@ -185,10 +197,107 @@ impl Rows {
     }
 
     pub(crate) fn heard_unread(&mut self, unread: &SlotUnread) {
-        self.unread = (unread.items.iter())
-            .filter(|row| row.unread > 0)
-            .map(|row| open_key(&row.program, &row.item))
+        self.listed_unread = (unread.items.iter())
+            .filter(|row| !row.item.is_empty())
+            .cloned()
             .collect();
+        self.mark_unread();
+    }
+
+    pub(crate) fn heard_itemed(&mut self, programs: Vec<String>) {
+        self.itemed = programs.into_iter().collect();
+        self.mark_unread();
+    }
+
+    pub(crate) fn items_told(&mut self, program: &str, told: &[ItemOf]) {
+        for row in told {
+            let address = (program.to_owned(), row.address.clone());
+            self.told.insert(address, row.item.clone());
+        }
+        self.mark_unread();
+    }
+
+    fn mark_unread(&mut self) {
+        self.unread = (self.listed_unread.iter())
+            .filter(|row| row.unread > 0)
+            .filter_map(|row| match self.belongs(&row.program, &row.item)? {
+                Belongs::To(item) => Some(open_key(&row.program, &item)),
+                Belongs::Nowhere => None,
+            })
+            .collect();
+    }
+
+    pub(crate) fn belongs(&self, program: &str, address: &str) -> Option<Belongs> {
+        if !self.itemed.contains(program) {
+            return Some(Belongs::To(address.to_owned()));
+        }
+        let told = |address: &str| self.told.get(&(program.to_owned(), address.to_owned()));
+        let item = told(address)?;
+        if item.is_empty() {
+            return Some(Belongs::Nowhere);
+        }
+        let named_as_its_own_item = told(item) == Some(item);
+        named_as_its_own_item.then(|| Belongs::To(item.clone()))
+    }
+
+    pub(crate) fn addresses_to_judge(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let stored = self.open.values().map(|row| (&row.program, &row.item));
+        let listed = (self.listed_unread.iter()).map(|row| (&row.program, &row.item));
+        let mut asked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (program, address) in stored.chain(listed) {
+            if !self.itemed.contains(program) {
+                continue;
+            }
+            let of_program = asked.entry(program.clone()).or_default();
+            of_program.insert(address.clone());
+            let told = self.told.get(&(program.clone(), address.clone()));
+            if let Some(item) = told.filter(|item| !item.is_empty()) {
+                of_program.insert(item.clone());
+            }
+        }
+        asked
+    }
+
+    pub(crate) fn keep_told(&mut self, asked: &BTreeMap<String, BTreeSet<String>>) {
+        self.told.retain(|(program, address), _| {
+            (asked.get(program)).is_some_and(|addresses| addresses.contains(address))
+        });
+    }
+
+    pub(crate) fn folded(&self) -> Writes {
+        let mut writes = Writes::default();
+        let mut taken: BTreeMap<String, OpenItem> = BTreeMap::new();
+        for (key, row) in &self.open {
+            let item = match self.belongs(&row.program, &row.item) {
+                None => continue,
+                Some(Belongs::Nowhere) => {
+                    writes.dropped.push(key.clone());
+                    continue;
+                }
+                Some(Belongs::To(item)) => item,
+            };
+            if item == row.item {
+                continue;
+            }
+            let onto = open_key(&row.program, &item);
+            let held = taken.get(&onto).or_else(|| self.open.get(&onto));
+            let merged = match held {
+                Some(held) => OpenItem {
+                    favourite: held.favourite | row.favourite,
+                    ..held.clone()
+                },
+                None => OpenItem {
+                    item,
+                    ..row.clone()
+                },
+            };
+            taken.insert(onto, merged);
+            writes.dropped.push(key.clone());
+        }
+        writes.open = (taken.into_iter())
+            .filter(|(key, row)| self.open.get(key) != Some(row))
+            .collect();
+        writes
     }
 
     pub(crate) fn is_unread(&self, program: &str, item: &str) -> bool {
@@ -217,14 +326,22 @@ impl Rows {
             if !is_a_new_post {
                 continue;
             }
+            let Some(belongs) = self.belongs(&row.program, &row.item) else {
+                continue;
+            };
             writes.handled.push((key.clone(), row.posted));
-            let open = open_key(&row.program, &row.item);
-            if self.open.contains_key(&open) {
+            let Belongs::To(item) = belongs else {
+                continue;
+            };
+            let open = open_key(&row.program, &item);
+            let held =
+                self.open.contains_key(&open) | writes.open.iter().any(|(at, _)| *at == open);
+            if held {
                 continue;
             }
             let item = OpenItem {
                 program: row.program.clone(),
-                item: row.item.clone(),
+                item,
                 title: row.title.clone(),
                 place,
                 favourite: false,

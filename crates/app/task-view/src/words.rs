@@ -26,7 +26,7 @@ pub fn route_of(route: &str) -> Option<u32> {
 }
 
 pub fn item_of(route: &str) -> String {
-    route_of(route).map_or_else(|| route.to_owned(), |task| task.to_string())
+    route_of(route).map_or_else(String::new, |task| task.to_string())
 }
 
 #[cfg(test)]
@@ -38,8 +38,13 @@ mod tests {
         for route in ["1169", "/1169/", "1169/620", "task:1169/620"] {
             assert_eq!(item_of(route), "1169", "{route}");
         }
-        assert_eq!(item_of(""), "");
-        assert_eq!(item_of("tasks"), "tasks");
+    }
+
+    #[test]
+    fn a_route_to_no_task_names_no_item() {
+        for route in ["", "tasks", "room:1169/620", "channel-1"] {
+            assert_eq!(item_of(route), "", "{route}");
+        }
     }
 
     #[test]

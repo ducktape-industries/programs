@@ -2348,3 +2348,237 @@ fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
         }]
     );
 }
+
+fn told(rows: &mut Rows, program: &str, told: &[(&str, &str)]) {
+    let told: Vec<view::methods::ItemOf> = (told.iter())
+        .map(|(address, item)| view::methods::ItemOf {
+            address: (*address).into(),
+            item: (*item).into(),
+        })
+        .collect();
+    rows.items_told(program, &told);
+}
+
+#[test]
+fn a_row_at_an_address_inside_an_item_folds_into_that_items_row_and_keeps_its_star() {
+    let mut rows = Rows::default();
+    for item in ["7", "7/2"] {
+        let writes = rows.opened(&opened(1, "pages", item, "Spec"));
+        applied(&mut rows, writes);
+    }
+    let starred = rows.starred("pages", "7/2", "");
+    applied(&mut rows, starred);
+    rows.heard_itemed(vec!["pages".into()]);
+    assert!(
+        rows.folded().is_empty(),
+        "nothing folds before the program's notifier answers"
+    );
+    told(&mut rows, "pages", &[("7/2", "7")]);
+    assert!(
+        rows.folded().is_empty(),
+        "nor before it names that item as an item of its own"
+    );
+    told(&mut rows, "pages", &[("7", "7")]);
+    let folded = rows.folded();
+    assert_eq!(folded.dropped, [open_key("pages", "7/2")]);
+    applied(&mut rows, folded);
+    assert_eq!(shown_items(&rows), ["7"]);
+    assert!(rows.is_starred("pages", "7"));
+    assert!(rows.folded().is_empty(), "a folded row folds no further");
+}
+
+#[test]
+fn a_row_alone_at_an_address_takes_its_items_key_and_a_row_of_no_item_goes() {
+    let mut rows = Rows::default();
+    for (program, item, title) in [
+        ("pages", "7/2", "Spec"),
+        ("task", "channel-1", "qa"),
+        ("chat", "general/4", "#general"),
+    ] {
+        let writes = rows.opened(&opened(1, program, item, title));
+        applied(&mut rows, writes);
+    }
+    rows.heard_itemed(vec!["pages".into(), "task".into()]);
+    told(&mut rows, "pages", &[("7/2", "7"), ("7", "7")]);
+    told(&mut rows, "task", &[("channel-1", "")]);
+    let folded = rows.folded();
+    applied(&mut rows, folded);
+    assert_eq!(
+        shown_items(&rows),
+        ["7", "general/4"],
+        "a program whose notifier answers no item asks keeps its rows as they are"
+    );
+    let (_, row) = rows.shown()[0];
+    assert_eq!((row.title.as_str(), row.place), ("Spec", 0));
+}
+
+#[test]
+fn a_program_that_names_no_address_its_own_item_folds_nothing() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "pages", "a", "A"));
+    applied(&mut rows, writes);
+    rows.heard_itemed(vec!["pages".into()]);
+    told(&mut rows, "pages", &[("a", "b"), ("b", "a")]);
+    assert!(rows.folded().is_empty());
+    assert_eq!(rows.belongs("pages", "a"), None);
+}
+
+#[test]
+fn a_notice_about_an_address_lists_its_items_row_once_told_and_a_removed_row_stays_gone() {
+    let mut rows = Rows::default();
+    rows.heard_itemed(vec!["pages".into(), "task".into()]);
+    let front = windows(1, 1, &[(1, "chat", "x")]);
+    let mention = unread(&[("pages", "7/2", 12), ("task", "channel-1", 13)]);
+    rows.heard_unread(&mention);
+    assert!(
+        rows.unread_moved(&front, &mention).is_empty(),
+        "held until each program says whose the address is"
+    );
+    told(&mut rows, "pages", &[("7/2", "7"), ("7", "7")]);
+    told(&mut rows, "task", &[("channel-1", "")]);
+    let listed = rows.unread_moved(&front, &mention);
+    let handled = [
+        (pushed_key("pages", "7/2"), 12),
+        (pushed_key("task", "channel-1"), 13),
+    ];
+    assert_eq!(listed.handled, handled);
+    let keys: Vec<&String> = listed.open.iter().map(|(key, _)| key).collect();
+    assert_eq!(
+        keys,
+        [&open_key("pages", "7")],
+        "an address of no item lists no row"
+    );
+    applied(&mut rows, listed);
+    assert!(
+        rows.is_unread("pages", "7"),
+        "the item's row carries the dot of a notice about an address inside it"
+    );
+    let removed = rows.removed(&open_key("pages", "7"));
+    applied(&mut rows, removed);
+    assert!(
+        rows.unread_moved(&front, &mention).is_empty(),
+        "a post already listed never brings the row back"
+    );
+}
+
+#[test]
+fn desk_asks_the_addresses_of_its_rows_and_notices_and_the_items_they_were_told_to_be() {
+    let mut rows = Rows::default();
+    for (program, item) in [("pages", "7/2"), ("chat", "general")] {
+        let writes = rows.opened(&opened(1, program, item, ""));
+        applied(&mut rows, writes);
+    }
+    rows.heard_itemed(vec!["pages".into()]);
+    rows.heard_unread(&unread(&[("pages", "9/1", 3)]));
+    let asked = |rows: &Rows| -> Vec<String> {
+        let asked = rows.addresses_to_judge();
+        assert_eq!(asked.len(), 1, "only the programs slot.itemed names");
+        asked["pages"].iter().cloned().collect()
+    };
+    assert_eq!(asked(&rows), ["7/2", "9/1"]);
+    told(&mut rows, "pages", &[("7/2", "7"), ("9/1", "")]);
+    assert_eq!(asked(&rows), ["7", "7/2", "9/1"]);
+}
+
+#[test]
+fn a_program_slot_itemed_names_is_asked_its_rows_addresses_and_the_answer_folds_the_rows() {
+    use view::methods::{ItemOf, ItemsOf, SlotItemsOf, SlotListed, WatchSlotItemed};
+    let mut cx = TestAppContext::new();
+    let openings = cx.host().stream::<WatchSlotShowing>();
+    let itemed = cx.host().stream::<WatchSlotItemed>();
+    let items = cx.host().stream::<SlotItemsOf>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "pages", "7", "Spec"));
+    openings.send(opened(0, "pages", "7/2", "Spec"));
+    openings.send(opened(0, "task", "channel-1", "qa"));
+    cx.run_until_parked();
+    assert!(
+        cx.host().requests::<SlotItemsOf>().is_empty(),
+        "no program is asked before slot.itemed names it"
+    );
+    itemed.send(SlotListed {
+        programs: vec!["pages".into()],
+    });
+    cx.run_until_parked();
+    let asked = cx.host().requests::<SlotItemsOf>().pop();
+    assert_eq!(
+        asked.map(|ask| (ask.program, ask.items)),
+        Some(("pages".to_owned(), vec!["7".to_owned(), "7/2".to_owned()]))
+    );
+    let belongs = |address: &str, item: &str| ItemOf {
+        address: address.into(),
+        item: item.into(),
+    };
+    items.send(ItemsOf {
+        rows: vec![belongs("7", "7"), belongs("7/2", "7")],
+    });
+    cx.run_until_parked();
+    let kept = |item: &str| cx.host().kept::<OpenItem>(&open_key("pages", item));
+    assert_eq!(kept("7/2"), None);
+    assert!(kept("7").is_some());
+    let stray = cx.host().kept::<OpenItem>(&open_key("task", "channel-1"));
+    assert!(
+        stray.is_some(),
+        "a program slot.itemed does not name keeps its rows"
+    );
+}
+
+#[test]
+fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
+    use view::methods::{
+        HostSession, ItemOf, ItemsOf, Session, SlotItemsOf, SlotListed, WatchSlotItemed,
+        WatchSlotUnread,
+    };
+    let seated = |signer: &str| Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        signer: signer.into(),
+        ..Session::default()
+    };
+    let row = |item: &str| OpenItem {
+        program: "pages".into(),
+        item: item.into(),
+        title: "Spec".into(),
+        place: 0,
+        favourite: false,
+        pushed: false,
+    };
+    let belongs = |address: &str, item: &str| ItemOf {
+        address: address.into(),
+        item: item.into(),
+    };
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    let itemed = cx.host().stream::<WatchSlotItemed>();
+    let items = cx.host().stream::<SlotItemsOf>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(seated(""));
+    itemed.send(SlotListed {
+        programs: vec!["pages".into()],
+    });
+    centre.send(unread(&[("pages", "7/2", 3)]));
+    cx.run_until_parked();
+    items.send(ItemsOf {
+        rows: vec![belongs("7/2", "7"), belongs("7", "7")],
+    });
+    cx.run_until_parked();
+    let asks = cx.host().requests::<SlotItemsOf>().len();
+    cx.host().keep(&open_key("pages", "7"), &row("7"));
+    cx.host().keep(&open_key("pages", "7/2"), &row("7/2"));
+    session.send(seated("aa01"));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<SlotItemsOf>().len(),
+        asks,
+        "the rows name no address Desk has not asked, so no answer comes again"
+    );
+    let kept = |item: &str| cx.host().kept::<OpenItem>(&open_key("pages", item));
+    assert_eq!(kept("7/2"), None);
+    assert!(kept("7").is_some());
+}

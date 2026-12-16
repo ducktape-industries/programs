@@ -1,14 +1,14 @@
-//! Chat's answer to `notify.lists`, `notify.folder_lists`, `notify.titles` and `notify.endings`: the
-//! account's rooms in the program's order, then its direct rooms newest first, flat or a
-//! level at a time, each asked room's title, and which asked rooms are archived; each as it moves.
+//! Chat's answer to `notify.lists`, `notify.folder_lists`, `notify.titles`, `notify.endings` and
+//! `notify.items_of`: the account's rooms in the program's order then its direct rooms newest first,
+//! flat or a level at a time, each asked room's title, which are archived, and each address's room.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat::Principal;
 use view::methods::{
-    AnswerEnded, AnswerFolderList, AnswerList, AnswerTitles, EndingAsks, FolderAsks, FolderRow,
-    ListAsks, ListRow, TitleAsks, WatchEndingAsks, WatchFolderAsks, WatchListAsks, WatchTitleAsks,
-    refusal,
+    AnswerEnded, AnswerFolderList, AnswerItemsOf, AnswerList, AnswerTitles, EndingAsks, FolderAsks,
+    FolderRow, ItemsOfAnswer, ListAsks, ListRow, TitleAsks, WatchEndingAsks, WatchFolderAsks,
+    WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
@@ -95,6 +95,16 @@ impl ChatNotices {
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => log_refused(cx, "the title asks", &refused),
+        })
+        .detach();
+        cx.follow::<WatchItemsOfAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                if let Some(answer) = ItemsOfAnswer::to(&asked, &crate::watch::item_of) {
+                    cx.host().notify::<AnswerItemsOf>(answer);
+                }
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the item asks", &refused),
         })
         .detach();
         cx.follow::<WatchEndingAsks>((), |notices, asked, cx| match asked {

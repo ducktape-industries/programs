@@ -1,14 +1,13 @@
-//! Pages' notifier: it posts no notices, and answers `notify.lists` and `notify.titles` with the
-//! pages each place holds, everyone's then the reader's own, in id order: each place read whole
-//! while an ask is open, then the pages each block of pages wrote read alone. Which page sits under
-//! which is the workspace's, which the sidebar reads itself.
+//! Pages' notifier: it posts no notices, answers `notify.lists` and `notify.titles` with the pages
+//! each place holds (read whole while an ask is open, then the pages each block wrote alone), and
+//! `notify.items_of` with the page each asked address belongs to. Where a page sits is the workspace's.
 use std::collections::BTreeMap;
 
 use pages::{PageId, Place};
 use view::Notifier;
 use view::methods::{
-    AnswerList, AnswerTitles, Change, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
-    WatchTitleAsks, refusal,
+    AnswerItemsOf, AnswerList, AnswerTitles, Change, HostSession, ItemsOfAnswer, ListAsks, ListRow,
+    TitleAsks, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
@@ -62,6 +61,18 @@ impl Notifier for PagesLists {
             Err(refused) => cx
                 .host()
                 .log(format!("Pages: the title asks refused: {refused}")),
+        })
+        .detach();
+        cx.follow::<WatchItemsOfAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                if let Some(answer) = ItemsOfAnswer::to(&asked, &crate::page::item_of) {
+                    cx.host().notify::<AnswerItemsOf>(answer);
+                }
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx
+                .host()
+                .log(format!("Pages: the item asks refused: {refused}")),
         })
         .detach();
         cx.follow::<Changes<pages::Pages>>((), |lists, change, cx| match change {
@@ -259,6 +270,30 @@ mod tests {
             item: item.to_owned(),
             title: title.to_owned(),
         }
+    }
+
+    #[test]
+    fn an_items_of_ask_is_told_the_page_each_address_belongs_to() {
+        let mut notifier = TestNotifier::<PagesLists>::new();
+        let host = notifier.host();
+        let asks = host.stream::<view::methods::WatchItemsOfAsks>();
+        notifier.start();
+        asks.send(TitleAsked::Open {
+            ask: 6,
+            items: vec!["7/2".into(), "7".into(), "room".into()],
+        });
+        notifier.run_until_parked();
+        let belongs = |address: &str, item: &str| view::methods::ItemOf {
+            address: address.into(),
+            item: item.into(),
+        };
+        assert_eq!(
+            host.requests::<view::methods::AnswerItemsOf>(),
+            [view::methods::ItemsOfAnswer {
+                ask: 6,
+                rows: vec![belongs("7/2", "7"), belongs("7", "7"), belongs("room", "")],
+            }]
+        );
     }
 
     #[test]

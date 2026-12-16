@@ -3694,6 +3694,62 @@
     }
   },
   {
+    "kind": "slot.itemed",
+    "reply": {
+      "programs": [
+        "pages"
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.items_of",
+    "reply": {
+      "rows": [
+        {
+          "address": "7/2",
+          "item": "7"
+        },
+        {
+          "address": "elsewhere",
+          "item": ""
+        }
+      ]
+    },
+    "request": {
+      "items": [
+        "7/2",
+        "elsewhere"
+      ],
+      "program": "pages"
+    }
+  },
+  {
+    "kind": "notify.items_of",
+    "reply": {
+      "Open": {
+        "ask": 1,
+        "items": [
+          "7/2"
+        ]
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.item_of",
+    "reply": null,
+    "request": {
+      "ask": 1,
+      "rows": [
+        {
+          "address": "7/2",
+          "item": "7"
+        }
+      ]
+    }
+  },
+  {
     "kind": "chain.heads",
     "reply": {
       "height": 9,

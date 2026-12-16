@@ -1638,6 +1638,47 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::WatchSlotItemed>(
+            (),
+            methods::SlotListed {
+                programs: vec!["pages".into()],
+            },
+        ),
+        exchange::<methods::SlotItemsOf>(
+            methods::TitleAsk {
+                program: "pages".into(),
+                items: vec!["7/2".into(), "elsewhere".into()],
+            },
+            methods::ItemsOf {
+                rows: vec![
+                    methods::ItemOf {
+                        address: "7/2".into(),
+                        item: "7".into(),
+                    },
+                    methods::ItemOf {
+                        address: "elsewhere".into(),
+                        item: String::new(),
+                    },
+                ],
+            },
+        ),
+        exchange::<methods::WatchItemsOfAsks>(
+            (),
+            methods::TitleAsked::Open {
+                ask: 1,
+                items: vec!["7/2".into()],
+            },
+        ),
+        exchange::<methods::AnswerItemsOf>(
+            methods::ItemsOfAnswer {
+                ask: 1,
+                rows: vec![methods::ItemOf {
+                    address: "7/2".into(),
+                    item: "7".into(),
+                }],
+            },
+            (),
+        ),
         exchange::<ChainHeads>(
             (),
             Head {

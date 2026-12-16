@@ -166,3 +166,8 @@ fn neither_a_neighbour_nor_a_row_in_another_page_is_the_destination() {
         assert!(view.read(|view| view.note.is_some()));
     }
 }
+
+#[test]
+fn a_route_to_no_page_names_no_item() {
+    assert_eq!(super::super::item_of("channel-1"), "");
+}

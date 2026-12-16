@@ -12,7 +12,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.windows`: every window and its panes, each pane as its program, its item and its title.
   The item is what the pane's view answers `host.item` for its `host.showing`, else that
   `host.showing`; the title is the view's `host.title`, which names the place its
-  `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none.
+  `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none, and it names none when its view answers an empty
+  item: the route is none of that program's items.
 - `slot.opened`: one item each time a pane comes to show an item (its window, program, item and
   title), and each time the title of the item a pane shows changes (`retitled`), in order.
 - `slot.showing`: `slot.opened` whose item also names what that pane showed until then (`before`,
@@ -53,6 +54,14 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   as an archived room, an item each time more do. The host opens an ask with that program's
   notifier (`notify.endings`), which tells each asked item that has ended with `notify.ended`, once.
   A host before level 56 refuses it `unknown_request`, and rows then stay as before.
+- `slot.itemed` (level 80): the programs on this network whose notifier answers which of its items
+  an address belongs to; a notifier declares it by following `notify.items_of`. A host before
+  level 80 refuses it `unknown_request`, and rows then stay at the address they were written at.
+- `slot.items_of` (level 80): a subscription to the item of one program each of some addresses
+  belongs to. The host opens an ask with that program's notifier (`notify.items_of`), which
+  answers every asked address with `notify.item_of`: the item, as the program's view answers
+  `host.item` for the same route, or an empty item for an address that is none of its items. The
+  ask stays open while that notifier is replaced, as a title ask does.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
   `creates` line names (chat's Chat, pages' Page). A host before level 57 refuses it
   `unknown_request`, and the + offers New folder alone.
@@ -72,13 +81,27 @@ the titles and the endings of the rows it holds of that program, asks afresh whe
 change, and lets the ask go when the program leaves
 `slot.titled`.
 
+Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and
+matches no title. It asks each program `slot.itemed` names (`slot.items_of`) about the address of
+every row it holds of that program, the address of every notice `slot.unread` lists for it, and
+each item those were told to be. A row at an address the notifier places in another item, which
+the notifier also names as an item of its own, folds into that item's row: the item's row keeps its
+title and place and is starred if either was, and where the item had no row the folded row takes
+its key. A row at an address that is none of the program's items is dropped. Desk folds whenever
+its rows, a notifier's answers or `slot.itemed` change, so a row read from the store after its
+program answered folds as it loads. A notice about an
+address of such a program lists no row until the notifier has answered, then the row of the item
+it belongs to, and that row carries the notice's dot. Rows of a program `slot.itemed` does not
+name stay as they were written.
+
 The store holds three kinds of key:
 
 - `open/<hex program>.<hex item>`: an item the user opened or a notice listed, with its title as
   its view, a notice or its program's notifier last gave it, its place and whether it is starred.
   Its stored shape still holds a `pushed` flag from before the dot followed the centre; nothing
   reads it. A row's dot is the centre's: it shows while `slot.unread` names the row's item.
-- `pushed/<hex program>.<hex item>`: the newest unread post the view listed that item for, so a
+- `pushed/<hex program>.<hex address>`: the newest unread post the view listed for the address a
+  notice names (an item, or an address inside one), so a
   relaunch does not list it again and a row the user removed stays gone until a later post. It is
   dropped once the centre answers an unread list that no longer names the item; until the centre
   answers one (or on a host that refuses `slot.unread`), none is dropped.

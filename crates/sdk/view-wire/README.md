@@ -6,6 +6,15 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At level 80 the sidebar asks each program which of its items an address belongs to.
+`slot.itemed` lists the programs whose notifier answers, an item at subscribe and one
+per change. `slot.items_of` subscribes to one program's answer for some addresses, with
+no pane of that program open. The host hands each ask to that program's notifier
+(`notify.items_of`), which answers every asked address with its item (`notify.item_of`),
+as its view answers `host.item` for the same route. An empty item says the address is
+none of the program's items. Older hosts omit these methods from `host.methods` and
+refuse them with `unknown_request`.
+
 At level 79 `host.read_parts` watches just the requested conversation paths
 and thread roots (`None` for the timeline). The first snapshot and each
 changed snapshot match the request in length and order. Each part has its

@@ -63,7 +63,7 @@ Every write to a task (an op or a heard event) sends conversations `Notify` at `
 
 The task view (`crates/app/task-view`) carries a notifier that answers the sidebar's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, read once when asked and again only when a block of task writes that task's row (`tables::TASKS`, which task exports for this), or every asked task when the node link was reopened. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
 
-Asked by the host (`host.items`), the view names a route's item as its task's number (`words::item_of`), the path task's conversations label names: a task, its conversation's messages and a notice about it are one sidebar row.
+Asked by the host (`host.items`), the view names a route's item as its task's number (`words::item_of`), the path task's conversations label names: a task, its conversation's messages and a notice about it are one sidebar row. A route that names no task names no item: the view answers an empty item, and the app files no sidebar row for it. The notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 
 ## What its view reads again
 

@@ -2282,7 +2282,8 @@ methods! {
     WatchItemAsks, "host.items", (), ItemAsk;
     /// `host.item`: the item a `host.items` ask's route belongs to, in `host.showing`'s grammar. For
     /// a place a conversation sits at, it is the path that place's program names in its
-    /// conversations label, the item a notice about the place is filed under.
+    /// conversations label, the item a notice about the place is filed under. A route that names
+    /// none of the program's items is answered with an empty item.
     AnswerItem, "host.item", ItemIs, ();
     /// `notify.about`: `notify.post` of a notice that names the item it is about; a notifier posts with it where `host.hosted` lists it, and with `notify.post` elsewhere.
     NotifyPostAbout, "notify.about", NoticeAbout, Delivery;
@@ -2378,6 +2379,10 @@ methods! {
     WatchReadParts, "host.read_parts", Vec<ReadPart>, Vec<PartRead>;
     StartReadDisplay, "host.start_read_display", Vec<ReadStart>, ();
     SlotOldestUnread, "slot.oldest_unread", SlotItem, Option<String>;
+    WatchSlotItemed, "slot.itemed", (), SlotListed;
+    SlotItemsOf, "slot.items_of", TitleAsk, ItemsOf;
+    WatchItemsOfAsks, "notify.items_of", (), TitleAsked;
+    AnswerItemsOf, "notify.item_of", ItemsOfAnswer, ();
 }
 
 /// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.
@@ -3080,6 +3085,48 @@ pub struct EndedAnswer {
     pub items: Vec<String>,
 }
 
+/// An item of a `slot.items_of`: asked addresses, each with the item of its program it belongs to.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ItemsOf {
+    pub rows: Vec<ItemOf>,
+}
+/// One asked address and the item it belongs to, in `host.showing`'s grammar: empty when the address is none of the program's items.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ItemOf {
+    pub address: String,
+    pub item: String,
+}
+/// A notifier's answer to a `notify.items_of` ask: every address it asked, each with its item.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ItemsOfAnswer {
+    pub ask: u64,
+    pub rows: Vec<ItemOf>,
+}
+
+impl ItemsOfAnswer {
+    pub fn to(asked: &TitleAsked, item_of: &dyn Fn(&str) -> String) -> Option<Self> {
+        let TitleAsked::Open { ask, items } = asked else {
+            return None;
+        };
+        let rows = (items.iter())
+            .map(|address| ItemOf {
+                address: address.clone(),
+                item: item_of(address),
+            })
+            .collect();
+        Some(Self { ask: *ask, rows })
+    }
+}
+
 /// A notifier's open ending asks, each with its items and those it told have ended.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EndingAsks {
@@ -3595,6 +3642,32 @@ mod tests {
         asks.heard(TitleAsked::Closed { ask: 1 });
         asks.heard(TitleAsked::Closed { ask: 2 });
         assert!(asks.is_empty());
+    }
+
+    #[test]
+    fn an_items_of_ask_is_answered_whole_as_it_opens_and_not_as_it_closes() {
+        let item_of = |address: &str| match address.split_once('/') {
+            Some((page, _)) => page.to_owned(),
+            None if address == "room" => String::new(),
+            None => address.to_owned(),
+        };
+        let opened = TitleAsked::Open {
+            ask: 4,
+            items: vec!["7/2".into(), "7".into(), "room".into()],
+        };
+        let belongs = |address: &str, item: &str| ItemOf {
+            address: address.into(),
+            item: item.into(),
+        };
+        assert_eq!(
+            ItemsOfAnswer::to(&opened, &item_of),
+            Some(ItemsOfAnswer {
+                ask: 4,
+                rows: vec![belongs("7/2", "7"), belongs("7", "7"), belongs("room", "")],
+            })
+        );
+        let closed = TitleAsked::Closed { ask: 4 };
+        assert_eq!(ItemsOfAnswer::to(&closed, &item_of), None);
     }
 
     #[test]

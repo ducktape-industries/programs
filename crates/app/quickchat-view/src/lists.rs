@@ -1,11 +1,11 @@
 //! Quickchat's notifier: it posts no notices, and answers `notify.lists` with the reader's
 //! quickchats newest first and `notify.titles` with the titles asked, reading both again whenever
-//! quickchat writes.
+//! quickchat writes, and `notify.items_of` with the quickchat each asked address belongs to.
 use std::collections::BTreeMap;
 
 use view::methods::{
-    AnswerList, AnswerTitles, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
-    WatchTitleAsks, refusal,
+    AnswerItemsOf, AnswerList, AnswerTitles, HostSession, ItemsOfAnswer, ListAsks, ListRow,
+    TitleAsks, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, Task};
@@ -65,6 +65,18 @@ impl Notifier for QuickchatLists {
             Err(refused) => cx
                 .host()
                 .log(format!("Quickchat: the title asks refused: {refused}")),
+        })
+        .detach();
+        cx.follow::<WatchItemsOfAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                if let Some(answer) = ItemsOfAnswer::to(&asked, &crate::words::item_of) {
+                    cx.host().notify::<AnswerItemsOf>(answer);
+                }
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx
+                .host()
+                .log(format!("Quickchat: the item asks refused: {refused}")),
         })
         .detach();
         cx.follow::<Changes<quickchat::Quickchat>>((), |lists, change, cx| match change {

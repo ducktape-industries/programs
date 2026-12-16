@@ -569,3 +569,27 @@ fn the_host_asking_a_routes_item_hears_its_quickchat() {
     let expected = [(1, "7"), (2, "7"), (3, "")].map(|(ask, item)| (ask, item.to_owned()));
     assert_eq!(items, expected);
 }
+
+#[test]
+fn the_notifier_tells_the_quickchat_each_asked_address_belongs_to() {
+    let mut notifier = TestNotifier::<QuickchatLists>::new();
+    let host = notifier.host();
+    let asks = host.stream::<view::methods::WatchItemsOfAsks>();
+    notifier.start();
+    asks.send(TitleAsked::Open {
+        ask: 5,
+        items: vec!["7/12".into(), "room/7".into()],
+    });
+    notifier.run_until_parked();
+    let belongs = |address: &str, item: &str| view::methods::ItemOf {
+        address: address.into(),
+        item: item.into(),
+    };
+    assert_eq!(
+        host.requests::<view::methods::AnswerItemsOf>(),
+        [view::methods::ItemsOfAnswer {
+            ask: 5,
+            rows: vec![belongs("7/12", "7"), belongs("room/7", "")],
+        }]
+    );
+}

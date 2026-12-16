@@ -823,8 +823,8 @@ fn taken_target(route: &str) -> Option<crate::edit::Target> {
     }
 }
 
-fn item_of(route: &str) -> String {
-    target_of_route(route).map_or_else(|| route.to_owned(), |target| target.page().to_string())
+pub(crate) fn item_of(route: &str) -> String {
+    target_of_route(route).map_or_else(String::new, |target| target.page().to_string())
 }
 
 #[cfg(test)]
@@ -1469,8 +1469,8 @@ mod tests {
             .into_iter()
             .map(|answer| (answer.ask, answer.item))
             .collect();
-        let expected = [(3, "1"), (4, "1"), (5, "1"), (6, "elsewhere")]
-            .map(|(ask, item)| (ask, item.to_owned()));
+        let expected =
+            [(3, "1"), (4, "1"), (5, "1"), (6, "")].map(|(ask, item)| (ask, item.to_owned()));
         assert_eq!(items, expected);
     }
 

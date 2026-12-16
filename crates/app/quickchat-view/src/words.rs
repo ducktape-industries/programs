@@ -25,7 +25,7 @@ pub fn route_of(route: &str) -> Option<u64> {
 }
 
 pub fn item_of(route: &str) -> String {
-    route_of(route).map_or_else(|| route.to_owned(), |quickchat| quickchat.to_string())
+    route_of(route).map_or_else(String::new, |quickchat| quickchat.to_string())
 }
 
 pub fn agent(account: u64, name: Option<&str>) -> String {
@@ -66,7 +66,13 @@ mod tests {
         for route in ["7", "/7", "7/12", "quickchat:7/12"] {
             assert_eq!(item_of(route), "7", "{route}");
         }
-        assert_eq!(item_of(""), "");
+    }
+
+    #[test]
+    fn a_route_to_no_quickchat_names_no_item() {
+        for route in ["", "room/7", "channel-1"] {
+            assert_eq!(item_of(route), "", "{route}");
+        }
     }
 }
 
