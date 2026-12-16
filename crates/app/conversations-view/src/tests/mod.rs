@@ -21,6 +21,7 @@ mod gates;
 mod held;
 mod linear;
 mod phone;
+mod role_vote;
 mod send;
 mod threads;
 mod titles;

@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 # `abi::hex` is how a key reaches the screen.
 abi.workspace = true
 view = { path = "../../sdk/view" }
+vote-view = { path = "../../sdk/vote-view" }
 # who operates a node (an agent's manager) and the roster a change names
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }

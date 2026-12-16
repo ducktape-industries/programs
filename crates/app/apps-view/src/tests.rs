@@ -146,6 +146,55 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
         .handle::<Submit<Programs>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host()
+        .handle::<ChainTx>(|_| Ok(Some(vote_result(Outcome::Applied { output: vec![] }))));
+}
+
+fn vote_result(change: Outcome) -> Located {
+    let reply = Receipt {
+        program: valset::PROGRAM.into(),
+        outcome: Outcome::Applied { output: vec![] },
+        events: vec![],
+        nested: vec![],
+    };
+    let role = Receipt {
+        program: programs::PROGRAM.into(),
+        outcome: change,
+        ..reply.clone()
+    };
+    let vote = Receipt {
+        program: valset::PROGRAM.into(),
+        outcome: Outcome::Applied {
+            output: abi::encode(&valset::Voted::Enacted),
+        },
+        events: vec![],
+        nested: vec![role, reply],
+    };
+    Located {
+        tx: Tx {
+            target: valset::PROGRAM.into(),
+            receipt: Some(vote),
+            ..Tx::default()
+        },
+        ..Located::default()
+    }
+}
+
+#[test]
+fn a_refused_dependency_stops_the_install_and_reports_the_programs_reason() {
+    let mut cx = opened(true, Some(Holder::Account(21)), false);
+    cx.host().handle::<ChainTx>(|_| {
+        Ok(Some(vote_result(Outcome::Rejected(Error::new(
+            "changed",
+            "code moved",
+        )))))
+    });
+    cx.simulate_click("app-ducktape-industries/town");
+    cx.run_until_parked();
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+    assert!(cx.texts().iter().any(|text| text.contains("code moved")));
 }
 
 fn added_by_name(namespace: Option<Holder>, app: &str) -> Vec<programs::Op> {

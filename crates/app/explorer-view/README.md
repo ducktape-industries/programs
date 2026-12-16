@@ -2,6 +2,9 @@
 
 See the [members-view contract](../members-view/README.md) for the shared SDK or view contract.
 
+The Programs page distinguishes a pending vote from a passed one. For a passed role vote it
+reports the result of the change itself, including a refusal and the reason the program gave.
+
 ## Send an op
 
 A program's page has **Send an op**: any op of that program, signed by the

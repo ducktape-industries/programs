@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 # `abi::hex` is how a code blob id reaches the screen.
 abi.workspace = true
 view = { path = "../../sdk/view" }
+vote-view = { path = "../../sdk/vote-view" }
 # mints the `duck://<chain>/explorer/…` link a page copies
 ducklink = { path = "../../sdk/ducklink" }
 # The system programs the explorer asks: accounts, validators, the roster.

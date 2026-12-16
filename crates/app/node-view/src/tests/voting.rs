@@ -106,6 +106,27 @@ fn sheet_over(
             needed: needed.max(2),
         })))
     });
+    cx.host().handle::<ChainTx>(move |_| {
+        let vote = Receipt {
+            program: valset::PROGRAM.into(),
+            outcome: Outcome::Applied {
+                output: abi::encode(&Voted::Counted {
+                    votes: 1,
+                    needed: needed.max(2),
+                }),
+            },
+            events: vec![],
+            nested: vec![],
+        };
+        Ok(Some(Located {
+            tx: Tx {
+                target: valset::PROGRAM.into(),
+                receipt: Some(vote),
+                ..Tx::default()
+            },
+            ..Located::default()
+        }))
+    });
     let session = cx.host().stream::<HostSession>();
     let nodes = cx.open::<Nodes>();
     session.send(Session {

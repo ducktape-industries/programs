@@ -19,6 +19,9 @@ first asks the host to put their code, as the catalog offered it, from the node'
   where the reader's key has a voice (valset `Voices`);
 - else not at all: the page says whose it is to add.
 
+If a role vote is still gathering votes, the operation was refused or its result cannot be
+confirmed, the page says so and stops before scheduling the next app.
+
 A holder read the node refuses (a programs without `Namespace`) shows under Adding, not over the
 shelf.
 

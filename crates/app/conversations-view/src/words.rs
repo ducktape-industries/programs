@@ -71,6 +71,10 @@ pub(crate) fn answers_unread(why: &str) -> String {
     format!("Who answered is not read: {why}")
 }
 
+pub(crate) fn approved_vote(result: &str, frame: &str) -> String {
+    format!("{APPROVED}{result} (frame {frame})")
+}
+
 pub(crate) fn approved_applied(frame: &str) -> String {
     format!("{APPROVED}applied (frame {frame})")
 }

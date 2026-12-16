@@ -340,6 +340,7 @@ dependencies = [
  "serde",
  "valset",
  "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -1730,7 +1731,9 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+ "valset",
  "view",
+ "vote-view",
  "words",
  "working-view",
 ]
@@ -2696,6 +2699,7 @@ dependencies = [
  "serde_json",
  "valset",
  "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -5254,6 +5258,7 @@ dependencies = [
  "serde_json",
  "valset",
  "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -8501,6 +8506,16 @@ dependencies = [
  "view-gpui",
  "view-wire",
  "wasmparser 0.251.0",
+]
+
+[[package]]
+name = "vote-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "futures",
+ "valset-contract",
+ "view",
 ]
 
 [[package]]

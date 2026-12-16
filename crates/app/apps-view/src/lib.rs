@@ -5,7 +5,7 @@ use programs::{Change, Holder, NOTICE, Programs};
 use serde::{Deserialize, Serialize};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogAsk, CatalogCode, CatalogPut, Offered};
-use view::methods::{ChainCatalog, Changes, HostSession, OpCatalogPut, Session, Submit, Submitted};
+use view::methods::{ChainCatalog, Changes, HostSession, OpCatalogPut, Session, Submit};
 use view::prelude::*;
 
 #[cfg(test)]
@@ -178,8 +178,7 @@ impl Apps {
         let work = async move {
             host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
             for (change, way) in steps {
-                let answer = schedule(&host, change, way).await;
-                if let Some(problem) = design::failure(&answer) {
+                if let Some(problem) = schedule(&host, change, way).await {
                     return Ok(Some(problem));
                 }
             }
@@ -284,16 +283,21 @@ fn steps(offered: &[Offered], plan: &Plan) -> Result<Vec<(Change, Way)>, String>
     Ok(steps)
 }
 
-async fn schedule(host: &Host, change: Change, way: Way) -> Result<Submitted, Error> {
+async fn schedule(host: &Host, change: Change, way: Way) -> Option<String> {
     let op = op(change, way);
     match way {
-        Way::Held => host.ask::<Submit<Programs>>(op).await,
+        Way::Held => design::failure(&host.ask::<Submit<Programs>>(op).await),
         Way::Vote => {
             let motion = Motion::Role {
                 role: abi::role::PROGRAMS.into(),
                 op: abi::encode(&op),
             };
-            host.ask::<Submit<Valset>>(valset::Op::Vote(motion)).await
+            let sent = host.ask::<Submit<Valset>>(valset::Op::Vote(motion)).await;
+            match vote_view::submitted(host, sent).await {
+                Ok(vote_view::RoleVote::Applied) => None,
+                Ok(waiting) => Some(waiting.message()),
+                Err(problem) => Some(problem),
+            }
         }
     }
 }

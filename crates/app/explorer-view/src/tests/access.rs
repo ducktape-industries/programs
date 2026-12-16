@@ -44,7 +44,8 @@ fn reader_on(
     block_ms: u64,
 ) -> TestAppContext {
     let mut cx = TestAppContext::new();
-    node(&mut cx, Rc::new(RefCell::new(12)));
+    let tip = Rc::new(RefCell::new(12));
+    node(&mut cx, tip.clone());
     cx.host().handle::<ChainStatus>(move |()| {
         Ok(NodeStatus {
             block_time_ms: block_ms,
@@ -78,6 +79,26 @@ fn reader_on(
             votes: 1,
             needed: 2,
         })))
+    });
+    cx.host().handle::<ChainTx>(move |ask| {
+        if ask.tx != TxRef::Hash([0; 32]) {
+            return Ok(located(&chain(*tip.borrow()), ask));
+        }
+        let mut vote = receipt(valset::PROGRAM, None, vec![]);
+        vote.outcome = Outcome::Applied {
+            output: abi::encode(&Voted::Counted {
+                votes: 1,
+                needed: 2,
+            }),
+        };
+        Ok(Some(Located {
+            tx: Tx {
+                target: valset::PROGRAM.into(),
+                receipt: Some(vote),
+                ..Tx::default()
+            },
+            ..Located::default()
+        }))
     });
     let session = cx.host().stream::<HostSession>();
     cx.open::<Explorer>();

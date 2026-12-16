@@ -5,8 +5,7 @@
 //! app's confirm card is the yes for every op; nothing here asks again.
 //! The forms' ops are built by pure functions, each a unit test.
 use programs::{Change, NOTICE, Pending, Programs, Scheduled};
-use valset::{Motion, Valset, Voted};
-use view::methods::Submitted;
+use valset::{Motion, Valset};
 use view::prelude::*;
 
 use crate::Explorer;
@@ -402,42 +401,44 @@ impl Explorer {
         self.acting.busy = true;
         self.note = None;
         let title = programs::describe(&op).title;
-        let landed =
-            move |view: &mut Self, answer: Result<Submitted, Error>, cx: &mut Context<Self>| {
-                view.landed(path, &title, answer, cx)
+        let host = cx.host();
+        let send = async move {
+            let outcome = match path {
+                Path::Account => {
+                    let answer = host.ask::<Submit<Programs>>(op).await;
+                    match design::failure(&answer) {
+                        Some(problem) => Err(problem),
+                        None => Ok(format!("Sent to the programs role: {title}.")),
+                    }
+                }
+                Path::Vote => {
+                    let motion = Motion::Role {
+                        role: abi::role::PROGRAMS.into(),
+                        op: abi::encode(&op),
+                    };
+                    let answer = host.ask::<Submit<Valset>>(valset::Op::Vote(motion)).await;
+                    vote_view::submitted(&host, answer)
+                        .await
+                        .map(|vote| format!("{}: {title}.", vote.message()))
+                }
             };
-        match path {
-            Path::Account => {
-                let ask = cx.host().ask::<Submit<Programs>>(op);
-                cx.land(ask, landed).detach();
-            }
-            Path::Vote => {
-                let motion = Motion::Role {
-                    role: abi::role::PROGRAMS.into(),
-                    op: abi::encode(&op),
-                };
-                let ask = cx.host().ask::<Submit<Valset>>(valset::Op::Vote(motion));
-                cx.land(ask, landed).detach();
-            }
-        }
+            Ok(outcome)
+        };
+        cx.land(send, Self::landed).detach();
         cx.notify();
     }
 
-    fn landed(
-        &mut self,
-        path: Path,
-        title: &str,
-        answer: Result<Submitted, Error>,
-        cx: &mut Context<Self>,
-    ) {
+    fn landed(&mut self, answer: Result<Result<String, String>, Error>, cx: &mut Context<Self>) {
         self.acting.busy = false;
-        let Some(problem) = design::failure(&answer) else {
-            if let Ok(Submitted::Applied { output, .. }) = answer {
+        let problem = match answer {
+            Ok(Ok(message)) => {
                 self.acting.form = None;
-                self.note = Some(Note::Sent(applied_op_description(path, &output, title)));
+                self.note = Some(Note::Sent(message));
+                cx.notify();
+                return;
             }
-            cx.notify();
-            return;
+            Ok(Err(problem)) => problem,
+            Err(error) => design::sentence(&error),
         };
         match &mut self.acting.form {
             Some(form) => form.problem = Some(Problem::whole(problem)),
@@ -473,17 +474,6 @@ impl Network {
         self.roles
             .as_ref()
             .is_some_and(|roles| programs::role_bound(roles, name))
-    }
-}
-
-fn applied_op_description(path: Path, output: &[u8], title: &str) -> String {
-    match (path, abi::decode::<Voted>(output)) {
-        (Path::Account, _) => format!("Sent to the programs role: {title}."),
-        (Path::Vote, Ok(Voted::Enacted)) => format!("Enacted: {title}."),
-        (Path::Vote, Ok(Voted::Counted { votes, needed })) => {
-            format!("Vote counted, {votes} of {needed}: {title}.")
-        }
-        (Path::Vote, Err(_)) => format!("Voted: {title}."),
     }
 }
 

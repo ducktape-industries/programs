@@ -379,7 +379,13 @@ impl Conversation {
         let Some(card) = self.card_at(pane, seq) else {
             return;
         };
-        let Read::Op { target, bytes, .. } = card.read else {
+        let Read::Op {
+            target,
+            bytes,
+            role,
+            ..
+        } = card.read
+        else {
             return;
         };
         if card.offer != (Offer::Open { sending: false }) {
@@ -387,13 +393,23 @@ impl Conversation {
         }
         let place = (self.room_id(), seq);
         self.set_mine(&place, Mine::Sending);
-        let call = Call {
+        let is_vote = role.is_some() || vote_view::is_role_vote(&target, &bytes);
+        let voter = is_vote.then(|| target.clone());
+        let host = cx.host();
+        let ask = host.ask::<NamedSubmit>(Call {
             target,
             body: bytes,
+        });
+        let result = async move {
+            let sent = ask.await?;
+            Ok(approval_reply(&host, voter.as_deref(), sent).await)
         };
-        let ask = cx.host().ask::<NamedSubmit>(call);
-        cx.land(ask, move |chat, answer, cx| {
-            chat.proposal_sent(place, answer, cx)
+        cx.land(result, move |chat, answer, cx| match answer {
+            Ok(said) => chat.post_outcome(place, said, cx),
+            Err(refusal) => {
+                chat.set_mine(&place, Mine::Unsent(design::sentence(&refusal)));
+                cx.notify();
+            }
         })
         .detach();
         cx.notify();
@@ -417,27 +433,6 @@ impl Conversation {
         let mine = (self.proposals.answering.get(&place)).map(|answering| answering.mine.clone());
         let Some(Mine::Unposted { said, .. }) = mine else {
             return;
-        };
-        self.post_outcome(place, said, cx);
-    }
-
-    fn proposal_sent(
-        &mut self,
-        place: (String, u64),
-        answer: Result<Submitted, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let said = match answer {
-            Ok(Submitted::Applied { frame, .. }) => words::approved_applied(&abi::hex(&frame)),
-            Ok(Submitted::Refused { refusal, .. }) => {
-                words::approved_refused(&design::sentence(&refusal))
-            }
-            Ok(Submitted::InDoubt { frame, .. }) => words::approved_in_doubt(&abi::hex(&frame)),
-            Err(refusal) => {
-                self.set_mine(&place, Mine::Unsent(design::sentence(&refusal)));
-                cx.notify();
-                return;
-            }
         };
         self.post_outcome(place, said, cx);
     }
@@ -477,6 +472,20 @@ impl Conversation {
     }
 }
 
+pub(crate) async fn approval_reply(host: &Host, voter: Option<&str>, sent: Submitted) -> String {
+    match sent {
+        Submitted::Applied { frame, until, .. } => match voter {
+            Some(voter) => {
+                let vote = vote_view::resolve(host, voter, frame, until).await;
+                words::approved_vote(&vote.message(), &abi::hex(&frame))
+            }
+            None => words::approved_applied(&abi::hex(&frame)),
+        },
+        Submitted::Refused { refusal, .. } => words::approved_refused(&design::sentence(&refusal)),
+        Submitted::InDoubt { frame, .. } => words::approved_in_doubt(&abi::hex(&frame)),
+    }
+}
+
 async fn read_op(host: &Host, proposed: Proposed) -> Read {
     proposal(host, proposed).await.unwrap_or_else(Read::Unread)
 }
@@ -509,12 +518,8 @@ async fn proposal(host: &Host, proposed: Proposed) -> Result<Read, String> {
     let (role, target, bytes) = match vote {
         None => (None, program.clone(), bytes),
         Some((role, voter)) => {
-            let carried = serde_json::json!({ "role": role, "op": abi::hex(&bytes) });
-            let vote = serde_json::json!({ "vote": { "role": carried } });
             let interface = crate::program_schema::read(host, &voter).await?;
-            let vote = interface
-                .encode_op(&vote)
-                .map_err(|fault| fault.to_string())?;
+            let vote = role_vote(&interface, &role, &bytes)?;
             (Some(role), voter, vote)
         }
     };
@@ -526,6 +531,18 @@ async fn proposal(host: &Host, proposed: Proposed) -> Result<Read, String> {
         said,
         why,
     })
+}
+
+pub(crate) fn role_vote(
+    interface: &Interface,
+    role: &str,
+    bytes: &[u8],
+) -> Result<Vec<u8>, String> {
+    let carried = serde_json::json!({ "role": role, "op": abi::hex(bytes) });
+    let vote = serde_json::json!({ "vote": { "role": carried } });
+    interface
+        .encode_op(&vote)
+        .map_err(|fault| fault.to_string())
 }
 
 async fn voters(host: &Host, role: &str) -> Result<(String, String), String> {

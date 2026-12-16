@@ -485,7 +485,10 @@ key (`env.signer()`); every other origin is refused.
   gone, so a vote never enacts it again. A motion passes at `n - (n-1)/3`
   of the current validators; a voter no longer a validator is dropped at
   the tally. The output is `Voted::Counted { votes, needed }` or
-  `Voted::Enacted`. Removing a member clears the open motions that name it,
+  `Voted::Enacted`. For `Role`, enactment means dispatch, not that the role's program
+  accepted the operation. The voting views read that operation's own receipt in the
+  finalized vote transaction, not the validators' reply or a deeper handled error.
+  Removing a member clears the open motions that name it,
   and the last validator is neither demoted nor removed.
 
 The validators role accepts the original `Genesis` or a founding paired with

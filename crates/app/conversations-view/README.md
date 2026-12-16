@@ -215,3 +215,7 @@ link, the frame protocol, the gates and where a post lands. `tests/seeded.rs` an
 `tests/upload.rs` run it over the rig's fake node with the real chat, conversations, files and
 ownership programs: a seeded room read off the chain, a composer post landing, and a posted
 picture every app draws from the one files address.
+
+For a role proposal attachment, Approve sends one vote and answers in the thread with its frame.
+The answer distinguishes votes still needed, a change applied, a refused change with its reason,
+and an unconfirmed result. Posting that answer again never submits the vote again.
