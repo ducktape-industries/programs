@@ -188,6 +188,16 @@ Ours, defined in this crate:
   commands with `draw`), since gpui's paint
   closures cannot cross.
 
+`deferred(element)` draws its child on the view's layer: after everything the
+view draws in place, in `with_priority` order, inside the view's pane.
+`anchored()` inside it places a popup, and a `modal_overlay`'s modal is drawn
+on that layer too. A surface that covers other content of the view goes
+there, never beside that content as a later sibling: the host draws the text
+field that holds the keyboard over what its tree draws in place (app
+`docs/perf/view-draw.md`, Floating fields), so a covering sibling is painted
+under that field. A `deferred`, an `anchored`, a `modal_overlay`'s modal or a
+sheet anywhere in the tree keeps that field in its place, under them.
+
 `artifact(id, link)` delegates presentation and activation to the host. The
 host shows a document card with the filename and actual source program;
 pressing it opens the page in the fenced artifact viewer, a window of its

@@ -161,8 +161,12 @@ fn edge(
     let ticks: Vec<(bool, u8)> = (entries.iter())
         .map(|entry| (read == Some(entry.block), entry.depth))
         .collect();
-    let (shown, over) = match (view.contents.peeks(), view.contents.floats()) {
-        (true, _) => (peek(list(entries, read, cx, k), k), None),
+    let peeking = view.contents.peeks();
+    let (shown, over) = match (peeking, view.contents.floats()) {
+        (true, _) => {
+            let panel = panel("pages-contents-peek", list(entries, read, cx, k), k);
+            (deferred(panel).into_any_element(), None)
+        }
         (false, true) => (
             rail(&ticks, cx, k),
             Some(over(list(entries, read, cx, k), cx, k)),
@@ -185,6 +189,7 @@ fn edge(
     let edge = div()
         .id("pages-contents-edge")
         .h_full()
+        .when(peeking, |edge| edge.w(design::widths::SIDE))
         .occlude()
         .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
         .on_mouse_move(moved)
@@ -240,10 +245,6 @@ fn panel(id: &'static str, list: Stateful<Div>, k: &Kit) -> Stateful<Div> {
         .border_color(theme.border)
         .shadow_md()
         .child(list)
-}
-
-fn peek(list: Stateful<Div>, k: &Kit) -> AnyElement {
-    panel("pages-contents-peek", list, k).into_any_element()
 }
 
 fn over(list: Stateful<Div>, cx: Cx, k: &Kit) -> AnyElement {
@@ -460,6 +461,27 @@ mod tests {
         });
         assert!(cx.find("pages-contents").is_some());
         assert!(!over_the_page(&cx));
+    }
+
+    #[test]
+    fn hovering_draws_contents_above_the_focused_paragraph_without_taking_its_keys() {
+        let mut cx = TestAppContext::new();
+        let pages = opened(&mut cx, 1000.);
+        let field = "pages-block-3";
+        cx.simulate_focus(field);
+        let before = cx.update(&pages, |view, _, _| words_of(view));
+        mouse_moves_on_the_rail(&mut cx);
+        let edge = cx.find("pages-contents-edge").unwrap();
+        assert!(matches!(
+            edge.children(),
+            [Node::Deferred { content, .. }] if content.key() == Some("pages-contents-peek")
+        ));
+        assert!(!over_the_page(&cx));
+        assert_eq!(cx.focused().and_then(Node::key), Some(field));
+        pointer_on_the_rail(&mut cx, false);
+        assert!(!unfolded(&cx));
+        assert_eq!(cx.focused().and_then(Node::key), Some(field));
+        assert_eq!(cx.update(&pages, |view, _, _| words_of(view)), before);
     }
 
     #[test]
