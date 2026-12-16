@@ -54,10 +54,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   as an archived room, an item each time more do. The host opens an ask with that program's
   notifier (`notify.endings`), which tells each asked item that has ended with `notify.ended`, once.
   A host before level 56 refuses it `unknown_request`, and rows then stay as before.
-- `slot.itemed` (level 80): the programs on this network whose notifier answers which of its items
+- `slot.itemed` (level 81): the programs on this network whose notifier answers which of its items
   an address belongs to; a notifier declares it by following `notify.items_of`. A host before
-  level 80 refuses it `unknown_request`, and rows then stay at the address they were written at.
-- `slot.items_of` (level 80): a subscription to the item of one program each of some addresses
+  level 81 refuses it `unknown_request`, and rows then stay at the address they were written at.
+- `slot.items_of` (level 81): a subscription to the item of one program each of some addresses
   belongs to. The host opens an ask with that program's notifier (`notify.items_of`), which
   answers every asked address with `notify.item_of`: the item, as the program's view answers
   `host.item` for the same route, or an empty item for an address that is none of its items. The

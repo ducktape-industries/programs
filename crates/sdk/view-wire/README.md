@@ -6,7 +6,7 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
-At level 80 the sidebar asks each program which of its items an address belongs to.
+At level 81 the sidebar asks each program which of its items an address belongs to.
 `slot.itemed` lists the programs whose notifier answers, an item at subscribe and one
 per change. `slot.items_of` subscribes to one program's answer for some addresses, with
 no pane of that program open. The host hands each ask to that program's notifier
