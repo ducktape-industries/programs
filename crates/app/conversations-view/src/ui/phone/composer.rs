@@ -76,7 +76,7 @@ pub(super) fn band(
         cx,
     );
     let send = press(
-        editable && draft.can_send(),
+        editable && draft.commit_enabled(&key),
         "send".into(),
         &editor_id,
         &handle,

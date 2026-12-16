@@ -163,8 +163,8 @@ impl Conversation {
         self.drafts
             .retain(|key, draft| shown.contains(key) || !spent(key, draft));
         for key in shown {
-            let draft = self.drafts.entry(key).or_default();
-            draft.drawn_as = Some(draft.drawn());
+            let draft = self.drafts.entry(key.clone()).or_default();
+            draft.drawn_as = Some(draft.drawn(&key));
             draft.box_focus.get_or_insert_with(|| cx.focus_handle());
         }
     }

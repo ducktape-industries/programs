@@ -8,6 +8,10 @@ message's seq. The view reads the conversation and writes to it through the conv
 program alone; what the place is, its title and who may write it, the place's own program says
 through the conversations program (`Label`, `Access`).
 
+In a writable composer Send takes a press even before the next frame reflects an edit. Like Enter,
+it checks the draft when invoked, excluding text already sent. A failed attachment or no content
+means nothing is posted. Save on an edit still requires a sendable draft.
+
 ## Framed or in a pane of its own
 
 A view that owns a place (pages-view for a block, chat-view for a room) draws its conversation by

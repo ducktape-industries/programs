@@ -51,7 +51,7 @@ impl Draft {
         let tag = match event {
             Event::Changed(change) => {
                 self.changed(&change);
-                return match self.drawn_as == Some(self.drawn()) {
+                return match self.drawn_as == Some(self.drawn(key)) {
                     true => Outcome::Unchanged,
                     false => Outcome::Updated,
                 };
@@ -466,7 +466,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .bg(theme.background)
         .shadow_md()
     });
-    let sendable = editable && draft.can_send();
+    let sendable = editable && draft.commit_enabled(key);
     if let Some(cancel) = cancel {
         controls = controls.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),

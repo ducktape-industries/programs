@@ -126,7 +126,7 @@ pub struct Draft {
 /// The part of a draft its composer draws, but for the text the host shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drawn {
-    sendable: bool,
+    commit_enabled: bool,
     words: bool,
     typed: Option<(char, String)>,
     highlight: mention_view::Highlight,
@@ -262,9 +262,9 @@ impl Draft {
     }
 
     /// What the composer draws of the draft besides the text the host holds.
-    pub(crate) fn drawn(&self) -> Drawn {
+    pub(crate) fn drawn(&self, key: &str) -> Drawn {
         Drawn {
-            sendable: self.can_send(),
+            commit_enabled: self.commit_enabled(key),
             words: !self.body().is_empty(),
             typed: self.typed(),
             highlight: self.highlight.clone(),
@@ -313,6 +313,10 @@ impl Draft {
                 .flat_map(|piece| edit.cut(*piece))
                 .collect();
         }
+    }
+
+    pub(crate) fn commit_enabled(&self, key: &str) -> bool {
+        !Target::edits(key) || self.can_send()
     }
 
     pub fn can_send(&self) -> bool {

@@ -574,9 +574,6 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
     assert_eq!(draft.submitted.take().unwrap().body, "@A");
 }
 
-/// Enter in the composer sends: the view hears it, the host clears the
-/// field at the revision the draft knew and says so. Send is live while
-/// the draft holds text and dead once it is empty.
 #[test]
 fn enter_sends_and_the_host_clears_the_field() {
     let mut cx = TestAppContext::new();
@@ -590,10 +587,13 @@ fn enter_sends_and_the_host_clears_the_field() {
     });
     let field = wire::ElementIdWire::Name("c/editor".into());
     assert_eq!(replaces(&cx), [(field, 0, 0..5, String::new(), None)]);
-    assert!(
-        clickable(cx.root(), "c/send").is_none(),
-        "nothing left to send"
-    );
+    cx.simulate_click("c/send");
+    view.read(|view| {
+        let actions = view.events.iter().filter(|tag| *tag == "outcome:send");
+        assert_eq!(actions.count(), 1);
+    });
+    let empty_edit = lowered(&Draft::default(), "edit-message", &[]);
+    assert!(clickable(&empty_edit, "edit-message/send").is_none());
 }
 
 /// An `@` whose name no one in the roster has is text: Enter sends it as
