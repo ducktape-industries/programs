@@ -117,7 +117,7 @@ async fn placed(
 impl Agents {
     pub(crate) fn read_stats(&mut self, cx: &mut Context<Self>) {
         let now = self.now.get();
-        let unread = now == 0 || self.screen != Screen::Stats;
+        let unread = now == 0 || self.active_screen() != Screen::Stats;
         if unread {
             return;
         }
@@ -131,7 +131,7 @@ impl Agents {
     }
 
     pub(crate) fn stats_ticked(&mut self, cx: &mut Context<Self>) {
-        if self.screen != Screen::Stats {
+        if self.active_screen() != Screen::Stats {
             return;
         }
         let (_, to) = window(self.now.get(), self.tokens.range);

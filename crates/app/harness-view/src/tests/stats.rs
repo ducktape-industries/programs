@@ -21,9 +21,6 @@ fn the_stats_tab_sums_every_agent_and_lists_the_conversations_failing_now() {
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    assert!(!cx.has_text("Token use"), "the chart moved to Stats");
-    cx.simulate_click("agents-stats");
-    cx.run_until_parked();
     for text in [
         "Stats",
         "Tokens",
@@ -61,6 +58,10 @@ fn the_stats_tab_sums_every_agent_and_lists_the_conversations_failing_now() {
         "a row opens its agent's dashboard: {:?}",
         cx.texts()
     );
+    cx.simulate_click("agent-back");
+    cx.run_until_parked();
+    assert!(cx.has_text("in 7 days"));
+    assert!(cx.has_text("My agents"));
 }
 
 #[test]
@@ -70,6 +71,8 @@ fn the_phone_root_has_agents_and_stats_tabs_and_no_model_budget() {
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
     assert!(!cx.has_text("Model budget"), "{:?}", cx.texts());
+    assert!(cx.has_text("My agents"));
+    assert!(cx.find("stats").is_none());
     cx.simulate_click("agents-tab-stats");
     cx.run_until_parked();
     for text in ["117 tokens a turn", "Failing now · 0"] {
@@ -78,4 +81,22 @@ fn the_phone_root_has_agents_and_stats_tabs_and_no_model_budget() {
     cx.simulate_click("agents-tab-agents");
     cx.run_until_parked();
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_desktop_home_follows_failures_without_opening_a_tab() {
+    let (mut cx, shared) = seated(Net::default(), EDDY);
+    assert!(cx.has_text("Failing now · 0"));
+    shared.borrow_mut().failing.push(failing(7));
+    let failed = Written::FinalError {
+        agent: SCOUT,
+        thread: 7,
+    };
+    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    changes.send(Some(Change {
+        height: 9011,
+        keys: vec![failed.key()],
+    }));
+    cx.run_until_parked();
+    assert!(cx.find("stats-failing-7").is_some());
 }

@@ -27,67 +27,21 @@ pub(super) fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let layout = match super::docked(view) {
+        true => Layout::Docked(view.screen.agent()),
+        false => Layout::Wide(view.me),
+    };
     let body = match waiting("agents", &view.roster, cx, theme, ladder) {
         Some(shown) => shown,
-        None => rows(view, Layout::Wide(view.me), cx, theme, ladder),
+        None => rows(view, layout, cx, theme, ladder),
     };
     div()
         .flex()
         .flex_col()
         .gap(space::BLOCK)
         .child(head(view, cx, theme, ladder))
-        .child(stats_button(
-            design::Kind::Outline,
-            false,
-            cx,
-            theme,
-            ladder,
-        ))
         .child(body)
         .into_any_element()
-}
-
-pub(super) fn pane(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let chosen = match view.screen {
-        Screen::Agent(agent) => Some(agent),
-        _ => None,
-    };
-    let body = match waiting("agents", &view.roster, cx, theme, ladder) {
-        Some(shown) => shown,
-        None => rows(view, Layout::Docked(chosen), cx, theme, ladder),
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::BLOCK)
-        .child(head(view, cx, theme, ladder))
-        .child(stats_button(
-            design::Kind::Quiet,
-            view.screen == Screen::Stats,
-            cx,
-            theme,
-            ladder,
-        ))
-        .child(body)
-        .into_any_element()
-}
-
-fn stats_button(
-    kind: design::Kind,
-    selected: bool,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let stats = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Stats, cx));
-    design::button("agents-stats", "Stats", ladder, theme, stats)
-        .kind(kind)
-        .selected(selected)
 }
 
 fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {

@@ -36,6 +36,8 @@ use setup::SetupDraft;
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
     screen: Screen,
+    #[serde(skip)]
+    desktop: bool,
     draft: Draft,
     #[serde(default)]
     accounts: AccountsDraft,
@@ -420,17 +422,29 @@ impl Render for Agents {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
         self.rem = window.rem_size().into();
+        let previous = self.active_screen();
+        self.desktop = !window.touch();
+        if self.active_screen() != previous {
+            self.read_screen(cx);
+        }
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
-        match window.touch() {
-            true => ui::phone::render(self, cx),
-            false => ui::render(self, cx),
+        match self.desktop {
+            true => ui::render(self, cx),
+            false => ui::phone::render(self, cx),
         }
     }
 }
 
 impl Agents {
+    fn active_screen(&self) -> Screen {
+        match self.screen {
+            Screen::List if self.desktop => Screen::Stats,
+            screen => screen,
+        }
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.read_roster(cx);
         self.read_screen(cx);
@@ -450,7 +464,7 @@ impl Agents {
         if spent {
             self.read_tokens(cx);
         }
-        match self.screen {
+        match self.active_screen() {
             Screen::Agent(agent) | Screen::Part(agent, _) => {
                 let moved = written
                     .iter()
@@ -680,7 +694,7 @@ impl Agents {
 
     fn read_screen(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
-        match self.screen {
+        match self.active_screen() {
             Screen::List => {}
             Screen::Stats => self.read_stats(cx),
             Screen::Create => {

@@ -2,6 +2,14 @@
 
 `harness-view` ships in the harness program. The app renders its view tree.
 
+## Home
+
+On desktop the default and restored list open with Stats. Wide windows put the
+list on the left. Narrow windows stack the two scrolling panes with Stats first.
+Choosing an agent opens its details. Back or pressing the selected row in the
+docked list returns to Stats. On phones the list opens first, with a separate
+Stats tab. Explicit links and restored details keep their destination.
+
 ## Model accounts
 
 `src/accounts.rs` reads the accounts and their order from model, and asks ownership

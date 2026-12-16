@@ -27,7 +27,7 @@ use crate::{Agents, Picture, Screen, State};
 const LIST: f32 = 400.;
 
 pub(crate) fn docked(view: &Agents) -> bool {
-    let beside_the_list = matches!(view.screen, Screen::Stats | Screen::Agent(_));
+    let beside_the_list = matches!(view.active_screen(), Screen::Stats | Screen::Agent(_));
     let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
     beside_the_list && design::docks(view.width, keeps, LIST)
 }
@@ -40,68 +40,51 @@ pub(crate) fn side_width(view: &Agents) -> f32 {
     }
 }
 
-fn split(
-    view: &Agents,
-    side: AnyElement,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    div()
+fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> AnyElement {
+    let panes = div()
+        .id("agents-panes")
         .flex_1()
         .min_h_0()
         .flex()
-        .gap(space::BLOCK)
-        .child(
-            div()
-                .id("agents-list-pane")
-                .w(px(LIST))
-                .flex_none()
-                .overflow_y_scroll()
-                .pr(space::BLOCK)
-                .border_r_1()
-                .border_color(theme.border)
-                .child(list::pane(view, cx, theme, ladder)),
-        )
-        .child(
-            div()
-                .id("agents-side")
-                .flex_1()
-                .min_w_0()
-                .overflow_y_scroll()
-                .mr(-space::BLOCK)
-                .child(side),
-        )
-        .into_any_element()
+        .gap(space::BLOCK);
+    let list = div()
+        .id("agents-list-pane")
+        .overflow_y_scroll()
+        .border_color(theme.border)
+        .child(list);
+    let side = div()
+        .id("agents-side")
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(side);
+    match docked {
+        true => panes
+            .child(list.w(px(LIST)).flex_none().pr(space::BLOCK).border_r_1())
+            .child(side.mr(-space::BLOCK)),
+        false => panes
+            .flex_col()
+            .child(side)
+            .child(list.flex_1().min_h_0().pt(space::BLOCK).border_t_1()),
+    }
+    .into_any_element()
 }
 
 pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
     let docked = docked(view);
-    let screen = match (docked, view.screen) {
-        (true, Screen::Agent(agent)) => {
-            let side = agent::body(view, agent, cx, &theme, ladder);
-            split(view, side, cx, &theme, ladder)
-        }
-        (true, Screen::Stats) => {
-            let side = stats::body(view, cx, &theme, ladder);
-            split(view, side, cx, &theme, ladder)
-        }
-        (_, Screen::List) => list::render(view, cx, &theme, ladder),
-        (_, Screen::Stats) => div()
-            .flex()
-            .flex_col()
-            .gap(space::BLOCK)
-            .child(back("stats-back", "Agents".to_owned(), cx, &theme, ladder))
-            .child(stats::body(view, cx, &theme, ladder))
-            .into_any_element(),
-        (_, Screen::Create) => create::render(view, cx, &theme, ladder),
-        (_, Screen::Agent(agent) | Screen::Part(agent, _)) => {
+    let active = view.active_screen();
+    let panes = docked || active == Screen::Stats;
+    let screen = match active {
+        Screen::List | Screen::Stats => stats::body(view, cx, &theme, ladder),
+        Screen::Create => create::render(view, cx, &theme, ladder),
+        Screen::Agent(agent) | Screen::Part(agent, _) => {
             agent::render(view, agent, cx, &theme, ladder)
         }
-        (_, Screen::Thread(id) | Screen::Usage(id)) => thread::render(view, id, cx, &theme, ladder),
-        (_, Screen::Accounts) => div()
+        Screen::Thread(id) | Screen::Usage(id) => thread::render(view, id, cx, &theme, ladder),
+        Screen::Accounts => div()
             .flex()
             .flex_col()
             .gap(space::BLOCK)
@@ -115,10 +98,17 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
             .child(accounts::section(view, cx, &theme, ladder))
             .into_any_element(),
     };
+    let screen = match panes {
+        true => {
+            let list = list::render(view, cx, &theme, ladder);
+            split(list, screen, docked, &theme)
+        }
+        false => screen,
+    };
     let root = div()
         .id("agents")
         .size_full()
-        .when(!docked, |root| root.overflow_y_scroll())
+        .when(!panes, |root| root.overflow_y_scroll())
         .flex()
         .flex_col()
         .gap(space::BLOCK)

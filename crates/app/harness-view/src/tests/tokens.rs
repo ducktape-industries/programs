@@ -51,8 +51,6 @@ pub(super) fn threads(
 #[test]
 fn stats_charts_token_use_by_agent_by_model_and_one_agents_conversations() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    cx.simulate_click("agents-stats");
-    cx.run_until_parked();
     for text in [
         "Token use",
         "Tokens per hour",

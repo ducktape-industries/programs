@@ -1,10 +1,8 @@
-//! A wide window: the agents listed on the left and the chosen agent or the stats beside them;
-//! the list alone fills the window, and a narrower one keeps its one column.
+//! Desktop home and details on either side of the docking boundary.
 use super::*;
 
 const WIDE: (f32, f32) = (2400., 900.);
 const NARROW: (f32, f32) = (800., 900.);
-const USAGE: &str = "Metrics";
 const TWELVE_HUNDRED: (f32, f32) = (1200., 900.);
 
 fn sized((width, height): (f32, f32)) -> TestAppContext {
@@ -14,60 +12,94 @@ fn sized((width, height): (f32, f32)) -> TestAppContext {
     cx
 }
 
-#[test]
-fn a_wide_window_lists_the_agents_and_draws_no_model_budget() {
-    let cx = sized(WIDE);
-    for text in ["Scout", "Atlas"] {
+fn home(cx: &TestAppContext) {
+    for text in ["Scout", "Atlas", "Failing now · 0", "Token use"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("Model budget"), "{:?}", cx.texts());
-    assert!(!cx.has_text(USAGE), "{:?}", cx.texts());
+    assert!(cx.find("agents-stats").is_none());
+    assert!(cx.find("agents-list-pane").is_some());
+    assert!(cx.find("agent-head").is_none());
+    assert!(!cx.has_text("Model budget"));
 }
 
 #[test]
-fn a_chosen_agent_opens_beside_the_list_and_pressed_again_closes() {
+fn the_chosen_agent_replaces_stats_and_pressing_it_again_returns_home() {
     let mut cx = sized(WIDE);
+    home(&cx);
+    assert!(cx.find("agents-side").is_some());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(cx.has_text(USAGE), "{:?}", cx.texts());
-    assert!(cx.has_text("Atlas"), "the list stays: {:?}", cx.texts());
-    assert!(
-        !cx.has_text("‹ Agents"),
-        "no back beside the list: {:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Metrics"));
+    assert!(cx.has_text("Atlas"));
+    assert!(cx.find("stats").is_none());
+    assert!(cx.find("agents-stats").is_none());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(!cx.has_text(USAGE), "{:?}", cx.texts());
-    assert!(cx.has_text("Atlas"), "{:?}", cx.texts());
+    home(&cx);
 }
 
 #[test]
-fn the_stats_open_beside_the_list() {
-    let mut cx = sized(WIDE);
-    cx.simulate_click("agents-stats");
-    cx.run_until_parked();
-    assert!(cx.has_text("Failing now · 0"), "{:?}", cx.texts());
-    assert!(cx.has_text("Atlas"), "the list stays: {:?}", cx.texts());
-}
-
-#[test]
-fn a_narrower_window_keeps_one_column() {
+fn a_narrow_window_stacks_stats_and_agents_then_opens_one_detail() {
     let mut cx = sized(NARROW);
+    home(&cx);
+    let column = div().flex_col().style().flex_direction;
+    assert_eq!(cx.style("agents-panes").flex_direction, column);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(cx.has_text("‹ Agents"), "{:?}", cx.texts());
+    assert!(cx.has_text("‹ Agents"));
+    assert!(cx.find("agents-mine").is_none());
+    cx.simulate_click("agent-back");
+    cx.run_until_parked();
+    home(&cx);
+    cx.simulate_resize(TWELVE_HUNDRED.0, TWELVE_HUNDRED.1);
+    cx.run_until_parked();
+    home(&cx);
+    assert_ne!(cx.style("agents-panes").flex_direction, column);
 }
 
 #[test]
-fn a_twelve_hundred_point_window_docks_the_agent_beside_the_list() {
+fn restored_home_and_linked_details_keep_their_destinations() {
     let mut cx = sized(TWELVE_HUNDRED);
-    for text in ["Scout", "Atlas"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
+    let saved = cx.snapshot().unwrap();
+    cx.restore::<Agents>(&saved).unwrap();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    home(&cx);
+    let shown = cx.host().requests::<HostShowing>();
+    assert_eq!(shown.last().map(String::as_str), Some(""));
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("{SCOUT}/metrics/7d"));
+    cx.run_until_parked();
+    assert!(cx.has_text("Metrics"));
+    assert!(cx.find("agents-side").is_some());
+    assert!(cx.has_text("Atlas"));
+    cx.simulate_click("agent-back");
+    cx.run_until_parked();
+    home(&cx);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(cx.has_text(USAGE), "{:?}", cx.texts());
-    assert!(cx.has_text("Atlas"), "the list stays: {:?}", cx.texts());
-    assert!(!cx.has_text("‹ Agents"), "{:?}", cx.texts());
+    let detail = cx.snapshot().unwrap();
+    cx.restore::<Agents>(&detail).unwrap();
+    cx.run_until_parked();
+    assert!(cx.find("agent-head").is_some());
+    assert!(cx.find("stats").is_none());
+    cx.host().stream::<HostRoute>().send("stats".to_owned());
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    home(&cx);
+    let shown = cx.host().requests::<HostShowing>();
+    assert_eq!(shown.last().map(String::as_str), Some("stats"));
+    assert_eq!(
+        cx.host().requests::<HostTitle>().last().map(String::as_str),
+        Some("Stats")
+    );
 }
