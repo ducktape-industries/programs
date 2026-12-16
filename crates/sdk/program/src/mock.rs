@@ -650,8 +650,9 @@ impl MockState {
         } else {
             admitted.collect()
         };
-        match range.limit {
-            Some(limit) => ordered.into_iter().take(limit as usize).collect(),
+        let taken_before_the_limit_is_checked = range.limit.map(|limit| limit.max(1) as usize);
+        match taken_before_the_limit_is_checked {
+            Some(entries) => ordered.into_iter().take(entries).collect(),
             None => ordered,
         }
     }
@@ -706,6 +707,7 @@ fn id_of(hash: HashKind, framed: &[u8]) -> Result<BlobId, Error> {
 #[cfg(test)]
 mod tests {
     mod attachment;
+    mod scan;
     use super::*;
     use crate::Program;
 

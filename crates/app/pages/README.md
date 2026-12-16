@@ -267,8 +267,11 @@ or missing page as null.
 ## Opening a comment
 
 A conversation link naming a message opens Discussion at that message. For a block comment,
-the view reads that one message (`MessagesAroundAt`) and looks up its activity row in the
-page conversation (`MessageById`). The two conversations number their messages separately.
+including one opened from a notification, the view selects the requested sequence in the
+block's `MessagesAroundAt` result. It uses that message's ID to find the corresponding
+activity in the page conversation (`MessageById`). A page and its parts share a sequence
+space, but a comment and the activity quoting it are distinct messages. Both links target
+the activity's sequence in Discussion.
 This path needs no live block. The quotation in Discussion still opens the block and its
 comment box through the block's comments link, which names no message.
 

@@ -311,13 +311,13 @@ pub(crate) fn around_place(
     let half = limit / 2;
     let all = MESSAGES.prefix_of(&place.to_owned());
     let at = MESSAGES.key(&(place.to_owned(), seq));
-    let before = Range::new(all.start.clone(), Some(at.clone()))
-        .reverse()
-        .limit(half);
+    let mut rows = Vec::new();
+    if half > 0 {
+        let before = Range::new(all.start, Some(at.clone()));
+        let earlier = MESSAGES.scan(ctx, before.reverse().limit(half))?;
+        rows.extend(earlier.into_iter().rev().map(|(_, row)| row));
+    }
     let from = Range::new(at, all.end).limit(limit - half);
-    let mut rows: Vec<Stored> = (MESSAGES.scan(ctx, before)?.into_iter().rev())
-        .map(|(_, row)| row)
-        .collect();
     rows.extend(MESSAGES.scan(ctx, from)?.into_iter().map(|(_, row)| row));
     Ok(rows)
 }

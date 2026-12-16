@@ -36,7 +36,7 @@ where
         },
     })
     .await?;
-    let Some(source) = rows.first().filter(|row| row.seq == seq) else {
+    let Some(source) = rows.iter().find(|row| row.seq == seq) else {
         return Ok(None);
     };
     let message_id = activity_id(crate::PROGRAM, &source.message_id);

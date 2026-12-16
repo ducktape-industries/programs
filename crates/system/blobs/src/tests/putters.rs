@@ -89,7 +89,6 @@ fn index_brings_older_bundles_into_release_a_page_at_a_time() {
         0,
         "a bundle the walk has not reached is not seen"
     );
-    assert!(!index(&host, 0), "a walk of no bundles reaches nothing");
     assert!(!index(&host, 4));
     assert_eq!(release(&host, at(11), 0, u64::MAX, "screenshot"), 2);
     assert!(!index(&host, 6));

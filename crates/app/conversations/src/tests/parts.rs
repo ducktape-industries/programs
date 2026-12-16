@@ -258,6 +258,9 @@ fn a_places_reads_answer_its_own_rows_among_the_other_places_seqs() {
     };
     talk.ok(&BO, shown_too);
 
+    assert_eq!(around(&talk, at_block("5", None), 4, 1), vec![4]);
+    assert_eq!(around(&talk, at_block("5", None), 5, 1), vec![6]);
+    assert!(around(&talk, at_block("5", None), 8, 1).is_empty());
     assert_eq!(around(&talk, at_block("5", None), 4, 2), vec![2, 4]);
     assert_eq!(around(&talk, at_block("5", None), 4, 10), vec![2, 4, 6, 7]);
     assert_eq!(around(&talk, at_block("6", None), 1, 4), vec![3]);

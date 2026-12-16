@@ -50,3 +50,7 @@ beyond the blob body. These offsets address the body, not the framed blob.
 `MockHost` keeps host-operation counts in `work`: `sets` includes owned sets,
 `deletes` counts delete calls, and `emissions` includes foreign emissions. These
 count calls, including same-value sets, not distinct committed state changes.
+
+`MockHost` answers a scan as the kernel does: it takes an entry before it checks the limit, so a
+scan limited to zero rows still answers the first entry its range admits. A program that wants
+no rows sends no scan.
