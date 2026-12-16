@@ -439,6 +439,34 @@ fn an_agent_creates_an_agent_it_manages() {
 }
 
 #[test]
+fn both_host_envelopes_register_the_same_account_and_never_as_a_public_op() {
+    let store = memory();
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: "publisher/messages".into(),
+    };
+    let payload = abi::encode(&register);
+    assert!(abi::decode::<Op>(&payload).is_err());
+    let signed = env(
+        Origin::Signed(ALICE.to_vec()),
+        Some(Principal::Account(1)),
+        100,
+    );
+    let sent = env(Origin::Program("other".into()), Some(Principal::Root), 100);
+    for caller in [signed, sent] {
+        assert!(::program::execute::<Identity>(&store.exec(caller), &payload).is_err());
+    }
+    assert_eq!(from_program(&store, "publisher/messages").sender, None);
+    ::program::execute::<Identity>(&store.exec(root()), &payload).unwrap();
+    let registered = from_program(&store, "publisher/messages").sender;
+    assert!(matches!(registered, Some(Principal::Account(_))));
+    kernel(&store, register).unwrap();
+    assert_eq!(
+        from_program(&store, "publisher/messages").sender,
+        registered
+    );
+}
+
+#[test]
 fn a_system_account_creates_an_agent_it_manages() {
     let store = memory();
     kernel(

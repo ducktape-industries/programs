@@ -200,15 +200,18 @@ pub fn slug(id: &str) -> String {
     id.replace('/', "-")
 }
 
-/// An execute's payload decoded as `M::Op` (refused as invalid input when it
-/// does not decode), then run; a [`Cause::Reply`] carries no op (the kernel
-/// sends an empty payload) and runs [`Program::reply`] instead.
 pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
-    if let Cause::Reply { id, outcome } = &ctx.env().cause {
+    let env = ctx.env();
+    if let Cause::Reply { id, outcome } = &env.cause {
         return M::reply(ctx, id, outcome);
     }
-    let op = decoded::<M::Op>(&ctx.env().program, "Op", payload)?;
-    M::execute(ctx, op)
+    match decoded::<M::Op>(&env.program, "Op", payload) {
+        Ok(op) => M::execute(ctx, op),
+        Err(error) => match crate::system::ask(&env, payload)? {
+            Some(ask) => M::kernel(ctx, ask),
+            None => Err(error),
+        },
+    }
 }
 
 pub fn hook<M: Program>(ctx: &ExecCtx, record: Record) -> Result<(), Error> {

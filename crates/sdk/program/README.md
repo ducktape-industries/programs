@@ -30,6 +30,8 @@ and the scheduler role's due entries at the end of each block `at` moves past.
 byte; `kernel::error_from`/`refusal_from` convert an error. `examples/counter.rs` is a
 program written with it alone
 
+The host sends kernel asks either as `Kernel` or, before that envelope is active, as a direct system `Execute` holding the role's inner ask. Both reach `Program::kernel`. An ordinary `Op` always goes to `execute`, even from the system. For reserved requests the SDK uses the host-provided origin, sender, cause and role binding. A signed submission or message still decodes as the program’s own `Op`, not a kernel ask.
+
 `MockChain` keeps preparation tickets separately from ordinary reads. `preparations`,
 `answer_preparation`, `ready_preparation` and `refuse_preparation` let a test drive the
 pure byte preparation lifecycle explicitly; ordinary `answer_reads` is unchanged.

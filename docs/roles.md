@@ -12,7 +12,9 @@ ducktape's `blob::contract`. The kernel's own asks (identity's
 `RegisterProgram` and `RenameProgram`, awaits' `Park` and `Close`,
 scheduler's `Ran`, ownership's `Guard`, access's `Check`) reach a program's
 `Program::kernel` and are no variant of its `Op`: no signed frame or program
-sends one, and their tags stay reserved in that `Op`. The programs in
+sends one, and their tags stay reserved in that `Op`. A host using the earlier envelope sends
+that role’s inner ask as `Execute` with the system origin and sender and a direct cause. The SDK
+decodes it by the receiving role and sends it to the same handler as `Kernel`. The programs in
 `crates/system/` are one implementation of each. The scheduler role
 (`scheduler-contract`) is optional: on a network that fills none,
 nothing scheduled runs. The egress role (`egress-contract`) is optional and
