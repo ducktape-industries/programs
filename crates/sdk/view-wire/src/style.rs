@@ -129,6 +129,8 @@ pub struct Interactivity {
     pub focus_within: Option<StyleId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scroll_overlay: Option<ScrollOverlay>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_press_cancel: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

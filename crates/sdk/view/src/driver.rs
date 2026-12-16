@@ -157,6 +157,7 @@ impl<V: View> Driver<V> {
     fn dispatch(&mut self, event: wire::Event) -> Option<Callback<V>> {
         match event {
             wire::Event::Message(handler) => self.route(handler, &()),
+            wire::Event::PressCancel { handler } => self.route(handler, &()),
             wire::Event::Click { handler, event } | wire::Event::AuxClick { handler, event } => {
                 self.route(handler, &gpui::ClickEvent::from(event))
             }

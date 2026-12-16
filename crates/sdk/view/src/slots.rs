@@ -46,6 +46,7 @@ pub(crate) enum Kind {
     CaptureMousePressure,
     MouseMove,
     MouseExit,
+    PressCancel,
     ScrollWheel,
     Pinch,
     CapturePinch,

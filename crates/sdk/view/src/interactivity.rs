@@ -83,6 +83,7 @@ pub(crate) struct Interactions {
     capture_mouse_pressure: Vec<EventListener<gpui::MousePressureEvent>>,
     mouse_move: Vec<EventListener<gpui::MouseMoveEvent>>,
     mouse_exit: Vec<EventListener<gpui::MouseExitEvent>>,
+    press_cancel: Vec<EventListener<()>>,
     scroll_wheel: Vec<EventListener<gpui::ScrollEvent>>,
     pinch: Vec<EventListener<gpui::PinchEvent>>,
     capture_pinch: Vec<EventListener<gpui::PinchEvent>>,
@@ -308,6 +309,14 @@ pub trait InteractiveElement: Sized {
         self.interactivity()
             .interactions()
             .mouse_exit
+            .push(Box::new(listener));
+        self
+    }
+
+    fn on_press_cancel(mut self, listener: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.interactivity()
+            .interactions()
+            .press_cancel
             .push(Box::new(listener));
         self
     }

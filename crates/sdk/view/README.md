@@ -199,6 +199,12 @@ web view then draws the page in place, with no card to press first. The element 
 listeners: reading, reloading and opening belong to the host. Files, blobs and zip members retain their
 existing access checks, and the view must declare `Capability::Artifact`.
 
+A node using `on_aux_click` to start a long press can listen for `on_press_cancel` alongside
+`on_mouse_move` and `on_mouse_up`. Drop the gesture on cancellation and commit only on release.
+When committing a cancelled gesture would be incorrect, offer the long press only on hosts
+whose `Hosted.level` reaches `wire::PRESS_CANCEL_LEVEL`; an earlier host reports a release
+for both outcomes. A fake host cancels with `simulate_press_cancel`.
+
 `embed(id, link)` asks the host for a frame bound to a link (`wire::Node::Embed`): the host
 runs the view that opens `link` in a seat of its own, as a pane would, and draws it in the
 piece's box. The piece's style sets the width and the most height; the inner view's root

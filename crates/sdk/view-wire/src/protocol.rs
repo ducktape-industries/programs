@@ -309,6 +309,9 @@ pub enum Event {
         handler: u32,
         fault: String,
     },
+    PressCancel {
+        handler: u32,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -392,6 +395,7 @@ impl Event {
             Self::Keys { .. } => 27,
             Self::FrameAsked { .. } => crate::FRAME_ASK_LEVEL,
             Self::FrameStopped { .. } => crate::FRAME_STOPPED_LEVEL,
+            Self::PressCancel { .. } => crate::PRESS_CANCEL_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

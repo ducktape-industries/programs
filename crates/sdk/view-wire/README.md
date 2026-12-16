@@ -6,6 +6,12 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At wire level 78 a node handling a long press can supply `Interactivity.on_press_cancel`.
+A platform cancellation then ends that press with `Event::PressCancel` instead of a release.
+A real release, even at the original point, is still `MouseUp`. Without the listener the
+original release path is unchanged. A host before `PRESS_CANCEL_LEVEL` cannot distinguish
+these outcomes for a view: do not start a gesture that requires the distinction there.
+
 At wire level 77 a container can set `Interactivity.scroll_overlay`. The host
 lays it out over the nearest vertical scroll viewport instead of in the
 scrolling content. A flowing frame shares its page's viewport; a separate

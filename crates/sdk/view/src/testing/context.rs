@@ -761,6 +761,11 @@ impl TestAppContext {
         );
         self.run(events);
     }
+    pub fn simulate_press_cancel(&mut self, key: &str) {
+        let chain = self.chain(key);
+        let handler = route(&chain, key, "press cancel", |i| i.on_press_cancel);
+        self.run(vec![Event::PressCancel { handler }]);
+    }
     /// The pointer leaves `key`.
     pub fn simulate_mouse_exit(&mut self, key: &str, event: gpui::MouseExitEvent) {
         let chain = self.chain(key);

@@ -1421,7 +1421,8 @@
                   "backspace"
                 ],
                 "focus_within": 0,
-                "scroll_overlay": "BeforeEnd"
+                "scroll_overlay": "BeforeEnd",
+                "on_press_cancel": 26
               },
               "children": [
                 {
@@ -3194,6 +3195,11 @@
       "FrameStopped": {
         "handler": 25,
         "fault": "out of fuel"
+      }
+    },
+    {
+      "PressCancel": {
+        "handler": 26
       }
     }
   ],

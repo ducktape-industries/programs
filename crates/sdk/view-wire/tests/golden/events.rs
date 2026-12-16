@@ -458,6 +458,7 @@ pub fn every_event() -> Vec<Event> {
             handler: 25,
             fault: "out of fuel".into(),
         },
+        Event::PressCancel { handler: 26 },
     ]
 }
 
@@ -553,6 +554,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::Keys { .. } => "Keys",
         Event::FrameAsked { .. } => "FrameAsked",
         Event::FrameStopped { .. } => "FrameStopped",
+        Event::PressCancel { .. } => "PressCancel",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

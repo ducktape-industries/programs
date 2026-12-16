@@ -1036,6 +1036,8 @@ Event enum
   44 FrameStopped struct
     handler: U32
     fault: Str
+  45 PressCancel struct
+    handler: U32
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1159,6 +1161,7 @@ Interactivity struct
   consumes_own_keys: Seq(Str)
   focus_within: Option(U32)
   scroll_overlay: Option(TypeName("ScrollOverlay"))
+  on_press_cancel: Option(U32)
 Invalid enum
   0 true: Unit
   1 grammar: Unit

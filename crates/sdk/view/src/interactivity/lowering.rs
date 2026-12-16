@@ -145,6 +145,7 @@ impl Interactions {
             ),
             on_mouse_move: route_plain(self.mouse_move, lowering, Kind::MouseMove),
             on_mouse_exit: route_plain(self.mouse_exit, lowering, Kind::MouseExit),
+            on_press_cancel: route_plain(self.press_cancel, lowering, Kind::PressCancel),
             on_scroll_wheel: route_plain(self.scroll_wheel, lowering, Kind::ScrollWheel),
             on_pinch: route_plain(self.pinch, lowering, Kind::Pinch),
             capture_pinch: route_plain(self.capture_pinch, lowering, Kind::CapturePinch),
