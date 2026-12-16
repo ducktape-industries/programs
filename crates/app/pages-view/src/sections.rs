@@ -46,8 +46,23 @@ enum Floating {
     /// Folded to the rail beside the page.
     #[default]
     Closed,
-    /// Open over the page, which takes no press until they close.
+    /// Opened by a press over the page, which takes no press until they close.
     Open,
+    /// Unfolded from the rail over the page while the mouse is on them.
+    Peek,
+    /// Folded by going to a heading while the pointer is still on the rail.
+    Passed,
+}
+
+/// What the contents' place beside the page holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Slot {
+    /// The headings, docked where the margin has room.
+    Docked,
+    /// The rail they fold to where it has not.
+    Rail,
+    /// Nothing: the page has no headings.
+    Empty,
 }
 
 impl Contents {
@@ -87,13 +102,44 @@ impl Contents {
         self.floating = Floating::Closed;
     }
 
+    pub(crate) fn mouse_moved_on_rail(&mut self) -> bool {
+        let unfolds = self.floating == Floating::Closed;
+        if unfolds {
+            self.floating = Floating::Peek;
+        }
+        unfolds
+    }
+
+    pub(crate) fn pointer_left_rail(&mut self) -> bool {
+        let folds = matches!(self.floating, Floating::Peek | Floating::Passed);
+        if folds {
+            self.floating = Floating::Closed;
+        }
+        folds
+    }
+
+    pub(crate) fn went_to_heading(&mut self) {
+        self.floating = match self.floating {
+            Floating::Peek | Floating::Passed => Floating::Passed,
+            Floating::Closed | Floating::Open => Floating::Closed,
+        };
+    }
+
     pub(crate) fn floats(&self) -> bool {
         self.floating == Floating::Open
     }
 
-    pub(crate) fn heard_view(&mut self, top: f32, height: f32) {
+    pub(crate) fn peeks(&self) -> bool {
+        self.floating == Floating::Peek
+    }
+
+    pub(crate) fn heard_view(&mut self, top: f32, height: f32, slot: Slot) {
         self.top = Some(top);
         self.height = Some(height);
+        let rail_gone = slot != Slot::Rail;
+        if rail_gone {
+            self.pointer_left_rail();
+        }
     }
 
     fn shown(&self) -> Option<(f32, f32)> {
@@ -207,7 +253,7 @@ impl Pages {
 
     pub(crate) fn go_to_heading(&mut self, block: BlockId) {
         self.contents.chosen = Some(block);
-        self.contents.close();
+        self.contents.went_to_heading();
         self.reveal_block(block);
     }
 }
@@ -321,7 +367,7 @@ mod tests {
         let doc = headed();
         let entries = contents(&doc.rows);
         let mut contents = Contents::default();
-        contents.heard_view(100., 400.);
+        contents.heard_view(100., 400., Slot::Rail);
         contents.heard_head(1, 2, 150.);
         contents.heard_content(1, 100.);
         assert_eq!(reading(&entries, &contents, 1), Some(2));
@@ -345,5 +391,43 @@ mod tests {
         assert_eq!(reading(&entries, &contents, 1), Some(2));
         contents.heard_content(2, 100.);
         assert!(contents.heads.is_empty());
+    }
+
+    #[test]
+    fn the_mouse_unfolds_folded_contents_only_and_they_fold_when_it_leaves_or_the_rail_goes() {
+        let mut contents = Contents::default();
+        assert!(contents.mouse_moved_on_rail());
+        assert!(contents.peeks());
+        assert!(!contents.mouse_moved_on_rail());
+        contents.went_to_heading();
+        assert!(!contents.peeks());
+        assert!(!contents.mouse_moved_on_rail());
+        assert!(contents.pointer_left_rail());
+        assert!(!contents.pointer_left_rail());
+        assert!(contents.mouse_moved_on_rail());
+        contents.heard_view(0., 400., Slot::Rail);
+        assert!(contents.peeks());
+        contents.heard_view(0., 400., Slot::Docked);
+        assert!(!contents.peeks());
+        assert!(contents.mouse_moved_on_rail());
+        contents.went_to_heading();
+        contents.heard_view(0., 400., Slot::Empty);
+        assert!(contents.mouse_moved_on_rail());
+    }
+
+    #[test]
+    fn pressed_contents_hold_through_the_pointer_and_the_rail_and_a_heading_closes_them() {
+        let mut contents = Contents::default();
+        contents.open();
+        assert!(!contents.mouse_moved_on_rail());
+        assert!(!contents.pointer_left_rail());
+        contents.heard_view(0., 400., Slot::Docked);
+        assert!(contents.floats());
+        assert!(!contents.peeks());
+        contents.went_to_heading();
+        assert!(!contents.floats());
+        assert!(contents.mouse_moved_on_rail());
+        contents.close();
+        assert!(!contents.peeks());
     }
 }
