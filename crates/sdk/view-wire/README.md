@@ -6,6 +6,19 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At level 79 `host.read_parts` watches just the requested conversation paths
+and thread roots (`None` for the timeline). The first snapshot and each
+changed snapshot match the request in length and order. Each part has its
+own optional read position and unread notice count. `display_after` is
+instead the optional starting boundary for new-content marks across that
+conversation. Only `host.start_read_display` establishes a new boundary,
+once per conversation, without reading anything. Subscribing never writes.
+`host.shown` still advances read positions, not the display boundary.
+`slot.oldest_unread` asks for the oldest outstanding original link of one
+slot item. It returns `None` if none remains and does not mark it read.
+Older hosts omit these methods from `host.methods` and refuse them with
+`unknown_request`; the earlier methods and their replies are unchanged.
+
 At wire level 78 a node handling a long press can supply `Interactivity.on_press_cancel`.
 A platform cancellation then ends that press with `Event::PressCancel` instead of a release.
 A real release, even at the original point, is still `MouseUp`. Without the listener the

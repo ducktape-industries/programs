@@ -1037,6 +1037,30 @@ pub struct NoticeCount {
     pub conversation: String,
     pub unread: u32,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ReadPart {
+    pub conversation: String,
+    pub thread: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ReadStart {
+    pub conversation: String,
+    pub display_after: u64,
+}
+
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct PartRead {
+    pub read_to: Option<u64>,
+    pub display_after: Option<u64>,
+    pub unread_notices: u32,
+}
+
 /// One conversation, named by its link path under conversations, read to `read_to`, each thread read to its newest reply seen, and everything at or below `since` read, threads included.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -2351,6 +2375,9 @@ methods! {
     KeyMlsTurn, "key.mls_turn", String, ();
     /// `host.framing`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it and how the embed lays the frame out ([`Framing`]), an item at subscribe and one per change. A view in a pane is handed `Framing::default()`. A host serves it beside `host.framed`. `unknown_request` before.
     FramingGiven, "host.framing", (), Framing;
+    WatchReadParts, "host.read_parts", Vec<ReadPart>, Vec<PartRead>;
+    StartReadDisplay, "host.start_read_display", Vec<ReadStart>, ();
+    SlotOldestUnread, "slot.oldest_unread", SlotItem, Option<String>;
 }
 
 /// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.

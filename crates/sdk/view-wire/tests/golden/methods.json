@@ -2740,6 +2740,40 @@
     }
   },
   {
+    "kind": "host.read_parts",
+    "reply": [
+      {
+        "display_after": 8,
+        "read_to": 14,
+        "unread_notices": 1
+      }
+    ],
+    "request": [
+      {
+        "conversation": "chat/room/engineering",
+        "thread": 9
+      }
+    ]
+  },
+  {
+    "kind": "host.start_read_display",
+    "reply": null,
+    "request": [
+      {
+        "conversation": "chat/room/engineering",
+        "display_after": 8
+      }
+    ]
+  },
+  {
+    "kind": "slot.oldest_unread",
+    "reply": "duck://net/chat/engineering/15",
+    "request": {
+      "item": "engineering",
+      "program": "chat"
+    }
+  },
+  {
     "kind": "host.read_places",
     "reply": {
       "places": [

@@ -49,6 +49,7 @@ host.network_mark None Option<[u8; 32]> -> ()
 host.notice_counts None String -> NoticeCounts
 host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
+host.read_parts None Vec<ReadPart> -> Vec<PartRead>
 host.read_places None String -> ReadPlaces
 host.route None () -> String
 host.screen None () -> Vec<String>
@@ -56,6 +57,7 @@ host.session None () -> Session
 host.show None Place -> ()
 host.showing None String -> ()
 host.shown None ReadPlace -> ()
+host.start_read_display None Vec<ReadStart> -> ()
 host.title None String -> ()
 host.unfloat None () -> ()
 host.visible None () -> bool
@@ -123,6 +125,7 @@ slot.folder_list None FolderAsk -> FolderListing
 slot.folder_listed None () -> SlotListed
 slot.list None ListAsk -> Listing
 slot.listed None () -> SlotListed
+slot.oldest_unread None SlotItem -> Option<String>
 slot.opened None () -> SlotOpened
 slot.rail None () -> SlotRail
 slot.showing None () -> SlotShowing
@@ -401,6 +404,7 @@ Outcome = Enum { tag_width: 1, variants: [(0, "Applied", "Outcome__Applied"), (1
 Outcome__Applied = Struct { fields: NamedFields([("output", "Vec<u8>")]) }
 Outcome__Rejected = Struct { fields: UnnamedFields(["Error"]) }
 Page = Struct { fields: NamedFields([("node_key", "Vec<u8>"), ("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("halo", "HaloPage"), ("peers", "PeerPage"), ("blobs", "BlobTransfers"), ("http", "HttpCounts"), ("egress", "EgressPage")]) }
+PartRead = Struct { fields: NamedFields([("read_to", "Option<u64>"), ("display_after", "Option<u64>"), ("unread_notices", "u32")]) }
 Pasted = Struct { fields: NamedFields([("files", "Vec<Picked>"), ("text", "String")]) }
 Peer = Struct { fields: NamedFields([("key", "Vec<u8>"), ("signed", "Option<u64>")]) }
 PeerObservation = Struct { fields: NamedFields([("status", "Peer"), ("local", "bool"), ("paths", "Option<Vec<PeerPath>>")]) }
@@ -435,8 +439,10 @@ Putting__Held = Struct { fields: UnnamedFields(["Vec<[u8; 32]>"]) }
 Putting__Sent = Struct { fields: UnnamedFields(["u64"]) }
 Queued = Struct { fields: NamedFields([("key", "Vec<u8>"), ("seq", "u64")]) }
 ReadFile = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("len", "u64")]) }
+ReadPart = Struct { fields: NamedFields([("conversation", "String"), ("thread", "Option<u64>")]) }
 ReadPlace = Struct { fields: NamedFields([("conversation", "String"), ("read_to", "u64"), ("threads", "Vec<(u64, u64)>"), ("since", "u64")]) }
 ReadPlaces = Struct { fields: NamedFields([("places", "Vec<ReadPlace>")]) }
+ReadStart = Struct { fields: NamedFields([("conversation", "String"), ("display_after", "u64")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
 Result<Submitted, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Submitted"), (0, "Err", "Error")] }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
@@ -558,11 +564,14 @@ Vec<NoticeAnswer> = Sequence { length_width: 4, length_range: 0..=4294967295, el
 Vec<NoticeCount> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeCount" }
 Vec<Offered> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Offered" }
 Vec<Option<Shows>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Option<Shows>" }
+Vec<PartRead> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PartRead" }
 Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Peer" }
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
+Vec<ReadPart> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPart" }
 Vec<ReadPlace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPlace" }
+Vec<ReadStart> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadStart" }
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
 Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }
 Vec<Session> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Session" }

@@ -1124,6 +1124,31 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::WatchReadParts>(
+            vec![methods::ReadPart {
+                conversation: "chat/room/engineering".into(),
+                thread: Some(9),
+            }],
+            vec![methods::PartRead {
+                read_to: Some(14),
+                display_after: Some(8),
+                unread_notices: 1,
+            }],
+        ),
+        exchange::<methods::StartReadDisplay>(
+            vec![methods::ReadStart {
+                conversation: "chat/room/engineering".into(),
+                display_after: 8,
+            }],
+            (),
+        ),
+        exchange::<methods::SlotOldestUnread>(
+            methods::SlotItem {
+                program: "chat".into(),
+                item: "engineering".into(),
+            },
+            Some("duck://net/chat/engineering/15".into()),
+        ),
         exchange::<methods::WatchReadPlaces>(
             "chat".into(),
             methods::ReadPlaces {
