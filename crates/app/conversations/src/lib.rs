@@ -46,6 +46,7 @@ mod ops;
 mod order;
 mod origin;
 mod parent;
+pub use parent::parent_activity;
 mod previews;
 pub use previews::{message_label, message_preview};
 mod program;

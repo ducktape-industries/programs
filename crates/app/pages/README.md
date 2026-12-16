@@ -264,6 +264,14 @@ Cursors are on chain, so who has read which page through which seq is public.
 `[page, v, n]`) reads as the page's title, and a removed
 or missing page as null.
 
+## Opening a comment
+
+A conversation link naming a message opens Discussion at that message. For a block comment,
+the view reads that one message (`MessagesAroundAt`) and looks up its activity row in the
+page conversation (`MessageById`). The two conversations number their messages separately.
+This path needs no live block. The quotation in Discussion still opens the block and its
+comment box through the block's comments link, which names no message.
+
 ## What its view reads again
 
 The pages view (`crates/app/pages-view`) and its sidebar notifier hold each place's pages once

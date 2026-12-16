@@ -456,7 +456,7 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
                 view.show_side(Side::Discussion, cx)
             });
             let button = close_button("pages-discussion-close", k, close);
-            discussion::panel(view, k, Some(button))
+            discussion::panel(view, cx, k, Some(button))
         }
     };
     let aside = div()

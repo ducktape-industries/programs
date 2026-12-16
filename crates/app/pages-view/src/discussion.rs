@@ -18,11 +18,35 @@ pub(crate) struct Commenters {
 }
 
 #[derive(Default)]
+enum Jump {
+    #[default]
+    Idle,
+    Resolving {
+        _read: Task<()>,
+    },
+    To(u64),
+}
+
+#[derive(Default)]
 pub(crate) struct Talk {
+    jump: Jump,
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
     pub(crate) stored: conversations::view::Stored,
+}
+
+impl Talk {
+    pub(crate) fn cancel_jump(&mut self) {
+        self.jump = Jump::Idle;
+    }
+
+    pub(crate) fn destination(&self) -> Option<u64> {
+        match self.jump {
+            Jump::To(seq) => Some(seq),
+            _ => None,
+        }
+    }
 }
 
 fn name_ends(byte: u8) -> bool {
@@ -388,10 +412,74 @@ impl Pages {
             .map(|editor| editor.by)
     }
 
+    pub(crate) fn open_message(
+        &mut self,
+        page: PageId,
+        block: Option<BlockId>,
+        seq: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(block) = block else {
+            return self.show_message(seq);
+        };
+        let at = pages::discussed::block_address(page, block);
+        let host = cx.host();
+        let read = async move {
+            conversations::parent_activity(at, seq, |q| host.query(q), |q| host.query(q)).await
+        };
+        let task = cx.land(read, |view, result, cx| {
+            view.talk.cancel_jump();
+            match result {
+                Ok(Some(seq)) => view.show_message(seq),
+                Ok(None) => view.note = Some("This comment is not in Discussion".into()),
+                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+            }
+            cx.notify();
+        });
+        self.talk.jump = Jump::Resolving { _read: task };
+    }
+
+    fn show_message(&mut self, seq: u64) {
+        self.side = crate::Side::Discussion;
+        self.talk.jump = Jump::To(seq);
+    }
+
+    pub(crate) fn discussion_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
+        use conversations::frame::{self, LANDED, Landed};
+        use view::methods::{FrameAnswer, FrameAnswering};
+
+        if let Some(ask) = asked.ask {
+            let body = Vec::new();
+            let answer = cx.host().ask::<FrameAnswer>(FrameAnswering { ask, body });
+            cx.spawn(async move |_, _| {
+                let _ = answer.await;
+            })
+            .detach();
+            return;
+        }
+        if asked.kind != LANDED {
+            return;
+        }
+        let Some(landed) = frame::decode::<Landed>(&asked.body) else {
+            return;
+        };
+        let Some(doc) = &self.doc else { return };
+        let here = conversations::Address::of(pages::discussed::resource(doc.page.id));
+        let taken = landed.at == here && self.talk.destination() == Some(landed.seq);
+        if taken {
+            self.talk.cancel_jump();
+            cx.notify();
+        }
+    }
+
     pub(crate) fn embedded_conversation_link(&self, block: Option<BlockId>) -> Option<String> {
         let page = self.doc.as_ref()?.page.id;
         let at = pages::discussed::block_address(page, block.unwrap_or(TITLE));
-        let path = conversations::link::path(&at, None);
+        let seq = match block {
+            None => self.talk.destination(),
+            Some(_) => None,
+        };
+        let path = conversations::link::path(&at, seq);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(&self.chain, conversations::PROGRAM, &path)
     }
@@ -401,6 +489,7 @@ impl Pages {
     }
 
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        self.talk.cancel_jump();
         self.talk.open = (self.talk.open != Some(block)).then_some(block);
         cx.notify();
     }

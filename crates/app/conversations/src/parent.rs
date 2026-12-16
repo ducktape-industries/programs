@@ -8,6 +8,49 @@ use crate::{Address, Block, MsgRow, Notice, Switch};
 
 const ACTIVITY: &str = "activity";
 
+fn activity_id(program: &str, message_id: &str) -> String {
+    crate::namespace::id(program, &format!("parent.{message_id}"))
+}
+
+pub async fn parent_activity<E, F, G>(
+    at: Address,
+    seq: u64,
+    around: impl FnOnce(crate::ask::MessagesAroundAt) -> F,
+    by_id: impl FnOnce(crate::ask::MessageById) -> G,
+) -> Result<Option<u64>, E>
+where
+    F: Future<Output = Result<Vec<MsgRow>, E>>,
+    G: Future<Output = Result<Option<MsgRow>, E>>,
+{
+    let mut parent = at.clone();
+    if parent.anchor.pop().is_none() {
+        return Ok(None);
+    }
+    let rows = around(crate::ask::MessagesAroundAt {
+        at,
+        seq,
+        viewer: Vec::new(),
+        page: crate::PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    })
+    .await?;
+    let Some(source) = rows.first().filter(|row| row.seq == seq) else {
+        return Ok(None);
+    };
+    let message_id = activity_id(crate::PROGRAM, &source.message_id);
+    let activity = by_id(crate::ask::MessageById { message_id }).await?;
+    Ok(activity
+        .filter(|row| row.root_key == parent.root_key())
+        .filter(|row| !row.deleted)
+        .filter(|row| {
+            row.notice()
+                .is_some_and(|note| note.group == source.message_id)
+        })
+        .map(|row| row.seq))
+}
+
 pub(crate) fn tell(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let Some(child) = Address::of_root_key(&row.root_key) else {
         return Ok(());
@@ -33,7 +76,7 @@ pub(crate) fn tell(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
         concerns: Vec::new(),
     };
     let parent = Address::at(child.resource.clone(), above.to_vec());
-    let message_id = crate::namespace::id(&program, &format!("parent.{}", row.message_id));
+    let message_id = activity_id(&program, &row.message_id);
     crate::ops::placed(
         ctx,
         &row.author,

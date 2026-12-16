@@ -806,12 +806,20 @@ fn taken_target(route: &str) -> Option<crate::edit::Target> {
     let page = ducklink::number(&taken.id)?;
     match taken.anchor.first() {
         Some((kind, block)) if kind == pages::discussed::BLOCK => {
-            Some(Target::Comments(page, ducklink::number(block)?))
+            let block = ducklink::number(block)?;
+            Some(match taken.seq {
+                Some(seq) => Target::Message(page, Some(block), seq),
+                None => Target::Comments(page, block),
+            })
         }
         Some((kind, run)) if kind == pages::discussed::RUN => {
             Some(Target::Run(page, ducklink::number(run)?))
         }
-        _ => Some(Target::Page(page)),
+        None => Some(match taken.seq {
+            Some(seq) => Target::Message(page, None, seq),
+            None => Target::Page(page),
+        }),
+        Some(_) => Some(Target::Page(page)),
     }
 }
 
@@ -832,6 +840,8 @@ mod tests {
     use view::testing::TestAppContext;
 
     use crate::{Pages, Side, words};
+
+    mod message_links;
 
     const FRAME: [u8; 32] = [9; 32];
     const UNTIL: u64 = 50;
@@ -1596,7 +1606,7 @@ mod taken_routes {
         let block = || vec![(pages::discussed::BLOCK.to_owned(), "7".to_owned())];
         assert_eq!(
             target_of_route(&marked("42", block(), Some(3))),
-            Some(Target::Comments(42, 7))
+            Some(Target::Message(42, Some(7), 3))
         );
         assert_eq!(
             target_of_route(&marked("42", block(), None)),
@@ -1609,7 +1619,7 @@ mod taken_routes {
         );
         assert_eq!(
             target_of_route(&marked("42", Vec::new(), Some(7))),
-            Some(Target::Page(42))
+            Some(Target::Message(42, None, 7))
         );
         assert_eq!(
             target_of_route(&marked("42", Vec::new(), None)),

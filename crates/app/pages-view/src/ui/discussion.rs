@@ -85,11 +85,16 @@ pub(crate) fn bubble(
     )
 }
 
-pub(crate) fn panel(view: &Pages, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
+pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let head = design::Section::COMPACT.title_bar(words::DISCUSSION, close, &k.ladder, &k.theme);
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
             .given(view.framing())
+            .when(view.talk.destination().is_some(), |frame| {
+                frame.on_ask(
+                    cx.listener(|view: &mut Pages, asked, _, cx| view.discussion_asked(asked, cx)),
+                )
+            })
             .flex_1()
             .min_h_0()
             .w_full()

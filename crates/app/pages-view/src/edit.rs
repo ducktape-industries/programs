@@ -634,6 +634,7 @@ impl Pages {
     }
 
     pub(crate) fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
+        self.talk.cancel_jump();
         self.side = match self.side == side {
             true => Side::None,
             false => side,
@@ -705,6 +706,7 @@ impl Pages {
     }
 
     pub(crate) fn arrive(&mut self, target: Target, cx: &mut Context<Self>) {
+        self.talk.cancel_jump();
         match target {
             Target::Page(_) => {}
             Target::Block(_, block) => self.reveal_block(block),
@@ -712,6 +714,7 @@ impl Pages {
                 self.reveal_block(block);
                 self.show_comments(block);
             }
+            Target::Message(page, block, seq) => self.open_message(page, block, seq, cx),
             Target::Version(_, n) => {
                 self.side = Side::History;
                 self.history_moved(cx);
@@ -735,6 +738,7 @@ pub(crate) enum Target {
     Page(pages::PageId),
     Block(pages::PageId, pages::BlockId),
     Comments(pages::PageId, pages::BlockId),
+    Message(pages::PageId, Option<pages::BlockId>, u64),
     Version(pages::PageId, u64),
     Run(pages::PageId, u64),
 }
@@ -758,6 +762,7 @@ impl Target {
             Target::Page(page)
             | Target::Block(page, _)
             | Target::Comments(page, _)
+            | Target::Message(page, ..)
             | Target::Version(page, _)
             | Target::Run(page, _) => page,
         }
