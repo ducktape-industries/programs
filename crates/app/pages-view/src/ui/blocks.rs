@@ -250,7 +250,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
     let card = (view.talk.open == Some(id))
-        .then(|| super::discussion::bubble(view, id, cx, k))
+        .then(|| super::discussion::bubble(view, id, count, cx, k))
         .flatten();
     let working = working_marks(id, marks, k);
     let under = (!lane_shown(view) & !working.is_empty()).then(|| {
@@ -1346,6 +1346,7 @@ mod tests {
 
 #[cfg(test)]
 mod row_tests {
+    mod comment_box;
     mod panel_heads;
 
     use view::prelude::*;
@@ -2630,7 +2631,7 @@ mod row_tests {
         assert_eq!(
             view::testing::drawn_px(bubble.max_size.height),
             Some(440.),
-            "up to its most, its head included"
+            "up to its most, the close button included"
         );
         let frame = cx.style("pages-bubble-5-frame");
         assert_eq!(

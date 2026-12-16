@@ -16,13 +16,24 @@ pub(crate) fn drag_start(view: &Pages) -> f32 {
         .unwrap_or(COMMENTS_MOST_H)
 }
 
-pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<AnyElement> {
+pub(crate) fn bubble(
+    view: &Pages,
+    block: BlockId,
+    count: usize,
+    cx: Cx,
+    k: &Kit,
+) -> Option<AnyElement> {
     let link = view.embedded_conversation_link(Some(block))?;
     let theme = k.theme;
     let id = |part: &str| ElementId::Name(format!("pages-bubble-{block}{part}").into());
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close_comments(cx));
-    let close = super::close_button(id("-close"), k, close);
-    let head = design::Section::COMPACT.title_bar(words::COMMENTS, Some(close), &k.ladder, &theme);
+    let close = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_end()
+        .pr(space::MD)
+        .child(super::close_button(id("-close"), k, close));
     let frame = view::embed(id("-frame"), link)
         .given(view.framing())
         .min_h_0()
@@ -39,17 +50,18 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
             None => bubble.max_h(px(COMMENTS_MOST_H)),
         })
         .flex()
-        .flex_col()
-        .bg(theme.surface_raised)
+        .bg(theme.background)
         .border_1()
         .border_color(theme.border)
         .rounded_md()
         .overflow_hidden()
         .occlude()
         .role(Role::Group)
-        .aria_label(words::COMMENTS)
-        .child(head)
-        .child(frame);
+        .aria_label(words::COMMENTS);
+    let bubble = match count {
+        0 => bubble.flex_row().child(frame.min_w_0()).child(close),
+        _ => bubble.flex_col().child(close).child(frame),
+    };
     let drawn = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, _| {
         view.comments_drawn_h = Some(f32::from(bounds.size.height));
     });
