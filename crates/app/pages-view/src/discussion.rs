@@ -33,6 +33,7 @@ pub(crate) struct Talk {
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
+    pub(crate) stopped: bool,
     pub(crate) stored: conversations::view::Stored,
 }
 
@@ -484,17 +485,15 @@ impl Pages {
         ducklink::mint(&self.chain, conversations::PROGRAM, &path)
     }
 
-    pub(crate) fn framing(&self) -> Vec<u8> {
-        conversations::frame::encode(&conversations::frame::Given::default())
-    }
-
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
         self.talk.cancel_jump();
+        self.talk.stopped = false;
         self.talk.open = (self.talk.open != Some(block)).then_some(block);
         cx.notify();
     }
 
     pub(crate) fn show_comments(&mut self, block: BlockId) {
+        self.talk.stopped = false;
         self.talk.open = Some(block);
     }
 

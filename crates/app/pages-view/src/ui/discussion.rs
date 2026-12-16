@@ -1,6 +1,7 @@
 //! A page's discussion: a block's conversation, conversations-view in an embed, in a box of the
 //! page's flow right under its block, as tall as it holds up to its most or as the person drags
 //! it; and the side panel at the page's own conversation, where the page's activity is told.
+use conversations::frame::{self, Given};
 use pages::BlockId;
 use view::design::{self, space};
 use view::prelude::*;
@@ -16,28 +17,11 @@ pub(crate) fn drag_start(view: &Pages) -> f32 {
         .unwrap_or(COMMENTS_MOST_H)
 }
 
-pub(crate) fn bubble(
-    view: &Pages,
-    block: BlockId,
-    count: usize,
-    cx: Cx,
-    k: &Kit,
-) -> Option<AnyElement> {
+pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let link = view.embedded_conversation_link(Some(block))?;
     let theme = k.theme;
     let id = |part: &str| ElementId::Name(format!("pages-bubble-{block}{part}").into());
-    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close_comments(cx));
-    let close = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_end()
-        .pr(space::MD)
-        .child(super::close_button(id("-close"), k, close));
-    let frame = view::embed(id("-frame"), link)
-        .given(view.framing())
-        .min_h_0()
-        .w_full();
+    let frame = view::embed(id("-frame"), link).min_h_0().w_full();
     let frame = match view.comments_h {
         Some(_) => frame.flex_1(),
         None => frame.fits().max_h(px(COMMENTS_MOST_H)),
@@ -58,9 +42,35 @@ pub(crate) fn bubble(
         .occlude()
         .role(Role::Group)
         .aria_label(words::COMMENTS);
-    let bubble = match count {
-        0 => bubble.flex_row().child(frame.min_w_0()).child(close),
-        _ => bubble.flex_col().child(close).child(frame),
+    let hears = view.host_frames_hear && !view.talk.stopped;
+    let bubble = if hears {
+        let notice = cx.listener(move |view: &mut Pages, event: &view::FrameAsked, _, cx| {
+            let closes =
+                event.ask.is_none() && event.kind == frame::CLOSE && view.talk.open == Some(block);
+            if closes {
+                view.close_comments(cx);
+            }
+        });
+        let stopped = cx.listener(move |view: &mut Pages, _: &view::FrameStopped, _, cx| {
+            if view.talk.open == Some(block) {
+                view.talk.stopped = true;
+                cx.notify();
+            }
+        });
+        let given = frame::encode(&Given {
+            close_only: true,
+            ..Given::default()
+        });
+        bubble
+            .flex_col()
+            .child(frame.given(given).on_ask(notice).on_stopped(stopped))
+    } else {
+        let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close_comments(cx));
+        bubble
+            .flex_row()
+            .items_center()
+            .child(frame.given(frame::encode(&Given::default())).min_w_0())
+            .child(super::close_button(id("-close"), k, close))
     };
     let drawn = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, _| {
         view.comments_drawn_h = Some(f32::from(bounds.size.height));
@@ -89,7 +99,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
     let head = design::Section::COMPACT.title_bar(words::DISCUSSION, close, &k.ladder, &k.theme);
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
-            .given(view.framing())
+            .given(frame::encode(&Given::default()))
             .when(view.talk.destination().is_some(), |frame| {
                 frame.on_ask(
                     cx.listener(|view: &mut Pages, asked, _, cx| view.discussion_asked(asked, cx)),

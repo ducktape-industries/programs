@@ -218,6 +218,8 @@ pub struct Pages {
     pub(crate) find: Option<find::PageFind>,
     #[serde(skip)]
     pub(crate) host_draws_found: bool,
+    #[serde(skip)]
+    pub(crate) host_frames_hear: bool,
 }
 
 impl Default for Pages {
@@ -283,6 +285,7 @@ impl Default for Pages {
             diagrams: Default::default(),
             find: None,
             host_draws_found: false,
+            host_frames_hear: false,
         }
     }
 }
@@ -314,7 +317,16 @@ impl View for Pages {
         self.watch(cx);
         self.read_tree(cx);
         self.read_names(cx);
-        self.learn_hosted(cx);
+        let hosted = cx.host().hosted();
+        cx.spawn(async move |view, cx| {
+            let Some(hosted) = hosted.await else { return };
+            let _ = view.update(cx, |view, cx| {
+                view.host_draws_found = hosted.draws_found_marks();
+                view.host_frames_hear = hosted.frames_hear();
+                cx.notify();
+            });
+        })
+        .detach();
         if let Some(page) = self.kept {
             self.visit(page, cx);
         }

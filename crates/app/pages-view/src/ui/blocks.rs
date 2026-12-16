@@ -250,7 +250,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
     let card = (view.talk.open == Some(id))
-        .then(|| super::discussion::bubble(view, id, count, cx, k))
+        .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
     let working = working_marks(id, marks, k);
     let under = (!lane_shown(view) & !working.is_empty()).then(|| {
@@ -2466,8 +2466,11 @@ mod row_tests {
                 let given = conversations::frame::decode::<conversations::frame::Given>(&given);
                 assert_eq!(
                     given,
-                    Some(Default::default()),
-                    "the frame is told it is framed"
+                    Some(conversations::frame::Given {
+                        close_only: key.starts_with("pages-bubble-"),
+                        ..Default::default()
+                    }),
+                    "only a block asks for a close button"
                 );
                 Some(link)
             }
@@ -2580,7 +2583,12 @@ mod row_tests {
         assert!(conversation(5).is_some());
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
         assert!(cx.find("pages-discussion-frame").is_none());
-        cx.simulate_click("pages-bubble-5-close");
+        cx.simulate_frame_ask(
+            "pages-bubble-5-frame",
+            None,
+            conversations::frame::CLOSE,
+            Vec::new(),
+        );
         cx.run_until_parked();
         assert!(cx.find("pages-bubble-5").is_none());
     }

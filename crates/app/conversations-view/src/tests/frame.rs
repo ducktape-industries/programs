@@ -781,8 +781,8 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
 #[test]
 fn a_fitting_block_conversation_is_the_tree_view_wire_keeps_for_the_host() {
     let (mut cx, _view, _) = opened();
-    fitting(&mut cx);
-    assert!(cx.find("chat-room-compose").is_some());
+    close_only(&mut cx, FrameLayout::Fit);
+    assert!(cx.find("chat-frame-close").is_some());
     view::testing::assert_tree_kept("conversation-fitting", &cx);
 }
 
@@ -793,8 +793,8 @@ fn a_fitting_block_conversation_longer_than_its_box_is_the_tree_view_wire_keeps_
         .map(|seq| row(seq, 7 + seq % 2, "a comment on the block"))
         .collect();
     let (mut cx, _view, _) = open_on(talk, |_| {});
-    fitting(&mut cx);
-    assert!(cx.find("chat-room-compose").is_some());
+    close_only(&mut cx, FrameLayout::Fit);
+    assert!(cx.find("chat-frame-close").is_some());
     view::testing::assert_tree_kept("conversation-fitting-long", &cx);
 }
 

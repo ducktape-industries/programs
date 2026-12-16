@@ -70,19 +70,6 @@ fn lay(find: &mut PageFind, doc: &Doc) {
 }
 
 impl Pages {
-    pub(crate) fn learn_hosted(&self, cx: Cx) {
-        let hosted = cx.host().hosted();
-        cx.spawn(async move |view, cx| {
-            let hosted = hosted.await;
-            let _ = view.update(cx, |view, cx| {
-                view.host_draws_found =
-                    (hosted.as_ref()).is_some_and(|hosted| hosted.draws_found_marks());
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     pub(crate) fn find_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
         let opens = asks_to_find(window, &event.keystroke) & self.doc.is_some();
         if opens {
