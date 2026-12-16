@@ -90,6 +90,12 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) titles: crate::titles::Titles,
     pub(crate) drafts: BTreeMap<String, Draft>,
+    #[serde(default)]
+    pub(crate) delivery_number: u64,
+    #[serde(skip)]
+    pub(crate) outbox: crate::delivery::Outbox,
+    #[serde(skip)]
+    pub(crate) due: Option<u64>,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,
@@ -326,6 +332,8 @@ pub struct Room {
     pub(crate) threads: BTreeMap<u64, Thread>,
     #[serde(skip)]
     pub(crate) pending: Stamped<Vec<MsgRow>>,
+    #[serde(skip)]
+    pub(crate) indexed: BTreeSet<String>,
     pub(crate) has_older: bool,
     #[serde(default)]
     pub(crate) in_channel: Stamped<BTreeSet<u64>>,

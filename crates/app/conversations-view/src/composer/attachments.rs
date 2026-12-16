@@ -32,14 +32,18 @@ pub struct Waiting {
     pub message_id: Option<String>,
     pub files: Vec<Attaching>,
     pub row: String,
-}
-
-pub struct Carried {
-    pub row: String,
-    pub send: Send,
-    pub files: Vec<Attachment>,
-    pub message: Option<String>,
-    pub target: Target,
+    #[serde(default)]
+    pub stage: crate::delivery::Stage,
+    #[serde(default)]
+    pub owner: view::methods::Session,
+    #[serde(default)]
+    pub call: Option<view::methods::Call>,
+    #[serde(default)]
+    pub number: u64,
+    #[serde(skip)]
+    pub here: bool,
+    #[serde(skip)]
+    pub checking: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,57 +117,6 @@ impl Draft {
             sent: false,
         });
         (self.attached, picked.file, picked.size)
-    }
-
-    // a file of the draft's, not yet sent, is still on its way up
-    pub fn uploading(&self) -> bool {
-        self.attachments
-            .iter()
-            .any(|file| !file.sent && file.landed().is_none())
-    }
-
-    pub fn wait(&mut self, send: Send, target: Target) -> &Waiting {
-        let (files, kept): (Vec<Attaching>, Vec<Attaching>) = std::mem::take(&mut self.attachments)
-            .into_iter()
-            .partition(|file| !file.sent);
-        self.attachments = kept;
-        self.waiting.push(Waiting {
-            row: format!("{}/waiting/{}", target.key(), self.attached),
-            send,
-            target,
-            message_id: self.message_id.take(),
-            files,
-        });
-        self.waiting.last().expect("the send just put to wait")
-    }
-
-    pub fn unwait(&mut self, waiting: Waiting) {
-        self.failed(waiting.send);
-        self.attachments.extend(waiting.files);
-        if self.message_id.is_none() {
-            self.message_id = waiting.message_id;
-        }
-    }
-
-    pub fn carry(&mut self, waiting: Waiting) -> Carried {
-        let files = waiting
-            .files
-            .iter()
-            .filter_map(|file| file.landed().cloned())
-            .collect();
-        let carried = waiting
-            .files
-            .into_iter()
-            .map(|file| Attaching { sent: true, ..file });
-        self.attachments.extend(carried);
-        self.in_flight.push(waiting.send.clone());
-        Carried {
-            row: waiting.row,
-            send: waiting.send,
-            files,
-            message: waiting.message_id,
-            target: waiting.target,
-        }
     }
 
     pub fn file_mut(&mut self, id: u64) -> Option<&mut Attaching> {
@@ -470,7 +423,7 @@ mod tests {
         draft.attach(picked("a.txt", 1));
         assert_eq!(draft.attach(picked("a.txt", 2)), (2, 2, 3));
         assert_eq!(draft.attachments[1].name, "a (2).txt");
-        assert!(draft.can_send() && draft.uploading());
+        assert!(draft.can_send());
         let (asks, outcome) = draft.act("send", "c/editor", &[]);
         assert!(asks.is_empty(), "no text to clear");
         assert_eq!(outcome, Outcome::Action("send".into()));

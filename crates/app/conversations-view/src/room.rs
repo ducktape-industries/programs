@@ -601,6 +601,7 @@ impl Conversation {
     /// program declares it; `None`, a reopened node link, reads everything
     /// again.
     pub(crate) fn changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
+        self.check_deliveries(cx);
         self.quotes_changed(heard, cx);
         if self.names.failed().is_some() {
             self.load_names(cx);
@@ -1993,16 +1994,27 @@ impl Room {
         if let Some(roots) = roots_held_in_a_flat_place {
             self.threads.retain(|root, _| roots.contains(root));
         }
-        let shown = |id: &str, rows: Option<&Stamped<Vec<MsgRow>>>| {
-            rows.is_some_and(|rows| rows.iter().any(|row| row.message_id == id))
+        let shown = |pending: &MsgRow, rows: Option<&Stamped<Vec<MsgRow>>>| {
+            rows.is_some_and(|rows| {
+                rows.iter().any(|row| {
+                    row.message_id == pending.message_id
+                        && row.author == pending.author
+                        && row.root_key == pending.root_key
+                        && row.thread == pending.thread
+                })
+            })
         };
-        let replies: Vec<&Stamped<Vec<MsgRow>>> = (self.threads.values())
-            .filter_map(|t| t.replies.ready())
-            .collect();
         let messages = self.messages.ready();
         self.pending.retain(|p| {
-            !shown(&p.message_id, messages)
-                && !replies.iter().any(|rows| shown(&p.message_id, Some(rows)))
+            let replies = p
+                .thread
+                .and_then(|root| self.threads.get(&root))
+                .and_then(|thread| thread.replies.ready());
+            let indexed = shown(p, messages) || shown(p, replies);
+            if indexed {
+                self.indexed.insert(p.message_id.clone());
+            }
+            !indexed
         });
         let held: BTreeSet<u64> = self.held_rows().map(|row| row.seq).collect();
         self.keep_only(&held);

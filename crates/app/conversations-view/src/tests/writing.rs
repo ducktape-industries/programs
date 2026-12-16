@@ -47,3 +47,396 @@ fn a_messages_edit_policy_is_asked_of_conversations_which_keeps_its_id() {
     let program = item.map(|item| item.program);
     assert_eq!(program.as_deref(), Some(conversations::PROGRAM));
 }
+
+#[test]
+fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
+    for phone in [false, true] {
+        let (mut cx, view, talk) = opened();
+        cx.simulate_touch(phone);
+        let calls = talk.posted.clone();
+        cx.host()
+            .handle::<Submit<conversations::Conversations>>(move |op| {
+                calls.borrow_mut().push(op);
+                Err(Error::new(
+                    view::methods::refusal::SESSION_LOCKED,
+                    "Unlock the key",
+                ))
+            });
+        post(&mut cx, &view, None, "same");
+        post(&mut cx, &view, None, "same");
+        let key = format!("draft-{}/editor", place());
+        cx.simulate_input(&key, "later");
+        assert!(cx.has_text("전송 실패"));
+        cx.simulate_click("delivery-message-1-retry");
+        cx.run_until_parked();
+        cx.simulate_click("delivery-message-2-discard");
+        cx.run_until_parked();
+        assert_eq!(cx.field_text(&key).as_deref(), Some("later"));
+        assert!(cx.find("delivery-message-2-retry").is_none());
+        let calls = talk.posted.borrow();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0], calls[2]);
+        assert_ne!(calls[1], calls[2]);
+    }
+}
+
+#[test]
+fn disconnected_or_predicted_does_not_offer_retry_and_only_a_matching_row_settles() {
+    let (mut cx, view, talk) = opened();
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| {
+            Ok(view::methods::Submitted::Refused {
+                frame: [1; 32],
+                until: 1,
+                refusal: Error::new("denied", "No"),
+            })
+        });
+    post(&mut cx, &view, None, "unknown");
+    assert!(cx.has_text("전송 여부 미확인"));
+    let mut offline = session();
+    offline.connected = false;
+    cx.host().stream::<HostSession>().send(offline);
+    cx.run_until_parked();
+    assert!(cx.find("delivery-message-1-retry").is_none());
+    let mut different = session();
+    different.signer = "other".into();
+    cx.host().stream::<HostSession>().send(different);
+    cx.run_until_parked();
+    assert!(!cx.has_text("unknown"));
+    cx.host().stream::<HostSession>().send(session());
+    cx.run_until_parked();
+    assert!(cx.has_text("전송 여부 미확인"));
+    let mut registered = row(4, 7, "unknown");
+    registered.message_id = "message-1".into();
+    talk.rows.borrow_mut().push(registered);
+    cx.update(&view, |chat, _, cx| chat.refresh(cx));
+    cx.run_until_parked();
+    assert!(!cx.has_text("전송 여부 미확인"));
+    assert!(cx.find("delivery-message-1-retry").is_none());
+}
+
+#[test]
+fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcome() {
+    use crate::delivery::{Control, Stage};
+    use view::methods::{Held, HeldEnd, Submitted};
+    let (mut cx, view, talk) = opened();
+    let target = Target::Post {
+        channel: place(),
+        thread: Some(2),
+    };
+    let key = target.key();
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.entry(key.clone()).or_default();
+        let file = conversations::message::Attachment {
+            path: "/m/proof.pdf".into(),
+            snapshot: [8; 32],
+            name: "proof.pdf".into(),
+            size: 5,
+            content_type: "application/pdf".into(),
+        };
+        draft.unsent_files(&[file], Some("m".into()));
+        chat.post_now(
+            target.clone(),
+            Send {
+                body: "hello <@8>".into(),
+                quote: Some("quoted".into()),
+                to_channel: true,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&key).unwrap();
+        draft.waiting[0].stage = Stage::Direct(None);
+        let bytes = serde_json::to_vec(&draft).unwrap();
+        *draft = serde_json::from_slice(&bytes).unwrap();
+        draft.adopt_in_flight();
+        let post = &draft.waiting[0];
+        let call = post.call.clone().unwrap();
+        let attempt = post.attempt();
+        chat.project(cx);
+        let mut other = session();
+        other.signer = "other".into();
+        chat.session_changed(other, cx);
+        assert!(chat.waiting_rows(&place()).is_empty());
+        chat.deliveries_held(
+            Some(&Held::Now {
+                holding: vec![call.clone()],
+                ended: vec![],
+            }),
+            cx,
+        );
+        chat.control_send(&attempt, Control::Retry, cx);
+        assert_eq!(chat.drafts[&key].waiting[0].stage, Stage::Held);
+        let end = Held::Ended(HeldEnd {
+            call,
+            answer: Ok(Submitted::Refused {
+                frame: [7; 32],
+                until: 8,
+                refusal: Error::new("denied", "No"),
+            }),
+        });
+        chat.deliveries_held(Some(&end), cx);
+        assert!(matches!(
+            chat.drafts[&key].waiting[0].stage,
+            Stage::Failed(_)
+        ));
+        assert!(chat.waiting_rows(&place()).is_empty());
+        chat.session_changed(session(), cx);
+        assert_eq!(chat.waiting_rows(&place()).len(), 1);
+        chat.control_send(&attempt, Control::Retry, cx);
+        chat.control_send(&attempt, Control::Retry, cx);
+        chat.deliveries_held(Some(&end), cx);
+        chat.control_send(&attempt, Control::Discard, cx);
+    });
+    cx.run_until_parked();
+    let calls = talk.posted.borrow();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0], calls[1]);
+    assert!(
+        matches!(&calls[0],conversations::Op::Post{message_id,blocks,in_timeline:true,..} if message_id=="m" && matches!(blocks.last(),Some(conversations::Block::Attachment(file)) if file.snapshot==[8;32]))
+    );
+    view.read(|chat| assert_eq!(chat.drafts[&key].waiting[0].stage, Stage::Registered));
+}
+
+#[test]
+fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
+    use crate::composer::Upload;
+    let (mut cx, view, talk) = opened();
+    let target = Target::Post {
+        channel: place(),
+        thread: None,
+    };
+    let key = target.key();
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&key).unwrap();
+        draft.attach(view::methods::Picked {
+            file: 12,
+            name: "cover.pdf".into(),
+            size: 5,
+        });
+        chat.post_now(
+            target.clone(),
+            Send {
+                body: "first".into(),
+                quote: None,
+                to_channel: false,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("첨부 중"));
+    cx.simulate_input(&format!("{key}/editor"), "new text");
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&key).unwrap();
+        draft.waiting[0].files[0].upload = Upload::Failed("lost".into());
+        chat.advance(&target, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("cover.pdf 다시 첨부"));
+    assert!(cx.find("delivery-message-1-retry").is_none());
+    assert!(talk.posted.borrow().is_empty());
+    assert_eq!(
+        cx.field_text(&format!("{key}/editor")).as_deref(),
+        Some("new text")
+    );
+}
+
+#[test]
+fn a_non_page_restores_one_delivery_at_a_time() {
+    let (mut cx, view, _) = opened();
+    let target = Target::Post {
+        channel: Address::of(chat::room("general")).place_key(),
+        thread: None,
+    };
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| {
+            Err(Error::new(view::methods::refusal::SESSION_LOCKED, "No key"))
+        });
+    for body in ["one", "two"] {
+        cx.update(&view, |chat, _, cx| {
+            chat.drafts.entry(target.key()).or_default();
+            chat.post_now(
+                target.clone(),
+                Send {
+                    body: body.into(),
+                    quote: None,
+                    to_channel: false,
+                },
+                cx,
+            );
+        });
+        cx.run_until_parked();
+    }
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        let draft = chat.drafts.get_mut(&target.key()).unwrap();
+        assert!(draft.restorable());
+        assert_eq!(draft.restore_send().unwrap().body, "one");
+        assert_eq!(draft.restore_send().unwrap().body, "two");
+        assert!(!draft.restorable());
+    });
+}
+
+#[test]
+fn expiry_uses_only_an_unheld_local_signature_and_confirmed_absence() {
+    for (once, foreign, expected) in [
+        (false, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let (mut cx, view, _) = opened();
+        cx.host().handle::<view::methods::ChainStatus>(|()| {
+            Ok(view::methods::NodeStatus {
+                chain_id: session().chain_id,
+                height: 9,
+                ..Default::default()
+            })
+        });
+        cx.host().handle::<Ask<Identity>>(move |query| match query {
+            identity::Query::Get { number } => {
+                let mut owner = person(number, "writer");
+                if foreign {
+                    owner.control = identity::Control::Foreign {
+                        link: 1,
+                        account: 7,
+                    };
+                }
+                Ok(identity::Reply::Account(Some(owner)))
+            }
+            _ => unreachable!(),
+        });
+        cx.host()
+            .handle::<Submit<conversations::Conversations>>(|_| {
+                Ok(view::methods::Submitted::InDoubt {
+                    frame: [1; 32],
+                    until: 8,
+                })
+            });
+        if once {
+            cx.update(&view, |chat, _, _| {
+                chat.outbox = crate::delivery::Outbox::Once
+            });
+        }
+        post(&mut cx, &view, None, "a signature");
+        assert_eq!(cx.find("delivery-message-1-retry").is_some(), expected);
+    }
+}
+
+#[test]
+fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
+    use crate::composer::Upload;
+    let (mut cx, view, talk) = opened();
+    let target = Target::Post {
+        channel: place(),
+        thread: None,
+    };
+    let key = target.key();
+    let pick = |file| view::methods::Picked {
+        file,
+        name: "cover.pdf".into(),
+        size: 5,
+    };
+    cx.host()
+        .handle::<view::methods::HostId>(|_| Err(Error::new("failed", "No ID")));
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&key).unwrap();
+        draft.attach(pick(1));
+        draft.message_id = Some("first".into());
+        draft.attachments[0].upload = Upload::Committing;
+        chat.post_now(
+            target.clone(),
+            Send {
+                body: "earlier".into(),
+                quote: None,
+                to_channel: false,
+            },
+            cx,
+        );
+        chat.drafts.get_mut(&key).unwrap().attach(pick(2));
+        chat.advance(&target, cx);
+    });
+    cx.run_until_parked();
+    view.read(|chat| {
+        let draft = &chat.drafts[&key];
+        assert_eq!(draft.waiting[0].files[0].upload, Upload::Committing);
+        assert!(draft.attachments[0].failed().is_some());
+    });
+    assert!(talk.posted.borrow().is_empty());
+}
+
+#[test]
+fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
+    use crate::composer::Upload;
+    use view::methods::{BlobGet, FilePick, Picked, Submitted};
+    let (mut cx, view, talk) = opened();
+    let target = Target::Post {
+        channel: place(),
+        thread: None,
+    };
+    let key = target.key();
+    let pick = || Picked {
+        file: 1,
+        name: "cover.pdf".into(),
+        size: 0,
+    };
+    cx.host().handle::<FilePick>(move |_| Ok(vec![pick()]));
+    cx.host().handle::<Submit<files::Files>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [4; 32],
+            until: 8,
+        })
+    });
+    cx.host().handle::<Ask<files::Files>>(|query| {
+        let files::Query::Stat { path, .. } = query else {
+            panic!("expected stat")
+        };
+        Ok(files::Reply::Stat {
+            snapshot: Some(files::BlobId::Sha256([5; 32])),
+            entry: Some(files::EntryInfo {
+                path,
+                node: files::Node::File {
+                    file: files::BlobId::Sha256([6; 32]),
+                    size: 3,
+                    exec: false,
+                },
+                meta: Default::default(),
+            }),
+        })
+    });
+    cx.host().handle::<BlobGet>(|_| {
+        Ok(Some(abi::encode(&files::FileObj {
+            size: 3,
+            chunks: vec![files::BlobId::Sha256([7; 32])],
+            meta: Default::default(),
+        })))
+    });
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&key).unwrap();
+        draft.attach(pick());
+        draft.message_id = Some("first".into());
+        draft.attachments[0].upload = Upload::Failed("lost".into());
+        chat.post_now(
+            target.clone(),
+            Send {
+                body: "earlier".into(),
+                quote: None,
+                to_channel: false,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_click("delivery-first-attach");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<BlobGet>().len(), 1);
+    view.read(|chat| {
+        let delivery = &chat.drafts[&key].waiting[0];
+        assert_ne!(delivery.files[0].id, 1);
+        assert!(delivery.files[0].landed().is_none());
+    });
+    assert!(cx.find("delivery-first-retry").is_none());
+    assert!(talk.posted.borrow().is_empty());
+}

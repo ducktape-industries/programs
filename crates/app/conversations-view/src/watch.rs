@@ -87,6 +87,10 @@ impl Conversation {
         .detach();
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
             Ok(head) => {
+                if chat.due.is_some_and(|until| head.height > until) {
+                    chat.due = None;
+                    chat.check_deliveries(cx);
+                }
                 let today = Some(crate::message::day_of(head.time));
                 if chat.today != today {
                     chat.today = today;

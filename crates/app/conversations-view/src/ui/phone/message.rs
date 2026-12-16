@@ -211,6 +211,9 @@ fn content(
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
+        .children(crate::ui::message::delivery(
+            chat, message, cx, theme, ladder,
+        ))
         .children(proposal_controls(chat, message, pane, cx, theme, ladder))
         .children(crate::ui::link_card::cards(chat, message, theme, ladder))
         .children(marks(chat, message, pane, cx, theme, ladder))
@@ -385,7 +388,10 @@ fn body(
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .when(message.pending, |body| body.opacity(FADED))
+        .when(
+            message.pending && crate::ui::message::comment(chat, message).is_none(),
+            |body| body.opacity(FADED),
+        )
         .children(said)
         .children(fold)
         .children(chat.note_of(&message.id).map(|note| {

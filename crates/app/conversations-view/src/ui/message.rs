@@ -39,6 +39,7 @@ pub(crate) struct RowDeps {
 
 #[derive(PartialEq)]
 pub(crate) struct Seen {
+    delivery: Option<crate::delivery::Stage>,
     pointed: crate::state::Pointed,
     ranged: bool,
     saved: bool,
@@ -79,6 +80,7 @@ impl Seen {
     pub(crate) fn of(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Self {
         let seq = message.seq;
         Self {
+            delivery: comment(chat, message).map(|post| post.stage.clone()),
             pointed: chat.pointed((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             saved: chat.is_saved(seq),
@@ -276,7 +278,10 @@ pub fn card(
         .when(rests, |card| {
             card.group_hover(row_group, move |style| style.bg(lit))
         })
-        .when(message.pending, |card| card.opacity(PENDING_OPACITY))
+        .when(
+            message.pending && comment(chat, &message).is_none(),
+            |card| card.opacity(PENDING_OPACITY),
+        )
         .child(message_cell)
         .child(avatar(&message, picture, pane, &mut cells, cx, theme))
         .child(content(
@@ -718,6 +723,7 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
+        .children(delivery(chat, &message, cx, theme, ladder))
         .children(proposal)
         .children(link_cards)
         .children(fold)
@@ -1385,4 +1391,72 @@ fn block_view(
                 .into_any_element(),
         },
     }
+}
+
+pub(crate) fn comment<'a>(
+    chat: &'a Conversation,
+    message: &ChatMessage,
+) -> Option<&'a crate::composer::Waiting> {
+    if !message.pending {
+        return None;
+    }
+    chat.delivery_for(&message.id, message.thread)
+        .filter(|post| post.comment())
+}
+
+pub(crate) fn delivery(
+    chat: &Conversation,
+    message: &ChatMessage,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    use crate::delivery::{Control, Stage};
+    let post = comment(chat, message)?;
+    let line = div()
+        .flex()
+        .items_center()
+        .flex_wrap()
+        .gap(design::space::MD)
+        .text_type(ladder.caption)
+        .text_color(theme.muted);
+    let why = match &post.stage {
+        Stage::Registered => return None,
+        Stage::Unknown(_) => return Some(line.child("전송 여부 미확인")),
+        Stage::Uploading | Stage::Replacing => return Some(line.child("첨부 중")),
+        Stage::Failed(why) => why,
+        _ => return Some(line.child("전송 확인 중")),
+    };
+    let button = |action: Control, label: &str, name: &str| {
+        let attempt = post.attempt();
+        let id = format!("delivery-{}-{name}", message.id);
+        let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            chat.control_send(&attempt, action.clone(), cx)
+        });
+        design::button(id, label.to_owned(), ladder, theme, click)
+    };
+    let mut line = line.child(div().text_color(theme.danger).child("전송 실패"));
+    let missing = post.files.iter().find(|file| file.failed().is_some());
+    line = match missing {
+        Some(file) => line.child(button(
+            Control::Replace(file.id),
+            &format!("{} 다시 첨부", file.original),
+            "attach",
+        )),
+        None => line.child(button(Control::Retry, "다시 보내기", "retry")),
+    };
+    let discard = button(Control::Discard, "버리기", "discard").kind(design::Kind::Quiet);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::XXS)
+            .child(line.child(discard))
+            .child(
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(why.clone()),
+            ),
+    )
 }

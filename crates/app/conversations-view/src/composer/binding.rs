@@ -376,7 +376,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     );
     let field_row = rows.len();
 
-    if draft.failed_send.is_some() {
+    if draft.restorable() {
         rows.push(
             div()
                 .flex()

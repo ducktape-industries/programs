@@ -560,7 +560,7 @@ impl Draft {
                 if written {
                     return (Vec::new(), Outcome::Updated);
                 }
-                if let Some(send) = self.failed_send.take() {
+                if let Some(send) = self.restore_send() {
                     self.seed(&send.body, choices);
                     self.quote = send.quote;
                     self.to_channel = send.to_channel;
@@ -665,21 +665,6 @@ impl Draft {
         self.in_flight.remove(index);
     }
 
-    pub fn retire_device_requests(&mut self) {
-        self.retire_uploads();
-        self.calls.clear();
-        let unsettled = std::mem::take(&mut self.unsettled);
-        let adopted = std::mem::take(&mut self.adopted);
-        let held = unsettled.into_iter().chain(adopted).map(|(_, send)| send);
-        let sends: Vec<Send> = std::mem::take(&mut self.in_flight)
-            .into_iter()
-            .chain(held)
-            .collect();
-        for send in sends {
-            self.interrupted(send);
-        }
-    }
-
     pub fn adopt_in_flight(&mut self) {
         self.retire_uploads();
         self.unsettled.append(&mut self.adopted);
@@ -739,6 +724,12 @@ impl Draft {
             self.in_flight.push(send);
         }
         for waiting in std::mem::take(&mut self.waiting) {
+            if waiting.stage != crate::delivery::Stage::Legacy {
+                let mut waiting = waiting;
+                waiting.reattach();
+                self.waiting.push(waiting);
+                continue;
+            }
             self.in_flight.push(waiting.send);
             self.attachments.extend(waiting.files);
             if self.message_id.is_none() {
@@ -1442,7 +1433,7 @@ mod tests {
         });
         let mut restored: Draft =
             serde_json::from_slice(&serde_json::to_vec(&draft).unwrap()).unwrap();
-        restored.retire_device_requests();
+        restored.adopt_in_flight();
         assert_eq!(restored.field.text(), "new typing to @Ada");
         assert_eq!(restored.body(), "new typing to <@7>");
         assert_eq!(restored.failed_send.as_ref().unwrap().body, "in flight");

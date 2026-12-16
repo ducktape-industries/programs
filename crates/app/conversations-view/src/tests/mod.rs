@@ -112,6 +112,14 @@ impl Talk {
     fn answer(&self, query: conversations::Query) -> conversations::Reply {
         use conversations::{Query, Reply};
         match query {
+            Query::MessageById { message_id } => Reply::Message(
+                self.rows
+                    .borrow()
+                    .iter()
+                    .chain(self.replies.borrow().iter())
+                    .find(|row| row.message_id == message_id)
+                    .cloned(),
+            ),
             Query::Roots { .. } => Reply::Roots(page(self.roots())),
             Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
             Query::Thread { root_seq, .. } => Reply::Thread {
@@ -191,8 +199,12 @@ fn quoted(source: &(conversations::Resource, u64)) -> Option<MsgRow> {
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host()
         .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
-    cx.host()
-        .handle::<view::methods::HostId>(|kind| Ok(format!("{kind}-1")));
+    let ids = std::cell::Cell::new(0);
+    cx.host().handle::<view::methods::HostId>(move |kind| {
+        ids.set(ids.get() + 1);
+        Ok(format!("{kind}-{}", ids.get()))
+    });
+    cx.host().handle::<view::methods::ChainTx>(|_| Ok(None));
     cx.host().handle::<view::methods::ChainStatus>(|()| {
         Ok(view::methods::NodeStatus {
             chain_id: "testnet#0a1b2c3d".into(),

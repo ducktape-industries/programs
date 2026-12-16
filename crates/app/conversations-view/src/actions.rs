@@ -231,11 +231,13 @@ impl Conversation {
             Pane::Timeline => match (self.inline_post(), &room.filter) {
                 (Some(root), _) => Box::new(fetched.filter(move |row| row.seq == root)),
                 (None, Some(filter)) => Box::new(filter.pages.rows().iter().rev()),
-                (None, None) => Box::new(
-                    fetched
-                        .chain(&room.pending)
-                        .filter(move |row| room.in_timeline(row)),
-                ),
+                (None, None) => Box::new(fetched.chain(&room.pending).filter(move |row| {
+                    room.in_timeline(row)
+                        || (row.seq == 0
+                            && self
+                                .delivery_for(&row.message_id, row.thread)
+                                .is_some_and(|post| post.send.to_channel))
+                })),
             },
             Pane::Thread(root) => {
                 let Some(thread) = room.threads.get(&root) else {

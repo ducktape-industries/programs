@@ -18,7 +18,7 @@ pub(crate) use draft::{editor_id, matching_choices};
 
 use chat::Principal;
 use conversations::Op;
-use conversations::message::{Attachment, Mark, Span};
+use conversations::message::Attachment;
 use conversations::{Block, MsgRow, parse_message};
 use serde::{Deserialize, Serialize};
 use view::host::Error;
@@ -96,34 +96,6 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
             blocks,
             base_rev: Some(base_rev),
         },
-    })
-}
-
-pub fn waiting_row(waiting: &Waiting, author: Principal) -> Option<MsgRow> {
-    let Target::Post { thread, .. } = &waiting.target else {
-        return None;
-    };
-    let names: Vec<&str> = waiting
-        .files
-        .iter()
-        .map(|file| file.name.as_str())
-        .collect();
-    let mut blocks = match waiting.send.body.is_empty() {
-        true => Vec::new(),
-        false => parse_message(&waiting.send.body),
-    };
-    if let Some(link) = &waiting.send.quote {
-        blocks.insert(0, crate::quoting::block(link));
-    }
-    blocks.push(Block::Paragraph(vec![Span {
-        text: crate::words::waiting_for(&names),
-        marks: vec![Mark::Italic],
-    }]));
-    Some(MsgRow {
-        message_id: waiting.row.clone(),
-        blocks,
-        thread: *thread,
-        ..MsgRow::by(author)
     })
 }
 

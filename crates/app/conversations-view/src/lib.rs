@@ -9,6 +9,7 @@ mod compose;
 mod composer;
 mod copy_picture;
 mod custom;
+mod delivery;
 mod emoji;
 mod find;
 mod folds;
@@ -86,15 +87,16 @@ impl View for Conversation {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // in hand from the first tick: a room read before any frame is sized by it
         self.take_viewport(window);
-        // a send in flight when the snapshot was taken waits for the host's
-        // word on its call; one never handed is parked for the composer to restore
+
         for draft in self.drafts.values_mut() {
             draft.adopt_in_flight();
         }
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.project(cx);
         self.follow_held(cx);
+        self.check_deliveries(cx);
         self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
@@ -121,6 +123,7 @@ impl Render for Conversation {
         // the panes clamp to it before the frame that shows them
         self.take_viewport(window);
         self.find_fresh();
+        self.retire_indexed();
         self.seat_drafts(cx);
         self.settle_quotes(cx);
         self.settle_previews(cx);

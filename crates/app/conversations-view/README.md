@@ -12,6 +12,14 @@ In a writable composer Send takes a press even before the next frame reflects an
 it checks the draft when invoked, excluding text already sent. A failed attachment or no content
 means nothing is posted. Save on an edit still requires a sendable draft.
 
+Each new post leaves the field with its target, quote, files and timeline choice before any
+mention handoff. The same delivery follows the host call across a snapshot. Pending rows are
+local to the chain, account and key; an indexed message replaces its row by id, author and
+place. In Pages a failed comment stays in the list. Retry reuses the original post, and Discard
+removes only the local row. A missing upload must be picked again before retry. An outstanding
+call, a prediction and a lost reply do not offer retry. Other conversations keep Restore in
+the composer; embedded and sealed posts take the embedder’s outcome. Edits keep their own draft.
+
 ## Framed or in a pane of its own
 
 A view that owns a place (pages-view for a block, chat-view for a room) draws its conversation by

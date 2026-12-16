@@ -1,11 +1,11 @@
 //! The composer's events for one target, run through its draft: the
 //! sends it makes, and which drafts are kept.
-use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target, pending_row};
+use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
 use crate::names::mention_token;
 use crate::{Conversation, Mode};
 use chat::Principal;
 use conversations::frame::{SEND_ASK, SendAsk};
-use conversations::message::{Attachment, Mark};
+use conversations::message::Mark;
 use conversations::{Block, MsgRow};
 use futures::StreamExt;
 use view::Host;
@@ -183,12 +183,15 @@ impl Conversation {
         let Some(ask) = self.send_ask(&target, &send.body) else {
             return self.post_now(target, send, cx);
         };
+        let Some(attempt) = self.capture(target, send, cx) else {
+            return;
+        };
         let asking = FrameAsking {
             kind: SEND_ASK.to_owned(),
             body: conversations::frame::encode(&ask),
         };
         let answer = cx.host().ask::<FrameAsk>(asking);
-        cx.land(answer, move |chat, _, cx| chat.post_now(target, send, cx))
+        cx.land(answer, move |chat, _, cx| chat.release_send(attempt, cx))
             .detach();
     }
 
@@ -218,77 +221,33 @@ impl Conversation {
     }
 
     pub(crate) fn post_now(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
-        let key = target.key();
-        let me = self.me();
-        let Some(draft) = self.drafts.get_mut(&key) else {
-            return;
-        };
-        if draft.uploading() {
-            let waiting = draft.wait(send, target.clone());
-            let row = me.and_then(|me| crate::composer::waiting_row(waiting, me));
-            if let Some(row) = row {
-                self.hold(&target, row, cx);
+        if matches!(target, Target::Post { .. }) {
+            if let Some(attempt) = self.capture(target, send, cx) {
+                self.release_send(attempt, cx);
             }
             return;
         }
+        let key = target.key();
+        let sealed = self.sealed(target.channel());
+        let Some(draft) = self.drafts.get_mut(&key) else {
+            return;
+        };
         let (files, message) = draft.take_files(&target);
         draft.in_flight.push(send.clone());
-        self.send(key, send, files, message, target, cx);
-    }
-
-    pub(crate) fn send(
-        &mut self,
-        key: String,
-        send: Send,
-        files: Vec<Attachment>,
-        message: Option<String>,
-        target: Target,
-        cx: &mut Context<Self>,
-    ) {
-        let me = self.me();
-        let hands = self.reads.hears && self.posts_by_embedder(target.channel());
-        let sealed_edit = matches!(target, Target::Edit { .. }) && self.sealed(target.channel());
+        let host = cx.host();
+        let edit = crate::composer::op(String::new(), &send, &files, &target);
+        if let Some(call) = edit.as_ref().ok().filter(|_| !sealed).and_then(handed) {
+            draft.sent_call(call, &send);
+        }
+        cx.notify();
         cx.spawn(async move |this, cx| {
-            let host = cx.host();
-            let filed = message.clone();
-            let minted = async {
-                let id = match filed {
-                    Some(id) => id,
-                    None => host.ask::<HostId>("message".into()).await?,
-                };
-                crate::composer::op(id.clone(), &send, &files, &target).map(|op| (id, op))
-            }
-            .await;
-            let held = minted
-                .as_ref()
-                .ok()
-                .map(|(_, op)| op)
-                .zip(me)
-                .and_then(|(op, me)| pending_row(op, me));
-            if let Some(row) = held.clone() {
-                let _ = this.update(cx, |chat, cx| chat.hold(&target, row, cx));
-            }
-            // how the message went: landed or refused, each in every view's words
-            let sent = match minted {
-                Ok(_) if sealed_edit => Sent::Refused(crate::words::SEALED_NO_EDIT.to_owned()),
-                Ok((_, op)) if hands => crate::sealed::post_by_embedder(&host, op).await,
-                Ok((_, op)) => {
-                    let (key, send) = (key.clone(), send.clone());
-                    let call = handed(&op);
-                    let _ = this.update(cx, |chat, cx| {
-                        if let Some(call) = call {
-                            chat.drafts.entry(key).or_default().sent_call(call, &send);
-                            cx.notify();
-                        }
-                    });
-                    submit(&host, op).await
-                }
-                Err(refusal) => Sent::of(design::failure(&Err(refusal))),
+            let sent = match edit {
+                Ok(_) if sealed => Sent::Refused(crate::words::SEALED_NO_EDIT.to_owned()),
+                Ok(op) => submit(&host, op).await,
+                Err(error) => Sent::Refused(design::sentence(&error)),
             };
             let _ = this.update(cx, |chat, cx| {
                 cx.notify();
-                // kept since the send, in flight; were it gone, a refused
-                // send still needs a draft to wait in
                 let draft = chat.drafts.entry(key).or_default();
                 draft.complete_send(&send);
                 let mut dropped_by_the_edit = Vec::new();
@@ -301,28 +260,18 @@ impl Conversation {
                         }
                         draft.sent_files(&files);
                         draft.hush();
-                        if send.to_channel {
-                            draft.to_channel = false;
-                        }
-                        if let Target::Edit { seq, .. } = target
-                            && chat
-                                .menu
-                                .as_ref()
-                                .is_some_and(|m| m.mode == Mode::Editing && m.seq == seq)
-                        {
+                        let editing = chat.menu.as_ref().filter(|m| m.mode == Mode::Editing);
+                        let closes = matches!(target, Target::Edit { seq, .. } if editing.is_some_and(|m| m.seq == seq));
+                        if closes {
                             chat.menu = None;
                         }
                         chat.refresh(cx);
                     }
-                    // a refusal, and a doubt alike, hold the draft for the
-                    // person to send again
+
                     Sent::Refused(said) => {
                         draft.note = said;
                         draft.failed(send);
                         draft.unsent_files(&files, message);
-                        if let Some(row) = held {
-                            chat.unhold(&row.message_id);
-                        }
                     }
                 }
                 let filed = dropped_by_the_edit
@@ -371,6 +320,7 @@ impl Conversation {
                     return;
                 }
             }
+            let _ = this.update(cx, |chat, cx| chat.deliveries_held(None, cx));
         })
         .detach();
     }
@@ -380,6 +330,15 @@ impl Conversation {
         item: Result<view::methods::Held, view::host::Error>,
         cx: &mut Context<Self>,
     ) {
+        let legacy =
+            matches!(&item, Err(error) if error.code==view::methods::refusal::UNKNOWN_REQUEST);
+        if legacy {
+            self.outbox = crate::delivery::Outbox::Once;
+        }
+        self.deliveries_held(item.as_ref().ok(), cx);
+        if legacy {
+            self.check_deliveries(cx);
+        }
         let settled = match item {
             Ok(view::methods::Held::Now { holding, ended }) => {
                 for draft in self.drafts.values_mut() {
@@ -402,25 +361,6 @@ impl Conversation {
             self.refresh(cx);
         }
         cx.notify();
-    }
-
-    pub(crate) fn unhold(&mut self, message_id: &str) {
-        let Some(room) = self.room.as_mut() else {
-            return;
-        };
-        room.pending.retain(|row| row.message_id != message_id);
-    }
-
-    pub(crate) fn waiting_rows(&self, channel: &str) -> Vec<MsgRow> {
-        let Some(me) = self.me() else {
-            return Vec::new();
-        };
-        self.drafts
-            .values()
-            .flat_map(|draft| &draft.waiting)
-            .filter(|waiting| waiting.target.channel() == channel)
-            .filter_map(|waiting| crate::composer::waiting_row(waiting, me.clone()))
-            .collect()
     }
 }
 
@@ -468,4 +408,5 @@ fn spent(key: &str, draft: &Draft) -> bool {
         && draft.unsettled.is_empty()
         && draft.queued.is_none()
         && draft.waiting.is_empty()
+        && !draft.minting
 }

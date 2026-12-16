@@ -30,7 +30,7 @@ const COMMENT_MOST: u64 = u16::MAX as u64;
 
 pub(crate) type FileKey = (String, [u8; 32]);
 
-type Filing = (u64, String, String, Change);
+type Filing = (u64, String, String, files::FileObj);
 
 fn held(
     channel: &str,
@@ -46,14 +46,10 @@ fn held(
             };
             let chunks = chunks.iter().copied().map(BlobId::Sha256).collect();
             let path = attachments::path(channel, message, &file.name);
-            let change = Change::Put {
-                path: path.clone(),
-                exec: false,
+            let change = files::FileObj {
                 meta: attachments::meta(channel, message, uploader, file),
-                content: Content::Chunks {
-                    size: file.size,
-                    chunks,
-                },
+                size: file.size,
+                chunks,
             };
             file.upload = Upload::Committing;
             Some((file.id, file.name.clone(), path, change))
@@ -133,6 +129,60 @@ fn release_all(files: &[Picked], cx: &mut Context<Conversation>) {
 }
 
 impl Conversation {
+    pub(crate) fn replace_file(
+        &mut self,
+        attempt: crate::delivery::Attempt,
+        id: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let ask = cx.host().ask::<FilePick>(Pick { multiple: false });
+        cx.land(ask, move |chat, answer, cx| {
+            let Ok(mut files) = answer else {
+                return;
+            };
+            let Some(picked) = files.pop() else {
+                return;
+            };
+            release_all(&files, cx);
+            let selected = chat.drafts.get_mut(&attempt.key).and_then(|draft| {
+                let fresh = draft.attached + 1;
+                let post = draft.delivery(&attempt)?;
+                let eligible = post.here && matches!(post.stage, crate::delivery::Stage::Failed(_));
+                if !eligible {
+                    return None;
+                }
+                let file = post
+                    .files
+                    .iter_mut()
+                    .find(|file| file.id == id && file.failed().is_some())?;
+                if file.original != picked.name {
+                    post.stage = crate::delivery::Stage::Failed(format!(
+                        "{} 파일을 선택해 주세요.",
+                        file.original
+                    ));
+                    return None;
+                }
+                file.id = fresh;
+                file.size = picked.size;
+                file.upload = Upload::Putting { sent: 0 };
+                file.file = Some(picked.file);
+                post.stage = crate::delivery::Stage::Replacing;
+                post.number += 1;
+                let target = post.target.clone();
+                draft.attached = fresh;
+                Some((target, fresh))
+            });
+            if let Some((target, id)) = selected {
+                chat.put(&target, id, picked.file, picked.size, cx);
+                chat.advance(&target, cx);
+            } else {
+                release(Some(picked.file), cx);
+                cx.notify();
+            }
+        })
+        .detach();
+    }
+
     pub(crate) fn pick_files(&mut self, target: Target, cx: &mut Context<Self>) {
         let ask = cx.host().ask::<FilePick>(Pick { multiple: true });
         cx.spawn(async move |this, cx| {
@@ -267,32 +317,40 @@ impl Conversation {
         cx.notify();
     }
 
-    fn advance(&mut self, target: &Target, cx: &mut Context<Self>) {
+    pub(crate) fn advance(&mut self, target: &Target, cx: &mut Context<Self>) {
         let uploader = self.my_account();
         let key = target.key();
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
-        let unnamed = draft.waiting.iter().any(|waiting| {
-            let live = waiting.files.iter().any(|file| file.failed().is_none());
-            waiting.message_id.is_none() && live
-        });
-        let filing = draft.attachments.iter().any(|file| file.failed().is_none());
-        let wanted = unnamed || (draft.message_id.is_none() && filing);
-        let mints = !draft.minting && wanted;
-        if mints {
+        let unnamed = draft
+            .waiting
+            .iter()
+            .filter(|post| post.here && post.message_id.is_none())
+            .flat_map(|post| &post.files);
+        let next = unnamed
+            .chain(
+                draft
+                    .attachments
+                    .iter()
+                    .filter(|_| draft.message_id.is_none()),
+            )
+            .find(|file| matches!(file.upload, Upload::Putting { .. } | Upload::Held(_)))
+            .map(|file| file.id)
+            .filter(|_| !draft.minting);
+        if let Some(request) = next {
             draft.minting = true;
             let ask = cx.host().ask::<HostId>("message".into());
             let on = target.clone();
             cx.spawn(async move |this, cx| {
                 let minted = ask.await;
-                let _ = this.update(cx, |chat, cx| chat.minted(&on, minted, cx));
+                let _ = this.update(cx, |chat, cx| chat.minted(&on, request, minted, cx));
             })
             .detach();
         }
         let channel = target.channel();
         let mut commits = Vec::new();
-        for waiting in &mut draft.waiting {
+        for waiting in draft.waiting.iter_mut().filter(|post| post.here) {
             if let Some(message) = &waiting.message_id {
                 commits.extend(held(channel, message, uploader, &mut waiting.files));
             }
@@ -304,64 +362,50 @@ impl Conversation {
                 .extend(filed.iter().map(|(_, name, ..)| name.clone()));
             commits.extend(filed);
         }
-        let (mut posts, mut gone) = (Vec::new(), Vec::new());
-        for waiting in std::mem::take(&mut draft.waiting) {
-            let failed = waiting
-                .files
-                .iter()
-                .find_map(|file| Some((file.name.clone(), file.failed()?.to_owned())));
-            let up = waiting.files.iter().all(|file| file.landed().is_some());
-            match failed {
-                Some((name, why)) => {
-                    draft.note = words::not_up(&name, &why);
-                    gone.push(waiting.row.clone());
-                    draft.unwait(waiting);
-                }
-                None if up => posts.push(draft.carry(waiting)),
-                None => draft.waiting.push(waiting),
-            }
-        }
+        let posts: Vec<_> = draft
+            .waiting
+            .iter_mut()
+            .filter_map(crate::composer::Waiting::advance)
+            .collect();
         for (id, name, path, change) in commits {
             self.commit(target, id, path, change, words::attached(&name), cx);
         }
-        for row in gone {
-            self.unhold(&row);
-        }
-        for post in posts {
-            self.unhold(&post.row);
-            let (send, files, message) = (post.send, post.files, post.message);
-            self.send(key.clone(), send, files, message, post.target, cx);
+        self.project(cx);
+        for attempt in posts {
+            self.dispatch_post(attempt, cx);
         }
     }
 
-    fn minted(&mut self, target: &Target, minted: Result<String, Error>, cx: &mut Context<Self>) {
+    fn minted(
+        &mut self,
+        target: &Target,
+        request: u64,
+        minted: Result<String, Error>,
+        cx: &mut Context<Self>,
+    ) {
         let key = target.key();
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
         draft.minting = false;
-        match minted {
-            Ok(id) => {
-                let unnamed = draft.waiting.iter_mut().find(|waiting| {
-                    let live = waiting.files.iter().any(|file| file.failed().is_none());
-                    waiting.message_id.is_none() && live
-                });
-                match unnamed {
-                    Some(waiting) => waiting.message_id = Some(id),
-                    None => {
-                        draft.message_id = Some(id);
-                        draft.filed.clear();
-                    }
-                }
+        let owns = |files: &[Attaching]| files.iter().any(|file| file.id == request);
+        let recipient = match draft.waiting.iter_mut().find(|post| owns(&post.files)) {
+            Some(post) => Some((&mut post.message_id, &mut post.files)),
+            None if owns(&draft.attachments) => {
+                draft.filed.clear();
+                Some((&mut draft.message_id, &mut draft.attachments))
             }
-            Err(refusal) => {
-                let why = design::sentence(&refusal);
-                let waiting = draft
-                    .waiting
-                    .iter_mut()
-                    .flat_map(|waiting| waiting.files.iter_mut());
-                for file in draft.attachments.iter_mut().chain(waiting) {
-                    if file.landed().is_none() && file.failed().is_none() {
+            None => None,
+        };
+        if let Some((message, files)) = recipient.filter(|(message, _)| message.is_none()) {
+            match minted {
+                Ok(id) => *message = Some(id),
+                Err(refusal) => {
+                    let why = design::sentence(&refusal);
+                    for file in files
+                        .iter_mut()
+                        .filter(|f| matches!(f.upload, Upload::Putting { .. } | Upload::Held(_)))
+                    {
                         file.upload = Upload::Failed(why.clone());
                         release(file.file.take(), cx);
                         self.uploads.remove(&(key.clone(), file.id));
@@ -378,14 +422,22 @@ impl Conversation {
         target: &Target,
         id: u64,
         path: String,
-        change: Change,
+        selected: files::FileObj,
         said: String,
         cx: &mut Context<Self>,
     ) {
         let op = files::Op::Commit {
             base: None,
             message: said,
-            changes: vec![change],
+            changes: vec![Change::Put {
+                path: path.clone(),
+                exec: false,
+                meta: selected.meta.clone(),
+                content: Content::Chunks {
+                    size: selected.size,
+                    chunks: selected.chunks.clone(),
+                },
+            }],
         };
         let ask = cx.host().ask::<Submit<files::Files>>(op);
         let on = target.clone();
@@ -406,7 +458,7 @@ impl Conversation {
                 };
                 let mut past = false;
                 loop {
-                    if let Some(snapshot) = held_at(&host, &path).await? {
+                    if let Some(snapshot) = held_at(&host, &path, &selected).await? {
                         return Ok(snapshot);
                     }
                     if past {
@@ -438,6 +490,7 @@ impl Conversation {
             .get_mut(&target.key())
             .and_then(|draft| draft.file_mut(id));
         let left: Option<(String, [u8; 32])> = match file {
+            Some(file) if !matches!(file.upload, Upload::Committing) => return,
             Some(file) => {
                 file.upload = match landed {
                     Ok(snapshot) => Upload::Landed(Attachment {
@@ -996,7 +1049,11 @@ impl Conversation {
     }
 }
 
-async fn held_at(host: &Host, path: &str) -> Result<Option<[u8; 32]>, String> {
+async fn held_at(
+    host: &Host,
+    path: &str,
+    selected: &files::FileObj,
+) -> Result<Option<[u8; 32]>, String> {
     let stat = files::ask::Stat {
         path: path.to_owned(),
         at: None,
@@ -1004,7 +1061,12 @@ async fn held_at(host: &Host, path: &str) -> Result<Option<[u8; 32]>, String> {
     let answer = host.query(stat).await;
     let (snapshot, entry) = answer.map_err(|refusal| design::sentence(&refusal))?;
     match (snapshot, entry.map(|entry| entry.node)) {
-        (Some(BlobId::Sha256(snapshot)), Some(files::Node::File { .. })) => Ok(Some(snapshot)),
+        (Some(BlobId::Sha256(snapshot)), Some(files::Node::File { file, .. })) => {
+            let stored = file_object(host, &file)
+                .await
+                .map_err(|error| design::sentence(&error))?;
+            Ok((stored == *selected).then_some(snapshot))
+        }
         _ => Ok(None),
     }
 }

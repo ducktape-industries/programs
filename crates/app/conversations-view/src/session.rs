@@ -81,13 +81,8 @@ impl Conversation {
             self.load_emojis(cx);
             self.load_stored(cx);
         }
-        if reader_changed || (prev.connected && !self.session.connected) {
-            for draft in self.drafts.values_mut() {
-                draft.retire_device_requests();
-            }
-            if let Some(room) = &mut self.room {
-                room.pending.clear();
-            }
+        if reader_replaced {
+            self.reader_changed(cx);
         }
         if reader_changed {
             self.specs = Default::default();
