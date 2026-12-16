@@ -1,8 +1,4 @@
-//! One conversation, read only: its strip (its state, what it waits for, how full its context
-//! is, its usage on demand), the input held behind its loop, and its timeline: a person's
-//! message, the agent's work (a burst of tool calls folded to one line, each call with its
-//! result inside it), its answer, and the reply the model is streaming back as it grows. Its
-//! manager closes it from here.
+//! Desktop conversation: status, waiting input and timeline beside the selected detail.
 use view::FontWeight;
 use view::design::Ladder;
 use view::design::{space, text};
@@ -44,29 +40,25 @@ pub(super) fn render(
                 opened(view, crate::context::OPEN, false)
                     .then(|| super::context::panel(view, cx, theme, ladder))
             });
-            match detail {
-                Some(detail) => div()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .flex()
-                    .gap(space::BLOCK)
-                    .child(div().flex_1().min_w_0().flex().flex_col().child(transcript))
-                    .child(
-                        div()
-                            .id("payload-panel")
-                            .w(rems(24.))
-                            .max_w_full()
-                            .min_w_0()
-                            .overflow_y_scroll()
-                            .border_l_1()
-                            .border_color(theme.border)
-                            .p(space::LG)
-                            .child(detail),
-                    )
-                    .into_any_element(),
-                None => transcript,
-            }
+            div()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .flex()
+                .gap(space::BLOCK)
+                .child(transcript)
+                .children(detail.map(|detail| {
+                    div()
+                        .id("payload-panel")
+                        .flex_1()
+                        .max_w(rems(24.))
+                        .min_w_0()
+                        .overflow_y_scroll()
+                        .border_l_1()
+                        .border_color(theme.border)
+                        .child(div().p(space::LG).child(detail))
+                }))
+                .into_any_element()
         }
     };
     div()
@@ -104,25 +96,31 @@ fn thread(
         .flex()
         .flex_wrap()
         .items_start()
+        .justify_between()
         .gap(space::LG)
         .child(
             div()
-                .flex_1()
-                .min_w(px(240.))
+                .min_w_0()
+                .max_w_full()
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap(space::SM)
-                        .child(design::heading(
-                            "thread-place",
-                            conversation_label(row, roster),
-                            1,
-                            theme,
-                        ))
+                        .child(
+                            design::heading(
+                                "thread-place",
+                                conversation_label(row, roster),
+                                1,
+                                theme,
+                            )
+                            .min_w_0()
+                            .max_w_full(),
+                        )
                         .when(current, |head| {
                             head.child(current_badge("thread-current", theme, ladder))
                         }),
@@ -138,6 +136,9 @@ fn thread(
         .child(
             div()
                 .flex()
+                .min_w_0()
+                .max_w_full()
+                .flex_wrap()
                 .items_center()
                 .gap(space::SM)
                 .children(opened.map(|(program, link)| {
@@ -159,9 +160,7 @@ fn thread(
         );
     let reached = shown.reach();
     let serving = crate::words::serving_of(view, shown.thread.agent);
-    div()
-        .flex_1()
-        .min_h(px(0.))
+    let summary = div()
         .flex()
         .flex_col()
         .gap(space::BLOCK)
@@ -177,9 +176,8 @@ fn thread(
                     .child(div().font_weight(FontWeight::MEDIUM).child(problem))
             })
         }))
-        .children(held(shown, roster, theme))
-        .child(timeline::transcript(view, shown, cx, theme, ladder))
-        .into_any_element()
+        .children(held(shown, roster, theme));
+    timeline::conversation(summary, view, shown, cx, theme, ladder)
 }
 
 fn strip(
@@ -239,12 +237,18 @@ fn strip(
         .child(
             div()
                 .id("thread-asking")
+                .min_w_0()
+                .max_w_full()
                 .font_weight(FontWeight::MEDIUM)
                 .child(status.words),
         )
-        .child(caption(status.caption, theme).flex_1().min_w(px(120.)))
+        .child(caption(status.caption, theme).min_w_0().max_w_full())
         .children(meter(row.context, window, threshold, 96., theme))
-        .child(caption(context_short(row.context, window), theme))
+        .child(
+            caption(context_short(row.context, window), theme)
+                .min_w_0()
+                .max_w_full(),
+        )
         .child(context)
         .child(usage);
     div()
@@ -268,15 +272,11 @@ fn strip(
             caption(words, theme)
                 .id("thread-wait")
                 .pb(space::XS)
-                .truncate()
                 .when(lost, |words| words.text_color(theme.warning))
         }))
-        .children(armed_words(shown).map(|words| {
-            caption(words, theme)
-                .id("thread-armed")
-                .pb(space::XS)
-                .truncate()
-        }))
+        .children(
+            armed_words(shown).map(|words| caption(words, theme).id("thread-armed").pb(space::XS)),
+        )
         .when(usage_open, |strip| {
             strip.child(
                 div()
@@ -287,9 +287,9 @@ fn strip(
                     .pb(space::XS)
                     .text_size(text::CAPTION)
                     .text_color(theme.muted)
-                    .child(usage_words(&shown.tally.usage))
-                    .child(design::plural(summaries, "summary", "summaries"))
-                    .child(context_words(row.context, window)),
+                    .child(super::flow().child(usage_words(&shown.tally.usage)))
+                    .child(super::flow().child(design::plural(summaries, "summary", "summaries")))
+                    .child(super::flow().child(context_words(row.context, window))),
             )
         })
 }
@@ -317,6 +317,7 @@ fn closing(
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(space::SM)
                     .child(
                         design::button("thread-close-cancel", "Cancel", ladder, theme, cancel)
@@ -349,13 +350,14 @@ fn held(
         div()
             .id(SharedString::from(format!("held-{index}")))
             .flex()
-            .gap(space::SM)
+            .flex_col()
+            .gap(space::XS)
             .child(
-                div()
+                super::flow()
                     .font_weight(FontWeight::MEDIUM)
                     .child(held_author(body, roster)),
             )
-            .child(first_line(&mentions(&body.text(), roster)))
+            .child(super::flow().child(first_line(&mentions(&body.text(), roster))))
     });
     Some(
         panel("thread-held", theme.surface, theme)

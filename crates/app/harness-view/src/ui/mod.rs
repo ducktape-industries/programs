@@ -329,7 +329,7 @@ pub(crate) fn meter(
         div()
             .absolute()
             .top_0()
-            .left(px(width * (at as f32 / window as f32)))
+            .left(view::relative(at as f32 / window as f32))
             .w(space::HAIR)
             .h_full()
             .bg(theme.warning)
@@ -342,10 +342,11 @@ pub(crate) fn meter(
         div()
             .flex_none()
             .w(px(width))
+            .max_w_full()
             .h(px(4.))
             .relative()
             .bg(theme.border)
-            .child(div().w(px(width * full)).h_full().bg(theme.foreground))
+            .child(div().w(view::relative(full)).h_full().bg(theme.foreground))
             .children(mark),
     )
 }
@@ -520,6 +521,10 @@ pub(crate) fn pick(
         .focusable()
 }
 
+fn flow() -> Div {
+    div().min_w_0().max_w_full().whitespace_normal()
+}
+
 pub(crate) fn copy_chip(
     id: impl Into<ElementId>,
     words: String,
@@ -531,16 +536,12 @@ pub(crate) fn copy_chip(
     let theme = *theme;
     let copy =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.copy(copied.clone(), cx));
-    div()
+    flow()
         .id(id)
-        .flex_none()
         .min_h(ladder.hit)
-        .flex()
-        .items_center()
         .font_family(fonts::FAMILY_MONO)
         .text_type(ladder.caption)
         .text_color(theme.faint)
-        .whitespace_nowrap()
         .cursor_pointer()
         .hover(move |style| style.text_color(theme.muted))
         .role(Role::Button)

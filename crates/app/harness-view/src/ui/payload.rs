@@ -125,7 +125,7 @@ fn content(value: &serde_json::Value, theme: &Theme, ladder: &Ladder) -> AnyElem
                     .flex()
                     .flex_col()
                     .child(
-                        div()
+                        super::flow()
                             .text_type(ladder.caption)
                             .text_color(theme.muted)
                             .child(name.clone()),
@@ -207,12 +207,14 @@ pub(super) fn body(
                     .min_w_0()
                     .flex()
                     .flex_wrap()
+                    .justify_between()
                     .items_center()
                     .gap(space::SM)
                     .child(
                         design::heading("payload-title", opened.title.clone(), 2, theme)
-                            .flex_1()
-                            .min_w_0(),
+                            .max_w_full()
+                            .min_w_0()
+                            .whitespace_normal(),
                     )
                     .child(
                         design::button("payload-close", "Close", ladder, theme, dismiss_button)

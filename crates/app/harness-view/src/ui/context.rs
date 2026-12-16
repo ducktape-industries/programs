@@ -5,6 +5,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use super::flow;
 use super::tokens::short;
 use crate::Agents;
 
@@ -85,6 +86,24 @@ fn bar(parts: &[Part], theme: &Theme) -> Stateful<Div> {
         )
 }
 
+fn breakdown(ladder: &Ladder) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(space::SM)
+        .min_h(ladder.row)
+        .text_type(ladder.secondary)
+}
+
+fn note(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
+    flow()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(words.into())
+}
+
 fn part_row(
     layer: usize,
     part: &Part,
@@ -102,29 +121,30 @@ fn part_row(
         .id(SharedString::from(format!("context-{}", part.key)))
         .flex()
         .flex_col()
-        .text_type(ladder.secondary)
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(space::SM)
-                .h(ladder.row)
+            breakdown(ladder)
                 .child(
-                    div()
-                        .flex_none()
-                        .size(design::rem(10.))
-                        .rounded_sm()
-                        .bg(design::shade(theme, layer)),
+                    flow()
+                        .flex()
+                        .items_center()
+                        .gap(space::SM)
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(design::rem(10.))
+                                .rounded_sm()
+                                .bg(design::shade(theme, layer)),
+                        )
+                        .child(flow().child(part.label)),
                 )
-                .child(div().flex_1().min_w_0().truncate().child(part.label))
-                .child(div().flex_none().text_color(theme.muted).child(format!(
+                .child(flow().text_color(theme.muted).child(format!(
                     "{} · {}",
                     short(part.tokens),
                     percent(part.tokens, total)
                 ))),
         )
         .when(detail.len() > 1, |row| {
-            row.child(design::row_caption(detail.join(" · "), ladder, theme))
+            row.child(note(detail.join(" · "), ladder, theme))
         })
 }
 
@@ -135,15 +155,10 @@ fn tool_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    div()
+    breakdown(ladder)
         .id(id)
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .h(ladder.row)
-        .text_type(ladder.secondary)
-        .child(div().flex_1().min_w_0().truncate().child(tool.tool.clone()))
-        .child(div().flex_none().text_color(theme.muted).child(format!(
+        .child(flow().child(tool.tool.clone()))
+        .child(flow().text_color(theme.muted).child(format!(
             "{} · {} · {}",
             design::plural(tool.frames, "frame", "frames"),
             short(tool.tokens),
@@ -166,32 +181,22 @@ fn frame_row(
     };
     let open = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.open_context_frame(seq, cx));
-    div()
+    breakdown(ladder)
         .id(id)
         .role(Role::Button)
         .aria_label(format!("Open frame {seq}"))
         .focusable()
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .gap(space::SM)
         .min_h(ladder.hit)
-        .text_type(ladder.secondary)
         .on_click(open)
         .map(|row| design::pressed(row, ladder))
-        .child(
-            div()
-                .flex_none()
-                .text_color(theme.muted)
-                .child(format!("#{seq}")),
-        )
-        .child(div().flex_1().min_w_0().truncate().child(what))
-        .child(div().flex_none().text_color(theme.muted).child(format!(
-            "{} · {}",
+        .child(flow().text_color(theme.muted).child(format!("#{seq}")))
+        .child(flow().child(what))
+        .child(flow().text_color(theme.muted).child(format!(
+            "{} · {}\u{a0}›",
             short(frame.tokens),
             percent(frame.tokens, total)
         )))
-        .child(div().flex_none().text_color(theme.muted).child("›"))
 }
 
 pub(crate) fn panel(
@@ -261,26 +266,22 @@ pub(crate) fn panel(
                 .flex()
                 .flex_col()
                 .gap(space::XS)
-                .child(design::row_title(
-                    format!("Context · {}", short(total)),
-                    ladder,
-                    theme,
-                ))
-                .child(design::row_caption(summary, ladder, theme)),
+                .child(flow().text_type(ladder.body).child(format!("Context · {}", short(total))))
+                .child(note(summary, ladder, theme)),
         )
         .child(bar(&parts, theme))
         .child(legend)
         .when(!report.tools.is_empty(), |block| {
             block
-                .child(design::row_title("By tool", ladder, theme))
+                .child(flow().text_type(ladder.body).child("By tool"))
                 .child(tools)
         })
         .when(!report.largest.is_empty(), |block| {
             block
-                .child(design::row_title("Largest frames", ladder, theme))
+                .child(flow().text_type(ladder.body).child("Largest frames"))
                 .child(largest)
         })
-        .child(design::row_caption(
+        .child(note(
             "Each call's prompt grew by the turn before it and what arrived since; the frames share that growth by size, up to harness's own measure of the context. The system prompt, the summary and what arrived after the last call are estimated from it.",
             ladder,
             theme,

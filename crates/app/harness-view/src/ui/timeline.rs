@@ -5,7 +5,7 @@ use view::design::{fonts, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::{copy_chip, fold, opened};
+use super::{copy_chip, flow, fold, opened};
 use crate::read::{Roster, Transcript};
 use crate::timeline;
 use crate::words::{
@@ -13,7 +13,35 @@ use crate::words::{
 };
 use crate::{Agents, Sheet};
 
-pub(crate) fn transcript(
+pub(super) fn conversation(
+    summary: Div,
+    view: &Agents,
+    shown: &Transcript,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    div()
+        .id("thread-column")
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .when(!ladder.touch, |column| column.gap(space::BLOCK))
+        .child(
+            div()
+                .id("thread-summary")
+                .max_h(view::relative(0.5))
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(summary),
+        )
+        .child(transcript(view, shown, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn transcript(
     view: &Agents,
     shown: &Transcript,
     cx: &mut Context<Agents>,
@@ -83,7 +111,7 @@ fn reading(seq: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
 }
 
 fn small(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div {
-    div()
+    flow()
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(words.into())
@@ -113,7 +141,8 @@ fn entry(
         .w_full()
         .min_w_0()
         .flex()
-        .gap(space::LG)
+        .flex_col()
+        .gap(space::XS)
         .px(match ladder.touch {
             true => space::BLOCK,
             false => space::SM,
@@ -128,27 +157,18 @@ fn entry(
                 .focusable()
                 .on_click(facts)
         })
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .flex()
-                        .flex_wrap()
-                        .items_baseline()
-                        .gap(space::SM)
-                        .children(head)
-                        .child(div().flex_1())
-                        .children(meta),
-                )
-                .child(held),
-        )
+        .child(byline().children(head).child(div().flex_1()).children(meta))
+        .child(held)
+}
+
+fn byline() -> Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_wrap()
+        .items_baseline()
+        .gap(space::SM)
 }
 
 fn said_by(
@@ -159,18 +179,11 @@ fn said_by(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     vec![
-        div()
-            .min_w_0()
-            .max_w_full()
-            .whitespace_normal()
+        flow()
             .font_weight(FontWeight::MEDIUM)
             .child(name)
             .into_any_element(),
-        small(what, theme, ladder)
-            .min_w_0()
-            .max_w_full()
-            .whitespace_normal()
-            .into_any_element(),
+        small(what, theme, ladder).into_any_element(),
         small(design::clock(time), theme, ladder).into_any_element(),
     ]
 }
@@ -303,7 +316,7 @@ fn entry_row(
                 theme,
                 ladder,
             );
-            let text = div().child(frame.body.text());
+            let text = flow().child(frame.body.text());
             entry(frame.seq, head, meta, text, cx, theme, ladder)
                 .bg(theme.danger_soft)
                 .into_any_element()
@@ -370,7 +383,7 @@ fn said_block(
                 .flex_col()
                 .child(line)
                 .when(open, |thinking| {
-                    thinking.child(div().text_color(theme.muted).child(text.clone()))
+                    thinking.child(flow().text_color(theme.muted).child(text.clone()))
                 })
                 .into_any_element()
         }
@@ -391,7 +404,7 @@ fn said_block(
             div()
                 .flex()
                 .flex_col()
-                .child(div().child(text.clone()))
+                .child(flow().child(text.clone()))
                 .children(named)
                 .into_any_element()
         }
@@ -499,13 +512,9 @@ fn partial_row(
         let key = format!("partial-{index}");
         partial_block(key, said, forming == Some(index), theme, ladder)
     });
-    let head = div()
-        .flex()
-        .flex_wrap()
-        .items_baseline()
-        .gap(space::SM)
+    let head = byline()
         .child(
-            div()
+            flow()
                 .font_weight(FontWeight::MEDIUM)
                 .child(agent.to_owned()),
         )
@@ -523,7 +532,8 @@ fn partial_row(
         .w_full()
         .min_w_0()
         .flex()
-        .gap(space::LG)
+        .flex_col()
+        .gap(space::XS)
         .px(match ladder.touch {
             true => space::BLOCK,
             false => space::SM,
@@ -531,17 +541,9 @@ fn partial_row(
         .py(space::LG)
         .border_b_1()
         .border_color(theme.border)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(head)
-                .children(blocks)
-                .children(so_far.map(|so_far| small(so_far, theme, ladder))),
-        )
+        .child(head)
+        .children(blocks)
+        .children(so_far.map(|so_far| small(so_far, theme, ladder)))
 }
 
 fn partial_block(
@@ -552,7 +554,7 @@ fn partial_block(
     ladder: &Ladder,
 ) -> AnyElement {
     match said {
-        Said::Text(text) | Said::Cited { text, .. } => div()
+        Said::Text(text) | Said::Cited { text, .. } => flow()
             .id(SharedString::from(key))
             .child(text.clone())
             .into_any_element(),
@@ -564,7 +566,7 @@ fn partial_block(
             .flex()
             .flex_col()
             .child(small("Thinking", theme, ladder))
-            .child(div().text_color(theme.muted).child(text.clone()))
+            .child(flow().text_color(theme.muted).child(text.clone()))
             .into_any_element(),
         Said::RedactedThinking(_) => small("Thinking, redacted", theme, ladder).into_any_element(),
         Said::ToolUse { id, name, input } | Said::ServerToolUse { id, name, input } => div()

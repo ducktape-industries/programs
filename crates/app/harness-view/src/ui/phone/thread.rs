@@ -101,13 +101,13 @@ fn thread(
                         theme,
                     ))
                     .child(
-                        design::row_words(design::row_title(who.clone(), ladder, theme)).child(
-                            design::row_caption(
-                                first_line(&mentions(&body.text(), roster)),
-                                ladder,
-                                theme,
+                        design::row_words(crate::ui::flow().text_type(ladder.body).child(who))
+                            .child(
+                                crate::ui::flow()
+                                    .text_type(ladder.caption)
+                                    .text_color(theme.muted)
+                                    .child(first_line(&mentions(&body.text(), roster))),
                             ),
-                        ),
                     )
             }))
     });
@@ -120,9 +120,7 @@ fn thread(
             .text_color(theme.muted)
             .child(quoted(topic))
     });
-    div()
-        .flex_1()
-        .min_h(px(0.))
+    let summary = div()
         .flex()
         .flex_col()
         .children(topic)
@@ -148,9 +146,8 @@ fn thread(
         })
         .children(stopped.map(|words| notice("thread-no-node", words, true, theme, ladder)))
         .children(problem.map(|problem| notice("thread-problem", problem, true, theme, ladder)))
-        .children(held)
-        .child(drawn::transcript(view, shown, cx, theme, ladder))
-        .into_any_element()
+        .children(held);
+    drawn::conversation(summary, view, shown, cx, theme, ladder)
 }
 
 fn strip(
@@ -183,6 +180,7 @@ fn strip(
     div()
         .id("thread-strip")
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(space::SM)
         .min_h(ladder.control)
@@ -204,9 +202,8 @@ fn strip(
         .child(
             div()
                 .id("thread-asking")
-                .flex_1()
                 .min_w_0()
-                .truncate()
+                .max_w_full()
                 .text_type(ladder.small)
                 .font_weight(FontWeight::MEDIUM)
                 .when(failing, |words| words.text_color(theme.warning))
