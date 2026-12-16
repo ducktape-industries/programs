@@ -21,7 +21,7 @@ fn told(variant: &'static str, description: &'static str, value: Op) -> Tool {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[returns::<Voted>("Vote")];
-    const ABOUT: &'static str = "Who validates and who resides on the network, by ed25519 key: a key enrolls as a resident through an open door or with a validator's invite, and the validators' vote, by more than two thirds of them, promotes, demotes or removes a member, opens or closes the door, or sends a role's program an op.";
+    const ABOUT: &'static str = "Who validates and who resides on the network, by ed25519 key: a key enrolls as a resident through an open door or with a validator's invite, and the validators' vote, by more than two thirds of them, promotes, demotes or removes a member, opens or closes the door, sets the protocol schedule, or sends a role's program an op.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -41,7 +41,7 @@ impl Described for Ops {
             ),
             told(
                 "Vote",
-                "Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted.",
+                "Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted.",
                 Op::Vote(Motion::Door { open: true }),
             ),
             told(
@@ -94,4 +94,20 @@ pub(crate) fn query_policy() -> Query {
 
 pub(crate) fn halo_cleared() -> Query {
     Query::HaloCleared
+}
+
+pub(crate) fn protocol_start() -> Query {
+    Query::ProtocolStart
+}
+
+pub(crate) fn upgrades() -> Query {
+    Query::Upgrades {
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn ballots() -> Query {
+    Query::Ballots {
+        page: PageRequest::default(),
+    }
 }

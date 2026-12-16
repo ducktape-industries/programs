@@ -52,7 +52,10 @@ refused range leaves facts-derived history available and shows processing as una
 
 For a reader whose key votes, the motions that wait (each with Vote) and the scheduled changes
 (each with Propose cancel) follow History. A vote that would enact asks first; its outcome shows on
-the screen it was pressed on.
+the screen it was pressed on. A protocol vote names either the first import and earliest
+requested block or the old and new versions and exact activation block. Before a vote,
+the row and confirmation show the full founding identity, epoch length, historical
+activation heights and both responder assignments. Nodes reads the open `Ballots`.
 
 ## This node
 

@@ -476,7 +476,7 @@ key (`env.signer()`); every other origin is refused.
 - `Leave`: the signer leaves; the last validator cannot.
 - `Vote(motion)`: a validator votes for `Promote` (a resident),
   `Demote` (a validator), `Remove` (a member), `Door { open }` (the other
-  state), `Queries { policy }` (the other query policy) or `Role { role, op }` (enacted by emitting `op` to the program
+  state), `Queries { policy }` (the other query policy), `ImportProtocol` (record history and the first protocol once), `Upgrade` (extend an active decision at a future block) or `Role { role, op }` (enacted by emitting `op` to the program
   that fills `role`, which must be filled). valset reads no role's op:
   the role's program judges it when the vote passes, and a refusal there
   undoes that program's writes while the vote stands and the motion is
@@ -485,6 +485,12 @@ key (`env.signer()`); every other origin is refused.
   the tally. The output is `Voted::Counted { votes, needed }` or
   `Voted::Enacted`. Removing a member clears the open motions that name it,
   and the last validator is neither demoted nor removed.
+
+The validators role accepts the original `Genesis` or a founding paired with
+`protocol::Founding` to start at a version from height zero. A new founding
+rejects imports. `ProtocolStart` returns the first record. `Upgrades` pages
+through later decisions. `Ballots` lists pending motions including protocol
+votes; `Motions` never returns a tag older callers cannot decode.
 
 ## Filling a role with another program
 

@@ -1,0 +1,212 @@
+use super::*;
+use crate::protocol::{Activation, Adoption, Founding, History, Import, Start, Upgrade};
+
+fn initial() -> Founding {
+    Founding {
+        genesis: [1; 32],
+        epoch_length: 4,
+        version: 2,
+    }
+}
+
+fn import() -> Import {
+    Import {
+        network: NETWORK.to_vec(),
+        founding: initial(),
+        history: History {
+            reads: Some(1),
+            ..History::default()
+        },
+        requested: 4,
+    }
+}
+
+fn vote_at(store: &MockHost, height: u64, motion: Motion) -> Result<(), Error> {
+    let mut at = env(Origin::Signed(key(1)));
+    at.height = height;
+    store.attempt(|| Valset::execute(&store.exec(at), Op::Vote(motion)))
+}
+
+#[test]
+fn the_first_enactment_has_one_key_even_with_competing_votes() {
+    let store = founded();
+    let proposal = import();
+    let mut competing = proposal.clone();
+    competing.requested += 1;
+    let other = Op::Vote(Motion::ImportProtocol(Box::new(competing)));
+    let chosen = Op::Vote(Motion::ImportProtocol(Box::new(proposal.clone())));
+    run(&store, 1, other.clone()).unwrap();
+    run(&store, 1, chosen.clone()).unwrap();
+    let page = PageRequest::first(2);
+    let ordinary = Query::Motions { page: page.clone() };
+    let Reply::Motions { page: old, .. } = ask(&store, ordinary) else {
+        panic!()
+    };
+    assert!(old.items.is_empty());
+    let Reply::Motions { page: all, .. } = ask(&store, Query::Ballots { page }) else {
+        panic!()
+    };
+    assert_eq!(all.items.len(), 2);
+    assert_eq!(
+        ask(&store, Query::ProtocolStart),
+        Reply::ProtocolStart(None)
+    );
+    run(&store, 2, chosen).unwrap();
+    assert!(run(&store, 2, other).is_err());
+    assert!(ballots(&store, 3, None).items.is_empty());
+    let start = Start::Imported {
+        at: 3,
+        proposal: Box::new(proposal),
+    };
+    assert_eq!(
+        start.first(),
+        Some(Activation {
+            version: 2,
+            from: 5
+        })
+    );
+    assert_eq!(
+        ask(&store, Query::ProtocolStart),
+        Reply::ProtocolStart(Some(start))
+    );
+}
+
+#[test]
+fn a_future_vote_cannot_rewrite_history_or_occupy_the_opening() {
+    let store = found(&[1], 8).unwrap();
+    let previous = Activation {
+        version: 2,
+        from: 5,
+    };
+    let next = Activation {
+        version: 3,
+        from: 9,
+    };
+    let upgrade = Upgrade { previous, next };
+    assert!(vote_at(&store, 3, Motion::Upgrade(upgrade)).is_err());
+    vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
+    assert!(vote_at(&store, 4, Motion::Upgrade(upgrade)).is_err());
+    let opening = Activation { from: 8, ..next };
+    assert!(
+        vote_at(
+            &store,
+            5,
+            Motion::Upgrade(Upgrade {
+                previous,
+                next: opening
+            })
+        )
+        .is_err()
+    );
+    vote_at(&store, 5, Motion::Upgrade(upgrade)).unwrap();
+    assert!(vote_at(&store, 5, Motion::Upgrade(upgrade)).is_err());
+    let later = Upgrade {
+        previous: next,
+        next: Activation {
+            version: 4,
+            from: 13,
+        },
+    };
+    vote_at(&store, 9, Motion::Upgrade(later)).unwrap();
+    let page = PageRequest {
+        after: None,
+        limit: Some(1),
+    };
+    let Reply::Upgrades(first) = ask(&store, Query::Upgrades { page }) else {
+        panic!()
+    };
+    assert_eq!(first.items, [Adoption { at: 5, upgrade }]);
+    let page = PageRequest {
+        after: Some(first.next.unwrap()),
+        limit: Some(1),
+    };
+    let Reply::Upgrades(second) = ask(&store, Query::Upgrades { page }) else {
+        panic!()
+    };
+    assert_eq!(
+        second.items,
+        [Adoption {
+            at: 9,
+            upgrade: later
+        }]
+    );
+}
+
+#[test]
+fn versioned_founding_never_accepts_an_import() {
+    let store = MockHost::default();
+    let genesis = Genesis {
+        validators: vec![member(1)],
+        member_cap: 8,
+        queries: QueryPolicy::Signed,
+    };
+    Valset::init(
+        &store.exec(env(Origin::Root)),
+        &abi::encode(&(genesis, initial())),
+    )
+    .unwrap();
+    assert_eq!(
+        ask(&store, Query::ProtocolStart),
+        Reply::ProtocolStart(Some(Start::Created(initial())))
+    );
+    assert!(vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).is_err());
+}
+
+#[test]
+fn a_wrong_ledger_future_history_or_invalid_epoch_does_not_consume_the_start() {
+    let store = found(&[1], 8).unwrap();
+    let mut wrong = import();
+    wrong.network.clear();
+    let mut future = import();
+    future.history.layout = Some(4);
+    let mut invalid = import();
+    invalid.founding.epoch_length = 0;
+    for proposal in [wrong, future, invalid] {
+        assert!(vote_at(&store, 3, Motion::ImportProtocol(Box::new(proposal))).is_err());
+    }
+    vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
+}
+
+fn ballots(store: &MockHost, height: u64, after: Option<Vec<u8>>) -> crate::PageResponse<Pending> {
+    let mut at = env(Origin::Root);
+    at.height = height;
+    let page = PageRequest {
+        after,
+        limit: Some(1),
+    };
+    let query = Query::Ballots { page };
+    let Reply::Motions { page, .. } = Valset::query(&store.query(at), query).unwrap() else {
+        panic!()
+    };
+    page
+}
+
+#[test]
+fn closed_upgrades_leave_the_cursor_on_the_next_examined_vote() {
+    let store = founded();
+    let start = Op::Vote(Motion::ImportProtocol(Box::new(import())));
+    run(&store, 1, start.clone()).unwrap();
+    run(&store, 2, start).unwrap();
+    let change = |version, from| {
+        Motion::Upgrade(Upgrade {
+            previous: Activation {
+                version: 2,
+                from: 5,
+            },
+            next: Activation { version, from },
+        })
+    };
+    let later = change(4, 13);
+    vote_at(&store, 5, change(3, 9)).unwrap();
+    vote_at(&store, 5, later.clone()).unwrap();
+    let first = ballots(&store, 8, None);
+    assert!(first.items.is_empty());
+    let second = ballots(&store, 8, Some(first.next.unwrap()));
+    assert_eq!(second.items[0].motion, later);
+    let mut at = env(Origin::Signed(key(2)));
+    at.height = 6;
+    store
+        .attempt(|| Valset::execute(&store.exec(at), Op::Vote(change(3, 9))))
+        .unwrap();
+    assert!(ballots(&store, 6, None).items.is_empty());
+}

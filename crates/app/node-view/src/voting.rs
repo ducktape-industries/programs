@@ -371,6 +371,19 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
         },
         Motion::Role { role, .. } => format!("An op for the {role} role"),
         Motion::Queries { policy } => queries_words(*policy).into(),
+        Motion::ImportProtocol(proposal) => format!(
+            "Record past execution and start protocol {} no earlier than block {}\n{}",
+            proposal.founding.version,
+            design::grouped(proposal.requested),
+            proposal.terms()
+        ),
+        Motion::Upgrade(change) => format!(
+            "Upgrade protocol {} (from block {}) to {} at block {}",
+            change.previous.version,
+            design::grouped(change.previous.from),
+            change.next.version,
+            design::grouped(change.next.from)
+        ),
     }
 }
 

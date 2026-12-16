@@ -159,7 +159,7 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
     let (needed, page) = host
-        .query(ask::Motions {
+        .query(ask::Ballots {
             page: PageRequest::every(),
         })
         .await?;

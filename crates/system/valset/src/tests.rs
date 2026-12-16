@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod founding;
+mod protocol;
 
 const NETWORK: &[u8] = b"net";
 const TIME: u64 = 1_000;

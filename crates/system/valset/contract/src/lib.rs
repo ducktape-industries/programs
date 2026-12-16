@@ -1,4 +1,6 @@
 //! The validators program's interface: its members and queries, its ops and votes.
+pub mod protocol;
+use protocol::{Adoption, Import, Start, Upgrade};
 pub mod tools;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
@@ -45,6 +47,8 @@ pub enum Motion {
     Queries {
         policy: QueryPolicy,
     },
+    ImportProtocol(Box<Import>),
+    Upgrade(Upgrade),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -108,7 +112,7 @@ pub enum Query {
     #[tool_query(description = "One key's membership: its address, halo and role; null for a key that is not a member.", example = crate::tools::membership)]
     Membership { key: Vec<u8> },
     #[ask(Reply::Motions { needed: u64, page: PageResponse<Pending> })]
-    #[tool_query(description = "A page of the motions waiting for votes, in their bytes' order, each with the seated validators that voted for it, and how many votes pass one now.", example = crate::tools::motions)]
+    #[tool_query(description = "A page of non-protocol motions waiting for votes, in their bytes' order, each with the seated validators that voted for it, and how many votes pass one now.", example = crate::tools::motions)]
     Motions { page: PageRequest },
     #[ask(Reply::Voices(Vec<Vec<u8>>))]
     #[tool_query(description = "The validators a frame signed by key votes for: key itself when it is one, else the validators whose node keys sit on active program accounts that key's account manages. Empty: key does not vote.", example = crate::tools::voices)]
@@ -120,6 +124,15 @@ pub enum Query {
     #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]
     #[tool_query(description = "The keys of members with no direct halo address, whether founded without one or cleared by the member, in key order.", example = crate::tools::halo_cleared)]
     HaloCleared,
+    #[ask(Reply::ProtocolStart(Option<Start>))]
+    #[tool_query(description = "The first protocol record, made at founding or by the first import vote; absent on a ledger still awaiting import.", example = crate::tools::protocol_start)]
+    ProtocolStart,
+    #[ask(Reply::Upgrades(PageResponse<Adoption>))]
+    #[tool_query(description = "A page of enacted upgrades after the initial protocol, in activation order, including an enacted future change.", example = crate::tools::upgrades)]
+    Upgrades { page: PageRequest },
+    #[ask(Reply::Motions { needed: u64, page: PageResponse<Pending> })]
+    #[tool_query(description = "A page of all pending motions including protocol imports and upgrades. Carries the same current quorum and voters as Motions.", example = crate::tools::ballots)]
+    Ballots { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -135,6 +148,8 @@ pub enum Reply {
     Voices(Vec<Vec<u8>>),
     QueryPolicy(QueryPolicy),
     HaloCleared(Vec<Vec<u8>>),
+    ProtocolStart(Option<Start>),
+    Upgrades(PageResponse<Adoption>),
 }
 
 /// A motion waiting for votes, and the validators that cast one: only

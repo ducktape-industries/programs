@@ -8,6 +8,86 @@
       }
     ],
     [
+      "Activation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Adoption",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "upgrade",
+                "Upgrade"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Assignment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Founding",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "genesis",
+                "[u8; 32]"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "version",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Grant",
       {
         "struct": {
@@ -23,6 +103,88 @@
               ],
               [
                 "expires",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "History",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "layout",
+                "Option<u64>"
+              ],
+              [
+                "reads",
+                "Option<u64>"
+              ],
+              [
+                "measured_depth",
+                "Option<u64>"
+              ],
+              [
+                "counted_depth",
+                "Option<u64>"
+              ],
+              [
+                "renamed",
+                "Option<u64>"
+              ],
+              [
+                "carrier",
+                "Option<u64>"
+              ],
+              [
+                "kernel",
+                "Option<u64>"
+              ],
+              [
+                "follows",
+                "Option<u64>"
+              ],
+              [
+                "calls_follow",
+                "Option<u64>"
+              ],
+              [
+                "preparation_responder",
+                "Option<Assignment>"
+              ],
+              [
+                "read_responder",
+                "Option<Assignment>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Import",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "Vec<u8>"
+              ],
+              [
+                "founding",
+                "Founding"
+              ],
+              [
+                "history",
+                "History"
+              ],
+              [
+                "requested",
                 "u64"
               ]
             ]
@@ -165,6 +327,16 @@
               5,
               "Queries",
               "Motion__Queries"
+            ],
+            [
+              6,
+              "ImportProtocol",
+              "Motion__ImportProtocol"
+            ],
+            [
+              7,
+              "Upgrade",
+              "Motion__Upgrade"
             ]
           ]
         }
@@ -195,6 +367,18 @@
                 "open",
                 "bool"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__ImportProtocol",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Import"
             ]
           }
         }
@@ -259,6 +443,18 @@
                 "op",
                 "Vec<u8>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Upgrade",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Upgrade"
             ]
           }
         }
@@ -366,6 +562,26 @@
       }
     ],
     [
+      "Option<Assignment>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Assignment"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Invite>",
       {
         "enum": {
@@ -400,6 +616,26 @@
               1,
               "Some",
               "Membership"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Start>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Start"
             ]
           ]
         }
@@ -478,6 +714,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Adoption>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Adoption>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -594,6 +853,21 @@
               7,
               "HaloCleared",
               "Query__HaloCleared"
+            ],
+            [
+              8,
+              "ProtocolStart",
+              "Query__ProtocolStart"
+            ],
+            [
+              9,
+              "Upgrades",
+              "Query__Upgrades"
+            ],
+            [
+              10,
+              "Ballots",
+              "Query__Ballots"
             ]
           ]
         }
@@ -632,6 +906,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Ballots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -697,10 +986,33 @@
       }
     ],
     [
+      "Query__ProtocolStart",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__QueryPolicy",
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Upgrades",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -772,6 +1084,16 @@
               7,
               "HaloCleared",
               "Reply__HaloCleared"
+            ],
+            [
+              8,
+              "ProtocolStart",
+              "Reply__ProtocolStart"
+            ],
+            [
+              9,
+              "Upgrades",
+              "Reply__Upgrades"
             ]
           ]
         }
@@ -845,12 +1167,36 @@
       }
     ],
     [
+      "Reply__ProtocolStart",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Start>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__QueryPolicy",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "QueryPolicy"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Upgrades",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Adoption>"
             ]
           }
         }
@@ -932,10 +1278,93 @@
       }
     ],
     [
+      "Start",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Created",
+              "Start__Created"
+            ],
+            [
+              1,
+              "Imported",
+              "Start__Imported"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Start__Created",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Founding"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Start__Imported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "proposal",
+                "Import"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
           "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Upgrade",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "Activation"
+              ],
+              [
+                "next",
+                "Activation"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Adoption>",
+      {
+        "sequence": {
+          "elements": "Adoption",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1064,6 +1493,19 @@
           "length_range": {
             "end": 16,
             "start": 16
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
           },
           "length_width": 0
         }

@@ -1,14 +1,14 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
+use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, account_of, execute, halo_cleared, init, memberships, motions, query_policy,
-    validators, voices,
+    MEMBERS, account_of, execute, halo_cleared, memberships, motions, query_policy, validators,
+    voices,
 };
-use crate::{Genesis, Membership, Op, PROGRAM, Query, Reply};
+use crate::{Membership, Op, PROGRAM, Query, Reply};
 
 pub struct Valset;
 
@@ -23,7 +23,7 @@ impl Program for Valset {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
+        crate::schedule::found(ctx, params)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -101,13 +101,26 @@ impl Program for Valset {
                 Reply::Memberships(MEMBERS.range(ctx, &page)?.map(|(_, membership)| membership))
             }
             Query::Membership { key } => Reply::Membership(MEMBERS.get(ctx, &key)?),
-            Query::Motions { page } => motions(ctx, &page)?,
+            Query::Motions { page } => motions(ctx, &page, crate::rules::ordinary)?,
+            Query::Ballots { page } => {
+                let schedule = crate::schedule::Schedule::read(ctx)?;
+                let env = ctx.env();
+                motions(ctx, &page, |motion| {
+                    schedule.permits(&env.chain_id, env.height, motion).is_ok()
+                })?
+            }
             Query::Voices { key } => {
                 let voices = voices(ctx, &validators(ctx)?, &key, || account_of(ctx, &key))?;
                 Reply::Voices(voices)
             }
             Query::QueryPolicy => Reply::QueryPolicy(query_policy(ctx)?),
             Query::HaloCleared => Reply::HaloCleared(halo_cleared(ctx)?),
+            Query::ProtocolStart => Reply::ProtocolStart(crate::protocol::START.get(ctx)?),
+            Query::Upgrades { page } => Reply::Upgrades(
+                crate::protocol::CHANGES
+                    .range(ctx, &page)?
+                    .map(|(_, adoption)| adoption),
+            ),
         })
     }
 }

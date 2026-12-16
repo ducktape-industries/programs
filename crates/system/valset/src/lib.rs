@@ -4,6 +4,7 @@
 //! node key sits on: any of that user's devices votes for it.
 mod program;
 mod rules;
+mod schedule;
 #[cfg(test)]
 mod tests;
 
@@ -67,6 +68,22 @@ pub fn describe(op: &Op) -> describe::Description {
                 Motion::Door { open: false } => ("close the door".into(), vec![]),
                 Motion::Role { role, op } => described_op(role, op),
                 Motion::Queries { policy } => (queries_word(*policy).into(), vec![]),
+                Motion::ImportProtocol(proposal) => (
+                    "record protocol history".into(),
+                    vec![
+                        field("terms", Value::text(proposal.terms())),
+                        field("version", Value::count(proposal.founding.version)),
+                        field("requested block", Value::count(proposal.requested)),
+                    ],
+                ),
+                Motion::Upgrade(change) => (
+                    format!("adopt protocol {}", change.next.version),
+                    vec![
+                        field("previous version", Value::count(change.previous.version)),
+                        field("previous start", Value::count(change.previous.from)),
+                        field("first block", Value::count(change.next.from)),
+                    ],
+                ),
             };
             (format!("Vote · {verb}"), fields)
         }

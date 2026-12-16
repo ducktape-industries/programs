@@ -80,7 +80,7 @@ fn sheet_over(
                 true => vec![THIS.to_vec()],
                 false => Vec::new(),
             }),
-            valset::Query::Motions { .. } => valset::Reply::Motions {
+            valset::Query::Ballots { .. } => valset::Reply::Motions {
                 needed,
                 page: page(pending.clone()),
             },
@@ -373,6 +373,19 @@ fn every_motion_reads_in_words() {
     let key = vec![0xab; 32];
     let cases = [
         (
+            Motion::Upgrade(valset::protocol::Upgrade {
+                previous: valset::protocol::Activation {
+                    version: 2,
+                    from: 1,
+                },
+                next: valset::protocol::Activation {
+                    version: 3,
+                    from: 8_000_000,
+                },
+            }),
+            "Upgrade protocol 2 (from block 1) to 3 at block 8,000,000",
+        ),
+        (
             Motion::Promote { key: key.clone() },
             "Promote abababab…abab to validator",
         ),
@@ -573,7 +586,7 @@ fn respond_voter(cx: &mut TestAppContext) {
             valset::Query::Validators => valset::Reply::Validators(vec![THIS.to_vec()]),
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![])),
             valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
-            valset::Query::Motions { .. } => {
+            valset::Query::Ballots { .. } => {
                 return Err(Error::new("unavailable", "not yet"));
             }
             other => panic!("unexpected query: {other:?}"),
@@ -663,3 +676,5 @@ fn a_vote_says_what_it_came_to() {
         )
     );
 }
+
+mod protocol;

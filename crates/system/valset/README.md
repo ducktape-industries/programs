@@ -13,3 +13,23 @@ an empty `Member.halo` means none was supplied. Every supplied address is valida
 After genesis only a member's own signed `ClearHalo` clears its direct address,
 preserving any previous registration and its membership. `SetHalo`, re-enrollment,
 leaving and removal erase the mark. A core pin or program Set opts no member in.
+
+## Protocol decisions
+
+The same validators and managers vote with `Vote` for the execution protocol.
+A founding carrying `(Genesis, Founding)` fixes the initial version at height zero.
+A ledger founded with plain `Genesis` can instead enact `ImportProtocol` once.
+That record binds the ledger, genesis digest, epoch length and the pre-version
+history to the decision height. Its first version starts at the later of the
+requested block and the block after the next epoch opening. Nodes check the
+founding facts against the ledger, not a table of network names.
+
+Once that version is active, `Upgrade` extends the latest (version, first block)
+with a higher version and an exact start after the opening that settles the vote.
+The vote changes neither program code nor a machine's local contract stamp.
+Anyone can read `ProtocolStart` and page through `Upgrades` in activation order.
+The start is immutable; each new adoption occupies its own first-block key.
+`Ballots` pages through pending votes including these motions. `Motions` omits
+protocol votes to keep old readers working; follow its cursor even on an empty page.
+A competing decision or a closed activation window takes a protocol motion off
+`Ballots`. Pages advance over examined votes, so a page can be empty with a cursor.

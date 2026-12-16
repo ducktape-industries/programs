@@ -278,12 +278,19 @@ pub(crate) fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNum
     }
 }
 
-pub(crate) fn motions(ctx: &QueryCtx, page: &PageRequest) -> Result<crate::Reply, Error> {
+pub(crate) fn ordinary(motion: &Motion) -> bool {
+    !matches!(motion, Motion::ImportProtocol(_) | Motion::Upgrade(_))
+}
+
+pub(crate) fn motions(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+    includes: impl Fn(&Motion) -> bool,
+) -> Result<crate::Reply, Error> {
     let validators = validators(ctx)?;
     let prefix = VOTES.key(&());
     let listing = page.listing(ctx, prefix.clone())?;
-    let mut scan = listing.scan(&prefix);
-    scan.limit = None;
+    let scan = listing.scan_ahead(&prefix);
     let mut rows = Vec::new();
     for (record, mut voters) in VOTES.scan(ctx, scan)? {
         let motion: Motion =
@@ -291,9 +298,11 @@ pub(crate) fn motions(ctx: &QueryCtx, page: &PageRequest) -> Result<crate::Reply
         voters.retain(|voter| validators.contains(voter));
         rows.push((VOTES.key(&record), Pending { motion, voters }));
     }
+    let mut page = listing.reply(rows);
+    page.items.retain(|pending| includes(&pending.motion));
     Ok(crate::Reply::Motions {
         needed: quorum(validators.len()) as u64,
-        page: listing.reply(rows),
+        page,
     })
 }
 
@@ -305,6 +314,10 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
         Motion::Door { open } => door_moves(ctx, *open),
         Motion::Role { role, .. } => ctx.env().role(role).map(drop),
         Motion::Queries { policy } => queries_move(ctx, *policy),
+        Motion::ImportProtocol(_) | Motion::Upgrade(_) => {
+            let env = ctx.env();
+            crate::schedule::Schedule::read(ctx)?.permits(&env.chain_id, env.height, motion)
+        }
     }
 }
 
@@ -322,6 +335,14 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         }
         Motion::Role { role, op } => {
             ctx.emit_raw(ctx.env().role(&role)?.clone(), op, Reply::Wanted);
+            Ok(())
+        }
+        Motion::ImportProtocol(proposal) => {
+            crate::schedule::import(ctx, proposal);
+            Ok(())
+        }
+        Motion::Upgrade(change) => {
+            crate::schedule::adopt(ctx, change);
             Ok(())
         }
         Motion::Queries { policy } => {
