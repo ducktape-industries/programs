@@ -557,3 +557,72 @@ fn a_pending_diff_cannot_consume_changes_for_files_outside_its_window() {
         view.read(|chat| assert!(chat.shown_picture(&late).is_some()));
     }
 }
+
+#[test]
+fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
+    use view::wire::gpui::{PinchEvent, TouchPhase, point, px};
+    for count in [1, 2] {
+        let (mut cx, view, _) = opened_with_a_picture();
+        let reads = cx.host().requests::<BlobGet>().len();
+        let open = |cx: &mut TestAppContext| {
+            cx.update(&view, |chat, _, cx| {
+                chat.open_gallery(vec![tape(); count], 0, cx);
+            });
+            cx.run_until_parked();
+            cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+            cx.run_until_parked();
+            assert!(cx.has_text("1×"));
+        };
+        open(&mut cx);
+        assert_eq!(cx.find("chat-gallery/next").is_some(), count > 1);
+        assert_eq!(cx.find("chat-picture/open").is_some(), count == 1);
+        cx.simulate_pinch(
+            "chat-gallery/stage",
+            PinchEvent {
+                position: point(px(532.), px(82.)),
+                delta: 1.,
+                modifiers: Default::default(),
+                phase: TouchPhase::Started,
+            },
+        );
+        cx.run_until_parked();
+        assert!(cx.has_text("2×"));
+        cx.simulate_key_down("chat-gallery", "right");
+        cx.run_until_parked();
+        assert!(cx.has_text("2×"));
+        cx.simulate_key_down("chat-gallery", "0");
+        cx.run_until_parked();
+        assert!(cx.has_text("1×"));
+        cx.simulate_key_down("chat-gallery", "right");
+        cx.run_until_parked();
+        assert_eq!(cx.has_text("2 / 2"), count > 1);
+        cx.simulate_click("chat-gallery/grow");
+        cx.run_until_parked();
+        assert!(cx.has_text("2×"));
+        cx.simulate_click("chat-gallery/close");
+        cx.run_until_parked();
+        assert!(cx.find("chat-gallery").is_none());
+        open(&mut cx);
+        assert_eq!(cx.host().requests::<BlobGet>().len(), reads);
+    }
+}
+
+#[test]
+fn device_preview_keeps_the_original_files_in_order_and_the_tapped_index() {
+    use view::methods::FilePreview;
+    let (mut cx, view, _) = opened_with_a_picture();
+    cx.host().never::<FilePreview>();
+    let mut second = tape();
+    second.name = "other.png".into();
+    cx.update(&view, |chat, _, cx| {
+        chat.preview_gallery(vec![tape(), second], 1, cx);
+    });
+    cx.run_until_parked();
+    let sent = cx.host().requests::<FilePreview>();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].selected, 1);
+    assert_eq!(sent[0].files[0].name, "tape.png");
+    assert_eq!(sent[0].files[1].name, "other.png");
+    assert_eq!(sent[0].files[1].blobs, vec![CHUNK]);
+    assert!(cx.find("chat-gallery").is_none());
+}

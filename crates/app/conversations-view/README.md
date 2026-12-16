@@ -136,6 +136,10 @@ when files has pruned that snapshot. The object and chunks still come from the h
 blob store, not a second copy. Reads belong to the individual attachments in the open
 window and drafts: one waiting for the network does not hold up any other.
 
+## Viewing attached pictures
+
+On desktop a single picture and a gallery share the same modal. Pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses. A phone opens the selection in its device viewer instead.
+
 ## Block numbers
 
 The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a

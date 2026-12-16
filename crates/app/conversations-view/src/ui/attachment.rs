@@ -56,7 +56,7 @@ pub(crate) fn view(
             let file = file.clone();
             cx.listener(move |chat, _: &ClickEvent, _, cx| match touch {
                 true => chat.preview_gallery(vec![file.clone()], 0, cx),
-                false => chat.enlarge(&file, cx),
+                false => chat.open_gallery(vec![file.clone()], 0, cx),
             })
         };
         let note = opening.then(|| {
@@ -346,7 +346,6 @@ pub(crate) fn over(
             gallery.file().name.clone(),
             Some(self::gallery::whole(chat, gallery, cx, theme, ladder)),
         ),
-        Some(Enlarged::File(file)) => (file.name.clone(), whole(chat, file, cx, theme, ladder)),
         Some(Enlarged::Face { account, name }) => (name.clone(), face(chat, *account, name, cx)),
         None => (String::new(), None),
     };
@@ -381,58 +380,5 @@ fn face(
         .flex_col()
         .items_center()
         .child(picture);
-    Some(whole.into_any_element())
-}
-
-fn whole(
-    chat: &Conversation,
-    file: &Attachment,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot))?;
-    let picture = shown.picture.as_ref()?;
-    let inset = 2. * f32::from(INSET);
-    let (width, height) = chat.layout.viewport;
-    let room = (width - inset, height - inset);
-    let save = {
-        let file = file.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&file, cx))
-    };
-    let open = {
-        let path = file.path.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_files(&path, cx))
-    };
-    let save = button(format!("{WHOLE}/save"), words::SAVE, ladder, theme, save)
-        .enabled(shown.chunks.is_some());
-    let open = button(
-        format!("{WHOLE}/open"),
-        words::OPEN_IN_FILES,
-        ladder,
-        theme,
-        open,
-    );
-    let picture = drawn(picture, room, file.name.clone(), *theme)
-        .flex_shrink(1.)
-        .min_h(px(0.))
-        .id(format!("{WHOLE}/image"))
-        .role(Role::Image)
-        .aria_label(file.name.clone());
-    let buttons = div()
-        .flex()
-        .flex_none()
-        .gap(design::space::SM)
-        .child(save)
-        .child(open);
-    let whole = div()
-        .id(WHOLE)
-        .max_h(px(room.1))
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(design::space::SM)
-        .child(picture)
-        .child(buttons);
     Some(whole.into_any_element())
 }

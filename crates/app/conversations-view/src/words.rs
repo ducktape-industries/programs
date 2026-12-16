@@ -404,6 +404,9 @@ pub(crate) fn program_burst(
 
 pub(crate) const PREVIOUS_IMAGE: &str = "Previous image";
 pub(crate) const NEXT_IMAGE: &str = "Next image";
+pub(crate) const ZOOM_IN: &str = "Zoom in (+)";
+pub(crate) const ZOOM_OUT: &str = "Zoom out (-)";
+pub(crate) const FIT: &str = "Fit";
 pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
 
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";

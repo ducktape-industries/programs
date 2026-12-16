@@ -115,7 +115,6 @@ pub(crate) struct Watching {
 
 #[derive(Clone)]
 pub(crate) enum Enlarged {
-    File(Attachment),
     Gallery(gallery::Gallery),
     Face { account: u64, name: String },
 }
@@ -979,11 +978,6 @@ impl Conversation {
         self.shown_files
             .get(&(file.path.clone(), file.snapshot))
             .is_some_and(|shown| shown.site)
-    }
-
-    pub(crate) fn enlarge(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        self.enlarged = Some(Enlarged::File(file.clone()));
-        cx.notify();
     }
 
     pub(crate) fn enlarge_face(&mut self, account: u64, name: String, cx: &mut Context<Self>) {
