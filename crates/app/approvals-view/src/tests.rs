@@ -1,5 +1,6 @@
 //! The approval card against a fake host: a signer's verbs send the request's op and then Ran
-//! in order, a refused op stops before Ran, and an answered request wears its badge alone.
+//! in order, a refused op stops before Ran, and an answered request wears its badge alone. The
+//! reader's lists are in `tests/lists.rs`.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -9,6 +10,8 @@ use view::prelude::{Query as Asked, Submit};
 use view::testing::TestAppContext;
 
 use super::*;
+
+mod lists;
 
 const ASKER: u64 = 21;
 const ORTHORY: u64 = 15;
@@ -60,6 +63,30 @@ fn sends(n: u64) -> Vec<LinkAction> {
 
 type Held = Rc<RefCell<Approval>>;
 
+fn page<T>(items: Vec<T>) -> approvals::PageResponse<T> {
+    approvals::PageResponse {
+        height: 9,
+        items,
+        next: None,
+    }
+}
+
+fn answers_of(request: &Approval, signer: u64) -> Vec<approvals::AnsweredRequest> {
+    let mut rows = Vec::new();
+    for answer in &request.answers {
+        if answer.by == signer {
+            rows.push(approvals::AnsweredRequest {
+                n: request.n,
+                asker: request.asker,
+                why: request.why.clone(),
+                height: answer.height,
+                answered: answer.answered.clone(),
+            });
+        }
+    }
+    rows
+}
+
 fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
     let held = held.borrow();
     let open = held.state == State::Open;
@@ -78,6 +105,11 @@ fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
             true => sends(held.n),
             false => Vec::new(),
         }),
+        Query::Waiting { signer, .. } => {
+            let waits = open && held.signers.contains(&signer);
+            Reply::Approvals(page(waits.then(|| held.clone()).into_iter().collect()))
+        }
+        Query::History { signer, .. } => Reply::History(page(answers_of(&held, signer))),
         other => panic!("unexpected approvals query: {other:?}"),
     })
 }
@@ -87,10 +119,10 @@ fn opened(held: &Held) -> TestAppContext {
     opened_by(move |query| answer(&read, query))
 }
 
-fn opened_by(
+fn answering(
     asked: impl Fn(Query) -> Result<Reply, view::prelude::Error> + 'static,
 ) -> TestAppContext {
-    let mut cx = TestAppContext::new();
+    let cx = TestAppContext::new();
     cx.host().handle::<Asked<approvals::Approvals>>(asked);
     cx.host().handle::<ProgramDescribe>(|_| {
         Ok(Some(Description {
@@ -101,12 +133,23 @@ fn opened_by(
             }],
         }))
     });
-    cx.open::<Requests>();
+    cx
+}
+
+fn sign_in(cx: &TestAppContext, account: u64) {
     cx.host().stream::<HostSession>().send(Session {
-        account: Some(ORTHORY),
+        account: Some(account),
         chain_id: "duckpond-725bcad1".into(),
         ..Session::default()
     });
+}
+
+fn opened_by(
+    asked: impl Fn(Query) -> Result<Reply, view::prelude::Error> + 'static,
+) -> TestAppContext {
+    let mut cx = answering(asked);
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
     cx.host().stream::<HostRoute>().send("3".into());
     cx.run_until_parked();
     cx

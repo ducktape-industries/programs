@@ -78,7 +78,9 @@ that asked is woken by each answer.
 
 ## View
 
-`crates/app/approvals-view` draws a request wherever its link opens: in a pane, unfolded in a
-page's embed, or embedded in a chat message and chat's link preview. It reads `Approval`,
-`LinkPreview`, `LinkStatus` and `LinkActions` with the reader's own account, and sends each
-verb's ops through the host in order, so the reader's own app signs them.
+`crates/app/approvals-view`, opened by itself, lists the requests that wait for the reader
+(`Waiting`) and the answers the reader gave (`History`), each row opening its request. It draws
+a request wherever its link opens: in a pane, unfolded in a page's embed, or embedded in a chat
+message and chat's link preview. It reads `Approval`, `LinkPreview`, `LinkStatus` and
+`LinkActions` with the reader's own account, and sends each verb's ops through the host in
+order, so the reader's own app signs them.

@@ -1,8 +1,17 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
+use approvals::Answered;
+use view::design::{Tone, grouped};
 use view::schema::Unread;
 
-pub const NONE_OPEN: &str = "No approval open";
-pub const NONE_OPEN_HINT: &str = "An approval opens from its link.";
+pub const TABS: &str = "Requests";
+pub const WAITING: &str = "Waiting";
+pub const HISTORY: &str = "History";
+pub const NONE_WAITING: &str = "Nothing waits for you";
+pub const NONE_WAITING_HINT: &str = "A request someone asks you to approve shows here.";
+pub const NONE_ANSWERED: &str = "No answers yet";
+pub const NONE_ANSWERED_HINT: &str = "A request you approve or decline shows here.";
+pub const NO_READER: &str = "Not signed in";
+pub const NO_READER_HINT: &str = "Your requests show once this app is signed in.";
 pub const GONE: &str = "No such approval";
 pub const GONE_HINT: &str = "This network holds no approval request by that number.";
 pub const READING: &str = "Reading…";
@@ -17,6 +26,32 @@ pub fn route_of(route: &str) -> Option<u64> {
 
 pub fn link(chain: &str, program: &str, n: u64) -> String {
     format!("duck://{chain}/@{program}/{n}")
+}
+
+pub fn request(n: u64) -> String {
+    format!("Request {n}")
+}
+
+pub fn open_request(n: u64) -> String {
+    format!("Open request {n}")
+}
+
+pub fn asked_by(asker: u64) -> String {
+    format!("Asked by account {asker}")
+}
+
+pub fn answered_at(asker: u64, height: u64) -> String {
+    format!("Asked by account {asker} · block {}", grouped(height))
+}
+
+pub fn answered(answered: &Answered) -> (&'static str, Tone) {
+    match answered {
+        Answered::Ran => ("Ran", Tone::Good),
+        Answered::Declined => ("Declined", Tone::Danger),
+        Answered::Sent => ("Sent", Tone::Quiet),
+        Answered::Applied { .. } => ("Applied", Tone::Good),
+        Answered::Failed { .. } => ("Failed", Tone::Danger),
+    }
 }
 
 pub fn caption(caption: &str, waits: bool) -> String {
@@ -67,6 +102,14 @@ mod tests {
         assert_eq!(route_of("7"), Some(7));
         assert_eq!(route_of(""), None);
         assert_eq!(route_of("waiting/7"), None);
+    }
+
+    #[test]
+    fn an_answers_row_names_its_asker_and_its_block_in_grouped_digits() {
+        assert_eq!(
+            answered_at(21, 4_613_200),
+            "Asked by account 21 · block 4,613,200"
+        );
     }
 
     #[test]
