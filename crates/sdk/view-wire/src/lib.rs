@@ -102,7 +102,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 73: `Node::Image` draws an SVG's bytes or blobs as a picture, in its own colours.
 // Level 74: `Node::Embed`'s `fits` and `host.framing`, whose `Framing` says how the embed lays
 // its frame out (`FrameLayout`), beside `host.framed`.
-pub const WIRE_LEVEL: u32 = 76;
+pub const WIRE_LEVEL: u32 = 77;
+pub const SCROLL_OVERLAY_LEVEL: u32 = 77;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;
@@ -149,7 +150,7 @@ mod element_id;
 pub use element_id::{ElementIdAtom, ElementIdWire, MAX_ELEMENT_ID_DEPTH};
 mod style;
 mod style_sanitize;
-pub use style::{GroupRefinement, Interactivity, Pans};
+pub use style::{GroupRefinement, Interactivity, Pans, ScrollOverlay};
 mod styles;
 pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
 

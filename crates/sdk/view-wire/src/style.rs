@@ -127,6 +127,14 @@ pub struct Interactivity {
     pub consumes_own_keys: Vec<SharedString>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus_within: Option<StyleId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scroll_overlay: Option<ScrollOverlay>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScrollOverlay {
+    BeforeEnd,
+    Always,
 }
 
 crate::codec::sparse!(Interactivity);

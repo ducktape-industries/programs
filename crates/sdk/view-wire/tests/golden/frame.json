@@ -1420,7 +1420,8 @@
                 "consumes_own_keys": [
                   "backspace"
                 ],
-                "focus_within": 0
+                "focus_within": 0,
+                "scroll_overlay": "BeforeEnd"
               },
               "children": [
                 {
@@ -3780,6 +3781,10 @@
     "Pans": [
       "Left",
       "Right"
+    ],
+    "ScrollOverlay": [
+      "BeforeEnd",
+      "Always"
     ],
     "Playback": [
       "Idle",

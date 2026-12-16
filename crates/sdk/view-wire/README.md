@@ -6,6 +6,16 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At wire level 77 a container can set `Interactivity.scroll_overlay`. The host
+lays it out over the nearest vertical scroll viewport instead of in the
+scrolling content. A flowing frame shares its page's viewport; a separate
+frame does not. `BeforeEnd` shows it only while the viewport can scroll
+further down; `Always` also shows it at the end, for example when more
+content is available beyond the loaded page. With no viewport it is absent.
+The view supplies the content, placement within the viewport and actions.
+Hosts before `SCROLL_OVERLAY_LEVEL` ignore the field and draw the container
+in place, so check the level before offering a viewport-only action.
+
 `host.network_mark` (wire level 75) sets the picture the shell draws for the
 view's own network. It takes the SHA-256 digest of one held image blob, as
 returned by `op.put`, or `None` to remove the picture. No network, account,

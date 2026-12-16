@@ -198,6 +198,7 @@ fn full_interactivity() -> Interactivity {
         pans: Some(view_wire::Pans::Left),
         consumes_own_keys: vec!["backspace".into()],
         focus_within: Some(style()),
+        scroll_overlay: Some(view_wire::ScrollOverlay::BeforeEnd),
     }
 }
 

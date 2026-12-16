@@ -220,6 +220,7 @@ const TREE: &[Trace] = &[
     trace::<view_wire::ListCommand>,
     trace::<view_wire::ListSizingBehavior>,
     trace::<view_wire::Pans>,
+    trace::<view_wire::ScrollOverlay>,
     trace::<view_wire::RichTextRuns>,
     trace::<view_wire::SvgSource>,
     trace::<view_wire::WebCommand>,

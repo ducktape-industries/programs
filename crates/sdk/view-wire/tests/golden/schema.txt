@@ -1158,6 +1158,7 @@ Interactivity struct
   pans: Option(TypeName("Pans"))
   consumes_own_keys: Seq(Str)
   focus_within: Option(U32)
+  scroll_overlay: Option(TypeName("ScrollOverlay"))
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -1837,6 +1838,9 @@ ScrollHint enum
   3 bottomEdge: Unit
   4 leftEdge: Unit
   5 rightEdge: Unit
+ScrollOverlay enum
+  0 BeforeEnd: Unit
+  1 Always: Unit
 ScrollUnit enum
   0 item: Unit
   1 page: Unit
