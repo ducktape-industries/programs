@@ -198,7 +198,7 @@ The procedure checks the bundle level and asks for the founder key before `Creat
 supplies an address. The validator publishes its own registration; the separate founder halo
 is an outgoing crosspond relay. `Build` carries the sealed answers on either side of genesis,
 with the created network's keys on resume. The client draws the procedure's stages and signs
-requests. `model` reports availability and `harness` reports the greeting turn.
+requests. `ducktape-industries/model` reports availability and `harness` reports the greeting turn.
 Only a failed model check or greeting requests `Recover` after genesis, so the person
 can try again, add a model account, or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`

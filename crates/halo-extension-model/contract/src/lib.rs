@@ -14,7 +14,7 @@ pub use store::{PageRequest, PageResponse};
 
 mod examples;
 
-pub const PROGRAM: &str = "model";
+pub const PROGRAM: &str = "ducktape-industries/model";
 pub const LIMITED: &str = "model_limited";
 pub const REFUSED: &str = "model_refused";
 

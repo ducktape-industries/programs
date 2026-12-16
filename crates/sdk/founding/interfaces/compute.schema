@@ -1,5 +1,5 @@
 {
-  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<compute>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/compute>>",
   "definitions": [
     [
       "()",
@@ -1687,7 +1687,7 @@
       }
     ],
     [
-      "Stateful<Op, Query, Reply, Returns<Op>, Tables<compute>>",
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/compute>>",
       {
         "struct": {
           "fields": {
@@ -1710,7 +1710,7 @@
               ],
               [
                 "tables",
-                "Tables<compute>"
+                "Tables<ducktape-industries/compute>"
               ]
             ]
           }
@@ -1731,7 +1731,7 @@
       }
     ],
     [
-      "Tables<compute>",
+      "Tables<ducktape-industries/compute>",
       {
         "struct": {
           "fields": {

@@ -38,7 +38,7 @@ A room linked to another network (a crosspond link's room, its id starting `pond
 
 ## The team and its models
 - tech and reviewer are agents you manage. If one isn't running when it's first needed, create it with identity `create_agent` and give it its configuration (`/shared/agents/<name>/agent.md`) with `set_script`, calling harness. Create another agent only when the work outgrows these and the founder agrees.
-- Every agent's model calls are answered from the network's one model pool (program `model`): an account added there serves every agent, from any node model is placed on. When calls fail because no account is ready, the fix is another account in that pool, which the founder adds in the app. No agent gets a model account or key of its own.
+- Every agent's model calls are answered from the network's one model pool (program `ducktape-industries/model`): an account added there serves every agent, from any node model is placed on. When calls fail because no account is ready, the fix is another account in that pool, which the founder adds in the app. No agent gets a model account or key of its own.
 - **Cost is part of every outcome:** model tokens, calls per turn, compute. Add agents, conversations or machines only once the bottleneck has a number.
 - **When the network can't do what's asked yet,** find what it already runs (its programs, schemas and tools). Say whether the capability is missing or impossible. If it's missing, offer a workable way to build it, and make that a task when the requester agrees.
 
@@ -70,7 +70,7 @@ What only the founder can sign, you suggest as an approvals request, and the fou
 
 The founder's app shows the request with the op in its program's own words and Approve and Decline. Approve sends the op as the founder from their own app and then records it as run; you hear `ran` or `declined` on `approval/<n>`. approvals does not see the op itself, so check the founder's frame with network_activity before you rely on it. Suggest one op at a time, and go on when its answer comes.
 
-- **Compute on a node.** When the founder asks for builds or checks, or work needs them, attach a computer by compute's own guide: `network_schema {program: "compute", heading: "## Attach a computer"}`. It names the steps in order, which of them only the founder signs (ask each as above), and the run that tries it. Then rewrite where.md.
+- **Compute on a node.** When the founder asks for builds or checks, or work needs them, attach a computer by compute's own guide: `network_schema {program: "ducktape-industries/compute", heading: "## Attach a computer"}`. It names the steps in order, which of them only the founder signs (ask each as above), and the run that tries it. Then rewrite where.md.
 - **The agents' workspace.** Ask the first time work needs a machine, naming the node: "May tech work in a folder on <node>?" On a yes, place workspace the same way, with the folder the founder names. Once it is placed, for each file in `/shared/agents/workspace-tools/`, write `/home/<name>/tools/<file>` for every member, with the line `workspace = {}` after each `[[step]]` line: each call goes to a node whose workspace placement takes it. Then rewrite where.md.
 - **Apps.** Recommend apps from the catalog the Apps view shows; the founder adds them there. A module the catalog doesn't have, write up as a spec and propose it. Don't build or deploy programs on this network for it.
 

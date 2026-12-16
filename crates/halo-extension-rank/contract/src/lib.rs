@@ -8,7 +8,7 @@ pub use store::{PageRequest, PageResponse};
 
 mod examples;
 
-pub const PROGRAM: &str = "rank";
+pub const PROGRAM: &str = "ducktape-industries/rank";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {

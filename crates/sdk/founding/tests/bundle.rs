@@ -181,7 +181,11 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         grants: vec![halo::Capability::Process, halo::Capability::Submit],
         targets: vec!["blobs".into()],
     };
-    assert!(lanes.grants.contains(&("compute".to_owned(), compute)));
+    assert!(
+        lanes
+            .grants
+            .contains(&("ducktape-industries/compute".to_owned(), compute))
+    );
     let pinned: Vec<(&str, bool)> = lanes
         .lanes
         .iter()

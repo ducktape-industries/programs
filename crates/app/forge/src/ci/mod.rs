@@ -979,7 +979,7 @@ pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Resu
     if known.is_none() {
         CI_COMPUTE_RUNS.put(ctx, &id, &event.id);
         let run = event.id.to_string();
-        check.run_at = ducklink::path("compute", &["run", run.as_str()]);
+        check.run_at = ducklink::path(compute::PROGRAM, &["run", run.as_str()]);
         CI_CHECKS.put(ctx, &id, &check);
     }
     let ends = name == "ended" || name == "refused";

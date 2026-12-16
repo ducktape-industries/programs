@@ -86,15 +86,15 @@ code = "egress.wasm"
 roles = ["egress"]
 
 [[programs]]
-id = "compute"
+id = "ducktape-industries/compute"
 code = "compute.wasm"
 
 [[programs]]
-id = "model"
+id = "ducktape-industries/model"
 code = "model.wasm"
 
 [[programs]]
-id = "workspace"
+id = "ducktape-industries/workspace"
 code = "workspace.wasm"
 
 [[programs]]
@@ -129,7 +129,7 @@ id = "ducktape-industries/task"
 code = "task.wasm"
 
 [[programs]]
-id = "sidebar"
+id = "ducktape-industries/sidebar"
 code = "sidebar.wasm"
 roles = ["sidebar"]
 

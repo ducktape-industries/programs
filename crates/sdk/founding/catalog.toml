@@ -87,18 +87,18 @@ summary = "calls to the world outside"
 needs = ["scheduler", "ownership"]
 
 [[programs]]
-id = "compute"
+id = "ducktape-industries/compute"
 title = "Compute"
 summary = "confined runs on members' machines, each claimed by a node that offers it"
 needs = ["ownership"]
 
 [[programs]]
-id = "model"
+id = "ducktape-industries/model"
 title = "Models"
 summary = "model calls answered by the nodes that hold a provider's accounts"
 
 [[programs]]
-id = "workspace"
+id = "ducktape-industries/workspace"
 title = "Workspace"
 summary = "agents' tools run on a member's computer by its node's workspace placement"
 needs = ["harness", "scheduler"]
@@ -140,7 +140,7 @@ needs = [
     "files",
     "ducktape-industries/wake",
     "ducktape-industries/attribution",
-    "model",
+    "ducktape-industries/model",
     "scheduler",
     "egress",
     "access",
@@ -177,7 +177,7 @@ summary = "a light conversation with an agent, named by the agent"
 needs = ["ducktape-industries/conversations", "harness"]
 
 [[programs]]
-id = "sidebar"
+id = "ducktape-industries/sidebar"
 title = "Sidebar"
 summary = "the app's sidebar: what you opened and what was pushed to you"
 

@@ -19,7 +19,7 @@ fn accounts() -> Net {
         ],
         model_owners: Some(1),
         owners_group: vec![EDDY],
-        halo: vec![(NODE_KEY.to_vec(), vec!["model"])],
+        halo: vec![(NODE_KEY.to_vec(), vec!["ducktape-industries/model"])],
         ..Net::default()
     }
 }

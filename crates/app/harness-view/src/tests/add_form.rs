@@ -9,9 +9,12 @@ fn the_form_offers_each_node_running_model_with_the_connected_one_first() {
     let net = Net {
         models: Vec::new(),
         halo: vec![
-            (key(0xa1), vec!["compute", "model"]),
-            (key(0xb2), vec!["compute"]),
-            (key(0xc3), vec!["model"]),
+            (
+                key(0xa1),
+                vec!["ducktape-industries/compute", "ducktape-industries/model"],
+            ),
+            (key(0xb2), vec!["ducktape-industries/compute"]),
+            (key(0xc3), vec!["ducktape-industries/model"]),
         ],
         here: Some(key(0xc3)),
         ..Net::default()
@@ -37,7 +40,10 @@ fn the_form_offers_each_node_running_model_with_the_connected_one_first() {
 fn a_node_that_reports_no_storage_leaves_the_nodes_in_halos_order() {
     let net = Net {
         models: Vec::new(),
-        halo: vec![(key(0xa1), vec!["model"]), (key(0xc3), vec!["model"])],
+        halo: vec![
+            (key(0xa1), vec!["ducktape-industries/model"]),
+            (key(0xc3), vec!["ducktape-industries/model"]),
+        ],
         here: None,
         ..Net::default()
     };
@@ -55,7 +61,7 @@ fn a_node_that_reports_no_storage_leaves_the_nodes_in_halos_order() {
 #[test]
 fn the_accounts_show_though_halo_refuses_the_node_read() {
     let net = Net {
-        halo: vec![(key(0xa1), vec!["model"])],
+        halo: vec![(key(0xa1), vec!["ducktape-industries/model"])],
         halo_refuses: true,
         ..Net::default()
     };
@@ -77,7 +83,7 @@ fn the_form_offers_each_node_running_model_under_the_id_model_runs_as() {
         models: Vec::new(),
         halo: vec![
             (key(0xa1), vec!["ducktape-industries/model"]),
-            (key(0xb2), vec!["compute"]),
+            (key(0xb2), vec!["ducktape-industries/compute"]),
         ],
         model_runs_as: "ducktape-industries/model",
         here: None,

@@ -1,6 +1,6 @@
 # compute-view
 
-The Compute view: every node's offer of confined runs that the `compute` program holds, the runs each node runs now, and the runs no node has claimed yet, each with what it runs and who asked. It re-reads whenever compute writes. A desktop layout under a pointer, pages under a finger (`window.touch()`).
+The Compute view: every node's offer of confined runs that the `ducktape-industries/compute` program holds, the runs each node runs now, and the runs no node has claimed yet, each with what it runs and who asked. It re-reads whenever compute writes. A desktop layout under a pointer, pages under a finger (`window.touch()`).
 
 - **The page:** titled Compute, captioned with how many runs are running, how many are queued and the block it read at.
 - **Offers (desktop: the left pane):** a row per offer (a button, keyboard reachable, saying when it is the one shown): its node by the first eight hex digits of its key, Open or Reserved and its labels, from the terms the network rules on the node's compute slot (compute `Terms`: a reserved slot takes only a run whose want names one of its labels), and how many runs it runs now. Show more reads offers by 20.

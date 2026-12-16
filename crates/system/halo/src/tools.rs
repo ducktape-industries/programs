@@ -99,7 +99,7 @@ impl Described for Ops {
                 "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do). A second PlaceOn of the same program on that node keeps its id and terms. Where the sender both owns the node and is admitted by the chain there, it places for the chain.",
                 Op::PlaceOn {
                     node: node_key(),
-                    program: "compute".into(),
+                    program: "ducktape-industries/compute".into(),
                     folder: None,
                 },
             ),
@@ -129,7 +129,7 @@ impl Described for Ops {
                 "Optional",
                 "Name the grants a program's halo code is handed beyond the ones its grants row names, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants.",
                 Op::Optional {
-                    program: "workspace".into(),
+                    program: "ducktape-industries/workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
                 },
             ),
@@ -137,7 +137,7 @@ impl Described for Ops {
                 "Grants",
                 "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and every node the program runs on must take every grant named. Clearing is refused while the program still runs in a slot.",
                 Op::Grants {
-                    program: "compute".into(),
+                    program: "ducktape-industries/compute".into(),
                     grants: Some(Grants {
                         grants: vec![Capability::Process, Capability::Submit],
                         targets: vec!["blobs".into()],
@@ -164,7 +164,7 @@ impl Described for Ops {
                 "PlacersOf",
                 "Name the ownership policy whose admitted accounts place, unplace and rule terms of one program on nodes whose owner attached them, or none: the validators' vote or that program itself.",
                 Op::PlacersOf {
-                    program: "compute".into(),
+                    program: "ducktape-industries/compute".into(),
                     policy: Some(150),
                 },
             ),
@@ -241,14 +241,14 @@ impl Described for Queries {
                 "Optional",
                 "The grants a program's halo code is handed beyond its own on each node that takes them, empty when the vote named none.",
                 Query::Optional {
-                    program: "workspace".into(),
+                    program: "ducktape-industries/workspace".into(),
                 },
             ),
             query(
                 "Grants",
                 "A program's grants row: the grants its node code is handed and the other programs its node signature may reach, or none when the vote set none.",
                 Query::Grants {
-                    program: "compute".into(),
+                    program: "ducktape-industries/compute".into(),
                 },
             ),
             query(
@@ -276,7 +276,7 @@ impl Described for Queries {
                 "SlotsOf",
                 "The slots of one program that a node runs (those its grants row admits), each with its node, id, code and grants, in node key order after a node key, at most limit (100 if omitted), with next to read on. A slot keeps its id when it is placed again on the same node, and a new slot gets a higher id than every slot before it.",
                 Query::SlotsOf {
-                    program: "compute".into(),
+                    program: "ducktape-industries/compute".into(),
                     after: None,
                     limit: Some(20),
                 },
@@ -285,7 +285,7 @@ impl Described for Queries {
                 "SlotOf",
                 "One program's slot on one node, by node key, if its grants row admits it: its id, code and grants; null for none.",
                 Query::SlotOf {
-                    program: "compute".into(),
+                    program: "ducktape-industries/compute".into(),
                     node: vec![0x7d; 32],
                 },
             ),

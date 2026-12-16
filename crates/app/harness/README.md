@@ -228,7 +228,7 @@ model's own output (a heard post, a tool result, a notice or a summary never mov
 or null for one with no turn since harness began keeping it, so a reader tells an owner's
 progress from what the owner was sent. A model call
 names a provider, never a service: the provider its configuration names (`provider` in its front
-matter), and any ready account of that provider in the network's one pool (program `model`) may
+matter), and any ready account of that provider in the network's one pool (program `ducktape-industries/model`) may
 answer it. harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
 wire's `GET /models`, answered by an account of the pool (the node asks Anthropic's
@@ -252,7 +252,7 @@ each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn o
 conversations once, and harness alone keeps it; `init` asks conversations for every post
 (`WatchPosts`). The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
-Each model call goes to program `model` as a `Request` for the conversation's provider, naming
+Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
 moved by model's `Order`, which the owners group model's `SetOwners` names alone sends), so
@@ -276,7 +276,7 @@ order a page at a time: each active agent whose script calls harness and that id
 hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
 ask from (the app's quickchat agent, in Settings and the quickchat window), so no reader guesses
 it from identity's accounts. It walks identity's `Profiles` from the cursor, as `Cards` does.
-Any account may send `model` one `AddMany` with accounts sealed to one node model runs on.
+Any account may send `ducktape-industries/model` one `AddMany` with accounts sealed to one node model runs on.
 In input order each is `Added`, `Kept` if the sender already owns that provider and name
 (no change to its credential, node, usage or order), or `Rejected` with its reason. A rejection
 only skips that entry if its `allow_failure` is true; otherwise the whole op is refused.
@@ -900,7 +900,7 @@ custody wait; a refused commit leaves the file as it was. A list refusal leaves 
 file write in place. The chunk rule is the existing one, so this changes no consensus rule.
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
-the call asks the one pool's `openai` accounts through program `model`: it asks them for their
+the call asks the one pool's `openai` accounts through program `ducktape-industries/model`: it asks them for their
 models (the harness wire's `GET /models`), then sends one turn, preferring the account the list's
 answer names (its `x-harness-account`), on the model that catalog ranks highest (the first with a `priority`), whose only
 tool is model-wire's `ImageGeneration`, each delivered whole (`Run::Model`). The call's options

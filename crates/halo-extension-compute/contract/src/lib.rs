@@ -11,7 +11,7 @@ pub use store::{PageRequest, PageResponse};
 
 mod examples;
 
-pub const PROGRAM: &str = "compute";
+pub const PROGRAM: &str = "ducktape-industries/compute";
 pub const PACKS: &str = "/shared/compute/packs";
 
 const EVENT_STREAM: &str = "text/event-stream";

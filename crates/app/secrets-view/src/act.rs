@@ -157,7 +157,7 @@ pub(crate) async fn add_service(host: Host, detail: Detail, service: String) -> 
 }
 
 pub(crate) async fn add_compute(host: Host, detail: Detail) -> Done {
-    let dest = ducklink::path("compute", &[]).ok_or("compute has no chain path")?;
+    let dest = ducklink::path(compute::PROGRAM, &[]).ok_or("compute has no chain path")?;
     let mut uses = uses_of(&detail);
     uses.push(Use { dest, pin: None });
     send(&host, inject(&detail, uses, detail.trusted.clone())).await

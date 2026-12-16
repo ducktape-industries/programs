@@ -21,6 +21,8 @@ ownership = { path = "../../system/ownership" }
 ownership-contract = { path = "../../system/ownership/contract" }
 # compute's chain path, the destination a run's environment is
 ducklink = { path = "../../sdk/ducklink" }
+# the id compute runs under, which that chain path spells
+compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 # who asks, by name
 identity = { path = "../../system/identity" }
 # a value sealed to the vault's node, and one delivered to this device opened

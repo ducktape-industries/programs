@@ -130,7 +130,7 @@ pub fn halo_lanes() -> Genesis {
 // back to the blobs role, files writes its device's identity entry).
 pub const HALO_GRANTS: [(&str, &[Capability], &[&str]); 5] = [
     (
-        "compute",
+        "ducktape-industries/compute",
         &[Capability::Process, Capability::Submit],
         &["blobs"],
     ),
@@ -141,12 +141,12 @@ pub const HALO_GRANTS: [(&str, &[Capability], &[&str]); 5] = [
         &["identity"],
     ),
     (
-        "model",
+        "ducktape-industries/model",
         &[Capability::Http, Capability::Secrets, Capability::Submit],
         &[],
     ),
     (
-        "workspace",
+        "ducktape-industries/workspace",
         &[
             Capability::Process,
             Capability::Workdir,

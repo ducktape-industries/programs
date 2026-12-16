@@ -1,6 +1,6 @@
 # actions-pods
 
-An actions runner that runs each check it is offered as one compute run (the `compute` program,
+An actions runner that runs each check it is offered as one compute run (the `ducktape-industries/compute` program,
 `crates/halo-extension-compute`), which machines whose node owner offers compute claim and run
 confined, and reports how the run ended. The name is the program's own and stays; nothing in it
 is a pod any more.
@@ -73,7 +73,7 @@ itself, as `interfaces.toml` fetches dev's tip with `git fetch --depth=1 origin 
 A run's log and `$OUT` are kept when the run ends: compute commits the log into files at
 `/home/<this program's id>/checks/<repo>/<commit>/<workflow>/<job>-<attempt>/log`, the runner's
 own home on any network with files, and the report names that path. compute writes it as its own
-program: a write list set on that home that leaves the program `compute` out refuses the commit,
+program: a write list set on that home that leaves the program `ducktape-industries/compute` out refuses the commit,
 and the run's end then says the log was not kept (a passed run then errs its check). Every file
 in `$OUT` is put as a blob, and the run's end names each with its path and size, which this
 runner records with actions `Outputs`.

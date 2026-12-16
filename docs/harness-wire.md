@@ -1,6 +1,6 @@
 # The harness wire
 
-How harness asks a model, whoever serves it. harness speaks only this wire, to program `model`,
+How harness asks a model, whoever serves it. harness speaks only this wire, to program `ducktape-industries/model`,
 which names the call to the node of an account of the network's one pool; that node adapts it to
 its provider (Anthropic Messages, OpenAI Responses, the Codex catalog) with model-wire's `adapt`
 steps (`crates/lib/model-wire/src/adapt.rs`).

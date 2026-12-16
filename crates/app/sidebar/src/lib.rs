@@ -4,7 +4,7 @@ mod program;
 
 pub use program::Sidebar;
 
-pub const PROGRAM: &str = "sidebar";
+pub const PROGRAM: &str = "ducktape-industries/sidebar";
 
 pub type Op = ();
 pub type Query = ();

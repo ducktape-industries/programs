@@ -83,7 +83,7 @@ def upload(client, rendered, chunk_size):
 
 def install(client, settings, rendered, manifest):
     provider = settings['provider']
-    ready = client.query('model', {'ready': {'provider': provider}})
+    ready = client.query('ducktape-industries/model', {'ready': {'provider': provider}})
     if not ready['ready']:
         raise SetupFailure(f'add a ready {provider} account to this network\'s model pool first')
     changes = upload(client, rendered, manifest['chunk_size'])

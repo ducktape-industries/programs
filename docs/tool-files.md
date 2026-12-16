@@ -148,7 +148,7 @@ as = "read"
 
 ## A step that calls a workspace
 
-A step may name the labels it wants of a machine instead: harness sends program `workspace` a tool
+A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
 call as the agent, and workspace queues it until a placed node claims it whose workspace
 placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
@@ -173,7 +173,7 @@ and each must come out a string; an absent optional input in a label fails the c
 
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, paced by the call's
-`every` where a service request gets the `every` header, its events taken from `workspace` alone.
+`every` where a service request gets the `every` header, its events taken from `ducktape-industries/workspace` alone.
 A screenshot answers a blob the node put, sealed to the opener key model's params name and bound to
 the program, agent and node the call came from: harness holds it for the conversation without
 reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
@@ -189,13 +189,13 @@ secret. Taking a node off model does not take the secret back: the vote names a 
 screenshot sealed to the old one reaches the model as words, to be taken again. No node holds a new
 key's secret until one is given it, so the first node gets the secret by hand each time the vote
 names a key, and until then every screenshot reaches the model as words: the validators make the key pair on a trusted machine, seal its 32-byte seed
-with the program's name (`abi::encode(&("model", seed))`) to that node's key as an age file, send
+with the program's name (`abi::encode(&("ducktape-industries/model", seed))`) to that node's key as an age file, send
 model `Opener { node, key, sealed }` as the node's owner, and delete the pair; the nodes pass it on
 from there.
 
 ## A step that runs on a compute machine
 
-A last step may name the labels a compute run wants instead: harness sends program `compute` a
+A last step may name the labels a compute run wants instead: harness sends program `ducktape-industries/compute` a
 Run as the agent, which compute hands to the next offering halo node in turn whose compute slot's
 terms take it, and which waits queued while none does (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the slot carry every label the run wants, a
 `reserved` slot takes only runs that want some, and terms that name callers only their runs); a run naming a toolchain no node's offer holds is refused at once. The node's compute placement
@@ -213,7 +213,7 @@ Its labels are filled in as a workspace step's are, so a tool can take the label
 (`labels = ["$label"]`); the run wants the filled-in label, never the reference.
 
 It always streams, paced like a workspace stream (the run beats every `every`), told to its
-conversation as each `note` and answered by its `ended` or `refused` event, from `compute` alone.
+conversation as each `note` and answered by its `ended` or `refused` event, from `ducktape-industries/compute` alone.
 
 ## `$`, the only thing harness fills in
 

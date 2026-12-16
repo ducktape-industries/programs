@@ -5,7 +5,7 @@ and entries that name resources, each placed under the top, a folder or another 
 place among its siblings. Everyone sees the same hierarchy. A resource no entry names is Ungrouped;
 the views find Ungrouped by asking `where` about the resources their own program lists, a page at a
 time. Its id ends in its crate's name, `crates/app/hierarchy`, as founding maps every id to its crate
-(`workspace` is the agent tool-call program's, `crates/halo-extension-workspace`). The program
+(`ducktape-industries/workspace` is the agent tool-call program's, `crates/halo-extension-workspace`). The program
 names itself by `ctx.env().program`.
 
 ## What it keeps

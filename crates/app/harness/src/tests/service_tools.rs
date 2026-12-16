@@ -1514,7 +1514,7 @@ fn a_compute_step_whose_labels_name_no_input_is_left_out_naming_the_step_and_the
     let Reply::AgentTools(listed) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("AgentTools answers AgentTools")
     };
-    let why = "tool stray: step 1 (compute compute): labels: $label names no input and no earlier step's `as`";
+    let why = "tool stray: step 1 (compute ducktape-industries/compute): labels: $label names no input and no earlier step's `as`";
     assert!(
         listed.problems.iter().any(|problem| problem == why),
         "{:?}",

@@ -186,7 +186,7 @@ impl Fake {
                 }
                 other => panic!("halo is asked {other:?}"),
             }),
-            "model" => {
+            model::PROGRAM => {
                 let model::Query::Availability { provider, usage } = decoded(query) else {
                     panic!("the procedure needs only the provider's availability");
                 };
@@ -305,7 +305,7 @@ impl Fake {
                 }
                 abi::encode(&valset::Voted::Enacted)
             }
-            "model" => {
+            model::PROGRAM => {
                 match decoded::<model::Op>(op) {
                     model::Op::AddMany { node, accounts } => {
                         assert_eq!(node, HALO);
@@ -384,7 +384,7 @@ impl Fake {
     fn written(&self, program: &str, after: u64) -> u64 {
         let mut chain = self.chain.borrow_mut();
         match program {
-            "model" => {
+            model::PROGRAM => {
                 use model::Availability::*;
                 chain.account = Some(match chain.account.take().unwrap() {
                     Waiting { after: 2 } => match self.fails {
@@ -476,7 +476,13 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
     assert_eq!(stages, ["The network", "Your team", "chief says hello"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
-    assert_eq!(ops(&fake, "model"), ["model AddMany", "model AskUsage"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        [
+            "ducktape-industries/model AddMany",
+            "ducktape-industries/model AskUsage"
+        ]
+    );
     let creation = fake.found.borrow();
     let found = creation.as_ref().unwrap();
     let identity = decoded::<identity::Genesis>(&found.params[0].1);
@@ -491,7 +497,12 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         sent.last().map(String::as_str),
         Some("ducktape-industries/conversations Notify")
     );
-    assert!(fake.chain.borrow().placed.contains(&"model".to_owned()));
+    assert!(
+        fake.chain
+            .borrow()
+            .placed
+            .contains(&model::PROGRAM.to_owned())
+    );
     assert!(fake.chain.borrow().placed.contains(&"crosspond".to_owned()));
     let own = crosspond::Relay {
         key: HALO.to_vec(),
@@ -534,7 +545,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         "programs",
         "chat",
         "harness",
-        "model",
+        model::PROGRAM,
         "ducktape-industries/apps",
     ] {
         assert!(founded.contains(&id), "a new network founds {id}");
@@ -614,18 +625,24 @@ fn a_full_pool_stops_before_the_team_and_reports_the_reset() {
     assert!(failed.contains("1970-01-01 00:01:00 UTC"), "{failed}");
     assert_eq!(fake.shown.borrow()[1].progress, Progress::Failed);
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
-    assert_eq!(ops(&fake, "model"), ["model AddMany", "model AskUsage"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        [
+            "ducktape-industries/model AddMany",
+            "ducktape-industries/model AskUsage"
+        ]
+    );
 }
 
 #[test]
 fn what_is_set_up_follows_what_the_chain_runs() {
     let fake = Fake {
-        running: Some(vec!["model", "harness"]),
+        running: Some(vec![model::PROGRAM, "harness"]),
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
     let chain = fake.chain.borrow();
-    assert!(chain.placed.contains(&"model".to_owned()));
+    assert!(chain.placed.contains(&model::PROGRAM.to_owned()));
     assert!(!chain.placed.contains(&"crosspond".to_owned()));
     assert_eq!(chain.agents.len(), 1 + super::team::names().len());
 }
@@ -640,7 +657,7 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
         "identity CreateAgent",
         "identity AddKey",
         "valset Vote",
-        "model Add",
+        "ducktape-industries/model Add",
     ] {
         assert!(
             !fake.sent.borrow().iter().any(|sent| sent == done),
@@ -661,7 +678,13 @@ fn an_explicit_replacement_can_open_the_pool_without_creating_a_second_network()
     let mut other = new().details.account;
     other.name = "second".into();
     run(&fake, resume(Action::AddModel(other))).unwrap();
-    assert_eq!(ops(&fake, "model"), ["model Add", "model AskUsage"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        [
+            "ducktape-industries/model Add",
+            "ducktape-industries/model AskUsage"
+        ]
+    );
     assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
 }
 
@@ -675,10 +698,16 @@ fn retry_reads_usage_again_without_reinstalling_the_original_login() {
     fake.full = None;
     fake.sent.borrow_mut().clear();
     run(&fake, resume(Action::Continue)).unwrap_err();
-    assert_eq!(ops(&fake, "model"), ["model AddMany"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        ["ducktape-industries/model AddMany"]
+    );
     fake.sent.borrow_mut().clear();
     run(&fake, resume(Action::Retry)).unwrap();
-    assert_eq!(ops(&fake, "model"), ["model AskUsage"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        ["ducktape-industries/model AskUsage"]
+    );
     assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
 }
 
@@ -698,7 +727,7 @@ fn retry_does_not_overwrite_a_failed_replacement_with_the_first_secret() {
             .unwrap_err()
             .contains("login failed")
     );
-    assert!(ops(&fake, "model").is_empty());
+    assert!(ops(&fake, model::PROGRAM).is_empty());
 }
 
 #[test]
@@ -716,12 +745,21 @@ fn a_partial_batch_keeps_the_selection_first_and_reports_the_missing_login() {
     let mut restart = resume(Action::Continue);
     restart.details = build.details.clone();
     run(&fake, build).unwrap();
-    assert_eq!(ops(&fake, "model"), ["model AddMany", "model AskUsage"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        [
+            "ducktape-industries/model AddMany",
+            "ducktape-industries/model AskUsage"
+        ]
+    );
     assert_eq!(fake.chain.borrow().logins, ["main", "also"]);
     assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
     fake.sent.borrow_mut().clear();
     run(&fake, restart).unwrap();
-    assert_eq!(ops(&fake, "model"), ["model AddMany"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        ["ducktape-industries/model AddMany"]
+    );
     assert_eq!(fake.chain.borrow().logins, ["main", "also"]);
     assert_eq!(
         fake.shown.borrow()[0].caption,

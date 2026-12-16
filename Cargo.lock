@@ -7029,6 +7029,7 @@ dependencies = [
  "ducklink",
  "ed25519-dalek",
  "egress-contract",
+ "halo-extension-compute-contract",
  "identity",
  "ownership",
  "ownership-contract",
