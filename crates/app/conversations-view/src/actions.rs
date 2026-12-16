@@ -4,9 +4,10 @@ use conversations::MsgRow;
 use view::prelude::*;
 
 use crate::composer::Target;
+use crate::copy_picture::Holder;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
 use crate::stamped::Stamped;
-use crate::state::RowStamps;
+use crate::state::{RowStamps, Spot};
 use crate::{Control, Conversation, CopyRange, Folded, Menu, Mode, Pane, links};
 use conversations::view::Names;
 use std::collections::BTreeMap;
@@ -18,7 +19,7 @@ impl Conversation {
     /// A press on a message's body: chosen (its actions stay open), or with
     /// shift held (`extend`) the copy range grows to it from the chosen or
     /// the range's anchor.
-    pub(crate) fn press_message(&mut self, pane: Pane, seq: u64, extend: bool) {
+    pub(crate) fn press_message(&mut self, pane: Pane, seq: u64, extend: bool, from: Spot) {
         if seq == 0 {
             return;
         }
@@ -30,13 +31,7 @@ impl Conversation {
                 self.menu = None;
                 return;
             }
-            self.menu = Some(Menu {
-                pane,
-                seq,
-                rev: 0,
-                mode: Mode::Toolbar,
-                at: self.layout.press,
-            });
+            self.menu = Some(Menu::new(pane, seq, 0, Mode::Toolbar, from));
             return;
         }
         let anchor = match (self.copy, &self.menu) {
@@ -93,10 +88,10 @@ impl Conversation {
         seq: u64,
         rev: u32,
         mode: Mode,
+        from: Spot,
         window: &mut view::Window,
-        _cx: &mut Context<Self>,
     ) {
-        if !self.show_menu(pane, seq, rev, mode) {
+        if !self.show_menu(pane, seq, rev, mode, from) {
             return;
         }
         match self.editing() {
@@ -113,7 +108,14 @@ impl Conversation {
 
     /// Opens the menu of the message at `seq` in `mode`, its edit's draft
     /// seeded and its picker fresh, and moves no keys: the surface that
-    pub(crate) fn show_menu(&mut self, pane: Pane, seq: u64, rev: u32, mode: Mode) -> bool {
+    pub(crate) fn show_menu(
+        &mut self,
+        pane: Pane,
+        seq: u64,
+        rev: u32,
+        mode: Mode,
+        from: Spot,
+    ) -> bool {
         if seq == 0 {
             return false;
         }
@@ -142,13 +144,7 @@ impl Conversation {
             .as_ref()
             .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
         self.settle_menu_picture(pane, seq, reopened);
-        self.menu = Some(Menu {
-            pane,
-            seq,
-            rev,
-            mode,
-            at: self.layout.press,
-        });
+        self.menu = Some(Menu::new(pane, seq, rev, mode, from));
         self.menu_cursor = 0;
         self.menu_at_pointer = false;
         true
@@ -176,23 +172,22 @@ impl Conversation {
     /// Presses `control` of the message at `seq`: what its click does.
     pub(crate) fn act(
         &mut self,
-        pane: Pane,
-        seq: u64,
-        rev: u32,
+        (pane, seq, rev): Holder,
         control: Control,
+        from: Spot,
         window: &mut view::Window,
         cx: &mut Context<Self>,
     ) {
         match control {
-            Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, window, cx),
+            Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, from, window),
             Control::Height(link) => cx.host().open_link(&link),
             Control::ProgramOpen(link) => self.open_link(link, cx),
             Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),
             Control::ThumbsUp => self.react(seq, "👍".into(), true, cx),
             Control::AddReaction | Control::React => {
-                self.open_menu(pane, seq, rev, Mode::Reactions, window, cx)
+                self.open_menu(pane, seq, rev, Mode::Reactions, from, window)
             }
-            Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
+            Control::More => self.open_menu(pane, seq, rev, Mode::More, from, window),
             Control::Save => self.toggle_saved(seq, cx),
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
             Control::Replies => self.toggle_thread(seq, cx),

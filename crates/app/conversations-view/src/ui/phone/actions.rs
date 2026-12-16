@@ -176,7 +176,7 @@ fn quick(
         .collect();
     let all = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::Reactions);
+        chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed());
     });
     let all = div()
         .id("chat-actions-all-reactions")
@@ -374,7 +374,7 @@ pub(super) fn open(
     mode: Mode,
     window: &mut Window,
 ) {
-    if !chat.show_menu(pane, seq, rev, mode) {
+    if !chat.show_menu(pane, seq, rev, mode, chat.layout.pressed()) {
         return;
     }
     match chat.editing() {

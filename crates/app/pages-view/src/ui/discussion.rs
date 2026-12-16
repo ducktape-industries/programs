@@ -21,7 +21,10 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
     let link = view.embedded_conversation_link(Some(block))?;
     let theme = k.theme;
     let id = |part: &str| ElementId::Name(format!("pages-bubble-{block}{part}").into());
-    let frame = view::embed(id("-frame"), link).min_h_0().w_full();
+    let frame = view::embed(id("-frame"), link)
+        .shares_layer()
+        .min_h_0()
+        .w_full();
     let frame = match view.comments_h {
         Some(_) => frame.flex_1(),
         None => frame.fits().max_h(px(COMMENTS_MOST_H)),
@@ -100,6 +103,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
             .given(frame::encode(&Given::default()))
+            .shares_layer()
             .when(view.talk.destination().is_some(), |frame| {
                 frame.on_ask(
                     cx.listener(|view: &mut Pages, asked, _, cx| view.discussion_asked(asked, cx)),

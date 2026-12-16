@@ -106,14 +106,14 @@ impl Conversation {
         match at {
             Some(at) => {
                 self.layout.press = at;
-                self.open_menu(pane, seq, rev, Mode::More, window, cx);
+                self.open_menu(pane, seq, rev, Mode::More, self.layout.pressed(), window);
                 self.menu_at_pointer = self
                     .menu
                     .as_ref()
                     .is_some_and(|menu| menu.seq == seq && menu.mode == Mode::More);
             }
             None => {
-                self.show_menu(pane, seq, rev, Mode::More);
+                self.show_menu(pane, seq, rev, Mode::More, self.layout.pressed());
             }
         }
     }

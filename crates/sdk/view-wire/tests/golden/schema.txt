@@ -1576,6 +1576,7 @@ Node enum
     flows: Bool
     retired_lend: Bool
     fits: Bool
+    shares_layer: Bool
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

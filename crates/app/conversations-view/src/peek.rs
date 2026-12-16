@@ -21,7 +21,7 @@ pub(crate) struct Peek {
 
 struct Peeking {
     link: String,
-    at: (f32, f32),
+    at: Option<(f32, f32)>,
     shown: Shown,
     reading: Option<Task<()>>,
 }
@@ -59,7 +59,6 @@ impl Conversation {
     }
 
     fn peek(&mut self, link: String, at: Option<(f32, f32)>, cx: &mut Context<Self>) {
-        let at = at.unwrap_or_else(|| self.key_spot(Pane::Timeline));
         let known = self.known_preview(&link);
         let Ok(parsed) = ducklink::Link::parse(&link) else {
             self.peek.open = Some(Peeking {
@@ -204,7 +203,10 @@ pub(crate) fn over(
     ladder: &Ladder,
 ) -> AnyElement {
     let popover = chat.peek.open.as_ref().map(|peeking| {
-        let (x, y) = peeking.at;
+        let ((x, y), placed) = match peeking.at {
+            Some(at) => (at, AnchoredPositionMode::Window),
+            None => (chat.key_spot(Pane::Timeline), AnchoredPositionMode::Local),
+        };
         let card = card(chat, peeking, false, cx, theme, ladder)
             .w(design::widths::DETAIL)
             .border_1()
@@ -214,7 +216,7 @@ pub(crate) fn over(
             .occlude();
         anchored()
             .position(Point { x: px(x), y: px(y) })
-            .position_mode(AnchoredPositionMode::Window)
+            .position_mode(placed)
             .snap_to_window_with_margin(Edges::all(design::space::SM))
             .anchor(Anchor::TopLeft)
             .child(card)

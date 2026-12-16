@@ -275,6 +275,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
             .given(conversations::frame::encode(&given))
             .on_ask(asked)
             .flows()
+            .shares_layer()
             .flex_1()
             .min_h(px(view.frame_h))
             .w_full()

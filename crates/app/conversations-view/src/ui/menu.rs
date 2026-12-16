@@ -54,7 +54,7 @@ pub fn floating(
         Mode::Profile => div().id(format!("{}card-frame", prefix(menu.pane))),
         _ => {
             let items = more_items(chat, menu);
-            let (pane, seq, rev) = (menu.pane, menu.seq, menu.rev);
+            let held = menu.clone();
             let run = items.clone();
             design::composite(id, Role::Menu, words::MESSAGE_ACTIONS)
                 .active(
@@ -67,7 +67,7 @@ pub fn floating(
                 }))
                 .on_press(cx.processor(move |chat, index: usize, window, cx| {
                     cx.notify();
-                    act(run[index], pane, seq, rev, chat, window, cx)
+                    act(run[index], &held, chat, window, cx)
                 }))
                 .build()
         }
@@ -82,12 +82,16 @@ pub fn floating(
         .shadow_lg()
         .occlude()
         .child(content);
+    let (spot, placed) = match menu.keyed {
+        true => (chat.key_spot(menu.pane), AnchoredPositionMode::Local),
+        false => (at, AnchoredPositionMode::Window),
+    };
     let popup = anchored()
         .position(Point {
-            x: px(at.0),
-            y: px(at.1),
+            x: px(spot.0),
+            y: px(spot.1),
         })
-        .position_mode(AnchoredPositionMode::Window)
+        .position_mode(placed)
         .snap_to_window_with_margin(Edges::all(design::space::SM));
     let popup = match menu.mode {
         Mode::More if !chat.menu_at_pointer => popup.anchor(Anchor::TopRight).offset(Point {
@@ -221,11 +225,11 @@ fn action_item(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Item {
-    let (pane, seq, rev) = (menu.pane, menu.seq, menu.rev);
+    let (seq, held) = (menu.seq, menu.clone());
     let press = Some(
         Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {
             cx.notify();
-            act(action, pane, seq, rev, chat, window, cx)
+            act(action, &held, chat, window, cx)
         })) as Press,
     );
     match action {
@@ -319,25 +323,24 @@ fn action_item(
 
 fn act(
     action: Action,
-    pane: Pane,
-    seq: u64,
-    rev: u32,
+    menu: &Menu,
     chat: &mut Conversation,
     window: &mut Window,
     cx: &mut Context<Conversation>,
 ) {
+    let (pane, seq, rev, from) = (menu.pane, menu.seq, menu.rev, menu.spot());
     match action {
         Action::CopyQuote => chat.copy_quote(seq, cx),
         Action::Quote => chat.quote_message(pane, seq, window, cx),
         Action::Reply => chat.reply_in_thread(seq, cx),
-        Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, window, cx),
+        Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, from, window),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
         Action::Save => {
             chat.close_menu();
             chat.toggle_saved(seq, cx);
         }
-        Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, window, cx),
-        Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, window, cx),
+        Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, from, window),
+        Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, from, window),
         Action::CopyText => {
             let text = text_of(chat, pane, seq);
             chat.close_menu();
@@ -545,6 +548,7 @@ mod tests {
             rev: 2,
             mode,
             at: (617., 449.),
+            keyed: false,
         };
         let sized = |mode, items| {
             let (spot, size) = popup_geometry(&at(mode), items).expect("a popup");

@@ -8,6 +8,7 @@ use view::{FontWeight, HighlightStyle, UnderlineStyle};
 use super::parts::{HAIRLINE, face};
 use super::rich;
 use crate::message::{ChatMessage, SystemLine};
+use crate::state::Spot;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use conversations::Reaction;
@@ -37,7 +38,7 @@ pub(super) fn row(
     let actions = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
         if matches!(event, ClickEvent::Keyboard(_)) {
-            chat.show_menu(pane, seq, rev, Mode::More);
+            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys);
             return;
         }
         let tapped = Some((pane, seq));
@@ -48,7 +49,7 @@ pub(super) fn row(
     });
     let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::More);
+        chat.show_menu(pane, seq, rev, Mode::More, chat.layout.pressed());
     });
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         let own = {
@@ -139,7 +140,7 @@ pub(super) fn row(
                     move |_: Option<&view::wire::ActionData>, _: &mut Window, app: &mut App| {
                         let _ = chat.update(app, |chat, cx| {
                             cx.notify();
-                            chat.show_menu(pane, seq, rev, Mode::More);
+                            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys);
                         });
                     },
                 )
@@ -294,7 +295,7 @@ fn profile(
     }
     let (seq, rev) = (message.seq, message.rev);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.show_menu(pane, seq, rev, crate::Mode::Profile);
+        chat.show_menu(pane, seq, rev, crate::Mode::Profile, chat.layout.pressed());
         cx.notify();
     });
     let element = element
@@ -502,7 +503,7 @@ fn reactions(
             let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
                 chat.reactors_of = shown.clone();
-                chat.show_menu(pane, seq, rev, Mode::Reactors);
+                chat.show_menu(pane, seq, rev, Mode::Reactors, chat.layout.pressed());
             });
             let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
             let who = chat.reactor_names(seq, &reaction.emoji).join(", ");
@@ -514,7 +515,7 @@ fn reactions(
     let add = reacts.then(|| {
         let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.show_menu(pane, seq, rev, Mode::Reactions);
+            chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed());
         });
         add_chip(
             format!("chat-message-{}-reaction-add", message.id),

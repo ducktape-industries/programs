@@ -158,7 +158,7 @@ impl Chat {
         let embed = view::embed(key, link).given(given).on_ask(asked);
         Some(match self.inline {
             true => embed.flows(),
-            false => embed,
+            false => embed.shares_layer(),
         })
     }
 

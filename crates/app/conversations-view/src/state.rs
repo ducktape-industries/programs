@@ -494,6 +494,10 @@ impl Layout {
     pub(crate) fn pixels(&self, size: view::Rems) -> f32 {
         f32::from(size.to_pixels(px(self.rem)))
     }
+
+    pub(crate) fn pressed(&self) -> Spot {
+        Spot::Window(self.press)
+    }
     /// The panes' widths as this viewport allows them: the person's
     /// settings clamped at read, never written back, so a narrow window
     /// leaves no mark on a wide one after it (rule 12).
@@ -560,6 +564,38 @@ pub struct Menu {
     pub(crate) rev: u32,
     pub(crate) mode: Mode,
     pub(crate) at: (f32, f32),
+    #[serde(default)]
+    pub(crate) keyed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Spot {
+    Window((f32, f32)),
+    Keys,
+}
+
+impl Menu {
+    pub(crate) fn new(pane: Pane, seq: u64, rev: u32, mode: Mode, from: Spot) -> Menu {
+        let (at, keyed) = match from {
+            Spot::Window(at) => (at, false),
+            Spot::Keys => ((0., 0.), true),
+        };
+        Menu {
+            pane,
+            seq,
+            rev,
+            mode,
+            at,
+            keyed,
+        }
+    }
+
+    pub(crate) fn spot(&self) -> Spot {
+        match self.keyed {
+            true => Spot::Keys,
+            false => Spot::Window(self.at),
+        }
+    }
 }
 
 /// The message the arrows are on in a pane's grid, and which of its cells:
@@ -693,8 +729,6 @@ impl Conversation {
             .collect()
     }
 
-    /// Where a popup the keys open sits: a key has no pointer position, so
-    /// it takes the top-right of the pane's message list, inside the window.
     pub(crate) fn key_spot(&self, pane: Pane) -> (f32, f32) {
         let layout = self.layout.clamped();
         let (width, _) = layout.viewport;

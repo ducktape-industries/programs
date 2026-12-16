@@ -47,6 +47,7 @@ pub struct Embed {
     on_stopped: Option<EventListener<FrameStopped>>,
     flows: bool,
     fits: bool,
+    shares_layer: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -59,6 +60,7 @@ pub fn embed(id: impl Into<ElementId>, link: impl Into<String>) -> Embed {
         on_stopped: None,
         flows: false,
         fits: false,
+        shares_layer: false,
         style: Box::default(),
     }
 }
@@ -94,6 +96,11 @@ impl Embed {
         self.fits = true;
         self
     }
+
+    pub fn shares_layer(mut self) -> Self {
+        self.shares_layer = true;
+        self
+    }
 }
 
 impl IntoElement for Embed {
@@ -126,6 +133,7 @@ impl Element for Embed {
             flows: self.flows,
             retired_lend: false,
             fits: self.fits,
+            shares_layer: self.shares_layer,
         }
     }
 }
@@ -344,11 +352,47 @@ mod tests {
     fn a_fitting_embed_says_so_to_its_host_and_flows_nowhere() {
         let mut cx = TestAppContext::new();
         cx.open::<Fitting>();
-        let crate::wire::Node::Embed { flows, fits, .. } = cx.node("frame").clone() else {
+        let crate::wire::Node::Embed {
+            flows,
+            fits,
+            shares_layer,
+            ..
+        } = cx.node("frame").clone()
+        else {
             panic!("the piece is an embed");
         };
         assert!(fits, "a fitting embed says so to its host");
         assert!(!flows, "and never flows in the page");
+        assert!(!shares_layer, "nor shares a layer it was not given");
+    }
+
+    #[derive(Default, serde::Deserialize, serde::Serialize)]
+    struct Sharing;
+
+    impl View for Sharing {
+        const NAME: &'static str = "Sharing";
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+            Self
+        }
+    }
+
+    impl Render for Sharing {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().child(crate::embed("frame", LINK).shares_layer().size_full())
+        }
+    }
+
+    #[test]
+    fn an_embed_that_shares_its_layer_says_so_to_its_host() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Sharing>();
+        let crate::wire::Node::Embed { shares_layer, .. } = cx.node("frame").clone() else {
+            panic!("the piece is an embed");
+        };
+        assert!(
+            shares_layer,
+            "the frame draws what floats in it in its embedder's layer"
+        );
     }
 
     #[test]

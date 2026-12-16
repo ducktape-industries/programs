@@ -8,6 +8,7 @@ use view::prelude::*;
 
 use crate::listing::{Listing, listing};
 use crate::message::{ChatMessage, new_day};
+use crate::state::Spot;
 use crate::tagged::Filter;
 use crate::ui::room::selection_bar;
 use crate::ui::{message, quiet};
@@ -205,11 +206,10 @@ fn grid(
             0 => None,
             cell => Some(cursor.controls_of(&id).get(cell - 1).cloned()),
         };
-        chat.layout.press = chat.key_spot(pane);
         cx.notify();
         match control {
-            None => chat.press_message(pane, seq, false),
-            Some(Some(control)) => chat.act(pane, seq, rev, control, window, cx),
+            None => chat.press_message(pane, seq, false, Spot::Keys),
+            Some(Some(control)) => chat.act((pane, seq, rev), control, Spot::Keys, window, cx),
             Some(None) => {}
         }
     }))
@@ -232,8 +232,7 @@ fn grid(
         let Some((seq, rev, mode)) = shortcut.or(menu) else {
             return;
         };
-        chat.layout.press = chat.key_spot(pane);
-        chat.open_menu(pane, seq, rev, mode, window, cx);
+        chat.open_menu(pane, seq, rev, mode, Spot::Keys, window);
         cx.notify();
     });
     let shortcuts = chat.editing().is_none();

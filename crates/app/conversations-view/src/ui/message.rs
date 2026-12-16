@@ -18,6 +18,7 @@ pub(crate) mod rich;
 use crate::copy_picture::Holder;
 use crate::find::Found;
 use crate::markup::{Piece, nested, opens, pieces};
+use crate::state::Spot;
 use crate::words;
 use controls::{Face, action_button, reaction_button, replies_button};
 use rich::rich_line;
@@ -364,7 +365,7 @@ fn pointed(
 ) -> Stateful<Div> {
     let open = cx.listener(move |chat, event: &MouseDownEvent, window, cx| {
         chat.layout.press = (event.position.x.into(), event.position.y.into());
-        chat.open_menu(pane, seq, rev, Mode::More, window, cx);
+        chat.open_menu(pane, seq, rev, Mode::More, chat.layout.pressed(), window);
         chat.menu_at_pointer = chat
             .menu
             .as_ref()
@@ -372,8 +373,7 @@ fn pointed(
         cx.notify();
     });
     let show = cx.listener(move |chat, _: &(), window, cx| {
-        chat.layout.press = chat.key_spot(pane);
-        chat.open_menu(pane, seq, rev, Mode::More, window, cx);
+        chat.open_menu(pane, seq, rev, Mode::More, Spot::Keys, window);
         cx.notify();
     });
     row.on_mouse_down(MouseButton::Right, open)
@@ -400,7 +400,8 @@ pub(crate) fn acts(
         let position = event.position();
         chat.layout.press = (position.x.into(), position.y.into());
         cx.notify();
-        chat.act(pane, seq, rev, control.clone(), window, cx);
+        let from = chat.layout.pressed();
+        chat.act((pane, seq, rev), control.clone(), from, window, cx);
     })
 }
 
@@ -414,7 +415,7 @@ fn press(
         let at = (position.x.into(), position.y.into());
         cx.notify();
         chat.layout.press = at;
-        chat.press_message(pane, seq, event.modifiers().shift);
+        chat.press_message(pane, seq, event.modifiers().shift, chat.layout.pressed());
     })
 }
 

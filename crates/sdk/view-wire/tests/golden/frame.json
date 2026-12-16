@@ -823,7 +823,8 @@
               "on_stopped": 25,
               "flows": true,
               "retired_lend": false,
-              "fits": true
+              "fits": true,
+              "shares_layer": true
             }
           },
           {

@@ -465,6 +465,7 @@ fn first_nodes() -> Vec<Node> {
             flows: true,
             retired_lend: false,
             fits: true,
+            shares_layer: true,
         },
         text("plain"),
         Node::Text(TextNode {

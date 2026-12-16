@@ -230,7 +230,13 @@ published app is below level 63. `.fits()` says the frame stands at its content'
 the most its style names, and the framed view shrinks what it holds to fit inside it: a host
 from level 74 hands the framed view the layout `Fit` and draws the frame by its style and its
 view's root as any other. `.flows()` wins where both are said. A host before level 74 hands
-`Fill`, and the framed view fills its frame as before. In a fitted column,
+`Fill`, and the framed view fills its frame as before. `.shares_layer()` says the frame is
+part of the embedder's own screen (a column, a panel), not content it places in a document: a
+host from level 80 draws what floats in the frame (its menus, tooltips, sheets and an
+overlay's modal) in the embedder's layer, over the embedder's pane, so a dialog opened in a
+thread column covers the whole room. A frame that does not say it keeps what floats in it
+inside its own box, so content embedded in a document never draws over the document around
+it; a host before level 80 keeps every frame so. In a fitted column,
 `modal_overlay(..).fit_base(true)` keeps the closed wrapper in that column as a shrinkable
 item instead of giving it a height of 100%. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view

@@ -329,6 +329,10 @@ pub enum Node {
     /// subtree the host cut.
     Space,
     /// A base plus an optional modal layer. Closing removes the second child.
+    /// The modal covers the view's layer: its pane, or its embedder's when
+    /// the frame it runs in shares its embedder's layer. An
+    /// [`Node::Anchored`] in the modal placed `Local` is placed from the
+    /// base's box.
     Overlay {
         id: ElementIdWire,
         /// The accessible name of the dialog; the variant is its role.
@@ -347,7 +351,8 @@ pub enum Node {
     /// child. The host owns the drag, the scrim
     /// (an accessible "Close" control), the snap and the keyboard lift; the
     /// view owns what is inside. `label` is the dialog's name. A sheet
-    /// inside a sheet is refused.
+    /// inside a sheet is refused. In a frame that shares its embedder's
+    /// layer, the body is the embedder's, and the sheet covers it.
     Sheet {
         id: ElementIdWire,
         label: Option<String>,
@@ -530,7 +535,7 @@ pub enum Node {
         paused: bool,
         on_state: Option<u32>,
     },
-    /// The view that opens `link`, run in a seat of its own in the node's box, handed `given`, heard through `on_ask`, told it stopped through `on_stopped`, flowing in its embedder's page at its content's height when `flows`, and standing at its content's height up to its box when `fits` alone ([`crate::methods::FrameLayout`]).
+    /// The view that opens `link`, run in a seat of its own in the node's box, handed `given`, heard through `on_ask`, told it stopped through `on_stopped`, flowing in its embedder's page at its content's height when `flows`, and standing at its content's height up to its box when `fits` alone ([`crate::methods::FrameLayout`]). With `shares_layer` what floats in the frame (its deferred draws, an overlay's modal, a sheet, a tooltip) draws in its embedder's layer, over the embedder's pane, not inside its box: an embedder says so of a frame that is part of its own screen, never of content it places in a document.
     Embed {
         id: ElementIdWire,
         link: String,
@@ -548,6 +553,8 @@ pub enum Node {
         retired_lend: bool,
         #[serde(default)]
         fits: bool,
+        #[serde(default)]
+        shares_layer: bool,
     },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know

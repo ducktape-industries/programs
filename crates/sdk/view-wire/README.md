@@ -25,6 +25,14 @@ A real release, even at the original point, is still `MouseUp`. Without the list
 original release path is unchanged. A host before `PRESS_CANCEL_LEVEL` cannot distinguish
 these outcomes for a view: do not start a gesture that requires the distinction there.
 
+At wire level 80 a `Node::Embed` can set `shares_layer`. Its frame then draws
+what floats in it (deferred draws, an overlay's modal, a sheet, a tooltip) in
+its embedder's layer, over the embedder's pane, instead of inside the frame's
+box. The embedder decides it frame by frame: a frame that is a column of its
+own screen shares; content it places in a document does not, so an embedded
+program never draws over its embedder. Hosts before level 80 skip the field
+and keep the frame's floating draws in its box.
+
 At wire level 77 a container can set `Interactivity.scroll_overlay`. The host
 lays it out over the nearest vertical scroll viewport instead of in the
 scrolling content. A flowing frame shares its page's viewport; a separate
