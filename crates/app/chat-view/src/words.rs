@@ -17,6 +17,14 @@ pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {
         chat::PeerDelivery::Refused(refusal) => format!("not delivered: {}", refusal.sentence),
     }
 }
+pub(crate) const SENT_ON_MARK: &str = "↗";
+pub(crate) const SENT_ON: &str = "The other network took this message";
+pub(crate) const OWED_MARK: &str = "◷";
+pub(crate) const OWED: &str = "Waiting for the other network to take this message";
+pub(crate) const NOT_DELIVERED: &str = "Not delivered";
+pub(crate) const NOT_DELIVERED_HINT: &str = "The other network did not take this message";
+pub(crate) const SHOW_REASON: &str = "Show reason";
+pub(crate) const HIDE_REASON: &str = "Hide reason";
 pub(crate) const NAME: &str = "Name";
 pub(crate) const RENAME: &str = "Rename";
 pub(crate) const PEOPLE: &str = "People";

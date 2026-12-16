@@ -41,6 +41,10 @@ pub const ROOMS: &str = "conversations.rooms";
 
 pub const LANDED: &str = "conversations.landed";
 
+pub const ACCESSORIES: &str = "conversations.accessories";
+
+pub const ACCESSORY_ACT: &str = "conversations.accessory.act";
+
 #[derive(BorshSerialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Given {
     pub entry: Option<u64>,
@@ -55,6 +59,7 @@ pub struct Given {
     pub rooms: u64,
     pub seal: u64,
     pub close_only: bool,
+    pub accessories: u64,
 }
 
 impl BorshDeserialize for Given {
@@ -74,6 +79,7 @@ impl BorshDeserialize for Given {
         let rooms = u64::deserialize(&mut rest).unwrap_or_default();
         let seal = u64::deserialize(&mut rest).unwrap_or_default();
         let close_only = bool::deserialize(&mut rest).unwrap_or_default();
+        let accessories = u64::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -87,6 +93,7 @@ impl BorshDeserialize for Given {
             rooms,
             seal,
             close_only,
+            accessories,
         })
     }
 }
@@ -113,6 +120,113 @@ pub struct NotesAsk {
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Notes {
     pub notes: Vec<(String, String)>,
+}
+
+/// Where a message's row places what its embedder draws for it.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Slot {
+    /// beside the time, on a row that shows its author
+    Byline,
+    /// the face column, on a row that shows no author
+    Gutter,
+    /// under the message's body
+    Under,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessoriesAsk {
+    pub at: Address,
+    pub batch: u64,
+    pub slots: Vec<Slot>,
+    pub messages: Vec<String>,
+}
+
+impl BorshSerialize for AccessoriesAsk {
+    fn serialize<W: Write>(&self, writer: &mut W) -> Result<()> {
+        self.at.serialize(writer)?;
+        self.batch.serialize(writer)?;
+        each(&self.slots).serialize(writer)?;
+        self.messages.serialize(writer)
+    }
+}
+
+impl BorshDeserialize for AccessoriesAsk {
+    fn deserialize_reader<R: Read>(reader: &mut R) -> Result<Self> {
+        let at = Address::deserialize_reader(reader)?;
+        let batch = u64::deserialize_reader(reader)?;
+        let slots = known(Vec::<Vec<u8>>::deserialize_reader(reader)?);
+        let messages = Vec::<String>::deserialize_reader(reader)?;
+        Ok(AccessoriesAsk {
+            at,
+            batch,
+            slots,
+            messages,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Accessories {
+    pub items: Vec<Accessory>,
+}
+
+impl BorshSerialize for Accessories {
+    fn serialize<W: Write>(&self, writer: &mut W) -> Result<()> {
+        each(&self.items).serialize(writer)
+    }
+}
+
+impl BorshDeserialize for Accessories {
+    fn deserialize_reader<R: Read>(reader: &mut R) -> Result<Self> {
+        let items = known(Vec::<Vec<u8>>::deserialize_reader(reader)?);
+        Ok(Accessories { items })
+    }
+}
+
+/// What the embedder draws in one slot of one message: one target, with its hint and its action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Accessory {
+    pub message: String,
+    pub slot: Slot,
+    pub pieces: Vec<Piece>,
+    pub hint: String,
+    pub action: Option<String>,
+}
+
+impl BorshSerialize for Accessory {
+    fn serialize<W: Write>(&self, writer: &mut W) -> Result<()> {
+        self.message.serialize(writer)?;
+        self.slot.serialize(writer)?;
+        each(&self.pieces).serialize(writer)?;
+        self.hint.serialize(writer)?;
+        self.action.serialize(writer)
+    }
+}
+
+impl BorshDeserialize for Accessory {
+    fn deserialize_reader<R: Read>(reader: &mut R) -> Result<Self> {
+        let message = String::deserialize_reader(reader)?;
+        let slot = Slot::deserialize_reader(reader)?;
+        let pieces = known(Vec::<Vec<u8>>::deserialize_reader(reader)?);
+        let hint = String::deserialize_reader(reader)?;
+        let action = Option::<String>::deserialize_reader(reader)?;
+        Ok(Accessory {
+            message,
+            slot,
+            pieces,
+            hint,
+            action,
+        })
+    }
+}
+
+/// A press on an accessory, told with the batch that answered it.
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AccessoryAct {
+    pub at: Address,
+    pub batch: u64,
+    pub message: String,
+    pub action: String,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
@@ -309,13 +423,14 @@ mod tests {
             rooms: 2,
             seal: 3,
             close_only: true,
+            accessories: 5,
         };
         let mut previous = encode(&now);
-        previous.pop();
+        previous.truncate(previous.len() - 8);
         assert_eq!(
             decode::<Given>(&previous),
             Some(Given {
-                close_only: false,
+                accessories: 0,
                 ..now.clone()
             })
         );
@@ -337,6 +452,7 @@ mod tests {
             rooms: 0,
             seal: 0,
             close_only: true,
+            accessories: 4,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }
@@ -459,5 +575,75 @@ mod tests {
         type Before = (Vec<Vec<u8>>, Option<Vec<u8>>);
         let old = decode::<Before>(&encode(&rows));
         assert_eq!(old, Some((Vec::new(), Some(vec![2]))));
+    }
+
+    #[test]
+    fn accessories_their_ask_and_a_press_go_and_come_back_whole() {
+        let at = Address::of(crate::Resource::new("chat", "room", "general"));
+        let ask = AccessoriesAsk {
+            at: at.clone(),
+            batch: 3,
+            slots: vec![Slot::Byline, Slot::Gutter, Slot::Under],
+            messages: vec!["m1".into()],
+        };
+        assert_eq!(decode::<AccessoriesAsk>(&encode(&ask)), Some(ask));
+        let given = Accessories {
+            items: vec![Accessory {
+                message: "m1".into(),
+                slot: Slot::Under,
+                pieces: vec![Piece::State {
+                    text: "Not delivered".into(),
+                    tone: Tone::Warning,
+                }],
+                hint: "The other network did not take it".into(),
+                action: Some("reason".into()),
+            }],
+        };
+        assert_eq!(decode::<Accessories>(&encode(&given)), Some(given));
+        let act = AccessoryAct {
+            at,
+            batch: 3,
+            message: "m1".into(),
+            action: "reason".into(),
+        };
+        assert_eq!(decode::<AccessoryAct>(&encode(&act)), Some(act));
+    }
+
+    #[test]
+    fn a_slot_an_accessory_or_a_piece_its_reader_cannot_read_is_skipped_alone() {
+        let at = Address::of(crate::Resource::new("chat", "room", "general"));
+        let later_slot = vec![200u8];
+        let slots = vec![later_slot, encode(&Slot::Under)];
+        let ask = encode(&(at, 1u64, slots, vec!["m1".to_string()]));
+        let read = decode::<AccessoriesAsk>(&ask).expect("the ask reads");
+        assert_eq!(read.slots, [Slot::Under]);
+        let later_piece = vec![200u8, 1, 2];
+        let pieces = vec![later_piece, encode(&Piece::Text("sent".into()))];
+        let fields = (
+            "m1".to_string(),
+            Slot::Byline,
+            pieces,
+            "Delivered".to_string(),
+            None::<String>,
+        );
+        let mut known_item = encode(&fields);
+        known_item.extend_from_slice(&[9, 9]);
+        let in_a_later_slot = encode(&(
+            "m2".to_string(),
+            200u8,
+            Vec::<Vec<u8>>::new(),
+            String::new(),
+            None::<String>,
+        ));
+        let answered = encode(&vec![in_a_later_slot, known_item]);
+        let read = decode::<Accessories>(&answered).expect("the answer reads");
+        let known = Accessory {
+            message: "m1".into(),
+            slot: Slot::Byline,
+            pieces: vec![Piece::Text("sent".into())],
+            hint: "Delivered".into(),
+            action: None,
+        };
+        assert_eq!(read.items, [known]);
     }
 }

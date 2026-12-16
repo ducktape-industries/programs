@@ -110,6 +110,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) noted: crate::notes::Noted,
     #[serde(skip)]
+    pub(crate) offered: crate::accessories::Offered,
+    #[serde(skip)]
     pub(crate) named: crate::named::Named,
     #[serde(skip)]
     pub(crate) inline: bool,
@@ -634,6 +636,8 @@ pub enum Control {
         agent: u64,
         conversation: u64,
     },
+    /// what the embedder draws in one slot of the row: the press is told back to it
+    Accessory(conversations::frame::Slot),
 }
 
 impl Conversation {

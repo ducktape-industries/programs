@@ -68,9 +68,10 @@ impl Chat {
             self.reads.entering = self.reads.visible;
             self.details = None;
             self.invite_ask = None;
+            self.deliveries_revised += 1;
             self.room = Some(Room {
                 id: id.clone(),
-                notes: 1,
+                notes: self.deliveries_revised,
                 ..Room::default()
             });
             self.read_seal(id.clone(), cx);
@@ -168,9 +169,18 @@ impl Chat {
         }
         let notes_moved = (peer_moved || deliveries_moved) && room.linked != Some(false);
         if notes_moved {
-            room.notes += 1;
-            cx.notify();
+            room.sent_on.written_again();
+            self.deliveries_moved(cx);
         }
+    }
+
+    pub(crate) fn deliveries_moved(&mut self, cx: &mut Context<Self>) {
+        self.deliveries_revised += 1;
+        let revised = self.deliveries_revised;
+        if let Some(room) = self.room.as_mut() {
+            room.notes = revised;
+        }
+        cx.notify();
     }
 
     pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {

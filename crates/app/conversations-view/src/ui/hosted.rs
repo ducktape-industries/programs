@@ -100,7 +100,7 @@ fn name(chat: &Conversation, account: u64) -> String {
     }
 }
 
-fn piece(
+pub(crate) fn piece(
     chat: &Conversation,
     id: &str,
     piece: &Piece,

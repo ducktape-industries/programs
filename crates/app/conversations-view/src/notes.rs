@@ -1,6 +1,6 @@
-//! The embedder's line under the messages it has one for (in a linked chat room, where each of the
-//! reader's posts got to on the other network): asked for the messages drawn, and asked again for
-//! all of them when the embedder moves `Given::notes`; one that never moves it keeps none.
+//! The line under the messages an embedder that offers no accessories (`accessories.rs`) has one
+//! for: asked for the messages drawn, and asked again for all of them when the embedder moves
+//! `Given::notes`; one that never moves it keeps none.
 use std::collections::{BTreeMap, BTreeSet};
 
 use conversations::frame::{NOTES, Notes, NotesAsk};
@@ -21,14 +21,15 @@ pub(crate) struct Noted {
 
 impl Conversation {
     pub(crate) fn note_of(&self, id: &str) -> Option<&str> {
-        self.noted.lines.get(id).map(String::as_str)
+        let lines = Some(&self.noted.lines).filter(|_| self.offered.given == 0)?;
+        lines.get(id).map(String::as_str)
     }
 
     pub(crate) fn settle_notes(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
             return;
         };
-        let keeps_notes = self.reads.hears && self.noted.given > 0;
+        let keeps_notes = self.reads.hears && self.noted.given > 0 && self.offered.given == 0;
         if !keeps_notes {
             return;
         }

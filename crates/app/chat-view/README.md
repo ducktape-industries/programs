@@ -74,7 +74,7 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 `Chat::frame` (`frame.rs`) embeds conversations-view at
 `conversations::link::path(place::in_thread(room, root), landing)` and hands it
 `conversations::frame::Given`: the read entry, `fold`, the picked filter `tag`, the `notes`
-revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
+and `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
 whose threads are read with it at its foot, and `rooms`, which moves when the channel list, where
 the workspace files a room or a folder's name lands (`Chat::rooms_moved`). It answers each ask the
@@ -88,7 +88,19 @@ frame sends:
 - `SEND_ASK`: at once, or once the reader answers the invite ask for accounts the room has not
   seated (`joining.rs`).
 - `NOTES`: the line under each of the reader's posts in a room linked to another network
-  (`queries::deliveries`).
+  (`queries::deliveries`), for a conversations-view that asks no accessories.
+- `ACCESSORIES`: what became of each post chat sent on to the linked network (`delivered.rs`),
+  read with `queries::deliveries`: a mark beside the time, or in the face column of a row with
+  no author, while it is on its way and once the other network took it, and a line under a post
+  it refused. It names no network: chat keeps the room's link, not the link each post went over.
+  Chat keeps what it read of each post until a block writes the room's link or its deliveries
+  (`SentOn`), so a press and the room's other screen read nothing again, and the batch each
+  screen (the room, the thread beside it) last asked.
+- `ACCESSORY_ACT` (told, never answered): a press on a mark says under the post what the mark
+  means, a press on a refused post's line opens its reason, and a second press shuts either,
+  only for the batch that screen shows; chat then moves `accessories`
+  (`Chat::deliveries_moved`) and the frame asks again. Each room chat opens is handed a revision
+  it never handed before.
 - `SEALED_OPEN`: the sealed rows chat opens with the room's seal, held until the seal is read; a
   seq it cannot open yet, or any seq of an open refused or of a seal that cannot be read, is
   answered none. `seal` moves each time a room's seal is read again (`Chat::seal_landed`), so the

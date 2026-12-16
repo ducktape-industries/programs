@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 
 use conversations::Address;
 use conversations::frame::{
-    self, Given, LANDED, Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk,
-    Posted, ROOMS, RoomsAsk, SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk,
-    Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, Given, LANDED,
+    Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS, RoomsAsk,
+    SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk, Shown, THREAD_OPEN,
+    ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -92,6 +93,7 @@ impl Chat {
             rooms: self.rooms_named,
             seal: self.seal_revision(id),
             close_only: false,
+            accessories: room.map_or(0, |room| room.notes),
         }
     }
 
@@ -150,8 +152,8 @@ impl Chat {
         });
         let link = self.frame_link(id, root, landing)?;
         let given = frame::encode(&self.given(id, root));
-        let asked = cx.listener(|chat: &mut Chat, asked: &view::FrameAsked, _, cx| {
-            chat.frame_asked(asked, cx)
+        let asked = cx.listener(move |chat: &mut Chat, asked: &view::FrameAsked, _, cx| {
+            chat.frame_asked(root, asked, cx)
         });
         let embed = view::embed(key, link).given(given).on_ask(asked);
         Some(match self.inline {
@@ -160,7 +162,12 @@ impl Chat {
         })
     }
 
-    pub(crate) fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
+    pub(crate) fn frame_asked(
+        &mut self,
+        thread: Option<u64>,
+        asked: &view::FrameAsked,
+        cx: &mut Context<Self>,
+    ) {
         let body = &asked.body;
         if asked.kind == SHOWN {
             if let Some(shown) = frame::decode::<Shown>(body) {
@@ -171,6 +178,12 @@ impl Chat {
         if asked.kind == LANDED {
             if let Some(landed) = frame::decode::<Landed>(body) {
                 self.landing_taken(landed, cx);
+            }
+            return;
+        }
+        if asked.kind == ACCESSORY_ACT {
+            if let Some(act) = frame::decode::<AccessoryAct>(body) {
+                self.accessory_acted(thread, act, cx);
             }
             return;
         }
@@ -185,6 +198,8 @@ impl Chat {
             }
             SEND_ASK => frame::decode::<SendAsk>(body).map(|send| self.send_asked(ask, send, cx)),
             NOTES => frame::decode::<NotesAsk>(body).map(|notes| self.notes_asked(ask, notes, cx)),
+            ACCESSORIES => frame::decode::<AccessoriesAsk>(body)
+                .map(|offer| self.accessories_asked(thread, ask, offer, cx)),
             SEALED_OPEN => frame::decode::<SealedOpen>(body).map(|open| {
                 self.open_asked(ask, place_of(&open.at), open.seqs, cx);
                 None
@@ -241,31 +256,98 @@ impl Chat {
         cx: &mut Context<Self>,
     ) -> Option<Vec<u8>> {
         let id = place_of(&notes.at);
-        let room = self.room.as_ref().filter(|room| room.id == id);
-        let Some(linked) = room.map(|room| room.linked) else {
-            return Some(frame::encode(&Notes::default()));
+        self.deliveries_asked(ask, id, notes.messages, cx, |_, deliveries| {
+            let notes = deliveries
+                .into_iter()
+                .map(|(message, delivery)| (message, words::delivery(&delivery)))
+                .collect();
+            frame::encode(&Notes { notes })
+        })
+    }
+
+    fn accessories_asked(
+        &mut self,
+        thread: Option<u64>,
+        ask: u64,
+        offer: AccessoriesAsk,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<u8>> {
+        let id = place_of(&offer.at);
+        if let Some(room) = self.room.as_mut().filter(|room| room.id == id) {
+            room.sent_on.asked(thread, offer.batch);
+        }
+        let slots = offer.slots;
+        let place = id.clone();
+        self.deliveries_asked(ask, id, offer.messages, cx, move |chat, deliveries| {
+            let room = chat.room.as_ref().filter(|room| room.id == place);
+            let items = deliveries
+                .iter()
+                .flat_map(|(message, delivery)| {
+                    let open = room.is_some_and(|room| room.sent_on.detail_open(message));
+                    crate::delivered::accessories(message, delivery, open, &slots)
+                })
+                .collect();
+            frame::encode(&Accessories { items })
+        })
+    }
+
+    fn accessory_acted(&mut self, thread: Option<u64>, act: AccessoryAct, cx: &mut Context<Self>) {
+        let id = place_of(&act.at);
+        let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
+            return;
         };
-        let read = crate::queries::deliveries(cx.host(), id.clone(), linked, notes.messages);
+        let drawn = match thread {
+            None => true,
+            Some(root) => room.thread == Some(root),
+        };
+        let on_that_screen = drawn && room.sent_on.shows(thread, act.batch);
+        let opens_its_detail = on_that_screen && act.action == crate::delivered::DETAIL;
+        if !opens_its_detail {
+            return;
+        }
+        room.sent_on.toggle_detail(act.message);
+        self.deliveries_moved(cx);
+    }
+
+    fn deliveries_asked(
+        &mut self,
+        ask: u64,
+        id: String,
+        messages: Vec<String>,
+        cx: &mut Context<Self>,
+        answered: impl FnOnce(&Chat, Vec<(String, chat::PeerDelivery)>) -> Vec<u8> + 'static,
+    ) -> Option<Vec<u8>> {
+        let Some(room) = self.room.as_ref().filter(|room| room.id == id) else {
+            return Some(answered(self, Vec::new()));
+        };
+        let unread = room.sent_on.unread(&messages);
+        if unread.is_empty() {
+            let told = room.sent_on.told(&messages);
+            return Some(answered(self, told));
+        }
+        let (linked, written) = (room.linked, room.sent_on.written());
+        let read = crate::queries::deliveries(cx.host(), id.clone(), linked, unread.clone());
         cx.land(read, move |chat, read, cx| {
             let (linked, deliveries) = match read {
                 Ok(read) => read,
                 Err(refusal) => {
                     cx.log_refused("the deliveries", &refusal);
-                    return answer(cx.host(), ask, frame::encode(&Notes::default()), cx);
+                    return answer(cx.host(), ask, answered(chat, Vec::new()), cx);
                 }
             };
+            let mut told = Vec::new();
             if let Some(room) = chat.room.as_mut().filter(|room| room.id == id) {
                 room.linked = Some(linked);
-                if !linked {
+                if linked {
+                    room.sent_on.learn(written, &unread, deliveries);
+                    told = room.sent_on.told(&messages);
+                } else {
                     room.notes = 0;
+                    room.sent_on.unlinked();
                     cx.notify();
                 }
             }
-            let notes = deliveries
-                .into_iter()
-                .map(|(message, delivery)| (message, words::delivery(&delivery)))
-                .collect();
-            answer(cx.host(), ask, frame::encode(&Notes { notes }), cx);
+            answer(cx.host(), ask, answered(chat, told), cx);
         })
         .detach();
         None

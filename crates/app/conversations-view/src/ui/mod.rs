@@ -1,6 +1,7 @@
 //! Native GPUI composition for the conversation. State and program operations stay in the
 //! root view; this module only builds the element tree and installs listeners.
 
+pub(crate) mod accessory;
 pub(crate) mod answering;
 pub(crate) mod attachment;
 pub(crate) mod below;

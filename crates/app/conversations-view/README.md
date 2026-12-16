@@ -79,12 +79,13 @@ What the two say to each other is `conversations::frame`, each in borsh:
   newest place it had read, and replaces each row in place; the embedder answers each ask by its
   `after` alone. Only accepted messages divide the rows by block time. Rows after the last
   accepted message (all rows if none are accepted) stay above any pending posts.
-- `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal }`: the embedder's settings and the
+- `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
   place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
   the line under the reader's posts (0 asks none); only the linked post (`inline`); the intro over
   the first message; `posts` when the embedder sends the place's posts; `whole` when, at its foot,
   every loaded root's replies are read with it; the revision of the rooms it names (0 names none);
-  the revision of what its seal opens.
+  the revision of what its seal opens; the revision of the accessories it draws beside messages
+  (0 offers none).
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
   scrolls inside it, the reply field at the frame's foot, and its rows rest on the frame's own
@@ -95,7 +96,19 @@ What the two say to each other is `conversations::frame`, each in borsh:
   read in `SHOWN` as that thread.
 - `SEND_ASK` (`SendAsk { at, mentions }`): each send waits for its answer; any answer lets it go.
 - `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
-  reader's posts, asked again when `notes` moves.
+  reader's posts, asked again when `notes` moves. Asked only of an embedder whose `accessories`
+  is 0.
+- `ACCESSORIES` (`AccessoriesAsk { at, batch, slots, messages }`, answered
+  `Accessories { items }`): what the embedder draws for the rows held, in the slots this view
+  places (`accessories.rs`, `ui/accessory.rs`): `Byline` beside the time of a row that shows its
+  author, `Gutter` in the face column of a row that shows none, `Under` below the body. Each
+  `Accessory { message, slot, pieces, hint, action }` is one target: its pieces but a `Link`, its
+  hint on hover, and one press for the whole of it where it carries an action; the first answered
+  for a slot is the one drawn. A batch starts when the place opens or `accessories` moves, with
+  an ask that may name no message, and its number is never used again; only the answers of the
+  batch on screen are taken.
+- `ACCESSORY_ACT` (told, never answered: `AccessoryAct { at, batch, message, action }`): a press
+  on an accessory that carries an action, with the batch that answered it.
 - `SEALED_OPEN` (`SealedOpen { at, seqs }`, answered `SealedOpened { rows }`): a sealed place's
   rows, each its blocks, or none while it is not openable yet; an answer that does not read is
   none for every seq asked. A seq answered none is asked again when `seal` moves. The view holds

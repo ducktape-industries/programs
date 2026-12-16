@@ -38,6 +38,7 @@ impl Conversation {
         self.folds.on = given.fold;
         self.tag = given.tag;
         self.noted.given = given.notes;
+        self.offered.given = given.accessories;
         self.named.given = given.rooms;
         self.opened.given = given.seal;
         self.inline = given.inline;

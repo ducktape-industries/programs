@@ -1,6 +1,7 @@
 //! Conversations: one conversation of any program's place, opened by its conversations link, with
 //! its messages, threads below them and composer, in a pane of its own or framed by the view whose
 //! place it is (`read.rs` and `conversations::frame` say what the two hand each other).
+mod accessories;
 mod actions;
 mod attach;
 mod bursts;
@@ -137,6 +138,7 @@ impl Render for Conversation {
         self.settle_sealed(cx);
         self.settle_filter(cx);
         self.settle_notes(cx);
+        self.settle_accessories(cx);
         self.settle_named(cx);
         self.settle_files(cx);
         self.settle_proposals(cx);

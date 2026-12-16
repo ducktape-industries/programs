@@ -10,6 +10,7 @@ use crate::threads_open::StripShows;
 use crate::ui::badge;
 use crate::{Control, Conversation, Mode, Pane};
 use chat::Principal;
+use conversations::frame::Slot;
 use conversations::view::Names;
 use conversations::{Block, Span};
 mod controls;
@@ -59,6 +60,7 @@ pub(crate) struct Seen {
     cards: Vec<Option<crate::cards::MessageCard>>,
     fold: crate::folds::Fold,
     note: Option<String>,
+    accessories: Vec<crate::accessories::Held>,
     opened: Vec<String>,
     threaded: bool,
     strip: crate::threads_open::StripShows,
@@ -161,6 +163,7 @@ impl Seen {
                 .collect(),
             fold: chat.fold_of(pane, message),
             note: chat.note_of(&message.id).map(str::to_owned),
+            accessories: chat.accessories_of(&message.id).to_vec(),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             threaded: chat.threaded(pane, seq),
             strip: chat.strip_shows(pane, seq),
@@ -258,6 +261,18 @@ pub fn card(
     let shade = crate::threads_open::shade(chat.on_thread_shade(pane, seq), theme);
     let lit = shade.hover;
     let row_group = format!("chat-message-{id}-row");
+    let gutter = match message.show_author {
+        true => None,
+        false => accessory(
+            chat,
+            &message,
+            Slot::Gutter,
+            pane,
+            &mut cells,
+            cx,
+            (theme, ladder),
+        ),
+    };
     let card = div()
         .id(format!("chat-message-{id}-card"))
         .relative()
@@ -285,7 +300,9 @@ pub fn card(
             |card| card.opacity(PENDING_OPACITY),
         )
         .child(message_cell)
-        .child(avatar(&message, picture, pane, &mut cells, cx, theme))
+        .child(avatar(
+            &message, picture, gutter, pane, &mut cells, cx, theme,
+        ))
         .child(content(
             chat,
             message.clone(),
@@ -449,6 +466,31 @@ fn marks(
     Some(working_view::under(id, faces).into_any_element())
 }
 
+fn accessory(
+    chat: &Conversation,
+    message: &ChatMessage,
+    slot: Slot,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Option<AnyElement> {
+    let drawn = crate::ui::accessory::drawn(chat, message, slot, theme, ladder)?;
+    if !crate::ui::accessory::pressable(chat, message, slot) {
+        return Some(drawn.into_any_element());
+    }
+    let control = Control::Accessory(slot);
+    let active = cells.push(control.clone());
+    let press = acts(pane, message.seq, message.rev, control, cx);
+    let button = drawn.cursor_pointer().on_click(press).consumes_click();
+    let id = crate::ui::accessory::key(message, slot);
+    Some(cell(
+        &id,
+        true,
+        design::item(button, view::Role::Button, active),
+    ))
+}
+
 fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElement {
     div()
         .id(format!("{control_id}-cell"))
@@ -461,17 +503,22 @@ fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElemen
 fn avatar(
     message: &ChatMessage,
     picture: Option<std::sync::Arc<view::Image>>,
+    gutter: Option<AnyElement>,
     pane: Pane,
     cells: &mut Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
     if !message.show_author {
-        return div()
-            .w_7()
-            .h(design::space::XXS)
-            .flex_shrink_0()
-            .into_any_element();
+        let column = div().w_7().flex_shrink_0();
+        return match gutter {
+            Some(gutter) => column
+                .flex()
+                .justify_center()
+                .child(gutter)
+                .into_any_element(),
+            None => column.h(design::space::XXS).into_any_element(),
+        };
     }
     let id = format!("chat-message-{}-avatar", message.id);
     let face = div()
@@ -706,6 +753,15 @@ fn content(
     let proposal = proposal_controls(chat, &message, pane, cells, cx, theme, ladder);
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
+    let under = accessory(
+        chat,
+        &message,
+        Slot::Under,
+        pane,
+        cells,
+        cx,
+        (theme, ladder),
+    );
     let marked = marks(chat, &message, pane, cells, cx, theme, ladder);
     let reactions = match message.reactions.is_empty() {
         true => None,
@@ -731,6 +787,7 @@ fn content(
         .children(fold)
         .children(edited_mark(&message, theme))
         .children(note_mark(chat, &message, theme))
+        .children(under)
         .children(marked)
         .children(reactions)
         .children(replies)
@@ -1100,6 +1157,16 @@ fn header(
             design::item(link, view::Role::Link, active),
         ));
     }
+    let beside = accessory(
+        chat,
+        message,
+        Slot::Byline,
+        pane,
+        cells,
+        cx,
+        (theme, ladder),
+    );
+    header = header.children(beside);
     if chat.is_saved(message.seq) {
         header = header.child(crate::saved::saved_mark(&message.id, theme, ladder));
     }

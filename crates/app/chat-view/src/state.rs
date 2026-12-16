@@ -93,6 +93,8 @@ pub struct Chat {
     pub(crate) notice: String,
     #[serde(skip)]
     pub(crate) seals: crate::sealing::Seals,
+    #[serde(skip)]
+    pub(crate) deliveries_revised: u64,
     pub(crate) search: Search,
     pub(crate) create: Option<ChannelCreate>,
     pub(crate) dm_pick: Option<DmPick>,
@@ -213,6 +215,8 @@ pub struct Room {
     pub(crate) notes: u64,
     #[serde(skip)]
     pub(crate) linked: Option<bool>,
+    #[serde(skip)]
+    pub(crate) sent_on: crate::delivered::SentOn,
     #[serde(skip)]
     pub(crate) reader: Option<u64>,
     #[serde(skip)]

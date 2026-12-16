@@ -11,6 +11,7 @@ use crate::message::{ChatMessage, SystemLine};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use conversations::Reaction;
+use conversations::frame::Slot;
 use view::design::Ladder;
 
 const FADED: f32 = 0.5;
@@ -66,6 +67,13 @@ pub(super) fn row(
         .from
         .account()
         .and_then(|account| chat.faces.of(account, cx));
+    let gutter = match message.show_author {
+        true => None,
+        false => {
+            crate::ui::accessory::pressed(chat, message, Slot::Gutter, pane, cx, (theme, ladder))
+        }
+    };
+    let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
     let row = div()
         .id(format!("chat-message-{}-row", message.id))
         .relative()
@@ -116,7 +124,8 @@ pub(super) fn row(
                             theme,
                         ));
                     profile(avatar, message, pane, cx, theme, ladder)
-                })),
+                }))
+                .children(gutter),
         )
         .child(content(chat, message, pane, cx, theme, ladder));
     let row = design::dense(row);
@@ -198,6 +207,13 @@ fn content(
     };
     let mark = crate::ui::answering::mark(&message.id, &answering, theme)
         .map(|mark| mark.text_type(ladder.caption));
+    let beside = match message.show_author {
+        true => {
+            crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, (theme, ladder))
+        }
+        false => None,
+    };
+    let saved = chat.is_saved(message.seq);
     div()
         .flex_1()
         .min_w(px(0.))
@@ -207,7 +223,7 @@ fn content(
         .children(
             message
                 .show_author
-                .then(|| byline(message, pane, chat.is_saved(message.seq), cx, theme, ladder)),
+                .then(|| byline(message, pane, saved, beside, cx, theme, ladder)),
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
@@ -294,6 +310,7 @@ fn byline(
     message: &ChatMessage,
     pane: Pane,
     saved: bool,
+    beside: Option<AnyElement>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -346,6 +363,7 @@ fn byline(
                 .whitespace_nowrap()
                 .child(design::clock(time))
         }))
+        .children(beside)
         .children(saved.then(|| crate::saved::saved_mark(&message.id, theme, ladder)))
 }
 
@@ -375,6 +393,8 @@ fn body(
             }
         },
     };
+    let under =
+        crate::ui::accessory::pressed(chat, message, Slot::Under, pane, cx, (theme, ladder));
     let fold = crate::folds::toggle(chat, pane, message).map(|said| {
         let control = crate::Control::Fold(message.id.clone());
         let click = crate::ui::message::acts(pane, message.seq, message.rev, control, cx);
@@ -400,6 +420,7 @@ fn body(
                 .text_color(theme.muted)
                 .child(note.to_owned())
         }))
+        .children(under)
         .children((message.edited && !message.deleted).then(|| {
             div()
                 .text_type(ladder.caption)

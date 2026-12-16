@@ -4,6 +4,7 @@
 mod actions;
 mod channel_meta;
 mod choices;
+mod delivered;
 mod filed;
 mod filters;
 mod folds;

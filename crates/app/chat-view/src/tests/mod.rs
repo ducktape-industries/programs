@@ -21,6 +21,7 @@ mod archived;
 mod back;
 mod channel_meta;
 mod deeplink;
+mod delivered;
 mod dms;
 mod faces;
 mod filters;
