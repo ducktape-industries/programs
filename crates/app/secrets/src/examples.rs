@@ -1,6 +1,6 @@
 //! A working value of each secrets op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Access, Algorithm, For, Op, PageRequest, Query, SecretKind, SecretRef, To, Use};
+use crate::{Access, Algorithm, For, Op, PageRequest, Query, SecretKind, SecretRef, To};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -26,9 +26,9 @@ pub(crate) fn set_access() -> Op {
     Op::SetAccess {
         name: "deploy-token".into(),
         access: Access {
-            read: None,
+            read: Some(121),
             sign: None,
-            inject: Some(121),
+            inject: None,
         },
     }
 }
@@ -97,26 +97,6 @@ fn github() -> (u64, String) {
     (15, "github".into())
 }
 
-fn inject_for() -> For {
-    For::Inject {
-        at: "egress/request/9031".into(),
-        account: 17,
-        dest: "egress/service/github-api".into(),
-        pin: Some([0x2a; 32]),
-    }
-}
-
-pub(crate) fn set_inject() -> Op {
-    Op::SetInject {
-        name: "github".into(),
-        uses: vec![Use {
-            dest: "egress/service/github-api".into(),
-            pin: Some([0x2a; 32]),
-        }],
-        trusted: vec!["trusted".into()],
-    }
-}
-
 pub(crate) fn store() -> Op {
     Op::Store {
         name: "github".into(),
@@ -157,8 +137,10 @@ pub(crate) fn ask() -> Op {
     Op::Ask {
         owner,
         name,
-        to: To::Node { key: node() },
-        why: inject_for(),
+        to: To::Device {
+            recipient: [0x2a; 32],
+        },
+        why: For::Deliver,
     }
 }
 
@@ -179,11 +161,6 @@ pub(crate) fn answer() -> Op {
 
 pub(crate) fn close() -> Op {
     Op::Close { id: 4 }
-}
-
-pub(crate) fn inject() -> Query {
-    let (owner, name) = github();
-    Query::Inject { owner, name }
 }
 
 pub(crate) fn vault() -> Query {
@@ -224,17 +201,6 @@ pub(crate) fn asks_of() -> Query {
     Query::AsksOf {
         key: node(),
         page: first_page(),
-    }
-}
-
-pub(crate) fn judge() -> Query {
-    let (owner, name) = github();
-    Query::Judge {
-        owner,
-        name,
-        to: To::Node { key: node() },
-        why: inject_for(),
-        from: node(),
     }
 }
 

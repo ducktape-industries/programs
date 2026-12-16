@@ -12,8 +12,8 @@ pub use egress_contract::*;
 pub use identity_contract::AccountNumber;
 pub use program::Egress;
 pub use rules::{
-    Placed, placed_assigned, placed_endpoint, placed_endpoints, placed_follow, placed_injects,
-    placed_request, placed_sender, placed_served, service_key,
+    Placed, placed_assigned, placed_endpoint, placed_endpoints, placed_follow, placed_served,
+    service_key,
 };
 pub use store::{PageRequest, PageResponse};
 
@@ -163,12 +163,7 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::Expire { id } => (format!("Expire request {id}"), Vec::new()),
-        Op::RequestInjecting {
-            request, inject, ..
-        } => (
-            format!("Request {} with secrets", request.service()),
-            vec![field("secrets", Value::count(inject.len() as u64))],
-        ),
+        Op::RequestInjecting { .. } => ("A retired request with secrets".to_owned(), Vec::new()),
         Op::Unregister { service } => (format!("Unregister service {service}"), Vec::new()),
         Op::Migrate {
             height,

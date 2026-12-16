@@ -1,11 +1,11 @@
 //! The program: every op and every query, each handed to its rule.
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
 use crate::rules::{
-    answer, assign, assigned, coded, end_stream, endpoint, events, expire, injects, migrate, node,
-    nodes, register, request, request_injecting, request_row, sender, serve, servers, service,
-    services, serving, set_endpoint, set_servers, unregister,
+    answer, assign, assigned, coded, end_stream, endpoint, events, expire, migrate, node, nodes,
+    register, request, request_row, sender, serve, servers, service, services, serving,
+    set_endpoint, set_servers, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -53,7 +53,7 @@ impl Program for Egress {
             Query::Endpoint { service: name } => Ok(Reply::Endpoint(endpoint(ctx, &name)?)),
             Query::Coded { code, page } => Ok(Reply::Coded(coded(ctx, code, &page)?)),
             Query::Servers { service: name } => Ok(Reply::Servers(servers(ctx, &name)?)),
-            Query::Injects { id } => Ok(Reply::Injects(injects(ctx, id)?)),
+            Query::Injects { .. } => Ok(Reply::Injects(Vec::new())),
         }
     }
 }
@@ -90,12 +90,9 @@ impl Awaiting for Egress {
                 service: name,
                 servers: set,
             } => set_servers(&ctx, name, set),
-            Op::RequestInjecting {
-                request: asked,
-                delivery,
-                wait,
-                inject,
-            } => request_injecting(&ctx, asked, delivery, wait, inject).await,
+            Op::RequestInjecting { .. } => Err(invalid(
+                "RequestInjecting is retired: no request takes a secret; send Request",
+            )),
         }
     }
 }

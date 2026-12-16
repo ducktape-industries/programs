@@ -1,8 +1,7 @@
-//! The host calls the vault makes: its placement, secrets' queries at its head or at a height, the
-//! follows it hears, its submits as the node, the values in its folder, and the seals it makes.
+//! The host calls the vault makes: its placement, secrets' queries at its head, the follows it
+//! hears, its submits as the node, the values in its folder, and the seals it makes.
 use abi::role::halo::{
-    FOLLOW, FollowAsk, PLACEMENT, Placement, QUERY, QUERY_AT, QueryAsk, QueryAt, SECRETS, SUBMIT,
-    SecretAsk,
+    FOLLOW, FollowAsk, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBMIT, SecretAsk,
 };
 use borsh::BorshDeserialize;
 use program::kernel::error_from;
@@ -17,35 +16,16 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
     decoded(&ctx.call_raw(PLACEMENT, Vec::new()).await?)
 }
 
-async fn query(
-    ctx: &Ctx,
-    program: &str,
-    query: Vec<u8>,
-    height: Option<u64>,
-) -> Result<Vec<u8>, Error> {
-    let program = program.to_owned();
-    match height {
-        None => {
-            let asked = QueryAsk { program, query };
-            ctx.call_raw(QUERY, abi::encode(&asked)).await
-        }
-        Some(height) => {
-            let asked = QueryAt {
-                height,
-                program,
-                query,
-            };
-            ctx.call_raw(QUERY_AT, abi::encode(&asked)).await
-        }
-    }
-}
-
 pub(crate) fn own(ctx: &Ctx) -> String {
     ctx.env().program.to_string()
 }
 
-pub(crate) async fn ours(ctx: &Ctx, asked: &Query, height: Option<u64>) -> Result<Reply, Error> {
-    decoded(&query(ctx, &own(ctx), abi::encode(asked), height).await?)
+pub(crate) async fn ours(ctx: &Ctx, asked: &Query) -> Result<Reply, Error> {
+    let asked = QueryAsk {
+        program: own(ctx),
+        query: abi::encode(asked),
+    };
+    decoded(&ctx.call_raw(QUERY, abi::encode(&asked)).await?)
 }
 
 pub(crate) async fn holder(
@@ -57,7 +37,7 @@ pub(crate) async fn holder(
         owner,
         name: name.to_owned(),
     };
-    match ours(ctx, &asked, None).await? {
+    match ours(ctx, &asked).await? {
         Reply::Holder(node) => Ok(node),
         _ => Err(invalid("secrets answered Holder with another reply")),
     }

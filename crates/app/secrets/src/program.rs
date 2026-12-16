@@ -2,16 +2,15 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline, judged};
+use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline};
 use crate::noticed::{label, register};
 use crate::rules::{
-    create, inject, offer, offered, offered_to, refs, relabel, remove, secret, set_access,
-    set_inject, withdraw,
+    create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
 };
 use crate::vault::{
     dropped, held, held_by, holder, store, stored_for, unplaced, unplaced_holders, vault,
 };
-use crate::{InjectRow, Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Secrets;
 
@@ -51,15 +50,6 @@ impl Program for Secrets {
             Op::Withdraw { name, accounts } => {
                 withdraw(ctx, (ctx.sender_account()?, name), &accounts)
             }
-            Op::SetInject {
-                name,
-                uses,
-                trusted,
-            } => set_inject(
-                ctx,
-                (ctx.sender_account()?, name),
-                InjectRow { uses, trusted },
-            ),
             Op::Store { name, node, sealed } => {
                 store(ctx, (ctx.sender_account()?, name), node, sealed)
             }
@@ -91,7 +81,6 @@ impl Program for Secrets {
             Query::OfferedTo { owner, name, page } => {
                 Reply::OfferedTo(offered_to(ctx, &(owner, name), &page)?)
             }
-            Query::Inject { owner, name } => Reply::Inject(inject(ctx, &(owner, name))?),
             Query::Vault => Reply::Vault(vault(ctx)?),
             Query::Holder { owner, name } => Reply::Holder(holder(ctx, &(owner, name))?),
             Query::HeldBy { node, page } => Reply::HeldBy(held_by(ctx, node, &page)?),
@@ -99,13 +88,6 @@ impl Program for Secrets {
             Query::Ask { id } => Reply::Ask(ask_row(ctx, id)?),
             Query::Asks { owner, page } => Reply::Asks(asks(ctx, owner, &page)?),
             Query::AsksOf { key, page } => Reply::Asks(asks_of(ctx, key, &page)?),
-            Query::Judge {
-                owner,
-                name,
-                to,
-                why,
-                from,
-            } => Reply::Judge(judged(ctx, &(owner, name), &to, &why, &from, None)?),
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Unplaced { page } => Reply::Unplaced(unplaced_holders(ctx, &page)?),

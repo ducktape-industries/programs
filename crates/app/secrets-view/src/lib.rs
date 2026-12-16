@@ -1,6 +1,6 @@
-//! Secrets: the reader's secrets, each one's value as the vault keeps it, where it may be used and
-//! the asks waiting for its owner, answered here once, always or not; and a secret asked for and
-//! opened on this device. A value typed here leaves it only sealed to the vault's node.
+//! Secrets: the reader's secrets, each one's value as the vault keeps it and the asks waiting for
+//! its owner, answered here once or not; and a secret asked for and opened on this device. A value
+//! typed here leaves it only sealed to the vault's node.
 mod act;
 mod read;
 mod sealing;
@@ -44,8 +44,6 @@ pub struct Secrets {
     name: TextField,
     label: TextField,
     putting: bool,
-    service: TextField,
-    slot: TextField,
     failed: Option<String>,
     #[serde(skip)]
     value: TextField,
@@ -60,7 +58,7 @@ pub struct Secrets {
 impl View for Secrets {
     const NAME: &'static str = words::NAME;
     const DESCRIPTION: &'static str =
-        "Your secrets: put a value in the vault, say where it may be used, and answer who asks.";
+        "Your secrets: put a value in the vault, get it on a device of yours, and answer who asks.";
     const ICON: &'static str = "icons/lock.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -207,62 +205,6 @@ impl Secrets {
 
     fn decline(&mut self, id: u64, cx: &mut Context<Self>) {
         let work = act::decline(cx.host(), id);
-        self.act(cx, work, |_| {});
-    }
-
-    fn always(&mut self, waiting: Waiting, cx: &mut Context<Self>) {
-        let (Some(owner), Some(asker)) = (self.account, waiting.asker) else {
-            return;
-        };
-        let work = act::always(cx.host(), owner, waiting.name, waiting.id, asker);
-        self.act(cx, work, |_| {});
-    }
-
-    fn add_service(&mut self, cx: &mut Context<Self>) {
-        let service = self.service.text().trim().to_owned();
-        let Some(detail) = self.shown_detail().cloned() else {
-            return;
-        };
-        if service.is_empty() {
-            return;
-        }
-        let work = act::add_service(cx.host(), detail, service);
-        self.act(cx, work, |view| view.service.reset(""));
-    }
-
-    fn add_compute(&mut self, cx: &mut Context<Self>) {
-        let Some(detail) = self.shown_detail().cloned() else {
-            return;
-        };
-        let work = act::add_compute(cx.host(), detail);
-        self.act(cx, work, |_| {});
-    }
-
-    fn remove_use(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(detail) = self.shown_detail().cloned() else {
-            return;
-        };
-        let work = act::remove_use(cx.host(), detail, at);
-        self.act(cx, work, |_| {});
-    }
-
-    fn trust(&mut self, cx: &mut Context<Self>) {
-        let label = self.slot.text().trim().to_owned();
-        let Some(detail) = self.shown_detail().cloned() else {
-            return;
-        };
-        if label.is_empty() {
-            return;
-        }
-        let work = act::trust(cx.host(), detail, label);
-        self.act(cx, work, |view| view.slot.reset(""));
-    }
-
-    fn untrust(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(detail) = self.shown_detail().cloned() else {
-            return;
-        };
-        let work = act::untrust(cx.host(), detail, at);
         self.act(cx, work, |_| {});
     }
 
@@ -479,109 +421,6 @@ impl Secrets {
             .child(design::quiet(detail.label.clone(), theme))
             .child(design::badge("secret-kept", kept, ladder, tone, soft));
         pane = pane.child(self.value_box(&detail.name, false, busy, ladder, theme, cx));
-        pane = pane.child(design::section_head(
-            "secret-uses",
-            words::USES,
-            ladder,
-            theme,
-        ));
-        if detail.uses.is_empty() {
-            pane = pane.child(design::quiet(words::NO_USES, theme));
-        }
-        for (at, (dest, pin)) in detail.uses.iter().enumerate() {
-            let remove = cx
-                .listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| view.remove_use(at, cx));
-            let note = match pin {
-                Some(_) => words::PINNED,
-                None => words::UNPINNED,
-            };
-            pane = pane.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(design::space::SM)
-                    .child(design::mono(dest.clone()).flex_1())
-                    .child(design::quiet(note, theme))
-                    .child(
-                        design::button(
-                            SharedString::from(format!("secret-use-{at}-remove")),
-                            words::REMOVE,
-                            ladder,
-                            theme,
-                            remove,
-                        )
-                        .kind(design::Kind::Quiet)
-                        .small(),
-                    ),
-            );
-        }
-        let add_service =
-            cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.add_service(cx));
-        let add_compute =
-            cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.add_compute(cx));
-        pane = pane.child(
-            div()
-                .flex()
-                .gap(design::space::XS)
-                .child(field("secret-service", &self.service, words::SERVICE, theme).flex_1())
-                .child(
-                    design::button(
-                        "secret-add-service",
-                        words::ADD_SERVICE,
-                        ladder,
-                        theme,
-                        add_service,
-                    )
-                    .kind(design::Kind::Outline)
-                    .busy(busy),
-                )
-                .child(
-                    design::button(
-                        "secret-add-compute",
-                        words::ADD_COMPUTE,
-                        ladder,
-                        theme,
-                        add_compute,
-                    )
-                    .kind(design::Kind::Outline)
-                    .busy(busy),
-                ),
-        );
-        let mut labels = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(design::space::XS)
-            .child(design::quiet(words::TRUSTED, theme));
-        if detail.trusted.is_empty() {
-            labels = labels.child(design::quiet(words::NO_TRUSTED, theme));
-        }
-        for (at, label) in detail.trusted.iter().enumerate() {
-            let untrust =
-                cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| view.untrust(at, cx));
-            labels = labels.child(
-                design::badge(
-                    SharedString::from(format!("secret-trusted-{at}")),
-                    label.clone(),
-                    ladder,
-                    theme.agent,
-                    theme.agent_soft,
-                )
-                .on_click(untrust),
-            );
-        }
-        let trust = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.trust(cx));
-        pane = pane.child(labels).child(
-            div()
-                .flex()
-                .gap(design::space::XS)
-                .child(field("secret-slot", &self.slot, words::LABEL, theme).flex_1())
-                .child(
-                    design::button("secret-trust", words::ADD_LABEL, ladder, theme, trust)
-                        .kind(design::Kind::Outline)
-                        .busy(busy),
-                ),
-        );
         let waiting: Vec<Waiting> = (mine.waiting.iter())
             .filter(|waiting| waiting.name == detail.name)
             .cloned()
@@ -675,12 +514,11 @@ impl Secrets {
             .asker
             .map(|asker| self.named(asker, cx))
             .unwrap_or_default();
-        let title = match (waiting.lost, &waiting.dest) {
-            (true, _) => words::put_again(&waiting.name),
-            (false, Some(_)) => words::asks(&who, &waiting.name),
-            (false, None) => words::asks_here(&who, &waiting.name),
+        let title = match waiting.lost {
+            true => words::put_again(&waiting.name),
+            false => words::asks_here(&who, &waiting.name),
         };
-        let mut card = div()
+        let card = div()
             .flex()
             .flex_col()
             .gap(design::space::XS)
@@ -689,9 +527,6 @@ impl Secrets {
             .border_color(theme.border)
             .bg(theme.surface)
             .child(div().font_weight(FontWeight::SEMIBOLD).child(title));
-        if let Some(dest) = &waiting.dest {
-            card = card.child(design::mono(words::at(dest)).text_color(theme.muted));
-        }
         let decline =
             cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| view.decline(id, cx));
         let decline = design::button(
@@ -718,7 +553,7 @@ impl Secrets {
         }
         let once =
             cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| view.approve(id, cx));
-        let mut verbs = div().flex().flex_wrap().gap(design::space::XS).child(
+        let verbs = div().flex().flex_wrap().gap(design::space::XS).child(
             design::button(
                 SharedString::from(format!("ask-{id}-once")),
                 words::ONCE,
@@ -729,23 +564,6 @@ impl Secrets {
             .kind(design::Kind::Primary)
             .busy(busy),
         );
-        if waiting.dest.is_some() {
-            let held = waiting.clone();
-            let always = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
-                view.always(held.clone(), cx)
-            });
-            verbs = verbs.child(
-                design::button(
-                    SharedString::from(format!("ask-{id}-always")),
-                    words::always(&who),
-                    ladder,
-                    theme,
-                    always,
-                )
-                .kind(design::Kind::Outline)
-                .busy(busy),
-            );
-        }
         card.child(verbs.child(decline))
     }
 

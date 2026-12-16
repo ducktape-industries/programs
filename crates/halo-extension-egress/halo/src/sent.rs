@@ -7,7 +7,6 @@ use egress_contract::{
 };
 use program::{Ctx, Error};
 
-use crate::inject::{self, Injected};
 use crate::stream::Splitter;
 use crate::submit;
 
@@ -117,39 +116,20 @@ async fn failed(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
     submit(ctx, &Op::Answer { id, answer }).await
 }
 
-enum Sent {
-    Ended,
-    Waiting,
-}
-
 pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
-    let secrets = inject::secrets_of(ctx, row.id)?;
-    match sent(ctx, &row).await? {
-        Sent::Ended => inject::closed(ctx, &row, &secrets).await,
-        Sent::Waiting => Ok(()),
-    }
-}
-
-async fn sent(ctx: &Ctx, row: &RequestRow) -> Result<Sent, Error> {
-    let endpoint = match endpoint_of(ctx, row) {
+    let endpoint = match endpoint_of(ctx, &row) {
         Ok(endpoint) => endpoint,
-        Err(error) => return failed(ctx, row.id, said(error)).await.map(|()| Sent::Ended),
+        Err(error) => return failed(ctx, row.id, said(error)).await,
     };
-    let (head, body) = match prepared(ctx, row, endpoint.as_ref()) {
+    let (head, body) = match prepared(ctx, &row, endpoint.as_ref()) {
         Ok(prepared) => prepared,
-        Err(reason) => return failed(ctx, row.id, reason).await.map(|()| Sent::Ended),
-    };
-    let head = match inject::injected(ctx, row, head, endpoint.as_ref()).await? {
-        Injected::Ready(head) => head,
-        Injected::Waiting => return Ok(Sent::Waiting),
-        Injected::Failed(reason) => return failed(ctx, row.id, reason).await.map(|()| Sent::Ended),
+        Err(reason) => return failed(ctx, row.id, reason).await,
     };
     let asked = abi::encode(&(head, body));
     match row.delivery {
-        Delivery::Whole => whole(ctx, row.id, asked).await?,
-        Delivery::Events { .. } | Delivery::Batches { .. } => streamed(ctx, row.id, asked).await?,
+        Delivery::Whole => whole(ctx, row.id, asked).await,
+        Delivery::Events { .. } | Delivery::Batches { .. } => streamed(ctx, row.id, asked).await,
     }
-    Ok(Sent::Ended)
 }
 
 async fn whole(ctx: &Ctx, id: u64, asked: Vec<u8>) -> Result<(), Error> {

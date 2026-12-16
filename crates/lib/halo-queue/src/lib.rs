@@ -701,19 +701,6 @@ fn rows_assigned(
     rows_by_id(ctx, program, assigned_ids(keys)?)
 }
 
-pub fn placed_row(ctx: &QueryCtx, id: u64) -> Result<Option<Row>, Error> {
-    Ok(rows_by_id(ctx, &ctx.env().program, [id])?.pop())
-}
-
-pub fn placed_call(ctx: &QueryCtx, id: u64) -> Result<Option<Call>, Error> {
-    if let Some(row) = placed_row(ctx, id)? {
-        return Ok(Some(Call::from(row)));
-    }
-    Ok(CALLS
-        .row_of(ctx, &ctx.env().program, &id)?
-        .map(|held| held.call))
-}
-
 pub struct StreamAt {
     pub next: u64,
     pub moved: u64,
@@ -727,16 +714,6 @@ pub fn placed_stream_at(ctx: &QueryCtx, id: u64) -> Result<StreamAt, Error> {
         next: stream.next,
         moved: stream.moved,
     })
-}
-
-pub fn seeded_by_load(event: &Handed) -> bool {
-    matches!(
-        event,
-        Handed::Seeded {
-            after: Seeding::Load,
-            ..
-        }
-    )
 }
 
 fn rows_by_id(

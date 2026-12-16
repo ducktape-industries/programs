@@ -1,18 +1,13 @@
-//! Asks for a secret and the one judgement each takes: which key asks, for which run or device,
-//! and whether policy admits it, its owner must answer, its value must come, or it is refused.
-use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, unauthorized,
-};
-use halo_contract::{Query as Halo, Reply as Halos};
+//! Asks for a secret and the one judgement each takes: a person's device asks for a value as its
+//! own account, and the ask is refused, waits for the value, or waits for its owner to answer.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 
 use crate::noticed;
-use crate::state::{
-    ASK_FOR, ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, INJECT, Key, NEXT_ASK, Name, SECRETS,
-};
-use crate::vault::{holder, slot_of};
-use crate::{AskEntry, AskRow, AskState, For, PageRequest, PageResponse, To, Use, Verdict};
+use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, Key, NEXT_ASK, Name, SECRETS};
+use crate::vault::holder;
+use crate::{AskEntry, AskRow, AskState, For, PageRequest, PageResponse, To};
 
-pub(crate) fn admits(
+fn admits(
     ctx: &QueryCtx,
     policy: Option<u64>,
     owner: AccountNumber,
@@ -28,169 +23,23 @@ pub(crate) fn admits(
     }
 }
 
-fn runs_as(ctx: &QueryCtx, name: &str) -> Result<Option<String>, Error> {
-    let asked = programs_contract::Query::Program(name.to_owned());
-    match ctx.query(programs_contract::PROGRAM, &asked)? {
-        programs_contract::Reply::Program { entry, .. } => Ok(entry.map(|entry| entry.program)),
-        _ => Err(invalid("programs answered Program with another reply")),
-    }
-}
-
-fn resolved(ctx: &QueryCtx, path: &str) -> Result<String, Error> {
-    let Some(named) = ducklink::program_of(path) else {
-        return Ok(path.to_owned());
-    };
-    let Some(current) = runs_as(ctx, &named)?.filter(|current| *current != named) else {
-        return Ok(path.to_owned());
-    };
-    let spelled = (ducklink::path(&named, &[]), ducklink::path(&current, &[]));
-    let (Some(old), Some(new)) = spelled else {
-        return Ok(path.to_owned());
-    };
-    Ok(match path.strip_prefix(&old) {
-        Some(rest) => new + rest,
-        None => path.to_owned(),
-    })
-}
-
-fn allowed(ctx: &QueryCtx, uses: &[Use], dest: &str, pin: Option<[u8; 32]>) -> Result<bool, Error> {
-    let dest = resolved(ctx, dest)?;
-    for used in uses.iter().filter(|used| used.pin == pin) {
-        if resolved(ctx, &used.dest)? == dest {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn trusted_slot(ctx: &QueryCtx, node: &[u8], at: &str, trusted: &[String]) -> Result<bool, Error> {
-    let Some(named) = ducklink::program_of(at) else {
-        return Ok(false);
-    };
-    let program = runs_as(ctx, &named)?.unwrap_or(named);
-    let Some(slot) = slot_of(ctx, program, node.to_vec())? else {
-        return Ok(false);
-    };
-    match ctx.query(halo_contract::PROGRAM, &Halo::Terms { id: slot.id })? {
-        Halos::Terms(terms) => {
-            Ok(terms.is_some_and(|terms| terms.labels.iter().any(|label| trusted.contains(label))))
-        }
-        _ => Err(invalid("halo answered Terms with another reply")),
-    }
-}
-
-fn approved(ctx: &QueryCtx, name: &Name, node: &[u8], at: &str) -> Result<bool, Error> {
-    let run = (node.to_vec(), at.to_owned(), name.0, name.1.clone());
-    let Some(id) = ASK_FOR.get(ctx, &run)? else {
-        return Ok(false);
-    };
-    Ok(ASKS
-        .get(ctx, &(node.to_vec(), id))?
-        .is_some_and(|row| row.state == AskState::Admitted))
-}
-
-fn refused(why: impl Into<String>) -> Result<Verdict, Error> {
-    Ok(Verdict::Refused { why: why.into() })
-}
-
-struct Inject<'a> {
-    at: &'a str,
-    account: AccountNumber,
-    dest: &'a str,
-    pin: Option<[u8; 32]>,
-}
-
-fn injecting(
-    ctx: &QueryCtx,
-    name: &Name,
-    to: &To,
-    from: &[u8],
-    run: Inject,
-) -> Result<Verdict, Error> {
-    if from.is_empty() {
-        return refused(
-            "an inject is asked by the node that runs it, over a lane it opened, not through a relay",
-        );
-    }
-    if *to != (To::Node { key: from.to_vec() }) {
-        return refused("an inject's value is sealed to the node that asks for it");
-    }
-    let Some(secret) = SECRETS.get(ctx, name)? else {
-        return Ok(Verdict::WaitingValue);
-    };
-    let inject = INJECT.get(ctx, name)?.unwrap_or_default();
-    if !allowed(ctx, &inject.uses, run.dest, run.pin)? {
-        return refused(format!(
-            "{} is not a place this secret may be injected, or its endpoint changed since it was allowed",
-            run.dest
-        ));
-    }
-    if !trusted_slot(ctx, from, run.at, &inject.trusted)? {
-        return refused(format!(
-            "the slot on this node that runs {} carries none of the labels the secret trusts ({:?})",
-            run.at, inject.trusted
-        ));
-    }
-    if holder(ctx, name)?.is_none() {
-        return Ok(Verdict::WaitingValue);
-    }
-    if approved(ctx, name, from, run.at)? {
-        return Ok(Verdict::Admitted);
-    }
-    match admits(ctx, secret.access.inject, name.0, run.account)? {
-        true => Ok(Verdict::Admitted),
-        false => Ok(Verdict::WaitingOwner),
-    }
-}
-
-fn delivering(
-    ctx: &QueryCtx,
-    name: &Name,
-    to: &To,
-    sender: Option<AccountNumber>,
-) -> Result<Verdict, Error> {
-    if !matches!(to, To::Device { .. }) {
-        return refused("a delivery goes to a person's device");
-    }
+fn judged(ctx: &QueryCtx, name: &Name, sender: Option<AccountNumber>) -> Result<AskState, Error> {
     let Some(account) = sender else {
-        return refused("a device asks for a delivery to itself, as its own account");
+        return Err(invalid(
+            "a device asks for a delivery to itself, as its own account",
+        ));
     };
     let Some(secret) = SECRETS.get(ctx, name)? else {
-        return Ok(Verdict::WaitingValue);
+        return Ok(AskState::WaitingValue);
     };
     if !admits(ctx, secret.access.read, name.0, account)? {
-        return refused(format!("account {account} may not read this secret"));
+        return Err(invalid(format!(
+            "account {account} may not read this secret"
+        )));
     }
-    if holder(ctx, name)?.is_none() {
-        return Ok(Verdict::WaitingValue);
-    }
-    Ok(Verdict::WaitingOwner)
-}
-
-pub(crate) fn judged(
-    ctx: &QueryCtx,
-    name: &Name,
-    to: &To,
-    why: &For,
-    from: &[u8],
-    sender: Option<AccountNumber>,
-) -> Result<Verdict, Error> {
-    match why {
-        For::Inject {
-            at,
-            account,
-            dest,
-            pin,
-        } => {
-            let run = Inject {
-                at,
-                account: *account,
-                dest,
-                pin: *pin,
-            };
-            injecting(ctx, name, to, from, run)
-        }
-        For::Deliver => delivering(ctx, name, to, sender),
+    match holder(ctx, name)? {
+        Some(_) => Ok(AskState::WaitingOwner),
+        None => Ok(AskState::WaitingValue),
     }
 }
 
@@ -217,23 +66,8 @@ pub(crate) fn asked(ctx: &QueryCtx, id: u64) -> Result<AskRow, Error> {
 pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     let sender = ctx.sender_account().ok();
-    let state = match judged(ctx, &name, &to, &why, &key, sender)? {
-        Verdict::Admitted => AskState::Admitted,
-        Verdict::WaitingOwner => AskState::WaitingOwner,
-        Verdict::WaitingValue => AskState::WaitingValue,
-        Verdict::Refused { why } => return Err(invalid(why)),
-    };
+    let state = judged(ctx, &name, sender)?;
     let id = NEXT_ASK.get(ctx)?.unwrap_or_default();
-    if let For::Inject { at, .. } = &why {
-        let run = (key.clone(), at.clone(), name.0, name.1.clone());
-        if ASK_FOR.has(ctx, &run) {
-            return Err(already_exists(format!(
-                "this node already asked for {}/{} for {at}",
-                name.0, name.1
-            )));
-        }
-        ASK_FOR.put(ctx, &run, &id);
-    }
     NEXT_ASK.put(ctx, &(id + 1));
     ASKS_OF_SECRET.insert(ctx, &(name.0, name.1.clone(), id));
     ASK_KEY.put(ctx, &id, &key);
@@ -252,10 +86,6 @@ pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Err
 }
 
 fn forget(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error> {
-    if let For::Inject { at, .. } = &row.why {
-        let run = (row.key.clone(), at.clone(), row.owner, row.name.clone());
-        ASK_FOR.remove(ctx, &run);
-    }
     ASKS_OF_SECRET.remove(ctx, &(row.owner, row.name.clone(), id));
     ASK_KEY.remove(ctx, &id);
     ASKS.remove(ctx, &(row.key.clone(), id));
@@ -294,11 +124,6 @@ pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 pub(crate) fn answer(ctx: &ExecCtx, id: u64, sealed: Vec<u8>) -> Result<(), Error> {
     let mut row = asked(ctx, id)?;
-    if row.why != For::Deliver {
-        return Err(invalid(format!(
-            "ask {id} is an inject, answered over its lane"
-        )));
-    }
     if row.state != AskState::Admitted {
         return Err(invalid(format!("ask {id} is not admitted")));
     }

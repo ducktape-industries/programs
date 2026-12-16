@@ -1,16 +1,16 @@
-//! The vault a node places as secrets: values owners seal to it kept in its folder, each inject a
-//! node asks for on the vault lane judged and answered sealed to that node, admitted deliveries
-//! sealed to their device, and what it holds handed to the newer vault once one is placed.
+//! The vault a node places as secrets: values owners seal to it kept in its folder, admitted
+//! deliveries sealed to their device, and what it holds handed to the newer vault once one is
+//! placed.
 mod hosted;
 #[cfg(test)]
 mod tests;
 
 use abi::role::halo::{Arrived, Event};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx, invalid, unauthorized};
-use secrets::lane::{Asked, Handed, Hello, LANE, Stream, Told, batches};
+use secrets::lane::{Handed, Hello, LANE, Stream, batches};
 use secrets::{
-    AccountNumber, AskRow, AskState, For, Op, PROGRAM, PageRequest, Query, Reply, SecretRef,
-    StoredRow, To, Verdict,
+    AccountNumber, AskRow, AskState, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, StoredRow,
+    To,
 };
 use sha2::{Digest, Sha256};
 
@@ -41,18 +41,9 @@ pub fn file_of(owner: AccountNumber, name: &str) -> String {
     abi::hex(&digest)
 }
 
-pub fn later(verdict: &Verdict, asked: u64, head: u64) -> Option<u64> {
-    let waiting = matches!(verdict, Verdict::WaitingOwner | Verdict::WaitingValue);
-    let behind = asked > head;
-    (waiting & behind).then_some(asked)
-}
-
 pub fn deliverable(ask: &AskRow) -> Option<[u8; 32]> {
-    let admitted = (ask.why == For::Deliver) & (ask.state == AskState::Admitted);
-    match &ask.to {
-        To::Device { recipient } if admitted => Some(*recipient),
-        To::Device { .. } | To::Node { .. } => None,
-    }
+    let To::Device { recipient } = &ask.to;
+    (ask.state == AskState::Admitted).then_some(*recipient)
 }
 
 pub fn written(event: &Event, id: u32) -> Vec<Vec<u8>> {
@@ -104,7 +95,7 @@ async fn stored(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
             node: me.to_vec(),
             page: PageRequest { after, limit: None },
         };
-        let Reply::Stored(page) = ours(ctx, &asked, None).await? else {
+        let Reply::Stored(page) = ours(ctx, &asked).await? else {
             return Err(invalid("secrets answered Stored with another reply"));
         };
         let mut held = Vec::new();
@@ -145,59 +136,6 @@ async fn dropped(ctx: &Ctx, secrets: Vec<SecretRef>) -> Result<(), Error> {
     }
 }
 
-async fn admitted(ctx: &Ctx, me: &[u8], from: &[u8], asked: Asked) -> Result<Told, Error> {
-    let Some(program) = ducklink::program_of(&asked.at) else {
-        return Ok(Told::Refused {
-            why: format!("{} is no run of a program", asked.at),
-        });
-    };
-    let Some(kept) = value(ctx, &file_of(asked.owner, &asked.name)).await? else {
-        if holder(ctx, asked.owner, &asked.name).await?.as_deref() == Some(me) {
-            let lost = SecretRef {
-                owner: asked.owner,
-                name: asked.name,
-            };
-            dropped(ctx, vec![lost]).await?;
-        }
-        return Ok(Told::WaitingValue);
-    };
-    let plain = abi::encode(&(program, kept));
-    let sealed = seal(ctx, recipient(from)?, plain).await?;
-    Ok(Told::Admitted { sealed })
-}
-
-async fn judged(ctx: &Ctx, judge: &Query, height: Option<u64>) -> Result<Verdict, Error> {
-    match ours(ctx, judge, height).await? {
-        Reply::Judge(verdict) => Ok(verdict),
-        _ => Err(invalid("secrets answered Judge with another reply")),
-    }
-}
-
-async fn told(ctx: &Ctx, me: &[u8], from: &[u8], asked: Asked) -> Result<Told, Error> {
-    let judge = Query::Judge {
-        owner: asked.owner,
-        name: asked.name.clone(),
-        to: To::Node { key: from.to_vec() },
-        why: For::Inject {
-            at: asked.at.clone(),
-            account: asked.account,
-            dest: asked.dest.clone(),
-            pin: asked.pin,
-        },
-        from: from.to_vec(),
-    };
-    let mut verdict = judged(ctx, &judge, None).await?;
-    if let Some(height) = later(&verdict, asked.height, ctx.env().height) {
-        verdict = judged(ctx, &judge, Some(height)).await?;
-    }
-    match verdict {
-        Verdict::Admitted => admitted(ctx, me, from, asked).await,
-        Verdict::WaitingOwner => Ok(Told::WaitingOwner),
-        Verdict::WaitingValue => Ok(Told::WaitingValue),
-        Verdict::Refused { why } => Ok(Told::Refused { why }),
-    }
-}
-
 async fn taken_over(ctx: &Ctx, stream: &mut Stream, from: &[u8]) -> Result<(), Error> {
     if from.is_empty() {
         return Err(unauthorized(
@@ -230,13 +168,8 @@ async fn taken_over(ctx: &Ctx, stream: &mut Stream, from: &[u8]) -> Result<(), E
     stream.finish(ctx).await
 }
 
-async fn served(ctx: &Ctx, me: &[u8], mut stream: Stream, from: Vec<u8>) -> Result<(), Error> {
+async fn served(ctx: &Ctx, mut stream: Stream, from: Vec<u8>) -> Result<(), Error> {
     match stream.read::<Hello>(ctx).await? {
-        Some(Hello::Ask(asked)) => {
-            let told = told(ctx, me, &from, asked).await?;
-            stream.send(ctx, &told).await?;
-            stream.finish(ctx).await
-        }
         Some(Hello::Hand) => taken_over(ctx, &mut stream, &from).await,
         None => stream.finish(ctx).await,
     }
@@ -255,7 +188,7 @@ async fn unheld(ctx: &Ctx, node: Vec<u8>) -> Result<(), Error> {
             node: node.clone(),
             page: PageRequest { after, limit: None },
         };
-        let Reply::HeldBy(page) = ours(ctx, &asked, None).await? else {
+        let Reply::HeldBy(page) = ours(ctx, &asked).await? else {
             return Err(invalid("secrets answered HeldBy with another reply"));
         };
         if !page.items.is_empty() {
@@ -278,7 +211,7 @@ async fn unplaced(ctx: &Ctx) -> Result<(), Error> {
         let asked = Query::Unplaced {
             page: PageRequest { after, limit: None },
         };
-        let Reply::Unplaced(page) = ours(ctx, &asked, None).await? else {
+        let Reply::Unplaced(page) = ours(ctx, &asked).await? else {
             return Err(invalid("secrets answered Unplaced with another reply"));
         };
         for node in page.items {
@@ -292,7 +225,7 @@ async fn unplaced(ctx: &Ctx) -> Result<(), Error> {
 }
 
 async fn handed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
-    let Reply::Vault(vault) = ours(ctx, &Query::Vault, None).await? else {
+    let Reply::Vault(vault) = ours(ctx, &Query::Vault).await? else {
         return Err(invalid("secrets answered Vault with another reply"));
     };
     let next = match vault {
@@ -308,7 +241,7 @@ async fn handed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
             node: me.to_vec(),
             page: PageRequest { after, limit: None },
         };
-        let Reply::HeldBy(page) = ours(ctx, &asked, None).await? else {
+        let Reply::HeldBy(page) = ours(ctx, &asked).await? else {
             return Err(invalid("secrets answered HeldBy with another reply"));
         };
         let mut values = Vec::new();
@@ -390,7 +323,7 @@ impl Awaiting for Vault {
             Event::Lane {
                 lane,
                 arrived: Arrived::Opened { stream, from, .. },
-            } if lane == LANE => served(&ctx, &me, Stream::new(*stream), from.clone()).await,
+            } if lane == LANE => served(&ctx, Stream::new(*stream), from.clone()).await,
             Event::Seeded { id, .. } | Event::Changed { id, .. } => match *id {
                 STORED_FOLLOWED => stored(&ctx, &me).await,
                 ASKS_FOLLOWED => delivered(&ctx, &me, &event).await,

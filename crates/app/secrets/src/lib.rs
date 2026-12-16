@@ -1,6 +1,6 @@
-//! The `secrets` program: the refs of secrets, who may read, sign with or inject each, where each
-//! may be injected, and the asks for them, which one judge rules. No value lands here in the
-//! clear; the vault, this program's halo code, keeps them (README.md).
+//! The `secrets` program: the refs of secrets, the policies each names, where each value is held,
+//! and the asks a person's device makes for one, which one judge rules. No value lands here in
+//! the clear; the vault, this program's halo code, keeps them (README.md).
 mod asks;
 mod examples;
 pub mod lane;
@@ -22,8 +22,8 @@ use ::program::{Error, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{
-    ASK_FOR, ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, INJECT, OFFERS_OF_SECRET,
-    OFFERS_TO_ACCOUNT, SECRETS, STORED, STORED_FOR,
+    ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT,
+    SECRETS, STORED, STORED_FOR,
 };
 
 pub const PROGRAM: &str = "ducktape-industries/secrets";
@@ -75,17 +75,6 @@ pub fn held_written(raw: &[u8]) -> Option<(AccountNumber, String)> {
 
 pub fn placed_ask(ctx: &QueryCtx, key: &[u8], id: u64) -> Result<Option<AskRow>, Error> {
     ASKS.row_of(ctx, PROGRAM, &(key.to_vec(), id))
-}
-
-pub fn placed_ask_for(
-    ctx: &QueryCtx,
-    key: &[u8],
-    at: &str,
-    owner: AccountNumber,
-    name: &str,
-) -> Result<Option<u64>, Error> {
-    let run = (key.to_vec(), at.to_owned(), owner, name.to_owned());
-    ASK_FOR.row_of(ctx, PROGRAM, &run)
 }
 
 pub fn touches_account(account: AccountNumber, keys: &[Vec<u8>]) -> bool {
@@ -152,20 +141,6 @@ pub struct SecretRef {
     pub name: String,
 }
 
-/// A place a secret may be injected: a destination's address and the pin it was allowed at.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Use {
-    pub dest: String,
-    pub pin: Option<[u8; 32]>,
-}
-
-/// Where a secret may be injected, and the slot labels a node must carry to receive it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct InjectRow {
-    pub uses: Vec<Use>,
-    pub trusted: Vec<String>,
-}
-
 /// A value sealed to the vault's node, waiting for the vault to take it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stored {
@@ -183,25 +158,20 @@ pub struct StoredRow {
 
 /// Whose key an ask's answer is sealed to.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum To {
-    /// The node that runs the inject.
-    Node { key: Vec<u8> },
     /// A person's device, by the X25519 key it opens the answer with.
-    Device { recipient: [u8; 32] },
+    Device { recipient: [u8; 32] } = 1,
 }
 
 /// What an ask is for.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum For {
-    /// A run at `at` for `account`, sending to `dest` at the endpoint `pin` names.
-    Inject {
-        at: String,
-        account: AccountNumber,
-        dest: String,
-        pin: Option<[u8; 32]>,
-    },
     /// The value itself, to the asking device.
-    Deliver,
+    Deliver = 1,
 }
 
 /// Where an ask stands.
@@ -215,7 +185,7 @@ pub enum AskState {
     WaitingValue,
     /// A delivery's value, sealed to the device.
     Answered { sealed: Vec<u8> },
-    /// The owner declined it: its asker ends the run or stops asking, and closes it.
+    /// The owner declined it: its asker stops asking and closes it.
     Declined,
 }
 
@@ -239,90 +209,73 @@ pub struct AskEntry {
     pub ask: AskRow,
 }
 
-/// The judgement of one ask.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Verdict {
-    /// Policy or the owner admits it.
-    Admitted,
-    /// The owner must approve or decline.
-    WaitingOwner,
-    /// The value is not in a vault: the owner must put it in.
-    WaitingValue,
-    /// Refused, with why.
-    Refused { why: String },
-}
-
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The refs of secrets (secret/<owner>/<name>), who may read, sign with or inject each as ownership policy ids, where each may be injected, and the asks for them, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each admitted inject over its lane, sealed to the asking node. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "The refs of secrets (secret/<owner>/<name>), the ownership policy ids each names for read, sign and inject, where each value is held, and the asks a person's device makes for one, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make a secret of yours: a Value, or a Key of an algorithm that only signs. Access names the ownership policy each of read, sign and inject follows (null: you alone). Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
+    #[tool_op(description = "Make a secret of yours: a Value, or a Key of an algorithm that only signs. Access names the ownership policy each of read, sign and inject follows (null: you alone); only read is judged today, since no op signs with a key or injects a value. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
     Create {
         name: String,
         kind: SecretKind,
         label: String,
         access: Access,
-    },
+    } = 0,
     #[tool_op(description = "Set which ownership policy each of read, sign and inject follows for one of your secrets (null: you alone). Writes nothing when it is unchanged.", example = crate::examples::set_access)]
-    SetAccess { name: String, access: Access },
+    SetAccess { name: String, access: Access } = 1,
     #[tool_op(description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
-    Relabel { name: String, label: String },
-    #[tool_op(description = "Drop one of your secrets: its ref, every offer of it, where it may be injected, its asks and the vault's hold of it. The vault then deletes the value it keeps.", example = crate::examples::remove)]
-    Remove { name: String },
+    Relabel { name: String, label: String } = 2,
+    #[tool_op(description = "Drop one of your secrets: its ref, every offer of it, its asks and the vault's hold of it. The vault then deletes the value it keeps.", example = crate::examples::remove)]
+    Remove { name: String } = 3,
     #[tool_op(description = "Tell accounts that one of your secrets is shared with them, so it lists in their Offered. It grants nothing: access is the policies alone.", example = crate::examples::offer)]
     Offer {
         name: String,
         accounts: Vec<AccountNumber>,
-    },
+    } = 4,
     #[tool_op(description = "Take back offers of one of your secrets from accounts.", example = crate::examples::withdraw)]
     Withdraw {
         name: String,
         accounts: Vec<AccountNumber>,
-    },
-    #[tool_op(description = "Set where one of your secrets may be injected (uses: each a destination's chain path, like egress/service/github-api, or an http origin, with the pin egress::destination gives for the endpoint you allowed) and which halo slot labels a node must carry to receive it (trusted). Writes nothing when it is unchanged.", example = crate::examples::set_inject)]
-    SetInject {
-        name: String,
-        uses: Vec<Use>,
-        trusted: Vec<String>,
-    },
+    } = 5,
     #[tool_op(description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The sealed value stays on chain only until the vault says Held.", example = crate::examples::store)]
     Store {
         name: String,
         node: Vec<u8>,
         sealed: Vec<u8>,
-    },
+    } = 7,
     #[tool_op(description = "The vault's node says it holds these secrets' values: ones sealed to it by Store (from null), or ones handed over from the node that held them (from that node). Signed by the vault's node alone.", example = crate::examples::held)]
     Held {
         secrets: Vec<SecretRef>,
         from: Option<Vec<u8>>,
-    },
+    } = 8,
     #[tool_op(description = "The node holding these secrets says their values are gone from it; each then waits for its owner to put it in again. Signed by that node alone.", example = crate::examples::dropped)]
-    Dropped { secrets: Vec<SecretRef> },
-    #[tool_op(description = "Ask for a secret, signed by the key the answer is for: a node for an inject into a run it runs (one ask per run and secret), or a person's device, as its own account, for the value itself sealed to the key it names. The judge admits it, sets it waiting for the owner or for the value, or refuses it with why.", example = crate::examples::ask)]
+    Dropped { secrets: Vec<SecretRef> } = 9,
+    #[tool_op(description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (an account the read policy does not admit), or sets it waiting for the value or for the owner, who approves or declines it.", example = crate::examples::ask)]
     Ask {
         owner: AccountNumber,
         name: String,
         to: To,
         why: For,
-    },
+    } = 10,
     #[tool_op(description = "The secret's owner admits one ask, once.", example = crate::examples::approve)]
-    Approve { id: u64 },
-    #[tool_op(description = "The secret's owner declines one ask, in any state: its asker then ends the run it was for and closes it.", example = crate::examples::decline)]
-    Decline { id: u64 },
+    Approve { id: u64 } = 11,
+    #[tool_op(description = "The secret's owner declines one ask, in any state: its asker then closes it.", example = crate::examples::decline)]
+    Decline { id: u64 } = 12,
     #[tool_op(description = "The node holding the value answers an admitted delivery with the value sealed to the device. Signed by that node alone.", example = crate::examples::answer)]
-    Answer { id: u64, sealed: Vec<u8> },
-    #[tool_op(description = "The key that asked closes its ask: it took the answer, or its run ended.", example = crate::examples::close)]
-    Close { id: u64 },
+    Answer { id: u64, sealed: Vec<u8> } = 13,
+    #[tool_op(description = "The key that asked closes its ask: it took the answer, or stopped asking.", example = crate::examples::close)]
+    Close { id: u64 } = 14,
     #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it. Anyone.", example = crate::examples::register)]
-    Register,
+    Register = 15,
     #[tool_op(description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy lists for it, and each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
-    },
+    } = 16,
 }
 
 #[derive(
@@ -337,25 +290,27 @@ pub enum Op {
     ::program::Described,
 )]
 #[ask(Secrets)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Ref(Option<SecretRow>))]
     #[reads(SECRETS)]
     #[tool_query(description = "One secret's ref by owner and name: its kind, label, access policies and creation time (ms); null for none.", example = crate::examples::secret)]
-    Ref { owner: AccountNumber, name: String },
+    Ref { owner: AccountNumber, name: String } = 0,
     #[ask(Reply::Refs(PageResponse<RefRow>))]
     #[reads(SECRETS)]
     #[tool_query(description = "A page of an owner's secrets, by name.", example = crate::examples::refs)]
     Refs {
         owner: AccountNumber,
         page: PageRequest,
-    },
+    } = 1,
     #[ask(Reply::Offered(PageResponse<SecretRef>))]
     #[reads(OFFERS_TO_ACCOUNT)]
     #[tool_query(description = "A page of the secrets offered to an account, by owner and name.", example = crate::examples::offered)]
     Offered {
         account: AccountNumber,
         page: PageRequest,
-    },
+    } = 2,
     #[ask(Reply::OfferedTo(PageResponse<AccountNumber>))]
     #[reads(OFFERS_OF_SECRET)]
     #[tool_query(description = "A page of the accounts one secret was offered to.", example = crate::examples::offered_to)]
@@ -363,81 +318,67 @@ pub enum Query {
         owner: AccountNumber,
         name: String,
         page: PageRequest,
-    },
-    #[ask(Reply::Inject(Option<InjectRow>))]
-    #[reads(INJECT)]
-    #[tool_query(description = "Where one secret may be injected and the slot labels that may receive it; null for none set.", example = crate::examples::inject)]
-    Inject { owner: AccountNumber, name: String },
+    } = 3,
     #[ask(Reply::Vault(Option<Vec<u8>>))]
     #[tool_query(description = "The vault: the node key of the secrets slot with the highest slot id in halo, where values are stored; null when no node runs one.", example = crate::examples::vault)]
-    Vault,
+    Vault = 5,
     #[ask(Reply::Holder(Option<Vec<u8>>))]
     #[reads(HELD)]
     #[tool_query(description = "The node key of the vault slot that holds one secret's value; null when none does, or its node runs no secrets slot any more.", example = crate::examples::holder)]
-    Holder { owner: AccountNumber, name: String },
+    Holder { owner: AccountNumber, name: String } = 6,
     #[ask(Reply::HeldBy(PageResponse<SecretRef>))]
     #[reads(HELD_BY)]
     #[tool_query(description = "A page of the secrets one node holds the values of.", example = crate::examples::held_by)]
-    HeldBy { node: Vec<u8>, page: PageRequest },
+    HeldBy { node: Vec<u8>, page: PageRequest } = 7,
     #[ask(Reply::Stored(PageResponse<StoredRow>))]
     #[reads(STORED_FOR, STORED)]
     #[tool_query(description = "A page of the values sealed to one node that it has not taken yet.", example = crate::examples::stored)]
-    Stored { node: Vec<u8>, page: PageRequest },
+    Stored { node: Vec<u8>, page: PageRequest } = 8,
     #[ask(Reply::Ask(Option<AskRow>))]
     #[reads(ASK_KEY, ASKS)]
     #[tool_query(description = "One ask by id; null for none.", example = crate::examples::one_ask)]
-    Ask { id: u64 },
+    Ask { id: u64 } = 9,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
     #[reads(ASKS_OF_SECRET, ASKS)]
     #[tool_query(description = "A page of the asks for an owner's secrets, by secret name: what the owner's popups show.", example = crate::examples::asks)]
     Asks {
         owner: AccountNumber,
         page: PageRequest,
-    },
+    } = 10,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
     #[reads(ASKS)]
-    #[tool_query(description = "A page of the asks one key (a node or a device) made.", example = crate::examples::asks_of)]
-    AsksOf { key: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Judge(Verdict))]
-    #[reads(SECRETS, INJECT, HELD, ASK_FOR, ASKS)]
-    #[tool_query(description = "How the one judge rules an ask, as the Ask op would, for from: the key that asks (a lane's from for an inject the vault answers).", example = crate::examples::judge)]
-    Judge {
-        owner: AccountNumber,
-        name: String,
-        to: To,
-        why: For,
-        from: Vec<u8>,
-    },
+    #[tool_query(description = "A page of the asks one key (a device) made.", example = crate::examples::asks_of)]
+    AsksOf { key: Vec<u8>, page: PageRequest } = 11,
     #[ask(Reply::Discussable(Option<()>))]
     #[tool_query(description = "For conversations' discussable hook: an ask has no conversation, so this is always null, which reads as conversations' Option<Access> null.", example = crate::examples::discussable)]
-    Discussable { kind: String, id: String },
+    Discussable { kind: String, id: String } = 13,
     #[ask(Reply::Label(Option<conversations::Label>))]
     #[reads(ASK_KEY, ASKS)]
-    #[tool_query(description = "For conversations: an ask's title (who asks to use which secret, and where) and its link path, [ask, id]; null for none.", example = crate::examples::label)]
-    Label { kind: String, id: String },
+    #[tool_query(description = "For conversations: an ask's title (who asks for which secret) and its link path, [ask, id]; null for none.", example = crate::examples::label)]
+    Label { kind: String, id: String } = 14,
     #[ask(Reply::Unplaced(PageResponse<Vec<u8>>))]
     #[reads(HOLDERS)]
     #[tool_query(description = "A page of the nodes that hold values by the chain but on which halo places no secrets slot any more: whose values Unplaced ends.", example = crate::examples::unplaced_holders)]
-    Unplaced { page: PageRequest },
+    Unplaced { page: PageRequest } = 15,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
-    Ref(Option<SecretRow>),
-    Refs(PageResponse<RefRow>),
-    Offered(PageResponse<SecretRef>),
-    OfferedTo(PageResponse<AccountNumber>),
-    Inject(Option<InjectRow>),
-    Vault(Option<Vec<u8>>),
-    Holder(Option<Vec<u8>>),
-    HeldBy(PageResponse<SecretRef>),
-    Stored(PageResponse<StoredRow>),
-    Ask(Option<AskRow>),
-    Asks(PageResponse<AskEntry>),
-    Judge(Verdict),
-    Discussable(Option<()>),
-    Label(Option<conversations::Label>),
-    Unplaced(PageResponse<Vec<u8>>),
+    Ref(Option<SecretRow>) = 0,
+    Refs(PageResponse<RefRow>) = 1,
+    Offered(PageResponse<SecretRef>) = 2,
+    OfferedTo(PageResponse<AccountNumber>) = 3,
+    Vault(Option<Vec<u8>>) = 5,
+    Holder(Option<Vec<u8>>) = 6,
+    HeldBy(PageResponse<SecretRef>) = 7,
+    Stored(PageResponse<StoredRow>) = 8,
+    Ask(Option<AskRow>) = 9,
+    Asks(PageResponse<AskEntry>) = 10,
+    Discussable(Option<()>) = 12,
+    Label(Option<conversations::Label>) = 13,
+    Unplaced(PageResponse<Vec<u8>>) = 14,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -460,10 +401,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Withdraw { name, accounts } => (
             format!("Withdraw offers of secret {name}"),
             vec![field("accounts", Value::count(accounts.len() as u64))],
-        ),
-        Op::SetInject { name, uses, .. } => (
-            format!("Set where secret {name} may be injected"),
-            vec![field("uses", Value::count(uses.len() as u64))],
         ),
         Op::Store { name, .. } => (
             format!("Put the value of secret {name} in the vault"),
@@ -502,7 +439,7 @@ fn op_variants_only_append() {
             "Remove",
             "Offer",
             "Withdraw",
-            "SetInject",
+            "-",
             "Store",
             "Held",
             "Dropped",
@@ -526,7 +463,7 @@ fn query_and_reply_variants_only_append() {
             "Refs",
             "Offered",
             "OfferedTo",
-            "Inject",
+            "-",
             "Vault",
             "Holder",
             "HeldBy",
@@ -534,7 +471,7 @@ fn query_and_reply_variants_only_append() {
             "Ask",
             "Asks",
             "AsksOf",
-            "Judge",
+            "-",
             "Discussable",
             "Label",
             "Unplaced"
@@ -547,14 +484,14 @@ fn query_and_reply_variants_only_append() {
             "Refs",
             "Offered",
             "OfferedTo",
-            "Inject",
+            "-",
             "Vault",
             "Holder",
             "HeldBy",
             "Stored",
             "Ask",
             "Asks",
-            "Judge",
+            "-",
             "Discussable",
             "Label",
             "Unplaced"
@@ -569,4 +506,18 @@ fn kind_and_algorithm_variants_only_append() {
         describe::variants::<Algorithm>(),
         ["Ed25519", "EcdsaP256", "Rsa2048", "Rsa4096"]
     );
+}
+
+#[test]
+fn the_inject_paths_tags_stay_retired() {
+    assert!(Op::try_from_slice(&[6]).is_err(), "SetInject");
+    assert!(Query::try_from_slice(&[4]).is_err(), "Inject");
+    assert!(Query::try_from_slice(&[12]).is_err(), "Judge");
+    assert!(Reply::try_from_slice(&[4]).is_err(), "Inject");
+    assert!(Reply::try_from_slice(&[11]).is_err(), "Judge");
+    assert!(To::try_from_slice(&[0]).is_err(), "Node");
+    assert!(For::try_from_slice(&[0]).is_err(), "Inject");
+    assert_eq!(abi::encode(&For::Deliver), [1]);
+    assert_eq!(abi::encode(&To::Device { recipient: [0; 32] })[0], 1);
+    assert_eq!(abi::encode(&Op::Register), [15]);
 }

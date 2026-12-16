@@ -46,21 +46,16 @@ fn a_notice_opens_its_ask_and_the_rest_open_the_list() {
     assert_eq!(route_of("ask/x"), Route::List);
 }
 
-fn inject_ask() -> AskEntry {
+fn device_ask() -> AskEntry {
     AskEntry {
         id: 7,
         ask: AskRow {
             owner: ORTHORY,
             name: "github".into(),
-            to: To::Node { key: vec![3; 32] },
-            why: For::Inject {
-                at: "egress/request/7".into(),
-                account: CHIEF,
-                dest: "egress/service/github-api".into(),
-                pin: Some([9; 32]),
-            },
+            to: To::Device { recipient: [3; 32] },
+            why: For::Deliver,
             key: vec![3; 32],
-            by: None,
+            by: Some(CHIEF),
             state: AskState::WaitingOwner,
             at: 1,
             revision: 1,
@@ -79,7 +74,7 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
 fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
     Ok(match query {
         Query::Refs { .. } => Reply::Refs(page(Vec::new())),
-        Query::Asks { .. } => Reply::Asks(page(vec![inject_ask()])),
+        Query::Asks { .. } => Reply::Asks(page(vec![device_ask()])),
         other => panic!("unexpected secrets query: {other:?}"),
     })
 }
@@ -106,12 +101,7 @@ fn routed(route: &str) -> TestAppContext {
 fn an_ask_opened_from_its_notice_is_allowed_once() {
     let mut cx = routed("ask/7");
     assert!(
-        cx.has_text("account 17 asks to use github"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(
-        cx.has_text("at egress/service/github-api"),
+        cx.has_text("account 17 asks for github on a device"),
         "{:?}",
         cx.texts()
     );
@@ -153,7 +143,7 @@ fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
         Ok(match query {
             Query::Refs { .. } => Reply::Refs(page(Vec::new())),
             Query::Asks { .. } => {
-                let mut lost = inject_ask();
+                let mut lost = device_ask();
                 lost.ask.state = AskState::WaitingValue;
                 Reply::Asks(page(vec![lost]))
             }
@@ -192,15 +182,4 @@ fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
     assert_eq!(opened, plain);
     let typed = sealed.windows(9).any(|window| window == b"ghp_token");
     assert!(!typed);
-}
-
-#[test]
-fn a_typed_origin_is_an_http_use_and_a_service_name_is_not() {
-    let origin = crate::act::origin_use("https://API.github.com/user?x=1");
-    let expected = secrets::Use {
-        dest: "https://api.github.com".into(),
-        pin: None,
-    };
-    assert_eq!(origin, Some(expected));
-    assert_eq!(crate::act::origin_use("github-api"), None);
 }

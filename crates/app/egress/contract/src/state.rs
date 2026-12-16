@@ -4,7 +4,7 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Kind, Map, Owned, Set};
 
-use crate::{AccountNumber, Endpoint, Inject, NodeRow, Request, Servers, ServiceRow};
+use crate::{AccountNumber, Endpoint, NodeRow, Request, Servers, ServiceRow};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Asked {
@@ -28,4 +28,3 @@ pub const ENDPOINTS: Map<String, Endpoint> = Map::new("endpoint/");
 pub const CODED: Set<(Vec<u8>, String)> = Set::new("coded/");
 pub const RESERVED_NODES: Map<String, Vec<Vec<u8>>> = Map::new("reserved-nodes/");
 pub const SERVERS: Map<String, Servers> = Map::new("servers/");
-pub const INJECTS: Map<u64, Vec<Inject>> = Map::new("injects/");

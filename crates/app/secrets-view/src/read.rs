@@ -1,6 +1,7 @@
 //! What the view reads, as plain rows it draws: the reader's secrets, the asks for them (those
-//! waiting for the reader, and this device's own), and one secret's value, uses and labels.
-use secrets::{AskState, For, PageRequest, To};
+//! waiting for the reader, and this device's own), and one secret's label and whether the vault
+//! keeps its value.
+use secrets::{AskState, PageRequest, To};
 use serde::{Deserialize, Serialize};
 use view::methods::HostRandom;
 use view::prelude::*;
@@ -28,7 +29,6 @@ pub(crate) struct Waiting {
     pub(crate) id: u64,
     pub(crate) name: String,
     pub(crate) asker: Option<u64>,
-    pub(crate) dest: Option<String>,
     pub(crate) lost: bool,
 }
 
@@ -52,8 +52,6 @@ pub(crate) struct Detail {
     pub(crate) name: String,
     pub(crate) label: String,
     pub(crate) kept: bool,
-    pub(crate) uses: Vec<(String, Option<[u8; 32]>)>,
-    pub(crate) trusted: Vec<String>,
     pub(crate) access: (Option<u64>, Option<u64>, Option<u64>),
 }
 
@@ -90,15 +88,10 @@ pub(crate) fn sorted(
         if !open {
             continue;
         }
-        let (asker, dest) = match &ask.why {
-            For::Inject { account, dest, .. } => (Some(*account), Some(dest.clone())),
-            For::Deliver => (ask.by, None),
-        };
         waiting.push(Waiting {
             id,
             name: ask.name,
-            asker,
-            dest,
+            asker: ask.by,
             lost,
         });
     }
@@ -155,27 +148,16 @@ pub(crate) async fn detail(
     else {
         return Ok(None);
     };
-    let inject = host
-        .query(secrets::ask::Inject {
-            owner,
-            name: named(),
-        })
-        .await?;
     let holder = host
         .query(secrets::ask::Holder {
             owner,
             name: named(),
         })
         .await?;
-    let inject = inject.unwrap_or_default();
     Ok(Some(Detail {
         name,
         label: row.label,
         kept: holder.is_some(),
-        uses: (inject.uses.into_iter())
-            .map(|used| (used.dest, used.pin))
-            .collect(),
-        trusted: inject.trusted,
         access: (row.access.read, row.access.sign, row.access.inject),
     }))
 }

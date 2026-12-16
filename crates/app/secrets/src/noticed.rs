@@ -6,7 +6,7 @@ use borsh::BorshSerialize;
 use conversations::{Hooks, Label, Tags};
 
 use crate::asks::ask_row;
-use crate::{AskRow, AskState, For, Query, Reply};
+use crate::{AskRow, AskState, Query, Reply};
 
 pub const ASK: &str = "ask";
 pub const ASKED: &str = "Waiting for you";
@@ -99,17 +99,11 @@ fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
 }
 
 pub fn asker(row: &AskRow) -> Option<AccountNumber> {
-    match &row.why {
-        For::Inject { account, .. } => Some(*account),
-        For::Deliver => row.by,
-    }
+    row.by
 }
 
 pub fn title(asker: &str, row: &AskRow) -> String {
-    match &row.why {
-        For::Inject { dest, .. } => format!("{asker} asks to use {} at {dest}", row.name),
-        For::Deliver => format!("{asker} asks for {} on a device", row.name),
-    }
+    format!("{asker} asks for {} on a device", row.name)
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {

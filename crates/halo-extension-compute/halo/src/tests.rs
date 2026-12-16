@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::RESTARTED;
 use crate::inputs::blob_of;
-use crate::ran::{Left, alive, kept_of, left, line, put_here, starts};
+use crate::ran::{Left, alive, kept_of, left, line, put_here};
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it() {
@@ -105,15 +105,4 @@ fn a_run_an_earlier_load_left_is_waited_on_if_held_started_if_it_never_ran_here_
     assert_eq!(left(Ok(Some(started)), true), Left::Held(7));
     assert_eq!(left(Ok(None), false), Left::Unstarted);
     assert_eq!(left(Ok(None), true), Left::Lost(RESTARTED.to_owned()));
-}
-
-#[test]
-fn an_admitted_call_starts_unless_the_halo_already_holds_its_run() {
-    let started = halo::Started {
-        id: 7,
-        pid: 0,
-        log: None,
-    };
-    assert!(!starts(&Ok(Some(started))));
-    assert!(starts(&Ok(None)));
 }

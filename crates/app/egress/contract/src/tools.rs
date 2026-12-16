@@ -96,7 +96,7 @@ impl Described for Ops {
             ),
             op(
                 "RequestInjecting",
-                "Request, with secrets in its headers that the caller never sees: each inject names a header and a secret's chain path (@ducktape-industries/secrets/secret/<owner>/<name>). Only an HTTP request sent as an account takes them; the elected node asks the vault for each value, and the secret's owner allows or is asked.",
+                "Retired, always refused: no request takes a secret. Send Request.",
                 Op::RequestInjecting {
                     request: Request::Http {
                         service: "github-api".into(),

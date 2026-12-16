@@ -3,15 +3,14 @@ name = "halo-extension-secrets-halo"
 version.workspace = true
 edition.workspace = true
 
-# The vault a node places as secrets: the values owners seal to it kept in its folder, each inject a
-# node asks for on the lane ducktape-industries/secrets/vault judged and answered sealed to that
-# node, admitted deliveries sealed to their device, and what it holds handed to a newer vault.
+# The vault a node places as secrets: the values owners seal to it kept in its folder, admitted
+# deliveries sealed to their device, and what it holds handed to a newer vault on the lane
+# ducktape-industries/secrets/vault.
 
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
 delivery = { workspace = true }
-ducklink = { path = "../../sdk/ducklink" }
 halo = { path = "../../system/halo" }
 program = { path = "../../sdk/program" }
 secrets = { path = "../../app/secrets" }

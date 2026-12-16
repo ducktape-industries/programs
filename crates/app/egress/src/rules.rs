@@ -11,13 +11,13 @@ use programs_contract::renames::Renames;
 use store::{Listing, PageRequest, PageResponse};
 
 use crate::state::{
-    Asked, CODED, ELECTED, ENDPOINTS, INJECTS, NODES, RESERVED_NODES, RETIRED, SERVED, SERVERS,
-    SERVICES, SERVING,
+    Asked, CODED, ELECTED, ENDPOINTS, NODES, RESERVED_NODES, RETIRED, SERVED, SERVERS, SERVICES,
+    SERVING,
 };
 use crate::{
-    AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP, Inject,
-    NodeRow, Op, RELAY, RESERVED, RegisteredService, Request, RequestRow, Servers, ServiceRow,
-    StreamEnd, box_key, box_service, http, names_a_key,
+    AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP, NodeRow, Op,
+    RELAY, RESERVED, RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd,
+    box_key, box_service, http, names_a_key,
 };
 
 fn service_name(service: &str) -> Result<(), Error> {
@@ -711,52 +711,6 @@ pub(crate) async fn request(
     delivery: Delivery,
     wait: Option<u64>,
 ) -> Result<(), Error> {
-    requested(ctx, request, delivery, wait).await.map(drop)
-}
-
-pub(crate) async fn request_injecting(
-    ctx: &Ctx,
-    request: Request,
-    delivery: Delivery,
-    wait: Option<u64>,
-    inject: Vec<Inject>,
-) -> Result<(), Error> {
-    if !matches!(request, Request::Http { .. }) {
-        return Err(invalid("only an HTTP request takes secrets in its headers"));
-    }
-    if inject.is_empty() {
-        return Err(invalid(
-            "an injecting request names at least one secret: send Request for none",
-        ));
-    }
-    let sent_as = ctx.env().sender.clone().and_then(|sender| sender.account());
-    if sent_as.is_none() {
-        return Err(invalid(
-            "a secret is injected for the account a request is sent as, and this one is sent as none",
-        ));
-    }
-    let id = requested(ctx, request, delivery, wait).await?;
-    INJECTS.put(ctx, &id, &inject);
-    Ok(())
-}
-
-fn closed(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    if halo_queue::row(ctx, id)?.is_none() {
-        INJECTS.remove(ctx, &id);
-    }
-    Ok(())
-}
-
-pub(crate) fn injects(ctx: &QueryCtx, id: u64) -> Result<Vec<Inject>, Error> {
-    Ok(INJECTS.get(ctx, &id)?.unwrap_or_default())
-}
-
-async fn requested(
-    ctx: &Ctx,
-    request: Request,
-    delivery: Delivery,
-    wait: Option<u64>,
-) -> Result<u64, Error> {
     ctx.env().sending_program()?;
     let called = matches!(ctx.env().cause, Cause::Call { .. });
     if !called {
@@ -793,20 +747,19 @@ async fn requested(
         delivery,
         wait,
     };
-    halo_queue::request(ctx, asked, expiring).await
+    halo_queue::request(ctx, asked, expiring).await.map(drop)
 }
 
 pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     match answer {
         Answer::Output(output) => {
-            halo_queue::answer(ctx, id, halo_queue::Answer::Output(output)).await?
+            halo_queue::answer(ctx, id, halo_queue::Answer::Output(output)).await
         }
         Answer::Failed(reason) => {
-            halo_queue::answer(ctx, id, halo_queue::Answer::Failed(reason)).await?
+            halo_queue::answer(ctx, id, halo_queue::Answer::Failed(reason)).await
         }
-        Answer::Declined(reason) => decline(ctx, id, reason).await?,
+        Answer::Declined(reason) => decline(ctx, id, reason).await,
     }
-    closed(ctx, id)
 }
 
 async fn decline(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
@@ -841,8 +794,7 @@ pub(crate) async fn end_stream(
         }
         StreamEnd::Cut { reason } => halo_queue::End::Cut(reason),
     };
-    halo_queue::end(ctx, id, events, end).await?;
-    closed(ctx, id)
+    halo_queue::end(ctx, id, events, end).await
 }
 
 pub(crate) fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -852,14 +804,12 @@ pub(crate) fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         let signed_since = SERVED
             .get(ctx, &row.node)?
             .is_some_and(|served| served > row.assigned);
-        let injecting = INJECTS.has(ctx, &id);
-        let idle = held && unheard && !signed_since && !injecting;
+        let idle = held && unheard && !signed_since;
         if idle {
             evict(ctx, &row.node, asked(&row)?.request.service())?;
         }
     }
-    halo_queue::expire(ctx, id)?;
-    closed(ctx, id)
+    halo_queue::expire(ctx, id)
 }
 
 pub(crate) fn assigned(
@@ -900,27 +850,6 @@ pub fn placed_endpoints(ctx: &QueryCtx) -> Result<Vec<(String, Endpoint)>, Error
 
 pub fn placed_endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {
     ENDPOINTS.row_of(ctx, &ctx.env().program, &name.to_owned())
-}
-
-pub fn placed_injects(ctx: &QueryCtx, id: u64) -> Result<Vec<Inject>, Error> {
-    Ok(INJECTS
-        .row_of(ctx, &ctx.env().program, &id)?
-        .unwrap_or_default())
-}
-
-pub fn placed_sender(ctx: &QueryCtx, id: u64) -> Result<Option<AccountNumber>, Error> {
-    let row = halo_queue::placed_row(ctx, id)?;
-    Ok(row
-        .map(|row| asked(&row))
-        .transpose()?
-        .and_then(|asked| asked.sender))
-}
-
-pub fn placed_request(ctx: &QueryCtx, node: &[u8], id: u64) -> Result<Option<RequestRow>, Error> {
-    let row = halo_queue::placed_row(ctx, id)?;
-    (row.filter(|row| row.node == node))
-        .map(request_row_of)
-        .transpose()
 }
 
 pub fn placed_served(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<String>, Error> {

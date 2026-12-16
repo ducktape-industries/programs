@@ -4,10 +4,10 @@
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 use halo_contract::{Placement, Query as Halo, Reply as Halos};
 
-use crate::asks::{admits, ask_row, put_ask};
+use crate::asks::{ask_row, put_ask};
 use crate::rules::stored;
-use crate::state::{ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, INJECT, Key, Name, STORED, STORED_FOR};
-use crate::{AskRow, AskState, For, PageRequest, PageResponse, SecretRef, Stored, StoredRow};
+use crate::state::{ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, Key, Name, STORED, STORED_FOR};
+use crate::{AskRow, AskState, PageRequest, PageResponse, SecretRef, Stored, StoredRow};
 
 pub(crate) fn slot_of(
     ctx: &QueryCtx,
@@ -98,22 +98,13 @@ fn unhold(ctx: &ExecCtx, name: &Name, node: &Key) -> Result<(), Error> {
     Ok(())
 }
 
-fn moved(ctx: &QueryCtx, name: &Name, row: &AskRow, held: bool) -> Result<Option<AskState>, Error> {
-    let state = match (&row.state, held) {
-        (AskState::Answered { .. } | AskState::Declined, _) => return Ok(None),
-        (_, false) => AskState::WaitingValue,
-        (AskState::WaitingValue, true) => {
-            let policy = stored(ctx, name)?.access.inject;
-            match row.why {
-                For::Inject { account, .. } if admits(ctx, policy, name.0, account)? => {
-                    AskState::Admitted
-                }
-                For::Inject { .. } | For::Deliver => AskState::WaitingOwner,
-            }
-        }
-        (state, true) => state.clone(),
-    };
-    Ok(Some(state))
+fn moved(row: &AskRow, held: bool) -> Option<AskState> {
+    match (&row.state, held) {
+        (AskState::Answered { .. } | AskState::Declined, _) => None,
+        (_, false) => Some(AskState::WaitingValue),
+        (AskState::WaitingValue, true) => Some(AskState::WaitingOwner),
+        (state, true) => Some(state.clone()),
+    }
 }
 
 fn follow_value(ctx: &ExecCtx, name: &Name, held: bool) -> Result<(), Error> {
@@ -121,7 +112,7 @@ fn follow_value(ctx: &ExecCtx, name: &Name, held: bool) -> Result<(), Error> {
         let Some(mut row) = ask_row(ctx, id)? else {
             continue;
         };
-        let Some(state) = moved(ctx, name, &row, held)? else {
+        let Some(state) = moved(&row, held) else {
             continue;
         };
         row.state = state;
@@ -228,7 +219,6 @@ pub(crate) fn release(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
         STORED_FOR.remove(ctx, &(kept.node, name.0, name.1.clone()));
     }
     STORED.remove(ctx, name);
-    INJECT.remove(ctx, name);
     Ok(())
 }
 

@@ -3,11 +3,10 @@
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
 
 use crate::asks::forget_secret;
-use crate::state::{INJECT, Name, OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT, SECRETS};
+use crate::state::{Name, OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT, SECRETS};
 use crate::vault::release;
 use crate::{
-    Access, AccountNumber, InjectRow, PageRequest, PageResponse, RefRow, SecretKind, SecretRef,
-    SecretRow,
+    Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRef, SecretRow,
 };
 
 pub(crate) fn stored(ctx: &QueryCtx, name: &Name) -> Result<SecretRow, Error> {
@@ -75,19 +74,6 @@ pub(crate) fn remove(ctx: &ExecCtx, name: Name) -> Result<(), Error> {
     forget_secret(ctx, &name)?;
     SECRETS.remove(ctx, &name);
     Ok(())
-}
-
-pub(crate) fn set_inject(ctx: &ExecCtx, name: Name, row: InjectRow) -> Result<(), Error> {
-    stored(ctx, &name)?;
-    if INJECT.get(ctx, &name)?.as_ref() == Some(&row) {
-        return Ok(());
-    }
-    INJECT.put(ctx, &name, &row);
-    Ok(())
-}
-
-pub(crate) fn inject(ctx: &QueryCtx, name: &Name) -> Result<Option<InjectRow>, Error> {
-    INJECT.get(ctx, name)
 }
 
 pub(crate) fn offer(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {

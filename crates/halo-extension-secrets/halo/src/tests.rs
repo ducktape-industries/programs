@@ -1,9 +1,9 @@
-//! The vault's own decisions: where a value is kept, when a waiting verdict is judged again, which
-//! asks it delivers, and which follow writes it acts on.
+//! The vault's own decisions: where a value is kept, which asks it delivers, and which follow
+//! writes it acts on.
 use abi::role::halo::{Event, Seeding};
-use secrets::{AskRow, AskState, For, To, Verdict};
+use secrets::{AskRow, AskState, For, To};
 
-use crate::{deliverable, file_of, gone, later, written};
+use crate::{deliverable, file_of, gone, written};
 
 #[test]
 fn a_value_is_kept_under_a_plain_file_name_of_its_owner_and_name() {
@@ -15,23 +15,12 @@ fn a_value_is_kept_under_a_plain_file_name_of_its_owner_and_name() {
     assert_ne!(kept, file_of(15, "github"));
 }
 
-#[test]
-fn only_a_waiting_verdict_behind_the_asker_is_judged_again_at_its_height() {
-    let refused = Verdict::Refused { why: "no".into() };
-    assert_eq!(later(&Verdict::WaitingOwner, 12, 10), Some(12));
-    assert_eq!(later(&Verdict::WaitingValue, 12, 10), Some(12));
-    assert_eq!(later(&Verdict::WaitingOwner, 10, 10), None);
-    assert_eq!(later(&Verdict::WaitingOwner, 9, 10), None);
-    assert_eq!(later(&Verdict::Admitted, 12, 10), None);
-    assert_eq!(later(&refused, 12, 10), None);
-}
-
-fn ask(to: To, why: For, state: AskState) -> AskRow {
+fn ask(state: AskState) -> AskRow {
     AskRow {
         owner: 15,
         name: "github".into(),
-        to,
-        why,
+        to: To::Device { recipient: [8; 32] },
+        why: For::Deliver,
         key: vec![5; 32],
         by: Some(15),
         state,
@@ -42,21 +31,12 @@ fn ask(to: To, why: For, state: AskState) -> AskRow {
 
 #[test]
 fn only_an_admitted_delivery_goes_to_its_device() {
-    let phone = To::Device { recipient: [8; 32] };
-    let node = To::Node { key: vec![3; 32] };
-    let inject = For::Inject {
-        at: "egress/request/7".into(),
-        account: 17,
-        dest: "egress/service/github-api".into(),
-        pin: None,
-    };
-    let admitted = ask(phone.clone(), For::Deliver, AskState::Admitted);
-    assert_eq!(deliverable(&admitted), Some([8; 32]));
-    let waiting = ask(phone.clone(), For::Deliver, AskState::WaitingOwner);
-    assert_eq!(deliverable(&waiting), None);
+    assert_eq!(deliverable(&ask(AskState::Admitted)), Some([8; 32]));
+    assert_eq!(deliverable(&ask(AskState::WaitingOwner)), None);
+    assert_eq!(deliverable(&ask(AskState::WaitingValue)), None);
+    assert_eq!(deliverable(&ask(AskState::Declined)), None);
     let answered = AskState::Answered { sealed: vec![1] };
-    assert_eq!(deliverable(&ask(phone, For::Deliver, answered)), None);
-    assert_eq!(deliverable(&ask(node, inject, AskState::Admitted)), None);
+    assert_eq!(deliverable(&ask(answered)), None);
 }
 
 #[test]

@@ -4,9 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-ducklink = { path = "../../../sdk/ducklink" }
 ownership-contract = { path = "../../../system/ownership/contract" }
-sha2 = { workspace = true }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
