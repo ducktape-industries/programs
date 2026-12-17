@@ -821,6 +821,53 @@ fn close_bound_closes_every_conversation_bound_to_a_resource_or_a_thread_in_it_a
 }
 
 #[test]
+fn the_program_a_resource_names_gives_an_agent_one_conversation_there_that_hears_it() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    manager_only(&world);
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let give = |by| Op::Give {
+        resource: resource.clone(),
+        agent: world.agent,
+        by,
+    };
+    let another = ::program::Origin::Program("another".into());
+    let refused = chain
+        .submit(another, PROGRAM, &give(world.ada))
+        .unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert!(bound(chain, world.agent).is_empty());
+
+    let its_own = ::program::Origin::Program(resource.program.as_str().into());
+    chain
+        .submit(its_own.clone(), PROGRAM, &give(world.bo))
+        .unwrap();
+    assert!(
+        bound(chain, world.agent).is_empty(),
+        "an account the agent does not answer gives it nothing"
+    );
+
+    chain
+        .submit(its_own.clone(), PROGRAM, &give(world.ada))
+        .unwrap();
+    let given = bound(chain, world.agent);
+    assert_eq!(given.len(), 1, "{given:?}");
+    chain
+        .submit(its_own, PROGRAM, &give(world.ada))
+        .expect("given again, it changes nothing");
+    assert_eq!(bound(chain, world.agent), given);
+
+    say_in(&world, "j-a", "a1", "the work");
+    assert!(
+        posts(chain, given[0])
+            .iter()
+            .any(|text| text.ends_with("the work")),
+        "what reaches the agent there goes to the conversation it was given"
+    );
+}
+
+#[test]
 fn the_program_a_resource_names_closes_what_is_bound_there_whatever_the_agents_list_says() {
     let mut world = world();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);

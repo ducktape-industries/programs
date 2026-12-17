@@ -522,10 +522,22 @@ open conversation bound to a resource's conversation or a thread in it. Sent by 
 program the resource names (the kernel's origin of the frame), as it finishes the resource
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no
 access need and no write of their claimed rows; from anyone else each closes under
-`Close`'s own check. A refusal of any refuses them all. An
+`Close`'s own check. A refusal of any refuses them all.
+`Give { resource, agent, by }` is its opening counterpart, sent by the program the resource
+names as itself (task, as it tells a task's owner of a step): it opens a conversation for `agent`
+bound to the resource's conversation, as `OpenThread` (open to any account) would, so the input
+that follows there (task's notice) starts the agent's turn in it rather than in its canonical
+conversation. It changes nothing for an account that is no active agent harness runs, an agent
+that keeps a single conversation or already has a conversation hearing that place (bound there,
+or bound to a resource that covers it), or an agent that does not answer `by` (identity `Hears`),
+the account whose act gave it; from anyone else it is refused. An
 accepted Forge review request (`opened` or `requested`, from forge's message namespace at a
 change's conversation, concerning an account the change names as reviewer) opens or reuses that
-reviewer's conversation bound to the change's conversation. Each change has its own conversation
+reviewer's conversation bound to the change's conversation, through the one opening `Give` takes
+(none for a single-conversation agent or one that does not answer the actor; one already hearing
+the place is reused). forge does not send `Give` itself: harness reads forge's contract
+(`Change`, `Compare`, `Repo`), so forge naming harness's `Op` would make the two crates depend on
+each other; harness reads forge's request from its notice and `Change` instead. Each change has its own conversation
 and starts its model turn directly, without visiting the canonical conversation. Identity hearing and answer rules still apply before a conversation opens.
 The conversation that opens a change with `forge_change_open` is bound to it too:
 the tool file asks forge's `Conversation` for the change's conversation, then sends `Bind`

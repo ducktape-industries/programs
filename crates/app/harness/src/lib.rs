@@ -411,6 +411,12 @@ mod op {
             description = "Make harness's registrations again, as init did, since a Set runs no init: attribution hands harness each change that concerns an agent it runs, and conversations tells it every post. Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
         )]
         Register = 88,
+        #[tool_op(description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, so what reaches agent there next (task's notice of the step) starts its turn there rather than in its canonical conversation. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, or bound to a resource that covers it), or does not answer by (identity's Hears), the account whose act gave it. Sent by anyone else it is refused.", example = examples::give)]
+        Give {
+            resource: ::conversations::Resource,
+            agent: AccountNumber,
+            by: AccountNumber,
+        } = 89,
     }
 }
 pub use op::Op;
@@ -2549,6 +2555,20 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Close the conversations bound to {}", resource.key()),
             Vec::new(),
         ),
+        Op::Give {
+            resource,
+            agent,
+            by,
+        } => (
+            format!(
+                "Give agent {agent} a conversation at {} for account {by}",
+                resource.key()
+            ),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("by", Value::count(*by)),
+            ],
+        ),
         Op::FillWaitsNotOver { limit } => (
             "Fill the waits not over".to_owned(),
             vec![field("limit", Value::count(*limit))],
@@ -2685,6 +2705,7 @@ fn op_variants_only_append() {
             "Answered",
             "TakeOverTurns",
             "Register",
+            "Give",
         ]
     );
 }

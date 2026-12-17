@@ -113,10 +113,8 @@ pub(crate) fn review_requested(
     ctx: &ExecCtx,
     agent: &Agent,
     row: &conversations::MsgRow,
-) -> Result<Option<(ThreadRow, String)>, Error> {
-    if crate::agents::keeps_one(ctx, &agent.path) {
-        return Ok(None);
-    }
+    actor: &Principal,
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
     let Some(notice) = row.notice() else {
         return Ok(None);
     };
@@ -155,12 +153,7 @@ pub(crate) fn review_requested(
         resource: at.resource,
         root: None,
     };
-    let key = place.key();
-    if let Some(found) = bound_at(ctx, agent.number, std::slice::from_ref(&key))? {
-        return Ok(Some(found));
-    }
-    let row = open(ctx, agent, key.clone(), &Opening::Bound(place))?;
-    Ok(Some((row, key)))
+    given_at(ctx, agent, place, actor)
 }
 
 pub(crate) fn posted_by(ctx: &QueryCtx, message_id: &str, program: &str) -> Result<bool, Error> {
@@ -397,6 +390,51 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
     THREADS.put(ctx, &row.id, &row);
     ctx.set_return_data(abi::encode(&row.id));
     Ok(())
+}
+
+pub(crate) fn given(
+    ctx: &ExecCtx,
+    resource: ::conversations::Resource,
+    agent: AccountNumber,
+    by: AccountNumber,
+) -> Result<(), Error> {
+    if !crate::gate::from_its_program(ctx, &resource)? {
+        return Err(unauthorized(format!(
+            "only {} gives an agent the conversation of {}",
+            resource.program,
+            resource.key()
+        )));
+    }
+    let Some(agent) = crate::agents::running(ctx, agent)? else {
+        return Ok(());
+    };
+    let place = Place::Resource {
+        resource,
+        root: None,
+    };
+    given_at(ctx, &agent, place, &Principal::Account(by))?;
+    Ok(())
+}
+
+fn given_at(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    place: Place,
+    by: &Principal,
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
+    if crate::agents::keeps_one(ctx, &agent.path) {
+        return Ok(None);
+    }
+    let key = place.key();
+    if let Some(found) = heard_at(ctx, agent.number, std::slice::from_ref(&key))? {
+        return Ok(Some(found));
+    }
+    if !crate::agents::answers(ctx, agent, by)? {
+        return Ok(None);
+    }
+    let row = bound_anew(ctx, agent, place)?;
+    THREADS.put(ctx, &row.id, &row);
+    Ok(Some((row, key, false)))
 }
 
 pub(crate) fn open_work(

@@ -1,6 +1,6 @@
 //! What task answers conversations about a task's conversation, and what it sends there and to
-//! harness: its hooks, Follow, Retell, a notice per step that is no post, the Delete of notices
-//! once sent for posts, Covers, CloseBound, BindFor and the threads Switch.
+//! harness: its hooks, Follow, Retell, a notice per step that is no post (after Give for an owner
+//! told), the Delete of notices once sent for posts, Covers, CloseBound, BindFor and the Switch.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
 use borsh::BorshSerialize;
 use conversations::{
@@ -150,6 +150,10 @@ pub(crate) fn tell(ctx: &ExecCtx, task: &TaskRow, at: Stamp, what: &What) -> Res
     if concerns.is_empty() {
         return Ok(());
     }
+    let owner_told = task.owner.filter(|owner| concerns.contains(owner));
+    if let Some(owner) = owner_told.filter(|_| !task.status.is_finished()) {
+        give(ctx, task.id, owner, at.by);
+    }
     let link = match what {
         What::Happened { link, .. } => link.clone(),
         _ => None,
@@ -270,6 +274,15 @@ pub(crate) fn cover(
         resource: resource(task),
         place: harness::Place::of(Address::of(at.clone()), seq),
         covered,
+    };
+    send(ctx, HARNESS, &op);
+}
+
+fn give(ctx: &ExecCtx, task: TaskId, agent: AccountNumber, by: AccountNumber) {
+    let op = harness::Op::Give {
+        resource: resource(task),
+        agent,
+        by,
     };
     send(ctx, HARNESS, &op);
 }

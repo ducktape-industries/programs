@@ -26,6 +26,14 @@ pub(crate) fn close_bound() -> Op {
     }
 }
 
+pub(crate) fn give() -> Op {
+    Op::Give {
+        resource: ::conversations::Resource::new("ducktape-industries/task", "task", "1104"),
+        agent: 21,
+        by: 15,
+    }
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }

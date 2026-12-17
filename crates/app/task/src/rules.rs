@@ -331,8 +331,8 @@ pub(crate) fn hand(
         )));
     }
     let account = ctx.sender_account()?;
-    assign(ctx, id, Some(owner))?;
     bind_for(ctx, id, account, conversation);
+    assign(ctx, id, Some(owner))?;
     Ok(())
 }
 

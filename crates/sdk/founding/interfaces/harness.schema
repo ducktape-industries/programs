@@ -4913,6 +4913,11 @@
               88,
               "Register",
               "Op__Register"
+            ],
+            [
+              89,
+              "Give",
+              "Op__Give"
             ]
           ]
         }
@@ -5311,6 +5316,29 @@
             "named_fields": [
               [
                 "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Give",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "by",
                 "u64"
               ]
             ]

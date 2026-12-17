@@ -165,10 +165,10 @@ pub struct Params {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Tasks: each piece of work's row (number, title, status, owner, requester and NOW, the one line saying what is being done), the duck:// resources it links, its append-only steps, and its conversation at task/<n>, which closes when the task finishes. Anyone may write any task."
+    "Tasks: a shared list of the work people and agents do together. Each task has a number, a title saying what should be done, a status (todo, active, waiting, done or cancelled), an owner who does it, a requester who asked for it, and NOW, one plain line saying where it stands. Link the pages, chats and code changes it concerns, and talk about it in its own conversation at task/<n>; everything that happens to it is kept in order as its steps. Give a task to an agent by opening it for the agent or assigning it to the agent, and the agent starts on it in a conversation of its own, with no one tagging it. Done or cancelled closes it. Anyone may open or change any task."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a task: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation. Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::create)]
+    #[tool_op(description = "Open a task: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation, and when someone opens it for an agent, that agent starts on it in a conversation of its own (harness Give). Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::create)]
     Create {
         title: String,
         owner: Option<AccountNumber>,
@@ -180,7 +180,7 @@ pub enum Op {
     SetNow { task: TaskId, now: String },
     #[tool_op(description = "Set a task's status; each change is a step. Moving it to done or cancelled finishes it: its conversation takes no more posts and harness closes every conversation bound there. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_status)]
     SetStatus { task: TaskId, status: Status },
-    #[tool_op(description = "Set a task's owner, or none; the new owner follows its conversation. A step. Anyone.", example = crate::examples::assign)]
+    #[tool_op(description = "Set a task's owner, or none; the new owner follows its conversation, and an agent someone else makes owner starts on it in a conversation of its own (harness Give). A step. Anyone.", example = crate::examples::assign)]
     Assign {
         task: TaskId,
         owner: Option<AccountNumber>,
@@ -193,7 +193,7 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(description = "Add a note to a task's steps, written plainly for a person reading the task. A linked change's events land as steps by themselves, so a note does not repeat them, and detail between agents goes in the task's conversation (guide: Writing a task). A blank note is refused. Anyone.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
-    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and every agent involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::open)]
+    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and every agent involved is woken but whoever opened it: an agent it is opened for starts on it in a conversation of its own (harness Give). Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::open)]
     Open {
         title: String,
         owner: Option<AccountNumber>,
@@ -222,7 +222,7 @@ pub enum Op {
     FileByStatus { limit: u32 },
     #[tool_op(description = "Turn thread replies in every task's conversation on or off, a setting of task's own: task tells conversations (Switch threads), which then refuses a reply in a thread at task/<n> and the app offers none; threads already there stay readable. Threads are on until it is sent. Only the validators' vote or an account holding task's name (programs Owner).", example = crate::examples::set_threads)]
     SetThreads { on: bool },
-    #[tool_op(description = "Hand a task to its owner and the conversation of theirs that works on it, in one update: the owner is set as Assign sets it, and task sends harness BindFor so that conversation, by harness's number for it, is bound to the task's conversation too. harness judges the sender of this op as Bind judges its own sender (the conversation's agent, or whom its lists admit, such as its manager), and a refusal there refuses the whole update. A finished task is refused. An account.", example = crate::examples::hand)]
+    #[tool_op(description = "Hand a task to its owner and the conversation of theirs that works on it, in one update: task sends harness BindFor so that conversation, by harness's number for it, is bound to the task's conversation, then sets the owner as Assign sets it, so harness gives the owner no second conversation there. harness judges the sender of this op as Bind judges its own sender (the conversation's agent, or whom its lists admit, such as its manager), and a refusal there refuses the whole update. A finished task is refused. An account.", example = crate::examples::hand)]
     Hand {
         task: TaskId,
         owner: AccountNumber,

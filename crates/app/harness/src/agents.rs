@@ -1104,13 +1104,10 @@ fn take(
         room,
     } = told.designation(ctx, agent.number, actor, why)?;
     let review = match row {
-        Some(row) => crate::conversations::review_requested(ctx, agent, row)?,
+        Some(row) => crate::conversations::review_requested(ctx, agent, row, actor)?,
         None => None,
     };
-    let bound = match review {
-        Some((row, key)) => Some((row, key, false)),
-        None => at_its_place,
-    };
+    let bound = review.or(at_its_place);
     let its_place = bound.as_ref().map(|(row, _, _)| row.id);
     let owes = match row {
         Some(row) => crate::owed::owed_for(ctx, row)?,

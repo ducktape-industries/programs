@@ -1285,6 +1285,101 @@ fn a_task_with_no_owner_still_tells_its_requester_a_status_change() {
     assert_eq!(woken[0].concerns, [ORTHORY]);
 }
 
+fn given_and_told(host: &MockHost) -> Vec<String> {
+    host.take_emitted()
+        .into_iter()
+        .filter_map(|emitted| {
+            let payload = &emitted.message.payload;
+            if emitted.message.target == harness::PROGRAM {
+                return match abi::decode::<harness::Op>(payload) {
+                    Ok(harness::Op::Give {
+                        resource,
+                        agent,
+                        by,
+                    }) if resource == crate::resource(1104) => {
+                        Some(format!("give {agent} by {by}"))
+                    }
+                    Ok(harness::Op::BindFor {
+                        account, thread, ..
+                    }) => Some(format!("bind {thread} for {account}")),
+                    _ => None,
+                };
+            }
+            if emitted.message.target != conversations::PROGRAM {
+                return None;
+            }
+            match abi::decode::<conversations::Op>(payload) {
+                Ok(conversations::Op::Notify { notice, .. }) => {
+                    Some(format!("tell {:?}", notice.concerns))
+                }
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_is_told() {
+    let host = host_numbered_from(1104);
+    let opened = Op::Open {
+        title: "t".into(),
+        owner: Some(TECH),
+        requester: Some(ORTHORY),
+        now: String::new(),
+        links: Vec::new(),
+        brief: String::new(),
+    };
+    send(&host, ORTHORY, opened).unwrap();
+    assert_eq!(given_and_told(&host), ["give 21 by 15", "tell [21]"]);
+
+    let assign = |owner| Op::Assign { task: 1104, owner };
+    send(&host, ORTHORY, assign(Some(17))).unwrap();
+    assert_eq!(given_and_told(&host), ["give 17 by 15", "tell [17, 21]"]);
+
+    let note = |text: &str| Op::Note {
+        task: 1104,
+        text: text.into(),
+    };
+    send(&host, 17, note("on it")).unwrap();
+    assert_eq!(
+        given_and_told(&host),
+        ["tell [21]"],
+        "the owner's own step gives it nothing"
+    );
+    send(&host, TECH, note("a hint")).unwrap();
+    assert_eq!(given_and_told(&host), ["give 17 by 21", "tell [17]"]);
+
+    send(&host, TECH, assign(Some(ORTHORY))).unwrap();
+    assert_eq!(
+        given_and_told(&host),
+        ["tell [17]"],
+        "a person who owns a task is given nothing"
+    );
+
+    let hand = Op::Hand {
+        task: 1104,
+        owner: TECH,
+        conversation: 4666,
+    };
+    send(&host, 17, hand).unwrap();
+    assert_eq!(
+        given_and_told(&host),
+        ["bind 4666 for 17", "give 21 by 17", "tell [21]"],
+        "the handed conversation is bound before the owner is given one"
+    );
+
+    let done = Op::SetStatus {
+        task: 1104,
+        status: Status::Done,
+    };
+    send(&host, ORTHORY, done).unwrap();
+    let finishing = given_and_told(&host);
+    assert!(
+        finishing.iter().all(|said| !said.starts_with("give")),
+        "{finishing:?}"
+    );
+}
+
 #[test]
 fn opening_a_task_for_someone_wakes_them() {
     let host = host_numbered_from(1104);
