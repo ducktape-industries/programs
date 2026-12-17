@@ -256,6 +256,7 @@ impl Program for Conversations {
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
+            Op::RegisterMembers { members } => crate::members::register(ctx, members),
             Op::RegisterPartLabel { part_label } => {
                 crate::opened::register_part_label(ctx, part_label)
             }
@@ -579,6 +580,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 &key(&resource)?,
                 &accounts,
             )?),
+            vec![],
+        ),
+        Query::Members { resource, accounts } => (
+            Reply::Members(crate::members::of(ctx, &key(&resource)?, accounts)?),
             vec![],
         ),
         Query::Hearers { resource, page } => (

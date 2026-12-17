@@ -125,6 +125,34 @@ fn hearing_answers_what_the_resources_program_states_and_null_without_a_hook() {
 }
 
 #[test]
+fn members_answers_the_accounts_the_resources_program_counts_and_every_one_without_a_hook() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    let asked = || Query::Members {
+        resource: room(GENERAL),
+        accounts: vec![3, 1, 2],
+    };
+    assert_eq!(talk.ask(asked()), Reply::Members(vec![3, 1, 2]));
+    talk.ok(
+        &ROOM_PROGRAM,
+        Op::RegisterMembers {
+            members: rooms::members_tags(),
+        },
+    );
+    assert_eq!(talk.ask(asked()), Reply::Members(vec![1]));
+}
+
+#[test]
+fn register_members_comes_from_a_program() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.refused(
+        &ADA,
+        Op::RegisterMembers {
+            members: rooms::members_tags(),
+        },
+    );
+}
+
+#[test]
 fn hears_answers_each_accounts_own_choice_over_the_places_default() {
     let mut talk = hearing_by_default();
     talk.ok(

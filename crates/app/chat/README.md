@@ -14,7 +14,9 @@ answers a room's access (an open room's readers are everyone, a direct room's it
 a members-only room asks `MayPost` of each sender), `Told` seats a post's author and whom it
 mentions and sends the write over the room's link, `Link` reads a `chat/<room>` tail as the room and a `chat/<room>/<seq>` tail as its message,
 `Label` answers a room's name and its path `[room]`, `Hearing` (registered with
-`RegisterHearing`) states that a direct room's one agent peer hears it whole, and `Held` and `Handed` hand the
+`RegisterHearing`) states that a direct room's one agent peer hears it whole, `InRoom` (registered
+with `RegisterMembers`) answers which of the accounts asked hold a seat in a room, so a person's
+`@agents` there calls only seated agents, and `Held` and `Handed` hand the
 messages chat kept before conversations over to it (`Move`). While chat still holds a room's
 own old rows it answers that room as moving; the room opens as soon as they move, and the search
 index and derived rows chat kept are let go after every room is open, at the stream's end. And `Holds` tells conversations which message ids
@@ -147,8 +149,9 @@ is in it (`Followed::room`, from when it came in), in a thread as well, unless i
 `Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
 as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only to the
 reader at the screen, never on a host that tells many accounts (app `crates/pushd`). `@agents` calls no person: a top-level post with it relates each agent (a program
-account) that listens to the room, holds a seat there or owns it, and relates to it in no other
-way, as `agents` (`attributed::AGENTS`), and such a post from a person passes its turn to each of
+account) that holds a seat in the room (`InRoom`; an owner is seated as it creates the room) and
+relates to it in no other way, as `agents`; an agent that listens without a seat is related as a
+listener and is not called (`attributed::AGENTS`), and such a post from a person passes its turn to each of
 them but one that turned the room `Off` (conversations README, Whose turn a message is). `Query::Concerned` names the room's members for a message
 that calls its people, in a thread as well.
 

@@ -98,6 +98,11 @@ pub(super) enum RoomsQuery {
         kind: String,
         id: String,
     } = 9,
+    Members {
+        kind: String,
+        id: String,
+        accounts: Vec<u64>,
+    } = 10,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -113,6 +118,7 @@ pub(super) enum RoomsReply {
     Holds(bool) = 6,
     Hearing(Option<crate::Hearing>) = 7,
     Place(Option<crate::Address>) = 8,
+    Members(Vec<u64>) = 9,
 }
 
 pub(super) fn hooks() -> Hooks {
@@ -132,6 +138,13 @@ pub(super) fn hooks() -> Hooks {
 
 pub(super) fn hearing_tags() -> Tags {
     Tags { query: 7, reply: 7 }
+}
+
+pub(super) fn members_tags() -> Tags {
+    Tags {
+        query: 10,
+        reply: 9,
+    }
 }
 
 pub(super) const LINE: &str = "line";
@@ -298,6 +311,18 @@ impl Program for Rooms {
                     owner: row.opener.account(),
                     level: crate::Level::All,
                 }))
+            }
+            RoomsQuery::Members { kind, id, accounts } => {
+                let row = match kind == KIND {
+                    true => ROWS.get(ctx, &id)?,
+                    false => None,
+                };
+                let counted = |account: &u64| {
+                    let who = Principal::Account(*account);
+                    row.as_ref()
+                        .is_some_and(|row| row.opener == who || row.posters.contains(&who))
+                };
+                RoomsReply::Members(accounts.into_iter().filter(counted).collect())
             }
             RoomsQuery::Heard => RoomsReply::Heard(
                 HEARD

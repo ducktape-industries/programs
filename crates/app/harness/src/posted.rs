@@ -159,7 +159,18 @@ impl crate::turn::Place for Gathered<'_> {
                 agents.push(hearer.account);
             }
         }
-        Ok(agents)
+        let asked = ::conversations::Query::Members {
+            resource: self.resource.clone(),
+            accounts: agents,
+        };
+        match crate::place_names::ask(self.ctx, &asked)? {
+            ::conversations::Reply::Members(members) => Ok(members),
+            other => Err(unexpected_reply(
+                ::conversations::PROGRAM,
+                "Members",
+                &other,
+            )),
+        }
     }
 
     fn answering(&self) -> Result<Answering, Error> {

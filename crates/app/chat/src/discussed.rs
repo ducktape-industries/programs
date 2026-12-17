@@ -124,10 +124,38 @@ pub(crate) fn hearing_tags() -> Tags {
     )
 }
 
+pub(crate) fn members_tags() -> Tags {
+    tags(
+        &Query::InRoom {
+            kind: String::new(),
+            id: String::new(),
+            accounts: vec![],
+        },
+        &Reply::InRoom(vec![]),
+    )
+}
+
 pub(crate) fn register(ctx: &ExecCtx) {
     send(ctx, &conversations::Op::Register { hooks: hooks() });
     let hearing = hearing_tags();
     send(ctx, &conversations::Op::RegisterHearing { hearing });
+    let members = members_tags();
+    send(ctx, &conversations::Op::RegisterMembers { members });
+}
+
+pub(crate) fn in_room(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    accounts: Vec<::program::AccountNumber>,
+) -> Vec<::program::AccountNumber> {
+    if kind != ROOM {
+        return Vec::new();
+    }
+    let seated = |account: &::program::AccountNumber| {
+        MEMBERS.has(ctx, &(id.to_owned(), Principal::Account(*account)))
+    };
+    accounts.into_iter().filter(seated).collect()
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {

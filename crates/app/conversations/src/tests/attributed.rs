@@ -1093,6 +1093,27 @@ fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person(
 }
 
 #[test]
+fn a_top_level_call_to_agents_relates_only_the_agents_the_rooms_program_counts_in_it() {
+    let chain = chain();
+    agent_on(&chain, b"scout-key", 4);
+    agent_on(&chain, b"ranger-key", 5);
+    open_general(&chain);
+    let members = Op::RegisterMembers {
+        members: super::rooms::members_tags(),
+    };
+    let rooms = Origin::Program(super::rooms::ROOMS.into());
+    chain.submit(rooms, crate::PROGRAM, &members).unwrap();
+    listen(&chain, b"scout-key", "general", true).unwrap();
+    seat_on(&chain, "general", 5, true);
+    post(&chain, ADA, "general", "m1", "@agents look");
+    let agents = Reason::Defined(AGENTS.into());
+    assert_eq!(
+        held(&chain, chat_source("m1")),
+        [(4, listening()), (5, agents)]
+    );
+}
+
+#[test]
 fn a_call_to_the_room_relates_each_person_in_it_and_no_agent() {
     let chain = chain();
     let scout: &[u8] = b"scout-key";

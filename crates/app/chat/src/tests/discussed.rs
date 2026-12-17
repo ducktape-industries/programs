@@ -235,7 +235,10 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let hearing = conversations::Op::RegisterHearing {
         hearing: crate::discussed::hearing_tags(),
     };
-    assert_eq!(chat.sent(), vec![register, hearing]);
+    let members = conversations::Op::RegisterMembers {
+        members: crate::discussed::members_tags(),
+    };
+    assert_eq!(chat.sent(), vec![register, hearing, members]);
 }
 
 #[test]
@@ -248,7 +251,10 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let hearing = conversations::Op::RegisterHearing {
         hearing: crate::discussed::hearing_tags(),
     };
-    assert_eq!(chat.sent(), vec![register, hearing]);
+    let members = conversations::Op::RegisterMembers {
+        members: crate::discussed::members_tags(),
+    };
+    assert_eq!(chat.sent(), vec![register, hearing, members]);
     let hooks = crate::discussed::hooks();
     let discussable = Query::Discussable {
         kind: String::new(),
@@ -299,4 +305,26 @@ fn a_direct_room_is_heard_whole_by_its_one_agent_peer_and_no_other_room_states_a
     );
     assert_eq!(hearing(crate::dm_channel_id(1, 2)), None, "two people");
     assert_eq!(hearing("general".into()), None, "not a direct room");
+}
+
+#[test]
+fn a_room_counts_each_account_holding_a_seat_in_it_as_taking_part() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let in_room = |chat: &Chat, id: &str| match chat.ask(Query::InRoom {
+        kind: crate::discussed::ROOM.into(),
+        id: id.into(),
+        accounts: vec![3, 2, 1],
+    }) {
+        Reply::InRoom(accounts) => accounts,
+        other => panic!("InRoom answers accounts, not {other:?}"),
+    };
+    assert_eq!(in_room(&chat, "general"), vec![1]);
+    let seat = Op::SetMembership {
+        channel_id: "general".into(),
+        principal: CY,
+        member: true,
+    };
+    chat.ok(&ADA, seat);
+    assert_eq!(in_room(&chat, "general"), vec![3, 1]);
+    assert_eq!(in_room(&chat, "absent"), Vec::<u64>::new());
 }

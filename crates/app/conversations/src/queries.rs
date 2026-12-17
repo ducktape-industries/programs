@@ -312,7 +312,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Renamed(_)
         | Reply::KeptAs(_)
         | Reply::Hears(_)
-        | Reply::Hearers(_) => vec![],
+        | Reply::Hearers(_)
+        | Reply::Members(_) => vec![],
     }
 }
 

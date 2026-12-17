@@ -1848,6 +1848,11 @@
               48,
               "RetireTurns",
               "Op__RetireTurns"
+            ],
+            [
+              49,
+              "RegisterMembers",
+              "Op__RegisterMembers"
             ]
           ]
         }
@@ -2433,6 +2438,21 @@
             "named_fields": [
               [
                 "hearing",
+                "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterMembers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "members",
                 "Tags"
               ]
             ]
@@ -4246,6 +4266,11 @@
               75,
               "LeafKeys",
               "Query__LeafKeys"
+            ],
+            [
+              76,
+              "Members",
+              "Query__Members"
             ]
           ]
         }
@@ -4958,6 +4983,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Members",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -5969,6 +6013,11 @@
               68,
               "LeafKeys",
               "Reply__LeafKeys"
+            ],
+            [
+              69,
+              "Members",
+              "Reply__Members"
             ]
           ]
         }
@@ -6372,6 +6421,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Resource>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Members",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -7144,6 +7205,10 @@
               ],
               [
                 "hearing/",
+                "Tags"
+              ],
+              [
+                "membership/",
                 "Tags"
               ],
               [

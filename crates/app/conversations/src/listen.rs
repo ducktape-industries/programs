@@ -259,12 +259,14 @@ pub(crate) fn in_room(ctx: &QueryCtx, row: &MsgRow) -> Result<InRoom, Error> {
         in_room.insert(who);
     }
     let mut room = InRoom::default();
+    let mut agents = Vec::new();
     for account in in_room {
         match manager(ctx, account)?.is_some() {
-            true => room.agents.push(account),
+            true => agents.push(account),
             false => room.people.push(account),
         }
     }
+    room.agents = crate::members::of(ctx, &row.root_key, agents)?;
     Ok(room)
 }
 

@@ -3499,6 +3499,11 @@
               67,
               "DeliveredOver",
               "Query__DeliveredOver"
+            ],
+            [
+              68,
+              "InRoom",
+              "Query__InRoom"
             ]
           ]
         }
@@ -3668,6 +3673,29 @@
               [
                 "message_id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__InRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -4051,6 +4079,11 @@
               66,
               "DeliveredOver",
               "Reply__DeliveredOver"
+            ],
+            [
+              67,
+              "InRoom",
+              "Reply__InRoom"
             ]
           ]
         }
@@ -4159,6 +4192,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__InRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

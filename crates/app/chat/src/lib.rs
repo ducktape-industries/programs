@@ -299,6 +299,14 @@ pub enum Query {
         channel_id: String,
         message_ids: Vec<String>,
     } = 67,
+    #[ask(Reply::InRoom(Vec<AccountNumber>))]
+    #[reads(state::MEMBERS)]
+    #[tool_query(description = "For conversations: of accounts, in the order asked, those holding a member seat in a room (a direct room seats its two peers). A person's top-level @agents there calls only the agents among them.", example = examples::in_room)]
+    InRoom {
+        kind: String,
+        id: String,
+        accounts: Vec<AccountNumber>,
+    } = 68,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -325,6 +333,7 @@ pub enum Reply {
     Member(Option<MemberRow>) = 64,
     Hearing(Option<conversations::Hearing>) = 65,
     DeliveredOver(Vec<(String, LinkId)>) = 66,
+    InRoom(Vec<AccountNumber>) = 67,
 }
 
 #[derive(

@@ -367,7 +367,8 @@ passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
 registrations are made at init, and a Set runs no init: a harness Set over code that made neither
 hears no post until `Register`, which anyone may send, makes them again. A tag hands it to the
 first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
-place that hears it at all. An agent's or a program's post that tags no agent hands it to no one,
+place that hears it at all and that the place's program counts as taking part in it (conversations
+`Query::Members`; chat counts the seated members). An agent's or a program's post that tags no agent hands it to no one,
 in a direct room as anywhere. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered

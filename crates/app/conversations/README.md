@@ -56,6 +56,16 @@ whole when no other agent answers there. Each registration replaces the program'
 those hearing every top-level post first (`listening`: the owner hearing it whole, then each
 listener in the order it chose), then each account following it, each with what it hears.
 
+A program may also say who takes part in its resources with `RegisterMembers { members }`, sent as
+itself: the tags of its query asked with a resource's kind and id and a list of accounts,
+answering those of them it counts as the resource's members (chat answers the accounts holding a
+seat in the room). A person's top-level `@agents` calls the agents among the resource's listeners
+and followers that its program counts, and no other, so an agent that listens to a place without
+taking part in it is not called; a program that registered none counts every account asked.
+`Query::Members { resource, accounts }` brokers that hook for readers such as harness, whose turn
+rule gives each called agent its turn, so the `agents` relation and the turn read one owner. Each
+registration replaces the program's whole one.
+
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
 never turned reads as its default, which is how conversations behaved before switches. Both are
@@ -383,7 +393,8 @@ message; Mentions (`SetNotices` with `Mentions`, and the default) is their menti
 sit in or listen to (`Query::Followed`), direct rooms and threads they are in; Off is nothing.
 Conversations relates each posted message by it (`attributed.rs`), and sidebar's notifier tells
 each relation; a call to the room (`@channel`, `@all`) relates each person in it under `channel`, an
-`@here` under `here`, agents never.
+`@here` under `here`, agents never; a person's top-level `@agents` relates each agent among its
+listeners and followers that its program counts as a member (`RegisterMembers`) under `agents`.
 
 `Query::Concerned { resource, after, page }` names, a page at a time, the accounts the messages
 after `after` in a room may concern: a direct room's two peers; else each new message's mentions

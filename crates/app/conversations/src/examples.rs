@@ -270,6 +270,15 @@ pub(crate) fn register_hearing() -> Op {
     }
 }
 
+pub(crate) fn register_members() -> Op {
+    Op::RegisterMembers {
+        members: Tags {
+            query: 68,
+            reply: 67,
+        },
+    }
+}
+
 pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }
@@ -289,6 +298,13 @@ pub(crate) fn hearers() -> Query {
     Query::Hearers {
         resource: room(),
         page: twenty(),
+    }
+}
+
+pub(crate) fn members() -> Query {
+    Query::Members {
+        resource: room(),
+        accounts: vec![15, 21],
     }
 }
 

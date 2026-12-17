@@ -396,7 +396,7 @@ mod op {
             carried: workspace::Carried,
         } = 84,
         #[tool_op(
-            description = "From conversations only: a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each of the room's agents; an agent's untagged word to no one; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
+            description = "From conversations only: a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word to no one; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
         )]
         Posted(::conversations::Posted) = 85,
         #[tool_op(description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one.", example = examples::answered)]

@@ -312,6 +312,14 @@ pub(crate) fn hearing() -> Query {
     }
 }
 
+pub(crate) fn in_room() -> Query {
+    Query::InRoom {
+        kind: crate::discussed::ROOM.into(),
+        id: room(),
+        accounts: vec![15, 21],
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 200 }
 }

@@ -31,6 +31,7 @@ mod legacy;
 pub mod link;
 mod listen;
 mod live;
+mod members;
 mod mentions;
 mod watchers;
 pub use mentions::names_an_account;
@@ -308,6 +309,8 @@ pub enum Op {
     } = 45,
     #[tool_op(description = "Sent by anyone: removes a page of limit rows of the turn conversations decided before harness owned it (whom each message passed its turn to, each place's last responder, the owed lines and who said they answer where) and books the next page for the next block while a row is left.", example = examples::retire_turns)]
     RetireTurns { limit: u64 } = 48,
+    #[tool_op(description = "From a program, as itself: name the tags of the query that says which accounts take part in one of its resources and of the reply it answers (those of the accounts asked that it counts as the resource's members), asked with the resource's kind and id and the accounts. A person's top-level @agents then calls only the agents among the resource's listeners and followers that it counts. A program that registers none counts every account asked.", example = examples::register_members)]
+    RegisterMembers { members: Tags } = 49,
 }
 
 #[derive(
@@ -836,6 +839,14 @@ pub enum Query {
         program: String,
         accounts: Vec<AccountNumber>,
     } = 75,
+    #[ask(Reply::Members(Vec<AccountNumber>))]
+    #[reads(state::MEMBERSHIP)]
+    #[tool_query(description = "Of accounts, in the order asked, those that take part in a resource, as its program states it through its members hook; every account asked where the program registered none. The agents a person's top-level @agents calls at a resource are its listening and following agents that this answers.", example = examples::members)]
+    #[reads(state::NAMES)]
+    Members {
+        resource: Resource,
+        accounts: Vec<AccountNumber>,
+    } = 76,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -911,6 +922,7 @@ pub enum Reply {
     AccountPool(Option<AccountPool>) = 66,
     PoolUploads(Vec<(u64, PoolUpload)>) = 67,
     LeafKeys(Vec<Option<[u8; 32]>>) = 68,
+    Members(Vec<AccountNumber>) = 69,
 }
 
 #[derive(
@@ -1296,6 +1308,7 @@ fn op_variants_only_append() {
             "-",
             "-",
             "RetireTurns",
+            "RegisterMembers",
         ]
     );
 }

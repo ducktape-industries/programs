@@ -211,6 +211,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Holds { message_id } => Reply::Holds(crate::held::holds(ctx, &message_id)?),
         Query::Label { kind, id } => Reply::Label(crate::discussed::label(ctx, &kind, &id)?),
         Query::Hearing { kind, id } => Reply::Hearing(crate::discussed::hearing(ctx, &kind, &id)?),
+        Query::InRoom { kind, id, accounts } => {
+            Reply::InRoom(crate::discussed::in_room(ctx, &kind, &id, accounts))
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

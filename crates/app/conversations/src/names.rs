@@ -151,6 +151,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Migrate { .. }
         | Op::FillDiscussions { .. }
         | Op::RegisterHearing { .. }
+        | Op::RegisterMembers { .. }
         | Op::Switch { .. }
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
@@ -194,6 +195,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::HasPosted { resource, .. }
         | Query::Hearing { resource }
         | Query::Hears { resource, .. }
+        | Query::Members { resource, .. }
         | Query::Hearers { resource, .. }
         | Query::PlaceOf { object: resource } => names.resource(resource),
         Query::TagSearch { resource, .. } | Query::TextSearch { resource, .. } => {
@@ -303,6 +305,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Renamed(_)
         | Reply::KeptAs(_)
         | Reply::Hears(_)
-        | Reply::Hearers(_) => Ok(()),
+        | Reply::Hearers(_)
+        | Reply::Members(_) => Ok(()),
     }
 }
