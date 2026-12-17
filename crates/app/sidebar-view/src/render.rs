@@ -252,9 +252,6 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> ResizeHandle {
-        let scrolled = cx.listener(|view, event: &ScrollWheelEvent, window, cx| {
-            view.scroll_desk(event, window, cx)
-        });
         let held = (self.desk_height).map(|_| {
             let span = self.desk_span(room);
             design::Held::before(span.from, span.least, span.most)
@@ -272,7 +269,6 @@ impl Sidebar {
         .flex_col()
         .justify_center()
         .h(design::space::SM)
-        .on_scroll_wheel(scrolled)
     }
 
     fn desk_head(

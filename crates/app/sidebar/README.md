@@ -120,12 +120,12 @@ pinned first, then the rest in the order they came, a row dragged onto another o
 taking its place. Its head folds it (kept with the view's state on the device) and, while an
 unstarred row is there, offers Clear. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
-follows the pointer (the host holds Desk at the drag once a height is set), the wheel over it moves
-it the way it moves a list's rows, and focused, up and down move it a step. Each grows or shrinks
+follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
+move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
 line and the mode picker, and keeps the height set with the view's state on the device; a column
-grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them as
-before. Desk draws as many rows as the column fits, and More that many more. With no rows it is not
+grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
+Desk draws as many rows as the column fits, and More that many more. With no rows it is not
 drawn. Each row has a star and a ×. Below the picker the view shows
 one of two ways, picked there and kept with the view's state on the device (a state saved with the
 Linear way this view once had reads as Workspace). Each item line of either carries a star that

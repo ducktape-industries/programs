@@ -996,25 +996,8 @@ fn desk_takes_at_most_half_the_column_and_scrolls_past_it() {
     );
 }
 
-fn wheel(delta: view::ScrollDelta) -> view::ScrollWheelEvent {
-    view::ScrollWheelEvent {
-        position: Default::default(),
-        delta,
-        modifiers: Default::default(),
-        touch_phase: view::TouchPhase::Moved,
-        source: view::ScrollSource::Pointer,
-    }
-}
-
-fn pixels(y: f32) -> view::ScrollDelta {
-    view::ScrollDelta::Pixels(view::Point {
-        x: view::px(0.),
-        y: view::px(y),
-    })
-}
-
 #[test]
-fn the_wheel_on_the_line_under_desk_sets_its_height_up_to_the_column_less_the_picker() {
+fn the_wheel_on_the_line_under_desk_leaves_its_height_alone() {
     use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     cx.simulate_resize(300., 800.);
@@ -1036,43 +1019,30 @@ fn the_wheel_on_the_line_under_desk_sets_its_height_up_to_the_column_less_the_pi
     cx.simulate_bounds("sidebar-desk-drawn", (0., 0.), (300., 300.));
     cx.simulate_bounds("sidebar-desk-head-drawn", (0., 8.), (300., 28.));
     cx.simulate_bounds("sidebar-modes-drawn", (0., 308.), (300., 40.));
-    let row = f32::from(view::design::POINTER.row.to_pixels(cx.rem_size()));
     let height = |cx: &TestAppContext| cx.style("sidebar-desk-group").size.height;
+    let wheeled = |cx: &TestAppContext| {
+        (
+            cx.interactivity("sidebar-desk-edge").on_scroll_wheel,
+            cx.interactivity("sidebar").on_scroll_wheel,
+        )
+    };
     assert_eq!(height(&cx), None, "sized by its rows at first");
-
-    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-100.)));
     assert_eq!(
-        height(&cx),
-        Some(view::px(200.).into()),
-        "the first scroll starts from the height Desk is drawn at"
+        wheeled(&cx),
+        (None, None),
+        "the wheel over the line under Desk reaches nothing that sizes it"
     );
 
-    let line = view::ScrollDelta::Lines(view::Point { x: 0., y: -1. });
-    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(line));
+    cx.simulate_drag("sidebar-desk-edge", 0., 50.);
     assert_eq!(
         height(&cx),
-        Some(view::px(200. - row).into()),
-        "a line of the wheel is one row, from the height set"
+        Some(view::px(350.).into()),
+        "a drag of the line sets the height"
     );
-
-    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(1000.)));
     assert_eq!(
-        height(&cx),
-        Some(view::px(752.).into()),
-        "past half, up to the column less the line and the picker"
-    );
-    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-10.)));
-    assert_eq!(
-        height(&cx),
-        Some(view::px(742.).into()),
-        "and back from there at once"
-    );
-
-    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-1000.)));
-    assert_eq!(
-        height(&cx),
-        Some(view::px(36. + row).into()),
-        "at least its head and one row"
+        wheeled(&cx),
+        (None, None),
+        "and with a height set the wheel still moves nothing"
     );
 }
 
@@ -1144,12 +1114,6 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
         height(&cx),
         Some(view::px(752.).into()),
         "past half, up to the column less the line and the picker"
-    );
-    cx.simulate_scroll_wheel("sidebar-desk-edge", wheel(pixels(-52.)));
-    assert_eq!(
-        height(&cx),
-        Some(view::px(700.).into()),
-        "the wheel moves the same height"
     );
     cx.simulate_drag("sidebar-desk-edge", 0., -1000.);
     assert_eq!(

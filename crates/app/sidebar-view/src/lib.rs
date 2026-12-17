@@ -671,13 +671,6 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn scroll_desk(&mut self, event: &ScrollWheelEvent, window: &Window, cx: &mut Context<Self>) {
-        let room = DeskRoom::of(window);
-        let moved = f32::from(event.delta.pixel_delta(room.row).y);
-        self.size_desk(room, moved);
-        cx.notify();
-    }
-
     fn desk_span(&self, room: DeskRoom) -> DeskSpan {
         let drawn = self.desk_drawn;
         let most = f32::from(room.column - (drawn.modes.bottom() - drawn.whole.bottom()));
