@@ -100,7 +100,7 @@ impl Chat {
 
     pub(crate) fn thread_beside(&self) -> Option<u64> {
         let room = self.room.as_ref()?;
-        room.thread.filter(|_| !self.inline)
+        room.thread.filter(|_| !self.threads_below())
     }
 
     pub(crate) fn open_thread_beside(&mut self, id: String, root: u64, cx: &mut Context<Self>) {

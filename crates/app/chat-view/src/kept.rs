@@ -1,8 +1,8 @@
-//! Local room history, read positions and long-message folding stay apart from the
-//! account's shared closed folders and thread-opening preference.
-mod preferences;
-
+//! What chat keeps on this device between runs (`store`), per network by the host and per
+//! reader by the key: the heads each room was seen at (the unread dots), the workspace folders the
+//! reader closed, the rooms opened here, whether long messages fold and where threads open.
 use std::collections::BTreeSet;
+
 use view::prelude::*;
 use view::store;
 
@@ -28,7 +28,15 @@ impl Chat {
             return;
         };
         store::remove(&cx.host(), &format!("{reads}/{RETIRED_ORDER}"));
-        self.open_preferences(cx);
+        let folded = store::get::<BTreeSet<u64>>(&cx.host(), FOLDED);
+        cx.land(folded, |chat, folded, cx| match folded {
+            Ok(folded) => {
+                chat.folded = folded.unwrap_or_default();
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the closed folders", &refusal),
+        })
+        .detach();
         let folding = store::get::<bool>(&cx.host(), FOLDING);
         cx.land(folding, |chat, folding, cx| match folding {
             Ok(on) => {
@@ -36,6 +44,18 @@ impl Chat {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the fold setting", &refusal),
+        })
+        .detach();
+        let threads_below = store::get::<bool>(&cx.host(), THREADS_BELOW);
+        cx.land(threads_below, |chat, below, cx| match below {
+            Ok(below) => {
+                chat.threads_open.open = match below.unwrap_or(false) {
+                    true => crate::threads_open::ThreadsOpen::BelowTheirMessage,
+                    false => crate::threads_open::ThreadsOpen::BesideTheRoom,
+                };
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("where threads open", &refusal),
         })
         .detach();
         self.load_opened(cx);
@@ -91,7 +111,15 @@ impl Chat {
         store::set(&cx.host(), &key, Some(&self.opened));
     }
 
+    pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), FOLDED, Some(&self.folded));
+    }
+
     pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {
         store::set(&cx.host(), FOLDING, Some(&self.folds.on));
+    }
+
+    pub(crate) fn save_threads_open(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), THREADS_BELOW, Some(&self.threads_open.below()));
     }
 }

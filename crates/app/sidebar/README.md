@@ -109,23 +109,14 @@ name stay as they were written.
 A row is kept under the id its program runs under now, which the programs role owns: a stored
 row names the program it was opened under, and a program renamed since (chat to
 `ducktape-industries/chat`) would otherwise leave one item two rows. Each time rows load from
-either store, and before the openings that arrived while loading are taken in, Desk asks
+the store, and before the openings that arrived while loading are taken in, Desk asks
 `view::renamed::Names::now` afresh for each program they name (a rename can land while the app
 runs, so no answer is kept past one load). A row under a former id folds into the same item's row
 under the current id: that row keeps its title, takes the earlier place of the two with that row's
 rank, and is starred if either was; where there was none the folded row moves there with its place
 and rank, and its `pushed/` mark moves with it.
 
-On a host with `store.personal`, Desk declares three independent fields per item: `desk/row/`
-(membership and its initial title), `desk/star/` and `desk/order/`, each followed by the encoded
-program and item. Only membership introduces a row. Dragging changes just that row's relative
-position; removing a row clears all three fields. Opening reads them by `store.scan` pages;
-a change rereads the affected row, not the Desk. The same notifier decisions apply to rows
-received from another device. Folding into an existing item keeps its position, and retitling a
-row does not write a personal edit. These reads never open the item in a pane.
-
-The following keys stay local. An older host keeps using `open/` for its Desk. On a personal
-store the old rows supply only missing initial values, never an edit over a recorded removal:
+The store holds four kinds of key:
 
 - `open/<hex program>.<hex item>`: an item the user opened or a notice listed, with its title as
   its view, a notice or its program's notifier last gave it, its place and whether it is starred.

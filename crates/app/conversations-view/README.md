@@ -167,10 +167,6 @@ the reader opened keeps its root and the rows between it and the window; a comme
 keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
 a session.
 
-The view declares skin tone and recent emoji in `store.personal`. They follow the reader on
-this network; older hosts keep them locally. A new list replaces the previous list without
-sending a reaction or changing the open conversation. Settled spec operations stay local.
-
 The view remembers an attachment’s file object id under its snapshot and full path in the
 host’s per-network, per-account view store. On a miss it asks conversations (`Attached`),
 then files (`Stat`) if the message holds no object. Only a match at the recorded snapshot

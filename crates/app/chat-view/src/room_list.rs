@@ -135,13 +135,14 @@ impl Chat {
         lines
     }
 
+    // The folder `folder` opened or closed, and kept so on the device.
     pub(crate) fn fold(&mut self, folder: u64, open: bool, cx: &mut Context<Self>) {
         let moved = match open {
             true => self.folded.remove(&folder),
             false => self.folded.insert(folder),
         };
         if moved {
-            self.save_folder(folder, cx);
+            self.save_folders(cx);
         }
     }
 

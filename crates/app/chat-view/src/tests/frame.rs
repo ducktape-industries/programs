@@ -151,34 +151,6 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
 }
 
 #[test]
-fn another_devices_preference_changes_the_next_open_not_the_pane_being_read() {
-    use view::methods::{StoreChanges, StorePersonal, StoreScan};
-    let (mut cx, view) = opened_with(|cx| {
-        cx.host().handle::<StorePersonal>(|_| Ok(()));
-        cx.host().handle::<StoreScan>(|_| Ok((Vec::new(), None)));
-    });
-    thread_beside(&mut cx, 2);
-    assert_eq!(view.read(|chat| chat.thread_beside()), Some(2));
-    cx.host().keep("threads-below", &true);
-    cx.host()
-        .stream::<StoreChanges>()
-        .send("threads-below".into());
-    cx.run_until_parked();
-    assert_eq!(view.read(|chat| chat.thread_beside()), Some(2));
-    assert!(cx.find("chat-thread-frame").is_some());
-    let open = talk::encode(&ThreadOpen {
-        at: at("general", None),
-        root: 3,
-    });
-    let answer = asked(&mut cx, 1, THREAD_OPEN, open).expect("answered");
-    assert_eq!(
-        talk::decode::<ThreadOpened>(&answer),
-        Some(ThreadOpened::Below)
-    );
-    assert_eq!(view.read(|chat| chat.thread_beside()), Some(2));
-}
-
-#[test]
 fn a_send_mentioning_no_one_missing_goes_at_once() {
     let (mut cx, _view) = opened();
     let send = talk::encode(&SendAsk {

@@ -1,4 +1,5 @@
-//! Chat answers ThreadOpen from the current preference. The room owns any open side pane.
+//! Where a thread opens, below its message or in the pane beside the room, as the reader set it
+//! on this device: chat answers conversations-view's `ThreadOpen` by it.
 use serde::{Deserialize, Serialize};
 use view::design::Ladder;
 use view::prelude::*;
