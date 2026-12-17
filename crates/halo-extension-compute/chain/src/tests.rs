@@ -782,6 +782,7 @@ fn a_node_takes_its_next_run_only_once_it_reported_on_every_run_it_holds() {
     );
     assert_eq!(claimable(&chain, NODE), Vec::<u64>::new());
     assert_eq!(claim(&chain, NODE, vec![2]).unwrap(), None);
+    chain.at(2, 0);
     let reported = Op::Reported { id: 1 };
     let stranger = chain
         .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &reported)
@@ -791,6 +792,7 @@ fn a_node_takes_its_next_run_only_once_it_reported_on_every_run_it_holds() {
     assert_eq!(claimable(&chain, NODE), vec![2]);
     assert_eq!(claim(&chain, NODE, vec![2]).unwrap(), Some(2));
     assert_eq!(handed(&chain, 2), Some(NODE));
+    chain.at(3, 0);
     let requeue = Op::Requeue {
         id: 2,
         why: "the halo restarted while this run ran".into(),
@@ -1057,6 +1059,7 @@ fn a_run_its_node_cuts_or_loses_tells_its_caller_ended_errored_after_its_beats_t
             .contains("the halo was killed")
     );
     assert!(said["kept"].is_null());
+    chain.at(3, 0);
     let lost = Op::End {
         id: 2,
         events: 0,
@@ -1182,6 +1185,7 @@ fn lost_sends_back_a_page_at_a_time_and_says_while_runs_are_left() {
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     for id in 1..=3 {
         run(&chain, agent, &[]);
+        chain.at(id + 1, 0);
         from_the_node(&chain, &Op::Events(vec![beat(id, 0)])).unwrap();
     }
     unplaced(&chain, &NODE);
@@ -1227,12 +1231,13 @@ fn a_cancelled_run_tells_its_caller_ended_cancelled_however_it_closes() {
     run_waiting(&chain, agent, &["host=z"], Some(3), None);
     for id in 2..=4 {
         run_waiting(&chain, agent, &[], Some(3), None);
+        chain.at(id, 0);
         from_the_node(&chain, &Op::Events(vec![beat(id, 0)])).unwrap();
     }
     for id in 1..=4 {
         ask(&chain, agent, Op::Cancel { id });
     }
-    chain.at(2, 0);
+    chain.at(5, 0);
     let cut = Op::End {
         id: 2,
         events: 0,
