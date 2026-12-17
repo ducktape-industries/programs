@@ -217,7 +217,11 @@ for both outcomes. A fake host cancels with `simulate_press_cancel`.
 
 `embed(id, link)` asks the host for a frame bound to a link (`wire::Node::Embed`): the host
 runs the view that opens `link` in a seat of its own, as a pane would, and draws it in the
-piece's box. The piece's style sets the width and the most height; the inner view's root
+piece's box. Use `.body()` when composing the screen itself, for example its own
+conversation, never for a link placed in the content. This lets an unfolded preview show
+its body without opening another preview or returning to a program in the same body chain.
+The hint is independent of layout and of `.shares_layer()`; hosts before level 83 ignore it.
+The piece's style sets the width and the most height; the inner view's root
 decides the rest (a root that fills its body takes that most, one sized to its content takes
 its content's height and scrolls past it). `.flows()` says the frame flows in the embedder's
 page instead: a host from level 63 lays it out at its content's height whatever height the

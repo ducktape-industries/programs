@@ -48,6 +48,7 @@ pub struct Embed {
     flows: bool,
     fits: bool,
     shares_layer: bool,
+    body: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -61,6 +62,7 @@ pub fn embed(id: impl Into<ElementId>, link: impl Into<String>) -> Embed {
         flows: false,
         fits: false,
         shares_layer: false,
+        body: false,
         style: Box::default(),
     }
 }
@@ -84,6 +86,11 @@ impl Embed {
         listener: impl Fn(&FrameStopped, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_stopped = Some(Box::new(listener));
+        self
+    }
+
+    pub fn body(mut self) -> Self {
+        self.body = true;
         self
     }
 
@@ -134,6 +141,7 @@ impl Element for Embed {
             retired_lend: false,
             fits: self.fits,
             shares_layer: self.shares_layer,
+            body: self.body,
         }
     }
 }
@@ -265,6 +273,7 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div().child(
                 crate::embed("frame", LINK)
+                    .body()
                     .given(b"entry 7".to_vec())
                     .on_ask(|asked, _, _| {
                         let heard = (asked.ask, asked.kind.clone(), asked.body.clone());
@@ -291,6 +300,7 @@ mod tests {
             on_stopped,
             flows,
             fits,
+            body: false,
             ..
         } = cx.node("frame").clone()
         else {
@@ -312,6 +322,7 @@ mod tests {
             given,
             on_ask,
             flows,
+            body: true,
             ..
         } = cx.node("frame").clone()
         else {

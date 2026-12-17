@@ -103,7 +103,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 74: `Node::Embed`'s `fits` and `host.framing`, whose `Framing` says how the embed lays
 // its frame out (`FrameLayout`), beside `host.framed`.
 // Level 82: `ModelTo`'s `program`, the program on the node a model account is sealed for.
-pub const WIRE_LEVEL: u32 = 82;
+// Level 83: `Node::Embed`'s `body`, a frame that is its embedder's own screen, not a link preview.
+pub const WIRE_LEVEL: u32 = 83;
 pub const PRESS_CANCEL_LEVEL: u32 = 78;
 pub const SCROLL_OVERLAY_LEVEL: u32 = 77;
 pub const NODE_VIDEO_LEVEL: u32 = 32;

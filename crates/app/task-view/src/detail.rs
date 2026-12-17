@@ -297,6 +297,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
         .listener(|view: &mut Tasks, asked: &view::FrameAsked, _, cx| view.frame_asked(asked, cx));
     Some(
         view::embed("task-talk-frame", link)
+            .body()
             .given(conversations::frame::encode(&given))
             .on_ask(asked)
             .shares_layer()

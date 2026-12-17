@@ -305,7 +305,10 @@ fn lacks(cx: &TestAppContext, lines: &[&str]) {
 }
 
 fn given_rows(cx: &TestAppContext) -> Option<u64> {
-    let view::wire::Node::Embed { given, .. } = cx.node("task-talk-frame") else {
+    let view::wire::Node::Embed {
+        given, body: true, ..
+    } = cx.node("task-talk-frame")
+    else {
         panic!("the conversation is no embed");
     };
     conversations::frame::decode::<Given>(given).and_then(|given| given.rows)
@@ -670,7 +673,10 @@ fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
     assert!(cx.find("link-0").is_none(), "a link starts folded");
     cx.simulate_click("link-0-unfold");
     cx.run_until_parked();
-    let view::wire::Node::Embed { link, .. } = cx.node("link-0") else {
+    let view::wire::Node::Embed {
+        link, body: false, ..
+    } = cx.node("link-0")
+    else {
         panic!("the unfolded card holds no frame");
     };
     assert_eq!(link, PAGE_LINK, "the frame shows the linked page");

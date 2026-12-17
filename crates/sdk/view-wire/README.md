@@ -6,6 +6,12 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At wire level 83 an embedder can mark a `Node::Embed` as `body`: this frame
+is part of its own screen, not a link preview. A preview can show its body
+at the link nesting limit; that does not let it unfold more links. A chain
+of body frames cannot return to a program already composing that screen.
+Older hosts ignore the hint and older frames default to previews.
+
 At level 81 the sidebar asks each program which of its items an address belongs to.
 `slot.itemed` lists the programs whose notifier answers, an item at subscribe and one
 per change. `slot.items_of` subscribes to one program's answer for some addresses, with

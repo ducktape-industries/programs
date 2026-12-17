@@ -824,7 +824,8 @@
               "flows": true,
               "retired_lend": false,
               "fits": true,
-              "shares_layer": true
+              "shares_layer": true,
+              "body": true
             }
           },
           {

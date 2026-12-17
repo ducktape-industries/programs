@@ -157,7 +157,7 @@ impl Chat {
         let asked = cx.listener(move |chat: &mut Chat, asked: &view::FrameAsked, _, cx| {
             chat.frame_asked(root, asked, cx)
         });
-        let embed = view::embed(key, link).given(given).on_ask(asked);
+        let embed = view::embed(key, link).body().given(given).on_ask(asked);
         Some(match self.inline {
             true => embed.flows(),
             false => embed.shares_layer(),

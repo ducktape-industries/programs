@@ -23,6 +23,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
     let id = |part: &str| ElementId::Name(format!("pages-bubble-{block}{part}").into());
     let frame = view::embed(id("-frame"), link)
         .shares_layer()
+        .body()
         .min_h_0()
         .w_full();
     let frame = match view.comments_h {
@@ -108,6 +109,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
     let head = design::Section::COMPACT.title_bar(words::DISCUSSION, close, &k.ladder, &k.theme);
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
+            .body()
             .given(frame::encode(&Given::default()))
             .shares_layer()
             .when(view.talk.destination().is_some(), |frame| {

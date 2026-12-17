@@ -432,6 +432,7 @@ impl Quickchats {
         });
         let frame = self.talk_link().map(|link| {
             view::embed("quickchat-talk", link)
+                .body()
                 .given(conversations::frame::encode(
                     &conversations::frame::Given::default(),
                 ))

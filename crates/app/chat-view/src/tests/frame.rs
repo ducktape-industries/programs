@@ -15,7 +15,10 @@ fn at(channel: &str, root: Option<u64>) -> conversations::Address {
 }
 
 pub(super) fn given(cx: &TestAppContext) -> Given {
-    let wire::Node::Embed { given, .. } = cx.node(ROOM) else {
+    let wire::Node::Embed {
+        given, body: true, ..
+    } = cx.node(ROOM)
+    else {
         panic!("the room is no embed");
     };
     talk::decode::<Given>(given).expect("given decodes")

@@ -61,7 +61,10 @@ fn messages(cx: &TestAppContext, seqs: &'static [u64], parent_page: u64) {
 }
 
 fn panel(cx: &mut TestAppContext, seq: Option<u64>) {
-    let view::wire::Node::Embed { link, .. } = cx.node(PANEL) else {
+    let view::wire::Node::Embed {
+        link, body: true, ..
+    } = cx.node(PANEL)
+    else {
         panic!("Discussion must be a conversation");
     };
     let target = ducklink::Link::parse(link).unwrap();

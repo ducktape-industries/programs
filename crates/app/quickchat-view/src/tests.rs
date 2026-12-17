@@ -399,6 +399,11 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "7");
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+    let talk = cx.node("quickchat-talk");
+    assert!(
+        matches!(talk, view::wire::Node::Embed { body: true, .. }),
+        "{talk:?}"
+    );
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
     block(&mut cx, vec![row_key(7)]);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
