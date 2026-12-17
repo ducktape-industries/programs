@@ -379,6 +379,18 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                 program,
                 grants: None,
             }) => format!("Take away {program}'s halo grants"),
+            Ok(halo::Op::Coordinators { list }) if list.is_empty() => {
+                "Name no coordinators for the network's nodes to meet at".into()
+            }
+            Ok(halo::Op::Coordinators { list }) => {
+                let named: Vec<String> = list
+                    .iter()
+                    .map(|coordinator| {
+                        format!("{} at {}", key_words(&coordinator.key), coordinator.at)
+                    })
+                    .collect();
+                format!("Have the network's nodes meet at {}", named.join(", "))
+            }
             Err(_) => "A lane change this screen can't read".into(),
         },
         Motion::Role { role, .. } => format!("An op for the {role} role"),

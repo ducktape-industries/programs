@@ -1,5 +1,6 @@
 //! The `halo` program: the lanes halo carries, the nodes that list themselves, what each one's owner
 //! lets it run and take, and the slots placed on them, each running its program's live code.
+mod coordinators;
 mod placements;
 mod program;
 mod rules;
@@ -103,6 +104,22 @@ pub fn describe(op: &Op) -> describe::Description {
             "Take a node off the list".to_owned(),
             vec![field("node", Value::text(abi::hex(node)))],
         ),
+        Op::Coordinators { list } => (
+            "Name the network's coordinators".to_owned(),
+            vec![field(
+                "coordinators",
+                Value::text(match list.is_empty() {
+                    true => "none".to_owned(),
+                    false => list
+                        .iter()
+                        .map(|coordinator| {
+                            format!("{} at {}", abi::hex(&coordinator.key), coordinator.at)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                }),
+            )],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -130,7 +147,8 @@ fn op_variants_only_append() {
             "Allow",
             "Attach",
             "PlacersOf",
-            "Unlist"
+            "Unlist",
+            "Coordinators"
         ]
     );
 }

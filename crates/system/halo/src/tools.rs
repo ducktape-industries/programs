@@ -3,7 +3,7 @@
 use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Grants, Migrated, Op, Query, Terms};
+use crate::{Capability, Class, Coordinator, Grants, Migrated, Op, Query, Terms};
 
 pub(crate) struct Ops;
 
@@ -173,6 +173,16 @@ impl Described for Ops {
                 "Unlist a node by its key with the slots on it and their terms, as Leave does, a page of slots at a time: while more remain it stays listed, and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list.",
                 Op::Unlist { node: node_key() },
             ),
+            op(
+                "Coordinators",
+                "Name the coordinators the network's nodes meet at, the whole list: each a 32-byte node key and the host:port it takes halo links on over UDP, at most 100, no key twice; an empty list names none. Each node keeps a link to every one listed and is introduced through them to the nodes it has no direct link to. The sequence goes up by one. The validators' vote only.",
+                Op::Coordinators {
+                    list: vec![Coordinator {
+                        key: node_key(),
+                        at: "coordinator.example.org:9100".into(),
+                    }],
+                },
+            ),
         ]
     }
 }
@@ -288,6 +298,11 @@ impl Described for Queries {
                     program: "ducktape-industries/compute".into(),
                     node: vec![0x7d; 32],
                 },
+            ),
+            query(
+                "Coordinators",
+                "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back.",
+                Query::Coordinators,
             ),
         ]
     }

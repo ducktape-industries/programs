@@ -1,7 +1,8 @@
 //! The halo program's interface: its lanes, the nodes that list themselves, what each one's owner
 //! lets it take and run, and the slots placed on them, as its callers speak to it.
 pub use abi::role::halo::{
-    Capability, Class, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
+    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
+    Placement, PlacementId, Slot,
 };
 
 use abi::{AccountNumber, BlobId};
@@ -103,6 +104,11 @@ pub enum Op {
     Unlist {
         node: Vec<u8>,
     } = 18,
+    /// The validators' vote names the coordinators the network's nodes meet at, the whole list;
+    /// the sequence goes up by one.
+    Coordinators {
+        list: Vec<Coordinator>,
+    } = 19,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -234,6 +240,9 @@ pub enum Query {
     /// `program`'s admitted slot on `node`, or none.
     #[ask(Reply::SlotOf(Option<Placement>))]
     SlotOf { program: String, node: Vec<u8> },
+    /// The coordinators the network's nodes meet at, with the list's sequence.
+    #[ask(Reply::Coordinators(Coordinators))]
+    Coordinators,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -275,6 +284,7 @@ pub enum Reply {
         next: Option<Vec<u8>>,
     },
     SlotOf(Option<Placement>),
+    Coordinators(Coordinators),
 }
 
 /// The halo program as its callers speak to it.
@@ -294,7 +304,8 @@ pub struct Founded {
     pub pinned: bool,
 }
 
-/// The founding lanes, listed in order from id 0.
+/// The founding lanes, listed in order from id 0. The founding's params may go on past it with
+/// the `Coordinators` the founder's node held, list and sequence; params that end here found none.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Genesis {
     pub lanes: Vec<Founded>,

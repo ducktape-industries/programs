@@ -550,6 +550,19 @@ fn every_motion_reads_in_words() {
             "Take node bebebebe…bebe off the list with its slots",
         ),
         (
+            lanes(halo::Op::Coordinators {
+                list: vec![halo::Coordinator {
+                    key: vec![0xbe; 32],
+                    at: "coordinator.example.org:9100".into(),
+                }],
+            }),
+            "Have the network's nodes meet at bebebebe…bebe at coordinator.example.org:9100",
+        ),
+        (
+            lanes(halo::Op::Coordinators { list: Vec::new() }),
+            "Name no coordinators for the network's nodes to meet at",
+        ),
+        (
             Motion::Role {
                 role: abi::role::HALO.into(),
                 op: b"not an op".to_vec(),

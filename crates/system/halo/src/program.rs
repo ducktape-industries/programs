@@ -4,6 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
 use abi::carrier;
 
+use crate::coordinators::{coordinators, found, name};
 use crate::placements::{
     allow, attach, claim, describe, grants, grants_of, hosting, leave, machine, migrate, node,
     nodes, nodes_of, optional, place_on, placement, placements, placers, register, renamed,
@@ -11,7 +12,7 @@ use crate::placements::{
     terms, unlist, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
-use crate::{Genesis, Op, PROGRAM, Query, Reply};
+use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
 
 pub struct Halo;
 
@@ -26,7 +27,16 @@ impl Program for Halo {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
+        let mut rest = params;
+        let genesis =
+            <Genesis as borsh::BorshDeserialize>::deserialize(&mut rest).map_err(|error| {
+                ::program::invalid(format!("halo's Genesis does not decode: {error}"))
+            })?;
+        init(ctx, genesis)?;
+        match rest.is_empty() {
+            true => Ok(()),
+            false => found(ctx, decoded::<Coordinators>(PROGRAM, "Coordinators", rest)?),
+        }
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -65,6 +75,7 @@ impl Program for Halo {
             Op::Attach { node, attached } => attach(ctx, node, attached),
             Op::PlacersOf { program, policy } => set_placers_of(ctx, program, policy),
             Op::Unlist { node } => unlist(ctx, node),
+            Op::Coordinators { list } => name(ctx, list),
         }
     }
 
@@ -102,6 +113,7 @@ impl Program for Halo {
                 let (slots, next) = slots(ctx, node, after, limit)?;
                 Answer::Slots { slots, next }
             }
+            carrier::Read::Halo(Read::Coordinators) => Answer::Coordinators(coordinators(ctx)?),
             other => return Err(::program::carrier_unasked(&other)),
         };
         Ok(carrier::Answer::Halo(answer))
@@ -175,6 +187,7 @@ impl Program for Halo {
                 }
             }
             Query::SlotOf { program, node } => Reply::SlotOf(slot_of(ctx, program, node)?),
+            Query::Coordinators => Reply::Coordinators(coordinators(ctx)?),
         })
     }
 }

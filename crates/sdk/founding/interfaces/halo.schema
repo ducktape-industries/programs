@@ -228,6 +228,44 @@
       }
     ],
     [
+      "Coordinator",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "at",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Coordinators",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sequence",
+                "u64"
+              ],
+              [
+                "list",
+                "Vec<Coordinator>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Grants",
       {
         "struct": {
@@ -542,6 +580,11 @@
               18,
               "Unlist",
               "Op__Unlist"
+            ],
+            [
+              19,
+              "Coordinators",
+              "Op__Coordinators"
             ]
           ]
         }
@@ -609,6 +652,21 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Coordinators",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "Vec<Coordinator>"
               ]
             ]
           }
@@ -1245,8 +1303,21 @@
               17,
               "SlotOf",
               "Query__SlotOf"
+            ],
+            [
+              18,
+              "Coordinators",
+              "Query__Coordinators"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Coordinators",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1603,8 +1674,25 @@
               16,
               "SlotOf",
               "Reply__SlotOf"
+            ],
+            [
+              17,
+              "Coordinators",
+              "Reply__Coordinators"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Coordinators",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Coordinators"
+            ]
+          }
         }
       }
     ],
@@ -1899,6 +1987,19 @@
       {
         "sequence": {
           "elements": "Capability",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Coordinator>",
+      {
+        "sequence": {
+          "elements": "Coordinator",
           "length_range": {
             "end": 4294967295,
             "start": 0

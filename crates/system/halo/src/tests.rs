@@ -7,8 +7,8 @@ use ::program::{Error, MockChain, Origin, code};
 use valset::{Member, Motion, Valset, Voted};
 
 use crate::{
-    Capability, Class, Founded, Genesis, Grants, Halo, Lane, LaneId, MAX_NAME, Node, Op, PROGRAM,
-    Placement, PlacementId, Query, Reply,
+    Capability, Class, Coordinator, Coordinators, Founded, Genesis, Grants, Halo, Lane, LaneId,
+    MAX_NAME, Node, Op, PROGRAM, Placement, PlacementId, Query, Reply,
 };
 
 const VALIDATORS: [u8; 2] = [1, 2];
@@ -634,3 +634,99 @@ fn a_renamed_program_changes_the_lanes_named_under_the_name_it_had() {
 }
 
 mod slots;
+
+fn coordinator(n: u8) -> Coordinator {
+    Coordinator {
+        key: key(n),
+        at: format!("coordinator-{n}.example.org:9100"),
+    }
+}
+
+fn coordinators(chain: &MockChain) -> Coordinators {
+    match chain.query(PROGRAM, &Query::Coordinators).unwrap() {
+        Reply::Coordinators(coordinators) => coordinators,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_vote_names_the_coordinators_whole_and_each_change_raises_the_sequence() {
+    let chain = chain();
+    assert_eq!(coordinators(&chain), Coordinators::default());
+    let named = Op::Coordinators {
+        list: vec![coordinator(7), coordinator(8)],
+    };
+    pass(&chain, &named);
+    assert_eq!(
+        coordinators(&chain),
+        Coordinators {
+            sequence: 1,
+            list: vec![coordinator(7), coordinator(8)],
+        }
+    );
+    enacted(&chain, &Op::Coordinators { list: Vec::new() }).unwrap();
+    assert_eq!(
+        coordinators(&chain),
+        Coordinators {
+            sequence: 2,
+            list: Vec::new(),
+        }
+    );
+    let refused = chain
+        .submit(
+            Origin::Signed(key(1)),
+            PROGRAM,
+            &Op::Coordinators {
+                list: vec![coordinator(7)],
+            },
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(coordinators(&chain).sequence, 2);
+}
+
+#[test]
+fn a_coordinator_needs_a_node_key_and_a_host_port_and_is_listed_once() {
+    let chain = chain();
+    let short = Coordinator {
+        key: vec![7; 31],
+        ..coordinator(7)
+    };
+    let portless = Coordinator {
+        at: "coordinator.example.org".into(),
+        ..coordinator(7)
+    };
+    for list in [
+        vec![short],
+        vec![portless],
+        vec![coordinator(7), coordinator(7)],
+    ] {
+        let refused = enacted(&chain, &Op::Coordinators { list }).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    assert_eq!(coordinators(&chain), Coordinators::default());
+}
+
+#[test]
+fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
+    let mut chain = MockChain::default();
+    chain.seat::<Halo>(PROGRAM);
+    let founded = Coordinators {
+        sequence: 4,
+        list: vec![coordinator(7)],
+    };
+    let genesis = Genesis {
+        lanes: vec![founding("blobs", Class::Critical, true)],
+        grants: Vec::new(),
+    };
+    chain.init(PROGRAM, &(genesis, founded.clone())).unwrap();
+    assert_eq!(coordinators(&chain), founded);
+    let mut bare = MockChain::default();
+    bare.seat::<Halo>(PROGRAM);
+    let genesis = Genesis {
+        lanes: Vec::new(),
+        grants: Vec::new(),
+    };
+    bare.init(PROGRAM, &genesis).unwrap();
+    assert_eq!(coordinators(&bare), Coordinators::default());
+}
