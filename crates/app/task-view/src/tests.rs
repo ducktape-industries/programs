@@ -4,7 +4,7 @@
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
-use conversations::frame::{Given, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
+use conversations::frame::{Given, LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
     LinkPane, LinkWindow, Session,
@@ -947,44 +947,47 @@ fn holds(node: &view::wire::Node, key: &str) -> bool {
 }
 
 #[test]
-fn the_head_and_the_links_row_stay_above_a_body_that_scrolls_the_open_links_and_the_talk() {
+fn the_title_row_stays_over_a_preamble_that_scrolls_itself_and_a_conversation_that_fills() {
     let mut cx = routed(false, "1188");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    for pinned in ["task-head", "task-links"] {
+    let preamble = format!("task-preamble-{LONG_TASK}");
+    for apart in ["task-head", "task-talk-frame"] {
         assert!(
-            !holds(cx.node("task-body"), pinned),
-            "{pinned} stays at the top while the body scrolls"
+            !holds(cx.node(&preamble), apart),
+            "{apart} stands outside the preamble"
         );
     }
     assert!(cx.find("link-0-unfold").is_none(), "the links start folded");
     cx.simulate_click("task-links");
     cx.run_until_parked();
     let last = format!("link-{}-unfold", LONG_LINKS - 1);
-    let body = cx.node("task-body");
-    assert!(
-        !holds(body, "task-links"),
-        "the links row stays at the top once they open"
-    );
-    for part in ["link-0-unfold", &last, "task-talk-frame"] {
-        assert!(holds(body, part), "{part} is in the body that scrolls");
+    for part in ["participants", "task-links", "link-0-unfold", &last] {
+        assert!(holds(cx.node(&preamble), part), "{part} is in the preamble");
     }
-    let scrolled = cx.style("task-body");
+    let scrolled = cx.style(&preamble);
     assert_eq!(
         format!("{:?}", scrolled.overflow.y),
         "Some(Scroll)",
-        "the body scrolls"
+        "a preamble taller than its share scrolls itself"
     );
     assert_eq!(
         view::testing::drawn_px(scrolled.min_size.height),
         Some(0.),
-        "the body is held to the page, not to its links"
+        "and gives way to the conversation"
     );
     let talk = cx.style("task-talk-frame");
     assert_eq!(
         view::testing::drawn_px(talk.min_size.height),
         Some(300.),
-        "the conversation stays a frame tall under the links"
+        "the conversation keeps a frame's height under it"
+    );
+    let view::wire::Node::Embed { flows, fits, .. } = cx.node("task-talk-frame") else {
+        panic!("the conversation is a frame");
+    };
+    assert!(
+        !*flows && !*fits,
+        "the conversation fills its box and scrolls its own messages"
     );
 }
 
@@ -1016,52 +1019,78 @@ fn pressing_the_links_head_opens_or_folds_them_and_the_choice_is_kept() {
 }
 
 #[test]
-fn the_conversation_flows_in_the_body_that_scrolls_the_page() {
-    let mut cx = routed(false, "1188");
+fn the_title_row_folds_the_whole_preamble_and_the_links_keep_their_own_fold() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    let view::wire::Node::Embed { flows, .. } = cx.node("task-talk-frame") else {
-        panic!("the conversation is a frame");
-    };
+    cx.simulate_click("task-links");
+    cx.run_until_parked();
+    has(&cx, &["Specification"]);
+    cx.simulate_click("task-fold");
+    cx.run_until_parked();
+    lacks(&cx, &["Specification"]);
+    for folded in ["participants", "task-links"] {
+        assert!(
+            cx.find(folded).is_none(),
+            "{folded} folds with the preamble"
+        );
+    }
+    for kept in ["task-head", "task-open", "task-talk-frame"] {
+        assert!(cx.find(kept).is_some(), "{kept} stays");
+    }
+    let snapshot = cx.snapshot().unwrap();
+    let mut restored = hosted(false);
+    restored.restore::<Tasks>(&snapshot).unwrap();
+    in_session(&mut restored, false);
+    restored.host().stream::<HostRoute>().send("1188".into());
+    restored.run_until_parked();
     assert!(
-        *flows,
-        "a host from level 63 lays it out at its content's height in the body"
+        restored.find("participants").is_none(),
+        "the fold is kept on the next task"
+    );
+    restored.simulate_click("task-fold");
+    restored.run_until_parked();
+    assert!(
+        restored.find("link-0-unfold").is_some(),
+        "its links are open as they were left"
     );
 }
 
-fn body_put_at_top(host: &view::testing::FakeHost) -> usize {
-    (host.requests::<view::methods::HostWidget>().iter())
-        .map(|command| format!("{command:?}"))
-        .filter(|command| command.contains("ScrollTo") && command.contains("task-body"))
-        .count()
+fn talk_link(cx: &TestAppContext) -> String {
+    let view::wire::Node::Embed { link, .. } = cx.node("task-talk-frame") else {
+        panic!("the conversation is no embed");
+    };
+    link.clone()
 }
 
 #[test]
-fn opening_the_links_or_another_task_puts_the_body_at_its_top() {
+fn a_route_to_a_message_names_it_to_the_conversation_until_the_frame_takes_it() {
     let mut cx = routed(false, "1188");
-    cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    let opened = body_put_at_top(&cx.host());
-    assert!(opened >= 1, "a task opens at its top");
-    cx.simulate_click("task-links");
+    let plain = talk_link(&cx);
+    cx.host().stream::<HostRoute>().send("task:1188/620".into());
+    cx.run_until_parked();
+    let landing = talk_link(&cx);
+    assert!(landing.ends_with("/620"), "{landing} names the message");
+    cx.host().stream::<HostRoute>().send("1188".into());
+    cx.run_until_parked();
+    assert_eq!(talk_link(&cx), landing, "the task's own route keeps it");
+    let at = conversations::Address::in_thread(::task::resource(LONG_TASK), None);
+    let landed = conversations::frame::encode(&Landed { at, seq: 620 });
+    cx.simulate_frame_ask("task-talk-frame", None, LANDED, landed);
     cx.run_until_parked();
     assert_eq!(
-        body_put_at_top(&cx.host()),
-        opened + 1,
-        "the links open at the top of the body, right under their row"
+        talk_link(&cx),
+        plain,
+        "taken, the link names the conversation alone"
     );
-    cx.simulate_click("task-links");
+    cx.host().stream::<HostRoute>().send("task:1188/620".into());
     cx.run_until_parked();
-    assert_eq!(
-        body_put_at_top(&cx.host()),
-        opened + 1,
-        "folding them moves nothing"
-    );
     cx.host().stream::<HostRoute>().send("1111".into());
     cx.run_until_parked();
-    assert_eq!(
-        body_put_at_top(&cx.host()),
-        opened + 2,
-        "another task opens at its top"
+    assert!(
+        !talk_link(&cx).ends_with("/620"),
+        "another task opens where it stands"
     );
 }
 

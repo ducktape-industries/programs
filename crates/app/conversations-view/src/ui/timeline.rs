@@ -40,12 +40,13 @@ pub fn list(
         .min_h(px(0.))
         .flex()
         .flex_col();
-    if messages.is_empty()
-        && let Some(nothing) = nothing_yet(chat, pane, theme)
+    let has_rows = !messages.is_empty() || chat.steps_only(pane, &messages);
+    if let Some(nothing) = (!has_rows)
+        .then(|| nothing_yet(chat, pane, theme))
+        .flatten()
     {
         return content
             .pb(beneath)
-            .children(super::hosted::only(chat, pane, cx, theme, ladder))
             .child(nothing)
             .child(crate::working::draw_end(
                 chat,
@@ -66,7 +67,7 @@ pub fn list(
     };
     content
         .when(rows_under_the_list, |el| el.pb(beneath))
-        .when(!messages.is_empty(), |el| {
+        .when(has_rows, |el| {
             el.child(
                 div()
                     .relative()
@@ -264,6 +265,7 @@ fn rows(
     let messages = projection.messages;
     let Listing {
         shape,
+        steps_only,
         intro,
         bare,
         state,
@@ -284,7 +286,12 @@ fn rows(
             if let Some(text) = intro.as_ref().filter(|_| index == 0) {
                 return intro_row(text, &theme).into_any_element();
             }
-            let at = index - usize::from(lead);
+            let after_intro = index - usize::from(lead);
+            if steps_only && after_intro == 0 {
+                return super::hosted::only(chat, pane, cx, &theme, &ladder)
+                    .unwrap_or_else(|| div().into_any_element());
+            }
+            let at = after_intro - usize::from(steps_only);
             let Some(message) = messages.get(at).cloned() else {
                 let after = at - messages.len();
                 if bare && after == 0 {

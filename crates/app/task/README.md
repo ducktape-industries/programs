@@ -69,6 +69,10 @@ The task view (`crates/app/task-view`) carries a notifier that answers the sideb
 
 Asked by the host (`host.items`), the view names a route's item as its task's number (`words::item_of`), the path task's conversations label names: a task, its conversation's messages and a notice about it are one sidebar row. A route that names no task names no item: the view answers an empty item, and the app files no sidebar row for it. The notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 
+## Its view's opened task
+
+The opened task's title row (title, status, the fold of its preamble, open separately) stays at the top. Under it the preamble folds whole from that row, and the choice is kept across tasks: who and when, its people, its brief and NOW, and its links, which fold again on their own inside it. A preamble taller than its share of the page scrolls itself. The conversation is an ordinary filled frame under the preamble, so it opens on its newest message, follows new ones, keeps the reader's place and offers its own way back to the latest, as a chat room does. A route that names a message of the task's conversation (`<n>/<seq>`) opens the conversation on that message: the view names the seq in the frame's link until the frame tells `conversations.landed`.
+
 ## What its view reads again
 
 The task view reads each list once when it opens and then only what a block of task writes, from the keys `tables` names (`TASKS`, `COUNTS`, `BRIEFS`, `LINKS`, `LINK_KINDS`, `STEPS`, `PARTICIPANTS`): each task row written is read by `Numbered` and put in place in each open section; the counts only when `COUNTS` is written; the open task's head, brief and steps only when their row names that task; each of its links a block wrote (`LINKS`, `LINK_KINDS`) read alone by `KindedLinksOf` and put in place; and its participants from the `PARTICIPANTS` keys alone, since a participant is never taken out. A reopened node link reads everything again.

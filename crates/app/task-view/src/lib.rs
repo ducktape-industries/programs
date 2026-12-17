@@ -15,7 +15,7 @@ mod words;
 
 use std::collections::{BTreeSet, HashMap};
 
-use conversations::frame::{ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
+use conversations::frame::{LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{
@@ -29,7 +29,7 @@ use crate::read::{Written, links_of, links_page, people_page, read_brief, read_h
 pub use crate::river::Period;
 view::export_notifier!(TaskTitles);
 use crate::sections::Folded;
-use crate::words::{route_of, tab_title};
+use crate::words::tab_title;
 
 pub const PAGE: u64 = 20;
 
@@ -45,6 +45,8 @@ pub struct Tasks {
     pub(crate) folded: Folded,
     #[serde(default)]
     pub(crate) links_open: bool,
+    #[serde(default)]
+    pub(crate) preamble_folded: bool,
     #[serde(skip)]
     pub(crate) sections: Vec<(Word, Listed<Row>)>,
     #[serde(skip)]
@@ -80,7 +82,7 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
-    pub(crate) body: view::ScrollHandle,
+    landing: Option<u64>,
 }
 
 /// One task as the list shows it: its item and what its bar spans.
@@ -244,7 +246,7 @@ impl View for Tasks {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.open(route_of(&route), cx),
+            Ok(route) => view.routed(&route, cx),
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
@@ -415,10 +417,18 @@ impl Tasks {
         ));
     }
 
+    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
+        let landing = words::landing_of(route);
+        self.open(landing.map(|(task, _)| task), cx);
+        if let Some(seq) = landing.and_then(|(_, seq)| seq) {
+            self.landing = Some(seq);
+        }
+    }
+
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
             self.opened = task;
-            self.body.set_offset(Default::default());
+            self.landing = None;
             self.rows_rev += 1;
             *self.task = Loadable::Idle;
             *self.brief = Loadable::Idle;
@@ -452,9 +462,11 @@ impl Tasks {
 
     pub(crate) fn toggle_links(&mut self, cx: &mut Context<Self>) {
         self.links_open = !self.links_open;
-        if self.links_open {
-            self.body.set_offset(Default::default());
-        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_preamble(&mut self, cx: &mut Context<Self>) {
+        self.preamble_folded = !self.preamble_folded;
         cx.notify();
     }
 
@@ -484,10 +496,14 @@ impl Tasks {
         .detach();
     }
 
+    fn talk_at(&self) -> Option<conversations::Address> {
+        let task = ::task::resource(self.opened?);
+        Some(conversations::Address::in_thread(task, None))
+    }
+
     pub(crate) fn talk_link(&self) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let at = conversations::Address::in_thread(::task::resource(self.opened?), None);
-        let path = conversations::link::path(&at, None);
+        let path = conversations::link::path(&self.talk_at()?, self.landing);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(chain, conversations::PROGRAM, &path)
     }
@@ -499,6 +515,17 @@ impl Tasks {
     }
 
     pub(crate) fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
+        if asked.kind == LANDED {
+            let landed = conversations::frame::decode::<Landed>(&asked.body);
+            let taken = landed.is_some_and(|landed| {
+                Some(landed.at) == self.talk_at() && Some(landed.seq) == self.landing
+            });
+            if taken {
+                self.landing = None;
+                cx.notify();
+            }
+            return;
+        }
         let Some(ask) = asked.ask else {
             return;
         };

@@ -153,6 +153,7 @@ fn rows(
     let original_indices = projection.original_indices;
     let Listing {
         shape,
+        steps_only,
         intro,
         bare,
         state,
@@ -172,7 +173,12 @@ fn rows(
                 return quiet("chat-timeline-intro", intro.clone(), &theme, &ladder)
                     .into_any_element();
             }
-            let at = index - lead;
+            let after_intro = index - lead;
+            if steps_only && after_intro == 0 {
+                return crate::ui::hosted::only(chat, pane, cx, &theme, &ladder)
+                    .unwrap_or_else(|| div().into_any_element());
+            }
+            let at = after_intro - usize::from(steps_only);
             let Some(message) = messages.get(at) else {
                 let after = at - messages.len();
                 if bare && after == 0 {

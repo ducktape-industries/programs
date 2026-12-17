@@ -48,8 +48,21 @@ impl Shape {
     }
 }
 
+impl Conversation {
+    pub(crate) fn steps_only(&self, pane: Pane, messages: &[ChatMessage]) -> bool {
+        messages.is_empty()
+            && pane == Pane::Timeline
+            && !self.hosted.rows.is_empty()
+            && self
+                .room
+                .as_ref()
+                .is_some_and(|room| room.filter.is_none() && room.messages.ready().is_some())
+    }
+}
+
 pub(crate) struct Listing {
     pub shape: Shape,
+    pub steps_only: bool,
     pub intro: Option<String>,
     pub bare: bool,
     pub state: ListState,
@@ -88,7 +101,9 @@ pub(crate) fn listing(
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),
         busy => (None, busy),
     };
+    let steps_only = chat.steps_only(pane, messages);
     let keys = (intro.as_ref().map(|_| "intro".to_owned()).into_iter())
+        .chain(steps_only.then_some("hosted".to_owned()))
         .chain(messages.iter().map(|message| message.id.clone()))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
@@ -111,6 +126,7 @@ pub(crate) fn listing(
     );
     Listing {
         shape,
+        steps_only,
         intro,
         bare,
         state,

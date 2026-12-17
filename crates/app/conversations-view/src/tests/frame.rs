@@ -973,3 +973,27 @@ fn a_new_frame_at_the_rooms_address_alone_tells_no_landing_and_stands_where_it_s
     let target = view.read(|chat| chat.room.as_ref().map(|room| room.target));
     assert_eq!(target, Some(0));
 }
+
+#[test]
+fn rows_without_messages_stand_in_the_list_until_a_message_takes_them() {
+    let (mut cx, view, _) = opened();
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        room.messages = view::Loadable::Ready(Vec::new().into());
+        chat.hosted.rows = vec![hosted_row("step", 0)];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-rows").is_some(), "the list is drawn");
+    assert!(cx.find("hosted-step").is_some());
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        room.pending.push(row(1, 8, "pending"));
+        room.settle();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("pending"));
+    assert!(cx.find("hosted-step").is_some());
+    assert!(cx.find("chat-hosted").is_none());
+}

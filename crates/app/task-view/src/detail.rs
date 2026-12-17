@@ -1,11 +1,11 @@
-//! The opened task: its head (title, status, who and when, its people) and its links' fold row stay
-//! at the top; under them the body alone scrolls the open links (each a card that unfolds what it
-//! links in place), its brief and NOW, and its conversation with the task's steps as rows.
+//! The opened task: its title row stays at the top and folds the preamble under it (who and when,
+//! its people, its brief and NOW, its links behind a fold of their own, each a card that unfolds
+//! what it links in place); its conversation, the task's steps as rows in it, fills the rest.
 use std::collections::BTreeMap;
 
-use view::Div;
 use view::design::{Ladder, LinkCard, Nav, Page};
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::read::status_word;
 use crate::ui::{caption, quiet_line, tone};
@@ -26,7 +26,57 @@ fn stamp(view: &mut Tasks, by: u64, time: u64, cx: &mut Context<Tasks>) -> Strin
     format!("{} · {}", view.who(Some(by), cx), design::date(time))
 }
 
-fn head(
+fn title_row(
+    view: &Tasks,
+    task: &Head,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let (chevron, action) = match view.preamble_folded {
+        true => ("chevron-right", "Show the task's details"),
+        false => ("chevron-down", "Hide the task's details"),
+    };
+    let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
+    let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
+    div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(div().flex_1().min_w(px(0.)).child(design::row_title(
+            task_title(task.id, &task.title),
+            ladder,
+            theme,
+        )))
+        .child(design::status(
+            "task-status",
+            status_word(task.status),
+            tone(task.status),
+            theme,
+        ))
+        .child(design::icon_button(
+            "task-fold",
+            design::icon(chevron, ladder.icon),
+            action,
+            ladder,
+            theme,
+            fold,
+        ))
+        .child(design::icon_button(
+            "task-open",
+            design::icon("maximize-2", ladder.icon),
+            "Open separately",
+            ladder,
+            theme,
+            apart,
+        ))
+}
+
+fn people(
     view: &mut Tasks,
     task: &Head,
     ladder: &Ladder,
@@ -56,30 +106,6 @@ fn head(
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
         stack = stack.child(design::button("more-people", "More", ladder, theme, more).small());
     }
-    let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
-    let title = div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(div().flex_1().min_w(px(0.)).child(design::row_title(
-            task_title(task.id, &task.title),
-            ladder,
-            theme,
-        )))
-        .child(design::status(
-            "task-status",
-            status_word(task.status),
-            tone(task.status),
-            theme,
-        ))
-        .child(design::icon_button(
-            "task-open",
-            design::icon("maximize-2", ladder.icon),
-            "Open separately",
-            ladder,
-            theme,
-            apart,
-        ));
     div()
         .flex()
         .flex_col()
@@ -88,7 +114,6 @@ fn head(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(title)
         .child(design::row_caption(
             format!("owner {owner} · asked by {requester} · opened by {opened}"),
             ladder,
@@ -274,13 +299,32 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
         view::embed("task-talk-frame", link)
             .given(conversations::frame::encode(&given))
             .on_ask(asked)
-            .flows()
             .shares_layer()
             .flex_1()
             .min_h(px(view.frame_h))
             .w_full()
             .into_any_element(),
     )
+}
+
+fn preamble(
+    view: &mut Tasks,
+    task: &Head,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    div()
+        .id(format!("task-preamble-{}", task.id))
+        .flex_initial()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .child(people(view, task, ladder, theme, cx))
+        .child(brief_now(view, task, ladder, theme, cx))
+        .children(links_row(view, ladder, theme, cx))
+        .children(link_cards(view, ladder, theme, cx))
 }
 
 pub(crate) fn task_page(
@@ -325,26 +369,16 @@ pub(crate) fn task_page(
         _ => return page.child(quiet_line("Reading…", theme)),
     };
     view.show_labels(cx);
-    let top = head(view, &task, ladder, theme, cx)
+    let top = title_row(view, &task, ladder, theme, cx)
         .id("task-head")
         .flex_none();
-    let links = links_row(view, ladder, theme, cx).map(|row| row.flex_none());
-    let cards = link_cards(view, ladder, theme, cx);
-    let facts = brief_now(view, &task, ladder, theme, cx);
+    let preamble = match view.preamble_folded {
+        true => None,
+        false => Some(preamble(view, &task, ladder, theme, cx)),
+    };
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),
     };
-    let body = div()
-        .id("task-body")
-        .track_scroll(&view.body)
-        .flex_1()
-        .min_h_0()
-        .flex()
-        .flex_col()
-        .overflow_y_scroll()
-        .children(cards)
-        .child(facts)
-        .child(conversation);
-    page.child(top).children(links).child(body)
+    page.child(top).children(preamble).child(conversation)
 }
