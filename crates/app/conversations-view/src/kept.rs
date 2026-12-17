@@ -1,6 +1,5 @@
-//! What conversations-view keeps on this device between runs (`store`), per network by the host
-//! and per reader by the key: the recent reactions and skin tone, and the spec ops
-//! settled.
+//! Recent emoji and skin tone follow the account; settled spec operations stay on this device.
+mod preferences;
 use view::prelude::*;
 use view::store;
 
@@ -19,39 +18,8 @@ impl Conversation {
         if self.reader_key().is_none() {
             return;
         }
-        let emoji = store::get::<Vec<String>>(&cx.host(), EMOJI);
-        cx.land(emoji, move |chat, emoji, cx| {
-            cx.notify();
-            let emoji = emoji.unwrap_or_else(|refusal| {
-                cx.log_refused("the kept reactions", &refusal);
-                None
-            });
-            for kept in emoji.unwrap_or_default() {
-                if !chat.recent_emoji.contains(&kept) {
-                    chat.recent_emoji.push(kept);
-                }
-            }
-            chat.recent_emoji.truncate(crate::emoji::RECENT);
-        })
-        .detach();
-        let tone = store::get::<usize>(&cx.host(), TONE);
-        cx.land(tone, |chat, tone, cx| match tone {
-            Ok(tone) => {
-                chat.skin_tone = tone.unwrap_or_default();
-                cx.notify();
-            }
-            Err(refusal) => cx.log_refused("the kept skin tone", &refusal),
-        })
-        .detach();
+        self.open_preferences(cx);
         self.load_settled(cx);
-    }
-
-    pub(crate) fn save_emoji(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), EMOJI, Some(&self.recent_emoji));
-    }
-
-    pub(crate) fn save_tone(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), TONE, Some(&self.skin_tone));
     }
 
     fn settled_key(&self) -> Option<String> {

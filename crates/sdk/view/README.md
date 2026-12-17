@@ -596,8 +596,8 @@ view, a view it embeds included: an embedded view that needs sealed text asks it
 (`host.frame_ask`). `mls_keys::Asked` is the view's side of it (crates/sdk/mls-keys).
 
 A value is the view's own borsh bytes (`view::store` has the same calls
-over a `Host`). The host keeps them on this device and never on the
-network, apart per program (its panes and its notifier share them, and
+over a `Host`). Ordinary `store.set` writes stay on this device,
+apart per program (its panes and its notifier share them, and
 `store.changes` tells each instance the keys another one set), per network
 and per account: two accounts signed in on one device each keep their own,
 a key the account moves to reads what the account kept, and with no key
@@ -605,7 +605,8 @@ seated the device keeps one set. The first time an account's set opens on a
 device, the host carries into it what that device kept under the account's
 own keys while stores were kept per key (app change 843). While the session
 names a key but not yet its account, a `store.*` ask waits and is answered
-once the session names the account. A view instance never outlives the key
+once the session names the account for that signer. Changing the key first
+refuses the pending call. A view instance never outlives the key
 it was seated with: when the seated key moves to another, or the session
 locks, the app (since app change 125) starts the view and its notifier again
 fresh, with nothing carried in memory. No socket, request or state of the
@@ -622,6 +623,27 @@ set rewrites the program's whole file, so what changes often stays small.
 `store.list` is newer than the rest: a host older than it refuses it
 `unknown_request`, and a view reads that as nothing kept and goes on with
 its defaults. The test host keeps a store of its own (see Testing).
+
+### Personal preferences
+
+A view can opt selected preferences into its account's personal folder. Before reading them,
+call `Store::personal` with nonoverlapping `field` names or `children` prefixes ending in `/`,
+each declaring a flag, unsigned number, text or list of texts. `store.personal` takes no network,
+account or program argument. The host derives them from the connection, seated signer and caller.
+On `unknown_request` alone, use the original device-local store. Reopen on a session change;
+never forward an edit from the old opening to the new one.
+
+Opening carries this device's own value under each declared name, when it is of the declared
+type, as that field's first value: a view that keeps a preference under the same name needs
+no import. `Store::import` offers old values kept under other names, once, for names never
+recorded. `Preferences::save` sends
+only edited fields (including `None` to remove one); use separate fields for independent edits.
+Read with `get` or `scan` (`store.scan` resumes from the returned cursor). A `set` on a
+declared name is an edit of it. A field is its program, name and declared type: retyping a
+field starts it empty, and a value of another type is never read as this one. Follow `store.changes`
+before catch-up. An incoming key means reread the saved value, not repeat the gesture. An offline
+edit can land later and win for its own field. Keep navigation local. Facts a program acts on
+while no client is running belong to that program, not to preferences.
 
 Where a list stood is kept the same way, through `view::scroll`: an
 `Anchor` (the id and seq of the row at the list's top, and how far into

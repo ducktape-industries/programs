@@ -87,7 +87,13 @@ impl Conversation {
         if reader_changed {
             self.specs = Default::default();
         }
-        if self.session.connected && (reader_changed || !prev.connected) {
+        if reader_replaced {
+            self.preferences.start();
+            self.recent_emoji.clear();
+            self.skin_tone = 0;
+        }
+        let load_settings = self.session.connected && (reader_replaced || !prev.connected);
+        if load_settings {
             self.load_kept(cx);
         }
         if !prev.connected && self.session.connected {

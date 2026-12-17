@@ -48,6 +48,8 @@ impl Faces {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Conversation {
     #[serde(skip)]
+    pub(crate) preferences: view::store::Preferences,
+    #[serde(skip)]
     pub(crate) post_debug: crate::post_debug::PostDebug,
     #[serde(skip)]
     pub(crate) origins: crate::origins::Origins,

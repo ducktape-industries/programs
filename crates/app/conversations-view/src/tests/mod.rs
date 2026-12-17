@@ -388,3 +388,31 @@ fn nothing_open_says_so() {
     assert!(cx.has_text(words::NO_CONVERSATION));
     assert!(cx.find("chat-room").is_none());
 }
+
+#[test]
+fn incoming_recent_emoji_replace_the_list_without_reacting_or_navigating() {
+    use view::methods::{PersonalCall, StoreChanges, StorePersonal};
+    let (mut cx, view, talk) = opened_with(|cx| {
+        cx.host().handle::<StorePersonal>(|_| Ok(()));
+        cx.host().keep("emoji", &vec![String::from("first")]);
+    });
+    view.read(|chat| assert_eq!(chat.recent_emoji, ["first"]));
+    let before = talk.posted.borrow().len();
+    cx.host().keep("emoji", &vec![String::from("next")]);
+    cx.host().keep("tone", &2usize);
+    cx.host().stream::<StoreChanges>().send("emoji".into());
+    cx.host().stream::<StoreChanges>().send("tone".into());
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert_eq!(chat.recent_emoji, ["next"]);
+        assert_eq!(chat.skin_tone, 2);
+        assert_eq!(chat.room_id(), place());
+    });
+    assert_eq!(talk.posted.borrow().len(), before);
+    assert!(
+        !cx.host()
+            .requests::<StorePersonal>()
+            .iter()
+            .any(|call| matches!(call, PersonalCall::Edit(_)))
+    );
+}

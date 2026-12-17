@@ -107,6 +107,17 @@ pub fn describe(op: &Op) -> describe::Description {
             ),
             Vec::new(),
         ),
+        Op::PublishPersonal { path, changes, .. } => (
+            format!("Publish {} sealed files to {path}", changes.len()),
+            Vec::new(),
+        ),
+        Op::SealPersonal { path, .. } => (format!("Seal {path} for your devices"), Vec::new()),
+        Op::RequestFolderKey { path, .. } => (format!("Request the key of {path}"), Vec::new()),
+        Op::DeliverFolderKeys { path, answers, .. } => (
+            format!("Deliver the key of {path} to {} devices", answers.len()),
+            Vec::new(),
+        ),
+        Op::RotateFolderKey { path, .. } => (format!("Replace the key of {path}"), Vec::new()),
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
         Op::Sweep { .. } => ("Sweep (nothing is swept)".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),

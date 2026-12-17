@@ -80,7 +80,14 @@ impl Chat {
             self.reads.places = Default::default();
             self.create = None;
         }
-        if self.session.connected && (reader_changed || !prev.connected) {
+        if reader_replaced {
+            self.preferences.start();
+            self.preference_reads = None;
+            self.folded.clear();
+            self.threads_open = Default::default();
+        }
+        let load_settings = self.session.connected && (reader_replaced || !prev.connected);
+        if load_settings {
             self.load_kept(cx);
         }
         if !prev.connected && self.session.connected {

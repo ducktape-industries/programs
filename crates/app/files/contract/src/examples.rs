@@ -338,3 +338,108 @@ pub fn readers() -> Query {
         limit: 20,
     }
 }
+
+const PRIVATE: &str = "/home/ada/private";
+
+pub fn seal_personal() -> Op {
+    Op::SealPersonal {
+        path: PRIVATE.into(),
+        key: crate::delivery::FolderKey {
+            verifier: Vec::new(),
+            proof: Vec::new(),
+        },
+    }
+}
+
+pub fn request_folder_key() -> Op {
+    Op::RequestFolderKey {
+        path: PRIVATE.into(),
+        epoch: 0,
+        recipient: crate::delivery::Recipient {
+            kind: crate::delivery::Kem::MlKem768.name().into(),
+            public_key: Vec::new(),
+        },
+    }
+}
+
+pub fn deliver_folder_keys() -> Op {
+    Op::DeliverFolderKeys {
+        path: PRIVATE.into(),
+        epoch: 0,
+        answers: Vec::new(),
+    }
+}
+
+pub fn rotate_folder_key() -> Op {
+    Op::RotateFolderKey {
+        path: PRIVATE.into(),
+        change: crate::delivery::Rotation {
+            verifier: Vec::new(),
+            chain: Vec::new(),
+            proof: Vec::new(),
+            next_proof: Vec::new(),
+        },
+    }
+}
+
+pub fn personal_folder() -> Query {
+    Query::PersonalFolder {
+        path: PRIVATE.into(),
+    }
+}
+
+pub fn personal_of() -> Query {
+    Query::PersonalOf { account: 1 }
+}
+
+pub fn folder_request() -> Query {
+    Query::FolderRequest {
+        path: PRIVATE.into(),
+        epoch: 0,
+        signer: Vec::new(),
+    }
+}
+
+pub fn folder_requests() -> Query {
+    Query::FolderRequests {
+        path: PRIVATE.into(),
+        epoch: 0,
+        page: every(),
+    }
+}
+
+pub fn folder_grant() -> Query {
+    Query::FolderGrant {
+        path: PRIVATE.into(),
+        epoch: 0,
+        signer: Vec::new(),
+    }
+}
+
+pub fn publish_personal() -> Op {
+    Op::PublishPersonal {
+        path: PRIVATE.into(),
+        epoch: 0,
+        sequence: 1,
+        mode: crate::WriteMode::Edit,
+        changes: Vec::new(),
+    }
+}
+
+pub fn personal_updates() -> Query {
+    Query::PersonalUpdates {
+        path: PRIVATE.into(),
+        since: 0,
+        page: every(),
+    }
+}
+
+pub fn personal_applied() -> Query {
+    Query::PersonalApplied {
+        path: PRIVATE.into(),
+        device: crate::delivery::Admission {
+            signer: Vec::new(),
+            generation: 1,
+        },
+    }
+}

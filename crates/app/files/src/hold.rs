@@ -85,6 +85,7 @@ fn commit_the_walks_end(ctx: &ExecCtx) -> Result<(), Error> {
         base,
         "HoldHead walked the whole head".to_owned(),
         end,
+        None,
     )
 }
 

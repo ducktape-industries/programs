@@ -7,6 +7,7 @@ publish = false
 # A sealed folder read on any device (J-997): its group, keys, names, bytes and search index, for
 # files-view on a person's device and the files node device a company's halo places.
 [features]
+personal = ["dep:mldsa"]
 view = ["dep:view", "mls-view/view"]
 
 [dependencies]
@@ -19,5 +20,13 @@ mls-groups = { path = "../../lib/mls-groups" }
 seal = { path = "../../lib/seal" }
 borsh.workspace = true
 chacha20poly1305.workspace = true
+hkdf.workspace = true
+ml-kem.workspace = true
+mldsa = { workspace = true, optional = true }
+rand_core.workspace = true
 hmac = "0.12"
 sha2.workspace = true
+
+[dev-dependencies]
+mldsa.workspace = true
+rand_chacha.workspace = true

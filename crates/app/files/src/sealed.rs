@@ -1,6 +1,7 @@
-//! Sealed folders: a guarded folder whose readers (its read and recover policies' people) are an MLS
-//! group (mls-groups), whose names below it are HMAC ids and whose files are envelopes files never
-//! opens. files checks the group's commits, the epoch each write names, and that it is not Behind.
+//! One path boundary for sealed files. The folder decides which devices hold this epoch:
+//! a group's MLS members or the registrations of a personal folder's account.
+pub(crate) mod personal;
+pub(crate) mod updates;
 pub use files_contract::sealed::{EPOCH, WRAP};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,7 +14,7 @@ use store::PageRequest;
 
 use crate::objects::At;
 use crate::paths::{change_path, join};
-use crate::state::{CHAIN, GUARDED, HEAD, SEALED};
+use crate::state::{CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
 use crate::tree::node_at;
 use crate::{Change, Layout, Node, SealedFolder, SealedState};
 
@@ -157,13 +158,26 @@ fn behind(
     Ok(None)
 }
 
+pub(crate) enum Seal {
+    Mls(SealedFolder),
+    Personal(crate::delivery::Personal),
+}
+
+pub(crate) fn at(ctx: &QueryCtx, path: &str) -> Result<Option<Seal>, Error> {
+    let path = path.to_owned();
+    if let Some(group) = SEALED.get(ctx, &path)? {
+        return Ok(Some(Seal::Mls(group)));
+    }
+    Ok(PERSONAL.get(ctx, &path)?.map(Seal::Personal))
+}
+
 fn sealed_at_or_above(
     ctx: &QueryCtx,
     segments: &[String],
-) -> Result<Option<(String, SealedFolder)>, Error> {
+) -> Result<Option<(String, Seal)>, Error> {
     for len in (1..=segments.len()).rev() {
         let path = join(&segments[..len]);
-        if let Some(sealed) = SEALED.get(ctx, &path)? {
+        if let Some(sealed) = at(ctx, &path)? {
             return Ok(Some((path, sealed)));
         }
     }
@@ -171,38 +185,36 @@ fn sealed_at_or_above(
 }
 
 fn sealed_beneath(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
-    let mut beneath = SEALED.key(&());
-    beneath.extend_from_slice(join(segments).as_bytes());
-    beneath.push(b'/');
-    Ok(!SEALED
-        .scan(ctx, Range::prefix(beneath).limit(1))?
-        .is_empty())
+    let path = join(segments);
+    for mut beneath in [SEALED.key(&()), PERSONAL.key(&())] {
+        beneath.extend_from_slice(path.as_bytes());
+        beneath.push(b'/');
+        if !ctx.scan(Range::prefix(beneath).limit(1)).is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn sealed_of(ctx: &QueryCtx, path: &str) -> Result<(String, SealedFolder), Error> {
-    let folder = join(&change_path(path)?);
-    let sealed = SEALED
-        .get(ctx, &folder)?
-        .ok_or_else(|| not_found(format!("{folder} is no sealed folder")))?;
-    Ok((folder, sealed))
+    let folder = folder_of(path)?;
+    match at(ctx, &folder)? {
+        Some(Seal::Mls(sealed)) => Ok((folder, sealed)),
+        Some(Seal::Personal(_)) => Err(wrong_state("a personal folder does not use MLS")),
+        None => Err(not_found(format!("{folder} is no sealed folder"))),
+    }
 }
 
-pub(crate) fn seal_folder(
-    ctx: &ExecCtx,
-    path: String,
-    read: PolicyId,
-    recover: PolicyId,
-    audit: PolicyId,
-    layout: Layout,
-) -> Result<(), Error> {
-    let segments = change_path(&path)?;
+fn empty_guarded(ctx: &QueryCtx, path: &str) -> Result<Vec<String>, Error> {
+    let segments = change_path(path)?;
     let folder = join(&segments);
     if !GUARDED.has(ctx, &folder) {
         return Err(wrong_state(format!(
             "{folder} keeps no guard of its own: guard it first, so its write policy decides who writes it sealed"
         )));
     }
-    if sealed_at_or_above(ctx, &segments)?.is_some() || sealed_beneath(ctx, &segments)? {
+    let overlaps = sealed_at_or_above(ctx, &segments)?.is_some() || sealed_beneath(ctx, &segments)?;
+    if overlaps {
         return Err(wrong_state(format!(
             "{folder} is in a sealed folder or holds one: one group decides a path"
         )));
@@ -227,6 +239,19 @@ pub(crate) fn seal_folder(
         }
         None => return Err(not_found(format!("no folder is at {folder}"))),
     }
+    Ok(segments)
+}
+
+pub(crate) fn seal_folder(
+    ctx: &ExecCtx,
+    path: String,
+    read: PolicyId,
+    recover: PolicyId,
+    audit: PolicyId,
+    layout: Layout,
+) -> Result<(), Error> {
+    let segments = empty_guarded(ctx, &path)?;
+    let folder = join(&segments);
     policy(ctx, audit)?;
     let sealed = SealedFolder {
         read,
@@ -330,7 +355,8 @@ pub(crate) fn sealed_commit(
     changes: Vec<Change>,
 ) -> Result<(), Error> {
     let segments = change_path(&folder)?;
-    let (folder, sealed) = sealed_of(ctx, &folder)?;
+    let folder = join(&segments);
+    let protection = at(ctx, &folder)?.ok_or_else(|| not_found("no sealed folder here"))?;
     for change in &changes {
         match change {
             Change::Put { path, meta, .. } => wrapped(meta, path, epoch)?,
@@ -346,8 +372,22 @@ pub(crate) fn sealed_commit(
             inside(&segments, path)?;
         }
     }
-    let group = mls_groups::group_of(ctx, &folder)?;
-    if let Some(reason) = behind(ctx, &folder, &sealed, &group)? {
+    let indexed = match protection {
+        Seal::Mls(sealed) => {
+            mls_writer(ctx, &folder, &sealed, epoch)?;
+            None
+        }
+        Seal::Personal(sealed) => {
+            personal::writer(ctx, &folder, &sealed, epoch)?;
+            Some(folder.as_str())
+        }
+    };
+    crate::commit::commit(ctx, writer, base, message, changes, indexed)
+}
+
+fn mls_writer(ctx: &ExecCtx, folder: &str, sealed: &SealedFolder, epoch: u64) -> Result<(), Error> {
+    let group = mls_groups::group_of(ctx, folder)?;
+    if let Some(reason) = behind(ctx, folder, sealed, &group)? {
         return Err(wrong_state(reason));
     }
     if epoch != group.epoch {
@@ -356,8 +396,8 @@ pub(crate) fn sealed_commit(
             group.epoch
         )));
     }
-    mls_groups::member::<Asked>(ctx, &folder, &group)?;
-    crate::commit::commit(ctx, writer, base, message, changes)
+    mls_groups::member::<Asked>(ctx, folder, &group)?;
+    Ok(())
 }
 
 pub(crate) fn plain(ctx: &QueryCtx, changes: &[Change]) -> Result<(), Error> {
@@ -375,7 +415,7 @@ pub(crate) fn plain(ctx: &QueryCtx, changes: &[Change]) -> Result<(), Error> {
 
 pub(crate) fn unguarded(ctx: &QueryCtx, path: &str) -> Result<(), Error> {
     let folder = join(&change_path(path)?);
-    if SEALED.has(ctx, &folder) {
+    if at(ctx, &folder)?.is_some() {
         return Err(wrong_state(format!(
             "{folder} is sealed: its guard stays while it is"
         )));
@@ -383,10 +423,25 @@ pub(crate) fn unguarded(ctx: &QueryCtx, path: &str) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn personal_state(
+    ctx: &QueryCtx,
+    path: &str,
+) -> Result<Option<crate::delivery::State>, Error> {
+    match sealed_at_or_above(ctx, &change_path(path)?)? {
+        Some((folder, Seal::Personal(key))) => personal::state(ctx, folder, key).map(Some),
+        Some((_, Seal::Mls(_))) | None => Ok(None),
+    }
+}
+
 pub(crate) fn state(ctx: &QueryCtx, path: &str) -> Result<Option<SealedState>, Error> {
     let segments = change_path(path)?;
     let Some((folder, sealed)) = sealed_at_or_above(ctx, &segments)? else {
         return Ok(None);
+    };
+    let Seal::Mls(sealed) = sealed else {
+        return Err(wrong_state(
+            "use PersonalFolder for an account's sealed folder",
+        ));
     };
     let group = mls_groups::group_of(ctx, &folder)?;
     let behind = behind(ctx, &folder, &sealed, &group)?;
@@ -408,7 +463,10 @@ pub(crate) fn readers_of(
     let Some((_, sealed)) = sealed_at_or_above(ctx, &segments)? else {
         return Err(not_found(format!("no folder at or above {path} is sealed")));
     };
-    let readers = readers(ctx, &sealed)?;
+    let readers = match sealed {
+        Seal::Personal(row) => BTreeSet::from([row.account]),
+        Seal::Mls(group) => readers(ctx, &group)?,
+    };
     let past = |account: &u64| after.is_none_or(|after| *account > after);
     let page = readers.into_iter().filter(past).take(limit.max(1) as usize);
     Ok(page.collect())

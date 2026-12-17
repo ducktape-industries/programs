@@ -47,7 +47,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   refresh the other reads when they no longer stand. Only the top level is spaced
   (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
   rooms. A closed folder
-  counts the unread rooms inside, and which are closed is kept on this device under `folded`. Where
+  counts the unread rooms inside. Each folder has its own personal `closed/<id>` flag. After
+  opening the set, the view rereads only the changed field and never writes an incoming change
+  back. The old `folded` set seeds missing flags and remains the store on older hosts. Where
   a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
   new-channel form files a name typed with `/` once as the room is made (`FileByPath`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
@@ -56,8 +58,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   room's rules line (`rules.rs`), the joining strip and invite ask (`ui/join.rs`), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
   filter chips a room's `filters` meta names (`filters.rs`).
-- A thread opens below its message or in the pane beside the room, as the reader set it on this
-  device (`threads_open.rs`, the Chat settings gear, `settings.rs`); beside, the pane (`ui/side.rs`;
+- A thread opens below its message or in the pane beside the room, as the reader set it for
+  this account and network (`threads-below` in the personal store, local on older hosts). This
+  changes how the next thread opens, not what the reader has open (`threads_open.rs`, the Chat
+  settings gear, `settings.rs`); beside, the pane (`ui/side.rs`;
   the phone's thread page, `ui/phone/thread.rs`) is a second frame at the thread's address, which
   conversations-view draws alone. Fold long messages is the same gear's other switch (`folds.rs`).
 - On the phone a page over the room (its thread, its details) covers the room's page rather than

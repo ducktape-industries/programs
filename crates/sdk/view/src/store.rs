@@ -1,6 +1,9 @@
 //! What a view keeps on this device between runs (`store`): its own keys,
 //! borsh-encoded, apart per program, per network and per account (the device's own with no key
 //! seated); no other program reads them. `cx.store()` is the handle.
+mod personal;
+pub use personal::{Edits, Fields, Preferences, Sharing, children, field};
+
 use std::future::Future;
 
 use borsh::{BorshDeserialize, BorshSerialize};

@@ -11,6 +11,7 @@ mod state;
 mod tests;
 
 pub use ::program::AccountNumber;
+pub use order::between;
 pub use program::Hierarchy;
 pub use store::{PageRequest, PageResponse};
 

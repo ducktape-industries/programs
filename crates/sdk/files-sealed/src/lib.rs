@@ -2,10 +2,14 @@
 //! walked back through the chain files keeps, its names and bytes opened and its search index, the
 //! same on a person's device (files-view) and on the company's node (halo-extension-files).
 pub mod asking;
+pub mod contents;
 pub mod crypt;
+pub mod delivery;
 #[cfg(feature = "view")]
 mod in_view;
 pub mod index;
+#[cfg(any(feature = "personal", test))]
+pub mod personal;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -230,8 +234,13 @@ pub struct Named {
     pub entry: EntryInfo,
 }
 
+enum Source<'a, H: FilesHost> {
+    Group(&'a Held<H>),
+    Personal(&'a contents::History),
+}
+
 pub struct Opened<'a, H: FilesHost> {
-    pub held: &'a Held<H>,
+    source: Source<'a, H>,
     pub folder: String,
     pub epoch: u64,
     pub key: Secret,
@@ -254,7 +263,7 @@ pub async fn opened<'a, H: FilesHost>(
         .name_key(&first)
         .ok_or_else(|| fault("could not derive the name key"))?;
     Ok(Some(Opened {
-        held,
+        source: Source::Group(held),
         folder,
         epoch,
         key,
@@ -264,7 +273,29 @@ pub async fn opened<'a, H: FilesHost>(
 
 impl<H: FilesHost> Opened<'_, H> {
     pub fn crypt(&self) -> Folder<'_> {
-        folder_of(self.held, &self.folder)
+        match self.source {
+            Source::Group(held) => folder_of(held, &self.folder),
+            Source::Personal(history) => Folder {
+                network: &history.network,
+                path: &self.folder,
+            },
+        }
+    }
+
+    fn names_at(&self, epoch: u64) -> Option<Secret> {
+        match self.source {
+            Source::Group(_) => Some(self.names),
+            Source::Personal(history) => self.crypt().name_key(history.keys.get(&epoch)?),
+        }
+    }
+
+    pub fn seal_name(&self, id: &str, name: &str) -> Result<String, Error> {
+        let key = self
+            .names_at(self.epoch)
+            .ok_or_else(|| fault("no name key at this epoch"))?;
+        self.crypt()
+            .seal_name(&key, nonce()?, id, name)
+            .ok_or_else(|| fault("could not seal a name"))
     }
 
     pub fn id(&self, name: &str) -> Result<String, Error> {
@@ -290,7 +321,13 @@ impl<H: FilesHost> Opened<'_, H> {
             .meta
             .get(files::sealed::WRAP)
             .ok_or_else(|| fault(format!("{} carries no wrap", named.entry.path)))?;
-        let key = folder_key(host, self.held, &self.folder, epoch).await?;
+        let key = match self.source {
+            Source::Group(held) => folder_key(host, held, &self.folder, epoch).await?,
+            Source::Personal(history) => *history
+                .keys
+                .get(&epoch)
+                .ok_or_else(|| fault("no files key at this epoch"))?,
+        };
         self.crypt()
             .unwrap(&key, epoch, &named.id, wrap)
             .ok_or_else(|| fault(format!("{}'s key does not open", named.entry.path)))
@@ -324,7 +361,8 @@ impl<H: FilesHost> Opened<'_, H> {
             |entry: &EntryInfo| entry.path.rsplit('/').next().unwrap_or_default().to_owned();
         let named = |entry: &EntryInfo, id: &str| {
             let sealed = entry.meta.get(NAME)?;
-            crypt.open_name(&self.names, id, sealed)
+            let names = self.names_at(epoch_of(entry)?)?;
+            crypt.open_name(&names, id, sealed)
         };
         let beside: BTreeMap<String, &EntryInfo> =
             entries.iter().map(|entry| (id_of(entry), entry)).collect();

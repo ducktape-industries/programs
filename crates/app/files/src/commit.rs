@@ -72,6 +72,7 @@ pub(crate) fn commit(
     base: Option<BlobId>,
     message: String,
     changes: Vec<Change>,
+    personal: Option<&str>,
 ) -> Result<(), Error> {
     if changes.is_empty() {
         return Err(invalid("a commit carries at least one change"));
@@ -115,7 +116,7 @@ pub(crate) fn commit(
         message,
     };
     let id = put_snapshot(ctx, &snapshot)?;
-    let row = record(ctx, id, snapshot, &named, entries)?;
+    let row = record(ctx, id, snapshot, &named, entries, personal)?;
     crate::watchers::tell(ctx, &row)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(())
@@ -384,6 +385,7 @@ fn record(
     snapshot: SnapshotObj,
     named: &BTreeSet<Vec<String>>,
     entries: Vec<DiffEntry>,
+    personal: Option<&str>,
 ) -> Result<SnapshotRow, Error> {
     let seq = COUNT.get(ctx)?.unwrap_or(0) + 1;
     let row = SnapshotRow {
@@ -402,6 +404,9 @@ fn record(
     HEAD.put(ctx, &row);
     let mut changed = BTreeSet::new();
     for segments in named {
+        if let Some(folder) = personal {
+            crate::sealed::updates::record(ctx, folder, segments, seq)?;
+        }
         TOUCHED.put(ctx, &join(segments), &seq);
         changed.extend((1..=segments.len()).map(|len| join(&segments[..len])));
     }

@@ -1,5 +1,6 @@
 //! files' wire: the ops, queries and replies a view and a client speak, the tables a view
 //! follows, and the objects a snapshot is made of.
+pub mod delivery;
 mod examples;
 mod objects;
 pub mod sealed;
@@ -101,6 +102,49 @@ pub enum Op {
     },
     #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
     IndexExtensions { limit: u32 },
+    #[tool_op(description = "Create, guard and seal your account's personal folder at a free writable path. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
+    SealPersonal {
+        path: String,
+        key: delivery::FolderKey,
+    },
+    #[tool_op(description = "As a device of the account, request the current folder key with a one-use typed receiving key. Replaces the same device's previous pending request.", example = examples::request_folder_key)]
+    RequestFolderKey {
+        path: String,
+        epoch: u64,
+        recipient: delivery::Recipient,
+    },
+    #[tool_op(description = "As a registered holder of the current folder key, deliver sealed replies for a batch of still-current requests. Every recipient counts as a holder immediately.", example = examples::deliver_folder_keys)]
+    DeliverFolderKeys {
+        path: String,
+        epoch: u64,
+        answers: Vec<delivery::Grant>,
+    },
+    #[tool_op(description = "As a remaining registered holder, prove possession and replace a personal folder's key, sealing the preceding key for future readers.", example = examples::rotate_folder_key)]
+    RotateFolderKey {
+        path: String,
+        change: delivery::Rotation,
+    },
+    #[tool_op(description = "As a holder of this epoch, publish one ordered batch of sealed Put changes to immediate children of this personal folder. Initial imports skip every name previously written or deleted. Returns the last applied batch sequence for this registration, unchanged on replay.", returns = u64, example = examples::publish_personal)]
+    PublishPersonal {
+        path: String,
+        epoch: u64,
+        sequence: u64,
+        mode: WriteMode,
+        changes: Vec<Change>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum WriteMode {
+    Initial,
+    Edit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PersonalUpdate {
+    pub seq: u64,
+    pub path: String,
+    pub entry: Option<EntryInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -285,27 +329,45 @@ pub struct LostFile {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Head(Option<SnapshotRow>))]
-    #[reads(tables::HEAD, tables::DIFFS, tables::SEALED)]
+    #[reads(tables::HEAD, tables::DIFFS, tables::SEALED, tables::PERSONAL)]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "The newest snapshot, or null before the first commit. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::head)]
     Head,
     #[ask(Reply::Snapshot(Option<SnapshotRow>))]
-    #[reads(tables::HISTORY, tables::SNAPSHOTS, tables::DIFFS, tables::SEALED)]
+    #[reads(
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::DIFFS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "One snapshot by id, or null. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::snapshot)]
     Snapshot { id: BlobId },
     #[ask(Reply::History(PageResponse<SnapshotRow>))]
-    #[reads(tables::HISTORY, tables::DIFFS, tables::SEALED)]
+    #[reads(tables::HISTORY, tables::DIFFS, tables::SEALED, tables::PERSONAL)]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Every snapshot, newest first, a page at a time. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::history)]
     History { page: PageRequest },
     #[ask(Reply::Stat { snapshot: Option<BlobId>, entry: Option<EntryInfo> })]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "What a path reaches through its symlinks (a file with its size and exec bit, or a directory) at its real path, and its meta; a symlink that reaches nothing answers itself; null where nothing is. at null reads the head.", example = examples::stat)]
     Stat { path: String, at: Option<BlobId> },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "A directory's entries, a page at a time: the directory a path reaches through its symlinks, each entry at its real path, a symlink in it listed as itself.", example = examples::list)]
     List {
@@ -314,7 +376,13 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Contents(crate::Contents))]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof). The path is read through its symlinks.", example = examples::read)]
     Read {
@@ -324,7 +392,13 @@ pub enum Query {
         len: u64,
     },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Every file and directory whose path starts with prefix, in path order. A prefix whose folders run through a symlink is read where they lead, its last part kept as written (a trailing / follows a link it names); a symlink the walk meets is listed, not followed.", example = examples::find)]
     Find {
@@ -333,7 +407,13 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Hits { snapshot: Option<BlobId>, hits: PageResponse<Hit> })]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Each line holding pattern as literal text, with its path and line number, under prefix. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A page ends once it holds its limit of hits or has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be: a rare pattern over a large tree answers pages with few hits or none, each with next.", example = examples::grep)]
     Grep {
@@ -348,7 +428,8 @@ pub enum Query {
         tables::SNAPSHOTS,
         tables::DIFFS,
         tables::RECORDED_FROM,
-        tables::SEALED
+        tables::SEALED,
+        tables::PERSONAL
     )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "The paths under prefix that were added, removed or modified between two snapshots, folded from what each commit recorded: a removed or moved folder is one entry.", example = examples::diff)]
@@ -366,17 +447,29 @@ pub enum Query {
     #[tool_query(description = "One pin by name, or null.", example = examples::one_pin)]
     Pin { name: String },
     #[ask(Reply::Guarded(Option<String>))]
-    #[reads(tables::GUARDED, tables::SEALED)]
+    #[reads(tables::GUARDED, tables::SEALED, tables::PERSONAL)]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does.", example = examples::guarded)]
     Guarded { path: String },
     #[ask(Reply::Owner(Option<Party>))]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a namespace root's folders the account or program files' params name; null where nothing owns it.", example = examples::owner)]
     Owner { path: String },
     #[ask(Reply::Found { snapshot: Option<BlobId>, hits: PageResponse<PatternHit> })]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
     GrepAny {
@@ -390,7 +483,13 @@ pub enum Query {
     #[tool_query(description = "Plain-text labels from current file metadata for decoded path components, sorted and deduplicated, a page at a time. Missing entries have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
-    #[reads(tables::HEAD, tables::HISTORY, tables::SNAPSHOTS, tables::SEALED)]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
     GrepFiles {
@@ -405,7 +504,7 @@ pub enum Query {
     #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::Sealed(Option<SealedState>))]
-    #[reads(tables::SEALED, tables::GROUPS)]
+    #[reads(tables::SEALED, tables::PERSONAL, tables::GROUPS)]
     #[tool_query(description = "The sealed folder at or above path: its path, its read, recover and audit policies, layout and the policies' revision it last committed at, its MLS group (group id, epoch, leaves, Behind, accounts seated since its last commit), and why it is Behind now, or null when it takes writes; null where no folder is sealed.", example = examples::sealed)]
     Sealed { path: String },
     #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
@@ -428,7 +527,7 @@ pub enum Query {
     #[tool_query(description = "A sealed folder's key chain from epoch from on, at most limit links: each the key of the epoch before, sealed under that epoch's key, so a device that joined late opens what was written before it.", example = examples::chain)]
     Chain { path: String, from: u64, limit: u32 },
     #[ask(Reply::Readers(Vec<u64>))]
-    #[reads(tables::SEALED)]
+    #[reads(tables::SEALED, tables::PERSONAL)]
     #[tool_query(description = "The readers of the sealed folder at or above path, in account order past after, at most limit of them: the people of its read and recover policies now, whose devices with a live files entry a commit makes its leaves.", example = examples::readers)]
     Readers {
         path: String,
@@ -436,17 +535,67 @@ pub enum Query {
         limit: u32,
     },
     #[ask(Reply::Lost(PageResponse<LostFile>))]
-    #[reads(tables::LOST, tables::SEALED)]
+    #[reads(tables::LOST, tables::SEALED, tables::PERSONAL)]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Each head file whose object or a chunk the network no longer holds, as HoldHead found it walking the head, in path order a page at a time: its path, its file object and the ids the network lacks. A commit that puts, links, moves or removes the path, or a folder above it, takes its row off. Paths in a sealed folder the reader may not read are left out.", example = examples::lost)]
     Lost { page: PageRequest },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
-    #[reads(tables::HEAD, tables::BY_EXTENSION, tables::SEALED)]
+    #[reads(tables::HEAD, tables::BY_EXTENSION, tables::SEALED, tables::PERSONAL)]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "Every head file whose name ends in a dot and extension (the text after its last dot, never a name's first character), newest created first a page at a time, read from an index every commit keeps rather than a walk of the tree. A file is created by the commit that first put it at its path; rewriting or moving it keeps that, and files created before files recorded its commits come last, in path order. Paths in a sealed folder the reader may not read are left out, so a page may hold fewer than its limit and still go on. An extension that is empty or holds a dot or a slash is refused.", example = examples::find_by_extension)]
     FindByExtension {
         extension: String,
         page: PageRequest,
+    },
+    #[ask(Reply::PersonalFolder(Option<delivery::State>))]
+    #[reads(tables::PERSONAL, tables::ESTABLISHED)]
+    #[reads(identity_contract::Contract: identity_contract::tables::DEPARTED)]
+    #[tool_query(description = "The personal folder enclosing path, its account, current key epoch and whether an account departure requires rotation. No folder key is returned.", example = examples::personal_folder)]
+    PersonalFolder { path: String },
+    #[ask(Reply::PersonalFolder(Option<delivery::State>))]
+    #[reads(tables::PERSONAL_OF, tables::PERSONAL, tables::ESTABLISHED)]
+    #[reads(identity_contract::Contract: identity_contract::tables::DEPARTED)]
+    #[tool_query(description = "The personal folder of this account, null only before it is established. No key is returned.", example = examples::personal_of)]
+    PersonalOf { account: AccountNumber },
+    #[ask(Reply::FolderRequest(Option<delivery::Request>))]
+    #[reads(tables::REQUESTS)]
+    #[tool_query(description = "One device's outstanding folder key request at this epoch. A departure invalidates delivery for that entire epoch.", example = examples::folder_request)]
+    FolderRequest {
+        path: String,
+        epoch: u64,
+        signer: Vec<u8>,
+    },
+    #[ask(Reply::FolderRequests(PageResponse<delivery::Request>))]
+    #[reads(tables::PERSONAL, tables::ESTABLISHED, tables::REQUESTS)]
+    #[reads(identity_contract::Contract: identity_contract::tables::DEPARTED)]
+    #[tool_query(description = "A page of pending folder key requests in device key order. Only the current epoch is available, and not after an account departure.", example = examples::folder_requests)]
+    FolderRequests {
+        path: String,
+        epoch: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::FolderGrant(Option<delivery::Grant>))]
+    #[reads(tables::GRANTS)]
+    #[tool_query(description = "The sealed folder key delivery for one signing key at one epoch. Only the requested receiving key opens it.", example = examples::folder_grant)]
+    FolderGrant {
+        path: String,
+        epoch: u64,
+        signer: Vec<u8>,
+    },
+    #[ask(Reply::PersonalUpdates(PageResponse<PersonalUpdate>))]
+    #[reads(tables::PERSONAL, tables::FOLDER_UPDATES, tables::HEAD)]
+    #[tool_query(description = "For this folder's account, the immediate children last changed after since, in snapshot and path order. Each row carries its current entry or a deletion. Finish the page stream before advancing past a snapshot.", example = examples::personal_updates)]
+    PersonalUpdates {
+        path: String,
+        since: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::PersonalApplied(u64))]
+    #[reads(tables::APPLIED)]
+    #[tool_query(description = "The last batch sequence accepted for this personal folder and device registration, zero before its first batch.", example = examples::personal_applied)]
+    PersonalApplied {
+        path: String,
+        device: delivery::Admission,
     },
 }
 
@@ -494,6 +643,12 @@ pub enum Reply {
     Chain(Vec<(u64, Vec<u8>)>),
     Readers(Vec<u64>),
     Lost(PageResponse<LostFile>),
+    PersonalFolder(Option<delivery::State>),
+    FolderRequests(PageResponse<delivery::Request>),
+    FolderGrant(Option<delivery::Grant>),
+    PersonalUpdates(PageResponse<PersonalUpdate>),
+    PersonalApplied(u64),
+    FolderRequest(Option<delivery::Request>),
 }
 
 /// files as its callers speak to it.
@@ -527,7 +682,12 @@ fn op_variants_only_append() {
             "Sweep",
             "Rejoin",
             "SealedCommit",
-            "IndexExtensions"
+            "IndexExtensions",
+            "SealPersonal",
+            "RequestFolderKey",
+            "DeliverFolderKeys",
+            "RotateFolderKey",
+            "PublishPersonal"
         ]
     );
 }

@@ -1,6 +1,8 @@
 //! Sealed folders (J-997) over the rig's real files, ownership and identity: dev seals an empty
 //! guarded folder at a press, a file written below it lands as a 64-hex name holding only an
 //! envelope, and ada's device, added by the seal's commit, opens its name and bytes.
+mod personal;
+
 use files::{Change, Op, PageRequest, Query, Reply};
 use mls_member::Member;
 use std::cell::Cell;

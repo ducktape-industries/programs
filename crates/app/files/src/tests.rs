@@ -15,6 +15,7 @@ mod grep;
 mod guards;
 mod lines;
 mod lists;
+mod personal;
 mod previews;
 mod sealed;
 mod tags;

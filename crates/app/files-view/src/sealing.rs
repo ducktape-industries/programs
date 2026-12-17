@@ -13,7 +13,7 @@ use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::sealed::{self, Named, Slot, Source, Writing};
+use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
 use crate::state::{Note, parent_of, segments_of};
 use crate::{Cx, Files, words};
 
@@ -24,6 +24,7 @@ pub enum Stands {
     Waiting,
     Adding(u64),
     Behind,
+    FolderKey,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +36,8 @@ pub struct Seal {
 
 #[derive(Clone)]
 pub(crate) struct Device {
+    pub(crate) personal: sealed::Personal,
+    pub(crate) chain: String,
     pub(crate) slot: Slot,
     pub(crate) me: u64,
     pub(crate) signer: Vec<u8>,
@@ -42,6 +45,7 @@ pub(crate) struct Device {
 
 #[derive(Default)]
 pub(crate) struct Sealing {
+    pub(crate) personal: sealed::Personal,
     pub(crate) slot: Slot,
     pub(crate) signer: Option<Vec<u8>>,
     pub(crate) pressing: bool,
@@ -135,57 +139,43 @@ pub(crate) struct Listed {
     pub(crate) seal: Seal,
 }
 
-pub(crate) async fn opened<'a>(
-    host: &Host,
-    held: &'a sealed::Held,
-    device: &Device,
-    sealed: &SealedState,
-) -> Result<Result<Writing<'a>, Stands>, Error> {
-    if !sealed::is_live(host, &device.slot, device.me, &device.signer).await? {
-        return Ok(Err(Stands::Unpublished));
-    }
-    Ok(sealed::opened(host, held, sealed)
-        .await?
-        .ok_or(Stands::Waiting))
-}
-
 pub(crate) async fn folder(
     host: &Host,
     device: Option<&Device>,
-    sealed: &SealedState,
+    sealed: &Protection,
     path: &str,
 ) -> Result<Listed, Error> {
     let closed = |stands| Listed {
         snapshot: None,
         entries: Vec::new(),
         seal: Seal {
-            folder: sealed.folder.clone(),
+            folder: sealed.folder().to_owned(),
             stands,
-            company: sealed.sealed.layout == Layout::Company,
+            company: sealed.company(),
         },
     };
-    let Some(device) = device else {
-        return Ok(closed(Stands::Unpublished));
-    };
-    let held = sealed::ready(host, &device.slot, device.me).await?;
-    let writing = match opened(host, &held, device, sealed).await? {
+    let ready = sealed.prepare(host, device).await?;
+    let writing = match ready.open(host).await? {
         Ok(writing) => writing,
         Err(stands) => return Ok(closed(stands)),
     };
-    let (snapshot, named) = writing.list(host, &below(&sealed.folder, path)).await?;
+    let (snapshot, named) = writing.list(host, &below(sealed.folder(), path)).await?;
     let mut entries: Vec<EntryInfo> = named.iter().map(|named| shown(path, named)).collect();
     entries.sort_by_key(|entry| !matches!(entry.node, Node::Dir { .. }));
-    let stands = match stands(sealed) {
-        Stands::Open => waiting(host, sealed).await?,
-        marked => marked,
+    let stands = match sealed {
+        Protection::Personal(_) => Stands::Open,
+        Protection::Group(state) => match stands(state) {
+            Stands::Open => waiting(host, state).await?,
+            marked => marked,
+        },
     };
     Ok(Listed {
         snapshot,
         entries,
         seal: Seal {
-            folder: sealed.folder.clone(),
+            folder: sealed.folder().to_owned(),
             stands,
-            company: sealed.sealed.layout == Layout::Company,
+            company: sealed.company(),
         },
     })
 }
@@ -193,15 +183,15 @@ pub(crate) async fn folder(
 pub(crate) async fn file(
     host: &Host,
     device: Option<&Device>,
-    sealed: &SealedState,
+    sealed: &Protection,
     path: &str,
     limit: u64,
 ) -> Result<Option<(Option<BlobId>, EntryInfo, Vec<u8>, bool)>, Error> {
-    let (Some(device), Some((below, name))) = (device, split(&sealed.folder, path)) else {
+    let Some((below, name)) = split(sealed.folder(), path) else {
         return Ok(None);
     };
-    let held = sealed::ready(host, &device.slot, device.me).await?;
-    let Ok(writing) = opened(host, &held, device, sealed).await? else {
+    let ready = sealed.prepare(host, device).await?;
+    let Ok(writing) = ready.open(host).await? else {
         return Ok(None);
     };
     let (snapshot, named) = writing.list(host, &below).await?;
@@ -240,13 +230,12 @@ pub(crate) async fn write(
     changes: Vec<(Change, Option<Source>)>,
 ) -> Result<Submitted, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = sealed::state(&host, &folder)
+    let sealed = Protection::at(&host, Some(device.me), &folder)
         .await?
+        .filter(|seal| seal.folder() == folder)
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
-    let held = sealed::ready(&host, &device.slot, device.me).await?;
-    let writing = opened(&host, &held, &device, &sealed)
-        .await?
-        .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
+    let ready = sealed.prepare(&host, Some(&device)).await?;
+    let writing = ready.writing(&host).await?;
     let mut sealed_changes = Vec::new();
     for (change, source) in changes {
         match change {
@@ -277,13 +266,19 @@ pub(crate) async fn write(
             }
         }
     }
-    let op = writing.op(base, &message, sealed_changes);
+    let public = match sealed {
+        Protection::Group(_) => &message,
+        Protection::Personal(_) => words::SEALED_MESSAGE,
+    };
+    let op = writing.op(base, public, sealed_changes);
     host.ask::<Submit<files::Files>>(op).await
 }
 
 impl Files {
     pub(crate) fn device(&self) -> Option<Device> {
         Some(Device {
+            personal: self.sealing.personal.clone(),
+            chain: self.chain.clone(),
             slot: self.sealing.slot.clone(),
             me: self.reader.account?,
             signer: self.sealing.signer.clone()?,
@@ -500,6 +495,11 @@ pub(crate) fn boxed(
             words::SEALED_WAITING.to_owned(),
             words::SEALED_WAITING_CAPTION,
         ),
+        Stands::FolderKey => (
+            "hourglass",
+            words::PERSONAL_WAITING.to_owned(),
+            words::PERSONAL_WAITING_CAPTION,
+        ),
         Stands::Adding(readers) => (
             "user-plus",
             words::sealed_adding(readers),
@@ -512,7 +512,7 @@ pub(crate) fn boxed(
         ),
     };
     let label = match seal.stands {
-        Stands::Open | Stands::Waiting => None,
+        Stands::Open | Stands::Waiting | Stands::FolderKey => None,
         Stands::Unpublished => Some(words::SEALED_SET_UP_VERB),
         Stands::Adding(_) => Some(words::SEALED_ADD_VERB),
         Stands::Behind => Some(words::SEALED_BEHIND_VERB),
@@ -522,7 +522,7 @@ pub(crate) fn boxed(
         move |view: &mut Files, _: &ClickEvent, _, cx| match stands {
             Stands::Unpublished => view.set_up_device(cx),
             Stands::Adding(_) | Stands::Behind => view.bring_up(folder.clone(), cx),
-            Stands::Open | Stands::Waiting => {}
+            Stands::Open | Stands::Waiting | Stands::FolderKey => {}
         },
     );
     let button = label.map(|label| {

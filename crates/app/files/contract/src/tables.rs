@@ -19,6 +19,15 @@ pub const RECORDED_FROM: Item<u64> = Item::new("recorded_from");
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
 // each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's
 pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
+pub const FOLDER_UPDATES: Map<(String, u64, String), ()> = Map::new("personal-updates/");
+pub const APPLIED: Map<(String, Vec<u8>, u64), u64> = Map::new("personal-applied/");
+pub const PERSONAL_OF: Map<u64, String> = Map::new("personal-of/");
+pub const PERSONAL: Map<String, crate::delivery::Personal> = Map::new("personal/");
+pub const ESTABLISHED: Map<String, (crate::delivery::Admission, u64)> =
+    Map::new("personal-established/");
+pub const REQUESTS: Map<(String, u64, Vec<u8>), crate::delivery::Request> =
+    Map::new("personal-request/");
+pub const GRANTS: Map<(String, u64, Vec<u8>), crate::delivery::Grant> = Map::new("personal-grant/");
 pub const CHAIN: Map<(String, u64), Vec<u8>> = Map::new("sealed-chain/");
 pub const LOST: Map<String, LostFile> = Map::new("lost/");
 pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");

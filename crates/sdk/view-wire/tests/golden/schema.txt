@@ -146,6 +146,8 @@ sound.play None SaveFile -> ()
 store.changes None () -> String
 store.get None String -> Option<Vec<u8>>
 store.list None String -> Vec<String>
+store.personal None PersonalCall -> ()
+store.scan None (String, Option<String>, u64) -> (Vec<(String, Vec<u8>)>, Option<String>)
 store.secret_get None String -> Option<Vec<u8>>
 store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
@@ -164,8 +166,10 @@ voice.send None VoiceSend -> ()
 
 # borsh: every definition the methods reach
 () = Primitive(0)
+(String, Option<String>, u64) = Tuple { elements: ["String", "Option<String>", "u64"] }
 (String, Option<Vec<u8>>) = Tuple { elements: ["String", "Option<Vec<u8>>"] }
 (String, Vec<u8>) = Tuple { elements: ["String", "Vec<u8>"] }
+(Vec<(String, Vec<u8>)>, Option<String>) = Tuple { elements: ["Vec<(String, Vec<u8>)>", "Option<String>"] }
 (f32, f32) = Tuple { elements: ["f32", "f32"] }
 (u64, u64) = Tuple { elements: ["u64", "u64"] }
 ActAnswer = Struct { fields: NamedFields([("ask", "u64"), ("outcome", "Acted")]) }
@@ -427,6 +431,19 @@ PeerPath__Direct = Struct { fields: Empty }
 PeerPath__Relayed = Struct { fields: Empty }
 PerfAsk = Struct { fields: NamedFields([("after", "Option<Seat>"), ("limit", "u32")]) }
 PerfPage = Struct { fields: NamedFields([("recording", "bool"), ("app_memory", "Option<u64>"), ("views", "Vec<ViewCost>"), ("next", "Option<Seat>")]) }
+PersonalCall = Enum { tag_width: 1, variants: [(0, "Open", "PersonalCall__Open"), (1, "Import", "PersonalCall__Import"), (2, "Edit", "PersonalCall__Edit")] }
+PersonalCall__Edit = Struct { fields: UnnamedFields(["Vec<(String, Option<Vec<u8>>)>"]) }
+PersonalCall__Import = Struct { fields: UnnamedFields(["Vec<(String, Vec<u8>)>"]) }
+PersonalCall__Open = Struct { fields: UnnamedFields(["Vec<PersonalField>"]) }
+PersonalField = Struct { fields: NamedFields([("name", "PersonalName"), ("value", "PersonalType")]) }
+PersonalName = Enum { tag_width: 1, variants: [(0, "Key", "PersonalName__Key"), (1, "Children", "PersonalName__Children")] }
+PersonalName__Children = Struct { fields: UnnamedFields(["String"]) }
+PersonalName__Key = Struct { fields: UnnamedFields(["String"]) }
+PersonalType = Enum { tag_width: 1, variants: [(0, "Flag", "PersonalType__Flag"), (1, "Number", "PersonalType__Number"), (2, "Text", "PersonalType__Text"), (3, "TextList", "PersonalType__TextList")] }
+PersonalType__Flag = Struct { fields: Empty }
+PersonalType__Number = Struct { fields: Empty }
+PersonalType__Text = Struct { fields: Empty }
+PersonalType__TextList = Struct { fields: Empty }
 Pick = Struct { fields: NamedFields([("multiple", "bool")]) }
 Picked = Struct { fields: NamedFields([("name", "String"), ("size", "u64"), ("file", "u64")]) }
 Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings"), (3, "AddDevice", "Place__AddDevice")] }
@@ -551,6 +568,8 @@ Value__List = Struct { fields: UnnamedFields(["Vec<Value>"]) }
 Value__Program = Struct { fields: UnnamedFields(["String"]) }
 Value__Text = Struct { fields: UnnamedFields(["String"]) }
 Value__Time = Struct { fields: UnnamedFields(["u64"]) }
+Vec<(String, Option<Vec<u8>>)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(String, Option<Vec<u8>>)" }
+Vec<(String, Vec<u8>)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(String, Vec<u8>)" }
 Vec<(u64, u64)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(u64, u64)" }
 Vec<Actable> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Actable" }
 Vec<AudioDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "AudioDevice" }
@@ -582,6 +601,7 @@ Vec<PartRead> = Sequence { length_width: 4, length_range: 0..=4294967295, elemen
 Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Peer" }
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
+Vec<PersonalField> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PersonalField" }
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
 Vec<ReadPart> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPart" }
 Vec<ReadPlace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPlace" }

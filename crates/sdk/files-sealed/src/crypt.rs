@@ -17,7 +17,7 @@ pub const SEGMENT: u64 = files::CHUNK_SIZE - TAG;
 
 pub type Secret = [u8; 32];
 
-fn context(parts: &[&[u8]]) -> Vec<u8> {
+pub(super) fn context(parts: &[&[u8]]) -> Vec<u8> {
     let mut joined = Vec::new();
     for part in parts {
         joined.extend_from_slice(&(part.len() as u64).to_le_bytes());
@@ -32,14 +32,14 @@ fn mac(key: &Secret, parts: &[&[u8]]) -> Option<Secret> {
     Some(mac.finalize().into_bytes().into())
 }
 
-fn seal(key: &Secret, nonce: [u8; NONCE], aad: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn seal(key: &Secret, nonce: [u8; NONCE], aad: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     let cipher = XChaCha20Poly1305::new(&Key::from(*key));
     let payload = Payload { msg: plain, aad };
     let sealed = cipher.encrypt(&XNonce::from(nonce), payload).ok()?;
     Some([nonce.as_slice(), &sealed].concat())
 }
 
-fn open(key: &Secret, aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn open(key: &Secret, aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
     let (nonce, sealed) = sealed.split_at_checked(NONCE)?;
     let nonce: [u8; NONCE] = nonce.try_into().ok()?;
     let cipher = XChaCha20Poly1305::new(&Key::from(*key));
@@ -72,6 +72,17 @@ pub struct Folder<'a> {
 }
 
 impl Folder<'_> {
+    pub fn contents_key(&self, root: &Secret) -> Option<Secret> {
+        mac(
+            root,
+            &[
+                b"files personal contents",
+                self.network,
+                self.path.as_bytes(),
+            ],
+        )
+    }
+
     pub fn name_key(&self, first: &Secret) -> Option<Secret> {
         mac(first, &[NAME_KEY, self.network, self.path.as_bytes()])
     }

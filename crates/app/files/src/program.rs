@@ -42,7 +42,7 @@ impl Program for Files {
                 changes,
             } => {
                 crate::sealed::plain(ctx, &changes)?;
-                commit(ctx, writer, base, message, changes)
+                commit(ctx, writer, base, message, changes, None)
             }
             Op::Pin { name, snapshot } => pin(ctx, writer, name, snapshot),
             Op::Unpin { name } => unpin(ctx, name),
@@ -59,6 +59,27 @@ impl Program for Files {
             Op::HoldHead { .. } => Ok(()),
             Op::IndexExtensions { .. } => Ok(()),
             Op::Migrate { .. } => Ok(()),
+            Op::PublishPersonal {
+                path,
+                epoch,
+                sequence,
+                mode,
+                changes,
+            } => crate::sealed::updates::publish(ctx, path, epoch, sequence, mode, changes),
+            Op::SealPersonal { path, key } => crate::sealed::personal::create(ctx, path, key),
+            Op::RequestFolderKey {
+                path,
+                epoch,
+                recipient,
+            } => crate::sealed::personal::request(ctx, path, epoch, recipient),
+            Op::DeliverFolderKeys {
+                path,
+                epoch,
+                answers,
+            } => crate::sealed::personal::deliver(ctx, path, epoch, answers),
+            Op::RotateFolderKey { path, change } => {
+                crate::sealed::personal::rotate(ctx, path, change)
+            }
             Op::SealFolder {
                 path,
                 read,
@@ -201,6 +222,48 @@ impl Program for Files {
                 let (snapshot, files) =
                     queries::grep_files(ctx, &patterns, fold, &prefix, at.as_ref(), count, &page)?;
                 Ok(Reply::Matched { snapshot, files })
+            }
+            Query::PersonalUpdates { path, since, page } => Ok(Reply::PersonalUpdates(
+                crate::sealed::updates::since(ctx, &path, since, page)?,
+            )),
+            Query::PersonalApplied { path, device } => Ok(Reply::PersonalApplied(
+                crate::sealed::updates::applied(ctx, &path, device)?,
+            )),
+            Query::PersonalFolder { path } => Ok(Reply::PersonalFolder(
+                crate::sealed::personal_state(ctx, &path)?,
+            )),
+            Query::PersonalOf { account } => {
+                let state = crate::state::PERSONAL_OF
+                    .get(ctx, &account)?
+                    .map(|path| {
+                        let folder = crate::sealed::personal::folder(ctx, &path)?;
+                        crate::sealed::personal::state(ctx, path, folder)
+                    })
+                    .transpose()?;
+                Ok(Reply::PersonalFolder(state))
+            }
+            Query::FolderRequest {
+                path,
+                epoch,
+                signer,
+            } => {
+                let folder = crate::sealed::folder_of(&path)?;
+                Ok(Reply::FolderRequest(
+                    crate::state::REQUESTS.get(ctx, &(folder, epoch, signer))?,
+                ))
+            }
+            Query::FolderRequests { path, epoch, page } => Ok(Reply::FolderRequests(
+                crate::sealed::personal::pending(ctx, path, epoch, page)?,
+            )),
+            Query::FolderGrant {
+                path,
+                epoch,
+                signer,
+            } => {
+                let folder = crate::sealed::folder_of(&path)?;
+                Ok(Reply::FolderGrant(
+                    crate::state::GRANTS.get(ctx, &(folder, epoch, signer))?,
+                ))
             }
             Query::Sealed { path } => Ok(Reply::Sealed(crate::sealed::state(ctx, &path)?)),
             Query::FolderCommits { path, from, limit } => {

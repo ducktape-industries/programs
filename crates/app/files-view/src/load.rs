@@ -147,15 +147,19 @@ impl Files {
     }
 
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        if session.chain_id != self.chain {
-            self.chain = session.chain_id;
-            cx.notify();
-        }
-        self.sealing.signer =
-            crate::sealed::crypt::unhex(&session.signer).filter(|key| !key.is_empty());
-        if session.account == self.reader.account {
+        let signer = crate::sealed::crypt::unhex(&session.signer).filter(|key| !key.is_empty());
+        if session.account == self.reader.account
+            && session.chain_id == self.chain
+            && self.sealing.signer == signer
+        {
             return;
         }
+        self.chain = session.chain_id;
+        self.sealing = Default::default();
+        self.sealing.signer = signer;
+        self.searching = Default::default();
+        *self.folder = Loadable::Idle;
+        *self.file = Loadable::Idle;
         self.reader.account = session.account;
         *self.reader.name = Loadable::Idle;
         self.sheet = None;

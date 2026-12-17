@@ -151,6 +151,38 @@ order, from after `after`, for the device that adds them; `FolderCommits`, `Fold
 and `KeyPackages` answer as chat's do for rooms; `Swept` answers 0 of 0, kept for earlier
 clients.
 
+## A personal seal
+
+`SealPersonal` creates, guards and seals a new folder in one operation. `PersonalOf` finds it by
+account, not by a guessed home path. `PersonalFolder` identifies the seal at or above a path.
+The group query `Sealed` refuses a personal folder rather than telling an old reader that a
+clear write is safe. The same path and envelope checks apply to both kinds of seal.
+
+After a device is registered, `RequestFolderKey` records its receiving key and type separately
+from the signing key. `FolderRequest` reads one request; `FolderRequests` pages through pending
+ones. `DeliverFolderKeys` answers the exact requests at that epoch. A `FolderGrant` can be
+opened only with the corresponding secret. Publication, not a later read, counts as exposure.
+`files-sealed` uses ML-KEM-768 by default and also accepts ML-KEM-1024, not a hybrid or an MLS
+key. The network, account, device registration, receiving key, path and epoch bind the envelope.
+
+The signing registration that established the epoch or received its grant writes with
+`SealedCommit` or `PublishPersonal`. Files records that founder and the identity role's `Departed`
+count at establishment. It checks the count in the frame, not a client notice or a sweep. Any
+account departure, even without an MLS entry, closes the epoch to edits, deletes, pending lists
+and deliveries. Re-adding the same signing key does not inherit its grant. A remaining holder
+signs `RotateFolderKey` with both
+old and new folder keys. `Chain` carries separate sealed predecessors for ordinary files and for
+the root. The Files view gets only the ordinary-file key. Old copies cannot be recalled. Signing
+in without any surviving folder key does not reset the folder.
+
+`PublishPersonal` batches immediate children with a per-registration receipt (`PersonalApplied`).
+Initial writes skip any path ever touched, even if deleted. Replaying a received sequence does not
+apply it again. `PersonalUpdates` lists the latest touch of each child, including deletion, after a
+snapshot sequence. Finish the cursor pages before passing a sequence shared by multiple paths.
+The encrypted name and data hide which program or setting changed, not the account, outer folder,
+opaque file ids, file sizes, repetition or commit order. Files cannot validate the meaning of a
+sealed payload.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`,

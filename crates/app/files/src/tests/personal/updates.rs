@@ -1,0 +1,119 @@
+use super::*;
+
+const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+fn publish(devices: &Devices, sequence: u64, mode: WriteMode, names: &[&str]) -> Op {
+    let changes = names
+        .iter()
+        .map(|name| Change::Put {
+            path: format!("{PATH}/{name}"),
+            exec: false,
+            meta: BTreeMap::from([
+                (crate::sealed::EPOCH.to_owned(), "0".to_owned()),
+                (crate::sealed::WRAP.to_owned(), "00".to_owned()),
+            ]),
+            content: chunks(&devices.host, &[sequence as u8]),
+        })
+        .collect();
+    Op::PublishPersonal {
+        path: PATH.into(),
+        epoch: 0,
+        sequence,
+        mode,
+        changes,
+    }
+}
+
+fn page(devices: &Devices, since: u64, after: Option<Vec<u8>>) -> PageResponse<PersonalUpdate> {
+    let ctx = devices.host.query(ada().signed(LAPTOP.to_vec(), Some(1)));
+    let query = Query::PersonalUpdates {
+        path: PATH.into(),
+        since,
+        page: PageRequest::resume(after, 1),
+    };
+    let Reply::PersonalUpdates(page) = Files::query(&ctx, query).unwrap() else {
+        panic!()
+    };
+    page
+}
+
+#[test]
+fn a_page_boundary_does_not_skip_the_rest_of_a_snapshot() {
+    let devices = Devices::new();
+    devices
+        .run(
+            LAPTOP,
+            publish(&devices, 1, WriteMode::Initial, &[ID, OTHER]),
+        )
+        .unwrap();
+    let first = page(&devices, 0, None);
+    let stamp = first.items[0].seq;
+    let rest = page(&devices, 0, Some(first.next.unwrap()));
+    assert!(rest.next.is_none());
+    assert_ne!(first.items[0].path, rest.items[0].path);
+    assert_eq!(rest.items[0].seq, stamp);
+    assert!(page(&devices, stamp, None).items.is_empty());
+    assert!(
+        devices
+            .run(LAPTOP, publish(&devices, 3, WriteMode::Edit, &[ID]))
+            .is_err()
+    );
+    let write = publish(&devices, 2, WriteMode::Edit, &[ID]);
+    devices.run(LAPTOP, write.clone()).unwrap();
+    let now = page(&devices, stamp, None);
+    assert!(now.next.is_none());
+    assert_eq!(now.items[0].path, format!("{PATH}/{ID}"));
+    assert!(now.items[0].entry.is_some());
+    devices.run(LAPTOP, write).unwrap();
+    assert!(page(&devices, now.items[0].seq, None).items.is_empty());
+    let first = page(&devices, 0, None);
+    assert_eq!(first.items[0].path, format!("{PATH}/{OTHER}"));
+}
+
+#[test]
+fn deletion_beats_first_import_from_a_late_device_but_not_a_new_edit() {
+    let devices = Devices::new();
+    devices
+        .run(LAPTOP, publish(&devices, 1, WriteMode::Edit, &[ID]))
+        .unwrap();
+    let first = page(&devices, 0, None);
+    let path = format!("{PATH}/{ID}");
+    let remove = Op::SealedCommit {
+        folder: PATH.into(),
+        epoch: 0,
+        base: head(&devices.host),
+        message: String::new(),
+        changes: vec![Change::Remove { path: path.clone() }],
+    };
+    devices.run(LAPTOP, remove).unwrap();
+    let grant = devices.request(Kem::MlKem768);
+    devices.run(LAPTOP, grant).unwrap();
+    devices
+        .run(
+            PHONE,
+            publish(&devices, 1, WriteMode::Initial, &[ID, OTHER]),
+        )
+        .unwrap();
+    let deleted = page(&devices, first.items[0].seq, None);
+    assert!(deleted.items[0].entry.is_none());
+    assert_eq!(deleted.items[0].path, path);
+    let added = page(&devices, first.items[0].seq, deleted.next);
+    assert_eq!(added.items[0].path, format!("{PATH}/{OTHER}"));
+    devices
+        .run(PHONE, publish(&devices, 2, WriteMode::Edit, &[ID]))
+        .unwrap();
+    let replacement = page(&devices, added.items[0].seq, None);
+    assert_eq!(replacement.items[0].path, path);
+    assert!(replacement.items[0].entry.is_some());
+    let applied = Query::PersonalApplied {
+        path: PATH.into(),
+        device: delivery::Admission {
+            signer: PHONE.into(),
+            generation: 1,
+        },
+    };
+    assert_eq!(
+        ask(&devices.host, applied).unwrap(),
+        Reply::PersonalApplied(2)
+    );
+}

@@ -11,7 +11,8 @@ use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::sealed::index::{self, Hit};
+use crate::sealed::index::Hit;
+use crate::sealed::{Protection, Ready};
 use crate::sealing::{Device, Stands};
 use crate::state::{Route, name_of};
 use crate::{Cx, Files, words};
@@ -124,28 +125,24 @@ async fn search(
     asked: String,
 ) -> Result<Searched, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = crate::sealed::state(&host, &folder)
+    let sealed = Protection::at(&host, Some(device.me), &folder)
         .await?
+        .filter(|seal| seal.folder() == folder)
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
-    let held = crate::sealed::ready(&host, &device.slot, device.me).await?;
-    if sealed.sealed.layout == Layout::Company {
-        let node = node_of(&host, &sealed).await?;
+    let ready = sealed.prepare(&host, Some(&device)).await?;
+    if let Ready::Group(state, _, held) = &ready
+        && state.sealed.layout == Layout::Company
+    {
+        let node = node_of(&host, state).await?;
         let node = node.ok_or_else(|| refused(words::NO_NODE))?;
-        let hits = asked_node(&host, &held, &device, &sealed.folder, node, asked).await?;
+        let hits = asked_node(&host, held, &device, &folder, node, asked).await?;
         return Ok(Searched {
             hits,
             on_node: true,
         });
     }
-    let writing = crate::sealing::opened(&host, &held, &device, &sealed)
-        .await?
-        .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
-    let mut index = index::load(&host, &held, &sealed.folder).await?;
-    if index.bring_up(&host, &*writing).await? {
-        index::keep(&host, &held, &sealed.folder, &index).await?;
-    }
     Ok(Searched {
-        hits: index.find(&asked),
+        hits: ready.search(&host, &asked).await?,
         on_node: false,
     })
 }

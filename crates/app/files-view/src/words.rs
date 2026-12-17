@@ -381,6 +381,9 @@ pub const SEALED_UNPUBLISHED: &str = "This device can't open sealed folders yet"
 pub const SEALED_UNPUBLISHED_CAPTION: &str =
     "Set it up once: your key signs this device's sealed-folder key.";
 pub const SEALED_SET_UP_VERB: &str = "Set up this device";
+pub const PERSONAL_WAITING: &str = "Waiting for the folder key";
+pub const PERSONAL_WAITING_CAPTION: &str =
+    "Open Ducktape on a device that has your personal files.";
 pub const SEALED_WAITING: &str = "Waiting for a reader to add this device";
 pub const SEALED_WAITING_CAPTION: &str =
     "Once another reader's device opens this folder, it adds yours.";

@@ -1,6 +1,7 @@
 //! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened, what
 //! was pushed to them and what arrived in the workspace; then Workspace, the network's one hierarchy
 //! with Ungrouped below, or Resources, every program on the rail and its list. A row opens its item.
+mod desk;
 mod model;
 mod notifier;
 mod render;
@@ -42,6 +43,12 @@ use workspace::{Held, Holder, Landing};
 pub struct Sidebar {
     #[serde(skip)]
     rows: Rows,
+    #[serde(skip)]
+    desk: desk::Desk,
+    #[serde(skip)]
+    preferences: view::store::Preferences,
+    #[serde(skip)]
+    reading: desk::Reading,
     #[serde(default)]
     mode: Mode,
     #[serde(default)]
@@ -61,7 +68,7 @@ pub struct Sidebar {
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
-    signer: Option<String>,
+    seat: Option<(String, Option<u64>)>,
     #[serde(skip)]
     reads: u64,
     #[serde(skip)]
@@ -368,8 +375,7 @@ impl View for Sidebar {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
-                view.chain = session.chain_id;
-                view.seated(session.signer, cx);
+                view.seated(session, cx);
                 view.offer_findable(cx);
                 cx.notify();
             }
@@ -469,25 +475,48 @@ impl View for Sidebar {
 }
 
 impl Sidebar {
-    fn seated(&mut self, signer: String, cx: &mut Context<Self>) {
-        let moved = self.signer.as_ref().is_some_and(|read| *read != signer);
-        self.signer = Some(signer);
-        if moved {
-            self.loaded = false;
-            self.shaped(Shape::default(), cx);
-            self.read_store(cx);
+    fn seated(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {
+        let seat = (session.signer, session.account);
+        let previous = self.seat.replace(seat.clone());
+        let network_changed = self.chain != session.chain_id;
+        self.chain = session.chain_id;
+        let Some(previous) = previous else {
+            return;
+        };
+        let resolving = !previous.0.is_empty() && previous.1.is_none();
+        let same_key = !network_changed && previous.0 == seat.0;
+        let same = same_key && (previous.1 == seat.1 || resolving);
+        if same {
+            return;
         }
+        self.loaded = false;
+        self.rows.open.clear();
+        self.rows.handled.clear();
+        self.rows.arrived = None;
+        self.early.clear();
+        self.arrivals = Live::default();
+        self.unread = None;
+        let new_owner = network_changed || previous.1 != seat.1;
+        if new_owner {
+            self.rows.heard_unread(&SlotUnread::default());
+            self.entry_titles.clear();
+            self.item_asks.clear();
+            self.ended.clear();
+        }
+        if network_changed {
+            self.rows = Rows::default();
+            self.judging.clear();
+        }
+        self.shaped(Shape::default(), cx);
+        self.desk = desk::Desk::default();
+        self.read_store(cx);
     }
 
-    fn read_store(&mut self, cx: &mut Context<Self>) {
-        self.reads += 1;
+    fn read_shape(&mut self, cx: &mut Context<Self>) {
         let read = self.reads;
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let shape = Shape::read(&store).await;
-            let open = kept_under::<OpenItem>(&store, OPEN).await;
-            let handled = kept_under::<u64>(&store, PUSHED).await;
-            let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -502,6 +531,22 @@ impl Sidebar {
                     Read::Nothing => view.shape().keep(&store),
                     Read::Refused => {}
                 }
+            });
+        })
+        .detach();
+    }
+
+    fn read_local(&mut self, cx: &mut Context<Self>) {
+        let read = self.reads;
+        let store = cx.store();
+        cx.spawn(async move |this, cx| {
+            let open = kept_under::<OpenItem>(&store, OPEN).await;
+            let handled = kept_under::<u64>(&store, PUSHED).await;
+            let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
+            let _ = this.update(cx, |view, cx| {
+                if view.reads != read {
+                    return;
+                }
                 view.rows.open = open;
                 view.rows.handled = handled;
                 view.rows.arrived = arrived;
@@ -515,6 +560,15 @@ impl Sidebar {
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.sharing() {
+            if self.desk_changed(&key, cx) {
+                return;
+            }
+            if key.starts_with(OPEN) {
+                return;
+            }
+        }
+        let read = self.reads;
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let kept = match key.as_str() {
@@ -526,6 +580,9 @@ impl Sidebar {
                 _ => return,
             };
             let _ = this.update(cx, |view, cx| {
+                if view.reads != read {
+                    return;
+                }
                 view.rows.kept(&key, kept);
                 view.ask_titles(cx);
                 view.settle_items(cx);
@@ -603,14 +660,22 @@ impl Sidebar {
             return;
         }
         let store = cx.store();
-        for (key, item) in &writes.open {
-            store.set(key, item);
+        if self.sharing() {
+            let edits = self.desk.edits(&self.rows, &writes);
+            self.store_desk(edits, cx);
+        } else {
+            for (key, item) in &writes.open {
+                store.set(key, item);
+            }
         }
         for (key, posted) in &writes.handled {
             store.set(key, posted);
         }
         for key in &writes.dropped {
-            store.remove(key);
+            let shared = self.sharing() && key.starts_with(OPEN);
+            if !shared {
+                store.remove(key);
+            }
         }
         if let Some(point) = writes.arrived {
             store.set(ARRIVED, &point);
@@ -1420,8 +1485,15 @@ impl Sidebar {
         cx.notify();
         match (drag.held, drag.onto) {
             (Holding::Row(key), Some(Onto::Row(row))) => {
-                let writes = self.rows.placed(&key, &row);
-                self.write(writes, cx);
+                if self.sharing() {
+                    let edits = self.desk.place(&mut self.rows, &key, &row);
+                    self.store_desk(edits, cx);
+                    self.offer_findable(cx);
+                    cx.notify();
+                } else {
+                    let writes = self.rows.placed(&key, &row);
+                    self.write(writes, cx);
+                }
             }
             (held, Some(Onto::Land(landing))) => self.landed(held, landing, cx),
             _ => {}

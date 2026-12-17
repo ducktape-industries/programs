@@ -1279,6 +1279,36 @@ fn a_key_seated_after_the_sidebar_opened_reads_that_keys_rows() {
 }
 
 #[test]
+fn resolving_the_seated_key_keeps_its_openings_but_replacing_the_account_drops_them() {
+    use view::methods::{HostSession, Session};
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    let sidebar = cx.open::<Sidebar>();
+    let seat = |account| Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        signer: "aa01".into(),
+        account,
+        ..Session::default()
+    };
+    cx.run_until_parked();
+    session.send(seat(None));
+    cx.run_until_parked();
+    cx.update(&sidebar, |view, _, cx| {
+        view.loaded = false;
+        view.opened(opened(0, "pages", "7", "Spec"), false, cx);
+    });
+    session.send(seat(Some(1)));
+    cx.run_until_parked();
+    assert_eq!(sidebar.read(|view| view.early.len()), 1);
+    session.send(seat(Some(2)));
+    cx.run_until_parked();
+    assert!(sidebar.read(|view| view.early.is_empty()));
+    assert!(sidebar.read(|view| view.rows.open.is_empty()));
+}
+
+#[test]
 fn the_plus_menu_offers_what_the_views_make_and_asks_the_slot_to_make_it() {
     use view::methods::{Creatable, Creatables, Created, SlotCreate, WatchSlotCreatables};
     let chat = Creatable {
@@ -3022,5 +3052,36 @@ fn a_shape_the_store_could_not_read_is_neither_applied_nor_written_over() {
         again.host().kept::<Mode>("shape/mode"),
         Some(Mode::Resources),
         "a refused read keeps the stored way as it was"
+    );
+}
+
+#[test]
+fn a_sidebar_sharing_its_desk_still_reads_back_this_devices_shape() {
+    use view::methods::{StorePersonal, StoreScan};
+    let personal = |cx: &TestAppContext| {
+        cx.host().handle::<StorePersonal>(|_| Ok(()));
+        cx.host().handle::<StoreScan>(|_| Ok((Vec::new(), None)));
+    };
+    let tree = Rc::new(Tree::default());
+    let mut first = TestAppContext::new();
+    workspace_host(&first, &tree);
+    personal(&first);
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    first.simulate_click("mode-resources");
+    first.run_until_parked();
+    assert_eq!(
+        first.host().kept::<Mode>("shape/mode"),
+        Some(Mode::Resources),
+        "the way picked stays in this device's store"
+    );
+
+    let mut again = on_the_same_device(&first, &tree);
+    personal(&again);
+    let view = again.open::<Sidebar>();
+    again.run_until_parked();
+    assert!(
+        view.read(|sidebar| sidebar.mode == Mode::Resources),
+        "a sidebar whose Desk is personal comes back the way this device left it"
     );
 }

@@ -52,6 +52,25 @@
       }
     ],
     [
+      "Admission",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "signer",
+                "Vec<u8>"
+              ],
+              [
+                "generation",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BTreeMap<String, String>",
       {
         "sequence": {
@@ -419,6 +438,25 @@
       }
     ],
     [
+      "Envelope",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "encapsulation",
+                "Vec<u8>"
+              ],
+              [
+                "wrapped",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Fold",
       {
         "enum": {
@@ -451,6 +489,44 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FolderKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "verifier",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Grant",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "Request"
+              ],
+              [
+                "envelope",
+                "Envelope"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -835,6 +911,31 @@
               17,
               "IndexExtensions",
               "Op__IndexExtensions"
+            ],
+            [
+              18,
+              "SealPersonal",
+              "Op__SealPersonal"
+            ],
+            [
+              19,
+              "RequestFolderKey",
+              "Op__RequestFolderKey"
+            ],
+            [
+              20,
+              "DeliverFolderKeys",
+              "Op__DeliverFolderKeys"
+            ],
+            [
+              21,
+              "RotateFolderKey",
+              "Op__RotateFolderKey"
+            ],
+            [
+              22,
+              "PublishPersonal",
+              "Op__PublishPersonal"
             ]
           ]
         }
@@ -907,6 +1008,29 @@
               [
                 "chain",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DeliverFolderKeys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "answers",
+                "Vec<Grant>"
               ]
             ]
           }
@@ -1020,6 +1144,37 @@
       }
     ],
     [
+      "Op__PublishPersonal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sequence",
+                "u64"
+              ],
+              [
+                "mode",
+                "WriteMode"
+              ],
+              [
+                "changes",
+                "Vec<Change>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Rejoin",
       {
         "struct": {
@@ -1028,6 +1183,48 @@
               [
                 "path",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RequestFolderKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "recipient",
+                "Recipient"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RotateFolderKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "change",
+                "Rotation"
               ]
             ]
           }
@@ -1059,6 +1256,25 @@
               [
                 "layout",
                 "Layout"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SealPersonal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "key",
+                "FolderKey"
               ]
             ]
           }
@@ -1212,6 +1428,26 @@
       }
     ],
     [
+      "Option<Grant>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Grant"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Leaf>",
       {
         "enum": {
@@ -1312,6 +1548,26 @@
       }
     ],
     [
+      "Option<Request>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Request"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<SealedState>",
       {
         "enum": {
@@ -1346,6 +1602,26 @@
               1,
               "Some",
               "SnapshotRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<State>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "State"
             ]
           ]
         }
@@ -1622,6 +1898,29 @@
       }
     ],
     [
+      "PageResponse<PersonalUpdate>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PersonalUpdate>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PinRow>",
       {
         "struct": {
@@ -1634,6 +1933,29 @@
               [
                 "items",
                 "Vec<PinRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Request>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Request>"
               ],
               [
                 "next",
@@ -1732,6 +2054,52 @@
               [
                 "patterns",
                 "Vec<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Personal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "verifier",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PersonalUpdate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "entry",
+                "Option<EntryInfo>"
               ]
             ]
           }
@@ -2064,6 +2432,41 @@
               25,
               "FindByExtension",
               "Query__FindByExtension"
+            ],
+            [
+              26,
+              "PersonalFolder",
+              "Query__PersonalFolder"
+            ],
+            [
+              27,
+              "PersonalOf",
+              "Query__PersonalOf"
+            ],
+            [
+              28,
+              "FolderRequest",
+              "Query__FolderRequest"
+            ],
+            [
+              29,
+              "FolderRequests",
+              "Query__FolderRequests"
+            ],
+            [
+              30,
+              "FolderGrant",
+              "Query__FolderGrant"
+            ],
+            [
+              31,
+              "PersonalUpdates",
+              "Query__PersonalUpdates"
+            ],
+            [
+              32,
+              "PersonalApplied",
+              "Query__PersonalApplied"
             ]
           ]
         }
@@ -2174,6 +2577,75 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FolderGrant",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "signer",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FolderRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "signer",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FolderRequests",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2430,6 +2902,78 @@
       }
     ],
     [
+      "Query__PersonalApplied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "device",
+                "Admission"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PersonalFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PersonalOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PersonalUpdates",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Pin",
       {
         "struct": {
@@ -2567,6 +3111,25 @@
       }
     ],
     [
+      "Recipient",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "public_key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -2691,6 +3254,36 @@
               23,
               "Lost",
               "Reply__Lost"
+            ],
+            [
+              24,
+              "PersonalFolder",
+              "Reply__PersonalFolder"
+            ],
+            [
+              25,
+              "FolderRequests",
+              "Reply__FolderRequests"
+            ],
+            [
+              26,
+              "FolderGrant",
+              "Reply__FolderGrant"
+            ],
+            [
+              27,
+              "PersonalUpdates",
+              "Reply__PersonalUpdates"
+            ],
+            [
+              28,
+              "PersonalApplied",
+              "Reply__PersonalApplied"
+            ],
+            [
+              29,
+              "FolderRequest",
+              "Reply__FolderRequest"
             ]
           ]
         }
@@ -2739,6 +3332,42 @@
           "fields": {
             "unnamed_fields": [
               "Vec<DiffEntry>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FolderGrant",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Grant>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FolderRequest",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Request>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FolderRequests",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Request>"
             ]
           }
         }
@@ -2917,6 +3546,42 @@
       }
     ],
     [
+      "Reply__PersonalApplied",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PersonalFolder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<State>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PersonalUpdates",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PersonalUpdate>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Pin",
       {
         "struct": {
@@ -3027,6 +3692,37 @@
       }
     ],
     [
+      "Request",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "device",
+                "Admission"
+              ],
+              [
+                "recipient",
+                "Recipient"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -3055,6 +3751,41 @@
               [
                 "IndexExtensions",
                 "bool"
+              ],
+              [
+                "SealPersonal",
+                "BlobId"
+              ],
+              [
+                "PublishPersonal",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rotation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "verifier",
+                "Vec<u8>"
+              ],
+              [
+                "chain",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
+              ],
+              [
+                "next_proof",
+                "Vec<u8>"
               ]
             ]
           }
@@ -3156,6 +3887,29 @@
               [
                 "message",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "State",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "personal",
+                "Personal"
+              ],
+              [
+                "rotation_needed",
+                "bool"
               ]
             ]
           }
@@ -3267,6 +4021,19 @@
       }
     ],
     [
+      "Vec<Grant>",
+      {
+        "sequence": {
+          "elements": "Grant",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Hit>",
       {
         "sequence": {
@@ -3345,10 +4112,36 @@
       }
     ],
     [
+      "Vec<PersonalUpdate>",
+      {
+        "sequence": {
+          "elements": "PersonalUpdate",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<PinRow>",
       {
         "sequence": {
           "elements": "PinRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Request>",
+      {
+        "sequence": {
+          "elements": "Request",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3445,6 +4238,42 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "WriteMode",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Initial",
+              "WriteMode__Initial"
+            ],
+            [
+              1,
+              "Edit",
+              "WriteMode__Edit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WriteMode__Edit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WriteMode__Initial",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

@@ -18,6 +18,11 @@ impl Conversation {
             Err(refusal) => cx.log_refused("this device's key", &refusal),
         })
         .detach();
+        cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
+            Ok(key) => chat.preference_changed(&key, cx),
+            Err(error) => cx.log_refused("emoji setting changes", &error),
+        })
+        .detach();
         cx.follow::<HostSession>((), |chat, props, cx| match props {
             Ok(next) => chat.session_changed(next, cx),
             Err(refusal) => {

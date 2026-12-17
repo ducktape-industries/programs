@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use ::program::{AccountNumber, Error, Origin, Principal, QueryCtx, unexpected_reply};
 
 use crate::paths::{join, segments};
-use crate::state::{DIFFS, SEALED};
+use crate::sealed::Seal;
+use crate::state::DIFFS;
 use crate::{SealedFolder, SnapshotRow};
 
 pub(crate) struct Sight<'a> {
@@ -49,8 +50,9 @@ impl<'a> Sight<'a> {
         if let Some(hidden) = self.folders.borrow().get(path) {
             return Ok(*hidden);
         }
-        let hidden = match SEALED.get(self.ctx, &path.to_owned())? {
-            Some(sealed) => !self.admits(&sealed)?,
+        let hidden = match crate::sealed::at(self.ctx, path)? {
+            Some(Seal::Mls(sealed)) => !self.admits(&sealed)?,
+            Some(Seal::Personal(folder)) => self.reader()? != Some(folder.account),
             None => false,
         };
         self.folders.borrow_mut().insert(path.to_owned(), hidden);

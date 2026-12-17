@@ -8,19 +8,10 @@ use policy_view::item;
 use view::prelude::*;
 
 use crate::policies::guard_item;
+use crate::sealed::Protection;
 use crate::sealing::Device;
 use crate::state::{Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot};
 use view::file_preview::{Shows, drawn_format};
-
-async fn sealed_at(host: &Host, path: &str) -> Result<Option<files::SealedState>, Error> {
-    if path == ROOT {
-        return Ok(None);
-    }
-    host.query(files::ask::Sealed {
-        path: path.to_owned(),
-    })
-    .await
-}
 
 pub(crate) async fn folder(
     host: Host,
@@ -28,9 +19,9 @@ pub(crate) async fn folder(
     reader: Option<u64>,
     device: Option<Device>,
 ) -> Result<Folder, Error> {
-    if let Some(sealed) = sealed_at(&host, &path).await? {
+    if let Some(sealed) = Protection::at(&host, reader, &path).await? {
         let listed = crate::sealing::folder(&host, device.as_ref(), &sealed, &path).await?;
-        let guard = guard(&host, &sealed.folder, reader).await?;
+        let guard = guard(&host, sealed.folder(), reader).await?;
         return Ok(Folder {
             path,
             snapshot: listed.snapshot,
@@ -130,7 +121,7 @@ pub(crate) async fn file(
     device: Option<Device>,
     shows: Shows,
 ) -> Result<Opened, Error> {
-    if let Some(sealed) = sealed_at(&host, &path).await? {
+    if let Some(sealed) = Protection::at(&host, reader, &path).await? {
         return sealed_file(&host, path, reader, device, &sealed, shows).await;
     }
     open_file(&host, &path, reader, kept, shows).await
@@ -141,7 +132,7 @@ async fn sealed_file(
     path: String,
     reader: Option<u64>,
     device: Option<Device>,
-    sealed: &files::SealedState,
+    sealed: &Protection,
     shows: Shows,
 ) -> Result<Opened, Error> {
     let found = crate::sealing::file(host, device.as_ref(), sealed, &path, PREVIEW).await?;
@@ -150,7 +141,7 @@ async fn sealed_file(
         None => (None, None, Vec::new(), true),
     };
     let guard = match entry {
-        Some(_) => guard(host, &sealed.folder, reader).await?,
+        Some(_) => guard(host, sealed.folder(), reader).await?,
         None => None,
     };
     let picture = drawn_format(&bytes, shows)

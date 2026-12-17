@@ -1079,6 +1079,42 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<NotifyNeeds>(Needs::default(), ()),
         exchange::<StoreChanges>((), "reads/alice".into()),
         exchange::<StoreList>("rooms/".into(), vec!["rooms/collapsed".into()]),
+        exchange::<methods::StorePersonal>(
+            methods::PersonalCall::Open(vec![
+                methods::PersonalField {
+                    name: methods::PersonalName::Key("tone".into()),
+                    value: methods::PersonalType::Number,
+                },
+                methods::PersonalField {
+                    name: methods::PersonalName::Children("fold/".into()),
+                    value: methods::PersonalType::Flag,
+                },
+                methods::PersonalField {
+                    name: methods::PersonalName::Key("name".into()),
+                    value: methods::PersonalType::Text,
+                },
+                methods::PersonalField {
+                    name: methods::PersonalName::Key("emoji".into()),
+                    value: methods::PersonalType::TextList,
+                },
+            ]),
+            (),
+        ),
+        exchange::<methods::StorePersonal>(
+            methods::PersonalCall::Import(vec![("fold/1".into(), vec![1])]),
+            (),
+        ),
+        exchange::<methods::StorePersonal>(
+            methods::PersonalCall::Edit(vec![
+                ("fold/1".into(), None),
+                ("fold/2".into(), Some(vec![1])),
+            ]),
+            (),
+        ),
+        exchange::<methods::StoreScan>(
+            ("fold/".into(), Some("fold/1".into()), 1),
+            (vec![("fold/2".into(), vec![1])], Some("fold/2".into())),
+        ),
         exchange::<methods::StoreTurn>("mls/state".into(), ()),
         exchange::<methods::NotifySealed>(
             methods::NoticeAbout {

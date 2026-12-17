@@ -393,3 +393,50 @@ fn the_phone_lists_the_same_workspace_folders() {
         Some(false)
     );
 }
+
+#[test]
+fn another_device_can_close_a_folder_and_one_click_edits_only_that_folder() {
+    use methods::{PersonalCall, StoreChanges, StorePersonal, StoreScan};
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let closed = Rc::new(Cell::new(false));
+    let other = closed.clone();
+    let (mut cx, pane) = desk_with(&[], move |cx| {
+        workspace(cx);
+        let local = other.clone();
+        cx.host().handle::<StorePersonal>(move |call| {
+            if let PersonalCall::Edit(values) = call {
+                assert_eq!(values, vec![("closed/1".into(), Some(vec![0]))]);
+                local.set(false);
+            }
+            Ok(())
+        });
+        cx.host().handle::<StoreScan>(move |(prefix, after, _)| {
+            assert_eq!(prefix, "closed/");
+            assert!(after.is_none());
+            let value = methods::encode(&other.get());
+            Ok((vec![("closed/1".into(), value)], None))
+        });
+    });
+    let edits = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<StorePersonal>()
+            .into_iter()
+            .filter(|call| matches!(call, PersonalCall::Edit(_)))
+            .count()
+    };
+    assert_eq!(edits(&cx), 0);
+    let scans = cx.host().requests::<StoreScan>().len();
+    cx.host().keep("closed/1", &true);
+    closed.set(true);
+    cx.host().stream::<StoreChanges>().send("closed/1".into());
+    cx.run_until_parked();
+    assert!(pane.read(|chat| chat.folded.contains(&1)));
+    assert_eq!(edits(&cx), 0);
+    cx.simulate_click("chat-sidebar-folder-1");
+    cx.run_until_parked();
+    assert_eq!(edits(&cx), 1);
+    assert!(pane.read(|chat| chat.folded.is_empty()));
+    assert_eq!(cx.host().requests::<StoreScan>().len(), scans);
+    assert_eq!(kept(&cx), None);
+}

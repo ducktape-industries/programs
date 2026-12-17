@@ -46,6 +46,10 @@ impl Faces {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Chat {
     #[serde(skip)]
+    pub(crate) preferences: view::store::Preferences,
+    #[serde(skip)]
+    pub(crate) preference_reads: Option<BTreeMap<String, view::Task<()>>>,
+    #[serde(skip)]
     pub(crate) huddles: crate::huddles::Huddles,
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,

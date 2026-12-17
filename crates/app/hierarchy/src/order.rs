@@ -1,7 +1,7 @@
 //! Where a row goes among its siblings: a position strictly between two others, as bytes that never
 //! end in 0, so placing a row writes that row alone and never renumbers its siblings.
 
-pub(crate) fn between(low: &[u8], high: Option<&[u8]>) -> Vec<u8> {
+pub fn between(low: &[u8], high: Option<&[u8]>) -> Vec<u8> {
     let mut position = Vec::new();
     let mut high = high;
     let mut index = 0;

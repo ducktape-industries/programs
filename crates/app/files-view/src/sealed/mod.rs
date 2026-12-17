@@ -1,6 +1,10 @@
 //! Sealed folders on this device (J-997): the read side is files-sealed's, over this view's host;
 //! here, each folder sealed and committed, and the names and bytes written below it sealed only
 //! here.
+mod access;
+
+pub(crate) use access::{Personal, Protection, Ready};
+
 use std::collections::BTreeMap;
 use std::ops::Deref;
 
@@ -166,9 +170,7 @@ impl Writing<'_> {
         let wrap = crypt
             .wrap(&self.key, nonce()?, self.epoch, id, dek)
             .ok_or_else(|| fault("could not wrap a file's key"))?;
-        let sealed = crypt
-            .seal_name(&self.names, nonce()?, id, name)
-            .ok_or_else(|| fault("could not seal a name"))?;
+        let sealed = self.seal_name(id, name)?;
         Ok(BTreeMap::from([
             (files::sealed::EPOCH.to_owned(), self.epoch.to_string()),
             (files::sealed::WRAP.to_owned(), wrap),
