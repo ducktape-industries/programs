@@ -130,23 +130,28 @@ impl Desk {
         let mut edits = Edits::new();
         let mut last = self.ranks.values().max().cloned().unwrap_or_default();
         for (key, row) in &writes.open {
+            let replaced = writes.dropped.iter().find(|old| {
+                rows.open
+                    .get(*old)
+                    .is_some_and(|old| old.place == row.place)
+            });
+            let mut taken = replaced.and_then(|old| self.ranks.get(old)).cloned();
+            if let Some(position) = &mut taken {
+                named(position, key);
+            }
             match rows.open.get(key) {
-                Some(old) if old.favourite != row.favourite => {
-                    edits.insert(field(STAR, key), Some(methods::encode(&row.favourite)));
+                Some(old) => {
+                    if old.favourite != row.favourite {
+                        edits.insert(field(STAR, key), Some(methods::encode(&row.favourite)));
+                    }
+                    if let Some(position) = taken.filter(|_| old.place != row.place) {
+                        edits.insert(field(ORDER, key), Some(ordered(&position)));
+                        self.ranks.insert(key.clone(), position);
+                    }
                 }
-                Some(_) => {}
                 None => {
-                    let replaced = writes.dropped.iter().find(|old| {
-                        rows.open
-                            .get(*old)
-                            .is_some_and(|old| old.place == row.place)
-                    });
-                    let position = match replaced.and_then(|old| self.ranks.get(old)) {
-                        Some(old) => {
-                            let mut position = old.clone();
-                            named(&mut position, key);
-                            position
-                        }
+                    let position = match taken {
+                        Some(position) => position,
                         None => {
                             last = hierarchy::between(&last, None);
                             named(&mut last, key);
@@ -271,6 +276,7 @@ impl crate::Sidebar {
         let read = self.reads;
         let store = cx.store();
         let opening = !self.loaded;
+        let host = cx.host().clone();
         let settings = async move {
             let local = if opening {
                 let handled = store.scan::<u64>(crate::PUSHED).await?;
@@ -279,7 +285,9 @@ impl crate::Sidebar {
             } else {
                 None
             };
-            Ok::<_, Error>((Loaded::read(&store).await?, local))
+            let loaded = Loaded::read(&store).await?;
+            let now = current_ids(&host, &loaded.open).await;
+            Ok::<_, Error>((loaded, local, now))
         };
         cx.land(settings, move |view, result, cx| {
             if view.reads != read {
@@ -290,7 +298,7 @@ impl crate::Sidebar {
                 view.reload_desk(cx);
                 return;
             }
-            let (loaded, local) = match result {
+            let (loaded, local, now) = match result {
                 Ok(loaded) => loaded,
                 Err(error) => return cx.log_refused("reading personal Desk", &error),
             };
@@ -302,10 +310,14 @@ impl crate::Sidebar {
                     item.title.clone_from(title);
                 }
             }
+            let first = local.is_some();
             if let Some((handled, arrived)) = local {
                 view.rows.handled = handled;
                 view.rows.arrived = arrived;
                 view.loaded = true;
+            }
+            view.fold_renamed(now, cx);
+            if first {
                 view.settle(cx);
             }
             view.settle_items(cx);
@@ -314,6 +326,20 @@ impl crate::Sidebar {
             cx.notify();
         })
         .detach();
+    }
+
+    pub(super) fn fold_renamed(
+        &mut self,
+        now: Result<BTreeMap<String, String>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match now {
+            Ok(now) => {
+                let writes = self.rows.renamed(&now);
+                self.write(writes, cx);
+            }
+            Err(error) => cx.log_refused("reading Desk's program ids", &error),
+        }
     }
 
     pub(super) fn store_desk(&mut self, edits: Edits, cx: &mut Context<Self>) {
@@ -334,6 +360,22 @@ impl crate::Sidebar {
     pub(super) fn sharing(&self) -> bool {
         self.preferences.mode() == store::Sharing::Personal
     }
+}
+
+pub(super) async fn current_ids(
+    host: &Host,
+    rows: &BTreeMap<String, OpenItem>,
+) -> Result<BTreeMap<String, String>, Error> {
+    let programs: std::collections::BTreeSet<&String> =
+        rows.values().map(|row| &row.program).collect();
+    let mut names = view::renamed::Names::default();
+    let mut now = BTreeMap::new();
+    for program in programs {
+        if let Some(current) = names.now(host, program).await? {
+            now.insert(program.clone(), current);
+        }
+    }
+    Ok(now)
 }
 
 #[cfg(test)]

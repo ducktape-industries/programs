@@ -539,10 +539,12 @@ impl Sidebar {
     fn read_local(&mut self, cx: &mut Context<Self>) {
         let read = self.reads;
         let store = cx.store();
+        let host = cx.host().clone();
         cx.spawn(async move |this, cx| {
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
             let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
+            let now = desk::current_ids(&host, &open).await;
             let _ = this.update(cx, |view, cx| {
                 if view.reads != read {
                     return;
@@ -551,6 +553,7 @@ impl Sidebar {
                 view.rows.handled = handled;
                 view.rows.arrived = arrived;
                 view.loaded = true;
+                view.fold_renamed(now, cx);
                 view.settle(cx);
                 view.ask_titles(cx);
                 view.settle_items(cx);

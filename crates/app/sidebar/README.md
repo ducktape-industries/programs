@@ -106,6 +106,16 @@ address of such a program lists no row until the notifier has answered, then the
 it belongs to, and that row carries the notice's dot. Rows of a program `slot.itemed` does not
 name stay as they were written.
 
+A row is kept under the id its program runs under now, which the programs role owns: a stored
+row names the program it was opened under, and a program renamed since (chat to
+`ducktape-industries/chat`) would otherwise leave one item two rows. Each time rows load from
+either store, and before the openings that arrived while loading are taken in, Desk asks
+`view::renamed::Names::now` afresh for each program they name (a rename can land while the app
+runs, so no answer is kept past one load). A row under a former id folds into the same item's row
+under the current id: that row keeps its title, takes the earlier place of the two with that row's
+rank, and is starred if either was; where there was none the folded row moves there with its place
+and rank, and its `pushed/` mark moves with it.
+
 On a host with `store.personal`, Desk declares three independent fields per item: `desk/row/`
 (membership and its initial title), `desk/star/` and `desk/order/`, each followed by the encoded
 program and item. Only membership introduces a row. Dragging changes just that row's relative

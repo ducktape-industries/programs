@@ -17,7 +17,7 @@ impl Names {
         Ok(one.is_some() && one == other)
     }
 
-    async fn now(&mut self, host: &Host, program: &str) -> Result<Option<String>, Error> {
+    pub async fn now(&mut self, host: &Host, program: &str) -> Result<Option<String>, Error> {
         if let Some(read) = self.0.get(program) {
             return Ok(read.clone());
         }

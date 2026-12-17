@@ -575,6 +575,14 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
                 }],
                 views: Vec::new(),
             },
+            programs::Query::Program(program) => programs::Reply::Program {
+                height: 10,
+                entry: Some(programs::Entry {
+                    program,
+                    code: BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }),
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -3084,4 +3092,60 @@ fn a_sidebar_sharing_its_desk_still_reads_back_this_devices_shape() {
         view.read(|sidebar| sidebar.mode == Mode::Resources),
         "a sidebar whose Desk is personal comes back the way this device left it"
     );
+}
+
+fn kept_row(program: &str, item: &str, place: u64, favourite: bool) -> (String, OpenItem) {
+    let row = OpenItem {
+        program: program.into(),
+        item: item.into(),
+        title: format!("#{item}"),
+        place,
+        favourite,
+        pushed: false,
+    };
+    (open_key(program, item), row)
+}
+
+fn chat_renamed() -> std::collections::BTreeMap<String, String> {
+    std::collections::BTreeMap::from([
+        ("chat".to_owned(), "ducktape-industries/chat".to_owned()),
+        ("notes".to_owned(), "notes".to_owned()),
+    ])
+}
+
+#[test]
+fn a_row_kept_under_a_programs_former_id_moves_to_the_id_it_runs_under_now() {
+    let mut rows = Rows::default();
+    rows.open.extend([
+        kept_row("chat", "general", 0, true),
+        kept_row("notes", "n1", 1, false),
+    ]);
+    rows.handled.insert(pushed_key("chat", "general"), 7);
+    let writes = rows.renamed(&chat_renamed());
+    applied(&mut rows, writes);
+    let now = "ducktape-industries/chat";
+    assert!(!rows.open.contains_key(&open_key("chat", "general")));
+    let moved = &rows.open[&open_key(now, "general")];
+    assert_eq!(
+        (moved.program.as_str(), moved.place, moved.favourite),
+        (now, 0, true)
+    );
+    assert!(rows.open.contains_key(&open_key("notes", "n1")));
+    assert_eq!(rows.handled.get(&pushed_key(now, "general")), Some(&7));
+    assert!(!rows.handled.contains_key(&pushed_key("chat", "general")));
+    assert!(rows.renamed(&chat_renamed()).is_empty());
+}
+
+#[test]
+fn an_item_kept_under_both_ids_shows_one_row_starred_if_either_was() {
+    let mut rows = Rows::default();
+    rows.open.extend([
+        kept_row("chat", "general", 0, true),
+        kept_row("ducktape-industries/chat", "general", 3, false),
+    ]);
+    let writes = rows.renamed(&chat_renamed());
+    applied(&mut rows, writes);
+    assert_eq!(rows.open.len(), 1);
+    let kept = &rows.open[&open_key("ducktape-industries/chat", "general")];
+    assert_eq!((kept.place, kept.favourite), (0, true));
 }

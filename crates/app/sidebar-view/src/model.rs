@@ -473,6 +473,43 @@ impl Rows {
         }
     }
 
+    pub(crate) fn renamed(&self, now: &BTreeMap<String, String>) -> Writes {
+        let mut writes = Writes::default();
+        let mut folded: BTreeMap<String, OpenItem> = BTreeMap::new();
+        for (key, row) in &self.open {
+            let Some(program) = now.get(&row.program).filter(|now| **now != row.program) else {
+                continue;
+            };
+            let current = open_key(program, &row.item);
+            let held = folded.get(&current).or_else(|| self.open.get(&current));
+            let kept = match held {
+                Some(held) => OpenItem {
+                    favourite: held.favourite | row.favourite,
+                    place: held.place.min(row.place),
+                    ..held.clone()
+                },
+                None => OpenItem {
+                    program: program.clone(),
+                    ..row.clone()
+                },
+            };
+            if held != Some(&kept) {
+                folded.insert(current, kept);
+            }
+            writes.dropped.push(key.clone());
+            let pushed = pushed_key(&row.program, &row.item);
+            if let Some(&posted) = self.handled.get(&pushed) {
+                let moved = pushed_key(program, &row.item);
+                if !self.handled.contains_key(&moved) {
+                    writes.handled.push((moved, posted));
+                }
+                writes.dropped.push(pushed);
+            }
+        }
+        writes.open.extend(folded);
+        writes
+    }
+
     pub(crate) fn shares_a_section(&self, key: &str, other: &str) -> bool {
         let (Some(held), Some(under)) = (self.open.get(key), self.open.get(other)) else {
             return false;

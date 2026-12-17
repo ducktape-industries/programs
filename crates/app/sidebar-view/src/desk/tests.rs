@@ -124,3 +124,44 @@ fn folding_a_starred_address_keeps_the_items_own_rank_and_does_not_replay_the_fo
     rows.open = loaded.open;
     assert!(rows.folded().is_empty());
 }
+
+#[test]
+fn a_row_folded_from_a_former_id_keeps_the_rank_it_was_given() {
+    let renamed = "ducktape-industries/chat";
+    let mut fields = imports(BTreeMap::from([
+        (
+            open_key("chat", "a"),
+            OpenItem {
+                program: "chat".into(),
+                ..row("a")
+            },
+        ),
+        (
+            key("b"),
+            OpenItem {
+                place: 1,
+                ..row("b")
+            },
+        ),
+        (
+            open_key(renamed, "a"),
+            OpenItem {
+                program: renamed.into(),
+                place: 2,
+                ..row("a")
+            },
+        ),
+    ]));
+    let Loaded { mut desk, open } = loaded(fields.clone());
+    let rows = Rows {
+        open,
+        ..Rows::default()
+    };
+    let now = BTreeMap::from([("chat".to_owned(), renamed.to_owned())]);
+    let edits = desk.edits(&rows, &rows.renamed(&now));
+    apply(&mut fields, edits);
+    let result = loaded(fields);
+    assert!(!result.open.contains_key(&open_key("chat", "a")));
+    let a = &result.open[&open_key(renamed, "a")];
+    assert!(a.place < result.open[&key("b")].place);
+}
