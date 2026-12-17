@@ -55,7 +55,7 @@ impl Chat {
             }
             self.listening.clear();
             self.posted.clear();
-            self.seated = None;
+            self.seated = Loadable::Idle;
             self.seated_asked.clear();
             self.listening_asked = false;
             if prev.connected && self.session.connected {
@@ -390,30 +390,27 @@ impl Chat {
         }
         self.seated_asked = asked.clone();
         if asked.is_empty() {
-            self.seated = Some(Default::default());
+            self.seated = Loadable::Ready(Default::default());
             return;
         }
-        let read = crate::queries::seated(cx.host(), me.clone(), asked.clone());
-        cx.land(read, move |chat, read, cx| match read {
-            _ if chat.me().as_ref() != Some(&me) => {}
-            _ if chat.seated_asked != asked => {}
-            Ok(rooms) => {
-                let rooms = Some(rooms.into_iter().collect());
-                if rooms != chat.seated {
-                    chat.seated = rooms;
-                    chat.settle_filed(cx);
-                    cx.notify();
+        let read = crate::queries::seated(cx.host(), me, asked);
+        let read = async move {
+            let rooms = read.await?;
+            Ok(rooms
+                .into_iter()
+                .collect::<std::collections::BTreeSet<String>>())
+        };
+        cx.load_then(
+            self,
+            read,
+            |chat| &mut chat.seated,
+            |chat, cx| {
+                if let Loadable::Failed(refusal) = &chat.seated {
+                    cx.log_refused("the rooms the reader is seated in", refusal);
                 }
-            }
-            Err(refusal) => {
-                if chat.seated.take().is_some() {
-                    chat.settle_filed(cx);
-                    cx.notify();
-                }
-                cx.log_refused("the rooms the reader is seated in", &refusal)
-            }
-        })
-        .detach();
+                chat.settle_filed(cx);
+            },
+        );
     }
 
     /// The network the session is on, by its label (`<label>#<salt>`).

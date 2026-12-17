@@ -204,6 +204,32 @@ fn an_open_list_ask_is_answered_again_as_its_seats_move_until_it_closes() {
 }
 
 #[test]
+fn a_seat_a_block_writes_alone_is_listed_without_a_post() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 1), room("random", "Random", 0)];
+    *world.seats.borrow_mut() = vec!["general".into()];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asks = notifier.host().stream::<methods::WatchListAsks>();
+    asks.send(methods::ListAsked::Open { ask: 1, limit: 10 });
+    notifier.run_until_parked();
+    *world.seats.borrow_mut() = vec!["general".into(), "random".into()];
+    let seat = chat::tables::MEMBERS.key(&("random".to_owned(), Principal::Account(7)));
+    (notifier.host().stream::<Changes<chat::Chat>>()).send(Some(Change {
+        height: 2,
+        keys: vec![seat],
+    }));
+    notifier.run_until_parked();
+    let told = answered(&notifier);
+    let last = told.last().expect("answered");
+    assert_eq!(
+        listed(&last.1),
+        vec!["general".to_owned(), "random".to_owned()],
+        "{told:?}"
+    );
+}
+
+#[test]
 fn a_list_ask_whose_names_will_not_read_is_answered_failed() {
     let world = World::default();
     *world.rooms.borrow_mut() = vec![room("general", "General", 1)];

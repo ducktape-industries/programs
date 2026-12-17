@@ -46,7 +46,11 @@ impl Heard<'_> {
         }
     }
 
-    pub(crate) fn wrote(self, read: &dyn program::Reads) -> bool {
-        !self.whole() && self.touches(read)
+    pub(crate) fn seats_moved(self, reader: ::chat::Principal) -> bool {
+        let seats = ::chat::ask::Seated {
+            principal: reader,
+            channel_ids: Vec::new(),
+        };
+        self.touches(&seats)
     }
 }

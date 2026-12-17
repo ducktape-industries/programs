@@ -244,6 +244,13 @@ impl ChatNotices {
         Some(Ok(Levels { flat, top }))
     }
 
+    pub(super) fn seats_moved(&mut self, cx: &mut Context<Self>) {
+        self.lists.seated_for = None;
+        if self.lists.asked() {
+            self.read_seated(cx);
+        }
+    }
+
     // The seats of the account among the rooms as they last landed, read again once they move.
     fn read_seated(&mut self, cx: &mut Context<Self>) {
         let Some(rooms) = self.rooms.clone() else {

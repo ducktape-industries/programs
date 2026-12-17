@@ -35,6 +35,52 @@ fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
     assert!(submitted(&cx).contains(&join), "{:?}", submitted(&cx));
 }
 
+fn seats(cx: &TestAppContext, seated: &'static [&'static str]) {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            Ok(match query {
+                Asked::Chat(Query::Seated { channel_ids, .. }) => Answer::Chat(Reply::Seated(
+                    (channel_ids.into_iter())
+                        .filter(|id| seated.contains(&id.as_str()))
+                        .collect(),
+                )),
+                query => chat_reply(query),
+            })
+        }),
+    );
+}
+
+fn unjoined() -> (TestAppContext, Entity<Chat>) {
+    let (mut cx, view) = opened();
+    seats(&cx, &[]);
+    cx.update(&view, |chat, _, cx| chat.load_seated(true, cx));
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
+    (cx, view)
+}
+
+#[test]
+fn the_seat_a_block_writes_for_the_reader_takes_join_away() {
+    let (mut cx, _view) = unjoined();
+    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    seats(&cx, &["general"]);
+    let seat = chat::tables::MEMBERS.key(&("general".to_owned(), ::chat::Principal::Account(7)));
+    changes.send(block(9, vec![seat]));
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_seat_taken_while_the_view_was_away_takes_join_away_when_it_comes_back() {
+    let (mut cx, _view) = unjoined();
+    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    seats(&cx, &["general"]);
+    changes.send(None);
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
+}
+
 #[test]
 fn details_offer_leave_where_the_reader_sits() {
     let (mut cx, view) = opened();

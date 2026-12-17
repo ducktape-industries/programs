@@ -18,7 +18,7 @@ fn browsable(info: &ChannelInfo) -> bool {
 
 impl Chat {
     fn sits_in(&self, channel_id: &str) -> bool {
-        (self.seated.as_ref()).is_some_and(|seats| seats.contains(channel_id))
+        (self.seated.ready()).is_some_and(|seats| seats.contains(channel_id))
     }
 
     pub(crate) fn reading_unjoined(&self) -> bool {
@@ -26,7 +26,7 @@ impl Chat {
             return false;
         };
         self.holds_account()
-            && self.seated.is_some()
+            && self.seated.ready().is_some()
             && browsable(info)
             && !self.sits_in(&info.channel.id)
     }

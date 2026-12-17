@@ -287,18 +287,15 @@ impl Chat {
                 Heard::Whole => self.load_listening(cx),
                 Heard::Chat(_) | Heard::Talk(_) => self.lists_written(me, heard.talk_keys(), cx),
             }
-            let seated = ask::Seated {
-                principal: chat::Principal::Account(me),
-                channel_ids: Vec::new(),
-            };
-            if heard.wrote(&seated) {
-                self.load_seated(true, cx);
-            }
+        }
+        let seats_moved = self.me().is_some_and(|reader| heard.seats_moved(reader));
+        if seats_moved {
+            self.load_seated(true, cx);
         }
         let counted = ask::MemberCounts {
             channel_ids: Vec::new(),
         };
-        let recounted = heard.wrote(&counted);
+        let recounted = heard.touches(&counted);
         let browsing_recounted = self.browse.is_some() && recounted;
         if browsing_recounted {
             self.load_member_counts(cx);

@@ -75,7 +75,7 @@ impl Chat {
     }
 
     fn listed_for_me(&self, info: &ChannelInfo) -> bool {
-        let Some(seats) = &self.seated else {
+        let Some(seats) = self.seated.ready() else {
             return true;
         };
         let open = (self.room.as_ref()).is_some_and(|room| room.id == info.channel.id);

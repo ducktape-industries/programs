@@ -30,7 +30,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree: every
-  channel the reader joined (chat's `Seated`, one read for every room), a channel they have not
+  channel the reader joined (chat's `Seated`, one read for every room, read again whenever a chat
+  block writes a seat or the node feed reopens: `Heard::seats_moved`), a channel they have not
   joined while the host holds an unread notice for them in it (`host.notice_counts`) or while it is
   open, then their direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
@@ -207,7 +208,8 @@ message with no readable text (a sealed one) shows the sender and why it reached
 notifier keeps the names and rooms, read once and
 again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
-rooms in chat's order, then its direct rooms newest first, as one level with no folders, since
+rooms (chat's `Seated`, read again as the rooms land and whenever a chat block writes a seat or the
+node feed reopens) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
 from the same rooms: an asked room whose channel row is archived, and each of its threads, is told
 ended once (`notify.ended`), so the sidebar lets its row go.

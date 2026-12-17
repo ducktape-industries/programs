@@ -108,6 +108,11 @@ impl ChatNotices {
         }
         self.moved.heard(heard, &self.stored);
         self.load_rooms(cx);
+        let reader = chat::Principal::writer(self.session.account);
+        let seats_moved = reader.is_some_and(|reader| heard.seats_moved(reader));
+        if seats_moved {
+            self.seats_moved(cx);
+        }
         if self.names.is_none() {
             self.load_names(cx);
         }
