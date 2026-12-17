@@ -64,11 +64,8 @@ pub fn rooms() -> String {
     rooms.join(", ")
 }
 
-pub fn hello() -> String {
-    match names().first() {
-        Some(first) => format!("{first} says hello"),
-        None => "Hello".to_owned(),
-    }
+pub fn lead() -> &'static str {
+    names().first().copied().unwrap_or("Your team")
 }
 
 pub async fn accounts(port: &impl Port, founder: u64) -> Result<Vec<Member>, Refused> {

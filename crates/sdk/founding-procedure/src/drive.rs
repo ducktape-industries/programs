@@ -127,6 +127,8 @@ mod tests {
             title: title.to_owned(),
             caption: String::new(),
             progress: Progress::Running,
+            about: String::new(),
+            parts: Vec::new(),
         }
     }
 

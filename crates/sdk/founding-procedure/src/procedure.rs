@@ -1,4 +1,4 @@
-//! The pack declares the three stages it shows. A running stage names its current operation.
+//! The pack declares the three stages it shows: what each makes, and each operation it has started.
 
 mod call;
 mod catalog;
@@ -12,7 +12,7 @@ mod tests;
 
 use std::future::Future;
 
-use abi::founding::{Build, Created, LEVEL, Progress, Step};
+use abi::founding::{Build, Created, LEVEL, Part, Progress, Step};
 use model::PROGRAM as MODEL;
 
 use crate::drive::{Driven, Stop};
@@ -30,16 +30,29 @@ struct Stages<'a, P> {
 
 impl<'a, P: Port> Stages<'a, P> {
     fn new(port: &'a P) -> Self {
+        let first = format!(
+            "{} introduces your team in #{}. The network opens once that message is posted.",
+            team::lead(),
+            team::room()
+        );
         let steps = [
-            "The network".to_owned(),
-            "Your team".to_owned(),
-            team::hello(),
+            (
+                "The network",
+                "Your node creates the network and makes your account its first validator, then starts what the network runs on, such as the model pool.".to_owned(),
+            ),
+            (
+                "Your team",
+                "Your agents get their accounts, the model they work with, their prompts and tools, and the rooms they work in.".to_owned(),
+            ),
+            ("First message", first),
         ]
         .into_iter()
-        .map(|title| Step {
-            title,
+        .map(|(title, about)| Step {
+            title: title.to_owned(),
             caption: String::new(),
             progress: Progress::Waiting,
+            about,
+            parts: Vec::new(),
         })
         .collect();
         Self {
@@ -70,13 +83,26 @@ impl<'a, P: Port> Stages<'a, P> {
         caption: impl Into<String>,
         work: impl Future<Output = Result<T, Refused>>,
     ) -> Result<T, Refused> {
+        let caption = caption.into();
         let step = &mut self.steps[self.current];
-        step.caption = caption.into();
+        step.caption = caption.clone();
         step.progress = Progress::Running;
+        step.parts.push(Part {
+            title: caption,
+            progress: Progress::Running,
+        });
         self.show();
         let result = work.await;
-        if result.is_err() {
-            self.steps[self.current].progress = Progress::Failed;
+        let step = &mut self.steps[self.current];
+        let ended = match result {
+            Ok(_) => Progress::Done,
+            Err(_) => Progress::Failed,
+        };
+        if let Some(part) = step.parts.last_mut() {
+            part.progress = ended;
+        }
+        if ended == Progress::Failed {
+            step.progress = Progress::Failed;
             self.show();
         }
         result
@@ -198,7 +224,10 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
     stages.complete();
     let welcome = team::greet(port, number, chief, &action);
     stages
-        .run(format!("Waiting in #{}", team::room()), welcome)
+        .run(
+            format!("{} is writing in #{}", team::lead(), team::room()),
+            welcome,
+        )
         .await
         .map_err(Stop::Recover)?;
     stages.complete();

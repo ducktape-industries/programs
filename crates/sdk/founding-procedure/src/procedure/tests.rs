@@ -516,8 +516,17 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     run(&fake, new()).unwrap();
     let shown = fake.shown.borrow();
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
-    assert_eq!(stages, ["The network", "Your team", "chief says hello"]);
+    assert_eq!(stages, ["The network", "Your team", "First message"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
+    assert!(shown.iter().all(|step| !step.about.is_empty()));
+    let parts =
+        |step: &Step| -> Vec<String> { step.parts.iter().map(|part| part.title.clone()).collect() };
+    assert_eq!(parts(&shown[0])[0], "Creating the network");
+    assert!(parts(&shown[1]).contains(&"Setting up prompts and tools".to_owned()));
+    let writing = format!("chief is writing in #{}", super::team::room());
+    assert_eq!(parts(&shown[2]), [writing]);
+    let mut every_part = shown.iter().flat_map(|step| &step.parts);
+    assert!(every_part.all(|part| part.progress == Progress::Done));
     assert_eq!(
         ops(&fake, model::PROGRAM),
         [
@@ -678,6 +687,11 @@ fn a_full_pool_stops_before_the_team_and_reports_the_reset() {
     };
     assert!(failed.contains("1970-01-01 00:01:00 UTC"), "{failed}");
     assert_eq!(fake.shown.borrow()[1].progress, Progress::Failed);
+    let failed_part = fake.shown.borrow()[1]
+        .parts
+        .last()
+        .map(|part| part.progress);
+    assert_eq!(failed_part, Some(Progress::Failed));
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
     assert_eq!(
         ops(&fake, model::PROGRAM),
