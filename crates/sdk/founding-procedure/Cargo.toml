@@ -17,6 +17,7 @@ chat = { path = "../../app/chat" }
 chrono = { workspace = true }
 conversations = { path = "../../app/conversations" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
+egress-contract = { path = "../../app/egress/contract" }
 files = { path = "../../app/files" }
 halo-contract = { path = "../../system/halo/contract" }
 harness = { path = "../../app/harness" }

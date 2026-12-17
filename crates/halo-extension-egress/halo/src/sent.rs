@@ -1,5 +1,4 @@
-//! One request elected to this node: its body read from its parts, sent to the internet (`http`)
-//! or under its service's base, and answered whole or as its event-stream reply's events.
+//! One elected request, answered by the node's catalog or sent by HTTP whole or streamed.
 use abi::role::halo::http::{Head, Opened, Response};
 use abi::role::halo::{HTTP as FETCH, HTTP_NEXT, HTTP_OPEN};
 use egress_contract::{
@@ -98,17 +97,21 @@ fn prepared(
             }
         }
     };
+    Ok((head, parts(ctx, body).map_err(said)?))
+}
+
+pub(crate) fn parts(ctx: &Ctx, body: &[abi::BlobId]) -> Result<Vec<u8>, Error> {
     let mut bytes = Vec::new();
     for part in body {
         let Some(blob) = ctx.blob_get(*part) else {
-            return Err(format!(
+            return Err(program::not_found(format!(
                 "part {} is not held on this node",
                 abi::hex(part.digest())
-            ));
+            )));
         };
         bytes.extend(blob.body);
     }
-    Ok((head, bytes))
+    Ok(bytes)
 }
 
 async fn failed(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
@@ -121,6 +124,13 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
         Ok(endpoint) => endpoint,
         Err(error) => return failed(ctx, row.id, said(error)).await,
     };
+    let base = endpoint
+        .as_ref()
+        .and_then(|endpoint| endpoint.base.as_deref());
+    if base == Some(egress_contract::CATALOG_BASE) {
+        let reply = crate::catalog::read(ctx, &row).await.map_err(said);
+        return answer(ctx, row.id, reply).await;
+    }
     let (head, body) = match prepared(ctx, &row, endpoint.as_ref()) {
         Ok(prepared) => prepared,
         Err(reason) => return failed(ctx, row.id, reason).await,
@@ -133,7 +143,11 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
 }
 
 async fn whole(ctx: &Ctx, id: u64, asked: Vec<u8>) -> Result<(), Error> {
-    let answer = match fetched(ctx, asked).await {
+    answer(ctx, id, fetched(ctx, asked).await).await
+}
+
+async fn answer(ctx: &Ctx, id: u64, reply: Result<Response, String>) -> Result<(), Error> {
+    let answer = match reply {
         Ok(response) => Answer::Output(abi::encode(&response)),
         Err(reason) => Answer::Failed(reason),
     };

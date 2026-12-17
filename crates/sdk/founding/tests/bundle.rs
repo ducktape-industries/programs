@@ -177,6 +177,15 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
     assert_eq!(lanes.lanes, founding::halo_lanes().lanes);
     assert_eq!(lanes.grants, founding::halo_grants());
+    let catalog = halo::Grants {
+        grants: vec![halo::Capability::Submit],
+        targets: vec![],
+    };
+    assert!(
+        lanes
+            .grants
+            .contains(&(egress::PROGRAM.to_owned(), catalog))
+    );
     let compute = halo::Grants {
         grants: vec![halo::Capability::Process, halo::Capability::Submit],
         targets: vec!["blobs".into()],

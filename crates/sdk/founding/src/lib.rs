@@ -128,13 +128,16 @@ pub fn halo_lanes() -> Genesis {
 // Each extension's grants row a founding seeds halo with: the capabilities its node code's hosted
 // calls use, and the other programs its node signature reaches (compute and workspace hand blobs
 // back to the blobs role, files writes its device's identity entry).
-pub const HALO_GRANTS: [(&str, &[Capability], &[&str]); 5] = [
+type GrantSpec = (&'static str, &'static [Capability], &'static [&'static str]);
+
+pub const HALO_GRANTS: &[GrantSpec] = &[
     (
         "ducktape-industries/compute",
         &[Capability::Process, Capability::Submit],
         &["blobs"],
     ),
     ("crosspond", &[Capability::Lane, Capability::Submit], &[]),
+    (egress::PROGRAM, &[Capability::Submit], &[]),
     (
         "files",
         &[Capability::Lane, Capability::Secrets, Capability::Submit],

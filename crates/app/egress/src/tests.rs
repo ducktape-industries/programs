@@ -11,6 +11,7 @@ use valset::{Genesis, Member, Valset};
 use crate::*;
 
 mod batches;
+mod catalog;
 mod crosspond;
 mod election;
 mod failover;

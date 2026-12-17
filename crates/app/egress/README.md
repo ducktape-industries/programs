@@ -9,6 +9,22 @@ vote `Assign`s it keys, and
 each is asked only as its own `Request` variant (`Http`, `Relay`,
 `Crosspond`).
 
+## Reading a node's release catalog
+
+A registered service can name `catalog:` instead of an HTTP base URL. A whole
+`POST /` with a JSON object (`after`: previous `next` id, `limit`: positive page
+size, both optional) reads one page from the elected halo's upstream node. No URL,
+headers or credentials go to that node. The `catalog` host call reads the same
+release shelf as Apps, independent of the chain roster. The result names the
+serving halo key, its `offered` entries (id, title, summary and `needs`) and
+`next`, null at the end. The normal store page size applies by default, bounded
+by halo's page size. A refused read fails the request; it is not an empty page.
+
+The founding procedure assigns `app-catalog` to the founder's halo, with only
+Submit to egress itself. Its tool file calls that service. This neither enables
+outbound HTTP nor lets a caller put or schedule an offer. Another node may have
+a different release shelf. Existing networks keep their own services and tools.
+
 ## Request failures
 
 A request's lifecycle is halo-queue's (`crates/lib/halo-queue`): egress elects its node,

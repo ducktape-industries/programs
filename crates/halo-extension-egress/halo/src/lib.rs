@@ -1,6 +1,7 @@
 //! Egress's placed code: a node's egress placement keeps its key serving the services whose
 //! endpoint needs its grants cover, and follows the requests elected to the node, sending each new one whole
 //! or as the reply's events; a load fails what an earlier run left half done.
+mod catalog;
 mod sent;
 mod stream;
 

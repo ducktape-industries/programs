@@ -12,3 +12,5 @@ abi = { workspace = true }
 egress = { path = "../../app/egress" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+serde = { workspace = true }
+serde_json = { workspace = true }

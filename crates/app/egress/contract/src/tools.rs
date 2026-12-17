@@ -67,7 +67,7 @@ impl Described for Ops {
             ),
             op(
                 "Endpoint",
-                "Name a service's endpoint: a code id (a blob already put, which Coded lists services by; a node runs egress's live code, so it chooses no server) and the grants a serving key's egress placement needs, with the base url a forwarding endpoint sends the service's requests under (none for http), or endpoint null to clear it. The service's owner, or whom the service's policy admits; for http, relay and crosspond, the validators' vote. A service no one chose Servers or an Assign list for is served only by keys whose egress placement holds those grants, and by nobody while it has none.",
+                "Name a service's endpoint: a code id (a blob already put, which Coded lists services by; a node runs egress's live code, so it chooses no server) and the grants a serving key's egress placement needs, with the base url a forwarding endpoint sends the service's requests under (none for http; catalog: on a registered service reads only the serving node's release offers with a whole POST to / and JSON {after?, limit?}), or endpoint null to clear it. The service's owner, or whom the service's policy admits; for http, relay and crosspond, the validators' vote. A service no one chose Servers or an Assign list for is served only by keys whose egress placement holds those grants, and by nobody while it has none.",
                 Op::Endpoint {
                     service: "pods".into(),
                     endpoint: Some(Endpoint {

@@ -1,6 +1,7 @@
 //! The pack declares the three stages it shows. A running stage names its current operation.
 
 mod call;
+mod catalog;
 mod models;
 mod network;
 mod pack;
@@ -149,6 +150,12 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
         stages.complete();
         return Ok(());
     }
+    let catalog = stages
+        .run(
+            "Connecting the team's app catalog",
+            catalog::connect(port, &genesis.halo),
+        )
+        .await?;
     let registration = models::prepare(port, &genesis.halo, &details, &action);
     let notice = stages
         .run("Registering model accounts", registration)
@@ -167,7 +174,8 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
         node: &genesis.halo,
         read: &genesis.read,
     };
-    let wanted = team::files(&members, &model, &at);
+    let mut wanted = team::files(&members, &model, &at);
+    wanted.extend(catalog);
     let configured = team::configure(port, number, &members, &wanted);
     stages
         .run("Setting up prompts and tools", configured)

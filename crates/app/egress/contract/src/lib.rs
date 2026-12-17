@@ -12,6 +12,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const DEFAULT_WAIT: u64 = 64;
 
+pub const CATALOG_BASE: &str = "catalog:";
 pub const HTTP: &str = "http";
 pub const RELAY: &str = "relay";
 pub const CROSSPOND: &str = "crosspond";

@@ -424,6 +424,10 @@ pub(crate) fn set_endpoint(
 }
 
 fn check_base(service: &str, base: &str) -> Result<(), Error> {
+    let catalog = base == crate::CATALOG_BASE && !RESERVED.contains(&service);
+    if catalog {
+        return Ok(());
+    }
     if service == HTTP {
         return Err(invalid(
             "http is asked with whole urls: its endpoint names no base",
