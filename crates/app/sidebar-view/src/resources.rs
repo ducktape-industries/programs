@@ -1,5 +1,5 @@
 //! The lines the sidebar draws for Workspace and Resources, and the row an item wears there and in
-//! Desk: raised while it is in front, its icon, title, unread dot and star. It holds nothing: the
+//! Desk: raised while it is in front, its icon, title and unread dot. It holds nothing: the
 //! sidebar hands it each line with what its item wears, and hears what it raises.
 use std::rc::Rc;
 
@@ -93,18 +93,46 @@ pub(crate) enum Mark {
 pub(crate) struct Wears {
     pub(crate) front: bool,
     pub(crate) unread: bool,
-    pub(crate) starred: bool,
 }
 
-/// What a line raises to the sidebar: pressed, under the pointer, its fold pressed, its menu asked
-/// for at a point, or where it was drawn.
+/// What a line raises: pressed, pressed twice, hovered, folded, its menu asked for, or drawn.
 pub(crate) enum Raised {
     Pressed(usize),
+    Doubled(usize),
     Hovered(usize),
     Folded(usize),
     Menu(usize, Point<Pixels>),
     Drawn(usize, Bounds<Pixels>),
-    Starred(usize),
+}
+
+/// An item a line names: its program, its item and the title the line shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Picked {
+    pub(crate) program: String,
+    pub(crate) item: String,
+    pub(crate) title: String,
+}
+
+pub(crate) fn picked(line: &Line) -> Option<Picked> {
+    match line {
+        Line::Filed {
+            program,
+            item,
+            title,
+            ..
+        }
+        | Line::Entry {
+            program,
+            item,
+            title,
+            ..
+        } => Some(Picked {
+            program: program.clone(),
+            item: item.clone(),
+            title: title.clone(),
+        }),
+        _ => None,
+    }
 }
 
 pub(crate) type Raise = Rc<dyn Fn(&Raised, &mut Window, &mut App)>;
@@ -202,7 +230,6 @@ pub(crate) fn line(
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
                     .child(face(body, &id, icon, title, wears, ladder, theme))
-                    .child(star(&id, at, wears, ladder, raise))
                     .child(fold)
             }
             false => item(
@@ -280,23 +307,6 @@ fn marked<E: Styled>(line: E, landing: Option<Mark>, theme: &Theme) -> E {
     }
 }
 
-fn star(id: &str, at: usize, wears: Wears, ladder: &Ladder, raise: &Raise) -> Stateful<Div> {
-    let (glyph, label) = match wears.starred {
-        true => ("star-off", "Unstar"),
-        false => ("star", "Star"),
-    };
-    let raised = raise.clone();
-    div()
-        .id(SharedString::from(format!("{id}-star")))
-        .role(view::Role::Button)
-        .aria_label(label)
-        .cursor_pointer()
-        .child(design::icon(glyph, ladder.icon_row))
-        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            raised(&Raised::Starred(at), window, app)
-        })
-}
-
 fn folder(
     id: String,
     name: &str,
@@ -339,9 +349,7 @@ fn item(
         ladder,
         theme,
     );
-    item_row(id.to_owned(), wears, active, depth, ladder, theme)
-        .child(body)
-        .child(star(id, at, wears, ladder, raise))
+    item_row(id.to_owned(), wears, active, depth, ladder, theme).child(body)
 }
 
 fn opens(id: &str, at: usize, title: &str, raise: &Raise) -> Stateful<Div> {
@@ -356,9 +364,15 @@ fn opens(id: &str, at: usize, title: &str, raise: &Raise) -> Stateful<Div> {
         .role(view::Role::Button)
         .aria_label(title.to_owned())
         .cursor_pointer()
-        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            opens(&Raised::Pressed(at), window, app)
-        })
+        .on_click(
+            move |event: &ClickEvent, window: &mut Window, app: &mut App| {
+                let raised = match event.click_count() {
+                    2 => Raised::Doubled(at),
+                    _ => Raised::Pressed(at),
+                };
+                opens(&raised, window, app)
+            },
+        )
 }
 
 pub(crate) fn item_row(

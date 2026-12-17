@@ -20,19 +20,21 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
-    FolderPage, FolderRow, HostSession, ItemsOf, ListAsk, Listing, SetSlotFindable, SlotCreate,
-    SlotEndings, SlotFindable, SlotFolderList, SlotItem, SlotItemsOf, SlotList, SlotRail, SlotRow,
-    SlotShowing, SlotTitles, SlotUnread, SlotWindows, StoreChanges, TitleAsk, Titles,
+    ActOn, Actables, Acted, BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable,
+    FolderAsk, FolderListing, FolderPage, FolderRow, HostSession, Hosted, ItemsOf, ListAsk,
+    Listing, Method, SetSlotFindable, SlotAct, SlotCreate, SlotEndings, SlotFindable,
+    SlotFolderList, SlotItem, SlotItemsOf, SlotList, SlotRail, SlotRow, SlotShowing, SlotTitles,
+    SlotUnread, SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotActables,
     WatchSlotCreatables, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
-    WatchSlotShowing, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows, refusal,
+    WatchSlotShowing, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows,
+    refusal,
 };
 use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
 use model::{ARRIVED, Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
-use resources::{Line, Mark};
+use resources::{Line, Mark, Picked};
 use shape::{Read, Shape};
 use workspace::{Held, Holder, Landing};
 
@@ -55,7 +57,7 @@ pub struct Sidebar {
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
-    early: Vec<SlotShowing>,
+    early: Vec<(SlotShowing, bool)>,
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
@@ -90,6 +92,10 @@ pub struct Sidebar {
     drawn_rows: BTreeMap<String, Bounds<Pixels>>,
     #[serde(skip)]
     creatables: Creatables,
+    #[serde(skip)]
+    actables: Actables,
+    #[serde(skip)]
+    opens_tagged: bool,
     #[serde(skip)]
     previewing: Option<Previewing>,
     #[serde(skip)]
@@ -150,12 +156,14 @@ const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
 const MORE: &str = "More";
+const NOT_HEARD: &str = "The item's view did not answer.";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
 const DESK: &str = "sidebar-desk";
 const DESK_SHARE: f32 = 0.5;
 const MENU: &str = "sidebar-menu";
+const LOOK: u64 = 1;
 
 #[derive(
     Clone,
@@ -214,12 +222,18 @@ pub(crate) enum Spot {
     Refused,
 }
 
-/// The open menu: the workspace folder it was opened on (none for the + menu), where it shows
-/// once that is known, and its active item.
+/// The open menu: what it was opened on, where it shows once that is known, and its active item.
 pub(crate) struct Menu {
-    folder: Option<u64>,
+    target: Target,
     at: Option<Point<Pixels>>,
     active: usize,
+}
+
+/// What a menu is opened on: a workspace folder (none for the + menu), or an item's line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Folder(Option<u64>),
+    Item(Picked),
 }
 
 /// What a menu offers.
@@ -230,6 +244,9 @@ pub(crate) enum Offer {
     Rename,
     Describe,
     Delete,
+    Desk,
+    Star,
+    Act(usize),
 }
 
 /// What a name being written is for: a new folder under a folder or the top, or a folder's new
@@ -372,10 +389,11 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
         .detach();
-        cx.follow::<WatchSlotShowing>((), |view, opened, cx| match opened {
-            Ok(opened) => view.opened(opened, cx),
-            Err(refusal) => cx.log_refused("the slot's openings", &refusal),
-        })
+        let hosted = cx.host().hosted();
+        cx.land(
+            async move { Ok::<_, Error>(hosted.await) },
+            |view, hosted, cx| view.follow_showing(hosted.ok().flatten(), cx),
+        )
         .detach();
         cx.follow::<WatchSlotUnread>((), |view, unread, cx| match unread {
             Ok(unread) => {
@@ -520,9 +538,8 @@ impl Sidebar {
 
     fn settle(&mut self, cx: &mut Context<Self>) {
         if self.loaded {
-            for opened in std::mem::take(&mut self.early) {
-                let writes = self.rows.opened(&opened);
-                self.write(writes, cx);
+            for (opened, looked) in std::mem::take(&mut self.early) {
+                self.opened(opened, looked, cx);
             }
             let listed = self.rows.settled(&self.windows, self.unread.as_ref());
             self.write(listed, cx);
@@ -656,6 +673,23 @@ impl Sidebar {
         }
     }
 
+    fn look(&mut self, link: Option<String>, cx: &mut Context<Self>) {
+        match (self.mode, self.opens_tagged) {
+            (Mode::Workspace, true) => {
+                self.close_preview(cx);
+                if let Some(link) = link {
+                    cx.host().open_link_from(&link, LOOK);
+                }
+            }
+            _ => self.open(link, cx),
+        }
+    }
+
+    fn put_on_desk(&mut self, item: &Picked, cx: &mut Context<Self>) {
+        let writes = self.rows.raised(&item.program, &item.item, &item.title);
+        self.write(writes, cx);
+    }
+
     fn star(&mut self, program: &str, item: &str, title: &str, cx: &mut Context<Self>) {
         let writes = self.rows.starred(program, item, title);
         self.write(writes, cx);
@@ -721,13 +755,42 @@ impl Sidebar {
         shape::keep_desk_height(store, height);
     }
 
-    fn opened(&mut self, opened: SlotShowing, cx: &mut Context<Self>) {
+    fn opened(&mut self, opened: SlotShowing, looked: bool, cx: &mut Context<Self>) {
         if !self.loaded {
-            self.early.push(opened);
+            self.early.push((opened, looked));
             return;
         }
-        let writes = self.rows.opened(&opened);
+        let writes = match looked {
+            true => self.rows.looked(&opened),
+            false => self.rows.opened(&opened),
+        };
         self.write(writes, cx);
+    }
+
+    fn follow_showing(&mut self, hosted: Option<Hosted>, cx: &mut Context<Self>) {
+        let has = |kind: &str| (hosted.as_ref()).is_some_and(|hosted| hosted.has(kind));
+        self.opens_tagged = has(WatchSlotShowingFrom::KIND);
+        let showing = match self.opens_tagged {
+            true => cx.follow::<WatchSlotShowingFrom>((), |view, opened, cx| match opened {
+                Ok(opened) => view.opened(opened.showing, opened.origin.is_some(), cx),
+                Err(refusal) => cx.log_refused("the slot's openings", &refusal),
+            }),
+            false => cx.follow::<WatchSlotShowing>((), |view, opened, cx| match opened {
+                Ok(opened) => view.opened(opened, false, cx),
+                Err(refusal) => cx.log_refused("the slot's openings", &refusal),
+            }),
+        };
+        showing.detach();
+        if has(WatchSlotActables::KIND) {
+            cx.follow::<WatchSlotActables>((), |view, actables, cx| match actables {
+                Ok(actables) => {
+                    view.actables = actables;
+                    cx.notify();
+                }
+                Err(refused) => cx.log_refused("what the slot's views act on", &refused),
+            })
+            .detach();
+        }
     }
 
     fn preview(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -960,7 +1023,7 @@ impl Sidebar {
             Spot::Folder(folder) => self.toggle_held(Holder::Folder(*folder), cx),
             Spot::Filed(address) => {
                 let link = ducklink::on_chain(&self.chain, address);
-                self.open(link, cx);
+                self.look(link, cx);
             }
             Spot::Held(holder) => self.more_in(holder, cx),
             Spot::Program(program) if self.by_level(program).is_none() => {
@@ -974,7 +1037,7 @@ impl Sidebar {
             }
             Spot::Entry(program, item) => {
                 let link = self.listed_link(program, item);
-                self.open(link, cx);
+                self.look(link, cx);
             }
             Spot::End(level) => self.more(level, cx),
             Spot::DeskMore => self.more_desk(cx),
@@ -987,6 +1050,7 @@ impl Sidebar {
         &mut self,
         event: &KeyDownEvent,
         spots: &[Spot],
+        menus: &[Option<(String, Target)>],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -995,10 +1059,9 @@ impl Sidebar {
             return;
         };
         if design::asks_for_menu(&event.keystroke) {
-            if let Spot::Folder(folder) = &spot {
-                let drawn = self.drawn_rows.get(&format!("folder-{folder}"));
-                let at = drawn.map(|bounds| bounds.bottom_left());
-                self.open_menu(Some(*folder), at, window, cx);
+            if let Some(Some((id, target))) = menus.get(at) {
+                let at = (self.drawn_rows.get(id)).map(|bounds| bounds.bottom_left());
+                self.open_menu(target.clone(), at, window, cx);
             }
             return;
         }
@@ -1068,7 +1131,7 @@ impl Sidebar {
 
     fn open_menu(
         &mut self,
-        folder: Option<u64>,
+        target: Target,
         at: Option<Point<Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1078,7 +1141,7 @@ impl Sidebar {
         }
         self.naming = None;
         self.menu = Some(Menu {
-            folder,
+            target,
             at,
             active: 0,
         });
@@ -1111,20 +1174,32 @@ impl Sidebar {
     }
 
     fn offers(&self, menu: &Menu) -> Vec<Offer> {
-        let made = (0..self.creatables.rows.len()).map(Offer::New);
-        let mut offers: Vec<Offer> = std::iter::once(Offer::NewFolder).chain(made).collect();
-        if menu.folder.is_some() {
-            offers.extend([Offer::Rename, Offer::Describe, Offer::Delete]);
-        }
-        offers
+        let item = match &menu.target {
+            Target::Folder(folder) => {
+                let made = (0..self.creatables.rows.len()).map(Offer::New);
+                let mut offers: Vec<Offer> =
+                    std::iter::once(Offer::NewFolder).chain(made).collect();
+                if folder.is_some() {
+                    offers.extend([Offer::Rename, Offer::Describe, Offer::Delete]);
+                }
+                return offers;
+            }
+            Target::Item(item) => item,
+        };
+        let held = (self.rows.open).contains_key(&model::open_key(&item.program, &item.item));
+        let desk = (!held).then_some(Offer::Desk);
+        let acts = (self.actables.rows.iter().enumerate())
+            .filter(|(_, row)| row.program == item.program)
+            .map(|(at, _)| Offer::Act(at));
+        desk.into_iter().chain([Offer::Star]).chain(acts).collect()
     }
 
     fn run_offer(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.take() else {
             return;
         };
-        match (offer, menu.folder) {
-            (Offer::NewFolder, parent) => {
+        match (offer, menu.target) {
+            (Offer::NewFolder, Target::Folder(parent)) => {
                 if let Some(parent) = parent {
                     self.fold_held(Holder::Folder(parent), true, cx);
                 }
@@ -1134,26 +1209,38 @@ impl Sidebar {
                 self.follow_workspace(cx);
                 self.start_naming(Naming::NewFolder(parent), String::new(), window, cx);
             }
-            (Offer::New(at), folder) => {
+            (Offer::New(at), Target::Folder(folder)) => {
                 self.create(at, folder, cx);
                 window.focus(LIST);
             }
-            (Offer::Rename, Some(folder)) => {
+            (Offer::Rename, Target::Folder(Some(folder))) => {
                 let name = self.folder_row(folder).map(|row| row.name.clone());
                 let name = name.unwrap_or_default();
                 self.start_naming(Naming::Rename(folder), name, window, cx);
             }
-            (Offer::Describe, Some(folder)) => {
+            (Offer::Describe, Target::Folder(Some(folder))) => {
                 let said = self.folder_row(folder).map(|row| row.description.clone());
                 let said = said.unwrap_or_default();
                 self.start_naming(Naming::Describe(folder), said, window, cx);
             }
-            (Offer::Delete, Some(folder)) => {
+            (Offer::Delete, Target::Folder(Some(folder))) => {
                 self.fold_held(Holder::Folder(folder), false, cx);
                 self.send_op(hierarchy::Op::DeleteFolder { folder }, cx);
                 window.focus(LIST);
             }
-            (Offer::Rename | Offer::Describe | Offer::Delete, None) => {}
+            (Offer::Desk, Target::Item(item)) => {
+                self.put_on_desk(&item, cx);
+                window.focus(LIST);
+            }
+            (Offer::Star, Target::Item(item)) => {
+                self.star(&item.program, &item.item, &item.title, cx);
+                window.focus(LIST);
+            }
+            (Offer::Act(at), Target::Item(item)) => {
+                self.act(at, item, cx);
+                window.focus(LIST);
+            }
+            _ => {}
         }
         cx.notify();
     }
@@ -1177,6 +1264,34 @@ impl Sidebar {
             Ok(Created::Made(item)) => view.made(&program, &item, folder, cx),
             Ok(Created::Cancelled) => {}
             Err(refused) => cx.log_refused("the slot's create", &refused),
+        })
+        .detach();
+    }
+
+    fn act(&mut self, at: usize, item: Picked, cx: &mut Context<Self>) {
+        let Some(action) = (self.actables.rows.get(at)).map(|row| row.action.clone()) else {
+            return;
+        };
+        let Some(link) = self.listed_link(&item.program, &item.item) else {
+            return;
+        };
+        let asked = cx.host().ask::<SlotAct>(ActOn {
+            program: item.program,
+            item: item.item,
+            link,
+            action,
+        });
+        cx.land(asked, |view, acted, cx| match acted {
+            Ok(Acted::Refused(why)) => {
+                view.refused = Some(why);
+                cx.notify();
+            }
+            Ok(Acted::Done | Acted::Cancelled) => {}
+            Err(refused) => {
+                cx.log_refused("the slot's act", &refused);
+                view.refused = Some(NOT_HEARD.to_owned());
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -1537,6 +1652,9 @@ impl Sidebar {
 
     fn resource_lines(&self) -> Vec<(usize, Line)> {
         let mut lines = Vec::new();
+        if let Some(refused) = &self.refused {
+            lines.push((0, Line::Refused(refused.clone())));
+        }
         let mut shelves: Vec<&str> = Vec::new();
         for row in (self.rail.rows.iter()).filter(|row| shelved(row)) {
             let Some(name) = row.group.as_deref() else {
@@ -1639,6 +1757,13 @@ fn spot_of(line: &Line) -> Option<Spot> {
             program, folder, ..
         } => Spot::End((program.clone(), folder.clone())),
     })
+}
+
+fn target_of(line: &Line) -> Option<Target> {
+    match line {
+        Line::Folder { folder, .. } => Some(Target::Folder(Some(*folder))),
+        line => resources::picked(line).map(Target::Item),
+    }
 }
 
 async fn kept_under<T: BorshDeserialize>(store: &Store, prefix: &str) -> BTreeMap<String, T> {

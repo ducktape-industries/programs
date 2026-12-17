@@ -69,6 +69,8 @@ pub(crate) const DELETE_ASK: &str =
     "Delete this page and every page under it? Deleted pages can't be restored.";
 pub(crate) const DELETE: &str = "Delete";
 pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const ONLY_ITS_KEEPER_DELETES: &str = "Only the one who keeps this page can delete it.";
+pub(crate) const NOT_A_PAGE: &str = "That is not a page.";
 pub(crate) const PAGE_DELETED: &str = "The page was deleted";
 pub(crate) const REMOVE_IN_DOUBT: &str =
     "No answer from the node yet: the page may still be deleted";

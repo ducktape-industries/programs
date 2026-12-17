@@ -112,13 +112,40 @@ impl Rows {
     }
 
     pub(crate) fn opened(&self, opened: &SlotShowing) -> Writes {
+        self.showed(opened, true)
+    }
+
+    pub(crate) fn looked(&self, opened: &SlotShowing) -> Writes {
+        self.showed(opened, false)
+    }
+
+    pub(crate) fn raised(&self, program: &str, item: &str, title: &str) -> Writes {
+        let key = open_key(program, item);
+        if self.open.contains_key(&key) {
+            return Writes::default();
+        }
+        let row = OpenItem {
+            program: program.to_owned(),
+            item: item.to_owned(),
+            title: title.to_owned(),
+            place: self.next_place(),
+            favourite: false,
+            pushed: false,
+        };
+        Writes {
+            open: vec![(key, row)],
+            ..Writes::default()
+        }
+    }
+
+    fn showed(&self, opened: &SlotShowing, adds: bool) -> Writes {
         let mut writes = Writes::default();
         if opened.item.is_empty() {
             return writes;
         }
         let key = open_key(&opened.program, &opened.item);
-        let taken_over = self.taken_over_by(opened);
-        match (self.open.get(&key), opened.retitled) {
+        let taken_over = self.taken_over_by(opened).filter(|_| adds);
+        match (self.open.get(&key), opened.retitled | !adds) {
             (Some(item), _) => {
                 let title = match opened.title.is_empty() {
                     true => item.title.clone(),

@@ -236,7 +236,10 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         cx.notify();
     });
     let remove = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.removing = !view.removing;
+        match view.removing {
+            true => view.let_delete_go(),
+            false => view.removing = true,
+        }
         cx.notify();
     });
     let removable = view.may_remove().then(|| {
@@ -283,7 +286,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
 fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     (view.removing & view.may_remove()).then_some(())?;
     let cancel = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.removing = false;
+        view.let_delete_go();
         cx.notify();
     });
     let delete = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.remove_page(cx));

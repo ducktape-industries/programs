@@ -39,6 +39,15 @@ fn title_row(
     };
     let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
+    let renaming = (view.renaming.as_ref())
+        .filter(|renaming| renaming.task == task.id)
+        .and_then(|renaming| renaming.field.as_ref());
+    let named = match renaming {
+        Some(field) => crate::rename::field(field, ladder, theme, cx),
+        None => {
+            design::row_title(task_title(task.id, &task.title), ladder, theme).into_any_element()
+        }
+    };
     div()
         .flex()
         .items_center()
@@ -47,11 +56,7 @@ fn title_row(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(div().flex_1().min_w(px(0.)).child(design::row_title(
-            task_title(task.id, &task.title),
-            ladder,
-            theme,
-        )))
+        .child(div().flex_1().min_w(px(0.)).child(named))
         .child(design::status(
             "task-status",
             status_word(task.status),

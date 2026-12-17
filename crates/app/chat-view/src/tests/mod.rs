@@ -16,6 +16,7 @@ use view::methods::Change;
 use view::methods::Query as Ask;
 use view::methods::{Changes, HostId, HostSession, HostVisible, Session, Submit};
 
+mod acts;
 mod agents;
 mod archived;
 mod back;

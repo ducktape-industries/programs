@@ -5,7 +5,8 @@ use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindo
 use abi::BlobId;
 use programs::Programs;
 use view::methods::{
-    BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, WatchSlotRail, WatchSlotShowing,
+    BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, SlotShowingFrom, WatchSlotRail,
+    WatchSlotShowingFrom,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -70,6 +71,21 @@ fn retitled(window: u32, program: &str, item: &str, title: &str) -> SlotShowing 
         retitled: true,
         ..opened(window, program, item, title)
     }
+}
+
+struct Openings(view::testing::StreamSender<WatchSlotShowingFrom>);
+
+impl Openings {
+    fn send(&self, showing: SlotShowing) {
+        self.0.send(SlotShowingFrom {
+            showing,
+            origin: None,
+        });
+    }
+}
+
+fn openings(cx: &TestAppContext) -> Openings {
+    Openings(cx.host().stream::<WatchSlotShowingFrom>())
 }
 
 fn unread(items: &[(&str, &str, u64)]) -> SlotUnread {
@@ -547,7 +563,7 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let rail = cx.host().stream::<WatchSlotRail>();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().handle::<Asked<Programs>>(|query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
@@ -631,7 +647,7 @@ fn release(position: view::Point<view::Pixels>) -> view::MouseUpEvent {
 fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     for item in ["a", "b", "c"] {
@@ -794,7 +810,7 @@ fn titles_asked(cx: &TestAppContext) -> Vec<(String, Vec<String>)> {
 fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_the_row_it_names() {
     use view::methods::{ListRow, SlotListed, SlotTitles, Titles, WatchSlotTitled};
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     let titled = cx.host().stream::<WatchSlotTitled>();
     let titles = cx.host().stream::<SlotTitles>();
     cx.host().never::<Asked<Programs>>();
@@ -858,7 +874,7 @@ fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_th
 fn a_host_without_titles_is_asked_none_and_a_row_keeps_the_title_it_holds() {
     use view::methods::{WatchSlotTitled, refusal};
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host()
         .refuse::<WatchSlotTitled>(refusal::UNKNOWN_REQUEST, "unknown request");
     cx.host().never::<Asked<Programs>>();
@@ -930,7 +946,7 @@ fn desk_sits_above_the_mode_picker_in_every_mode_once_it_holds_a_row() {
     use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
@@ -962,7 +978,7 @@ fn desk_takes_at_most_half_the_column_and_scrolls_past_it() {
     use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
@@ -1002,7 +1018,7 @@ fn the_wheel_on_the_line_under_desk_leaves_its_height_alone() {
     let mut cx = TestAppContext::new();
     cx.simulate_resize(300., 800.);
     let session = cx.host().stream::<HostSession>();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
@@ -1052,7 +1068,7 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
     let mut cx = TestAppContext::new();
     cx.simulate_resize(300., 800.);
     let session = cx.host().stream::<HostSession>();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
@@ -1126,7 +1142,7 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
 #[test]
 fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
@@ -1189,7 +1205,7 @@ fn desk_starts_at_the_last_arrival_then_appends_each_entry_filed_after() {
 fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
     use view::methods::{Endings, SlotEndings, SlotListed, WatchSlotTitled};
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     let titled = cx.host().stream::<WatchSlotTitled>();
     let endings = cx.host().stream::<SlotEndings>();
     cx.host().never::<Asked<Programs>>();
@@ -1294,7 +1310,7 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
     use view::methods::{HostSession, Session};
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     cx.open::<Sidebar>();
@@ -2313,6 +2329,249 @@ fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
     );
 }
 
+#[test]
+fn a_look_retitles_the_row_it_names_and_adds_or_drops_none() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "pages", "7", "Plans"));
+    applied(&mut rows, writes);
+    assert!(
+        rows.looked(&opened(1, "chat", "a", "#a")).is_empty(),
+        "a look adds no row"
+    );
+    assert!(
+        rows.looked(&turned("pages", "7", "8", "Spec")).is_empty(),
+        "nor takes over the row of the item its pane showed"
+    );
+    let writes = rows.looked(&opened(1, "pages", "7", "Plans, shipped"));
+    let titles: Vec<&str> = (writes.open.iter())
+        .map(|(_, item)| item.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Plans, shipped"], "it retitles the row it has");
+}
+
+#[test]
+fn raised_puts_an_unstarred_row_on_desk_once() {
+    let mut rows = Rows::default();
+    let writes = rows.raised("chat", "a", "#a");
+    let added: Vec<(&str, bool)> = (writes.open.iter())
+        .map(|(_, item)| (item.item.as_str(), item.favourite))
+        .collect();
+    assert_eq!(added, [("a", false)]);
+    applied(&mut rows, writes);
+    assert!(
+        rows.raised("chat", "a", "#a").is_empty(),
+        "a row it has stays as it is"
+    );
+    let starred = rows.starred("chat", "b", "#b");
+    applied(&mut rows, starred);
+    assert!(
+        rows.raised("chat", "b", "#b").is_empty(),
+        "and a starred row stays starred"
+    );
+}
+
+struct Workspace {
+    cx: TestAppContext,
+    view: view::Entity<Sidebar>,
+    openings: Openings,
+    actables: view::testing::StreamSender<view::methods::WatchSlotActables>,
+}
+
+fn notes_filed() -> Workspace {
+    use view::methods::{
+        HostSession, Session, SlotFolderList, WatchSlotActables, WatchSlotFolderListed,
+        WatchSlotListed,
+    };
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let session = cx.host().stream::<HostSession>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    let actables = cx.host().stream::<WatchSlotActables>();
+    let openings = openings(&cx);
+    cx.host().never::<Asked<Programs>>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general", "notes"]));
+    cx.run_until_parked();
+    Workspace {
+        cx,
+        view,
+        openings,
+        actables,
+    }
+}
+
+#[test]
+fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
+    use view::methods::{LinkOpen, LinkOpenFrom};
+    let Workspace {
+        mut cx,
+        view,
+        openings,
+        ..
+    } = notes_filed();
+    cx.simulate_click("filed-chat/notes-opens");
+    cx.run_until_parked();
+    let looks: Vec<u64> = (cx.host().requests::<LinkOpenFrom>().into_iter())
+        .map(|from| from.origin)
+        .collect();
+    assert_eq!(looks.len(), 1, "a press opens its item for a look");
+    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    openings.0.send(SlotShowingFrom {
+        showing: opened(0, "chat", "notes", "#notes"),
+        origin: Some(looks[0]),
+    });
+    cx.run_until_parked();
+    assert!(
+        view.read(|sidebar| sidebar.rows.open.is_empty()),
+        "the look leaves Desk alone"
+    );
+    openings.send(opened(0, "chat", "notes", "#notes"));
+    cx.run_until_parked();
+    let notes = open_key("chat", "notes");
+    let held = notes.clone();
+    assert!(
+        view.read(move |sidebar| sidebar.rows.open.contains_key(&held)),
+        "an opening from anywhere else adds its row as before"
+    );
+    cx.simulate_clicks("entry-chat/general-opens", 2);
+    cx.run_until_parked();
+    let general = open_key("chat", "general");
+    let shown = view.read(|sidebar| (sidebar.rows.open.keys().cloned()).collect::<Vec<_>>());
+    assert_eq!(
+        shown,
+        [general, notes],
+        "a double click puts the line's item on Desk"
+    );
+}
+
+fn right_press(cx: &mut TestAppContext, key: &str) {
+    let event = view::MouseDownEvent {
+        button: view::MouseButton::Right,
+        position: view::Point {
+            x: view::px(40.),
+            y: view::px(40.),
+        },
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    cx.simulate_mouse_down(key, event);
+    cx.run_until_parked();
+}
+
+#[test]
+fn an_item_lines_menu_offers_desk_star_and_its_views_acts_and_shows_what_the_view_refuses() {
+    use view::methods::{Actable, Actables, Acted, SlotAct};
+    let Workspace {
+        mut cx,
+        view,
+        actables,
+        ..
+    } = notes_filed();
+    cx.host()
+        .handle::<SlotAct>(|_| Ok(Acted::Refused("Only its owner renames it.".into())));
+    actables.send(Actables {
+        rows: vec![
+            Actable {
+                program: "pages".into(),
+                action: "delete".into(),
+            },
+            Actable {
+                program: "chat".into(),
+                action: "rename".into(),
+            },
+        ],
+    });
+    cx.run_until_parked();
+    right_press(&mut cx, "filed-chat/notes");
+    for slug in ["desk", "star", "act-rename"] {
+        let id = format!("sidebar-menu/{slug}");
+        assert!(cx.find(&id).is_some(), "{id}");
+    }
+    assert!(
+        cx.find("sidebar-menu/act-delete").is_none(),
+        "another program's action is not offered"
+    );
+    cx.simulate_click("sidebar-menu/act-rename");
+    cx.run_until_parked();
+    let asked = cx.host().requests::<SlotAct>();
+    let asked: Vec<(&str, &str, &str)> = (asked.iter())
+        .map(|on| (on.program.as_str(), on.item.as_str(), on.action.as_str()))
+        .collect();
+    assert_eq!(asked, [("chat", "notes", "rename")]);
+    assert!(cx.has_text("Only its owner renames it."));
+
+    right_press(&mut cx, "filed-chat/notes");
+    cx.simulate_click("sidebar-menu/desk");
+    cx.run_until_parked();
+    let notes = open_key("chat", "notes");
+    let held = notes.clone();
+    assert!(view.read(move |sidebar| sidebar.rows.open.contains_key(&held)));
+    right_press(&mut cx, "filed-chat/notes");
+    assert!(
+        cx.find("sidebar-menu/desk").is_none(),
+        "an item Desk holds is not offered again"
+    );
+    cx.simulate_click("sidebar-menu/star");
+    cx.run_until_parked();
+    assert!(view.read(|sidebar| sidebar.rows.is_starred("chat", "notes")));
+}
+
+#[test]
+fn an_act_the_host_could_not_deliver_shows_on_the_refused_line() {
+    use view::methods::{Actable, Actables, SlotAct};
+    let Workspace {
+        mut cx, actables, ..
+    } = notes_filed();
+    cx.host()
+        .handle::<SlotAct>(|_| Err(view::host::malformed("no view holds it".to_owned())));
+    actables.send(Actables {
+        rows: vec![Actable {
+            program: "chat".into(),
+            action: "rename".into(),
+        }],
+    });
+    cx.run_until_parked();
+    right_press(&mut cx, "filed-chat/notes");
+    cx.simulate_click("sidebar-menu/act-rename");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("The item's view did not answer."),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn the_menu_key_opens_the_menu_of_the_picked_line() {
+    let Workspace { mut cx, view, .. } = notes_filed();
+    cx.simulate_click("filed-chat/notes-opens");
+    cx.run_until_parked();
+    cx.simulate_focus("sidebar-list");
+    cx.simulate_key_down("sidebar-list", "menu");
+    cx.run_until_parked();
+    let target = view.read(|sidebar| (sidebar.menu.as_ref()).map(|menu| menu.target.clone()));
+    assert!(
+        matches!(&target, Some(crate::Target::Item(item)) if item.item == "notes"),
+        "{target:?}"
+    );
+}
+
 fn told(rows: &mut Rows, program: &str, told: &[(&str, &str)]) {
     let told: Vec<view::methods::ItemOf> = (told.iter())
         .map(|(address, item)| view::methods::ItemOf {
@@ -2448,7 +2707,7 @@ fn desk_asks_the_addresses_of_its_rows_and_notices_and_the_items_they_were_told_
 fn a_program_slot_itemed_names_is_asked_its_rows_addresses_and_the_answer_folds_the_rows() {
     use view::methods::{ItemOf, ItemsOf, SlotItemsOf, SlotListed, WatchSlotItemed};
     let mut cx = TestAppContext::new();
-    let openings = cx.host().stream::<WatchSlotShowing>();
+    let openings = openings(&cx);
     let itemed = cx.host().stream::<WatchSlotItemed>();
     let items = cx.host().stream::<SlotItemsOf>();
     cx.host().never::<Asked<Programs>>();
@@ -2678,7 +2937,7 @@ fn desks_fold_and_height_come_back_when_the_sidebar_is_built_again() {
     let mut first = TestAppContext::new();
     first.simulate_resize(300., 800.);
     let session = first.host().stream::<HostSession>();
-    let openings = first.host().stream::<WatchSlotShowing>();
+    let openings = openings(&first);
     workspace_host(&first, &tree);
     first.open::<Sidebar>();
     first.run_until_parked();

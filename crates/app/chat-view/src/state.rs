@@ -437,6 +437,8 @@ pub struct Details {
     pub(crate) notices_at: Option<usize>,
     /// the sheet open over the phone's details page
     pub(crate) sheet: Option<DetailsSheet>,
+    #[serde(skip)]
+    pub(crate) acting: Option<view::act::Acting>,
 }
 
 /// A sheet over the details page (the Expo details screen's): add a

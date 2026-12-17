@@ -68,10 +68,21 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.create` (level 57): asks the view of a row's program to make one thing of its label. The
   host opens that program and hands its view the ask (`host.create_asks`); the view answers once
   (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.
+- `slot.showing_from` (level 76): `slot.showing` with the number of the `link.open_from` that made
+  the change, none when another open did. The view follows it where the host answers it
+  (`host.methods`), and opens a Workspace line with `link.open_from`; a change it tagged is a look.
+  An older host is followed on `slot.showing` and opened with `link.open`, as before.
+- `slot.actables` (level 76): what the app's views act on, a row per program and action their
+  manifest's `acts` line names (chat's and pages' rename and delete, task's rename).
+- `slot.act` (level 76): asks the view of an item's program to act on that item. The host opens the
+  item's link and hands that pane's view the ask (`host.act_asks`); the view answers once
+  (`host.acted`) with `Done`, `Refused` and its reason, or `Cancelled`.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
-owner: a row is added only by an opening `slot.showing` tells, a notice, an entry's arrival in the
-workspace, or a star pressed on an item line of Workspace or Resources, taken over only by an
+owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
+from an app that predates it) other than the sidebar's own looks, a notice, an entry's arrival in the
+workspace, or a double click on an item line of Workspace, or Put on Desk or Star in an item
+line's menu, taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 stays, and the new item gets a row of its own), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
@@ -137,13 +148,16 @@ grown shorter than that height shrinks Desk to fit, and over Desk's rows the whe
 Desk draws as many rows as the column fits, and More that many more. With no rows it is not
 drawn. Each row has a star and a ×. Below the picker the view shows
 one of two ways, picked there and kept in the store (a view state saved with the Linear way this
-view once had reads as Workspace). Each item line of either carries a star that
-pins its item to Desk, or unpins it:
+view once had reads as Workspace). An item line of either opens its menu by a right press or the
+Menu key: Put on Desk while Desk holds no row of it, Star or Unstar, then each action its
+program's view declares (`slot.actables`, such as Rename and Delete), which `slot.act` hands that
+view to do; what the view refuses shows as one line at the top until it is pressed:
 
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
   every line above and below staying. An entry shows its program's icon and the title its program's
-  notifier tells, and opens its item; an entry that something is filed under (the hierarchy's
+  notifier tells; a press opens its item for a look (`link.open_from`, which the host names back
+  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, More reading that many more, and a row two
   shown levels both hold is drawn only under the one hierarchy read at the later block; folders and

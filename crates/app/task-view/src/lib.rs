@@ -4,6 +4,7 @@
 mod detail;
 mod notifier;
 mod read;
+mod rename;
 mod river;
 mod rows;
 mod sections;
@@ -85,6 +86,8 @@ pub struct Tasks {
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     landing: Option<u64>,
+    #[serde(skip)]
+    pub(crate) renaming: Option<rename::Renaming>,
 }
 
 /// One task as the list shows it: its item and what its bar spans.
@@ -236,6 +239,7 @@ impl View for Tasks {
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
+    const ACTS: &'static [&'static str] = &["rename"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
@@ -243,6 +247,7 @@ impl View for Tasks {
         Capability::Link,
         Capability::Store,
         Capability::Blob,
+        Capability::Op,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -272,6 +277,12 @@ impl View for Tasks {
             }
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
+        cx.follow::<view::methods::WatchActAsks>((), |view, ask, cx| match ask {
+            Ok(ask) => view.act_asked(ask, cx),
+            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's act asks", &refused),
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
@@ -442,6 +453,7 @@ impl Tasks {
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
             self.opened = task;
+            self.renaming = (self.renaming.take()).filter(|renaming| Some(renaming.task) == task);
             self.landing = None;
             self.rows_rev += 1;
             *self.task = Loadable::Idle;
@@ -645,6 +657,7 @@ impl Tasks {
     }
 
     pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
+        self.settle_rename();
         let title = match (self.opened, self.opened_task()) {
             (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),

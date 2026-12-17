@@ -660,6 +660,19 @@ impl TestAppContext {
         });
         self.click_named(name, click);
     }
+    pub fn simulate_clicks(&mut self, name: &str, count: usize) {
+        let click = gpui::ClickEvent::Mouse(gpui::MouseClickEvent {
+            down: gpui::MouseDownEvent {
+                click_count: count,
+                ..Default::default()
+            },
+            up: gpui::MouseUpEvent {
+                click_count: count,
+                ..Default::default()
+            },
+        });
+        self.click_named(name, click);
+    }
     fn click_named(&mut self, name: &str, click: gpui::ClickEvent) {
         let Some(chain) = button(self.root(), name) else {
             panic!("no button {name:?} in {:?}", self.texts());

@@ -1156,3 +1156,114 @@ fn the_host_asking_a_routes_item_hears_its_task() {
     let expected = [(1, "1169"), (2, "1169"), (3, "")].map(|(ask, item)| (ask, item.to_owned()));
     assert_eq!(items, expected);
 }
+
+#[test]
+fn a_rename_the_sidebar_asks_edits_the_tasks_own_title_and_is_answered_once_it_lands() {
+    use view::methods::{ActAnswer, ActAsk, Acted, AnswerActed, Submit, WatchActAsks};
+    let mut cx = routed(false, "1111");
+    cx.host()
+        .handle::<Submit<::task::Task>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().stream::<WatchActAsks>().send(ActAsk {
+        ask: 3,
+        item: "1111".into(),
+        action: "rename".into(),
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.find("task-rename").is_some(),
+        "the head shows its title's field"
+    );
+    assert!(cx.host().requests::<AnswerActed>().is_empty());
+    cx.simulate_input("task-rename", "A clearer title");
+    cx.simulate_click("task-rename-save");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<::task::Task>>();
+    assert!(
+        matches!(sent.as_slice(), [::task::Op::Retitle { task: 1111, title }] if title == "A clearer title"),
+        "{sent:?}"
+    );
+    assert_eq!(
+        cx.host().requests::<AnswerActed>(),
+        [ActAnswer {
+            ask: 3,
+            outcome: Acted::Done
+        }]
+    );
+    assert!(cx.find("task-rename").is_none(), "the title shows again");
+}
+
+#[test]
+fn a_rename_let_go_is_cancelled_and_any_other_act_is_refused() {
+    use view::methods::{ActAnswer, ActAsk, Acted, AnswerActed, WatchActAsks};
+    let mut cx = routed(false, "1111");
+    let asks = cx.host().stream::<WatchActAsks>();
+    let ask = |ask: u64, action: &str| ActAsk {
+        ask,
+        item: "1111".into(),
+        action: action.into(),
+    };
+    asks.send(ask(4, "rename"));
+    cx.run_until_parked();
+    cx.simulate_click("task-rename-cancel");
+    cx.run_until_parked();
+    asks.send(ask(5, "delete"));
+    cx.run_until_parked();
+    let answered = cx.host().requests::<AnswerActed>();
+    assert!(
+        matches!(
+            answered.as_slice(),
+            [
+                ActAnswer {
+                    ask: 4,
+                    outcome: Acted::Cancelled
+                },
+                ActAnswer {
+                    ask: 5,
+                    outcome: Acted::Refused(_)
+                },
+            ]
+        ),
+        "{answered:?}"
+    );
+}
+
+#[test]
+fn a_rename_of_no_task_is_refused_and_one_left_by_back_is_cancelled() {
+    use view::methods::{ActAnswer, ActAsk, Acted, AnswerActed, WatchActAsks};
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let asks = cx.host().stream::<WatchActAsks>();
+    let ask = |ask: u64, item: &str| ActAsk {
+        ask,
+        item: item.into(),
+        action: "rename".into(),
+    };
+    asks.send(ask(6, "999"));
+    cx.run_until_parked();
+    asks.send(ask(7, "1111"));
+    cx.run_until_parked();
+    assert!(
+        cx.find("task-rename").is_some(),
+        "the head shows its title's field"
+    );
+    cx.simulate_back();
+    cx.run_until_parked();
+    let answered = cx.host().requests::<AnswerActed>();
+    assert!(
+        matches!(
+            answered.as_slice(),
+            [
+                ActAnswer {
+                    ask: 6,
+                    outcome: Acted::Refused(_)
+                },
+                ActAnswer {
+                    ask: 7,
+                    outcome: Acted::Cancelled
+                },
+            ]
+        ),
+        "{answered:?}"
+    );
+}

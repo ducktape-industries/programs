@@ -15,8 +15,10 @@ use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::workspace::Holder;
 use crate::{
     DESK, LIST, LOADING, MENU, MORE, Menu, Mode, NAMING, Naming, Offer, Shown, Sidebar, Spot,
-    Writing, spot_of,
+    Target, Writing, spot_of, target_of,
 };
+
+type Menus = Rc<[Option<(String, Target)>]>;
 
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -86,8 +88,9 @@ impl Sidebar {
             choices,
             pick,
         );
-        let opens =
-            cx.listener(|view, _: &ClickEvent, window, cx| view.open_menu(None, None, window, cx));
+        let opens = cx.listener(|view, _: &ClickEvent, window, cx| {
+            view.open_menu(Target::Folder(None), None, window, cx)
+        });
         let new = design::icon_button(
             "sidebar-new",
             design::icon("plus", ladder.icon),
@@ -96,8 +99,8 @@ impl Sidebar {
             theme,
             opens,
         );
-        let waits =
-            (self.menu.as_ref()).is_some_and(|menu| menu.folder.is_none() & menu.at.is_none());
+        let waits = (self.menu.as_ref())
+            .is_some_and(|menu| (menu.target == Target::Folder(None)) & menu.at.is_none());
         let new = div()
             .relative()
             .child(new)
@@ -135,13 +138,14 @@ impl Sidebar {
         id: &'static str,
         label: &'static str,
         spots: Vec<Spot>,
+        menus: Menus,
         at: Option<usize>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let spots: Rc<[Spot]> = spots.into();
         let (moved, pressed, keyed) = (spots.clone(), spots.clone(), spots.clone());
         let keys = cx.listener(move |view, event: &KeyDownEvent, window, cx| {
-            view.key_down(event, &keyed, window, cx)
+            view.key_down(event, &keyed, &menus, window, cx)
         });
         design::composite(id, view::Role::ListBox, label)
             .active(at.unwrap_or(0), spots.len())
@@ -223,7 +227,8 @@ impl Sidebar {
             let line = design::item(line, view::Role::ListBoxOption, active);
             children.push(line.into_any_element());
         }
-        let list = self.list(DESK, "Desk", spots, at, cx);
+        let menus: Menus = spots.iter().map(|_| None).collect();
+        let list = self.list(DESK, "Desk", spots, menus, at, cx);
         let list = self.dragged(list, drawn, cx).flex_initial();
         let desk = desk.child(list.children(children));
         vec![
@@ -447,7 +452,6 @@ impl Sidebar {
         Wears {
             front: front == Some(key.as_str()),
             unread: self.rows.is_unread(program, item),
-            starred: self.rows.is_starred(program, item),
         }
     }
 
@@ -460,25 +464,15 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let line_spots: Rc<[Option<Spot>]> = lines.iter().map(|(_, line)| spot_of(line)).collect();
         let spots: Vec<Spot> = line_spots.iter().flatten().cloned().collect();
+        let menus: Menus = (lines.iter().zip(line_spots.iter()))
+            .filter(|(_, spot)| spot.is_some())
+            .map(|((_, line), _)| target_of(line).map(|target| (line.id(), target)))
+            .collect();
         let picked = self.picked.clone();
         let at = self.picked_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(|(_, line)| line.id()).collect();
-        let starrable: Rc<[Option<(String, String, String)>]> = (lines.iter())
-            .map(|(_, line)| match line {
-                Line::Filed {
-                    program,
-                    item,
-                    title,
-                    ..
-                }
-                | Line::Entry {
-                    program,
-                    item,
-                    title,
-                    ..
-                } => Some((program.clone(), item.clone(), title.clone())),
-                _ => None,
-            })
+        let items: Rc<[Option<resources::Picked>]> = (lines.iter())
+            .map(|(_, line)| resources::picked(line))
             .collect();
         let (raised, drawn) = (line_spots.clone(), ids.clone());
         let raise: Raise = Rc::new(cx.listener(
@@ -499,8 +493,15 @@ impl Sidebar {
                     }
                 }
                 Raised::Menu(at, point) => {
-                    if let Some(Some(Spot::Folder(folder))) = raised.get(*at) {
-                        view.open_menu(Some(*folder), Some(*point), window, cx);
+                    let target = match (raised.get(*at), items.get(*at)) {
+                        (Some(Some(Spot::Folder(folder))), _) => {
+                            Some(Target::Folder(Some(*folder)))
+                        }
+                        (_, Some(Some(item))) => Some(Target::Item(item.clone())),
+                        _ => None,
+                    };
+                    if let Some(target) = target {
+                        view.open_menu(target, Some(*point), window, cx);
                     }
                 }
                 Raised::Drawn(at, bounds) => {
@@ -508,9 +509,9 @@ impl Sidebar {
                         view.drawn_rows.insert(id.clone(), *bounds);
                     }
                 }
-                Raised::Starred(at) => {
-                    if let Some(Some((program, item, title))) = starrable.get(*at) {
-                        view.star(program, item, title, cx);
+                Raised::Doubled(at) => {
+                    if let Some(Some(item)) = items.get(*at) {
+                        view.put_on_desk(item, cx);
                     }
                 }
             },
@@ -556,7 +557,7 @@ impl Sidebar {
                 &raise,
             ));
         }
-        let list = self.list(LIST, "Sidebar", spots, at, cx);
+        let list = self.list(LIST, "Sidebar", spots, menus, at, cx);
         self.dragged(list, ids, cx).children(children)
     }
 
@@ -622,9 +623,10 @@ impl Sidebar {
     ) -> Option<design::Menu> {
         let at = menu.at?;
         let moved = cx.processor(|view, index: usize, _, cx| view.move_in_menu(index, cx));
-        let label = match menu.folder {
-            Some(_) => "Folder",
-            None => "New",
+        let label = match &menu.target {
+            Target::Folder(Some(_)) => "Folder",
+            Target::Folder(None) => "New",
+            Target::Item(_) => "Item",
         };
         let popup = design::menu(MENU, label, at, theme)
             .active(menu.active)
@@ -641,15 +643,39 @@ impl Sidebar {
                 Offer::Rename => ("rename".to_owned(), "Rename".to_owned(), "pencil"),
                 Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
                 Offer::Delete => ("delete".to_owned(), "Delete".to_owned(), "trash-2"),
+                Offer::Desk => ("desk".to_owned(), "Put on Desk".to_owned(), "plus"),
+                Offer::Star => match &menu.target {
+                    Target::Item(item) if self.rows.is_starred(&item.program, &item.item) => {
+                        ("star".to_owned(), "Unstar".to_owned(), "star-off")
+                    }
+                    _ => ("star".to_owned(), "Star".to_owned(), "star"),
+                },
+                Offer::Act(at) => {
+                    let action = (self.actables.rows.get(at))
+                        .map_or_else(String::new, |row| row.action.clone());
+                    let (label, glyph) = match action.as_str() {
+                        "rename" => ("Rename".to_owned(), "pencil"),
+                        "delete" => ("Delete".to_owned(), "trash-2"),
+                        other => (other.to_owned(), "circle"),
+                    };
+                    (format!("act-{action}"), label, glyph)
+                }
+            };
+            let danger = match offer {
+                Offer::Delete => true,
+                Offer::Act(at) => {
+                    (self.actables.rows.get(at)).is_some_and(|row| row.action == "delete")
+                }
+                _ => false,
             };
             let run = cx.listener(move |view, _: &ClickEvent, window, cx| {
                 view.run_offer(offer, window, cx)
             });
             let item =
                 design::menu_item(format!("{MENU}/{slug}"), label, ladder, theme, run).icon(glyph);
-            popup.item(match offer {
-                Offer::Delete => item.danger(),
-                Offer::NewFolder | Offer::New(_) | Offer::Rename | Offer::Describe => item,
+            popup.item(match danger {
+                true => item.danger(),
+                false => item,
             })
         }))
     }
