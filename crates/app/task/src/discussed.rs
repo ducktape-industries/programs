@@ -139,14 +139,23 @@ pub(crate) fn wake(ctx: &ExecCtx, task: &TaskRow, at: Stamp, what: &What) -> Res
     if task.status.is_finished() {
         return Ok(());
     }
-    tell(ctx, task, at, what)
+    let given = task
+        .owner
+        .filter(|_| matches!(what, What::Opened(_) | What::Owner(_)));
+    tell(ctx, task, at, what, given)
 }
 
-pub(crate) fn tell(ctx: &ExecCtx, task: &TaskRow, at: Stamp, what: &What) -> Result<(), Error> {
+pub(crate) fn tell(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    at: Stamp,
+    what: &What,
+    given: Option<AccountNumber>,
+) -> Result<(), Error> {
     let Some(detail) = told(what) else {
         return Ok(());
     };
-    let concerns = involved_but(ctx, task, at.by, what)?;
+    let concerns = involved_but(ctx, task, at.by, given, what)?;
     if concerns.is_empty() {
         return Ok(());
     }
@@ -181,6 +190,7 @@ fn involved_but(
     ctx: &QueryCtx,
     task: &TaskRow,
     author: AccountNumber,
+    given: Option<AccountNumber>,
     what: &What,
 ) -> Result<Vec<AccountNumber>, Error> {
     let people_hear_it = matches!(what, What::Status(_));
@@ -190,7 +200,7 @@ fn involved_but(
         .chain(participants.into_iter().map(|(_, account)| account));
     let mut involved = Vec::new();
     for account in everyone {
-        let made_it = account == author;
+        let made_it = account == author && given != Some(account);
         let counted = involved.contains(&account);
         let stays_asleep = made_it || counted;
         if stays_asleep {

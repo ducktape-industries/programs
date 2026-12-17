@@ -432,7 +432,8 @@ fn given_at(
     if let Some(found) = heard_at(ctx, agent.number, std::slice::from_ref(&key))? {
         return Ok(Some(found));
     }
-    if !crate::agents::answers(ctx, agent, by)? {
+    let its_own_act = *by == Principal::Account(agent.number);
+    if !its_own_act && !crate::agents::answers(ctx, agent, by)? {
         return Ok(None);
     }
     let row = bound_anew(ctx, agent, place)?;

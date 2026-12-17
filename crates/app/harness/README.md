@@ -541,7 +541,8 @@ that follows there (task's notice) starts the agent's turn in it rather than in 
 conversation. It changes nothing for an account that is no active agent harness runs, an agent
 that keeps a single conversation or already has a conversation hearing that place (bound there,
 or bound to a resource that covers it), or an agent that does not answer `by` (identity `Hears`),
-the account whose act gave it; from anyone else it is refused. An
+the account whose act gave it (an agent always answers its own act, as when it opens a task for
+itself); from anyone else it is refused. An
 accepted Forge review request (`opened` or `requested`, from forge's message namespace at a
 change's conversation, concerning an account the change names as reviewer) opens or reuses that
 reviewer's conversation bound to the change's conversation, through the one opening `Give` takes

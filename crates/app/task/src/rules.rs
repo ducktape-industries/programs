@@ -262,15 +262,15 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
     step(ctx, &mut task, at, what.clone());
     keep(ctx, &task, at);
     match (was_finished, finishes) {
-        (false, false) => tell(ctx, &task, at, &what)?,
+        (false, false) => tell(ctx, &task, at, &what, None)?,
         (false, true) => {
-            tell(ctx, &task, at, &what)?;
+            tell(ctx, &task, at, &what, None)?;
             turn_posting(ctx, &task, false)?;
             close_bound(ctx, id);
         }
         (true, false) => {
             turn_posting(ctx, &task, true)?;
-            tell(ctx, &task, at, &what)?;
+            tell(ctx, &task, at, &what, task.owner)?;
         }
         (true, true) => {}
     }

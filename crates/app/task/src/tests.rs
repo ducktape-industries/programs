@@ -1390,6 +1390,50 @@ fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_
 }
 
 #[test]
+fn an_agent_that_gives_itself_a_task_is_given_its_conversation_and_told() {
+    let host = host_numbered_from(1104);
+    let opened = Op::Open {
+        title: "t".into(),
+        owner: Some(TECH),
+        requester: Some(ORTHORY),
+        now: String::new(),
+        links: Vec::new(),
+        brief: String::new(),
+    };
+    send(&host, TECH, opened).unwrap();
+    assert_eq!(given_and_told(&host), ["give 21 by 21", "tell [21]"]);
+
+    let note = Op::Note {
+        task: 1104,
+        text: "on it".into(),
+    };
+    send(&host, TECH, note).unwrap();
+    let noted = given_and_told(&host);
+    assert!(
+        noted.is_empty(),
+        "its other own steps tell it nothing: {noted:?}"
+    );
+
+    let assign = |owner| Op::Assign { task: 1104, owner };
+    send(&host, TECH, assign(None)).unwrap();
+    given_and_told(&host);
+    send(&host, TECH, assign(Some(TECH))).unwrap();
+    assert_eq!(given_and_told(&host), ["give 21 by 21", "tell [21]"]);
+
+    let status = |status| Op::SetStatus { task: 1104, status };
+    send(&host, TECH, status(Status::Done)).unwrap();
+    assert_eq!(given_and_told(&host), ["tell [15]"]);
+    send(&host, TECH, status(Status::Active)).unwrap();
+    assert_eq!(
+        given_and_told(&host),
+        ["give 21 by 21", "tell [21, 15]"],
+        "reopening gives it back"
+    );
+    send(&host, TECH, status(Status::Waiting)).unwrap();
+    assert_eq!(given_and_told(&host), ["tell [15]"]);
+}
+
+#[test]
 fn opening_a_task_for_someone_wakes_them() {
     let host = host_numbered_from(1104);
     let op = Op::Open {

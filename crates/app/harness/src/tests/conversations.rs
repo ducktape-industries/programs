@@ -868,6 +868,24 @@ fn the_program_a_resource_names_gives_an_agent_one_conversation_there_that_hears
 }
 
 #[test]
+fn an_agent_given_a_resource_by_its_own_act_gets_its_conversation_whomever_it_answers() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    manager_only(&world);
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let give = Op::Give {
+        resource: resource.clone(),
+        agent: world.agent,
+        by: world.agent,
+    };
+    let its_own = ::program::Origin::Program(resource.program.as_str().into());
+    chain.submit(its_own, PROGRAM, &give).unwrap();
+    let given = bound(chain, world.agent);
+    assert_eq!(given.len(), 1, "{given:?}");
+}
+
+#[test]
 fn the_program_a_resource_names_closes_what_is_bound_there_whatever_the_agents_list_says() {
     let mut world = world();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
