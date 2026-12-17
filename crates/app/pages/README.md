@@ -128,8 +128,11 @@ this one.
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
   holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
   `Picture` or `Live`, changed with `SetKind`; the pages view draws every embed, whatever its
-  `show`, as one collapsible card that runs it live when unfolded: a canvas starts unfolded and
-  anything else folded. An `Insert` or `SetKind` whose link does not read as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each
+  `show`, as one collapsible card that runs it live when unfolded: a Grida canvas starts unfolded and
+  anything else folded. An unfolded frame owns presses in its content, including Shift,
+  and keys sent to it. The row grip still starts block selection and a drag from a
+  previous row can extend through the frame. For example a Sketch board opens for
+  reading; choose Edit here inside it to draw, without changing the paragraph selection. An `Insert` or `SetKind` whose link does not read as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each
   column's width in hundredths of a rem beside its alignment, set with `SetKind`; markdown
   writes it as the plain table it holds. Answers each edit's block
   revision after it, and moves the page's runs (History). A run that opens while the page's newest

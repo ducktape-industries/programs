@@ -1,0 +1,23 @@
+[package]
+name = "sketch-view"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi = { workspace = true }
+view = { path = "../../sdk/view" }
+ducklink = { path = "../../sdk/ducklink" }
+sketch = { path = "../sketch" }
+quickchat-ask = { path = "../../lib/quickchat-ask" }
+quickchat = { path = "../quickchat" }
+harness = { path = "../harness" }
+futures.workspace = true
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "sketch"

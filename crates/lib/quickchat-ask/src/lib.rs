@@ -3,9 +3,8 @@
 use view::methods::{HostRandom, Submitted};
 use view::prelude::*;
 
-/// Where the composer's ask stands.
 #[derive(Default)]
-pub(crate) enum Asking {
+pub enum Asking {
     #[default]
     Idle,
     Sending {
@@ -16,11 +15,11 @@ pub(crate) enum Asking {
 }
 
 impl Asking {
-    pub(crate) fn sending(&self) -> bool {
+    pub fn sending(&self) -> bool {
         matches!(self, Self::Sending { .. })
     }
 
-    pub(crate) fn kept_id(&self) -> Option<String> {
+    pub fn kept_id(&self) -> Option<String> {
         match self {
             Self::InDoubt(message_id) => Some(message_id.clone()),
             Self::Idle | Self::Sending { .. } | Self::Refused(_) => None,
@@ -28,15 +27,14 @@ impl Asking {
     }
 }
 
-/// What one send came to.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Asked {
+pub enum Asked {
     Opened(u64),
     Refused(String),
     InDoubt(String),
 }
 
-pub(crate) async fn ask(host: Host, agent: u64, kept: Option<String>, text: String) -> Asked {
+pub async fn ask(host: Host, agent: u64, kept: Option<String>, text: String) -> Asked {
     let message_id = match kept {
         Some(message_id) => message_id,
         None => match host.ask::<HostRandom>(16).await {

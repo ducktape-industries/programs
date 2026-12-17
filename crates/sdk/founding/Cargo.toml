@@ -49,6 +49,7 @@ pages = { path = "../../app/pages" }
 profile = { path = "../../app/profile" }
 programs = { path = "../../system/programs" }
 quickchat = { path = "../../app/quickchat" }
+sketch = { path = "../../app/sketch" }
 rank = { path = "../../halo-extension-rank/chain" }
 secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }

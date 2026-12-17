@@ -3049,6 +3049,7 @@ dependencies = [
  "serde_json",
  "sessions",
  "sidebar",
+ "sketch",
  "speech",
  "task",
  "tempfile",
@@ -6387,6 +6388,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quickchat-ask"
+version = "0.1.0"
+dependencies = [
+ "conversations",
+ "quickchat",
+ "view",
+]
+
+[[package]]
 name = "quickchat-describe"
 version = "0.1.0"
 dependencies = [
@@ -6412,6 +6422,7 @@ dependencies = [
  "harness",
  "identity",
  "quickchat",
+ "quickchat-ask",
  "serde",
  "store",
  "view",
@@ -7429,6 +7440,49 @@ name = "siphasher"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
+
+[[package]]
+name = "sketch"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+ "serde",
+ "store",
+]
+
+[[package]]
+name = "sketch-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "sketch",
+]
+
+[[package]]
+name = "sketch-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "sketch",
+]
+
+[[package]]
+name = "sketch-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "ducklink",
+ "futures",
+ "harness",
+ "quickchat",
+ "quickchat-ask",
+ "serde",
+ "sketch",
+ "view",
+]
 
 [[package]]
 name = "slab"

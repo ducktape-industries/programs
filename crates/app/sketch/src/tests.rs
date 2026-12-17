@@ -1,0 +1,426 @@
+//! Sketch over its public op and query surfaces.
+use super::*;
+use program::MockHost;
+
+fn send(host: &MockHost, by: u64, op: Op) -> Result<Receipt, Error> {
+    let env = MockHost::env(PROGRAM).signed(by.to_le_bytes().to_vec(), Some(by));
+    host.attempt(|| Sketch::execute(&host.exec(env), op))?;
+    Ok(abi::decode(&host.borrow().output).unwrap())
+}
+fn ask(host: &MockHost, q: Query) -> Result<Reply, Error> {
+    Sketch::query(&host.query(MockHost::env(PROGRAM)), q)
+}
+fn edit(name: &str, actions: Vec<Action>) -> Op {
+    Op::Edit {
+        request: name.into(),
+        edit: Edit {
+            board: 1,
+            guards: vec![],
+            actions,
+        },
+    }
+}
+fn set(id: u64, since: u64, value: Value) -> Action {
+    Action::Set {
+        object: id,
+        since,
+        values: vec![value],
+    }
+}
+fn area(x: i32) -> Value {
+    Value::Area(Area {
+        origin: Point { x, y: 2 },
+        width: 24,
+        height: 16,
+    })
+}
+fn shape(name: &str, x: i32) -> Action {
+    Action::Add {
+        name: name.into(),
+        kind: Kind::Rectangle,
+        values: vec![area(x), Value::Text(name.into())],
+        points: vec![],
+    }
+}
+fn end(id: u64) -> End {
+    End::Bound {
+        target: Target::Object(id),
+        side: Side::Left,
+    }
+}
+fn reverse(request: &str, action: Reversal) -> Op {
+    Op::Reverse {
+        board: 1,
+        request: request.into(),
+        action,
+    }
+}
+fn get(host: &MockHost, id: u64) -> Object {
+    let q = Query::Objects {
+        board: 1,
+        find: Find::Objects(vec![id]),
+        guards: vec![],
+        ink: false,
+        page: PageRequest::default(),
+    };
+    let Reply::Objects(mut page) = ask(host, q).unwrap() else {
+        panic!()
+    };
+    page.items.pop().unwrap().object
+}
+fn start() -> MockHost {
+    let host = MockHost::default();
+    send(&host, 1, examples::create()).unwrap();
+    send(&host, 1, edit("begin", vec![shape("A", 1), shape("B", 51)])).unwrap();
+    host
+}
+
+#[test]
+fn moving_and_naming_commute_but_two_names_do_not() {
+    let h = start();
+    send(&h, 1, edit("move", vec![set(1, 1, area(20))])).unwrap();
+    send(
+        &h,
+        2,
+        edit("name", vec![set(1, 1, Value::Text("새 이름".into()))]),
+    )
+    .unwrap();
+    let refused = send(
+        &h,
+        1,
+        edit(
+            "late",
+            vec![shape("extra", 80), set(1, 1, Value::Text("wrong".into()))],
+        ),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, program::code::STALE);
+    assert_eq!(
+        send(&h, 1, reverse("undo", Reversal::Latest(2)))
+            .unwrap()
+            .change,
+        4
+    );
+    let obj = get(&h, 1);
+    assert_eq!(obj.text(), "새 이름");
+    assert_eq!(obj.value(Field::Area), Some(&area(1)));
+    assert_eq!(
+        send(&h, 2, edit("new", vec![shape("C", 99)]))
+            .unwrap()
+            .added[0]
+            .1,
+        3
+    );
+    assert!(send(&h, 1, reverse("undo other", Reversal::Specific(3))).is_err());
+}
+
+#[test]
+fn a_question_preserves_the_original_connection_at_read_and_commit() {
+    let h = start();
+    let arrow = Action::Add {
+        name: "shaft".into(),
+        kind: Kind::Arrow,
+        values: vec![Value::Start(end(1)), Value::End(end(2))],
+        points: vec![],
+    };
+    send(&h, 1, edit("arrow", vec![arrow])).unwrap();
+    let guard = Guard {
+        object: 3,
+        since: 2,
+        fields: vec![Field::End],
+    };
+    let q = Query::Objects {
+        board: 1,
+        find: Find::Objects(vec![3]),
+        guards: vec![guard.clone()],
+        ink: false,
+        page: PageRequest::default(),
+    };
+    send(&h, 2, edit("unrelated", vec![shape("side", 70)])).unwrap();
+    ask(&h, q.clone()).unwrap();
+    send(&h, 1, edit("redirect", vec![set(3, 2, Value::End(end(4)))])).unwrap();
+    assert_eq!(ask(&h, q).unwrap_err().code, program::code::STALE);
+    let stale_edit = Op::Edit {
+        request: "split".into(),
+        edit: Edit {
+            board: 1,
+            guards: vec![guard],
+            actions: vec![shape("approval", 22)],
+        },
+    };
+    assert_eq!(
+        send(&h, 2, stale_edit).unwrap_err().code,
+        program::code::STALE
+    );
+    assert!(send(&h, 2, reverse("rm", Reversal::Specific(3))).is_err());
+    assert!(get(&h, 4).alive());
+    assert_eq!(get(&h, 4).links(), 1);
+}
+
+#[test]
+fn specific_undo_keeps_an_intervening_edit_and_redo_follows_undo_order() {
+    let h = start();
+    send(&h, 2, edit("approval", vec![shape("approval", 33)])).unwrap();
+    send(&h, 2, edit("elsewhere", vec![set(1, 2, area(18))])).unwrap();
+    send(&h, 2, reverse("undo first", Reversal::Specific(2))).unwrap();
+    assert!(!get(&h, 3).alive());
+    assert_eq!(get(&h, 1).value(Field::Area), Some(&area(18)));
+    send(&h, 2, reverse("undo next", Reversal::Latest(3))).unwrap();
+    assert!(send(&h, 2, reverse("wrong", Reversal::Redo(2))).is_err());
+    send(&h, 2, reverse("redo", Reversal::Redo(3))).unwrap();
+    send(&h, 2, reverse("redo first", Reversal::Redo(2))).unwrap();
+    assert!(get(&h, 3).alive());
+    assert_eq!(get(&h, 1).value(Field::Area), Some(&area(18)));
+}
+
+#[test]
+fn an_action_crossing_a_cursor_keeps_its_number() {
+    let h = start();
+    let changes = |page| Query::Changes {
+        board: 1,
+        since: 0,
+        through: 1,
+        newest: false,
+        details: true,
+        page,
+    };
+    let Reply::Changes(one) = ask(&h, changes(PageRequest::first(1))).unwrap() else {
+        panic!()
+    };
+    assert_eq!(one.items[0].change.objects, 2);
+    assert_eq!(one.items[0].first, 0);
+    assert!(one.next.is_some());
+    send(&h, 2, edit("later", vec![shape("C", 90)])).unwrap();
+    let Reply::Changes(two) = ask(&h, changes(PageRequest::resume(one.next, 1))).unwrap() else {
+        panic!()
+    };
+    assert_eq!(two.items[0].first, 1);
+    assert_eq!(two.items[0].change.number, 1);
+    assert!(two.next.is_none());
+}
+
+fn arrow(name: &str, left: u64, right: u64) -> Action {
+    Action::Add {
+        name: name.into(),
+        kind: Kind::Arrow,
+        values: vec![Value::End(end(right)), Value::Start(end(left))],
+        points: vec![],
+    }
+}
+
+#[test]
+fn deleting_and_rebinding_preserves_the_chosen_endpoint() {
+    let h = start();
+    send(&h, 2, edit("edge", vec![arrow("edge", 1, 2)])).unwrap();
+    assert_eq!(get(&h, 3).ends().next(), Some(&end(1)));
+    send(
+        &h,
+        1,
+        edit(
+            "remove",
+            vec![Action::Delete {
+                object: 1,
+                since: 2,
+            }],
+        ),
+    )
+    .unwrap();
+    let q = Query::Objects {
+        board: 1,
+        find: Find::Attached(1),
+        guards: vec![],
+        ink: false,
+        page: PageRequest::default(),
+    };
+    let Reply::Objects(edges) = ask(&h, q).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        edges.items[0].detached,
+        vec![(1, get(&h, 1).area().unwrap())]
+    );
+    let point = End::Free(Point { x: 50, y: 30 });
+    send(
+        &h,
+        2,
+        edit("redirect", vec![set(3, 3, Value::Start(point.clone()))]),
+    )
+    .unwrap();
+    send(&h, 1, reverse("back", Reversal::Latest(3))).unwrap();
+    assert_eq!(get(&h, 3).ends().next(), Some(&point));
+    assert_eq!(get(&h, 1).links(), 0);
+    assert!(send(&h, 1, reverse("again", Reversal::Redo(3))).is_err());
+}
+
+#[test]
+fn replacing_one_attachment_with_another_is_not_a_safe_delete() {
+    let h = start();
+    send(&h, 2, edit("edge", vec![arrow("edge", 1, 2)])).unwrap();
+    send(
+        &h,
+        1,
+        edit(
+            "remove",
+            vec![Action::Delete {
+                object: 1,
+                since: 2,
+            }],
+        ),
+    )
+    .unwrap();
+    send(&h, 1, reverse("back", Reversal::Latest(3))).unwrap();
+    send(
+        &h,
+        2,
+        edit(
+            "swap",
+            vec![
+                Action::Delete {
+                    object: 3,
+                    since: 4,
+                },
+                arrow("new", 1, 2),
+            ],
+        ),
+    )
+    .unwrap();
+    assert!(send(&h, 1, reverse("unsafe", Reversal::Redo(3))).is_err());
+    send(&h, 2, reverse("undo swap", Reversal::Latest(5))).unwrap();
+    send(&h, 1, reverse("safe", Reversal::Redo(3))).unwrap();
+    assert!(!get(&h, 1).alive());
+}
+
+#[test]
+fn an_opener_during_a_deletion_gets_the_stroke_when_it_returns() {
+    let h = start();
+    let points = vec![Point::default(), Point { x: 24, y: 16 }];
+    send(
+        &h,
+        1,
+        edit(
+            "pen",
+            vec![Action::Add {
+                name: "p".into(),
+                kind: Kind::Stroke,
+                values: vec![area(33)],
+                points: points.clone(),
+            }],
+        ),
+    )
+    .unwrap();
+    send(
+        &h,
+        1,
+        edit(
+            "erase",
+            vec![Action::Delete {
+                object: 3,
+                since: 2,
+            }],
+        ),
+    )
+    .unwrap();
+    send(&h, 1, reverse("restore", Reversal::Latest(3))).unwrap();
+    let Reply::Changes(page) = ask(
+        &h,
+        Query::Changes {
+            board: 1,
+            since: 3,
+            through: 4,
+            newest: false,
+            details: true,
+            page: PageRequest::default(),
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(page.items[0].objects[0].ink, points);
+}
+
+#[test]
+fn inserting_approval_and_reversing_it_keeps_the_other_note_and_arrow_label() {
+    let h = start();
+    send(&h, 1, edit("line", vec![arrow("connect", 1, 2)])).unwrap();
+    send(
+        &h,
+        1,
+        edit("label", vec![set(3, 2, Value::Text("dispatch".into()))]),
+    )
+    .unwrap();
+    send(
+        &h,
+        1,
+        edit("color", vec![set(3, 3, Value::Color(Color::Purple))]),
+    )
+    .unwrap();
+    let Query::Objects {
+        find,
+        guards,
+        ink,
+        page,
+        ..
+    } = examples::objects()
+    else {
+        panic!()
+    };
+    ask(
+        &h,
+        Query::Objects {
+            board: 1,
+            find,
+            guards,
+            ink,
+            page,
+        },
+    )
+    .unwrap();
+    send(&h, 3, edit("unrelated", vec![shape("note", 400)])).unwrap();
+    let Op::Edit { request, mut edit } = examples::edit() else {
+        panic!()
+    };
+    edit.board = 1;
+    let receipt = send(
+        &h,
+        2,
+        Op::Edit {
+            request: request.clone(),
+            edit,
+        },
+    )
+    .unwrap();
+    assert_eq!(receipt.change, 6);
+    assert_eq!(
+        ask(
+            &h,
+            Query::Receipt {
+                account: 2,
+                request
+            }
+        )
+        .unwrap(),
+        Reply::Receipt(Some(receipt.clone()))
+    );
+    let edge = get(&h, 3);
+    assert_eq!(edge.text(), "dispatch");
+    assert_eq!(edge.value(Field::Color), Some(&Value::Color(Color::Purple)));
+    assert_eq!(edge.ends().last().and_then(End::bound), Some(5));
+    assert_eq!(
+        get(&h, 6).ends().filter_map(End::bound).collect::<Vec<_>>(),
+        [5, 2]
+    );
+    assert_eq!(get(&h, 5).links(), 2);
+    send(
+        &h,
+        2,
+        reverse("undo split", Reversal::Specific(receipt.change)),
+    )
+    .unwrap();
+    assert_eq!(get(&h, 3).ends().last().and_then(End::bound), Some(2));
+    assert!(!get(&h, 5).alive());
+    assert!(!get(&h, 6).alive());
+    assert!(get(&h, 4).alive());
+    send(&h, 2, reverse("redo split", Reversal::Redo(receipt.change))).unwrap();
+    assert_eq!(get(&h, 5).links(), 2);
+    assert!(get(&h, 6).alive());
+}

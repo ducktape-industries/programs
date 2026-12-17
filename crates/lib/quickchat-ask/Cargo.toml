@@ -1,0 +1,9 @@
+[package]
+name = "quickchat-ask"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+view = { path = "../../sdk/view" }
+quickchat = { path = "../../app/quickchat" }
+conversations = { path = "../../app/conversations" }

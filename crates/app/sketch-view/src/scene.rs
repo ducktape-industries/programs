@@ -1,0 +1,338 @@
+//! Board geometry in document coordinates; a camera belongs to one reader.
+use sketch::{Area, End, Kind, Object, Point, Side, Snapshot};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub type Selection = BTreeSet<u64>;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub pan: [f32; 2],
+    pub scale: f32,
+}
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            pan: [0.; 2],
+            scale: 1.,
+        }
+    }
+}
+impl Camera {
+    pub fn screen(self, p: Point) -> [f32; 2] {
+        [
+            self.pan[0] + p.x as f32 * self.scale,
+            self.pan[1] + p.y as f32 * self.scale,
+        ]
+    }
+    pub fn paper(self, p: [f32; 2]) -> Point {
+        Point {
+            x: ((p[0] - self.pan[0]) / self.scale).round() as i32,
+            y: ((p[1] - self.pan[1]) / self.scale).round() as i32,
+        }
+    }
+    pub fn zoom(&mut self, p: [f32; 2], factor: f32) {
+        let scale = self.scale * factor;
+        let valid = scale.is_normal() && scale > 0.;
+        if !valid {
+            return;
+        }
+        let shift = std::array::from_fn(|i| p[i] - (p[i] - self.pan[i]) * factor);
+        if shift.iter().all(|v| v.is_finite()) {
+            self.pan = shift;
+            self.scale = scale;
+        }
+    }
+    pub fn fit(area: Area, size: [f32; 2], margin: f32) -> Self {
+        let span = |v: f32, n: u32| (v - margin * 2.).max(1.) / n.max(1) as f32;
+        let scale = span(size[0], area.width)
+            .min(span(size[1], area.height))
+            .min(1.);
+        let center = middle(area);
+        Self {
+            pan: [
+                size[0] / 2. - center.x as f32 * scale,
+                size[1] / 2. - center.y as f32 * scale,
+            ],
+            scale,
+        }
+    }
+}
+
+pub fn middle(area: Area) -> Point {
+    let lo = area.origin;
+    let hi = area.corner();
+    Point {
+        x: lo.x.midpoint(hi.x),
+        y: lo.y.midpoint(hi.y),
+    }
+}
+pub fn between(a: Point, b: Point) -> Area {
+    Area {
+        origin: Point {
+            x: a.x.min(b.x),
+            y: a.y.min(b.y),
+        },
+        width: a.x.abs_diff(b.x),
+        height: a.y.abs_diff(b.y),
+    }
+}
+pub fn enclose(a: Area, b: Area) -> Area {
+    let lo = between(a.origin, b.origin).origin;
+    let hi = between(a.corner(), b.corner()).corner();
+    between(lo, hi)
+}
+pub fn minus(a: Point, b: Point) -> Point {
+    Point {
+        x: a.x.saturating_sub(b.x),
+        y: a.y.saturating_sub(b.y),
+    }
+}
+fn overlap(a: Area, b: Area) -> bool {
+    let high = a.corner();
+    let other = b.corner();
+    a.origin.x <= other.x && a.origin.y <= other.y && high.x >= b.origin.x && high.y >= b.origin.y
+}
+fn d2(a: Point, b: Point) -> f64 {
+    let x = a.x as f64 - b.x as f64;
+    let y = a.y as f64 - b.y as f64;
+    x * x + y * y
+}
+fn near(p: Point, a: Point, b: Point, r: f64) -> bool {
+    let dx = b.x as f64 - a.x as f64;
+    let dy = b.y as f64 - a.y as f64;
+    let t = (((p.x as f64 - a.x as f64) * dx + (p.y as f64 - a.y as f64) * dy) / d2(a, b).max(1.))
+        .clamp(0., 1.);
+    let x = a.x as f64 + dx * t - p.x as f64;
+    let y = a.y as f64 + dy * t - p.y as f64;
+    x * x + y * y <= r * r
+}
+
+#[derive(Default)]
+pub struct Scene {
+    pub objects: BTreeMap<u64, Object>,
+    pub ink: BTreeMap<u64, Vec<Point>>,
+    pub detached: BTreeMap<u64, Area>,
+    groups: BTreeMap<String, Selection>,
+    incoming: BTreeMap<u64, Selection>,
+    bounds: BTreeMap<u64, Area>,
+    pub layers: BTreeSet<(i64, u64)>,
+    pub order: Vec<u64>,
+    left: BTreeSet<(i32, u64)>,
+    right: BTreeSet<(i32, u64)>,
+    top: BTreeSet<(i32, u64)>,
+    bottom: BTreeSet<(i32, u64)>,
+}
+
+fn drop_from<K: Ord + Clone>(index: &mut BTreeMap<K, Selection>, key: &K, id: u64) {
+    if let Some(set) = index.get_mut(key) {
+        set.remove(&id);
+        if set.is_empty() {
+            index.remove(key);
+        }
+    }
+}
+
+impl Scene {
+    pub fn apply(&mut self, rows: impl IntoIterator<Item = Snapshot>) {
+        let mut dirty = Selection::new();
+        for Snapshot {
+            object,
+            ink,
+            detached,
+        } in rows
+        {
+            let id = object.id;
+            dirty.insert(id);
+            if object.alive() != self.objects.contains_key(&id) {
+                match self.order.binary_search(&id) {
+                    Ok(i) => {
+                        self.order.remove(i);
+                    }
+                    Err(i) => self.order.insert(i, id),
+                }
+            }
+            if let Some(ends) = self.incoming.get(&id) {
+                dirty.extend(ends)
+            }
+            if let Some(was) = self.objects.remove(&id) {
+                self.layers.remove(&(was.layer(), id));
+                for other in was.ends().filter_map(End::bound) {
+                    drop_from(&mut self.incoming, &other, id);
+                }
+                if let Some(g) = was.group() {
+                    drop_from(&mut self.groups, &g.to_owned(), id);
+                }
+            }
+            self.detached.extend(detached);
+            if !ink.is_empty() {
+                self.ink.insert(id, ink);
+            }
+            if object.alive() {
+                self.detached.remove(&id);
+                if let Some(g) = object.group() {
+                    self.groups.entry(g.into()).or_default().insert(id);
+                }
+                for other in object.ends().filter_map(End::bound) {
+                    self.incoming.entry(other).or_default().insert(id);
+                }
+                self.layers.insert((object.layer(), id));
+                self.objects.insert(id, object);
+            } else if let Some(area) = object.area() {
+                self.detached.insert(id, area);
+            }
+        }
+        for id in dirty {
+            self.reindex(id);
+        }
+    }
+    pub fn forget(&mut self, id: u64) {
+        self.ink.remove(&id);
+        self.detached.remove(&id);
+    }
+    pub fn point(&self, end: &End) -> Option<Point> {
+        end.position(|id| {
+            self.objects
+                .get(&id)
+                .and_then(Object::area)
+                .or_else(|| self.detached.get(&id).copied())
+        })
+    }
+    pub fn line(&self, object: &Object) -> Option<(Point, Point)> {
+        let mut ends = object.ends();
+        Some((self.point(ends.next()?)?, self.point(ends.next()?)?))
+    }
+    pub fn area(&self, id: u64) -> Option<Area> {
+        self.bounds.get(&id).copied()
+    }
+    pub fn whole(&self) -> Option<Area> {
+        Some(between(
+            Point {
+                x: self.left.first()?.0,
+                y: self.top.first()?.0,
+            },
+            Point {
+                x: self.right.last()?.0,
+                y: self.bottom.last()?.0,
+            },
+        ))
+    }
+    pub fn group(&self, id: u64) -> Selection {
+        self.objects
+            .get(&id)
+            .and_then(Object::group)
+            .and_then(|k| self.groups.get(k))
+            .cloned()
+            .unwrap_or_else(|| Selection::from([id]))
+    }
+    pub fn covering(&self, ids: &Selection) -> Option<Area> {
+        ids.iter().filter_map(|id| self.area(*id)).reduce(enclose)
+    }
+    fn reindex(&mut self, id: u64) {
+        if let Some(a) = self.bounds.remove(&id) {
+            self.left.remove(&(a.origin.x, id));
+            self.right.remove(&(a.corner().x, id));
+            self.top.remove(&(a.origin.y, id));
+            self.bottom.remove(&(a.corner().y, id));
+        }
+        let Some(o) = self.objects.get(&id) else {
+            return;
+        };
+        let Some(a) = o
+            .area()
+            .or_else(|| self.line(o).map(|(a, b)| between(a, b)))
+        else {
+            return;
+        };
+        self.bounds.insert(id, a);
+        self.left.insert((a.origin.x, id));
+        self.right.insert((a.corner().x, id));
+        self.top.insert((a.origin.y, id));
+        self.bottom.insert((a.corner().y, id));
+    }
+    pub fn within(&self, area: Area) -> Vec<u64> {
+        let mut ids: Vec<u64> = self
+            .left
+            .range(..=(area.corner().x, u64::MAX))
+            .filter_map(|(_, id)| overlap(self.bounds[id], area).then_some(*id))
+            .collect();
+        ids.sort_unstable_by_key(|id| (self.objects[id].layer(), *id));
+        ids
+    }
+    pub fn anchor(&self, p: Point) -> End {
+        let at = between(p, p);
+        for id in self.within(at).into_iter().rev() {
+            let obj = &self.objects[&id];
+            if !obj.kind.anchor() {
+                continue;
+            }
+            let a = self.bounds[&id];
+            let sides = [Side::Top, Side::Right, Side::Bottom, Side::Left];
+            if let Some(side) = sides
+                .into_iter()
+                .min_by(|l, r| d2(a.site(*l), p).total_cmp(&d2(a.site(*r), p)))
+            {
+                return End::Bound {
+                    target: sketch::Target::Object(id),
+                    side,
+                };
+            }
+        }
+        End::Free(p)
+    }
+    pub fn stroke(&self, id: u64, area: Area) -> Vec<Point> {
+        let Some(points) = self.ink.get(&id) else {
+            return vec![];
+        };
+        let Some(bounds) = points.iter().map(|p| between(*p, *p)).reduce(enclose) else {
+            return vec![];
+        };
+        let scale = |v: i32, lo: i32, len: u32, span: u32| {
+            (u64::from(v.abs_diff(lo)) * u64::from(span) / u64::from(len.max(1))) as u32
+        };
+        points
+            .iter()
+            .map(|p| Point {
+                x: area.origin.x.saturating_add_unsigned(scale(
+                    p.x,
+                    bounds.origin.x,
+                    bounds.width,
+                    area.width,
+                )),
+                y: area.origin.y.saturating_add_unsigned(scale(
+                    p.y,
+                    bounds.origin.y,
+                    bounds.height,
+                    area.height,
+                )),
+            })
+            .collect()
+    }
+    pub fn hit(&self, p: Point, tolerance: i32) -> Option<u64> {
+        let span = Point {
+            x: tolerance,
+            y: tolerance,
+        };
+        let area = between(minus(p, span), p.shift(span));
+        self.within(area).into_iter().rev().find(|id| {
+            let obj = &self.objects[id];
+            let r = tolerance as f64;
+            if let Some((a, b)) = self.line(obj) {
+                return near(p, a, b, r);
+            }
+            let a = self.bounds[id];
+            if obj.kind == Kind::Stroke {
+                let points = self.stroke(*id, a);
+                return points.first().is_some_and(|first| d2(*first, p) <= r * r)
+                    || points.windows(2).any(|v| near(p, v[0], v[1], r));
+            }
+            let c = middle(a);
+            let x = c.x.abs_diff(p.x) as f64 / (a.width as f64 / 2. + r);
+            let y = c.y.abs_diff(p.y) as f64 / (a.height as f64 / 2. + r);
+            match obj.kind {
+                Kind::Ellipse => x * x + y * y <= 1.,
+                Kind::Diamond => x + y <= 1.,
+                _ => true,
+            }
+        })
+    }
+}

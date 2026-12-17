@@ -1,0 +1,164 @@
+//! Open at a bounded set of object numbers and cross the gap with the same stream used live.
+use sketch::{Find, Head, Packet, PageRequest, Snapshot, ask};
+use view::prelude::*;
+
+pub struct Refresh {
+    pub head: Head,
+    pub initial: Option<Vec<Snapshot>>,
+    pub packets: Vec<Packet>,
+}
+
+pub async fn refresh(
+    host: Host,
+    board: u64,
+    account: u64,
+    since: Option<u64>,
+) -> Result<Option<Refresh>, Error> {
+    let header = || host.query(ask::Board { board, account });
+    let Some(first) = header().await? else {
+        return Ok(None);
+    };
+    let (initial, since, head) = match since {
+        Some(number) => (None, number, first),
+        None => {
+            let through = first.board.last;
+            let objects = host
+                .query_all(|after| ask::Objects {
+                    board,
+                    find: Find::Drawing { through },
+                    guards: Vec::new(),
+                    ink: true,
+                    page: PageRequest { after, limit: None },
+                })
+                .await?;
+            let Some(head) = header().await? else {
+                return Ok(None);
+            };
+            (Some(objects), first.board.change, head)
+        }
+    };
+    let through = head.board.change;
+    let packets = if since >= through {
+        Vec::new()
+    } else {
+        host.query_all(|after| ask::Changes {
+            board,
+            since,
+            through,
+            newest: false,
+            details: true,
+            page: PageRequest { after, limit: None },
+        })
+        .await?
+    };
+    Ok(Some(Refresh {
+        head,
+        initial,
+        packets,
+    }))
+}
+
+use crate::{
+    Panel, Sketches,
+    scene::{between, enclose},
+};
+impl Sketches {
+    pub fn history(&mut self, reset: bool, cx: &mut Context<Self>) {
+        let Some(board) = self.session.route.board else {
+            return;
+        };
+        let e = &mut self.editor;
+        e.panel = Panel::History;
+        if reset {
+            e.history = Default::default();
+            e.through = e.number();
+        }
+        let page = PageRequest {
+            after: e.history.next.clone(),
+            limit: None,
+        };
+        let work = cx.host().query(ask::Changes {
+            board,
+            since: 0,
+            through: e.through,
+            newest: true,
+            details: false,
+            page,
+        });
+        e.history.reading = Some(cx.land(work, |v, result, cx| {
+            let list = &mut v.editor.history;
+            list.reading = None;
+            match result {
+                Ok(page) => {
+                    list.items.extend(page.items.into_iter().map(|p| p.change));
+                    list.next = page.next;
+                }
+                Err(e) => v.failure(e, cx),
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+    pub fn locate(&mut self, n: u64, cx: &mut Context<Self>) {
+        let Some(board) = self.session.route.board else {
+            return;
+        };
+        if !(1..=self.editor.number()).contains(&n) {
+            self.editor.notice = Some("No such change".into());
+            cx.notify();
+            return;
+        }
+        let host = cx.host();
+        let work = async move {
+            host.query_all(|after| ask::Changes {
+                board,
+                since: n - 1,
+                through: n,
+                newest: false,
+                details: true,
+                page: PageRequest { after, limit: None },
+            })
+            .await
+        };
+        self.editor.jump = Some(cx.land(work, move |v, result, cx| {
+            let e = &mut v.editor;
+            e.jump = None;
+            match result {
+                Ok(packets) => {
+                    let scene = &e.paper.scene;
+                    let author = packets.first().map(|p| p.change.by).unwrap_or_default();
+                    let mut deleted = Vec::new();
+                    let mut areas = Vec::new();
+                    e.selected.clear();
+                    for row in packets.into_iter().flat_map(|p| p.objects) {
+                        let o = row.object;
+                        if let Some(a) = scene.area(o.id).filter(|_| o.alive()) {
+                            e.selected.insert(o.id);
+                            areas.push(a);
+                        } else {
+                            deleted.push(format!("#{} {}", o.id, o.text()));
+                            if let Some(a) = o
+                                .area()
+                                .or_else(|| scene.line(&o).map(|(a, b)| between(a, b)))
+                            {
+                                areas.push(a);
+                            }
+                        }
+                    }
+                    let suffix = if deleted.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · Deleted: {}", deleted.join(", "))
+                    };
+                    e.notice = Some(format!("Change {n} · account {author}{suffix}"));
+                    e.panel = Panel::None;
+                    e.target = areas.into_iter().reduce(enclose);
+                    e.fit = true;
+                }
+                Err(err) => e.notice = Some(err.message),
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+}

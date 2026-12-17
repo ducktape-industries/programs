@@ -1,0 +1,285 @@
+//! A gesture has one owner until release or cancellation; commits carry its starting revision.
+use crate::scene::{Camera, Scene, Selection, between, minus};
+use sketch::{Action, Area, End, Field, Guard, Kind, Point, Value};
+use std::collections::BTreeMap;
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    #[default]
+    Select,
+    Hand,
+    Draw(Kind),
+    Erase,
+}
+
+pub const TOOLS: &[(Tool, &str, &str, &str)] = &[
+    (Tool::Select, "mouse-pointer-2", "Select", "v"),
+    (Tool::Hand, "hand", "Hand", "h"),
+    (Tool::Draw(Kind::Stroke), "pencil", "Pen", "p"),
+    (Tool::Draw(Kind::Rectangle), "square", "Rectangle", "r"),
+    (Tool::Draw(Kind::Diamond), "diamond", "Diamond", "d"),
+    (Tool::Draw(Kind::Ellipse), "circle", "Ellipse", "o"),
+    (Tool::Draw(Kind::Line), "minus", "Line", "l"),
+    (Tool::Draw(Kind::Arrow), "arrow-up-right", "Arrow", "a"),
+    (Tool::Draw(Kind::Text), "type", "Text", "t"),
+    (Tool::Draw(Kind::Note), "sticky-note", "Note", "n"),
+    (Tool::Erase, "eraser", "Eraser", "e"),
+];
+
+#[derive(Default, Clone)]
+pub struct Batch {
+    pub actions: Vec<Action>,
+    pub guards: Vec<Guard>,
+}
+
+impl Batch {
+    pub fn set(&mut self, object: u64, since: u64, values: Vec<Value>) {
+        if !values.is_empty() {
+            self.actions.push(Action::Set {
+                object,
+                since,
+                values,
+            });
+        }
+    }
+    pub fn guard(&mut self, end: &End, since: u64) {
+        if let Some(object) = end.bound() {
+            self.guards.push(Guard {
+                object,
+                since,
+                fields: vec![Field::Area],
+            });
+        }
+    }
+    pub fn delete(ids: &Selection, since: u64) -> Self {
+        let actions = ids
+            .iter()
+            .map(|object| Action::Delete {
+                object: *object,
+                since,
+            })
+            .collect();
+        Self {
+            actions,
+            guards: Vec::new(),
+        }
+    }
+    pub fn move_by(scene: &Scene, ids: &Selection, delta: Point, since: u64) -> Self {
+        let mut batch = Self::default();
+        for id in ids {
+            let Some(obj) = scene.objects.get(id) else {
+                continue;
+            };
+            let mut values = Vec::new();
+            if let Some(a) = obj.area() {
+                values.push(Value::Area(Area {
+                    origin: a.origin.shift(delta),
+                    ..a
+                }));
+            }
+            for cell in &obj.cells {
+                match cell.value {
+                    Value::Start(End::Free(p)) => {
+                        values.push(Value::Start(End::Free(p.shift(delta))))
+                    }
+                    Value::End(End::Free(p)) => values.push(Value::End(End::Free(p.shift(delta)))),
+                    _ => {}
+                }
+            }
+            batch.set(*id, since, values);
+        }
+        batch
+    }
+}
+
+pub enum Drag {
+    Pan(Camera),
+    Ink(Vec<Point>),
+    Box(Kind),
+    Join(Kind, End),
+    Move(Selection),
+    Resize(u64, Point),
+    Reconnect(u64, Field),
+    Erase(Selection),
+    Marquee(Selection),
+}
+pub struct Gesture {
+    pub drag: Drag,
+    pub since: u64,
+    pub start: Point,
+    pub at: Point,
+}
+
+pub fn handle(scene: &Scene, ids: &Selection, p: Point, r: i32) -> Option<Drag> {
+    if ids.len() != 1 {
+        return None;
+    }
+    let id = *ids.first()?;
+    let object = scene.objects.get(&id)?;
+    let close =
+        |a: Point| a.x.abs_diff(p.x) <= r.unsigned_abs() && a.y.abs_diff(p.y) <= r.unsigned_abs();
+    if let Some((a, b)) = scene.line(object) {
+        if close(a) {
+            return Some(Drag::Reconnect(id, Field::Start));
+        }
+        return close(b).then_some(Drag::Reconnect(id, Field::End));
+    }
+    let area = object.area()?;
+    let lo = area.origin;
+    let hi = area.corner();
+    for x in [lo.x, hi.x] {
+        for y in [lo.y, hi.y] {
+            if close(Point { x, y }) {
+                return Some(Drag::Resize(
+                    id,
+                    Point {
+                        x: if x == lo.x { hi.x } else { lo.x },
+                        y: if y == lo.y { hi.y } else { lo.y },
+                    },
+                ));
+            }
+        }
+    }
+    None
+}
+
+impl Gesture {
+    pub fn motion(&mut self, p: Point, scene: &Scene, r: i32) {
+        if p == self.at {
+            return;
+        }
+        self.at = p;
+        match &mut self.drag {
+            Drag::Ink(points) => points.push(p),
+            Drag::Erase(ids) => {
+                if let Some(id) = scene.hit(p, r) {
+                    ids.insert(id);
+                }
+            }
+            _ => {}
+        }
+    }
+    pub fn release(self, scene: &Scene, style: &[Value], default_size: [u32; 2]) -> Batch {
+        let Self {
+            start,
+            at,
+            since,
+            drag,
+        } = self;
+        let mut batch = Batch::default();
+        let mut values = style.to_vec();
+        let mut points = Vec::new();
+        let kind = match drag {
+            Drag::Pan(_) | Drag::Marquee(_) => return batch,
+            Drag::Move(ids) => {
+                return if start == at {
+                    batch
+                } else {
+                    Batch::move_by(scene, &ids, minus(at, start), since)
+                };
+            }
+            Drag::Erase(ids) => return Batch::delete(&ids, since),
+            Drag::Resize(object, fixed) => {
+                if start != at {
+                    batch.set(object, since, vec![Value::Area(between(fixed, at))]);
+                }
+                return batch;
+            }
+            Drag::Reconnect(object, field) => {
+                let end = scene.anchor(at);
+                batch.guard(&end, since);
+                let value = if field == Field::Start {
+                    Value::Start(end)
+                } else {
+                    Value::End(end)
+                };
+                batch.set(object, since, vec![value]);
+                return batch;
+            }
+            Drag::Box(kind) => {
+                let rect = if start == at {
+                    Area {
+                        origin: start,
+                        width: default_size[0],
+                        height: default_size[1],
+                    }
+                } else {
+                    between(start, at)
+                };
+                values.push(Value::Area(rect));
+                kind
+            }
+            Drag::Join(kind, first) => {
+                let last = scene.anchor(at);
+                batch.guard(&first, since);
+                batch.guard(&last, since);
+                values.extend([Value::Start(first), Value::End(last)]);
+                kind
+            }
+            Drag::Ink(path) => {
+                let mut area = between(start, start);
+                for p in &path {
+                    area = crate::scene::enclose(area, between(*p, *p));
+                }
+                values.push(Value::Area(area));
+                points = path.into_iter().map(|p| minus(p, area.origin)).collect();
+                Kind::Stroke
+            }
+        };
+        batch.actions.push(Action::Add {
+            name: "shape".into(),
+            kind,
+            values,
+            points,
+        });
+        batch
+    }
+}
+
+pub fn duplicate(scene: &Scene, ids: &Selection, by: Point, since: u64, nonce: &str) -> Batch {
+    let mut batch = Batch::default();
+    let mut groups = BTreeMap::new();
+    for id in ids {
+        let Some(object) = scene.objects.get(id) else {
+            continue;
+        };
+        batch.guards.push(Guard {
+            object: *id,
+            since,
+            fields: vec![],
+        });
+        let mut values = Vec::new();
+        for cell in &object.cells {
+            let mut value = cell.value.clone();
+            match &mut value {
+                Value::Life(_) | Value::Links(_) => continue,
+                Value::Group(Some(group)) => {
+                    let next = groups.len();
+                    *group = groups
+                        .entry(group.clone())
+                        .or_insert_with(|| format!("{nonce}:{next}"))
+                        .clone();
+                }
+                Value::Area(area) => area.origin = area.origin.shift(by),
+                Value::Start(end) | Value::End(end) => {
+                    if let Some(anchor) = end.bound().filter(|n| ids.contains(n)) {
+                        if let End::Bound { target, .. } = end {
+                            *target = sketch::Target::New(anchor.to_string())
+                        }
+                    } else if let Some(p) = scene.point(end) {
+                        *end = End::Free(p.shift(by));
+                    }
+                }
+                _ => {}
+            }
+            values.push(value);
+        }
+        batch.actions.push(Action::Add {
+            name: id.to_string(),
+            kind: object.kind,
+            values,
+            points: scene.ink.get(id).cloned().unwrap_or_default(),
+        });
+    }
+    batch
+}

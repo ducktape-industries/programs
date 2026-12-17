@@ -1,0 +1,235 @@
+//! Page current objects by index, or replay complete commits through a fixed head in one stream.
+use crate::{state::*, *};
+use program::{invalid, not_found};
+
+pub(crate) fn board(ctx: &QueryCtx, id: u64) -> Result<Board, Error> {
+    BOARDS
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("no sketch {id}")))
+}
+pub(crate) fn change(ctx: &QueryCtx, id: u64, number: u64) -> Result<Change, Error> {
+    CHANGES
+        .get(ctx, &(id, number))?
+        .ok_or_else(|| not_found("no such change"))
+}
+pub(crate) fn delta(ctx: &QueryCtx, id: u64, n: u64, index: u64) -> Result<Delta, Error> {
+    DELTAS
+        .get(ctx, &(id, n, index))?
+        .ok_or_else(|| not_found("no such changed object"))
+}
+
+fn snapshot(ctx: &QueryCtx, id: u64, object: Object, ink: bool) -> Result<Snapshot, Error> {
+    let mut detached = Vec::new();
+    for target in object.ends().filter_map(End::bound) {
+        let anchor = edit::object(ctx, id, target)?;
+        if !anchor.alive() {
+            let area = anchor
+                .area()
+                .ok_or_else(|| invalid("missing anchor geometry"))?;
+            detached.push((target, area));
+        }
+    }
+    let with_points = ink && object.points != 0;
+    let ink = if with_points {
+        INK.get(ctx, &(id, object.id))?.unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok(Snapshot {
+        object,
+        detached,
+        ink,
+    })
+}
+
+fn objects(
+    ctx: &QueryCtx,
+    id: u64,
+    find: Find,
+    guards: &[Guard],
+    ink: bool,
+    page: &PageRequest,
+) -> Result<PageResponse<Snapshot>, Error> {
+    let head = board(ctx, id)?;
+    edit::guards(ctx, &head, guards)?;
+    let list = page.listing(
+        ctx,
+        PageRequest::scope_of(&("objects", id, &find, guards, ink)),
+    )?;
+    let keys = match find {
+        Find::Drawing { through } => {
+            let mut batch = VISIBLE.page_of(ctx, &id, &list)?.map(|(_, key)| key);
+            if batch.items.last().is_some_and(|n| *n >= through) {
+                batch.items.retain(|key| *key <= through);
+                batch.next = None;
+            }
+            batch
+        }
+        Find::Objects(ids) => list.slice(&ids)?,
+        Find::Word(word) => WORDS
+            .page_of(ctx, &(id, word.to_lowercase()), &list)?
+            .map(|(_, _, key)| key),
+        Find::Group(group) => GROUPS
+            .page_of(ctx, &(id, group), &list)?
+            .map(|(_, _, key)| key),
+        Find::Attached(key) => ATTACHED
+            .page_of(ctx, &(id, key), &list)?
+            .map(|(_, _, key)| key),
+        Find::Changed(n) => {
+            return DELTAS
+                .page_of(ctx, &(id, n), &list)?
+                .try_map(|(_, d)| snapshot(ctx, id, d.after, ink));
+        }
+    };
+    keys.try_map(|key| snapshot(ctx, id, edit::object(ctx, id, key)?, ink))
+}
+
+struct Replay {
+    board: u64,
+    since: u64,
+    through: u64,
+    newest: bool,
+    details: bool,
+}
+impl Replay {
+    fn read(self, ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Packet>, Error> {
+        let Self {
+            board: id,
+            since,
+            through,
+            newest,
+            details,
+        } = self;
+        let head = board(ctx, id)?;
+        let invalid_range = since > through || through > head.change;
+        if invalid_range {
+            return Err(invalid("require since <= through <= board change"));
+        }
+        let listing = page.listing(
+            ctx,
+            PageRequest::scope_of(&("changes", id, since, through, newest, details)),
+        )?;
+        let (mut count, mut first) = match listing.after() {
+            None => (0u64, 0u64),
+            Some(bytes) => {
+                abi::decode::<(u64, u64)>(bytes).map_err(|_| invalid("change cursor"))?
+            }
+        };
+        let total = through - since;
+        let mut remaining = listing.limit();
+        let mut items = Vec::new();
+        while count < total && remaining > 0 {
+            let number = if newest {
+                through - count
+            } else {
+                since + count + 1
+            };
+            let row = change(ctx, id, number)?;
+            let len = if details { row.objects } else { 0 };
+            if first > len {
+                return Err(invalid("object cursor"));
+            }
+            let end = first.saturating_add(remaining).min(len);
+            let mut objects = Vec::new();
+            for index in first..end {
+                let d = delta(ctx, id, number, index)?;
+                let stroke = d.after.alive() && !d.before.as_ref().is_some_and(Object::alive);
+                objects.push(snapshot(ctx, id, d.after, stroke)?);
+            }
+            items.push(Packet {
+                change: row,
+                first,
+                objects,
+            });
+            remaining -= (end - first).max(1);
+            if end == len {
+                count += 1;
+                first = 0;
+            } else {
+                first = end;
+            }
+        }
+        let next = (count < total).then(|| abi::encode(&(count, first)));
+        Ok(listing.page(items, next))
+    }
+}
+
+fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let Some(id) = path.first().and_then(|s| s.parse::<u64>().ok()) else {
+        return Ok(None);
+    };
+    let Some(row) = BOARDS.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    let title = if row.title.is_empty() {
+        format!("Sketch {id}")
+    } else {
+        row.title
+    };
+    let label = match path {
+        [_] => Some(title),
+        [_, kind, n] if kind == "change" => n
+            .parse::<u64>()
+            .ok()
+            .filter(|seq| *seq > 0 && *seq <= row.change)
+            .map(|seq| format!("{title} · {seq}")),
+        _ => None,
+    };
+    Ok(label)
+}
+
+pub(crate) fn query(ctx: &QueryCtx, q: Query) -> Result<Reply, Error> {
+    Ok(match q {
+        Query::Board { board: id, account } => {
+            let cursor = CURSORS.get(ctx, &(id, account))?.unwrap_or_default();
+            Reply::Board(BOARDS.get(ctx, &id)?.map(|board| Head { board, cursor }))
+        }
+        Query::Mine { account, page } => Reply::Boards(
+            MINE.range_of(ctx, &account, &page)?
+                .try_map(|(_, _, id)| board(ctx, id))?,
+        ),
+        Query::Receipt { account, request } => {
+            Reply::Receipt(RECEIPTS.get(ctx, &(account, request))?)
+        }
+        Query::Objects {
+            board,
+            find,
+            guards,
+            ink,
+            page,
+        } => Reply::Objects(objects(ctx, board, find, &guards, ink, &page)?),
+        Query::Points {
+            board,
+            object,
+            page,
+        } => {
+            let points = INK
+                .get(ctx, &(board, object))?
+                .ok_or_else(|| not_found("no such stroke"))?;
+            Reply::Points(
+                page.listing(ctx, INK.key(&(board, object)))?
+                    .slice(&points)?,
+            )
+        }
+        Query::Changes {
+            board,
+            since,
+            through,
+            newest,
+            details,
+            page,
+        } => Reply::Changes(
+            Replay {
+                board,
+                since,
+                through,
+                newest,
+                details,
+            }
+            .read(ctx, &page)?,
+        ),
+        Query::LinkPreviews(ask) => {
+            Reply::LinkPreviews(store::labels::answer(ctx, ask, |path| label(ctx, path))?)
+        }
+    })
+}

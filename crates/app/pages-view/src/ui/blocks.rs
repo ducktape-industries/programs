@@ -117,6 +117,9 @@ fn below() -> Div {
 }
 
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
+    if window.key_from_inside() {
+        return;
+    }
     if view.selected.is_empty() {
         return;
     }
@@ -171,11 +174,25 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .rounded_sm()
         .role(Role::Group)
         .aria_label(words::BLOCK)
-        .capture_any_mouse_down(pressed)
-        .capture_any_mouse_up(up)
         .on_mouse_move(moved)
         .when(count > 0, |line| line.bg(theme.surface_raised))
         .when(selected, |line| line.bg(theme.accent_soft));
+    let framed = matches!(&row.block.kind, Kind::Embed { link, .. } if view.embed_open(id, link));
+    line = if framed {
+        line.child(
+            div()
+                .id(ElementId::Name(format!("pages-grip-{id}").into()))
+                .role(Role::Group)
+                .aria_label(words::BLOCK)
+                .flex_none()
+                .capture_any_mouse_down(pressed)
+                .capture_any_mouse_up(up)
+                .child(design::icon("grip-vertical", k.ladder.icon_row)),
+        )
+    } else {
+        line.capture_any_mouse_down(pressed)
+            .capture_any_mouse_up(up)
+    };
     if let Some(lead) = lead(view, row, cx, k) {
         line = line.child(lead);
     }
@@ -2006,6 +2023,37 @@ mod row_tests {
         });
         cx.run_until_parked();
         (cx, pages)
+    }
+
+    #[test]
+    fn a_shift_press_inside_a_frame_does_not_extend_the_document_selection() {
+        let embed = pages::Kind::Embed {
+            link: FRAME_LINK.into(),
+            show: pages::Show::Live,
+        };
+        let (mut cx, pages) =
+            with_blocks(vec![(5, pages::Kind::Paragraph, "Before"), (7, embed, "")]);
+        cx.update(&pages, |view, _, cx| {
+            view.focus = Some(5);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let shift = || MouseDownEvent {
+            modifiers: view::Modifiers {
+                shift: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        cx.simulate_mouse_down("pages-embed-7", shift());
+        cx.update(&pages, |view, _, _| assert!(view.selected.is_empty()));
+        cx.simulate_mouse_down("pages-grip-7", shift());
+        cx.update(&pages, |view, _, _| assert!(view.selected.contains(&7)));
+        cx.simulate_focus("pages-embed-7-open");
+        cx.simulate_key_down("pages-embed-7-open", "delete");
+        cx.update(&pages, |view, _, _| {
+            assert!(view.doc.as_ref().unwrap().row(5).is_some())
+        });
     }
 
     #[test]

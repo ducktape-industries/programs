@@ -216,3 +216,8 @@ id = "ducktape-industries/releases"
 view = "releases_view"
 title = "Releases"
 summary = "the app's releases"
+
+[[programs]]
+id = "ducktape-industries/sketch"
+title = "Sketch"
+summary = "a board of strokes and connected shapes for people and agents to edit together"

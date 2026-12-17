@@ -1,7 +1,7 @@
 //! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
 //! which its opener renames in place, and its agent) sits over its conversation drawn by
 //! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
-mod asking;
+use quickchat_ask as asking;
 mod lists;
 mod render;
 #[cfg(test)]
