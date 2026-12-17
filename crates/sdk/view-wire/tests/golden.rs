@@ -1980,6 +1980,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                     provider: "anthropic".into(),
                     name: "claude-31-1".into(),
                     node: vec![1; 32],
+                    program: "pond/model".into(),
                 },
             },
             methods::ModelSealAnswer::Sealed {
@@ -1995,6 +1996,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                     provider: "anthropic".into(),
                     name: "anthropic-key-15-1".into(),
                     node: vec![2; 32],
+                    program: "pond/model".into(),
                 },
             },
             methods::ModelSealAnswer::Sealed {

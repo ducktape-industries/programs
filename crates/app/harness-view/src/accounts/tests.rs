@@ -1,5 +1,7 @@
 use super::*;
 
+const RUNNING: &str = "pond/model-of-this-network";
+
 fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
     let nodes = nodes.iter().map(|node| vec![*node; 32]).collect();
     AccountsDraft {
@@ -7,7 +9,11 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
             accounts,
             orders: false,
         }),
-        model_nodes: Loadable::Ready(ModelNodes { nodes, here: None }),
+        model_nodes: Loadable::Ready(ModelNodes {
+            nodes,
+            here: None,
+            program: RUNNING.into(),
+        }),
         ..AccountsDraft::default()
     }
 }
@@ -36,6 +42,7 @@ fn to(provider: &str, name: &str, node: u8) -> ModelTo {
         provider: provider.into(),
         name: name.into(),
         node: vec![node; 32],
+        program: RUNNING.into(),
     }
 }
 
@@ -61,6 +68,16 @@ fn the_node_chosen_is_the_one_sealed_for() {
         to: to("openai", "chatgpt-15-1", 2),
     };
     assert_eq!(step, begun);
+}
+
+#[test]
+fn an_account_is_sealed_for_the_program_its_nodes_run_not_the_contracts_own_id() {
+    let mut draft = draft(&[1], Vec::new());
+    let Step::Begin { to, .. } = sent(draft.press(Press::Add, Some(31))) else {
+        panic!("a sign-in begins");
+    };
+    assert_eq!(to.program, RUNNING);
+    assert_ne!(to.program, model::PROGRAM);
 }
 
 #[test]

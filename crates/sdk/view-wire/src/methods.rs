@@ -1847,8 +1847,8 @@ pub struct LinkContent {
     pub next: Option<u64>,
 }
 /// One ask of `op.model_seal`: a browser sign-in begun, or a sign-in's pasted code or an API key made
-/// into the account `to` names, sealed by the host for the node `to` names, for the view to send as
-/// model's Add.
+/// into the account `to` names, sealed by the host for the node and the program `to` names, for the
+/// view to send as model's Add.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum ModelSealAsk {
@@ -1865,7 +1865,8 @@ pub enum ModelSealAsk {
         to: ModelTo,
     },
 }
-/// What an account sealed by `op.model_seal` is: its provider, its name and the node that will hold it.
+/// What an account sealed by `op.model_seal` is: its provider, its name, the node that will hold it
+/// and the program on that node it is sealed for, by the id that program runs under on the network.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct ModelTo {
@@ -1873,6 +1874,8 @@ pub struct ModelTo {
     pub name: String,
     #[serde(with = "crate::codec::bin")]
     pub node: Vec<u8>,
+    #[serde(default)]
+    pub program: String,
 }
 /// The subscription a browser login signs in to.
 #[derive(
@@ -2196,7 +2199,8 @@ methods! {
     /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
     OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
     /// `op.model_seal`: a model account's sign-in, or its key, sealed for the node that will hold
-    /// it; the view sends it as model's Add.
+    /// it and the program there that opens it, both as `ModelTo` names them; the view sends it as
+    /// model's Add.
     OpModelSeal, "op.model_seal", ModelSealAsk, ModelSealAnswer;
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.

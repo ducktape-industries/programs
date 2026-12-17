@@ -87,6 +87,7 @@ pub(crate) struct Held {
 pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
     pub here: Option<Vec<u8>>,
+    pub program: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -170,7 +171,13 @@ impl AccountsDraft {
         kept.or_else(|| nodes.first().cloned())
     }
 
-    fn chosen_to_add(&self) -> Result<Vec<u8>, String> {
+    fn model_program(&self) -> String {
+        self.model_nodes
+            .ready()
+            .map_or_else(String::new, |placed| placed.program.clone())
+    }
+
+    fn chosen_to_add(&self) -> Result<(Vec<u8>, String), String> {
         match &self.model_nodes {
             Loadable::Idle | Loadable::Loading(_) => {
                 Err("Still reading which nodes run model.".into())
@@ -178,7 +185,8 @@ impl AccountsDraft {
             Loadable::Failed(refusal) => Err(design::sentence(refusal)),
             Loadable::Ready(_) | Loadable::Reloading(..) => {
                 let none = "No node runs model yet, so no account can be added.";
-                self.chosen().ok_or_else(|| none.to_owned())
+                let node = self.chosen().ok_or_else(|| none.to_owned())?;
+                Ok((node, self.model_program()))
             }
         }
     }
@@ -245,8 +253,8 @@ impl AccountsDraft {
                 Then::Stay
             }
             Press::Add => {
-                let node = match self.chosen_to_add() {
-                    Ok(node) => node,
+                let (node, program) = match self.chosen_to_add() {
+                    Ok(recipient) => recipient,
                     Err(problem) => {
                         self.problem = Some(problem);
                         return Then::Stay;
@@ -255,12 +263,14 @@ impl AccountsDraft {
                 let to = match (&self.again, me) {
                     (Some(again), _) => ModelTo {
                         node,
+                        program,
                         ..again.clone()
                     },
                     (None, Some(me)) => ModelTo {
                         provider: self.kind.provider().to_owned(),
                         name: self.named(self.kind, me),
                         node,
+                        program,
                     },
                     (None, None) => {
                         self.problem = Some("Sign in to add a model account.".into());
@@ -279,6 +289,7 @@ impl AccountsDraft {
                     provider: account.provider,
                     name: account.name,
                     node: account.node.clone(),
+                    program: self.model_program(),
                 };
                 self.reset(AccountsDraft {
                     kind,
@@ -373,6 +384,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         return Ok(ModelNodes {
             nodes: Vec::new(),
             here,
+            program: String::new(),
         });
     };
     let slots = all_pages(|after| {
@@ -389,6 +401,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     Ok(ModelNodes {
         nodes: ordered(nodes, here.as_deref()),
         here,
+        program: running.program,
     })
 }
 

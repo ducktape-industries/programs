@@ -14,7 +14,9 @@ Stats tab. Explicit links and restored details keep their destination.
 
 `src/accounts.rs` reads the accounts and their order from model, and asks ownership
 whether the reader belongs to model's owners group. It keeps the account draft and
-handles each press. `src/ui/accounts.rs` turns those results into the same account
+handles each press. An account added is sealed by the host for the node chosen and for
+the program whose slots listed that node, by the id programs names it on this network,
+since a node opens a sealed value only for that program. `src/ui/accounts.rs` turns those results into the same account
 names, states, available moves, sign-in and removal actions for both layouts.
 
 The desktop section places actions beside each account. On a phone,

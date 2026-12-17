@@ -4864,6 +4864,7 @@
             1,
             1
           ],
+          "program": "pond/model",
           "provider": "anthropic"
         }
       }
@@ -4954,6 +4955,7 @@
             2,
             2
           ],
+          "program": "pond/model",
           "provider": "anthropic"
         }
       }
