@@ -83,7 +83,7 @@ impl Seen {
     pub(crate) fn of(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Self {
         let seq = message.seq;
         Self {
-            delivery: comment(chat, message).map(|post| post.stage.clone()),
+            delivery: pending_delivery(chat, message).map(|post| post.stage.clone()),
             pointed: chat.pointed((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             saved: chat.is_saved(seq),
@@ -297,7 +297,7 @@ pub fn card(
             card.group_hover(row_group, move |style| style.bg(lit))
         })
         .when(
-            message.pending && comment(chat, &message).is_none(),
+            message.pending && pending_delivery(chat, &message).is_none(),
             |card| card.opacity(PENDING_OPACITY),
         )
         .child(message_cell)
@@ -1464,7 +1464,7 @@ fn block_view(
     }
 }
 
-pub(crate) fn comment<'a>(
+pub(crate) fn pending_delivery<'a>(
     chat: &'a Conversation,
     message: &ChatMessage,
 ) -> Option<&'a crate::composer::Waiting> {
@@ -1472,7 +1472,6 @@ pub(crate) fn comment<'a>(
         return None;
     }
     chat.delivery_for(&message.id, message.thread)
-        .filter(|post| post.comment())
 }
 
 pub(crate) fn delivery(
@@ -1483,7 +1482,7 @@ pub(crate) fn delivery(
     ladder: &Ladder,
 ) -> Option<Div> {
     use crate::delivery::{Control, Stage};
-    let post = comment(chat, message)?;
+    let post = pending_delivery(chat, message)?;
     let line = div()
         .flex()
         .items_center()

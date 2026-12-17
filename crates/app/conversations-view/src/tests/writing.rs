@@ -3,6 +3,16 @@ use super::*;
 use crate::composer::{Send, Target};
 
 fn post(cx: &mut TestAppContext, view: &Entity<Conversation>, thread: Option<u64>, body: &str) {
+    post_at(cx, view, &place(), thread, body);
+}
+
+fn post_at(
+    cx: &mut TestAppContext,
+    view: &Entity<Conversation>,
+    channel: &str,
+    thread: Option<u64>,
+    body: &str,
+) {
     let send = Send {
         body: body.into(),
         quote: None,
@@ -10,7 +20,7 @@ fn post(cx: &mut TestAppContext, view: &Entity<Conversation>, thread: Option<u64
     };
     cx.update(view, |chat, _, cx| {
         let target = Target::Post {
-            channel: place(),
+            channel: channel.to_owned(),
             thread,
         };
         chat.drafts.entry(target.key()).or_default();
@@ -18,6 +28,30 @@ fn post(cx: &mut TestAppContext, view: &Entity<Conversation>, thread: Option<u64
         chat.post_now(target, send, cx);
     });
     cx.run_until_parked();
+}
+
+fn every_kind_of_place() -> [Address; 2] {
+    [at(), Address::of(chat::room("general"))]
+}
+
+fn places_on_each_device() -> Vec<(Address, bool)> {
+    let on_each = |at: Address| [(at.clone(), false), (at, true)];
+    every_kind_of_place()
+        .into_iter()
+        .flat_map(on_each)
+        .collect()
+}
+
+fn opened_at(at: &Address) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = at.root_key();
+    }
+    let (mut cx, view, talk) = open_on(talk, |_| {});
+    let route = conversations::link::path(at, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    (cx, view, talk)
 }
 
 #[test]
@@ -50,8 +84,8 @@ fn a_messages_edit_policy_is_asked_of_conversations_which_keeps_its_id() {
 
 #[test]
 fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
-    for phone in [false, true] {
-        let (mut cx, view, talk) = opened();
+    for (at, phone) in places_on_each_device() {
+        let (mut cx, view, talk) = opened_at(&at);
         cx.simulate_touch(phone);
         let calls = talk.posted.clone();
         cx.host()
@@ -62,9 +96,9 @@ fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
                     "Unlock the key",
                 ))
             });
-        post(&mut cx, &view, None, "same");
-        post(&mut cx, &view, None, "same");
-        let key = format!("draft-{}/editor", place());
+        post_at(&mut cx, &view, &at.place_key(), None, "same");
+        post_at(&mut cx, &view, &at.place_key(), None, "same");
+        let key = format!("draft-{}/editor", at.place_key());
         cx.simulate_input(&key, "later");
         assert!(cx.has_text("전송 실패"));
         cx.simulate_click("delivery-message-1-retry");
@@ -82,7 +116,13 @@ fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
 
 #[test]
 fn disconnected_or_predicted_does_not_offer_retry_and_only_a_matching_row_settles() {
-    let (mut cx, view, talk) = opened();
+    for at in every_kind_of_place() {
+        an_unconfirmed_post_settles_only_on_its_own_row(&at);
+    }
+}
+
+fn an_unconfirmed_post_settles_only_on_its_own_row(at: &Address) {
+    let (mut cx, view, talk) = opened_at(at);
     cx.host()
         .handle::<Submit<conversations::Conversations>>(|_| {
             Ok(view::methods::Submitted::Refused {
@@ -91,7 +131,7 @@ fn disconnected_or_predicted_does_not_offer_retry_and_only_a_matching_row_settle
                 refusal: Error::new("denied", "No"),
             })
         });
-    post(&mut cx, &view, None, "unknown");
+    post_at(&mut cx, &view, &at.place_key(), None, "unknown");
     assert!(cx.has_text("전송 여부 미확인"));
     let mut offline = session();
     offline.connected = false;
@@ -108,6 +148,7 @@ fn disconnected_or_predicted_does_not_offer_retry_and_only_a_matching_row_settle
     assert!(cx.has_text("전송 여부 미확인"));
     let mut registered = row(4, 7, "unknown");
     registered.message_id = "message-1".into();
+    registered.root_key = at.root_key();
     talk.rows.borrow_mut().push(registered);
     cx.update(&view, |chat, _, cx| chat.refresh(cx));
     cx.run_until_parked();
@@ -242,42 +283,6 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
         cx.field_text(&format!("{key}/editor")).as_deref(),
         Some("new text")
     );
-}
-
-#[test]
-fn a_non_page_restores_one_delivery_at_a_time() {
-    let (mut cx, view, _) = opened();
-    let target = Target::Post {
-        channel: Address::of(chat::room("general")).place_key(),
-        thread: None,
-    };
-    cx.host()
-        .handle::<Submit<conversations::Conversations>>(|_| {
-            Err(Error::new(view::methods::refusal::SESSION_LOCKED, "No key"))
-        });
-    for body in ["one", "two"] {
-        cx.update(&view, |chat, _, cx| {
-            chat.drafts.entry(target.key()).or_default();
-            chat.post_now(
-                target.clone(),
-                Send {
-                    body: body.into(),
-                    quote: None,
-                    to_channel: false,
-                },
-                cx,
-            );
-        });
-        cx.run_until_parked();
-    }
-    cx.update(&view, |chat, _, cx| {
-        cx.notify();
-        let draft = chat.drafts.get_mut(&target.key()).unwrap();
-        assert!(draft.restorable());
-        assert_eq!(draft.restore_send().unwrap().body, "one");
-        assert_eq!(draft.restore_send().unwrap().body, "two");
-        assert!(!draft.restorable());
-    });
 }
 
 #[test]

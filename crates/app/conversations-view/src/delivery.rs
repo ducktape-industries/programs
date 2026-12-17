@@ -74,15 +74,6 @@ impl Waiting {
             && self.owner.account == session.account
     }
 
-    pub fn comment(&self) -> bool {
-        let resource = crate::place::resource(self.target.channel());
-        resource.program == "ducktape-industries/pages" && resource.kind == "page"
-    }
-
-    pub fn restore(&self) -> bool {
-        self.here && !self.comment() && matches!(self.stage, Stage::Failed(_))
-    }
-
     fn op(&self, id: String) -> Result<Op, Error> {
         if let Some(call) = &self.call {
             return methods::decode(&call.body).map_err(view::host::malformed);
@@ -96,9 +87,6 @@ impl Waiting {
     }
 
     pub fn projection(&self) -> Option<MsgRow> {
-        if self.restore() {
-            return None;
-        }
         let author = chat::Principal::writer(self.owner.account)?;
         let id = self.message_id.clone().unwrap_or_else(|| self.row.clone());
         let mut row = match self
@@ -124,12 +112,8 @@ impl Waiting {
             .map(|f| f.name.as_str())
             .collect();
         if !names.is_empty() {
-            let names = if self.comment() {
-                names.join(", ")
-            } else {
-                crate::words::waiting_for(&names)
-            };
-            row.blocks.push(conversations::Block::paragraph(&names));
+            row.blocks
+                .push(conversations::Block::paragraph(names.join(", ")));
         }
         Some(row)
     }
@@ -156,9 +140,7 @@ impl Waiting {
                 }
                 Stage::Failed("전송 전에 중단되었습니다.".into())
             }
-            Stage::Embedded => Stage::Failed(
-                "A send was interrupted; check the conversation before restoring it".into(),
-            ),
+            Stage::Embedded => Stage::Failed("전송이 중간에 끊겼습니다.".into()),
             _ => return,
         };
     }
@@ -174,12 +156,6 @@ impl Waiting {
     }
 
     fn answer(&self, answer: &Result<Submitted, Error>, finalized: bool) -> Stage {
-        if !self.comment() {
-            return match design::failure(answer) {
-                Some(why) => Stage::Failed(why),
-                None => Stage::Registered,
-            };
-        }
         match answer {
             Ok(Submitted::Applied { .. }) if finalized => Stage::Registered,
             Ok(Submitted::Refused { refusal, .. }) if finalized => Self::refused(refusal),
@@ -240,13 +216,7 @@ impl Waiting {
     }
 
     fn lost(&mut self) {
-        self.stage = if self.comment() {
-            Stage::Unknown(None)
-        } else {
-            Stage::Failed(
-                "A send was interrupted; check the conversation before restoring it".into(),
-            )
-        };
+        self.stage = Stage::Unknown(None);
     }
 
     pub fn advance(&mut self) -> Option<Attempt> {
@@ -277,24 +247,6 @@ impl Waiting {
 }
 
 impl Draft {
-    pub fn restorable(&self) -> bool {
-        self.failed_send.is_some() || self.waiting.iter().any(Waiting::restore)
-    }
-
-    pub fn restore_send(&mut self) -> Option<Send> {
-        if let Some(old) = self.failed_send.take() {
-            return Some(old);
-        }
-        if !self.attachments.is_empty() {
-            return None;
-        }
-        let index = self.waiting.iter().position(Waiting::restore)?;
-        let delivery = self.waiting.remove(index);
-        self.message_id = delivery.message_id;
-        self.attachments = delivery.files;
-        Some(delivery.send)
-    }
-
     pub fn delivery(&mut self, attempt: &Attempt) -> Option<&mut Waiting> {
         self.waiting
             .iter_mut()
@@ -493,13 +445,6 @@ impl Conversation {
         for draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 post.here = post.belongs(&self.session);
-                if let Stage::Failed(why) = &post.stage {
-                    match (post.restore(), draft.note == *why) {
-                        (true, _) => draft.note = why.clone(),
-                        (false, true) => draft.note.clear(),
-                        _ => (),
-                    }
-                }
             }
         }
         if let Some(room) = &self.room {
@@ -549,8 +494,7 @@ impl Conversation {
         let Some(post) = draft.delivery(attempt) else {
             return;
         };
-        let available = post.comment()
-            && post.belongs(&self.session)
+        let available = post.belongs(&self.session)
             && post.target.channel() == room.id
             && matches!(post.stage, Stage::Failed(_));
         if !available {

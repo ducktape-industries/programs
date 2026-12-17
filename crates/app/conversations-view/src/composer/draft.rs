@@ -560,7 +560,7 @@ impl Draft {
                 if written {
                     return (Vec::new(), Outcome::Updated);
                 }
-                if let Some(send) = self.restore_send() {
+                if let Some(send) = self.failed_send.take() {
                     self.seed(&send.body, choices);
                     self.quote = send.quote;
                     self.to_channel = send.to_channel;

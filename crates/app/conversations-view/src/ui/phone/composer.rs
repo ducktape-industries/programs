@@ -109,7 +109,7 @@ pub(super) fn band(
     let chips = chips(draft, &key, editable, &handle, cx, ladder, &pictures, shows);
     let tick =
         offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
-    let restore = if draft.restorable() {
+    let restore = if draft.failed_send.is_some() {
         press(editable, "restore".into(), &editor_id, &handle, cx)
     } else {
         None

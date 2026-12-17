@@ -15,10 +15,13 @@ means nothing is posted. Save on an edit still requires a sendable draft.
 Each new post leaves the field with its target, quote, files and timeline choice before any
 mention handoff. The same delivery follows the host call across a snapshot. Pending rows are
 local to the chain, account and key; an indexed message replaces its row by id, author and
-place. In Pages a failed comment stays in the list. Retry reuses the original post, and Discard
-removes only the local row. A missing upload must be picked again before retry. An outstanding
-call, a prediction and a lost reply do not offer retry. Other conversations keep Restore in
-the composer; embedded and sealed posts take the embedder’s outcome. Edits keep their own draft.
+place. Delivery is one state machine whatever program keeps the place: the view never names a
+program to decide it. Every conversation, a chat room as much as a Pages block, draws a pending
+post's status under it (confirming, attaching, not yet known) and keeps a failed post in the list.
+Retry reuses the original post, and Discard removes only the local row. A missing upload must be
+picked again before retry. An outstanding call, a prediction and a lost reply do not offer retry.
+Embedded and sealed posts take the embedder’s outcome and fail in place the same way. Edits keep
+their own draft, and a refused edit offers Restore in its composer.
 
 ## Framed or in a pane of its own
 

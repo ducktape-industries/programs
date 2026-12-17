@@ -410,7 +410,7 @@ fn body(
         .flex_col()
         .gap(design::space::XXS)
         .when(
-            message.pending && crate::ui::message::comment(chat, message).is_none(),
+            message.pending && crate::ui::message::pending_delivery(chat, message).is_none(),
             |body| body.opacity(FADED),
         )
         .children(said)
