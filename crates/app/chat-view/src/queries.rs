@@ -1,11 +1,11 @@
 //! Typed reads of the chat program. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
 use crate::ChannelInfo;
-use chat::{MemberRow, PageRequest, Principal, ask};
+use chat::{LinkId, MemberRow, PageRequest, Principal, ask};
 use conversations::MsgRow;
 use conversations::view::Names;
 use identity::Ownership;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
 fn page(after: Option<Vec<u8>>, limit: usize) -> PageRequest {
@@ -75,12 +75,20 @@ pub(crate) async fn link_names(
     Ok(named)
 }
 
+/// The posts a linked room sent on: what became of each, the link it went over, new links' names.
+pub(crate) struct Deliveries {
+    pub(crate) told: Vec<(String, chat::PeerDelivery)>,
+    pub(crate) over: Vec<(String, LinkId)>,
+    pub(crate) named: BTreeMap<LinkId, String>,
+}
+
 pub(crate) async fn deliveries(
     host: Host,
     channel_id: String,
     linked: Option<bool>,
     message_ids: Vec<String>,
-) -> Result<(bool, Vec<(String, chat::PeerDelivery)>), Error> {
+    named: BTreeSet<LinkId>,
+) -> Result<Option<Deliveries>, Error> {
     let linked = match linked {
         Some(linked) => linked,
         None => {
@@ -91,15 +99,29 @@ pub(crate) async fn deliveries(
         }
     };
     if !linked {
-        return Ok((false, Default::default()));
+        return Ok(None);
     }
     let told = host
         .query(ask::Deliveries {
-            channel_id,
+            channel_id: channel_id.clone(),
             message_ids,
         })
         .await?;
-    Ok((true, told))
+    let sent: Vec<String> = told.iter().map(|(message, _)| message.clone()).collect();
+    let over = match sent.is_empty() {
+        true => Vec::new(),
+        false => {
+            let asked = ask::DeliveredOver {
+                channel_id,
+                message_ids: sent,
+            };
+            host.query(asked).await?
+        }
+    };
+    let links = over.iter().map(|(_, link)| *link);
+    let unnamed = links.filter(|link| !named.contains(link)).collect();
+    let named = link_names(host, unnamed).await?;
+    Ok(Some(Deliveries { told, over, named }))
 }
 
 pub(crate) async fn listening(host: Host, account: u64) -> Result<Vec<String>, Error> {

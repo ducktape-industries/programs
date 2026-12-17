@@ -86,6 +86,10 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: id.into(),
             message_ids: vec!["m1".into()],
         },
+        Query::DeliveredOver {
+            channel_id: id.into(),
+            message_ids: vec!["m1".into()],
+        },
     ]
 }
 

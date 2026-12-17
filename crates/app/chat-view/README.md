@@ -93,7 +93,10 @@ frame sends:
 - `ACCESSORIES`: what became of each post chat sent on to the linked network (`delivered.rs`),
   read with `queries::deliveries`: a mark beside the time, or in the face column of a row with
   no author, while it is on its way and once the other network took it, and a line under a post
-  it refused. It names no network: chat keeps the room's link, not the link each post went over.
+  it refused. Beside the time a post the other network took names that network (`↗ tls`): chat's
+  `DeliveredOver` answers the link each post's result came over, never the room's link now, and
+  crosspond's `Link` its name, read once a link; a post told of before chat kept links wears the
+  mark alone.
   Chat keeps what it read of each post until a block writes the room's link or its deliveries
   (`SentOn`), so a press and the room's other screen read nothing again, and the batch each
   screen (the room, the thread beside it) last asked.

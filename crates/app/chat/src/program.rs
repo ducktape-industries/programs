@@ -185,6 +185,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &channel_id)?;
             Reply::Deliveries(crate::linked::deliveries(ctx, &channel_id, message_ids)?)
         }
+        Query::DeliveredOver {
+            channel_id,
+            message_ids,
+        } => {
+            reader.room(ctx, &channel_id)?;
+            let over = crate::linked::delivered_over(ctx, &channel_id, message_ids)?;
+            Reply::DeliveredOver(over)
+        }
         Query::MemberCounts { channel_ids } => {
             let mut counts = Vec::new();
             for id in &channel_ids {

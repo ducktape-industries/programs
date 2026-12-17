@@ -13,6 +13,7 @@ use conversations::frame::{
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
 
+use crate::delivered::Outcome;
 use crate::posting::Sent;
 use crate::{Chat, InviteAsk, words};
 
@@ -259,7 +260,7 @@ impl Chat {
         self.deliveries_asked(ask, id, notes.messages, cx, |_, deliveries| {
             let notes = deliveries
                 .into_iter()
-                .map(|(message, delivery)| (message, words::delivery(&delivery)))
+                .map(|(message, outcome)| (message, words::delivery(&outcome.delivery)))
                 .collect();
             frame::encode(&Notes { notes })
         })
@@ -282,9 +283,9 @@ impl Chat {
             let room = chat.room.as_ref().filter(|room| room.id == place);
             let items = deliveries
                 .iter()
-                .flat_map(|(message, delivery)| {
+                .flat_map(|(message, outcome)| {
                     let open = room.is_some_and(|room| room.sent_on.detail_open(message));
-                    crate::delivered::accessories(message, delivery, open, &slots)
+                    crate::delivered::accessories(message, outcome, open, &slots)
                 })
                 .collect();
             frame::encode(&Accessories { items })
@@ -315,7 +316,7 @@ impl Chat {
         id: String,
         messages: Vec<String>,
         cx: &mut Context<Self>,
-        answered: impl FnOnce(&Chat, Vec<(String, chat::PeerDelivery)>) -> Vec<u8> + 'static,
+        answered: impl FnOnce(&Chat, Vec<(String, Outcome)>) -> Vec<u8> + 'static,
     ) -> Option<Vec<u8>> {
         let Some(room) = self.room.as_ref().filter(|room| room.id == id) else {
             return Some(answered(self, Vec::new()));
@@ -326,9 +327,10 @@ impl Chat {
             return Some(answered(self, told));
         }
         let (linked, written) = (room.linked, room.sent_on.written());
-        let read = crate::queries::deliveries(cx.host(), id.clone(), linked, unread.clone());
+        let (host, named) = (cx.host(), room.sent_on.named());
+        let read = crate::queries::deliveries(host, id.clone(), linked, unread.clone(), named);
         cx.land(read, move |chat, read, cx| {
-            let (linked, deliveries) = match read {
+            let read = match read {
                 Ok(read) => read,
                 Err(refusal) => {
                     cx.log_refused("the deliveries", &refusal);
@@ -337,14 +339,17 @@ impl Chat {
             };
             let mut told = Vec::new();
             if let Some(room) = chat.room.as_mut().filter(|room| room.id == id) {
-                room.linked = Some(linked);
-                if linked {
-                    room.sent_on.learn(written, &unread, deliveries);
-                    told = room.sent_on.told(&messages);
-                } else {
-                    room.notes = 0;
-                    room.sent_on.unlinked();
-                    cx.notify();
+                room.linked = Some(read.is_some());
+                match read {
+                    Some(read) => {
+                        room.sent_on.learn(written, &unread, read);
+                        told = room.sent_on.told(&messages);
+                    }
+                    None => {
+                        room.notes = 0;
+                        room.sent_on.unlinked();
+                        cx.notify();
+                    }
                 }
             }
             answer(cx.host(), ask, answered(chat, told), cx);

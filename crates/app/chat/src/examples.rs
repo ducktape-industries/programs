@@ -256,6 +256,13 @@ pub(crate) fn deliveries() -> Query {
     }
 }
 
+pub(crate) fn delivered_over() -> Query {
+    Query::DeliveredOver {
+        channel_id: room(),
+        message_ids: vec!["hello-1".into()],
+    }
+}
+
 pub(crate) fn told() -> Op {
     Op::Told(conversations::Told {
         kind: crate::discussed::ROOM.into(),

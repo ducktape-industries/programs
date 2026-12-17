@@ -248,6 +248,17 @@ fn deliveries(chain: &MockChain, ids: &[&str]) -> Vec<(String, crate::PeerDelive
     }
 }
 
+fn delivered_over(chain: &MockChain, ids: &[&str]) -> Vec<(String, LinkId)> {
+    let asked = Query::DeliveredOver {
+        channel_id: "general".into(),
+        message_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+    };
+    match chain.query(crate::PROGRAM, &asked).unwrap() {
+        Reply::DeliveredOver(over) => over,
+        other => panic!("DeliveredOver answered {other:?}"),
+    }
+}
+
 fn told_back(chain: &MockChain, seq: u64, result: Result<Vec<u8>, abi::Refusal>) -> Op {
     let key = [
         b"tells/".as_slice(),
@@ -738,6 +749,7 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
             ("hi-2".to_owned(), crate::PeerDelivery::Owed),
         ]
     );
+    assert!(delivered_over(&chain, &["hi-1", "hi-2"]).is_empty());
     let delivered = told_back(&chain, 1, Ok(Vec::new()));
     assert_eq!(
         code_of(chain.submit(signed(ADA), crate::PROGRAM, &delivered)),
@@ -756,6 +768,28 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
             ("hi-1".to_owned(), crate::PeerDelivery::Delivered),
             ("hi-2".to_owned(), crate::PeerDelivery::Refused(refusal)),
         ]
+    );
+    assert_eq!(
+        delivered_over(&chain, &["hi-1", "hi-2", "never"]),
+        [("hi-1".to_owned(), LINK), ("hi-2".to_owned(), LINK)]
+    );
+}
+
+#[test]
+fn a_posts_link_is_the_one_its_result_names_whatever_the_room_is_linked_to_now() {
+    let chain = chain();
+    write(&chain, ADA, &post("general", "hi-1", "hi", None)).unwrap();
+    let unlink = Op::Link {
+        channel_id: "general".into(),
+        peer: None,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &unlink).unwrap();
+    let ack = told_back(&chain, 1, Ok(Vec::new()));
+    let crosspond = Origin::Program(crosspond::PROGRAM.into());
+    chain.submit(crosspond, crate::PROGRAM, &ack).unwrap();
+    assert_eq!(
+        delivered_over(&chain, &["hi-1"]),
+        [("hi-1".to_owned(), LINK)]
     );
 }
 

@@ -14,7 +14,7 @@ use conversations::foreign::{foreign_profile, issued};
 use conversations::{Block, Carried, Event, Mark, Notice, Span, Told};
 pub use conversations::{foreign_handle, foreign_of, is_foreign};
 
-use crate::state::{CHANNELS, DELIVERIES, PEERS, channel};
+use crate::state::{CHANNELS, DELIVERED_OVER, DELIVERIES, PEERS, channel};
 use crate::{
     AccountNumber, ChannelRow, LinkId, Op, Peer, PeerDelivery, PeerMessage, PeerWrite, Principal,
     rules,
@@ -430,6 +430,7 @@ pub(crate) fn delivered(
         Err(refusal) => PeerDelivery::Refused(refusal),
     };
     DELIVERIES.put(ctx, &key, &told);
+    DELIVERED_OVER.put(ctx, &key, &delivery.to);
     Ok(())
 }
 
@@ -446,6 +447,21 @@ pub(crate) fn deliveries(
         }
     }
     Ok(told)
+}
+
+pub(crate) fn delivered_over(
+    ctx: &QueryCtx,
+    channel_id: &str,
+    message_ids: Vec<String>,
+) -> Result<Vec<(String, LinkId)>, Error> {
+    let mut over = Vec::new();
+    for message_id in message_ids {
+        let key = (channel_id.to_owned(), message_id);
+        if let Some(link) = DELIVERED_OVER.get(ctx, &key)? {
+            over.push((key.1, link));
+        }
+    }
+    Ok(over)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), Error> {

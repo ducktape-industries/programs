@@ -1,13 +1,22 @@
 //! What chat draws beside a post it sent on to a linked network, in the slots conversations-view
-//! places (`conversations::frame::Accessory`): a mark while it is on its way and once it was taken
-//! there, a line under a refused post, and under either the detail a press opens.
+//! places (`conversations::frame::Accessory`): a mark while it is on its way, the mark and the
+//! network's name once it was taken there, a line under a refused post, and what a press opens.
 use std::collections::{BTreeMap, BTreeSet};
 
+use chat::LinkId;
 use conversations::frame::{Accessory, Piece, Slot, Tone};
 
+use crate::queries::Deliveries;
 use crate::words;
 
 pub(crate) const DETAIL: &str = "delivery.detail";
+
+/// What chat read of one post it sent on: what became of it, and the network its link goes to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Outcome {
+    pub(crate) delivery: chat::PeerDelivery,
+    pub(crate) over: Option<String>,
+}
 
 /// What chat read of the open room's deliveries, each screen's batch, and the details left open.
 #[derive(Default)]
@@ -16,7 +25,8 @@ pub(crate) struct SentOn {
     thread: Option<(u64, u64)>,
     details_open: BTreeSet<String>,
     written: u64,
-    read: BTreeMap<String, Option<chat::PeerDelivery>>,
+    read: BTreeMap<String, Option<Outcome>>,
+    named: BTreeMap<LinkId, String>,
 }
 
 impl SentOn {
@@ -66,27 +76,30 @@ impl SentOn {
         unread.cloned().collect()
     }
 
-    pub(crate) fn learn(
-        &mut self,
-        written: u64,
-        asked: &[String],
-        told: Vec<(String, chat::PeerDelivery)>,
-    ) {
+    pub(crate) fn named(&self) -> BTreeSet<LinkId> {
+        self.named.keys().copied().collect()
+    }
+
+    pub(crate) fn learn(&mut self, written: u64, asked: &[String], read: Deliveries) {
         if self.written != written {
             return;
         }
+        self.named.extend(read.named);
+        let links: BTreeMap<String, LinkId> = read.over.into_iter().collect();
         for message in asked {
             self.read.insert(message.clone(), None);
         }
-        for (message, delivery) in told {
-            self.read.insert(message, Some(delivery));
+        for (message, delivery) in read.told {
+            let link = links.get(&message);
+            let over = link.and_then(|link| self.named.get(link)).cloned();
+            self.read.insert(message, Some(Outcome { delivery, over }));
         }
     }
 
-    pub(crate) fn told(&self, messages: &[String]) -> Vec<(String, chat::PeerDelivery)> {
+    pub(crate) fn told(&self, messages: &[String]) -> Vec<(String, Outcome)> {
         let told = messages.iter().filter_map(|message| {
-            let delivery = self.read.get(message)?.as_ref()?;
-            Some((message.clone(), delivery.clone()))
+            let outcome = self.read.get(message)?.as_ref()?;
+            Some((message.clone(), outcome.clone()))
         });
         told.collect()
     }
@@ -94,44 +107,65 @@ impl SentOn {
 
 pub(crate) fn accessories(
     message: &str,
-    delivery: &chat::PeerDelivery,
+    outcome: &Outcome,
     detail_open: bool,
     slots: &[Slot],
 ) -> Vec<Accessory> {
-    let (mark, meaning) = match delivery {
-        chat::PeerDelivery::Owed => (words::OWED_MARK, words::OWED),
-        chat::PeerDelivery::Delivered => (words::SENT_ON_MARK, words::SENT_ON),
-        chat::PeerDelivery::Refused(refusal) => {
-            let line = refused(message, refusal.sentence.to_string(), detail_open);
-            return placed(vec![line], slots);
+    let offered = match (&outcome.delivery, &outcome.over) {
+        (chat::PeerDelivery::Owed, _) => {
+            let mark = words::OWED_MARK.to_owned();
+            marked(
+                message,
+                [mark.clone(), mark],
+                words::OWED.to_owned(),
+                detail_open,
+            )
+        }
+        (chat::PeerDelivery::Delivered, Some(network)) => {
+            let beside = [words::sent_on_to(network), words::SENT_ON_MARK.to_owned()];
+            marked(message, beside, words::taken_by(network), detail_open)
+        }
+        (chat::PeerDelivery::Delivered, None) => {
+            let mark = words::SENT_ON_MARK.to_owned();
+            marked(
+                message,
+                [mark.clone(), mark],
+                words::SENT_ON.to_owned(),
+                detail_open,
+            )
+        }
+        (chat::PeerDelivery::Refused(refusal), _) => {
+            vec![refused(message, refusal.sentence.to_string(), detail_open)]
         }
     };
-    placed(marked(message, mark, meaning, detail_open), slots)
-}
-
-fn placed(offered: Vec<Accessory>, slots: &[Slot]) -> Vec<Accessory> {
     let placed = offered.into_iter();
     placed
         .filter(|accessory| slots.contains(&accessory.slot))
         .collect()
 }
 
-fn marked(message: &str, mark: &str, meaning: &str, detail_open: bool) -> Vec<Accessory> {
-    let beside = [Slot::Byline, Slot::Gutter].map(|slot| Accessory {
+fn marked(
+    message: &str,
+    beside: [String; 2],
+    meaning: String,
+    detail_open: bool,
+) -> Vec<Accessory> {
+    let slots = [Slot::Byline, Slot::Gutter].into_iter();
+    let beside = slots.zip(beside).map(|(slot, mark)| Accessory {
         message: message.to_owned(),
         slot,
-        pieces: vec![Piece::Text(mark.to_owned())],
-        hint: meaning.to_owned(),
+        pieces: vec![Piece::Text(mark)],
+        hint: meaning.clone(),
         action: Some(DETAIL.to_owned()),
     });
     let under = detail_open.then(|| Accessory {
         message: message.to_owned(),
         slot: Slot::Under,
-        pieces: vec![Piece::Text(meaning.to_owned())],
+        pieces: vec![Piece::Text(meaning.clone())],
         hint: String::new(),
         action: Some(DETAIL.to_owned()),
     });
-    beside.into_iter().chain(under).collect()
+    beside.chain(under).collect()
 }
 
 fn refused(message: &str, sentence: String, detail_open: bool) -> Accessory {

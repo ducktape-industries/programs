@@ -3494,6 +3494,11 @@
               66,
               "Hearing",
               "Query__Hearing"
+            ],
+            [
+              67,
+              "DeliveredOver",
+              "Query__DeliveredOver"
             ]
           ]
         }
@@ -3557,6 +3562,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeliveredOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "message_ids",
+                "Vec<String>"
               ]
             ]
           }
@@ -4022,6 +4046,11 @@
               65,
               "Hearing",
               "Reply__Hearing"
+            ],
+            [
+              66,
+              "DeliveredOver",
+              "Reply__DeliveredOver"
             ]
           ]
         }
@@ -4058,6 +4087,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ChannelInfo>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__DeliveredOver",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, u64)>"
             ]
           }
         }
@@ -4692,6 +4733,10 @@
               [
                 "delivery/",
                 "PeerDelivery"
+              ],
+              [
+                "delivered-over/",
+                "u64"
               ],
               [
                 "head/",

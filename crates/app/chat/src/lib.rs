@@ -292,6 +292,13 @@ pub enum Query {
     #[ask(Reply::Hearing(Option<conversations::Hearing>))]
     #[tool_query(description = "For conversations: who hears a room by default: a direct room's one agent peer, hearing it whole; null for any other room.", example = examples::hearing)]
     Hearing { kind: String, id: String } = 66,
+    #[ask(Reply::DeliveredOver(Vec<(String, LinkId)>))]
+    #[reads(state::DELIVERED_OVER)]
+    #[tool_query(description = "The link each of message_ids went to its channel's peer over, in the order asked, as crosspond named it (its Delivery's to) when it told chat what became of the post; crosspond's Link names that link's network. A channel linked again keeps each older post's own link. An id still owed, never sent to a peer, or told of before chat kept links is left out.", example = examples::delivered_over)]
+    DeliveredOver {
+        channel_id: String,
+        message_ids: Vec<String>,
+    } = 67,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -317,6 +324,7 @@ pub enum Reply {
     Holds(bool) = 63,
     Member(Option<MemberRow>) = 64,
     Hearing(Option<conversations::Hearing>) = 65,
+    DeliveredOver(Vec<(String, LinkId)>) = 66,
 }
 
 #[derive(

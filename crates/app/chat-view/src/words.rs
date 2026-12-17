@@ -19,6 +19,12 @@ pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {
 }
 pub(crate) const SENT_ON_MARK: &str = "↗";
 pub(crate) const SENT_ON: &str = "The other network took this message";
+pub(crate) fn sent_on_to(network: &str) -> String {
+    format!("{SENT_ON_MARK} {network}")
+}
+pub(crate) fn taken_by(network: &str) -> String {
+    format!("{network} took this message")
+}
 pub(crate) const OWED_MARK: &str = "◷";
 pub(crate) const OWED: &str = "Waiting for the other network to take this message";
 pub(crate) const NOT_DELIVERED: &str = "Not delivered";

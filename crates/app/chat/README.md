@@ -187,7 +187,11 @@ start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps
 `Owed`, and once the peer's ack lands crosspond sends that op back with the packet's `Delivery`
 appended, which chat takes only from crosspond and keeps as `Delivered` or `Refused` with the
 peer's reason. `Query::Deliveries { channel_id, message_ids }` answers each one's state; an id
-never sent to a peer is left out. A write whose packet crosspond refuses
+never sent to a peer is left out. Beside the result chat keeps the link crosspond says the packet
+went over (`Delivery.to`), since a channel linked again no longer names where an older post went:
+`Query::DeliveredOver { channel_id, message_ids }` answers it, leaving out a post still owed or
+told of before chat kept links, and the link's name is crosspond's `Link`. A write whose packet
+crosspond refuses
 (a closed link, a packet past its `max_packet`) is refused with it, so a message stands here only
 when its packet is committed. A notice is sent with no `concerns`, which name accounts of this
 network. What a user of another network writes here is never sent on.

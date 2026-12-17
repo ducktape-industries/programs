@@ -39,6 +39,9 @@ fn linked() -> (TestAppContext, Entity<Chat>) {
                         .filter(|(message, _)| message_ids.contains(message));
                     Answer::Chat(Reply::Deliveries(told.collect()))
                 }
+                Asked::Chat(Query::DeliveredOver { .. }) => {
+                    Answer::Chat(Reply::DeliveredOver(Vec::new()))
+                }
                 query => chat_reply(query),
             })
         });
@@ -294,4 +297,54 @@ fn a_press_on_a_mark_says_under_the_post_what_it_means_until_it_is_pressed_again
     pressed_on(&mut cx, ROOM, 2, "m1");
     let answered = asked(&mut cx, ROOM, 12, 3);
     assert!(!answered.items.contains(&meaning_of_m1()), "{answered:?}");
+}
+
+#[test]
+fn a_post_the_other_network_took_names_that_network_beside_the_time_and_in_its_meaning() {
+    let outcome = crate::delivered::Outcome {
+        delivery: ::chat::PeerDelivery::Delivered,
+        over: Some("tls".into()),
+    };
+    let drawn = crate::delivered::accessories("m1", &outcome, true, &SLOTS);
+    let said: Vec<(Slot, Vec<Piece>, String)> = (drawn.into_iter())
+        .map(|accessory| (accessory.slot, accessory.pieces, accessory.hint))
+        .collect();
+    let meaning = "tls took this message".to_owned();
+    assert_eq!(
+        said,
+        [
+            (
+                Slot::Byline,
+                vec![Piece::Text("↗ tls".into())],
+                meaning.clone()
+            ),
+            (Slot::Gutter, vec![Piece::Text("↗".into())], meaning.clone()),
+            (Slot::Under, vec![Piece::Text(meaning)], String::new()),
+        ]
+    );
+}
+
+#[test]
+fn what_chat_learns_of_a_post_names_only_a_link_crosspond_named_and_keeps_each_name_it_read() {
+    let mut sent_on = crate::delivered::SentOn::default();
+    let asked = ["m1".to_owned(), "m2".to_owned(), "m3".to_owned()];
+    let read = crate::queries::Deliveries {
+        told: vec![
+            ("m1".into(), ::chat::PeerDelivery::Delivered),
+            ("m2".into(), ::chat::PeerDelivery::Delivered),
+            ("m3".into(), ::chat::PeerDelivery::Delivered),
+        ],
+        over: vec![("m1".into(), 4), ("m2".into(), 9)],
+        named: std::collections::BTreeMap::from([(4, "tls".to_owned())]),
+    };
+    let written = sent_on.written();
+    sent_on.learn(written, &asked, read);
+    let told = sent_on.told(&asked).into_iter();
+    let over: Vec<Option<String>> = told.map(|(_, outcome)| outcome.over).collect();
+    assert_eq!(
+        over,
+        [Some("tls".to_owned()), None, None],
+        "a link crosspond does not name, and a post chat kept no link of, wear the mark alone"
+    );
+    assert_eq!(sent_on.named(), std::collections::BTreeSet::from([4]));
 }
