@@ -398,11 +398,11 @@ fn two_like_transactions_are_named_apart_by_their_place() {
     cx.run_until_parked();
     assert_eq!(
         name(&cx, "explorer-tx-12-0").as_deref(),
-        Some("forge, Accepted, block 12 · 0")
+        Some("ducktape-industries/forge, Accepted, block 12 · 0")
     );
     assert_eq!(
         name(&cx, "explorer-tx-12-1").as_deref(),
-        Some("forge, Accepted, block 12 · 1")
+        Some("ducktape-industries/forge, Accepted, block 12 · 1")
     );
 }
 

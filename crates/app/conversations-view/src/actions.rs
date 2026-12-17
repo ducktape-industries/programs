@@ -210,7 +210,7 @@ impl Conversation {
     fn edit_body(&self, pane: Pane, seq: u64) -> Option<String> {
         let names = self.names.ready().cloned().unwrap_or_default();
         let row = self.shown(pane).find(|row| row.seq == seq)?.clone();
-        let message = chat_message(row, &names, &links::Rooms::default());
+        let message = chat_message(row, &names, &links::Rooms::default(), &self.stored);
         self.editable(pane, seq).then_some(message.edit_body)
     }
 
@@ -263,6 +263,7 @@ impl Conversation {
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let zone = zone();
         let rooms = self.rooms();
+        let stored = &self.stored;
         let stamps = self.row_stamps(pane);
         let facts = self.origins.facts.ready();
         let held_above = pane == Pane::Timeline
@@ -275,6 +276,7 @@ impl Conversation {
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
+                && folded.stored == *stored
                 && folded.facts.as_ref() == facts
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
@@ -285,10 +287,9 @@ impl Conversation {
             .collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
-        let before = drawn
-            .folded
-            .as_ref()
-            .filter(|folded| folded.names == *names && folded.rooms == rooms);
+        let before = drawn.folded.as_ref().filter(|folded| {
+            folded.names == *names && folded.rooms == rooms && folded.stored == *stored
+        });
         let before: BTreeMap<&str, (&MsgRow, &ChatMessage)> = before
             .into_iter()
             .flat_map(|folded| folded.rows.iter().zip(folded.messages.iter()))
@@ -298,7 +299,7 @@ impl Conversation {
             .iter()
             .map(|row| match before.get(row.message_id.as_str()) {
                 Some((was, message)) if *was == row => (*message).clone(),
-                _ => chat_message(row.clone(), names, &rooms),
+                _ => chat_message(row.clone(), names, &rooms, stored),
             })
             .collect();
         for (row, message) in rows.iter().zip(&mut messages) {
@@ -320,6 +321,7 @@ impl Conversation {
             rows,
             names: names.clone(),
             rooms,
+            stored: stored.clone(),
             facts: facts.cloned(),
             boundary,
             zone,
@@ -501,6 +503,7 @@ impl Conversation {
             .with_names(self.named.links())
             .with_quotes(self.quote_spans())
             .with_previews(self.preview_labels())
+            .with_stored(self.stored.clone())
     }
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {

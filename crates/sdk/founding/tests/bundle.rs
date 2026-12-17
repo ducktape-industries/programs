@@ -169,7 +169,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let hex: String = params.iter().map(|byte| format!("{byte:02x}")).collect();
     assert_eq!(
         hex,
-        "0300000004000000686f6d6501010006000000736861726564000004000000636861740201010400000063686174"
+        "0300000004000000686f6d650101000600000073686172656400000400000063686174020101180000006475636b746170652d696e64757374726965732f63686174"
     );
     let home = ["home".to_owned(), "ada".to_owned()];
     assert!(roots.is_namespace_root(&home));

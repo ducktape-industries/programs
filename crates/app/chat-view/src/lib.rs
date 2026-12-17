@@ -78,7 +78,7 @@ impl View for Chat {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
-    const TAKES: &'static [&'static str] = &["chat/room"];
+    const TAKES: &'static [&'static str] = &["ducktape-industries/chat/room"];
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_viewport(window);

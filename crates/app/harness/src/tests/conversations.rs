@@ -164,7 +164,7 @@ fn every_person_and_every_place_continue_the_agents_canonical_conversation() {
             .unwrap(),
     );
     let ada = format!(
-        "heard owed=2 from=Ada/{} why=direct at=\"scout\" post=chat:room:{room} ",
+        "heard owed=2 from=Ada/{} why=direct at=\"scout\" post=ducktape-industries/chat:room:{room} ",
         world.ada
     );
     let bo = format!(" from=Bo/{} why=mention at=\"general\"", world.bo);
@@ -1222,7 +1222,7 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let note = tool_use(
         "toolu_h",
         "post",
-        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-b" } }, "text": "note for b" }),
+        json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "j-b" } }, "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
     answer(chain, &asked_for(chain, canonical), Answer::Output(handing));
@@ -1239,12 +1239,12 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let mine = tool_use(
         "toolu_m",
         "post",
-        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "j-a" } }, "text": "note for myself" }),
+        json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "j-a" } }, "text": "note for myself" }),
     );
     let general = tool_use(
         "toolu_g",
         "post",
-        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "note for all" }),
+        json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": "note for all" }),
     );
     let both = reply(json!([mine, general]), "tool_use", 10);
     answer(chain, &asked_for(chain, a), Answer::Output(both));
@@ -1861,7 +1861,9 @@ fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: work })
         .unwrap();
     let told = posts(chain, thread);
-    let closed = format!("harness work-closed conversation={work} post=chat:room:j-w block=");
+    let closed = format!(
+        "harness work-closed conversation={work} post=ducktape-industries/chat:room:j-w block="
+    );
     assert!(
         told.iter()
             .any(|text| text.starts_with(&closed) && text.ends_with("\nBuilding j-w")),

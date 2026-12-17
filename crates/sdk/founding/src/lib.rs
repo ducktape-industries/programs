@@ -75,9 +75,9 @@ pub fn files_roots() -> Vec<files::paths::Root> {
             owner: None,
         },
         Root {
-            name: "chat".into(),
+            name: chat::FILES_ROOT.into(),
             depth: 2,
-            owner: Some(Owner::Program("chat".into())),
+            owner: Some(Owner::Program(chat::PROGRAM.into())),
         },
     ]
 }
@@ -132,24 +132,28 @@ type GrantSpec = (&'static str, &'static [Capability], &'static [&'static str]);
 
 pub const HALO_GRANTS: &[GrantSpec] = &[
     (
-        "ducktape-industries/compute",
+        compute::PROGRAM,
         &[Capability::Process, Capability::Submit],
         &["blobs"],
     ),
-    ("crosspond", &[Capability::Lane, Capability::Submit], &[]),
+    (
+        crosspond::PROGRAM,
+        &[Capability::Lane, Capability::Submit],
+        &[],
+    ),
     (egress::PROGRAM, &[Capability::Submit], &[]),
     (
-        "files",
+        files::PROGRAM,
         &[Capability::Lane, Capability::Secrets, Capability::Submit],
         &["identity"],
     ),
     (
-        "ducktape-industries/model",
+        model::PROGRAM,
         &[Capability::Http, Capability::Secrets, Capability::Submit],
         &[],
     ),
     (
-        "ducktape-industries/workspace",
+        workspace::PROGRAM,
         &[
             Capability::Process,
             Capability::Workdir,

@@ -18,8 +18,8 @@ use model::PROGRAM as MODEL;
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 
-const CROSSPOND: &str = "crosspond";
-const HARNESS: &str = "harness";
+const CROSSPOND: &str = crosspond_contract::PROGRAM;
+const HARNESS: &str = harness::PROGRAM;
 const PROGRAMS: &str = "programs";
 
 struct Stages<'a, P> {

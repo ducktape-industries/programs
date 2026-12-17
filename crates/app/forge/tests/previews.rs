@@ -16,7 +16,7 @@ fn link_previews_label_change_and_missing_targets() {
     let missing = vec![REPO.to_owned(), "9999".to_owned()];
     let reader = program::Env {
         height: rig.height,
-        ..MockHost::env("forge")
+        ..MockHost::env(forge::PROGRAM)
     };
     let labels = conformance::labels::read::<forge::Forge>(
         &rig.sandbox.forge,

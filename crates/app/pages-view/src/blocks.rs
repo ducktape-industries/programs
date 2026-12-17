@@ -261,7 +261,7 @@ pub(crate) fn wanted(rows: &mut [Row], next: &mut u64) -> Vec<Want> {
     out
 }
 
-pub(crate) fn opens_at_first(link: &str) -> bool {
+pub(crate) fn opens_at_first(link: &str, stored: &conversations::view::Stored) -> bool {
     let Ok(link) = ducklink::Link::parse(link) else {
         return false;
     };
@@ -269,5 +269,24 @@ pub(crate) fn opens_at_first(link: &str) -> bool {
         let extension = name.rsplit_once('.').map(|(_, extension)| extension);
         extension == Some(canvas_files::EXTENSION)
     };
-    (link.program == files::PROGRAM) & link.tail.iter().any(canvas)
+    (stored.current_program(&link.program) == files::PROGRAM) & link.tail.iter().any(canvas)
+}
+
+#[cfg(test)]
+mod tests {
+    use conversations::view::Stored;
+
+    #[test]
+    fn a_canvas_embed_opens_at_first_under_any_name_files_ran_under() {
+        let canvas = ["shared", "design", "x.grida", "frame-1"];
+        let link = |program: &str| ducklink::mint("dognet#b5b6ea90", program, &canvas).unwrap();
+        let unknown = Stored::default();
+        let renamed = Stored::of(vec![(
+            "files".to_owned(),
+            conversations::Name::Now(files::PROGRAM.to_owned()),
+        )]);
+        assert!(super::opens_at_first(&link(files::PROGRAM), &unknown));
+        assert!(!super::opens_at_first(&link("files"), &unknown));
+        assert!(super::opens_at_first(&link("files"), &renamed));
+    }
 }

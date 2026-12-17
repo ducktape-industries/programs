@@ -749,7 +749,7 @@ fn scripted(calls: &str) -> identity::Account {
 }
 
 fn with_scout(state: &str, agent: identity::Account) -> TestAppContext {
-    with_scout_on(state, agent, "harness")
+    with_scout_on(state, agent, "ducktape-industries/harness")
 }
 
 fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> TestAppContext {
@@ -803,8 +803,12 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
 
 #[test]
 fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
-    let mut cx = with_scout("ready", scripted("harness"));
-    assert!(cx.has_text("harness"), "{:?}", cx.texts());
+    let mut cx = with_scout("ready", scripted("ducktape-industries/harness"));
+    assert!(
+        cx.has_text("ducktape-industries/harness"),
+        "{:?}",
+        cx.texts()
+    );
     for gone in [
         "settings/agents/12/rename",
         "settings/agents/12/suspend",
@@ -815,11 +819,15 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
     ] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
-    assert!(cx.has_text("Open in harness"), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("Open in ducktape-industries/harness"),
+        "{:?}",
+        cx.texts()
+    );
     cx.simulate_click("settings/agents/12/open");
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
-        ["duck://garage-0a1b2c3d/harness/12".to_owned()]
+        ["duck://garage-0a1b2c3d/@ducktape-industries/harness/12".to_owned()]
     );
 }
 
@@ -853,7 +861,7 @@ fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
     cx.simulate_click("settings/agents/12/harness");
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
-        ["duck://garage-0a1b2c3d/harness/create/12".to_owned()]
+        ["duck://garage-0a1b2c3d/@ducktape-industries/harness/create/12".to_owned()]
     );
     cx.simulate_click("settings/agents/12/key/open");
     cx.run_until_parked();

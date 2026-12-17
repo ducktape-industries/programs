@@ -130,7 +130,7 @@ pub struct Endpoint {
     pub base: Option<String>,
 }
 
-pub const PROGRAM: &str = "egress";
+pub const PROGRAM: &str = "ducktape-industries/egress";
 
 // A registered service as Service and Services answer it, owned as ownership records its row.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

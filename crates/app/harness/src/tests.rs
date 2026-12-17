@@ -1061,7 +1061,7 @@ fn thread_row(chain: &MockChain, thread: u64) -> ThreadRow {
 }
 
 fn room_at(id: &str) -> Value {
-    json!({ "resource": { "program": "chat", "kind": "room", "id": id } })
+    json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": id } })
 }
 
 fn tool_use(id: &str, name: &str, input: Value) -> Value {
@@ -1093,7 +1093,7 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1141,7 +1141,7 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1199,7 +1199,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1\n",
             world.ada
         )),
         "{text}"
@@ -1305,7 +1305,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
         tool_use(
             id,
             "post",
-            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": text, "reply_to": 1 }),
+            json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": text, "reply_to": 1 }),
         )
     };
     chain.at(3, 0);
@@ -1344,7 +1344,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     };
     assert!(
         heard.starts_with(&format!(
-            "heard owed=2 from=Ada/{} why=thread at=\"general\" post=chat:room:general seq=3 thread=1\n",
+            "heard owed=2 from=Ada/{} why=thread at=\"general\" post=ducktape-industries/chat:room:general seq=3 thread=1\n",
             world.ada
         )),
         "{heard}"
@@ -1668,7 +1668,7 @@ fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_noth
         tool_use(
             "toolu_p",
             "post",
-            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "posted" })
+            json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": "posted" })
         ),
         tool_use("toolu_l", "files_list", json!({ "path": "/" })),
     ]);
@@ -1743,12 +1743,12 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         tool_use(
             "toolu_p",
             "post",
-            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "hi **all**", "reply_to": 1 })
+            json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": "hi **all**", "reply_to": 1 })
         ),
         tool_use(
             "toolu_c",
             "post",
-            json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "closed" } }, "text": "hi" })
+            json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "closed" } }, "text": "hi" })
         ),
         tool_use(
             "toolu_e",
@@ -1812,7 +1812,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     let again = tool_use(
         "toolu_q",
         "post",
-        json!({ "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "still me?" }),
+        json!({ "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": "still me?" }),
     );
     model_says(chain, json!([again]), "tool_use");
     chain.at(6, 0);
@@ -1827,7 +1827,7 @@ fn a_post_attaches_a_file_by_its_path_and_refuses_one_that_holds_no_file() {
     let chain = &world.chain;
     let thread = world.opened("m1", "post", Some(WINDOW));
     chain.at(3, 0);
-    let proposal = r#"{"program":"chat","op":{},"why":"x"}"#;
+    let proposal = r#"{"program":"ducktape-industries/chat","op":{},"why":"x"}"#;
     let written = tool_use(
         "toolu_w",
         "files_write",
@@ -1838,7 +1838,7 @@ fn a_post_attaches_a_file_by_its_path_and_refuses_one_that_holds_no_file() {
     let_call_run(chain, "toolu_w");
     let (write, failed) = result_of(chain, thread, "toolu_w");
     assert!(!failed, "{write}");
-    let room = json!({ "resource": { "program": "chat", "kind": "room", "id": "general" } });
+    let room = json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } });
     let card = json!([{ "path": "/home/Scout/archive.json", "content_type": "application/vnd.ducktape.op+json" }]);
     let none = json!([{ "path": "/home/Scout/none.json", "content_type": "text/plain" }]);
     let calls = json!([

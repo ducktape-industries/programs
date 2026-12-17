@@ -557,7 +557,7 @@ fn end(outcome: &str, line: &str) -> Value {
 }
 
 fn kept_at() -> String {
-    format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1")
+    format!("/home/{PROGRAM}/checks/programs/{COMMIT}/gates/gates-1")
 }
 
 fn kept_log() -> String {

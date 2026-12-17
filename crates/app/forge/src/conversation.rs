@@ -356,7 +356,7 @@ fn post(
         kind: NOTICE.into(),
         group: format!("{} {repo} {}", event.word(), change.n),
         subject: subject(repo, change),
-        link: Some(format!("{program}/{repo}/{CHANGE_KIND}/{}", change.n)),
+        link: ducklink::path(&program, &[repo, CHANGE_KIND, &change.n.to_string()]),
         status: event.status(),
         detail: event.detail(change),
         concerns: told(event.concerns(ctx, repo, change)?, actor),

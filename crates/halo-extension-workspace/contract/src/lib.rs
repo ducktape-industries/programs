@@ -13,7 +13,7 @@ pub use store::{PageRequest, PageResponse};
 mod examples;
 
 pub const PROGRAM: &str = "ducktape-industries/workspace";
-pub const HARNESS: &str = "harness";
+pub const HARNESS: &str = "ducktape-industries/harness";
 pub const SCREENSHOT: &str = "application/x-ducktape-screenshot";
 
 #[derive(

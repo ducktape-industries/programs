@@ -665,7 +665,7 @@ impl Pages {
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        match link_target(&url) {
+        match link_target(&url, &self.talk.stored) {
             Some(target) => self.go(target, cx),
             None => cx.host().open_link(&url),
         }
@@ -674,7 +674,7 @@ impl Pages {
     pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {
         let page = self.doc.as_ref().map(|doc| doc.page.id);
         let chosen = page.and_then(|page| self.embeds.get(&(page, row)).copied());
-        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link))
+        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link, &self.talk.stored))
     }
 
     pub(crate) fn toggle_embed(&mut self, row: u64, link: &str, cx: &mut Context<Self>) {
@@ -817,9 +817,9 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
     }
 }
 
-pub(crate) fn link_target(url: &str) -> Option<Target> {
+pub(crate) fn link_target(url: &str, stored: &conversations::view::Stored) -> Option<Target> {
     let link = ducklink::Link::parse(url).ok()?;
-    if link.program != pages::PROGRAM {
+    if stored.current_program(&link.program) != pages::PROGRAM {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(|part| part.as_str()).collect();
@@ -837,24 +837,35 @@ mod tests {
     #[test]
     fn a_page_link_names_its_page_and_any_other_link_opens_outside() {
         let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42"]).expect("a link");
-        assert_eq!(link_target(&link), Some(Target::Page(42)));
+        let stored = conversations::view::Stored::default();
+        assert_eq!(link_target(&link, &stored), Some(Target::Page(42)));
+        let former = ducklink::mint("duckpond-725bcad1", "pages", &["42"]).expect("a link");
+        assert_eq!(link_target(&former, &stored), None);
+        let renamed = conversations::view::Stored::of(vec![(
+            "pages".to_owned(),
+            conversations::Name::Now(pages::PROGRAM.to_owned()),
+        )]);
+        assert_eq!(link_target(&former, &renamed), Some(Target::Page(42)));
         let block =
             ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "7"]).expect("a link");
-        assert_eq!(link_target(&block), Some(Target::Block(42, 7)));
+        assert_eq!(link_target(&block, &stored), Some(Target::Block(42, 7)));
         let version =
             ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "v", "3"]).expect("a link");
-        assert_eq!(link_target(&version), Some(Target::Version(42, 3)));
+        assert_eq!(link_target(&version, &stored), Some(Target::Version(42, 3)));
         let run = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "run", "5"])
             .expect("a link");
-        assert_eq!(link_target(&run), Some(Target::Run(42, 5)));
+        assert_eq!(link_target(&run, &stored), Some(Target::Run(42, 5)));
         let comments = ducklink::mint(
             "duckpond-725bcad1",
             pages::PROGRAM,
             &["42", "7", "comments"],
         )
         .expect("a link");
-        assert_eq!(link_target(&comments), Some(Target::Comments(42, 7)));
-        assert_eq!(link_target("https://x.y"), None);
+        assert_eq!(
+            link_target(&comments, &stored),
+            Some(Target::Comments(42, 7))
+        );
+        assert_eq!(link_target("https://x.y", &stored), None);
         let picture = picture_path("/shared/pages/a.png");
         assert_eq!(picture.as_deref(), Some("/shared/pages/a.png"));
         assert_eq!(picture_path("a.png"), None);

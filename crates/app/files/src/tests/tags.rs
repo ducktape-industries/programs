@@ -144,7 +144,8 @@ fn a_stage_or_an_inline_content_is_refused_and_writes_nothing() {
     for bytes in [stage, inline] {
         let refused = host.refused(|| ::program::execute::<Files>(&host.exec(ada()), &bytes));
         assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-        let undecoded = refused.message.starts_with("files: Op did not decode: ");
+        let undecoded =
+            (refused.message).starts_with(&format!("{}: Op did not decode: ", crate::PROGRAM));
         assert!(undecoded, "{refused}");
     }
     assert_eq!(head(&host), None);

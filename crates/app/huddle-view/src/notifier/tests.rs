@@ -221,9 +221,10 @@ fn a_call_ringing_me_is_one_ring_until_i_join() {
             title: "ada is calling".into(),
             body: "Huddle with 3 people".into(),
             tag: "call/call-1".into(),
-            link: "duck://testnet-0a1b2c3d/huddle/call/call-1".into(),
+            link: "duck://testnet-0a1b2c3d/@ducktape-industries/huddle/call/call-1".into(),
             kind: NoticeKind::Call,
-            end_link: "duck://testnet-0a1b2c3d/huddle/call/call-1/leave".into(),
+            end_link: "duck://testnet-0a1b2c3d/@ducktape-industries/huddle/call/call-1/leave"
+                .into(),
             ..Notification::default()
         }
     );
@@ -439,7 +440,7 @@ fn a_knock_at_my_calls_door_is_a_notice_until_answered() {
                 title: "account 9 is asking to join".into(),
                 body: String::new(),
                 tag: "knock/call-1/9".into(),
-                link: "duck://testnet-0a1b2c3d/huddle/call/call-1".into(),
+                link: "duck://testnet-0a1b2c3d/@ducktape-industries/huddle/call/call-1".into(),
                 kind: NoticeKind::Notice,
                 end_link: String::new(),
                 ..Notification::default()
@@ -517,7 +518,7 @@ fn the_knocker_hears_only_that_they_were_let_in() {
             title: "You were let into ada's call".into(),
             body: String::new(),
             tag: "in/call-1".into(),
-            link: "duck://testnet-0a1b2c3d/huddle/call/call-1".into(),
+            link: "duck://testnet-0a1b2c3d/@ducktape-industries/huddle/call/call-1".into(),
             kind: NoticeKind::Notice,
             end_link: String::new(),
             ..Notification::default()

@@ -27,7 +27,7 @@ fn request(state: State, answers: Vec<Answer>) -> Approval {
         n: 3,
         asker: ASKER,
         target: Target::Op {
-            program: "chat".into(),
+            program: ::chat::PROGRAM.into(),
             payload: archive(),
         },
         why: "Archive the old build room".into(),
@@ -48,7 +48,7 @@ fn sends(n: u64) -> Vec<LinkAction> {
             label: "Approve".into(),
             sends: vec![
                 LinkOp {
-                    program: "chat".into(),
+                    program: ::chat::PROGRAM.into(),
                     op: archive(),
                 },
                 here(approvals::Op::Ran { n }),

@@ -954,6 +954,19 @@ fn reaction_source(id: &str) -> Source {
 }
 
 #[test]
+fn a_reaction_on_a_namespaced_programs_place_is_an_object_attribution_names() {
+    let kept = crate::attributed::reaction_id("rooms room general", 1, 1, "👍");
+    assert_eq!(kept, "rooms room general:1:1:f09f918d");
+    let namespaced = "ducktape-industries/chat room general";
+    let id = crate::attributed::reaction_id(namespaced, 1, 1, "👍");
+    assert!(!id.contains('/'), "{id}");
+    assert_ne!(
+        id,
+        crate::attributed::reaction_id("ducktape-industries/chat room other", 1, 1, "👍")
+    );
+}
+
+#[test]
 fn a_reaction_relates_its_reactor_to_the_messages_author_until_it_is_taken_back() {
     let chain = chain();
     open_general(&chain);

@@ -300,7 +300,7 @@ fn a_full_window_renders_inside_the_frame_budget() {
     }
     cx.simulate_click("explorer-tab-transactions");
     cx.run_until_parked();
-    assert!(cx.has_text("forge"), "{:?}", cx.texts());
+    assert!(cx.has_text("ducktape-industries/forge"), "{:?}", cx.texts());
     cx.simulate_click(&format!("explorer-tx-{WINDOW}-0"));
     cx.run_until_parked();
     assert!(cx.has_text("1048576 bytes · 50505050…5050"));

@@ -1869,7 +1869,7 @@ fn log_link(log: &str) -> Option<String> {
         return Some(log.to_owned());
     }
     let path: Vec<&str> = log.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::path("files", &path)
+    ducklink::path(files::PROGRAM, &path)
 }
 
 pub(crate) fn own(ctx: &QueryCtx) -> Result<Principal, Error> {

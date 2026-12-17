@@ -41,7 +41,7 @@ async fn positions(host: Host, mut wanted: BTreeSet<String>) -> Result<Positions
 
 /// The address the workspace files a room under.
 pub(crate) fn address(room: &str) -> Option<String> {
-    ducklink::path("chat", &[room])
+    ducklink::path(chat::PROGRAM, &[room])
 }
 
 /// A new room's name as typed: the folders before its last `/`, which file it once as it is made,

@@ -16,7 +16,7 @@ use super::*;
 
 const DAY: u64 = 86_400_000;
 const NOW: u64 = 100 * DAY;
-const CHANGE: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
+const CHANGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490";
 const CHANGED: &str = "duck://duckpond-725bcad1/forge/programs/change/1669";
 const PAGE_LINK: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1796200001";
 const LONG_TASK: u32 = 1188;
@@ -703,7 +703,7 @@ fn the_conversation_asks_for_rows_and_is_answered_the_steps_a_page_at_a_time() {
         keys,
         [
             "step-7",
-            "checks-dd75c25e1f04-duck://duckpond-725bcad1/forge/programs/change/1490",
+            "checks-dd75c25e1f04-duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490",
             "step-3"
         ],
         "the task's messages are its own"

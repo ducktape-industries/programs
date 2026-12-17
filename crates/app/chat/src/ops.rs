@@ -21,7 +21,7 @@ pub(crate) fn create_channel(
     post_policy: PostPolicy,
     meta: BTreeMap<String, String>,
 ) -> Result<(), Error> {
-    rules::channel_id(&id, &ctx.env())?;
+    rules::channel_id(&id, ctx)?;
     rules::name(&name)?;
     if CHANNELS.has(ctx, &id) {
         return Err(already_exists(format!("channel {id} exists")));

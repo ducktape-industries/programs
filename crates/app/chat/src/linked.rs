@@ -20,14 +20,14 @@ use crate::{
     rules,
 };
 
-pub fn copy_id(link: LinkId, message_id: &str) -> String {
+pub fn copy_id(namespace: &str, link: LinkId, message_id: &str) -> String {
     let id = format!("{link}:{message_id}");
-    crate::namespace::id(crate::PROGRAM, &id)
+    crate::namespace::id(namespace, &id)
 }
 
-pub fn copied(message_id: &str) -> Option<(LinkId, &str)> {
+pub fn copied<'a>(namespace: &str, message_id: &'a str) -> Option<(LinkId, &'a str)> {
     let (program, rest) = message_id.split_once(':')?;
-    if program != crate::PROGRAM {
+    if program != ::program::slug(namespace) {
         return None;
     }
     let (link, id) = rest.split_once(':')?;
@@ -202,6 +202,7 @@ struct Sending {
     peer: Peer,
     here: String,
     account: AccountNumber,
+    kept: String,
 }
 
 fn sending(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<Option<Sending>, Error> {
@@ -220,12 +221,13 @@ fn sending(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<Option
         peer,
         here: String::from_utf8_lossy(&ctx.env().chain_id).into_owned(),
         account: *account,
+        kept: crate::discussed::kept(ctx)?,
     }))
 }
 
 impl Sending {
     fn named(&self, message_id: &str) -> Option<PeerMessage> {
-        match copied(message_id) {
+        match copied(&self.kept, message_id) {
             Some((link, id)) if link == self.peer.link => Some(PeerMessage::Here(id.to_owned())),
             Some(_) => None,
             None => Some(PeerMessage::There(message_id.to_owned())),
@@ -546,7 +548,8 @@ fn fenced(ctx: &QueryCtx, room: &ChannelRow, told: &Told) -> Result<(), Error> {
         Event::Posted { blocks, .. } | Event::Edited { blocks, .. } => blocks,
         Event::Deleted | Event::Reacted { .. } => return Ok(()),
     };
-    if matches!(told.event, Event::Posted { .. }) && copied(&told.message_id).is_some() {
+    let kept = crate::discussed::kept(ctx)?;
+    if matches!(told.event, Event::Posted { .. }) && copied(&kept, &told.message_id).is_some() {
         return Err(unauthorized(format!(
             "{} names a message another network sent: only a linked channel's peer writes one",
             told.message_id
@@ -599,6 +602,7 @@ pub(crate) fn from_peer(
     write: PeerWrite,
 ) -> Result<(), Error> {
     let from = sent_from(ctx, sender, &channel_id)?;
+    let kept = crate::discussed::kept(ctx)?;
     if let (Some((account, _, _)), Principal::Account(afar)) =
         (crate::foreign_dm_peers(&channel_id), sender)
     {
@@ -610,7 +614,7 @@ pub(crate) fn from_peer(
     }
     let id_of = |named: &PeerMessage| match named {
         PeerMessage::Here(id) => id.clone(),
-        PeerMessage::There(id) => copy_id(from, id),
+        PeerMessage::There(id) => copy_id(&kept, from, id),
     };
     let write = match write {
         PeerWrite::Post {
@@ -619,7 +623,7 @@ pub(crate) fn from_peer(
             thread,
         } => Carried::Post {
             thread: thread.as_ref().map(id_of),
-            message_id: copy_id(from, &message_id),
+            message_id: copy_id(&kept, from, &message_id),
             blocks: received(ctx, from, blocks)?,
         },
         PeerWrite::Notify {
@@ -628,7 +632,7 @@ pub(crate) fn from_peer(
             notice,
         } => Carried::Notify {
             thread: thread.as_ref().map(id_of),
-            message_id: copy_id(from, &message_id),
+            message_id: copy_id(&kept, from, &message_id),
             notice,
             text: None,
         },

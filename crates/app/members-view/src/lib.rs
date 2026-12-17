@@ -794,7 +794,7 @@ impl Members {
 ///
 /// Both programs answer in pages; the roster follows every `next` cursor to
 /// the end, since the screen shows the whole network.
-const HARNESS: &str = "harness";
+const HARNESS: &str = "ducktape-industries/harness";
 
 async fn roster(host: Host) -> Result<Vec<Row>, Error> {
     let page = |after| PageRequest {

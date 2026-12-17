@@ -272,7 +272,8 @@ fn a_new_folder_listed_for_accounts_and_programs_is_made_with_its_list() {
     commit_form(&mut cx);
     assert!(cx.has_text(words::LIST_SOMEONE), "{:?}", cx.texts());
     let ada = net.person("ada");
-    cx.simulate_input("files/write/listed", &format!("{ada}, files"));
+    let listed = format!("{ada}, {}", files::PROGRAM);
+    cx.simulate_input("files/write/listed", &listed);
     commit_form(&mut cx);
     assert!(cx.find("files/write").is_none(), "the form closes");
     let (list, _) = list_at(&net, "/home/dev/team");
@@ -1224,7 +1225,7 @@ fn copy_link_puts_the_rows_link_on_the_clipboard_and_says_so() {
     cx.run_until_parked();
     assert_eq!(
         *copied.borrow(),
-        ["duck://live-0a1b2c3d/files/home/dev/notes.txt"]
+        ["duck://live-0a1b2c3d/@ducktape-industries/files/home/dev/notes.txt"]
     );
     assert!(cx.has_text(words::LINK_COPIED), "{:?}", cx.texts());
     assert_eq!(menu(&cx), None);

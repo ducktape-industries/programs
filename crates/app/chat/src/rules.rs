@@ -1,6 +1,6 @@
 //! The checks an op passes before it writes. Each refuses with the reason a
 //! view can act on (`program::refuse`); none writes.
-use ::program::{Env, Error, Origin, invalid, unauthorized};
+use ::program::{Error, Origin, QueryCtx, invalid, unauthorized};
 
 use crate::{ChannelRow, is_direct};
 
@@ -18,12 +18,15 @@ pub(crate) fn seats_by_anyone(channel: &ChannelRow, member: bool) -> bool {
     member && !channel.members_only()
 }
 
-pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
+pub(crate) fn namespace(id: &str, ctx: &QueryCtx) -> Result<(), Error> {
     let Some(prefix) = crate::namespace::program(id) else {
         return Ok(());
     };
-    let allowed = match &env.origin {
-        Origin::Program(program) => prefix == ::program::slug(program),
+    let allowed = match &ctx.env().origin {
+        Origin::Program(program) => {
+            prefix == ::program::slug(program)
+                || prefix == ::program::slug(&crate::discussed::kept_as(ctx, program)?)
+        }
         Origin::Root => true,
         Origin::Signed(_) => false,
     };
@@ -35,9 +38,9 @@ pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn channel_id(channel_id: &str, env: &Env) -> Result<(), Error> {
+pub(crate) fn channel_id(channel_id: &str, ctx: &QueryCtx) -> Result<(), Error> {
     id("channel_id", channel_id)?;
-    namespace(channel_id, env)?;
+    namespace(channel_id, ctx)?;
     if is_direct(channel_id) {
         return Err(unauthorized(
             "dm ids open only through CreateDmChannel or CreateForeignDm",

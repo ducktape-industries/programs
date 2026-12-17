@@ -174,7 +174,9 @@ fn a_retired_model_or_status_op_tag_is_refused_as_no_op() {
             .submit_raw(signed(ADA), harness(), &bytes)
             .unwrap_err();
         assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-        let undecoded = refused.message.starts_with("harness: Op did not decode: ");
+        let undecoded = refused
+            .message
+            .starts_with(&format!("{PROGRAM}: Op did not decode: "));
         assert!(undecoded, "{refused}");
     }
 }
@@ -194,7 +196,7 @@ fn a_retired_model_or_services_query_tag_is_no_query() {
         assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
         let undecoded = refused
             .message
-            .starts_with("harness: Query did not decode: ");
+            .starts_with(&format!("{PROGRAM}: Query did not decode: "));
         assert!(undecoded, "{refused}");
     }
 }
@@ -219,7 +221,7 @@ fn a_retired_usage_window_or_budget_query_tag_is_no_query() {
         );
         let undecoded = refused
             .message
-            .starts_with("harness: Query did not decode: ");
+            .starts_with(&format!("{PROGRAM}: Query did not decode: "));
         assert!(undecoded, "tag {}: {refused}", bytes[0]);
     }
 }
@@ -271,7 +273,9 @@ fn a_retired_wait_watcher_op_tag_is_refused_as_no_op() {
             "tag {}: {refused}",
             bytes[0]
         );
-        let undecoded = refused.message.starts_with("harness: Op did not decode: ");
+        let undecoded = refused
+            .message
+            .starts_with(&format!("{PROGRAM}: Op did not decode: "));
         assert!(undecoded, "tag {}: {refused}", bytes[0]);
     }
 }

@@ -975,9 +975,8 @@ fn an_unborn_repository_has_no_history_and_says_so_with_its_address() {
     assert!(cx.has_text("No commits yet"), "{:?}", cx.texts());
     assert!(cx.find("forge-log-loading").is_none() && !cx.has_text("Retry"));
     assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.contains("git push duck://testnet-0a1b2c3d/forge/project main")),
+        cx.texts().iter().any(|text| text
+            .contains("git push duck://testnet-0a1b2c3d/@ducktape-industries/forge/project main")),
         "{:?}",
         cx.texts()
     );
@@ -1090,7 +1089,8 @@ fn a_repository_opens_with_its_header_ref_picker_and_tabs() {
     assert!(
         cx.texts()
             .iter()
-            .any(|text| text.starts_with("duck://testnet-0a1b2c3d/forge/project")),
+            .any(|text| text
+                .starts_with("duck://testnet-0a1b2c3d/@ducktape-industries/forge/project")),
         "{:?}",
         cx.texts()
     );
@@ -2095,7 +2095,10 @@ fn copy_puts_the_address_on_the_clipboard_without_opening_the_repository() {
         });
     cx.simulate_click("forge-repo-project-copy");
     cx.run_until_parked();
-    assert_eq!(*copied.borrow(), "duck://testnet-0a1b2c3d/forge/project");
+    assert_eq!(
+        *copied.borrow(),
+        "duck://testnet-0a1b2c3d/@ducktape-industries/forge/project"
+    );
     assert!(cx.has_text("Copied"));
     view.read(|forge| assert!(forge.nav.repo.is_none(), "copy is not open"));
 }
@@ -2224,7 +2227,7 @@ fn the_repositories_grid_walks_cells_and_enter_presses_the_active_one() {
     cx.run_until_parked();
     assert_eq!(
         *copied.borrow(),
-        format!("duck://testnet-0a1b2c3d/forge/{name}")
+        format!("duck://testnet-0a1b2c3d/@ducktape-industries/forge/{name}")
     );
     assert!(cx.has_text("Copied"));
     view.read(|forge| assert!(forge.nav.repo.is_none(), "copy is not open"));

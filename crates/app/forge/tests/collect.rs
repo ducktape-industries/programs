@@ -19,7 +19,7 @@ fn oid(hex: &str) -> Oid {
 }
 
 fn held(rig: &Rig, hex: &str) -> bool {
-    let forge = MockHost::env("forge").program;
+    let forge = MockHost::env(forge::PROGRAM).program;
     let host = rig.sandbox.forge.borrow();
     host.holders
         .get(&blob_id_of(&oid(hex)))

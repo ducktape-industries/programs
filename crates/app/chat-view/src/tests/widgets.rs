@@ -17,7 +17,7 @@ const OWNERS: &str = "/shared/widgets/owners.toml";
 const LISTED: &str = r##"
 title = "Rooms"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channels = { page = {} } }
 rows = "channels.items"
 cursor = "channels.page.after"
@@ -31,7 +31,7 @@ on_press = { open = "{channel.id}" }
 const COUNTED: &str = r#"
 title = "Open rooms"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channels = { page = {} } }
 rows = "channels.items"
 [view]
@@ -44,7 +44,7 @@ label = "of {channels.height}"
 const OWNED: &str = r##"
 title = "Owners"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channels = { page = {} } }
 rows = "channels.items"
 [view]
@@ -56,7 +56,7 @@ on_press = { open = "{channel.id}" }
 const LANES: &str = r#"
 title = "Lanes"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channels = { page = {} } }
 rows = "channels.items"
 [view]
@@ -69,7 +69,7 @@ item = "{channel.name}"
 const TICKED: &str = r#"
 title = "Archived"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channels = { page = {} } }
 rows = "channels.items"
 [view]
@@ -134,7 +134,7 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
         Ok(match query {
             programs::Query::Program(name) => programs::Reply::Program {
                 height: 1,
-                entry: (name == "chat").then(|| programs::Entry {
+                entry: (name == chat::PROGRAM).then(|| programs::Entry {
                     program: name.clone(),
                     code: BlobId::Sha256(CODE),
                     params: Vec::new(),
@@ -198,7 +198,10 @@ fn desk(rooms: Rooms, held: Held) -> (TestAppContext, Entity<Chat>) {
 
 fn asked_chat(cx: &TestAppContext) -> usize {
     let asked = cx.host().requests::<NamedQuery>();
-    asked.iter().filter(|call| call.target == "chat").count()
+    asked
+        .iter()
+        .filter(|call| call.target == chat::PROGRAM)
+        .count()
 }
 
 fn said_starting(cx: &TestAppContext, start: &str) -> bool {
@@ -215,7 +218,7 @@ fn a_pinned_list_draws_a_programs_rows_by_its_schema_and_a_press_opens_the_room(
     assert!(!cx.has_text("#dm at 1"), "except leaves the dm out");
     let asked = cx.host().requests::<NamedQuery>();
     assert!(
-        asked.iter().any(|call| call.target == "chat"),
+        asked.iter().any(|call| call.target == chat::PROGRAM),
         "the widget asks chat by name"
     );
     cx.simulate_click("chat-widget-pinned-1");
@@ -271,7 +274,7 @@ fn a_cursor_whose_reply_has_no_next_beside_its_rows_says_so() {
     );
     let held = held(&[(ROOMS, &nested)]);
     let (cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held);
-    let said = "The widget doesn’t fit chat’s schema: there is no `channels.items.0.next`";
+    let said = "The widget doesn’t fit ducktape-industries/chat’s schema: there is no `channels.items.0.next`";
     assert!(said_starting(&cx, said), "{:?}", cx.texts());
 }
 
@@ -284,7 +287,7 @@ fn a_cursor_naming_another_query_than_the_one_asked_says_so_before_any_page() {
     assert_ne!(stale, LISTED, "the cursor names another query");
     let held = held(&[(ROOMS, &stale)]);
     let (cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held);
-    let said = "The widget doesn’t fit chat’s schema: `cursor` is a path in the query, from the query’s own variant: at query: expected";
+    let said = "The widget doesn’t fit ducktape-industries/chat’s schema: `cursor` is a path in the query, from the query’s own variant: at query: expected";
     assert!(said_starting(&cx, said), "{:?}", cx.texts());
     assert!(!cx.has_text("#General at 3"), "{:?}", cx.texts());
 }
@@ -294,7 +297,7 @@ fn rows_naming_no_part_of_the_reply_say_which_parts_there_are() {
     let wrong = LISTED.replace("rows = \"channels.items\"", "rows = \"channels.rows\"");
     let held = held(&[(ROOMS, &wrong)]);
     let (cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held);
-    let said = "The widget doesn’t fit chat’s schema: `rows` names no part of the reply: at reply.channels: there is no field rows; the fields are ";
+    let said = "The widget doesn’t fit ducktape-industries/chat’s schema: `rows` names no part of the reply: at reply.channels: there is no field rows; the fields are ";
     assert!(said_starting(&cx, said), "{:?}", cx.texts());
 }
 
@@ -318,7 +321,7 @@ fn a_failed_read_says_which_and_asks_again_on_the_next_block() {
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    let said = "Reading chat’s code: no answer came back: error decoding response body";
+    let said = "Reading ducktape-industries/chat’s code: no answer came back: error decoding response body";
     assert!(cx.has_text(said), "{:?}", cx.texts());
     let files = cx.host().stream::<Changes<files::Files>>();
     files.send(block(10, Vec::new()));
@@ -351,7 +354,7 @@ fn a_refused_question_names_the_program_asked() {
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert!(
-        cx.has_text("Asking chat: no answer came back"),
+        cx.has_text("Asking ducktape-industries/chat: no answer came back"),
         "{:?}",
         cx.texts()
     );
@@ -371,7 +374,7 @@ fn a_schema_is_kept_on_the_device_with_its_code_and_read_from_there() {
     let kept = cx.host().requests::<StoreSet>();
     let kept = kept
         .into_iter()
-        .find(|(key, _)| key == "widget-schema/chat");
+        .find(|(key, _)| *key == format!("widget-schema/{}", chat::PROGRAM));
     let kept = kept.and_then(|(_, kept)| kept).expect("the schema is kept");
     let (from, section): (BlobId, Vec<u8>) = methods::decode(&kept).unwrap();
     assert_eq!(from, BlobId::Sha256(CODE));
@@ -380,8 +383,10 @@ fn a_schema_is_kept_on_the_device_with_its_code_and_read_from_there() {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
         serve(&cx, rooms(&[("widget.pinned", ROOMS)]), held.clone());
-        cx.host()
-            .handle::<StoreGet>(move |key| Ok((key == "widget-schema/chat").then(|| kept.clone())));
+        cx.host().handle::<StoreGet>(move |key| {
+            let ours = key == format!("widget-schema/{}", chat::PROGRAM);
+            Ok(ours.then(|| kept.clone()))
+        });
         let _view = cx.open::<Chat>();
         seat(&mut cx);
         cx.simulate_click("chat-sidebar-channel-general");
@@ -494,7 +499,8 @@ fn columns_follow_their_order_and_count_their_cards() {
 #[test]
 fn what_does_not_read_is_said_in_the_widgets_place() {
     let broken = LISTED.replace("kind = \"list\"", "kind = \"pie\"");
-    let elsewhere = LISTED.replace("program = \"chat\"", "program = \"nowhere\"");
+    let ours = format!("program = \"{}\"", chat::PROGRAM);
+    let elsewhere = LISTED.replace(&ours, "program = \"nowhere\"");
     let held = held(&[(ROOMS, &broken), (COUNT, &elsewhere)]);
     let meta = [
         ("widget.pinned", ROOMS),
@@ -547,7 +553,7 @@ fn a_named_method_puts_the_same_bytes_on_the_wire_as_the_typed_one() {
         page: Default::default(),
     };
     let call = Call {
-        target: "chat".into(),
+        target: chat::PROGRAM.into(),
         body: view::methods::encode(&query),
     };
     assert_eq!(
@@ -556,7 +562,7 @@ fn a_named_method_puts_the_same_bytes_on_the_wire_as_the_typed_one() {
     );
     assert_eq!(NamedQuery::KIND, Ask::<::chat::Chat>::KIND);
     assert_eq!(
-        NamedChanges::encode_request(&"chat".to_owned()),
+        NamedChanges::encode_request(&chat::PROGRAM.to_owned()),
         Changes::<::chat::Chat>::encode_request(&())
     );
     assert_eq!(NamedChanges::KIND, Changes::<::chat::Chat>::KIND);
@@ -638,7 +644,7 @@ const BOARD: &str = "/shared/widgets/board.toml";
 const BOARDED: &str = r#"
 title = "Board"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channels = { page = {} } }
 rows = "channels.items"
 [view]
@@ -989,7 +995,7 @@ const JOB: &str = "/shared/widgets/job.toml";
 const JOBBED: &str = r#"
 title = "This job"
 [source]
-program = "chat"
+program = "ducktape-industries/chat"
 query = { channel = { channel_id = "{room}" } }
 rows = "channel"
 [source.text]

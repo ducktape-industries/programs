@@ -15,12 +15,12 @@ expected_from = { type = "string", description = "exact reviewed and tested sour
 expected_into = { type = "string", description = "exact reviewed and tested target commit, full oid" }
 
 [[step]]
-query = "forge"
+query = "ducktape-industries/forge"
 body = { change = { repo = "$repo", n = "$number", page = { limit = 1 } } }
 as = "change"
 
 [[step]]
-op = "forge"
+op = "ducktape-industries/forge"
 body = { squash_merge = { repo = "$repo", change = "$number", from = "$change.change.change.from", into = "$change.change.change.into", expected_from = "$expected_from", expected_into = "$expected_into" } }
 as = "merged"
 
@@ -35,7 +35,7 @@ description = "A chat channel's name."
 channel = { type = "string", description = "the channel's id" }
 
 [[step]]
-query = "chat"
+query = "ducktape-industries/chat"
 body = { channel = { channel_id = "$channel" } }
 as = "found"
 
@@ -117,8 +117,8 @@ fn a_tool_file_is_a_tool_on_the_next_model_call_and_one_that_does_not_load_says_
     assert_eq!(named(&tools, "files_read").len(), 1);
     let left_out = [
         "- File tools left out: ",
-        "tool broken: step 2 (op forge): at op.squash_merge: there is no field number",
-        "tool typo: step 2 (op forge): $chnge.change.change.from names no input and no earlier step's `as`",
+        "tool broken: step 2 (op ducktape-industries/forge): at op.squash_merge: there is no field number",
+        "tool typo: step 2 (op ducktape-industries/forge): $chnge.change.change.from names no input and no earlier step's `as`",
         "tool files_read: files_read is harness's own tool, which a file does not take the place of",
     ];
     for line in left_out {
@@ -180,7 +180,10 @@ fn forge_merge_squash_merges_a_change_and_forge_change_names_the_commit_it_made(
 
     turn(chain, 13, &[("f2", "forge_merge", merge)]);
     let again = refusal(chain, thread, "f2");
-    assert!(again.starts_with("step 2 (op forge): "), "{again}");
+    assert!(
+        again.starts_with("step 2 (op ducktape-industries/forge): "),
+        "{again}"
+    );
     assert_eq!(head(chain, "notes", "main"), main);
 }
 
@@ -206,7 +209,10 @@ fn the_merge_file_does_not_replace_a_callers_stale_evidence_with_fresh_heads() {
         let into = head(chain, "notes", "main");
         turn(chain, 11, &[("f1", "forge_merge", merge)]);
         let why = refusal(chain, thread, "f1");
-        assert!(why.starts_with("step 2 (op forge): "), "{why}");
+        assert!(
+            why.starts_with("step 2 (op ducktape-industries/forge): "),
+            "{why}"
+        );
         assert!(why.contains("not expected_"), "{why}");
         assert_eq!(head(chain, "notes", "dev"), from);
         assert_eq!(head(chain, "notes", "main"), into);
@@ -316,17 +322,17 @@ enabled = { type = "boolean" }
 each = "$items"
 as = "item"
 [[step.do]]
-query = "chat"
+query = "ducktape-industries/chat"
 body = { channel = { channel_id = "general" } }
 as = "channel"
 [[step.do]]
 if = "$enabled"
 [[step.do.then]]
-op = "forge"
+op = "ducktape-industries/forge"
 body = { change_open = { repo = "$item.repo", from = { ref = { utf8 = "refs/heads/dev" } }, into = { utf8 = "refs/heads/main" }, title = "$item.title", body = "$channel.channel.channel.name", reviewers = [] } }
 as = "opened"
 [[step.do.then]]
-query = "forge"
+query = "ducktape-industries/forge"
 body = { change = { repo = "$item.repo", n = "$opened.change.n", page = { limit = 1 } } }
 as = "found"
 [returns]
@@ -408,7 +414,7 @@ fn control_failure_stops_iteration_without_changing_existing_operation_atomic_un
     ] });
     turn(&world.chain, 7, &[("c1", "control", input)]);
     let why = refusal(&world.chain, thread, "c1");
-    assert!(why.contains("op forge"), "{why}");
+    assert!(why.contains("op ducktape-industries/forge"), "{why}");
     assert_eq!(changed(&world.chain, 1).title, "survives");
     let asked = forge::Query::Change {
         repo: "notes".into(),

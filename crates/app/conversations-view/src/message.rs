@@ -53,6 +53,7 @@ pub struct ChatMessage {
     pub system: Option<SystemLine>,
     pub origin: Option<Origin>,
     pub(crate) post: Option<std::rc::Rc<harness::PostDetails>>,
+    pub joined: bool,
 }
 
 /// The conversation an agent's post came from, as the label after its author's name says it.
@@ -68,6 +69,7 @@ pub struct Origin {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemLine {
     pub program: String,
+    pub namespace: String,
     pub said: String,
     pub room: String,
 }
@@ -76,8 +78,8 @@ pub struct SystemLine {
 // (forge's lines in a job's room), a code ending `<name> <n>` is about the program's room
 // `<program>:<name>:<n>` and reads `<name> #<n> <event>`: `opened programs 213` is
 // `programs #213 opened`, about `forge:programs:213`.
-pub fn system_line(program: &str, code: &str, channel: &str) -> SystemLine {
-    let own = chat::namespace::is_of(channel, program);
+pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) -> SystemLine {
+    let own = chat::namespace::is_of(channel, namespace);
     let about = || {
         let (rest, n) = code.rsplit_once(' ')?;
         let n: u64 = n.parse().ok()?;
@@ -87,11 +89,13 @@ pub fn system_line(program: &str, code: &str, channel: &str) -> SystemLine {
     match about().filter(|_| !own) {
         Some((event, name, n)) => SystemLine {
             program: program.into(),
+            namespace: namespace.into(),
             said: format!("{name} #{n} {event}"),
-            room: chat::namespace::id(program, &format!("{name}:{n}")),
+            room: chat::namespace::id(namespace, &format!("{name}:{n}")),
         },
         None => SystemLine {
             program: program.into(),
+            namespace: namespace.into(),
             said: code.into(),
             room: channel.into(),
         },
@@ -130,12 +134,19 @@ pub enum SpanStyle {
     Code,
 }
 
-pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> ChatMessage {
+pub fn chat_message(
+    row: MsgRow,
+    names: &Names,
+    rooms: &crate::links::Rooms,
+    stored: &conversations::view::Stored,
+) -> ChatMessage {
+    let room = crate::message::room_id(&row);
     let system = conversations::program_post(&row, names.program(&row.author))
-        .map(|(program, code)| system_line(program, code, &crate::message::room_id(&row)));
-    let joined = chat::joined_by(&row.message_id, &row.blocks)
+        .map(|(program, code)| system_line(program, stored.program(program), code, &room));
+    let joined = chat::joined_by(stored.program(chat::PROGRAM), &row.message_id, &row.blocks)
         .filter(|_| !row.deleted)
         .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
+    let is_joined = joined.is_some();
     let time = (row.seq != 0).then_some(row.time);
     let edited = row.rev > 0;
     let (body, edit_body, blocks) = if row.deleted {
@@ -177,6 +188,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         system,
         origin: None,
         post: None,
+        joined: is_joined,
     }
 }
 
@@ -744,7 +756,13 @@ mod tests {
             blocks: vec![Block::paragraph("hi")],
             ..MsgRow::by(Principal::Account(7))
         };
-        chat_message(row, &Names::empty(), &crate::links::Rooms::default())
+        let stored = conversations::view::Stored::default();
+        chat_message(
+            row,
+            &Names::empty(),
+            &crate::links::Rooms::default(),
+            &stored,
+        )
     }
 
     #[test]
@@ -805,7 +823,14 @@ mod tests {
                     .collect(),
                 ..MsgRow::by(Principal::Account(7))
             };
-            chat_message(row, &Names::empty(), &crate::links::Rooms::default()).body
+            let stored = conversations::view::Stored::default();
+            chat_message(
+                row,
+                &Names::empty(),
+                &crate::links::Rooms::default(),
+                &stored,
+            )
+            .body
         };
         let chats = chat::namespace::id(chat::PROGRAM, "joined:general:2");
         let by = Names::empty().author(&Principal::Account(9));
@@ -823,7 +848,7 @@ mod tests {
 
     #[test]
     fn a_programs_line_in_another_room_names_the_room_it_is_about() {
-        let line = system_line("forge", "review 2 programs 213", "j-101");
+        let line = system_line("forge", "forge", "review 2 programs 213", "j-101");
         assert_eq!(line.said, "programs #213 review 2");
         assert_eq!(line.room, "forge:programs:213");
         for (code, channel) in [
@@ -832,9 +857,21 @@ mod tests {
             ("opened", "j-101"),
             ("opened programs x", "j-101"),
         ] {
-            let line = system_line("forge", code, channel);
+            let line = system_line("forge", "forge", code, channel);
             assert_eq!((line.said.as_str(), line.room.as_str()), (code, channel));
         }
+    }
+
+    #[test]
+    fn a_renamed_programs_rooms_are_the_ones_it_opened_under_the_name_it_is_kept_under() {
+        const NOW: &str = "ducktape-industries/forge";
+        let line = system_line(NOW, "forge", "review 2 programs 213", "j-101");
+        assert_eq!(line.room, "forge:programs:213");
+        let own = system_line(NOW, "forge", "opened", "forge:programs:213");
+        assert_eq!(
+            (own.said.as_str(), own.room.as_str()),
+            ("opened", "forge:programs:213")
+        );
     }
 
     #[test]

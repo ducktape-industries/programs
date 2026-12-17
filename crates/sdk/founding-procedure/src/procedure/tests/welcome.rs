@@ -143,7 +143,7 @@ impl Welcome {
         };
         assert_eq!(
             resource,
-            conversations::Resource::new("chat", "room", "founders")
+            conversations::Resource::new(chat::PROGRAM, "room", "founders")
         );
         let posted = matches!(self, Self::Posted | Self::PostedWhileWorking);
         abi::encode(&conversations::Reply::HasPosted(posted))
@@ -177,10 +177,13 @@ fn a_failed_turn_restarts_only_on_an_explicit_retry_and_a_post_survives_resume()
     fake.chain.borrow_mut().welcome = Welcome::Failed;
     run(&fake, new()).unwrap_err();
     run(&fake, resume(Action::Continue)).unwrap_err();
-    assert!(ops(&fake, "harness").is_empty());
+    assert!(ops(&fake, harness::PROGRAM).is_empty());
     run(&fake, resume(Action::Retry)).unwrap();
     run(&fake, resume(Action::Continue)).unwrap();
-    assert_eq!(ops(&fake, "harness"), ["harness Retry"]);
+    assert_eq!(
+        ops(&fake, harness::PROGRAM),
+        [format!("{} Retry", harness::PROGRAM)]
+    );
     assert_eq!(fake.chain.borrow().welcome, Welcome::Posted);
 }
 

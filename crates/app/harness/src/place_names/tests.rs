@@ -68,6 +68,12 @@ fn a_notice_forge_posts_under_the_name_it_runs_under_now_is_still_forges() {
     assert!(posted_by(NOW).unwrap());
     assert!(posted_by(KEPT).unwrap());
     assert!(!posted_by(chat::PROGRAM).unwrap());
+    let by_its_name_now = |program: &str| crate::conversations::posted_by(&ctx, &id(program), NOW);
+    assert!(
+        by_its_name_now(KEPT).unwrap(),
+        "minted under the name it is kept under"
+    );
+    assert!(by_its_name_now(NOW).unwrap());
 }
 
 #[test]
@@ -84,4 +90,27 @@ fn an_ops_places_are_named_once_as_conversations_keeps_them_for_its_check_and_it
     };
     assert_eq!(op(&ctx, bound(NOW)).unwrap(), bound(KEPT));
     assert_eq!(op(&ctx, closed(KEPT)).unwrap(), closed(KEPT));
+}
+
+#[test]
+fn chat_is_named_by_its_contract_and_its_rooms_keep_their_harness_keys_across_its_rename() {
+    let host = MockHost::default();
+    let kept = MockHost::default();
+    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
+    <conversations::Conversations as Program>::renamed(&ctx, "chat", chat::PROGRAM).unwrap();
+    host.sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
+    host.renamed("chat", chat::PROGRAM);
+    let ctx = host.query(MockHost::env("harness"));
+    assert_eq!(program(&ctx, "chat").unwrap(), chat::PROGRAM);
+    assert_eq!(program(&ctx, chat::PROGRAM).unwrap(), chat::PROGRAM);
+    let mut old = chat::room("general");
+    old.program = "chat".into();
+    let named = Place::of(address(&ctx, Address::of(old)).unwrap(), Some(4));
+    let thread = Place::Thread {
+        channel: "general".into(),
+        root: 4,
+    };
+    assert_eq!(named, thread);
+    assert_eq!(named.key(), "chat/general/4");
+    assert_eq!(Place::of_key("chat/general/4"), Some(thread));
 }

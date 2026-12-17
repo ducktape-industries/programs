@@ -318,10 +318,10 @@ pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
         .map(|thread| thread.place.as_str())
         .filter(|place| !place.is_empty());
     let link = |place: &str| links::place_link(&view.chain, place).map(|(_, link)| link);
-    let dm = view
-        .me
-        .filter(|me| *me != agent)
-        .map(|me| format!("{}/{}", chat::PROGRAM, chat::dm_channel_id(me, agent)));
+    let dm = view.me.filter(|me| *me != agent).map(|me| {
+        let channel = chat::dm_channel_id(me, agent);
+        harness::Place::Channel { channel }.key()
+    });
     Reach {
         chat: place.and_then(link),
         dm: dm.as_deref().and_then(link),

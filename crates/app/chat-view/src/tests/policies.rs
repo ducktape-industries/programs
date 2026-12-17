@@ -35,7 +35,7 @@ fn the_details_say_who_can_edit_the_room_and_its_owner_relinks_it() {
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<Ownership>>();
     assert!(
-        matches!(sent.as_slice(), [Owned::Relink { program, key, policy: 4 }] if program == "chat" && *key == general()),
+        matches!(sent.as_slice(), [Owned::Relink { program, key, policy: 4 }] if program == chat::PROGRAM && *key == general()),
         "{sent:?}"
     );
     assert!(

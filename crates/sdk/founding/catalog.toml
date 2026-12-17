@@ -55,16 +55,16 @@ summary = "owners, policies and groups"
 id = "ducktape-industries/conversations"
 title = "Conversations"
 summary = "the messages, threads and reactions of every room and resource"
-needs = ["ducktape-industries/attribution", "files", "ownership"]
+needs = ["ducktape-industries/attribution", "ducktape-industries/files", "ownership"]
 
 [[programs]]
-id = "chat"
+id = "ducktape-industries/chat"
 title = "Chat"
 summary = "rooms and threads"
 needs = ["ducktape-industries/conversations", "ownership"]
 
 [[programs]]
-id = "forge"
+id = "ducktape-industries/forge"
 title = "Forge"
 summary = "git repositories and changes"
 needs = ["ducktape-industries/conversations", "ownership", "scheduler"]
@@ -75,13 +75,13 @@ title = "Activity"
 summary = "each account's frames"
 
 [[programs]]
-id = "files"
+id = "ducktape-industries/files"
 title = "Files"
 summary = "shared folders"
 needs = ["scheduler", "access", "ownership"]
 
 [[programs]]
-id = "egress"
+id = "ducktape-industries/egress"
 title = "Egress"
 summary = "calls to the world outside"
 needs = ["scheduler", "ownership"]
@@ -101,7 +101,7 @@ summary = "model calls answered by the nodes that hold a provider's accounts"
 id = "ducktape-industries/workspace"
 title = "Workspace"
 summary = "agents' tools run on a member's computer by its node's workspace placement"
-needs = ["harness", "scheduler"]
+needs = ["ducktape-industries/harness", "scheduler"]
 
 [[programs]]
 id = "crosspond"
@@ -127,22 +127,22 @@ needs = [
     "ducktape-industries/attribution",
     "ducktape-industries/conversations",
     "scheduler",
-    "egress",
+    "ducktape-industries/egress",
 ]
 
 [[programs]]
-id = "harness"
+id = "ducktape-industries/harness"
 title = "Agents"
 summary = "runs agents and their turns"
 needs = [
-    "chat",
+    "ducktape-industries/chat",
     "ducktape-industries/conversations",
-    "files",
+    "ducktape-industries/files",
     "ducktape-industries/wake",
     "ducktape-industries/attribution",
     "ducktape-industries/model",
     "scheduler",
-    "egress",
+    "ducktape-industries/egress",
     "access",
     "ownership",
 ]
@@ -168,13 +168,13 @@ needs = ["ducktape-industries/sessions"]
 id = "ducktape-industries/task"
 title = "Tasks"
 summary = "each piece of work, its NOW, its steps and its conversation"
-needs = ["ducktape-industries/conversations", "harness"]
+needs = ["ducktape-industries/conversations", "ducktape-industries/harness"]
 
 [[programs]]
 id = "ducktape-industries/quickchat"
 title = "Quickchat"
 summary = "a light conversation with an agent, named by the agent"
-needs = ["ducktape-industries/conversations", "harness"]
+needs = ["ducktape-industries/conversations", "ducktape-industries/harness"]
 
 [[programs]]
 id = "ducktape-industries/sidebar"

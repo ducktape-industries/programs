@@ -19,19 +19,19 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
     let thread = world.opened("request", "cite the request", Some(WINDOW));
     let long = format!("```rust\n{}```", "let x = 1;\n".repeat(11));
     let raw = |text: &str, id: &str| {
-        json!({"post": {"at": {"resource": {"program": "chat", "kind": "room", "id": "general"}, "anchor": []}, "message_id": id,
+        json!({"post": {"at": {"resource": {"program": chat::PROGRAM, "kind": "room", "id": "general"}, "anchor": []}, "message_id": id,
             "blocks": ::conversations::parse_message(text), "in_timeline": false}})
     };
     let calls = [
         (
             "bare",
             "post",
-            json!({"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":"per msg 224"}),
+            json!({"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}}, "text":"per msg 224"}),
         ),
         (
             "code",
             "post",
-            json!({"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":long}),
+            json!({"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}}, "text":long}),
         ),
         (
             "raw",
@@ -52,7 +52,7 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
     assert!(bare.text.contains("msg 224"), "{}", bare.text);
     let code = posted(&world, thread, "code");
     assert_eq!(code.text.matches("let x = 1;").count(), 11, "{}", code.text);
-    let edit = json!({"edit": {"resource": {"program": "chat", "kind": "room", "id": crate::rooms::room(&bare)}, "seq": bare.seq,
+    let edit = json!({"edit": {"resource": {"program": chat::PROGRAM, "kind": "room", "id": crate::rooms::room(&bare)}, "seq": bare.seq,
         "blocks": ::conversations::parse_message("now message 224"), "base_rev": null}});
     schedule::turn(
         &world,
@@ -86,7 +86,7 @@ fn a_post_carries_explicit_source_data_into_the_message_block() {
             "sourced",
             "post",
             json!({
-                "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "Literal [^] then answer [^recorded].",
+                "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" } }, "text": "Literal [^] then answer [^recorded].",
                 "citations": [citation]
             }),
         )],
@@ -106,7 +106,7 @@ fn a_post_carries_explicit_source_data_into_the_message_block() {
         (9, "remove-source", "No reference now.", Vec::new()),
     ] {
         let edit = json!({"edit": {
-            "resource": {"program": "chat", "kind": "room", "id": crate::rooms::room(&row)}, "seq": row.seq,
+            "resource": {"program": chat::PROGRAM, "kind": "room", "id": crate::rooms::room(&row)}, "seq": row.seq,
             "blocks": ::conversations::parse_message(text), "base_rev": null
         }});
         schedule::turn(

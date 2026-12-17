@@ -34,6 +34,7 @@ fn identity() -> Vec<Profile> {
 fn store() -> MockHost {
     let store = MockHost::default();
     store.identity(identity());
+    store.sibling::<conversations::Conversations>(conversations::PROGRAM, &MockHost::default());
     store
 }
 

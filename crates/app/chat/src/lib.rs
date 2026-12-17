@@ -46,7 +46,8 @@ pub mod tables {
     pub use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS};
 }
 
-pub const PROGRAM: &str = "chat";
+pub const PROGRAM: &str = "ducktape-industries/chat";
+pub const FILES_ROOT: &str = "chat";
 
 pub fn conversation_path(at: &conversations::Address, seq: u64) -> Vec<String> {
     conversations::link::chat_path(conversations::link::CHAT_AT, at, seq)

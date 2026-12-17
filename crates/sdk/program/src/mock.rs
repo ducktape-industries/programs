@@ -134,7 +134,7 @@ impl MockHost {
             (role::IDENTITY, "identity"),
             (role::BLOBS, "blobs"),
             (role::AWAITS, "awaits"),
-            (role::EGRESS, "egress"),
+            (role::EGRESS, "ducktape-industries/egress"),
             (role::HALO, "halo"),
             (role::SCHEDULER, "scheduler"),
             (role::ACCESS, "access"),

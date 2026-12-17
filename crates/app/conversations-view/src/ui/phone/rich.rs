@@ -86,6 +86,7 @@ fn whose_drawn(
         blocks,
         names,
         chain,
+        &chat.stored,
         whose.author,
         &sites,
         chat.host_draws_embeds,

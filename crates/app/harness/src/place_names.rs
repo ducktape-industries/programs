@@ -1,7 +1,6 @@
-//! A place crosses into harness named as conversations keeps it, by the name its program had when
-//! its conversation was first written, so a key harness writes before a program's rename is the key
-//! it reads after one. Every reply harness reads from conversations comes through `ask` or `reply`,
-//! and every op through `op`, once, before both its access check and its execution read it.
+//! A place crosses into harness named as conversations keeps it (chat, whose rooms harness keys by its
+//! own tag, by its contract's id), so a key harness writes before a program's rename is the key it
+//! reads after one. Every reply and op crosses here once, before its access check and run read it.
 use ::program::{Error, QueryCtx, unexpected_reply};
 use conversations::{Address, MsgRow, Query, Reply, Resource};
 use store::PageResponse;
@@ -9,6 +8,14 @@ use store::PageResponse;
 use crate::Place;
 
 pub(crate) fn program(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
+    let kept = kept_as(ctx, program)?;
+    if program == chat::PROGRAM || kept == kept_as(ctx, chat::PROGRAM)? {
+        return Ok(chat::PROGRAM.to_owned());
+    }
+    Ok(kept)
+}
+
+pub(crate) fn kept_as(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
     let asked = Query::KeptAs {
         program: program.to_owned(),
     };

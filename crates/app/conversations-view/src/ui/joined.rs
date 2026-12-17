@@ -1,11 +1,14 @@
-//! The muted line a chat room's join post draws as, recognised by chat's own `joined_by`.
+//! The muted line a chat room's join post draws as, recognised once by chat's own `joined_by`
+//! as the message was made.
 use view::design::Ladder;
 use view::prelude::*;
 
 use crate::message::ChatMessage;
 
 pub(crate) fn line(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    chat::joined_by(&message.id, &message.blocks)?;
+    if !message.joined {
+        return None;
+    }
     let line = div()
         .id(format!("chat-message-{}-joined", message.id))
         .cursor_text()

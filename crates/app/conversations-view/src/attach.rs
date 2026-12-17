@@ -222,7 +222,10 @@ impl Conversation {
         let blocks = conversations::parse_message(pasted.text.trim());
         let pasted_quote = matches!(target, Target::Post { .. }) && blocks.len() == 1;
         let quoted = pasted_quote
-            .then(|| crate::links::quoted_reference(&self.session.chain_id, &blocks[0]))
+            .then(|| {
+                let chain = &self.session.chain_id;
+                crate::links::quoted_reference(chain, &self.stored, &blocks[0])
+            })
             .flatten();
         if let Some((link, _)) = quoted {
             let draft = self.drafts.entry(key.clone()).or_default();

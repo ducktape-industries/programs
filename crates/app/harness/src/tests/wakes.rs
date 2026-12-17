@@ -78,7 +78,7 @@ fn a_pending_booking_wakes_the_bound_heir_but_not_an_unrelated_conversation() {
     chain.at(5, 0);
     world.mention("m2", "book a run");
     let post = json!({ "post": {
-        "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "booked-post",
+        "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "booked-post",
         "blocks": [{ "paragraph": [{ "text": "ready", "marks": [] }] }],
         "in_timeline": false
     } });

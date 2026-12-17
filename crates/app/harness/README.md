@@ -36,7 +36,7 @@ The forge_* tools are forge's: its tool files (`crates/app/forge/tools`, in `/sh
 send forge's `Tool` query and op, and forge's README says what they answer.
 
 `post` writes at a conversations address, `at` (a resource and the parts inside it; a chat
-channel is `{"resource": {"program": "chat", "kind": "room", "id": "<channel id>"}}`), and every
+channel is `{"resource": {"program": "ducktape-industries/chat", "kind": "room", "id": "<channel id>"}}`), and every
 heard input names the `at` to answer it with, as its `post=` key. Harness keys every
 place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
 and its conversations root key; a `/` place that names no conversations place is refused.
@@ -118,8 +118,9 @@ queries retain their ordering, and transcript history follows the visible range.
 Agent posts and edits go to chat as written: harness never refuses one over how
 it cites a message or how long a code block it holds (orthory, engineering 8891).
 The post description and the agent manual say how to link a message,
-`duck://<network-label>-<salt>/chat/<channel-id>/<seq>`, and code,
-`duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`.
+`duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq>`, and code,
+`duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`;
+the manual mints both from chat's and forge's contract ids.
 
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads in blobs held by harness. Their state rows contain content identities; ordinary

@@ -97,7 +97,7 @@ pub(crate) fn hand() -> Op {
 pub(crate) fn book() -> Op {
     Op::Book {
         height: 170000,
-        target: "chat".into(),
+        target: chat::PROGRAM.into(),
         payload: Vec::new(),
         thread: None,
     }

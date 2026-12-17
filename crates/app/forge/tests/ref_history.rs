@@ -66,7 +66,7 @@ fn delete(rig: &mut Rig, expected: &str) {
 }
 
 fn without_saved_endpoints(rig: &Rig, n: u64) {
-    let ctx = rig.sandbox.forge.exec(MockHost::env("forge"));
+    let ctx = rig.sandbox.forge.exec(MockHost::env(forge::PROGRAM));
     forge::tables::CLOSED_HEADS.remove(&ctx, &(REPO.into(), n));
     for name in [FEATURE, MAIN] {
         forge::tables::INITIAL_REF_TARGETS.remove(&ctx, &(REPO.into(), name.to_vec()));

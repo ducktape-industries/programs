@@ -9,7 +9,7 @@ fn a_delivered_frame_updates_the_live_post_once_and_keeps_completed_dispatch() {
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let pieces = std::iter::once(
-        r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":""#,
+        r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":""#,
     )
     .chain(std::iter::repeat_n("body ", 32))
     .chain([r#"done"}"#])

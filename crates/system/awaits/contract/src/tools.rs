@@ -72,7 +72,7 @@ impl Described for Queries {
                 "Owed",
                 "The open tickets target owes, in ticket order, after a ticket and at most limit of them: what a program that answers calls reads to find its work.",
                 Query::Owed {
-                    target: "egress".into(),
+                    target: "ducktape-industries/egress".into(),
                     after: None,
                     limit: 20,
                 },

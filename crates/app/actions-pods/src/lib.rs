@@ -15,7 +15,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::rules::{ON_A_MACHINE, PODS, PROGRESS, RUNS};
 
-pub const PROGRAM: &str = "actions-pods";
+pub const PROGRAM: &str = "ducktape-industries/actions-pods";
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,

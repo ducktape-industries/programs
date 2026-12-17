@@ -891,7 +891,7 @@ fn log_link(log: &str) -> Option<String> {
         return Some(log.to_owned());
     }
     let path: Vec<&str> = log.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::path("files", &path)
+    ducklink::path("ducktape-industries/files", &path)
 }
 
 pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {

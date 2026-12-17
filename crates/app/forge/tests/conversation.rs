@@ -22,7 +22,7 @@ impl Program for Talk {
     type Reply = Vec<conversations::Op>;
 
     fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
-        ctx.sent_by("forge")?;
+        ctx.sent_by(forge::PROGRAM)?;
         let mut heard = HEARD.get(ctx)?.unwrap_or_default();
         heard.push(op);
         HEARD.put(ctx, &heard);
@@ -91,7 +91,7 @@ impl Program for Watcher {
 
     fn execute(ctx: &ExecCtx, (): ()) -> Result<(), Error> {
         let watch = Op::Watch { deliver: vec![1] };
-        ctx.emit("forge", &watch, Wanted::None);
+        ctx.emit(forge::PROGRAM, &watch, Wanted::None);
         Ok(())
     }
 
@@ -140,7 +140,7 @@ fn opened_saying(sandbox: &MemorySandbox, reviewers: Vec<Principal>, body: &str)
 }
 
 fn change_one() -> Address {
-    Address::of(forge::change_conversation("forge", REPO, 1))
+    Address::of(forge::change_conversation(forge::PROGRAM, REPO, 1))
 }
 
 struct Told {
@@ -195,7 +195,10 @@ fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
     assert_eq!(followed(&ops), [11, 12], "its author and its reviewer");
     let [opening] = told(&ops).try_into().ok().expect("one notice");
     assert_eq!(opening.at, change_one());
-    assert_eq!(opening.message_id, "forge:notice-1");
+    assert_eq!(
+        opening.message_id,
+        conversations::namespace::id(forge::PROGRAM, "notice-1")
+    );
     assert_eq!(opening.notice.kind, forge::NOTICE);
     assert_eq!(opening.notice.group, "opened project 1");
     assert_eq!(opening.notice.subject, "project #1: Feature");
@@ -206,8 +209,13 @@ fn a_change_opened_is_followed_by_its_people_and_told_to_its_reviewers() {
         "the reviewer, never the author"
     );
     assert_eq!(
+        opening.notice.link,
+        ducklink::path(forge::PROGRAM, &["project", "change", "1"])
+    );
+    assert_eq!(
         opening.notice.link.as_deref(),
-        Some("forge/project/change/1")
+        Some("@ducktape-industries/forge/project/change/1"),
+        "a namespaced program's link names its owner, or it does not open"
     );
     assert_eq!(opening.by, Some(person(OWNER)));
     assert_eq!(
@@ -300,7 +308,10 @@ fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_follows() {
     assert_eq!(followed(&ops), [11, 12, 12]);
     let notices = told(&ops);
     let review = notices.last().expect("the review's notice");
-    assert_eq!(review.message_id, "forge:notice-2");
+    assert_eq!(
+        review.message_id,
+        conversations::namespace::id(forge::PROGRAM, "notice-2")
+    );
     assert_eq!(review.notice.group, "review 1 project 1");
     assert_eq!(review.notice.detail, "review 1: commented");
     assert_eq!(

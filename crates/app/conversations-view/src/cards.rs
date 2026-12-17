@@ -32,7 +32,7 @@ impl Conversation {
         let mut found: Vec<(String, u64)> = (self.panes().into_iter())
             .flat_map(|pane| self.shown(pane))
             .flat_map(|row| crate::markup::embedded_in(self, &row.blocks, Some(&row.author)))
-            .filter_map(|link| links::link_target(chain, &link))
+            .filter_map(|link| links::link_target(chain, &self.stored, &link))
             .filter(|(_, seq)| *seq != 0)
             .collect();
         found.sort();
@@ -41,8 +41,8 @@ impl Conversation {
     }
 
     pub(crate) fn message_card(&self, link: &str) -> Option<MessageCard> {
-        let source =
-            links::link_target(&self.session.chain_id, link).filter(|(_, seq)| *seq != 0)?;
+        let chain = &self.session.chain_id;
+        let source = links::link_target(chain, &self.stored, link).filter(|(_, seq)| *seq != 0)?;
         let named = self.place_name(&source.0);
         let caption = (self.quotes.row(&source).flatten())
             .zip(self.names.ready())
@@ -61,8 +61,8 @@ impl Conversation {
     }
 
     pub(crate) fn remark(&self, link: &str) -> Option<Remark<'_>> {
-        let source =
-            links::link_target(&self.session.chain_id, link).filter(|(_, seq)| *seq != 0)?;
+        let chain = &self.session.chain_id;
+        let source = links::link_target(chain, &self.stored, link).filter(|(_, seq)| *seq != 0)?;
         let named = self.place_name(&source.0);
         let opens = named.and_then(|named| named.link.clone());
         Some(Remark {

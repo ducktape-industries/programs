@@ -9,8 +9,8 @@ const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const PAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001";
 const PAGE_TALK: &str = "duck://duckpond-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001";
-const ROOM: &str = "duck://duckpond-725bcad1/chat/general";
-const MESSAGE: &str = "duck://duckpond-725bcad1/chat/general/3";
+const ROOM: &str = "duck://duckpond-725bcad1/@ducktape-industries/chat/general";
+const MESSAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/chat/general/3";
 
 const WORKSPACE: &str = "workspace-tree";
 const ASKED_IN: &str = "chat/general";
@@ -37,7 +37,7 @@ fn env() -> Env {
 }
 
 fn general() -> conversations::Resource {
-    conversations::Resource::new("chat", "room", "general")
+    conversations::Resource::new("ducktape-industries/chat", "room", "general")
 }
 
 fn named(link: &str) -> Option<(conversations::Resource, Option<u64>)> {
@@ -151,14 +151,20 @@ fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
-    let Ok(programs::Query::Owner(_)) = abi::decode(asked) else {
-        return Err(::program::invalid("this programs answers Owner alone"));
+    if let Ok(programs::Query::Owner(_)) = abi::decode(asked) {
+        let reply = programs::Reply::Owner {
+            height: 77,
+            holder: Some(programs::Holder::Account(TECH)),
+        };
+        return Ok(abi::encode(&reply));
+    }
+    let Ok(abi::kernel::programs::Read::Renames(_)) = abi::decode(asked) else {
+        return Err(::program::invalid(
+            "this programs answers Owner and Renames alone",
+        ));
     };
-    let reply = programs::Reply::Owner {
-        height: 77,
-        holder: Some(programs::Holder::Account(TECH)),
-    };
-    Ok(abi::encode(&reply))
+    let renames = vec![("forge".to_owned(), forge::PROGRAM.to_owned())];
+    Ok(abi::encode(&abi::kernel::programs::Reply::Renames(renames)))
 }
 
 fn roster() -> identity_contract::mock::Roster {
@@ -201,7 +207,10 @@ fn hosted() -> MockHost {
             Box::new(conversations_answers),
         );
         siblings.insert(forge::PROGRAM.into(), Box::new(forge_answers));
-        siblings.insert("crosspond".into(), Box::new(crosspond_answers));
+        siblings.insert(
+            crosspond_contract::PROGRAM.into(),
+            Box::new(crosspond_answers),
+        );
         siblings.insert("programs".into(), Box::new(programs_answers));
         siblings.insert(
             identity_contract::PROGRAM.into(),
@@ -1539,7 +1548,7 @@ fn a_post_is_a_step_that_sends_no_notice_since_the_post_is_its_own_message() {
     assert!(told_owner(&host).is_empty());
 }
 
-const MERGED_CHANGE: &str = "duck://net-725bcad1/forge/programs/change/1501";
+const MERGED_CHANGE: &str = "duck://net-725bcad1/@ducktape-industries/forge/programs/change/1501";
 
 fn check_on(commit: String) -> Op {
     Op::Forged(forge::Watched::Status {

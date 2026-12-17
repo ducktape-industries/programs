@@ -53,11 +53,11 @@ mod tests {
     fn singleton_talk_opens_the_callers_own_dm() {
         assert_eq!(
             Talk::Direct(17).link(CHAIN, Some(18)).as_deref(),
-            Some("duck://duckpond-725bcad1/chat/dm-17-18")
+            Some("duck://duckpond-725bcad1/@ducktape-industries/chat/dm-17-18")
         );
         assert_eq!(
             Talk::Direct(17).link(CHAIN, Some(98)).as_deref(),
-            Some("duck://duckpond-725bcad1/chat/dm-17-98")
+            Some("duck://duckpond-725bcad1/@ducktape-industries/chat/dm-17-98")
         );
     }
     #[test]
@@ -74,7 +74,7 @@ mod tests {
             Talk::Place("chat/j-785/14".into())
                 .link(CHAIN, Some(18))
                 .as_deref(),
-            Some("duck://duckpond-725bcad1/chat/j-785/14")
+            Some("duck://duckpond-725bcad1/@ducktape-industries/chat/j-785/14")
         );
         assert_eq!(
             Talk::Place("chat/forge:programs:5".into())
@@ -123,7 +123,7 @@ mod tests {
     fn new_network_is_used_at_action_time() {
         assert_eq!(
             Talk::Direct(17).link("other#11223344", Some(18)).as_deref(),
-            Some("duck://other-11223344/chat/dm-17-18")
+            Some("duck://other-11223344/@ducktape-industries/chat/dm-17-18")
         );
     }
 }

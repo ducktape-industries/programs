@@ -8,7 +8,11 @@ use crosspond_contract::{self as role, LinkId, Packet};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{FOREIGN, Kind, Profile};
 
-use crate::{Op, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply, copy_id};
+use crate::{Op, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply};
+
+fn copy_id(link: crate::LinkId, id: &str) -> String {
+    crate::copy_id(crate::PROGRAM, link, id)
+}
 
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";

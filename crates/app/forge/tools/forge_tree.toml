@@ -25,7 +25,7 @@ json = "$forge.tool.json"
 
 [[step]]
 as = "forge"
-query = "forge"
+query = "ducktape-industries/forge"
 
 [step.body.tool.tree]
 cursor = "$cursor"

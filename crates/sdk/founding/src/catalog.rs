@@ -235,12 +235,12 @@ mod tests {
         let programs = programs(&written(crate::CATALOG, crate::FOUNDING, true).unwrap());
         let harness = programs
             .iter()
-            .find(|p| p["id"].as_str() == Some("harness"))
+            .find(|p| p["id"].as_str() == Some("ducktape-industries/harness"))
             .unwrap();
         assert_eq!(harness["code"].as_str(), Some("harness.wasm"));
         let forge = programs
             .iter()
-            .find(|p| p["id"].as_str() == Some("forge"))
+            .find(|p| p["id"].as_str() == Some("ducktape-industries/forge"))
             .unwrap();
         assert_eq!(forge["params"].as_str(), Some("forge.params"));
     }

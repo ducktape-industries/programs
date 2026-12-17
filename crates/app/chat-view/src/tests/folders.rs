@@ -30,9 +30,9 @@ fn folder(id: u64, name: &str, position: u8) -> Folder {
 // The workspace: tf (1) files infra and lets-go; engineering (2) files ci and stands first.
 fn workspace(cx: &TestAppContext) {
     let filed = BTreeMap::from([
-        ("chat/infra".to_owned(), 1u64),
-        ("chat/lets-go".to_owned(), 1),
-        ("chat/ci".to_owned(), 2),
+        ("@ducktape-industries/chat/infra".to_owned(), 1u64),
+        ("@ducktape-industries/chat/lets-go".to_owned(), 1),
+        ("@ducktape-industries/chat/ci".to_owned(), 2),
     ]);
     cx.host()
         .handle::<Ask<hierarchy::Hierarchy>>(move |asked| match asked {
@@ -130,10 +130,11 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
                     .into_iter()
                     .map(|address| {
                         let parent = match address.as_str() {
-                            "chat/general" => Some(general.clone()),
-                            "chat/random" => Some(Parent::Top),
-                            "chat/infra" | "chat/lets-go" => Some(Parent::Folder(1)),
-                            "chat/ci" => Some(Parent::Folder(2)),
+                            "@ducktape-industries/chat/general" => Some(general.clone()),
+                            "@ducktape-industries/chat/random" => Some(Parent::Top),
+                            "@ducktape-industries/chat/infra"
+                            | "@ducktape-industries/chat/lets-go" => Some(Parent::Folder(1)),
+                            "@ducktape-industries/chat/ci" => Some(Parent::Folder(2)),
                             other => panic!("not a listed channel: {other}"),
                         };
                         (address, parent)
@@ -149,14 +150,14 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
                 assert_ne!(request.limit, Some(u64::MAX));
                 let mut rows = vec![
                     entry("@ducktape-industries/pages/9", 1),
-                    entry("chat/hidden", 2),
+                    entry("@ducktape-industries/chat/hidden", 2),
                     Placed::Folder(first),
                     Placed::Folder(folder(3, "empty", 4)),
-                    entry("chat/random", 5),
+                    entry("@ducktape-industries/chat/random", 5),
                     Placed::Folder(last),
                 ];
                 if general == Parent::Top {
-                    rows.push(entry("chat/general", position));
+                    rows.push(entry("@ducktape-industries/chat/general", position));
                 }
                 rows.sort_by_key(|row| match row {
                     Placed::Folder(folder) => folder.position[0],
@@ -348,7 +349,7 @@ fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
         matches!(
             filed.as_slice(),
             [hierarchy::Op::FileByPath { address, folders }]
-                if address == "chat/channel-1" && folders == &["tf".to_owned()]
+                if address == "@ducktape-industries/chat/channel-1" && folders == &["tf".to_owned()]
         ),
         "{} filings",
         filed.len()

@@ -568,8 +568,8 @@ pub(crate) fn describes(cx: &mut TestAppContext) {
     }
     cx.host().handle::<ProgramDescribe>(|(program, op)| {
         Ok(match program.as_str() {
-            "chat" => with(&op, chat::describe),
-            "forge" => with(&op, forge::describe),
+            "chat" | chat::PROGRAM => with(&op, chat::describe),
+            forge::PROGRAM => with(&op, forge::describe),
             "identity" => with(&op, identity::describe),
             "valset" => with(&op, valset::describe),
             programs::PROGRAM => with(&op, programs::describe),

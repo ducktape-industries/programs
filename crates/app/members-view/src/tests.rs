@@ -352,7 +352,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
     cx.simulate_click("members-open-dm");
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
-        vec![ducklink::mint("testnet#0a1b2c3d", "chat", &["dm-7-9"]).unwrap()]
+        vec![ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &["dm-7-9"]).unwrap()]
     );
     cx.simulate_click("members-manager");
     cx.run_until_parked();
@@ -370,7 +370,7 @@ fn a_program_has_no_devices_and_is_dmed_as_any_account() {
     cx.simulate_click("members-open-dm");
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
-        vec![ducklink::mint("testnet#0a1b2c3d", "chat", &["dm-7-8"]).unwrap()]
+        vec![ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &["dm-7-8"]).unwrap()]
     );
     assert!(cx.find("members-explorer").is_some());
     assert!(cx.host().requests::<Query<Activity>>().is_empty());

@@ -1991,7 +1991,8 @@ mod row_tests {
         ])
     }
 
-    const FRAME_LINK: &str = "duck://dognet-b5b6ea90/files/shared/design/x.grida/frame-1";
+    const FRAME_LINK: &str =
+        "duck://dognet-b5b6ea90/@ducktape-industries/files/shared/design/x.grida/frame-1";
 
     fn with_blocks(blocks: Vec<(u64, pages::Kind, &str)>) -> (TestAppContext, Entity<Pages>) {
         let mut cx = TestAppContext::new();
@@ -2541,7 +2542,8 @@ mod row_tests {
             by: 15,
         };
         let embed = pages::Kind::Embed {
-            link: "duck://catnet-b5b6ea90/files/shared/design/x.grida/frame-1".into(),
+            link: "duck://catnet-b5b6ea90/@ducktape-industries/files/shared/design/x.grida/frame-1"
+                .into(),
             show: pages::Show::Picture,
         };
         let table = pages::Kind::Table {

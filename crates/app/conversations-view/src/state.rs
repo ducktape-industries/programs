@@ -292,6 +292,7 @@ pub struct Folded {
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
+    pub(crate) stored: conversations::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) boundary: Option<u64>,
     pub(crate) zone: u64,

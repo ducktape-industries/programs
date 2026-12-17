@@ -231,7 +231,7 @@ pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, Opti
     if here.as_ref() != Some(&link.chain) {
         return Ok(None);
     }
-    if link.program == crate::PROGRAM {
+    if ctx.same_program(&link.program, crate::PROGRAM)? {
         let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
         return Ok(crate::link::of(&tail).map(|(at, seq)| (at.resource, seq)));
     }

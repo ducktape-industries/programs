@@ -109,7 +109,7 @@ impl Conversation {
     }
 
     fn peeked_message(&self, link: &str) -> Option<(String, u64)> {
-        let (room, seq) = links::link_target(&self.session.chain_id, link)?;
+        let (room, seq) = links::link_target(&self.session.chain_id, &self.stored, link)?;
         let names_a_message = seq != 0;
         let drawn_unsealed = !self.sealed(&room);
         (names_a_message && drawn_unsealed).then_some((room, seq))

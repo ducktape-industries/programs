@@ -87,25 +87,25 @@ def install(client, settings, rendered, manifest):
     if not ready['ready']:
         raise SetupFailure(f'add a ready {provider} account to this network\'s model pool first')
     changes = upload(client, rendered, manifest['chunk_size'])
-    installed = client.op('files', {'commit': {'base': None,
+    installed = client.op('ducktape-industries/files', {'commit': {'base': None,
                                                'message': 'Install selected default agents',
                                                'changes': changes}})['returned']
-    client.op('files', {'guard': {'path': manifest['root']}})
-    key = {'program': 'files', 'key': bytes(manifest['guard_key']).hex()}
+    client.op('ducktape-industries/files', {'guard': {'path': manifest['root']}})
+    key = {'program': 'ducktape-industries/files', 'key': bytes(manifest['guard_key']).hex()}
     record = client.query('ownership', {'record': key})['record']
     only_me = client.query('ownership', {'only_me': {'owner': record['owner']}})['only_me']
     if only_me is None:
         raise SetupFailure('no immutable owner-only policy exists for the setup account')
     client.op('ownership', {'relink': {**key, 'policy': only_me}})
-    client.op('files', {'commit': {'base': installed,
+    client.op('ducktape-industries/files', {'commit': {'base': installed,
                                   'message': 'Confirm selected agents under their owner-only guard',
                                   'changes': changes}})
     chief = client.op('identity', {'create_agent': {'name': 'chief'}})['returned']
     print(f'chief account: {chief}', flush=True)
     client.op('identity', {'set_script': {'account': chief,
-                                        'script': {'calls': 'harness',
+                                        'script': {'calls': 'ducktape-industries/harness',
                                                    'config': rendered[0][0]}}})
-    card = client.query('harness', {'card': {'agent': chief}})['agent']
+    card = client.query('ducktape-industries/harness', {'card': {'agent': chief}})['agent']
     if 'provided' not in card['configured']:
         raise SetupFailure(f"harness cannot run chief: {card['configured']}")
     client.op('identity', {'set_manager': {'account': chief, 'manager': chief}})

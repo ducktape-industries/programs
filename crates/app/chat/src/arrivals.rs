@@ -22,7 +22,7 @@ pub(crate) fn line(
     }
     let height = ctx.env().height;
     let id = crate::namespace::id(
-        crate::PROGRAM,
+        &crate::discussed::kept(ctx)?,
         &format!("{JOINED}:{}:{account}:{height}", room.id),
     );
     let notice = Notice {
@@ -54,8 +54,12 @@ pub(crate) fn line(
     Ok(())
 }
 
-pub fn joined_by<'a>(message_id: &str, blocks: &'a [Block]) -> Option<Option<&'a Principal>> {
-    if !crate::namespace::is_of(message_id, crate::PROGRAM) {
+pub fn joined_by<'a>(
+    chat: &str,
+    message_id: &str,
+    blocks: &'a [Block],
+) -> Option<Option<&'a Principal>> {
+    if !crate::namespace::is_of(message_id, chat) {
         return None;
     }
     let [Block::Notice(notice), added @ ..] = blocks else {

@@ -14,7 +14,7 @@ fn seeded(content: &[u8], blob_bytes: u64) -> (MemorySandbox, Oid) {
         blob_bytes,
         ..bounds()
     };
-    sandbox.chain.init("forge", &narrow).unwrap();
+    sandbox.chain.init(forge::PROGRAM, &narrow).unwrap();
     create(&sandbox, "project", HashKind::Sha1);
     let refs = [(Hash::Sha1.zero(), head, "refs/heads/main")];
     let pack = pack_of(&store, &all_ids(&store));

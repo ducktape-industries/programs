@@ -68,7 +68,7 @@ fn sent_as_bytes(
     sandbox.chain.at(1, TIME);
     sandbox
         .chain
-        .submit_raw(Origin::Signed(key.to_vec()), "forge", bytes)
+        .submit_raw(Origin::Signed(key.to_vec()), forge::PROGRAM, bytes)
 }
 
 fn repo_read(sandbox: &MemorySandbox) -> Vec<u8> {
@@ -136,10 +136,14 @@ fn a_grant_or_revoke_tag_is_refused_and_writes_nothing() {
             .forge
             .refused(|| sent_as_bytes(&sandbox, OWNER, &bytes));
         assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-        let undecoded = refused.message.starts_with("forge: Op did not decode: ");
+        let undecoded = refused.message.starts_with(&undecoded("Op"));
         assert!(undecoded, "{refused}");
     }
     assert_eq!(repo_read(&sandbox), before);
+}
+
+fn undecoded(root: &str) -> String {
+    format!("{}: {root} did not decode: ", forge::PROGRAM)
 }
 
 #[test]
@@ -158,7 +162,7 @@ fn an_archive_ended_tag_is_refused_and_writes_nothing() {
         .forge
         .refused(|| sent_as_bytes(&sandbox, STRANGER, &bytes));
     assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-    let undecoded = refused.message.starts_with("forge: Op did not decode: ");
+    let undecoded = refused.message.starts_with(&undecoded("Op"));
     assert!(undecoded, "{refused}");
     assert_eq!(repo_read(&sandbox), before);
 }
@@ -178,7 +182,10 @@ fn a_repos_last_activity_reads_off_repo_at_the_height_of_its_last_op() {
     sandbox.chain.at(7, TIME);
     let origin = Origin::Signed(OWNER.to_vec());
     let encoded = abi::encode(&configure);
-    sandbox.chain.submit_raw(origin, "forge", encoded).unwrap();
+    sandbox
+        .chain
+        .submit_raw(origin, forge::PROGRAM, encoded)
+        .unwrap();
     let Reply::Repo { repo, .. } = abi::decode::<Reply>(&repo_read(&sandbox)).unwrap() else {
         panic!("Repo answers the repository");
     };
@@ -192,7 +199,7 @@ fn an_activity_tag_is_no_query() {
     let bytes = op_bytes(ACTIVITY_TAG, &[encoded(&REPO.to_owned())]);
     let refused = program::query::<Forge>(&sandbox.reads(1), &bytes).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-    let undecoded = refused.message.starts_with("forge: Query did not decode: ");
+    let undecoded = refused.message.starts_with(&undecoded("Query"));
     assert!(undecoded, "{refused}");
 }
 
@@ -207,7 +214,7 @@ fn a_judgment_tag_is_no_query() {
     let bytes = op_bytes(JUDGMENT_TAG, &fields);
     let refused = program::query::<Forge>(&sandbox.reads(1), &bytes).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-    let undecoded = refused.message.starts_with("forge: Query did not decode: ");
+    let undecoded = refused.message.starts_with(&undecoded("Query"));
     assert!(undecoded, "{refused}");
 }
 
@@ -242,7 +249,7 @@ fn a_list_involved_tag_is_refused_and_writes_nothing() {
         .forge
         .refused(|| sent_as_bytes(&sandbox, STRANGER, &bytes));
     assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
-    let undecoded = refused.message.starts_with("forge: Op did not decode: ");
+    let undecoded = refused.message.starts_with(&undecoded("Op"));
     assert!(undecoded, "{refused}");
     assert_eq!(repo_read(&sandbox), before);
 }

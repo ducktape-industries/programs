@@ -112,7 +112,7 @@ mod tests {
         }
         assert_eq!(
             channel_link("testnet#0a1b2c3d", "forge:web:3", None).as_deref(),
-            Some("duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3")
+            Some("duck://testnet-0a1b2c3d/@ducktape-industries/chat/forge%3Aweb%3A3")
         );
         assert_eq!(route_target("design"), Some(("design".into(), 0)));
         assert_eq!(

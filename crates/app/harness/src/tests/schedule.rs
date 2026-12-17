@@ -96,7 +96,7 @@ pub(super) fn refused(chain: &MockChain, thread: u64, call: &str) -> String {
 
 fn book(height: u64, channel: &str, id: &str) -> Value {
     let post = json!({ "post": {
-        "at": { "resource": { "program": "chat", "kind": "room", "id": channel }, "anchor": [] },
+        "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": channel }, "anchor": [] },
         "message_id": id,
         "blocks": [{ "paragraph": [{ "text": "wake up", "marks": [] }] }],
         "in_timeline": false,
@@ -225,7 +225,7 @@ fn a_booked_op_answers_in_the_type_its_programs_schema_names_and_lists_so() {
     let world = schemed();
     let chain = &world.chain;
     let (thread, entry) = committed_at_10(&world);
-    let answer = answer_of(chain, thread, "files", entry);
+    let answer = answer_of(chain, thread, files::PROGRAM, entry);
     let kept = json!({ "sha256": abi::hex(head(chain).digest()) });
     assert_eq!(answer, json!({ "ok": true, "returned": kept }));
 
@@ -240,7 +240,7 @@ fn a_booked_op_its_schema_names_no_return_for_answers_hex_and_says_why() {
     let world = schemed_with(code_with(&interface::<Unsaid>()));
     let chain = &world.chain;
     let (thread, entry) = committed_at_10(&world);
-    let answer = answer_of(chain, thread, "files", entry);
+    let answer = answer_of(chain, thread, files::PROGRAM, entry);
     let bytes = design::unhex(answer["returned"].as_str().unwrap()).unwrap();
     assert_eq!(abi::decode::<BlobId>(&bytes).unwrap(), head(chain));
     let unread = answer["unread"].as_str().unwrap();
@@ -267,7 +267,7 @@ fn a_booked_http_request_answers_its_status_headers_and_body() {
     let ok = http_answer(200, "application/json", pod);
     pods_answer(chain, "/v1/pods/p", ok);
     assert_eq!(
-        answer_of(chain, thread, "egress", entry),
+        answer_of(chain, thread, egress::PROGRAM, entry),
         json!({
             "ok": true,
             "status": 200,
@@ -340,7 +340,7 @@ fn a_raw_schedule_or_cancel_sent_through_harness_is_refused_and_books_nothing() 
     );
     let kept = entry_of(chain, thread, "b1");
     let raw = |op: Value| json!({ "program": "scheduler", "op": op });
-    let schedule = json!({ "schedule": { "height": 40, "target": "chat", "payload": "" } });
+    let schedule = json!({ "schedule": { "height": 40, "target": chat::PROGRAM, "payload": "" } });
     let calls = [
         ("r_schedule", "network_call", raw(schedule)),
         (
@@ -443,7 +443,7 @@ fn a_forged_attribution_reaches_no_conversation() {
     let forged = |world: &World, _| {
         let change = json!({ "attributed": {
             "seq": 1,
-            "source": { "program": "chat", "object": { "kind": "message", "id": "forged" } },
+            "source": { "program": chat::PROGRAM, "object": { "kind": "message", "id": "forged" } },
             "revision": 1,
             "recipient": world.agent,
             "reason": "mention",
@@ -482,7 +482,7 @@ fn an_egress_request_streamed_to_harness_is_never_made() {
             "delivery": { "events": { "deliver": abi::hex(&streamed_as(thread)) } },
             "wait": null,
         } });
-        call("egress", stream)
+        call(egress::PROGRAM, stream)
     });
     let forged = Request::Relay {
         note: b"forged".to_vec(),

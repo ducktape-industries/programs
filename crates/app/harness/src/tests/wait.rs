@@ -348,7 +348,7 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
     assert!(activity.items[0].text.is_empty());
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let opens = format!(
-        "heard wait={wait} from=Bo/{} why=waited at=\"random\" post=chat:room:random seq=",
+        "heard wait={wait} from=Bo/{} why=waited at=\"random\" post=ducktape-industries/chat:room:random seq=",
         world.bo
     );
     assert!(wake.starts_with(&opens), "{wake}");
@@ -433,7 +433,7 @@ fn an_agent_moves_no_forge_watcher() {
     world.chain.init(forge::PROGRAM, &bounds).unwrap();
     let chain = &world.chain;
     let thread = world.opened("m1", "move forge's watcher", Some(WINDOW));
-    let watch = json!({ "program": "forge", "op": { "watch": { "deliver": "" } } });
+    let watch = json!({ "program": forge::PROGRAM, "op": { "watch": { "deliver": "" } } });
     turn(&world, 3, &[("f1", "network_call", watch)]);
     let text = refused(chain, thread, "f1");
     assert!(text.starts_with(code::UNAUTHORIZED), "{text}");
@@ -756,7 +756,7 @@ fn a_bound_conversation_posts_listens_and_waits_in_its_own_place_alone() {
     let ops = opened_at(&world, "ops");
     let ask = format!("<@{}> keep to ops", world.agent);
     world.post(ADA, "ops", "o1", &ask);
-    let listen = json!({ "program": ::conversations::PROGRAM, "op": { "listen": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "listening": true } } });
+    let listen = json!({ "program": ::conversations::PROGRAM, "op": { "listen": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "listening": true } } });
     turn(&world, 4, &[("n1", "network_call", listen)]);
     let words = refused(chain, ops, "n1");
     assert!(words.contains("bound to chat channel ops"), "{words}");
@@ -764,7 +764,7 @@ fn a_bound_conversation_posts_listens_and_waits_in_its_own_place_alone() {
     turn(&world, 6, &[("w1", "wait_for", elsewhere)]);
     let words = refused(chain, ops, "w1");
     assert!(words.contains("not in chat channel general"), "{words}");
-    let post = json!({ "post_text": { "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "b1", "text": "later" } });
+    let post = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "b1", "text": "later" } });
     let booked = json!({ "program": ::conversations::PROGRAM, "op": post, "in": 2 });
     turn(&world, 8, &[("b1", "schedule_run", booked)]);
     let words = refused(chain, ops, "b1");
@@ -795,15 +795,15 @@ fn a_bound_conversation_also_posts_in_the_channels_its_configuration_names_and_n
     let ops = opened_at(&world, "ops");
     let ask = format!("<@{}> post the entry", world.agent);
     world.post(ADA, "ops", "o1", &ask);
-    let entry = json!({ "post_text": { "at": { "resource": { "program": "chat", "kind": "room", "id": "release" }, "anchor": [] }, "message_id": "r1", "text": "live" } });
+    let entry = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "release" }, "anchor": [] }, "message_id": "r1", "text": "live" } });
     let call = json!({ "program": ::conversations::PROGRAM, "op": entry });
     turn(&world, 4, &[("p1", "network_call", call)]);
     succeeded(chain, ops, "p1");
-    let listen = json!({ "program": ::conversations::PROGRAM, "op": { "listen": { "resource": { "program": "chat", "kind": "room", "id": "release" }, "listening": true } } });
+    let listen = json!({ "program": ::conversations::PROGRAM, "op": { "listen": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "release" }, "listening": true } } });
     turn(&world, 6, &[("n1", "network_call", listen)]);
     let words = refused(chain, ops, "n1");
     assert!(words.contains("not in chat channel release"), "{words}");
-    let elsewhere = json!({ "post_text": { "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "g1", "text": "no" } });
+    let elsewhere = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "g1", "text": "no" } });
     let call = json!({ "program": ::conversations::PROGRAM, "op": elsewhere });
     turn(&world, 8, &[("p2", "network_call", call)]);
     let words = refused(chain, ops, "p2");
@@ -888,7 +888,7 @@ fn post(id: &str, channel: &str, thread: Option<u64>) -> Value {
         Some(root) => json!([{ "kind": "message", "id": root.to_string() }]),
         None => json!([]),
     };
-    let at = json!({ "resource": { "program": "chat", "kind": "room", "id": channel }, "anchor": anchor });
+    let at = json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": channel }, "anchor": anchor });
     let op = json!({ "post_text": { "at": at, "message_id": id, "text": "hi" } });
     json!({ "program": ::conversations::PROGRAM, "op": op })
 }

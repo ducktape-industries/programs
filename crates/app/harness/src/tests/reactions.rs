@@ -67,7 +67,7 @@ fn posting() -> Value {
 
 fn reacted(world: &World, seq: u64) -> String {
     format!(
-        "from=Ada/{} why=reaction:👍 at=\"general\" post=chat:room:general seq={seq}\n{ASKED}",
+        "from=Ada/{} why=reaction:👍 at=\"general\" post=ducktape-industries/chat:room:general seq={seq}\n{ASKED}",
         world.ada
     )
 }

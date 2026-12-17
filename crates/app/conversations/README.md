@@ -479,7 +479,9 @@ attribution's `THREAD`), while the line itself is told only to `concerns`, which
 acted. It reaches no one a mention in a reply could not, so it is allowed wherever `Notify` is.
 
 conversations tells attribution each reaction as an object of its own, kind `reaction`
-(`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`): it
+(`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`, whose
+root key reads as hex where it holds a `/`, as a namespaced program's does, since attribution
+names no object by a `/`): it
 relates the message's author for `REACTION`, with the borsh of `Reacted { message_id, emoji }` as
 its detail, and taking the reaction back, or deleting the message, withdraws it. A reaction on
 one's own message, or on a message no account wrote, relates no one, and a network with no

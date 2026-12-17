@@ -13,9 +13,13 @@ pub use ci_contract::*;
 pub use contract::*;
 pub use objects::{blob_id_of, hash_kind_of, hash_of, oid_of};
 
-pub const PROGRAM: &str = "forge";
+pub const PROGRAM: &str = "ducktape-industries/forge";
 
 pub const CHANGE_KIND: &str = "change";
+
+pub fn repo_link(authority: &str, repo: &str) -> Option<String> {
+    ducklink::path(PROGRAM, &[]).map(|forge| format!("duck://{authority}/{forge}/{repo}"))
+}
 
 /// forge as its callers speak to it.
 pub struct Contract;
@@ -24,6 +28,18 @@ impl ::program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
     type Query = Query;
     type Reply = Reply;
+}
+
+#[test]
+fn a_repo_link_names_forge_by_its_contract_id() {
+    assert_eq!(
+        repo_link("dognet-b5b6ea90", "app").as_deref(),
+        Some("duck://dognet-b5b6ea90/@ducktape-industries/forge/app")
+    );
+    assert_eq!(
+        repo_link("<label>-<salt>", "<repo>").as_deref(),
+        Some("duck://<label>-<salt>/@ducktape-industries/forge/<repo>")
+    );
 }
 
 #[test]

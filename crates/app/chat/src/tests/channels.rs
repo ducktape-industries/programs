@@ -30,6 +30,30 @@ fn a_channel_id_is_well_formed_and_a_colon_id_is_its_programs_alone() {
 }
 
 #[test]
+fn a_renamed_program_opens_rooms_under_the_name_its_conversations_are_kept_under() {
+    let chat = Chat::default();
+    let kept = MockHost::default();
+    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
+    <conversations::Conversations as ::program::Program>::renamed(
+        &ctx,
+        "forge",
+        "ducktape-industries/forge",
+    )
+    .unwrap();
+    chat.store
+        .sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
+    let renamed = Origin::Program("ducktape-industries/forge".into());
+    let ctx = chat.store.exec(chat.env(renamed, Some(FORGE)));
+    for own in ["forge:repo:2", "ducktape-industries-forge:repo:3"] {
+        crate::Chat::execute(&ctx, create(own, PostPolicy::Open)).unwrap();
+    }
+    let squat = chat
+        .store
+        .refused(|| crate::Chat::execute(&ctx, create("bot:repo:4", PostPolicy::Open)));
+    assert_eq!(squat.code, code::UNAUTHORIZED);
+}
+
+#[test]
 fn nobody_squats_a_dm_id_with_a_plain_create() {
     let dm = dm_channel_id(3, 5);
     for who in [7, 3, 5] {

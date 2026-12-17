@@ -17,27 +17,32 @@ const fn of(name: &'static str, program: &'static str, label: &'static str) -> K
     }
 }
 
+const CHAT: &str = "ducktape-industries/chat";
 const CONVERSATIONS: &str = "ducktape-industries/conversations";
+const FORGE: &str = "ducktape-industries/forge";
+const HARNESS: &str = "ducktape-industries/harness";
+const EGRESS: &str = "ducktape-industries/egress";
+const FILES: &str = "ducktape-industries/files";
 
 pub static KINDS: [Kind; 10] = [
-    of("chat.channel", "chat", "Chat channels"),
+    of("chat.channel", CHAT, "Chat channels"),
     of("chat.message", CONVERSATIONS, "Chat messages"),
-    of("forge.repo", "forge", "Forge repositories"),
-    of("forge.settings", "forge", "Forge repository settings"),
-    of("forge.change", "forge", "Forge changes"),
-    of("forge.review", "forge", "Forge reviews"),
+    of("forge.repo", FORGE, "Forge repositories"),
+    of("forge.settings", FORGE, "Forge repository settings"),
+    of("forge.change", FORGE, "Forge changes"),
+    of("forge.review", FORGE, "Forge reviews"),
     of(
         "harness.agent-conversation",
-        "harness",
+        HARNESS,
         "Agents' conversations",
     ),
-    of("egress.service", "egress", "Egress services"),
-    of("files.path", "files", "Files and folders"),
-    of("files.pin", "files", "Pinned snapshots"),
+    of("egress.service", EGRESS, "Egress services"),
+    of("files.path", FILES, "Files and folders"),
+    of("files.pin", FILES, "Pinned snapshots"),
 ];
 
 // The programs that keep owned items, each once, in the order `KINDS` names them.
-pub static PROGRAMS: [&str; 6] = ["chat", CONVERSATIONS, "forge", "harness", "egress", "files"];
+pub static PROGRAMS: [&str; 6] = [CHAT, CONVERSATIONS, FORGE, HARNESS, EGRESS, FILES];
 
 pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)

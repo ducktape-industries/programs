@@ -240,7 +240,7 @@ fn world() -> World {
 fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
     let mut chain = MockChain::default();
     chain.seat::<forge::Forge>(forge::PROGRAM);
-    chain.seat::<chat::Chat>("chat");
+    chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Actions>(PROGRAM);
@@ -250,7 +250,7 @@ fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
     chain.hold(STRANGER, STRANGER_ACCOUNT);
     let programs = [
         (forge::PROGRAM, 900),
-        ("chat", 901),
+        (chat::PROGRAM, 901),
         ("access", 902),
         (conversations::PROGRAM, 920),
         (PROGRAM, 903),
@@ -263,7 +263,11 @@ fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
     chain.init(forge::PROGRAM, &bounds()).unwrap();
     chain.init(PROGRAM, &()).unwrap();
     chain
-        .submit(Origin::Signed(OWNER.to_vec()), "chat", &chat::Op::Discuss)
+        .submit(
+            Origin::Signed(OWNER.to_vec()),
+            chat::PROGRAM,
+            &chat::Op::Discuss,
+        )
         .unwrap();
     before(&mut chain);
     let create = forge::Op::Create {
@@ -766,7 +770,10 @@ fn a_push_whose_check_ends_red_says_so_in_the_workflow_channel() {
     assert_eq!(notice.subject, "loud.toml on project main");
     assert_eq!(notice.status, conversations::message::Status::Failed);
     assert_eq!(notice.concerns, [OWNER_ACCOUNT], "the pusher alone");
-    assert_eq!(notice.link.as_deref(), Some("files/shared/actions/log"));
+    assert_eq!(
+        notice.link.as_deref(),
+        Some("@ducktape-industries/files/shared/actions/log")
+    );
     let short = &root.to_hex()[..12];
     assert_eq!(
         notice.detail,

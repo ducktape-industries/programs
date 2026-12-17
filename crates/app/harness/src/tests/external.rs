@@ -321,7 +321,7 @@ fn a_heard_input_is_not_recorded() {
         client: None,
         why: crate::HeardWhy::Mention,
         place: crate::Spot {
-            resource: ::conversations::Resource::new("chat", "room", "general"),
+            resource: ::conversations::Resource::new(chat::PROGRAM, "room", "general"),
             post: None,
             label: None,
         },
@@ -381,7 +381,7 @@ fn a_recorded_draft_files_its_posts_place_and_a_new_draft_drops_it_unrun() {
     let post = Said::ToolUse {
         id: "p1".into(),
         name: "post".into(),
-        input: r#"{"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":"Hel"#
+        input: r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}},"text":"Hel"#
             .into(),
     };
     let forming = Partial {

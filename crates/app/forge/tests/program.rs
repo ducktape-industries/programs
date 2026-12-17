@@ -16,7 +16,7 @@ fn founding_requires_bounds_and_an_op_acts_as_an_account() {
     let sandbox = MemorySandbox::default();
     let unfounded = Forge::init(&sandbox.exec(1), b"").unwrap_err();
     assert_eq!(unfounded.code, code::INVALID_INPUT);
-    sandbox.chain.init("forge", &bounds()).unwrap();
+    sandbox.chain.init(forge::PROGRAM, &bounds()).unwrap();
 
     let create = Op::Create {
         repo: "r".into(),
@@ -68,7 +68,7 @@ fn an_agent_creates_and_pushes_through_the_program_that_runs_it() {
 #[test]
 fn a_git_wire_query_answers_raw_bytes_and_is_no_reply() {
     let sandbox = MemorySandbox::default();
-    sandbox.chain.init("forge", &bounds()).unwrap();
+    sandbox.chain.init(forge::PROGRAM, &bounds()).unwrap();
     let advertise = Query::Advertise {
         repo: "r".into(),
         service: Service::UploadPack,

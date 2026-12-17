@@ -312,7 +312,7 @@ fn the_conversation_sheet_copies_its_link_opens_its_usage_and_closes_on_a_second
     tap(&mut cx, &["thread-sheet-copy"]);
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
-        ["duck://garage-0a1b2c3d/harness/12/chat/general"]
+        ["duck://garage-0a1b2c3d/@ducktape-industries/harness/12/chat/general"]
     );
     tap(&mut cx, &["thread-sheet-usage"]);
     let turn = format!("#2 · {}", view::design::clock(post(2, "").time));

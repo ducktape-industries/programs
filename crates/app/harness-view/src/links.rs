@@ -66,7 +66,7 @@ mod tests {
         }
         assert_eq!(
             work_link("garage#0a1b2c3d", 12, "chat/general").as_deref(),
-            Some("duck://garage-0a1b2c3d/harness/12/chat/general")
+            Some("duck://garage-0a1b2c3d/@ducktape-industries/harness/12/chat/general")
         );
         assert_eq!(route_target("12"), Some((12, None)));
         assert_eq!(route_target("scout/chat/general"), None);

@@ -104,7 +104,10 @@ fn a_join_lands_its_line_and_a_post_seats_its_author() {
         .into_iter()
         .find(|row| row.author == BO)
         .unwrap();
-    assert_eq!(crate::joined_by(&line.message_id, &line.blocks), Some(None));
+    assert_eq!(
+        crate::joined_by(crate::PROGRAM, &line.message_id, &line.blocks),
+        Some(None)
+    );
     chain
         .submit(signed(b"cy"), conversations::PROGRAM, &post("cy-1"))
         .unwrap();

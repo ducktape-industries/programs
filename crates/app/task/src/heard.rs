@@ -31,7 +31,7 @@ fn named(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
     let Ok(link) = ducklink::Link::parse(address) else {
         return Ok(None);
     };
-    if link.program != forge::PROGRAM {
+    if !ctx.same_program(&link.program, forge::PROGRAM)? {
         return placed(ctx, address);
     }
     let here = conversations::this_chain(ctx);

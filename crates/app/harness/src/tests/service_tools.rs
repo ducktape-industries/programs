@@ -772,7 +772,7 @@ description = "Ask through egress and keep the answer."
 [input]
 
 [[step]]
-op = "egress"
+op = "ducktape-industries/egress"
 body = { request = { request = { http = { service = "shell-host", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
 keep = "/home/Scout/kept/asked"
 as = "got"

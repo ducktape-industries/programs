@@ -52,7 +52,7 @@ fn a_closed_work_conversation_names_its_place_and_carries_its_topic_only_when_it
         height: 900,
         topic: topic.map(str::to_owned),
     };
-    let head = "harness work-closed conversation=5074 post=chat:room:j-w thread=4 block=900";
+    let head = "harness work-closed conversation=5074 post=ducktape-industries/chat:room:j-w thread=4 block=900";
     assert_eq!(words(&closed(None)), head);
     assert_eq!(
         words(&closed(Some("Building j-w"))),
@@ -205,6 +205,6 @@ fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has
     });
     assert_eq!(
         words(&handed(bound)),
-        "harness handed from=4854 post=chat:room:j-w block=900\nSTEER: rebase first."
+        "harness handed from=4854 post=ducktape-industries/chat:room:j-w block=900\nSTEER: rebase first."
     );
 }

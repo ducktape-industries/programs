@@ -126,7 +126,7 @@ fn a_review_request_is_one_notice_announced_once() {
     assert!(posts(&notifier).is_empty(), "history is not news");
 
     world.block(&mut notifier, vec![(1, true, 0), (3, true, 0)]);
-    let link = "duck://testnet-0a1b2c3d/forge/web/3";
+    let link = "duck://testnet-0a1b2c3d/@ducktape-industries/forge/web/3";
     assert_eq!(posts(&notifier), [(REQUESTED.into(), link.into())]);
     let post = &notifier.host().requests::<NotifyPost>()[0];
     assert_eq!(
@@ -155,7 +155,7 @@ fn a_reply_to_the_reader_is_chats_to_tell_never_a_forge_notice() {
     world.block(&mut notifier, vec![(3, true, 0)]);
     world.block(&mut notifier, vec![(3, true, 5)]);
     world.block(&mut notifier, vec![(3, false, 6)]);
-    let link = "duck://testnet-0a1b2c3d/forge/web/3";
+    let link = "duck://testnet-0a1b2c3d/@ducktape-industries/forge/web/3";
     assert_eq!(posts(&notifier), [(REQUESTED.into(), link.into())]);
 }
 

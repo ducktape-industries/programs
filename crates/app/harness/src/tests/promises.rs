@@ -106,7 +106,7 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits()
     let chain = &world.chain;
     let thread = world.opened("m1", "ordinary wake", Some(WINDOW));
     let post = json!({ "post": {
-        "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "ordinary-scheduled",
+        "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "ordinary-scheduled",
         "blocks": [{ "paragraph": [{ "text": "ordinary wake", "marks": [] }] }], "in_timeline": false
     }});
     turn(

@@ -463,7 +463,7 @@ fn program_line(
             },
         ),
     ];
-    let target = crate::links::program_link(&chat.session.chain_id, &post.program, &post.room);
+    let target = crate::links::program_link(&chat.session.chain_id, post);
     let line = InteractiveText::new(
         ElementId::from(format!("chat-message-{}-program", message.id)),
         StyledText::new(text).with_highlights(highlights),

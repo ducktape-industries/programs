@@ -84,6 +84,20 @@ pub(crate) fn send(ctx: &ExecCtx, op: &conversations::Op) {
     ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
 }
 
+pub(crate) fn kept(ctx: &QueryCtx) -> Result<String, Error> {
+    kept_as(ctx, &ctx.env().program)
+}
+
+pub(crate) fn kept_as(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
+    let asked = conversations::Query::KeptAs {
+        program: program.to_owned(),
+    };
+    match ctx.query(CONVERSATIONS, &asked)? {
+        conversations::Reply::KeptAs(kept) => Ok(kept),
+        other => Err(unexpected_reply(CONVERSATIONS, "KeptAs", &other)),
+    }
+}
+
 pub fn resource(room: &str) -> conversations::Resource {
     conversations::Resource::new(crate::PROGRAM, ROOM, room)
 }

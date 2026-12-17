@@ -228,11 +228,11 @@ pub fn folder(channel: &str) -> String {
 }
 
 pub fn path(channel: &str, message: &str, name: &str) -> String {
-    format!("/{}/{}/{message}/{name}", chat::PROGRAM, folder(channel))
+    format!("/{}/{}/{message}/{name}", chat::FILES_ROOT, folder(channel))
 }
 
 pub fn filed_for(channel: &str, message: &str, files_held: &[Attachment]) -> Vec<Attachment> {
-    let its_folder = format!("/{}/{}/{message}/", chat::PROGRAM, folder(channel));
+    let its_folder = format!("/{}/{}/{message}/", chat::FILES_ROOT, folder(channel));
     files_held
         .iter()
         .filter(|file| {

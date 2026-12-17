@@ -59,7 +59,7 @@ pub(super) fn owning(cx: &TestAppContext) {
                     policy: 2,
                 },
                 ScopeDefault {
-                    scope: Scope::Program("files".into()),
+                    scope: Scope::Program("ducktape-industries/files".into()),
                     policy: 2,
                 },
             ])),
@@ -103,8 +103,8 @@ fn the_pane_says_each_policy_in_words_and_what_new_items_use() {
         "Team",
         "You, Ada and board",
         "Everything",
-        "Everything in chat",
-        "Everything in files",
+        "Everything in ducktape-industries/chat",
+        "Everything in ducktape-industries/files",
         "Chat messages",
         "Egress services",
         "Agents' conversations",
@@ -117,8 +117,8 @@ fn the_pane_says_each_policy_in_words_and_what_new_items_use() {
     assert!(cx.interactivity("settings/policies/2").on_click.is_some());
     for scope in [
         "all",
-        "program-egress",
-        "program-files",
+        "program-ducktape-industries/egress",
+        "program-ducktape-industries/files",
         "kind-egress.service",
     ] {
         let row = format!("settings/policies/default/{scope}");

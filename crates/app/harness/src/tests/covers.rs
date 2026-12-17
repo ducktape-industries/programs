@@ -154,7 +154,7 @@ fn a_conversation_posts_where_its_resource_covers_even_where_another_is_bound_an
     let ask = format!("<@{}> answer in eng", world.agent);
     world.post(ADA, "task", "t1", &ask);
     let post = |id: &str, channel: &str| {
-        let at = json!({ "resource": { "program": "chat", "kind": "room", "id": channel }, "anchor": [] });
+        let at = json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": channel }, "anchor": [] });
         let op = json!({ "post_text": { "at": at, "message_id": id, "text": "done" } });
         json!({ "program": ::conversations::PROGRAM, "op": op })
     };

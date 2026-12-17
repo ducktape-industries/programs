@@ -124,7 +124,7 @@ json = "$forge.json"
 
 [[step]]
 as = "forge"
-op = "forge"
+op = "ducktape-industries/forge"
 
 [step.body.tool.commit]
 base = "$base"

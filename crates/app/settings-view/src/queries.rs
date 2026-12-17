@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
 use view::prelude::*;
 
-pub(crate) const HARNESS: &str = "harness";
+pub(crate) const HARNESS: &str = "ducktape-industries/harness";
 
 /// Who the seated key is.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

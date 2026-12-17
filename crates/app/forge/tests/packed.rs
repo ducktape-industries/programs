@@ -19,7 +19,7 @@ fn packed(diff_bytes: u64) -> (MemorySandbox, Vec<Indexed>) {
         blob_bytes: diff_bytes.min(bounds().blob_bytes),
         ..bounds()
     };
-    sandbox.chain.init("forge", &narrow).unwrap();
+    sandbox.chain.init(forge::PROGRAM, &narrow).unwrap();
     create(&sandbox, "project", HashKind::Sha1);
     let pack = held_blob(&sandbox, PACK_KIND, DELTAS);
     let indexed = pack::index(DELTAS, Hash::Sha1, &Limits::generous(), |_| Ok(None)).unwrap();

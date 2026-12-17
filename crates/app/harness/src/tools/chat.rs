@@ -668,7 +668,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it to no one. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
+    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it to no one. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
     const WRITES: bool = true;
     type Args = PostArgs;
 
@@ -677,7 +677,7 @@ impl Tool for Post {
             json!({
                 "at": {
                     "type": "object",
-                    "description": "where it posts: a resource and the parts inside it (anchor, empty for the resource's own conversation); a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}",
+                    "description": "where it posts: a resource and the parts inside it (anchor, empty for the resource's own conversation); a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}",
                     "properties": {
                         "resource": {
                             "type": "object",
@@ -846,5 +846,25 @@ impl Tool for React {
             .into_iter()
             .collect();
         Ok(Undo::Writes(writes))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agents::{CODE_TAIL, chat_at, link_to};
+
+    #[test]
+    fn the_post_tool_teaches_chat_and_forge_by_their_contract_ids() {
+        let taught = [Post::DESCRIPTION.to_owned(), Post::schema().to_string()];
+        let at = serde_json::to_string(&chat::room("<channel id>")).unwrap();
+        assert_eq!(chat_at(), format!("{{\"resource\": {at}}}"));
+        assert!(Post::DESCRIPTION.contains(&link_to(chat::PROGRAM, "<channel-id>/<seq>")));
+        assert!(Post::DESCRIPTION.contains(&link_to(forge::PROGRAM, CODE_TAIL)));
+        for text in taught {
+            let named = format!("\\\"program\\\": \\\"{}\\\"", chat::PROGRAM);
+            let spelled = format!("\"program\": \"{}\"", chat::PROGRAM);
+            assert!(text.contains(&named) || text.contains(&spelled), "{text}");
+        }
     }
 }

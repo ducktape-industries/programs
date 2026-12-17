@@ -162,7 +162,10 @@ pub(crate) fn posted_by(ctx: &QueryCtx, message_id: &str, program: &str) -> Resu
         return Ok(true);
     }
     let renames = ctx.renames(ctx.env().height)?;
-    Ok(named(&renames.id(&program.to_owned())))
+    if named(&renames.id(&program.to_owned())) {
+        return Ok(true);
+    }
+    Ok(named(&crate::place_names::kept_as(ctx, program)?))
 }
 
 pub(crate) fn bound_at(

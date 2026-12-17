@@ -233,14 +233,14 @@ fn copy_link_names_the_ref_only_off_the_default_branch() {
     cx.run_until_parked();
     assert_eq!(
         *copied.borrow(),
-        "duck://testnet-0a1b2c3d/forge/project/blob/j-177/manual/empty.txt"
+        "duck://testnet-0a1b2c3d/@ducktape-industries/forge/project/blob/j-177/manual/empty.txt"
     );
     route(&mut cx, &view, "project/empty.txt");
     cx.simulate_click("forge-blob-copy-link");
     cx.run_until_parked();
     assert_eq!(
         *copied.borrow(),
-        "duck://testnet-0a1b2c3d/forge/project/empty.txt"
+        "duck://testnet-0a1b2c3d/@ducktape-industries/forge/project/empty.txt"
     );
 }
 

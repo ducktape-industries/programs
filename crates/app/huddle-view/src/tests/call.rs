@@ -1629,7 +1629,7 @@ fn copy_link_puts_the_calls_link_on_the_clipboard() {
     line.cx.run_until_parked();
     assert_eq!(
         *copied.borrow(),
-        format!("duck://lab-0a1b2c3d/huddle/call/{MINTED}")
+        format!("duck://lab-0a1b2c3d/@ducktape-industries/huddle/call/{MINTED}")
     );
     assert!(line.cx.has_text("Link copied"), "{:?}", line.cx.texts());
     for _ in 0..5 {

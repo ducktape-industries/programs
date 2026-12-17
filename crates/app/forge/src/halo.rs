@@ -15,7 +15,7 @@ use crate::state::{
 };
 use crate::{ChangeState, Op, Query, Reply, UnreachedStep};
 
-const PROGRAM: &str = "forge";
+const PROGRAM: &str = forge_contract::PROGRAM;
 const FOLLOWED: u32 = 1;
 const KEPT: &str = "collect/walk";
 

@@ -105,7 +105,7 @@ impl Conversation {
         let [Mark::Link(link)] = marks.as_slice() else {
             return None;
         };
-        let source = links::link_target(&self.session.chain_id, link)?;
+        let source = links::link_target(&self.session.chain_id, &self.stored, link)?;
         let row = self.quotes.rows.get(&source)?;
         Some((link.clone(), row.as_ref()))
     }
@@ -202,6 +202,7 @@ impl Conversation {
     pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
         let embedded = self.embedded_messages();
         let chain = &self.session.chain_id;
+        let stored = &self.stored;
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         let unsealed = |key: &String| {
             let channel = key.strip_prefix("draft-").unwrap_or(key);
@@ -212,14 +213,15 @@ impl Conversation {
             .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
             .flat_map(|row| &row.blocks)
-            .filter_map(|block| links::quoted_reference(chain, block).map(|(_, source)| source))
+            .filter_map(|block| links::quoted_reference(chain, stored, block))
+            .map(|(_, source)| source)
             .chain(embedded)
             .chain(
                 self.drafts
                     .iter()
                     .filter(|(key, _)| unsealed(key))
                     .filter_map(|(_, draft)| draft.quote.as_deref())
-                    .filter_map(|link| links::link_target(chain, link)),
+                    .filter_map(|link| links::link_target(chain, stored, link)),
             )
             .collect();
         wanted.sort();
@@ -232,7 +234,7 @@ impl Conversation {
             draft.quote_preview = draft
                 .quote
                 .as_deref()
-                .and_then(|link| links::link_target(chain, link))
+                .and_then(|link| links::link_target(chain, stored, link))
                 .and_then(|source| self.quotes.rows.get(&source))
                 .and_then(|row| row.as_ref())
                 .zip(self.names.ready())

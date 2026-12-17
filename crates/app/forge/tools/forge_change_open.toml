@@ -35,7 +35,7 @@ json = "$forge.json"
 
 [[step]]
 as = "forge"
-op = "forge"
+op = "ducktape-industries/forge"
 
 [step.body.tool.change_open]
 body = "$body"
@@ -46,11 +46,11 @@ reviewers = "$reviewers"
 title = "$title"
 
 [[step]]
-query = "forge"
+query = "ducktape-industries/forge"
 body = { conversation = { repo = "$repo", n = "$forge.number" } }
 as = "change"
 
 [[step]]
-op = "harness"
+op = "ducktape-industries/harness"
 body = { bind = { thread = "$conversation", place = { resource = { resource = "$change.conversation" } } } }
 as = "bound"

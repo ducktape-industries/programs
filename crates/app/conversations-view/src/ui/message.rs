@@ -931,6 +931,7 @@ fn found_drawn(
         blocks,
         names,
         chain,
+        &chat.stored,
         whose.author,
         &sites,
         chat.host_draws_embeds,
@@ -1194,7 +1195,7 @@ fn program_post(
         .child(design::mono(post.said.clone()));
     let elsewhere = post.room != chat.room_id();
     let link = (message.show_author || elsewhere)
-        .then(|| crate::links::program_link(&chat.session.chain_id, &post.program, &post.room))
+        .then(|| crate::links::program_link(&chat.session.chain_id, post))
         .flatten();
     if let Some(link) = link {
         let active = cells.push(Control::ProgramOpen(link.clone()));

@@ -502,7 +502,7 @@ fn a_write_that_names_a_list_writes_the_file_then_sets_its_list() {
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     let thread = world.opened("m1", "write and list", Some(WINDOW));
-    let listed = json!({ "who": "listed", "accounts": [world.bo], "programs": ["chat"] });
+    let listed = json!({ "who": "listed", "accounts": [world.bo], "programs": [chat::PROGRAM] });
     let input = json!({ "path": "/shared/listed.md", "content": "it's listed\n", "write": listed });
     turn(chain, 3, &[("c1", "files_write", input)]);
     let (text, failed) = result_of(chain, thread, "c1");
@@ -520,7 +520,7 @@ fn a_write_that_names_a_list_writes_the_file_then_sets_its_list() {
     };
     let parties = [
         files::Party::Account(world.bo),
-        files::Party::Program("chat".into()),
+        files::Party::Program(chat::PROGRAM.into()),
     ];
     let set = files::Ownership::Listed(parties.into_iter().collect());
     assert_eq!(list, Some(set));

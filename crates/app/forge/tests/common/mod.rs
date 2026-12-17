@@ -43,7 +43,7 @@ pub fn bounds() -> Bounds {
 
 pub fn founded() -> MemorySandbox {
     let sandbox = MemorySandbox::default();
-    sandbox.chain.init("forge", &bounds()).unwrap();
+    sandbox.chain.init(forge::PROGRAM, &bounds()).unwrap();
     sandbox
 }
 

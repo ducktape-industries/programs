@@ -264,20 +264,21 @@ fn an_account_changes_a_name_it_holds_but_never_a_role_or_a_hook() {
 fn the_holder_of_a_roles_program_sets_its_code_and_only_the_vote_moves_it() {
     let (store, code) = seated();
     let holders = Holder::Accounts(vec![CAROL, DAN]);
-    run(&store, vote(), own("egress", holders)).unwrap();
+    let egress = MockHost::role(abi::role::EGRESS);
+    run(&store, vote(), own(&egress, holders)).unwrap();
     let vote_only: Vec<(&str, Change)> = vec![
-        ("remove", Change::Remove("egress".into())),
+        ("remove", Change::Remove(egress.clone())),
         (
             "publish with no roles",
             Change::Publish {
-                entry: entry("egress", code),
+                entry: entry(&egress, code),
                 roles: Vec::new(),
             },
         ),
         (
             "rename",
             Change::Rename {
-                from: "egress".into(),
+                from: egress.clone(),
                 to: "o/egress".into(),
             },
         ),
@@ -288,22 +289,19 @@ fn the_holder_of_a_roles_program_sets_its_code_and_only_the_vote_moves_it() {
         assert!(refused.message.contains("fills a role"), "{what}");
     }
     assert_eq!(
-        refused(&store, by(EVE), at(EARLIEST, set("egress", code))),
+        refused(&store, by(EVE), at(EARLIEST, set(&egress, code))),
         code::UNAUTHORIZED,
         "a stranger"
     );
-    run(&store, by(CAROL), at(EARLIEST, set("egress", code))).unwrap();
-    run(&store, by(DAN), at(EARLIEST + 1, set("egress", code))).unwrap();
-    run(&store, by(DAN), cancel_at(EARLIEST + 1, "egress")).unwrap();
-    assert_eq!(waiting(&store), [(EARLIEST, "egress".into(), Some(CAROL))]);
+    run(&store, by(CAROL), at(EARLIEST, set(&egress, code))).unwrap();
+    run(&store, by(DAN), at(EARLIEST + 1, set(&egress, code))).unwrap();
+    run(&store, by(DAN), cancel_at(EARLIEST + 1, &egress)).unwrap();
+    assert_eq!(waiting(&store), [(EARLIEST, egress.clone(), Some(CAROL))]);
     fold_to(&store, EARLIEST);
-    assert_eq!(code_at(&store, EARLIEST, "egress"), Some(code));
+    assert_eq!(code_at(&store, EARLIEST, &egress), Some(code));
     let read = store.query(env(EARLIEST, Origin::Root));
     let roles = crate::rules::roles_at(&read, EARLIEST).unwrap();
-    assert!(
-        crate::role_bound(&roles, "egress"),
-        "a Set leaves its roles"
-    );
+    assert!(crate::role_bound(&roles, &egress), "a Set leaves its roles");
 }
 
 #[test]

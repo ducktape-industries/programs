@@ -22,7 +22,7 @@ json = "$forge.json"
 
 [[step]]
 as = "forge"
-op = "forge"
+op = "ducktape-industries/forge"
 
 [step.body.tool.change_comment]
 body = "$body"

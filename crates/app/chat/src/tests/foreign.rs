@@ -231,7 +231,7 @@ fn peer_edit(message: PeerMessage, text: &str) -> Op {
 }
 
 fn there(id: &str) -> String {
-    crate::copy_id(LINK, id)
+    crate::copy_id(crate::PROGRAM, LINK, id)
 }
 
 fn by_id(chain: &MockChain, id: &str) -> MsgRow {

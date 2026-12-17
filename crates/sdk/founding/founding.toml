@@ -62,12 +62,12 @@ code = "conversations.wasm"
 params = "conversations.params"
 
 [[programs]]
-id = "chat"
+id = "ducktape-industries/chat"
 code = "chat.wasm"
 roles = ["chat"]
 
 [[programs]]
-id = "forge"
+id = "ducktape-industries/forge"
 code = "forge.wasm"
 params = "forge.params"
 
@@ -76,12 +76,12 @@ id = "ducktape-industries/activity"
 code = "activity.wasm"
 
 [[programs]]
-id = "files"
+id = "ducktape-industries/files"
 code = "files.wasm"
 params = "files.params"
 
 [[programs]]
-id = "egress"
+id = "ducktape-industries/egress"
 code = "egress.wasm"
 roles = ["egress"]
 
@@ -118,7 +118,7 @@ id = "ducktape-industries/wake"
 code = "wake.wasm"
 
 [[programs]]
-id = "harness"
+id = "ducktape-industries/harness"
 code = "harness.wasm"
 
 [[programs]]

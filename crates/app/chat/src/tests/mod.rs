@@ -85,6 +85,7 @@ impl Default for Chat {
         let store = MockHost::default();
         store.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
         store.identity(roster());
+        store.sibling::<conversations::Conversations>(conversations::PROGRAM, &MockHost::default());
         Chat { store, height: 0 }
     }
 }

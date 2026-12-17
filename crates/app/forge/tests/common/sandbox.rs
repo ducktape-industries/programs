@@ -70,7 +70,7 @@ impl Program for Watcher {
 pub const AGENT_MANAGER: u64 = 11;
 
 /// The account identity registered for each program.
-pub const PROGRAMS: [(&str, u64); 3] = [("forge", 900), ("watcher", 901), ("access", 902)];
+pub const PROGRAMS: [(&str, u64); 3] = [(forge::PROGRAM, 900), ("watcher", 901), ("access", 902)];
 
 /// The program whose account `number` is.
 pub fn program_of(number: u64) -> Option<&'static str> {
@@ -84,7 +84,7 @@ impl Default for MemorySandbox {
     fn default() -> Self {
         let mut chain = MockChain::default();
         identity_contract::mock::answer_identity(&chain);
-        let forge = chain.seat_awaiting::<forge::Forge>("forge");
+        let forge = chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
         let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);
@@ -126,7 +126,7 @@ impl MemorySandbox {
             false => program::Ownership::Listed(parties),
         };
         let set = access::Op::Set {
-            program: "forge".into(),
+            program: forge::PROGRAM.into(),
             key: key.to_owned(),
             list: Some(list),
         };
@@ -137,7 +137,7 @@ impl MemorySandbox {
 
     pub fn open_to_anyone(&self, owner: &[u8], repo: &str) -> Result<(), Error> {
         let set = access::Op::Set {
-            program: "forge".into(),
+            program: forge::PROGRAM.into(),
             key: forge::repo_key(repo),
             list: Some(program::Ownership::Anyone),
         };
@@ -173,7 +173,7 @@ impl MemorySandbox {
         Env {
             height,
             time: super::TIME,
-            ..MockHost::env("forge")
+            ..MockHost::env(forge::PROGRAM)
         }
     }
 
@@ -200,7 +200,7 @@ impl MemorySandbox {
         self.chain.at(0, super::TIME);
         let watch = forge::Op::Watch { deliver: vec![0] };
         let watcher = Origin::Program(WATCHER.into());
-        self.chain.submit(watcher, "forge", &watch).unwrap();
+        self.chain.submit(watcher, forge::PROGRAM, &watch).unwrap();
     }
 
     pub fn heard(&self) -> Vec<forge::Watched> {
@@ -227,7 +227,7 @@ impl MemorySandbox {
         op: &forge::Op,
     ) -> Result<Vec<u8>, Error> {
         self.chain.at(height, time);
-        self.chain.submit(origin, "forge", op)
+        self.chain.submit(origin, forge::PROGRAM, op)
     }
 
     pub fn blob_count(&self) -> usize {

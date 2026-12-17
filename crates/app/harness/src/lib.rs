@@ -121,7 +121,7 @@ pub mod tables {
     pub use crate::state::CONVERSATIONS;
 }
 
-pub const PROGRAM: &str = "harness";
+pub const PROGRAM: &str = "ducktape-industries/harness";
 pub const PART: &str = "part";
 
 #[allow(deprecated)]
@@ -452,6 +452,7 @@ pub struct BoundPlaces {
 }
 
 const THREAD_ROOT: char = '\u{1f}';
+const CHAT_PLACES: &str = "chat";
 
 impl Place {
     pub fn of(at: ::conversations::Address, root: Option<u64>) -> Place {
@@ -479,7 +480,7 @@ impl Place {
 
     pub fn of_key(key: &str) -> Option<Place> {
         let in_chat = key
-            .strip_prefix(chat::PROGRAM)
+            .strip_prefix(CHAT_PLACES)
             .and_then(|rest| rest.strip_prefix('/'));
         if let Some(rest) = in_chat {
             let in_a_thread = rest
@@ -504,8 +505,8 @@ impl Place {
 
     pub fn key(&self) -> String {
         match &self.settled() {
-            Place::Channel { channel } => format!("{}/{channel}", chat::PROGRAM),
-            Place::Thread { channel, root } => format!("{}/{channel}/{root}", chat::PROGRAM),
+            Place::Channel { channel } => format!("{CHAT_PLACES}/{channel}"),
+            Place::Thread { channel, root } => format!("{CHAT_PLACES}/{channel}/{root}"),
             Place::Resource {
                 resource,
                 root: None,

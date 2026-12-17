@@ -84,7 +84,7 @@ fn the_agents_text_is_put_as_a_part_and_an_egress_request_names_it_as_its_body()
     let held = chain.host(egress::PROGRAM).borrow().blobs[&id].clone();
     assert_eq!((held.kind.as_str(), held.body), (PART, text.into_bytes()));
 
-    let request = json!({ "program": "egress", "op": { "request": {
+    let request = json!({ "program": egress::PROGRAM, "op": { "request": {
         "request": { "http": {
             "service": PODS,
             "head": {

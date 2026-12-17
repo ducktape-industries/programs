@@ -6,19 +6,19 @@ use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 #[test]
 fn the_kinds_are_the_ones_the_programs_claim() {
     let claimed = [
-        ("chat", chat::tables::CHANNELS.kind()),
+        (chat::PROGRAM, chat::tables::CHANNELS.kind()),
         (
             conversations::PROGRAM,
             conversations::tables::MESSAGE_IDS.kind(),
         ),
-        ("forge", forge::tables::REVIEWS.kind()),
-        ("forge", forge::tables::AUTHORSHIP.kind()),
-        ("forge", forge::tables::CUSTODY.kind()),
-        ("forge", forge::tables::SETTINGS_CUSTODY.kind()),
-        ("harness", harness::tables::CONVERSATIONS.kind()),
-        ("egress", egress::tables::SERVICES.kind()),
-        ("files", files::tables::GUARDED.kind()),
-        ("files", files::tables::PINS.kind()),
+        (forge::PROGRAM, forge::tables::REVIEWS.kind()),
+        (forge::PROGRAM, forge::tables::AUTHORSHIP.kind()),
+        (forge::PROGRAM, forge::tables::CUSTODY.kind()),
+        (forge::PROGRAM, forge::tables::SETTINGS_CUSTODY.kind()),
+        (harness::PROGRAM, harness::tables::CONVERSATIONS.kind()),
+        (egress::PROGRAM, egress::tables::SERVICES.kind()),
+        (files::PROGRAM, files::tables::GUARDED.kind()),
+        (files::PROGRAM, files::tables::PINS.kind()),
     ];
     let declared: BTreeSet<_> = claimed
         .into_iter()
@@ -69,7 +69,7 @@ fn a_scope_with_no_default_inherits_the_next_wider_one() {
         policies: vec![policy(1, "Only me"), policy(2, "Team"), policy(3, "Close")],
         defaults: vec![
             ScopeDefault {
-                scope: Scope::Program("chat".into()),
+                scope: Scope::Program(chat::PROGRAM.into()),
                 policy: 2,
             },
             ScopeDefault {

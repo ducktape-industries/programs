@@ -17,7 +17,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{ASKS, BY_COMMIT, BY_EVENT, CHECKS, MET, NEEDS, OUTPUTS, QUEUED, RUNNERS, RUNS};
 
-pub const PROGRAM: &str = "actions";
+pub const PROGRAM: &str = "ducktape-industries/actions";
 // Where a repository keeps its workflows, one TOML file each.
 pub const WORKFLOWS: &str = ".forge/workflows";
 

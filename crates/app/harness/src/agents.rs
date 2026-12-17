@@ -389,7 +389,8 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> String {
+pub(crate) fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> String {
+    let chat_at = chat_at();
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
     let Some(place) = bound else {
         return format!(
@@ -397,7 +398,7 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. Answer each in its thread with post at the place \
-             it names (a chat channel's at is {CHAT_AT}) and reply_to its thread's root, the \
+             it names (a chat channel's at is {chat_at}) and reply_to its thread's root, the \
              message itself when it was said at a top level that keeps threads."
         );
     };
@@ -411,7 +412,7 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
              to {places}: only messages from these places arrive here, and messages from \
              anywhere else go to your other conversations. Each names who wrote it and where. \
              Answer each in its thread with post at the place it names (a chat channel's \
-             at is {CHAT_AT}) and reply_to its thread's root, the message itself when it was \
+             at is {chat_at}) and reply_to its thread's root, the message itself when it was \
              said at a top level that keeps threads.",
             places = listed(&every),
         );
@@ -424,8 +425,17 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
     )
 }
 
-const CHAT_AT: &str =
-    "{\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}";
+pub(crate) const CODE_TAIL: &str = "<repo>/blob/<commit>/<path>/L<first>-L<last>";
+
+pub(crate) fn chat_at() -> String {
+    let room = serde_json::to_string(&chat::room("<channel id>")).unwrap_or_default();
+    format!("{{\"resource\": {room}}}")
+}
+
+pub(crate) fn link_to(program: &str, tail: &str) -> String {
+    let program = ducklink::path(program, &[]).unwrap_or_default();
+    format!("duck://<network-label>-<salt>/{program}/{tail}")
+}
 
 fn post_text_at(place: &conversations::Address, root: Option<u64>) -> String {
     let at = serde_json::to_string(place).unwrap_or_default();
@@ -467,11 +477,11 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          model call.\n\
          - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
          it); reply_to puts the post in a thread. \
-         A message citation links to duck://<network-label>-<salt>/chat/<channel-id>/<seq> \
+         A message citation links to {chat_link} \
          (or uses that URL as a Markdown link target). Use the network id from your instructions \
          and the channel id and seq already known; constructing a link needs no lookup. \
          Code is cited as \
-         duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with \
+         {code_link} with \
          the full commit id from a forge read.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
@@ -498,6 +508,8 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
         number = agent.number,
         manager = agent.manager,
         conversation = conversation_words(title, bound, also),
+        chat_link = link_to(chat::PROGRAM, "<channel-id>/<seq>"),
+        code_link = link_to(forge::PROGRAM, CODE_TAIL),
     )
 }
 
@@ -1371,7 +1383,10 @@ fn not_delivered(
         kind: "delivery".into(),
         group: format!("undelivered {} {message_id}", agent.number),
         subject: format!("message {} to {}", row.seq, agent.name),
-        link: Some(format!("chat/{}/{}", crate::rooms::room(row), row.seq)),
+        link: ducklink::path(
+            chat::PROGRAM,
+            &[&crate::rooms::room(row), &row.seq.to_string()],
+        ),
         status: conversations::message::Status::Failed,
         detail: format!(
             "{} (account {}) doesn't take messages from you (identity: Answers), so it never read this one",

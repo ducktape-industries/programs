@@ -295,6 +295,10 @@ impl Stored {
         self.kept.get(program).map_or(program, String::as_str)
     }
 
+    pub fn current_program<'a>(&'a self, program: &'a str) -> &'a str {
+        self.now.get(program).map_or(program, String::as_str)
+    }
+
     fn current(&self, resource: Resource) -> Resource {
         match self.now.get(&resource.program) {
             Some(now) => Resource::new(now, &resource.kind, &resource.id),

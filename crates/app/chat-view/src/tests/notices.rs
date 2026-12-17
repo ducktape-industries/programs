@@ -66,7 +66,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
     let told = cx.host().requests::<TellShown>();
     assert!(
         told.iter()
-            .any(|place| place.conversation == "chat/room/dm-7-8"),
+            .any(|place| place.conversation == "@ducktape-industries/chat/room/dm-7-8"),
         "{told:?}"
     );
     assert_eq!(
@@ -132,7 +132,7 @@ fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
     super::frame::shown(&mut cx, "general", 3);
     let told = cx.host().requests::<view::methods::TellShown>();
     let general = (told.iter())
-        .rfind(|place| place.conversation == "chat/room/general")
+        .rfind(|place| place.conversation == "@ducktape-industries/chat/room/general")
         .expect("the read is told to the host");
     assert_eq!((general.since, general.read_to), (1, 3));
     let removed = cx.host().requests::<StoreSet>();
@@ -152,7 +152,7 @@ fn the_hosts_read_place_is_the_panes_position() {
     position.threads.insert(2, 4);
     cx.host().stream::<WatchReadPlaces>().hold(ReadPlaces {
         places: vec![ReadPlace {
-            conversation: "chat/room/general".into(),
+            conversation: "@ducktape-industries/chat/room/general".into(),
             read_to: 3,
             threads: vec![(2, 4)],
             since: 1,
@@ -170,7 +170,7 @@ fn a_read_another_pane_told_the_host_joins_this_panes_position() {
     configure(&mut cx);
     let place = |read_to, threads: Vec<(u64, u64)>| ReadPlaces {
         places: vec![ReadPlace {
-            conversation: "chat/room/general".into(),
+            conversation: "@ducktape-industries/chat/room/general".into(),
             read_to,
             threads,
             since: 1,
@@ -582,7 +582,7 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     cx.host().answer_held::<StoreGet>();
     places.hold(ReadPlaces {
         places: vec![ReadPlace {
-            conversation: "chat/room/general".into(),
+            conversation: "@ducktape-industries/chat/room/general".into(),
             read_to: 1,
             threads: Vec::new(),
             since: 1,
@@ -615,7 +615,7 @@ fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
     };
     let count = |unread| NoticeCounts {
         counts: vec![NoticeCount {
-            conversation: "chat/room/general".into(),
+            conversation: "@ducktape-industries/chat/room/general".into(),
             unread,
         }],
     };
@@ -628,7 +628,7 @@ fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
     let places = cx.host().stream::<WatchReadPlaces>();
     places.hold(ReadPlaces {
         places: vec![ReadPlace {
-            conversation: "chat/room/general".into(),
+            conversation: "@ducktape-industries/chat/room/general".into(),
             read_to: 3,
             threads: Vec::new(),
             since: 3,

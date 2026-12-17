@@ -88,7 +88,7 @@ fn asked(n: u64, why: &str, signer: u64, answers: Vec<Answer>) -> Approval {
         n,
         asker: ASKER,
         target: Target::Op {
-            program: "chat".into(),
+            program: ::chat::PROGRAM.into(),
             payload: archive(),
         },
         why: why.into(),

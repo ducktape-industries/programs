@@ -210,7 +210,7 @@ impl Fake {
                 abi::encode(&model::Reply::Availability(status))
             }
             "ducktape-industries/conversations" => chain.welcome.conversations(query),
-            "harness" => chain.welcome.harness(decoded(query)),
+            harness::PROGRAM => chain.welcome.harness(decoded(query)),
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
                 crosspond::Query::Introduction => {
@@ -222,17 +222,19 @@ impl Fake {
                 },
                 other => panic!("unexpected crosspond query {other:?}"),
             }),
-            "egress" => abi::encode(&match decoded::<egress_contract::Query>(query) {
-                egress_contract::Query::Service { name } => {
-                    assert_eq!(name, "app-catalog");
-                    egress_contract::Reply::Service(chain.catalog.clone())
-                }
-                egress_contract::Query::Endpoint { service } => {
-                    assert_eq!(service, "app-catalog");
-                    egress_contract::Reply::Endpoint(chain.endpoint.clone())
-                }
-                other => panic!("unexpected egress query {other:?}"),
-            }),
+            egress_contract::PROGRAM => {
+                abi::encode(&match decoded::<egress_contract::Query>(query) {
+                    egress_contract::Query::Service { name } => {
+                        assert_eq!(name, "app-catalog");
+                        egress_contract::Reply::Service(chain.catalog.clone())
+                    }
+                    egress_contract::Query::Endpoint { service } => {
+                        assert_eq!(service, "app-catalog");
+                        egress_contract::Reply::Endpoint(chain.endpoint.clone())
+                    }
+                    other => panic!("unexpected egress query {other:?}"),
+                })
+            }
             "ownership" => abi::encode(&ownership::Reply::Policies(page(chain.policies.clone()))),
             "programs" => {
                 let programs_contract::Query::Program(id) = decoded(query) else {
@@ -253,7 +255,7 @@ impl Fake {
                 });
                 abi::encode(&programs_contract::Reply::Program { height: 0, entry })
             }
-            "files" => abi::encode(&match decoded::<files::Query>(query) {
+            files::PROGRAM => abi::encode(&match decoded::<files::Query>(query) {
                 files::Query::Stat { .. } => files::Reply::Stat {
                     snapshot: None,
                     entry: None,
@@ -280,7 +282,7 @@ impl Fake {
         self.sent.borrow_mut().push(format!("{program} {variant}"));
         let mut chain = self.chain.borrow_mut();
         match program {
-            "egress" => {
+            egress_contract::PROGRAM => {
                 match decoded::<egress_contract::Op>(op) {
                     egress_contract::Op::Register { service } => {
                         assert_eq!(service, "app-catalog");
@@ -390,7 +392,7 @@ impl Fake {
                 }
                 Vec::new()
             }
-            "harness" => match decoded::<harness::Op>(op) {
+            harness::PROGRAM => match decoded::<harness::Op>(op) {
                 harness::Op::Retry { .. } => {
                     assert_eq!(chain.welcome, welcome::Welcome::Failed);
                     chain.welcome = welcome::Welcome::Asking;
@@ -441,7 +443,7 @@ impl Fake {
                     other => panic!("unexpected wait for {other:?}"),
                 });
             }
-            "harness" => chain.welcome.advance(),
+            harness::PROGRAM => chain.welcome.advance(),
             other => panic!("the procedure waits on {other}'s writes"),
         }
         after + 1
@@ -557,7 +559,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     assert!(fake.chain.borrow().placed.contains(&"crosspond".to_owned()));
     {
         let chain = fake.chain.borrow();
-        assert!(chain.placed.contains(&"egress".to_owned()));
+        assert!(chain.placed.contains(&egress_contract::PROGRAM.to_owned()));
         assert_eq!(chain.catalog.as_ref().unwrap().nodes, [HALO.to_vec()]);
         let endpoint = chain.endpoint.as_ref().unwrap();
         assert_eq!(
@@ -598,16 +600,19 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     assert_eq!(agents[0], "validator");
     assert_eq!(&agents[1..], super::team::names());
     assert_eq!(
-        ops(&fake, "files").last().map(String::as_str),
-        Some("files Guard")
+        ops(&fake, files::PROGRAM).last(),
+        Some(&format!("{} Guard", files::PROGRAM))
     );
-    assert_eq!(ops(&fake, "files")[0], "files Commit");
+    assert_eq!(
+        ops(&fake, files::PROGRAM)[0],
+        format!("{} Commit", files::PROGRAM)
+    );
     let founded: Vec<&str> = found.picked.iter().map(String::as_str).collect();
     assert_eq!(founded, super::pack::FOUNDED);
     for id in [
         "programs",
-        "chat",
-        "harness",
+        chat::PROGRAM,
+        harness::PROGRAM,
         model::PROGRAM,
         "ducktape-industries/apps",
     ] {
@@ -672,7 +677,8 @@ fn a_model_account_its_node_fails_ends_the_founding_with_the_node_reason() {
     };
     let failed = run(&fake, new()).unwrap_err();
     assert!(failed.contains("the provider refused the key"), "{failed}");
-    assert!(!ops(&fake, "harness").contains(&"harness ListModels".to_owned()));
+    let listed = format!("{} ListModels", harness::PROGRAM);
+    assert!(!ops(&fake, harness::PROGRAM).contains(&listed));
 }
 
 #[test]
@@ -705,7 +711,7 @@ fn a_full_pool_stops_before_the_team_and_reports_the_reset() {
 #[test]
 fn what_is_set_up_follows_what_the_chain_runs() {
     let fake = Fake {
-        running: Some(vec![model::PROGRAM, "harness"]),
+        running: Some(vec![model::PROGRAM, harness::PROGRAM]),
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
@@ -722,7 +728,7 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
     run(&fake, new()).unwrap();
     fake.sent.borrow_mut().clear();
     run(&fake, resume(Action::Continue)).unwrap();
-    assert!(ops(&fake, "egress").is_empty());
+    assert!(ops(&fake, egress_contract::PROGRAM).is_empty());
     for done in [
         "identity CreateAgent",
         "identity AddKey",

@@ -268,8 +268,12 @@ fn held(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
 }
 
 pub fn reaction_id(root_key: &str, seq: u64, reactor: AccountNumber, emoji: &str) -> String {
-    let emoji: String = emoji.bytes().map(|byte| format!("{byte:02x}")).collect();
-    format!("{root_key}:{seq}:{reactor}:{emoji}")
+    let hex = |text: &str| -> String { text.bytes().map(|byte| format!("{byte:02x}")).collect() };
+    let place = match root_key.contains('/') {
+        true => hex(root_key),
+        false => root_key.to_owned(),
+    };
+    format!("{place}:{seq}:{reactor}:{}", hex(emoji))
 }
 
 pub(crate) fn reaction(

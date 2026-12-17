@@ -6,7 +6,7 @@ use std::rc::Rc;
 use chat::Principal;
 use conversations::document::{self, Mentions};
 use conversations::message::Attachment;
-use conversations::view::Names;
+use conversations::view::{Names, Stored};
 use conversations::{Block, Mark};
 use markdown::OnLink;
 use view::file_preview::{Preview, Shows, of_type};
@@ -82,6 +82,7 @@ pub(crate) fn embedded_in(
         blocks,
         names,
         chain,
+        &chat.stored,
         author,
         &sites,
         chat.host_draws_embeds,
@@ -95,10 +96,12 @@ pub(crate) fn embedded_in(
     .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces<'a>(
     blocks: &'a [Block],
     names: &Names,
     chain: &str,
+    stored: &Stored,
     author: Option<&Principal>,
     sites: &dyn Fn(&Attachment) -> bool,
     host_draws_embeds: bool,
@@ -123,7 +126,7 @@ pub(crate) fn pieces<'a>(
             at += 1;
             continue;
         }
-        if let Some(link) = remarked(&blocks[at], chain) {
+        if let Some(link) = remarked(&blocks[at], chain, stored) {
             out.push((at, Piece::Remark(link)));
             at += 1;
             continue;
@@ -231,9 +234,9 @@ fn linked_notice(block: &Block, chain: &str) -> Option<String> {
     embeddable(&crate::links::notice_link(chain, link)?, chain)
 }
 
-fn remarked(block: &Block, chain: &str) -> Option<String> {
+fn remarked(block: &Block, chain: &str, stored: &Stored) -> Option<String> {
     let link = linked_notice(block, chain)?;
-    let (_, seq) = crate::links::link_target(chain, &link)?;
+    let (_, seq) = crate::links::link_target(chain, stored, &link)?;
     (seq != 0).then_some(link)
 }
 
@@ -268,6 +271,19 @@ mod tests {
     use markdown::{Marks, Text};
 
     const NONE: Shows = Shows { svg: false };
+
+    fn pieces<'a>(
+        blocks: &'a [Block],
+        names: &Names,
+        chain: &str,
+        author: Option<&Principal>,
+        sites: &dyn Fn(&Attachment) -> bool,
+        embeds: bool,
+        shows: Shows,
+    ) -> Vec<(usize, Piece<'a>)> {
+        let stored = Stored::default();
+        super::pieces(blocks, names, chain, &stored, author, sites, embeds, shows)
+    }
 
     fn plain(text: &str) -> Block {
         Block::paragraph(text)
@@ -401,6 +417,7 @@ mod tests {
             &blocks[..1],
             &Names::empty(),
             chain,
+            &Stored::default(),
             Some(&foreign),
             &|_| false,
             true,
@@ -415,6 +432,7 @@ mod tests {
             &blocks,
             &Names::empty(),
             chain,
+            &Stored::default(),
             None,
             &|_| false,
             false,

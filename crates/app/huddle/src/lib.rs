@@ -33,7 +33,7 @@ use ::program::live::Grant;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{PageRequest, PageResponse};
 
-pub const PROGRAM: &str = "huddle";
+pub const PROGRAM: &str = "ducktape-industries/huddle";
 
 pub const RING_BLOCKS: u64 = 45;
 

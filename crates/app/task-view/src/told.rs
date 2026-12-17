@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use ::task::{Happened, Step, What};
 use view::prelude::*;
+use view::renamed::Names;
 
 type Forge = Query<forge::Forge>;
 
@@ -82,13 +83,20 @@ impl Told {
     }
 }
 
-fn change_of(link: &str, chain: &str) -> Option<(String, u64)> {
+fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
     let link = ducklink::Link::parse(link).ok()?;
     let on_this_chain = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
-    if !on_this_chain || link.program != forge::PROGRAM {
+    if !on_this_chain {
         return None;
     }
-    forge::change_link(&link.tail)
+    let (repo, n) = forge::change_link(&link.tail)?;
+    Some((link.program, repo, n))
+}
+
+async fn forge_change(host: &Host, link: &str, chain: &str) -> Option<(String, u64)> {
+    let (program, repo, n) = change_of(link, chain)?;
+    let names_forge = (Names::default().same(host, &program, forge::PROGRAM).await).ok()?;
+    names_forge.then_some((repo, n))
 }
 
 fn first() -> forge::PageRequest {
@@ -101,7 +109,7 @@ fn first() -> forge::PageRequest {
 async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
     let words = match &fact {
         Fact::Opened(link) => {
-            let (repo, n) = change_of(link, &chain)?;
+            let (repo, n) = forge_change(&host, link, &chain).await?;
             let asked = forge::Query::Change {
                 repo,
                 n,
@@ -113,7 +121,7 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
             }
         }
         Fact::Commit(link, head) => {
-            let (repo, _) = change_of(link, &chain)?;
+            let (repo, _) = forge_change(&host, link, &chain).await?;
             let asked = forge::Query::Log {
                 repo,
                 from: forge::Revision::Oid(head.clone()),
@@ -129,7 +137,7 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
             }
         }
         Fact::Review(link, id) => {
-            let (repo, n) = change_of(link, &chain)?;
+            let (repo, n) = forge_change(&host, link, &chain).await?;
             let asked = forge::Query::Review { repo, n, id: *id };
             match host.ask::<Forge>(asked).await.ok()? {
                 forge::Reply::Review { review, .. } => review.draft.body,
@@ -148,14 +156,15 @@ pub async fn read_all(host: Host, chain: String, wanted: Vec<Fact>) -> Vec<(Fact
 
 #[cfg(test)]
 mod tests {
-    const CHANGE: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
+    const CHANGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490";
+    const FORMER: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
 
     #[test]
-    fn a_forge_change_link_on_this_chain_names_its_repo_and_number() {
-        assert_eq!(
-            super::change_of(CHANGE, "duckpond-725bcad1"),
-            Some(("programs".to_owned(), 1490))
-        );
+    fn a_change_link_on_this_chain_names_the_program_it_spells_its_repo_and_number() {
+        let here = |link| super::change_of(link, "duckpond-725bcad1");
+        let change = |program: &str| Some((program.to_owned(), "programs".to_owned(), 1490));
+        assert_eq!(here(CHANGE), change(forge::PROGRAM));
+        assert_eq!(here(FORMER), change("forge"));
         assert_eq!(super::change_of(CHANGE, "elsewhere-00000000"), None);
     }
 }

@@ -17,7 +17,7 @@ pub use tables::{PathGuard, guard_key};
 pub use text_reads::grep;
 pub use text_reads::grep::Fold;
 
-pub const PROGRAM: &str = "files";
+pub const PROGRAM: &str = "ducktape-industries/files";
 
 pub fn group_id(chain_id: &[u8], folder: &str) -> Vec<u8> {
     abi::encode(&(chain_id.to_vec(), PROGRAM.to_owned(), folder.to_owned()))

@@ -36,7 +36,7 @@ impl Described for Ops {
                 "From a program, as itself: run payload as an op of program target at the end of block height, which comes after this one. Returns the entry's id.",
                 Op::Schedule {
                     height: 300_000,
-                    target: "chat".into(),
+                    target: "ducktape-industries/chat".into(),
                     payload: Vec::new(),
                 },
                 "",
