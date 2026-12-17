@@ -1,10 +1,11 @@
-//! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, and
-//! recodes such runs to name labels alone; deleted with `offered/` once no row is left.
+//! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, recodes
+//! such runs to name labels alone and drops the start reports `unreported/` kept while a node claimed
+//! again once it reported on its runs; each table is deleted once no row is left.
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::Map;
+use store::{Map, PageRequest, Set};
 
 use crate::{Migrating, OFFERS, Offer, OwnersOffer, Run, Want};
 
@@ -40,6 +41,7 @@ struct OldRun {
 }
 
 pub(crate) const OFFERED: Map<Vec<u8>, LabeledOwnersOffer> = Map::new("offered/");
+pub(crate) const UNREPORTED: Set<(Vec<u8>, u64)> = Set::new("unreported/");
 
 pub(crate) fn migrate(
     ctx: &ExecCtx,
@@ -50,9 +52,19 @@ pub(crate) fn migrate(
         Migrating::Offers { after } => offers(ctx, after, limit),
         Migrating::Runs { after } => {
             let next = halo_queue::recode_asks(ctx, after, limit, recoded)?;
-            Ok(next.map(|after| Migrating::Runs { after: Some(after) }))
+            let runs = next.map(|after| Migrating::Runs { after: Some(after) });
+            Ok(Some(runs.unwrap_or(Migrating::Unreported)))
         }
+        Migrating::Unreported => unreported(ctx, limit),
     }
+}
+
+fn unreported(ctx: &ExecCtx, limit: u32) -> Result<Option<Migrating>, Error> {
+    let left = UNREPORTED.range(ctx, &PageRequest::first(u64::from(limit.max(1))))?;
+    for report in &left.items {
+        UNREPORTED.remove(ctx, report);
+    }
+    Ok(left.next.map(|_| Migrating::Unreported))
 }
 
 fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Migrating>, Error> {

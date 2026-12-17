@@ -40,11 +40,12 @@ pub struct Want {
     pub labels: Vec<String>,
 }
 
-/// Where a Migrate goes on: the offers after a node's key, then the runs after an id.
+/// Where a Migrate goes on: the offers after a node's key, then the runs after an id, then the start reports left.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Migrating {
     Offers { after: Option<Vec<u8>> },
     Runs { after: Option<u64> },
+    Unreported,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -116,7 +117,7 @@ pub struct KeptFiles {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Confined runs on the nodes whose owners offer them: each run waits in one queue until an offering node whose compute slot's terms take its want and whose offer holds the toolchain its body names claims it, which a node does only once it has reported on every run it holds (a run naming a toolchain no node's offer holds is refused at once); compute streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
+    "Confined runs on the nodes whose owners offer them: each run waits in one queue until an offering node whose compute slot's terms take its want and whose offer holds the toolchain its body names claims it, which a node does only once every run it holds has ended (a run naming a toolchain no node's offer holds is refused at once); compute streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -145,7 +146,7 @@ pub enum Op {
     Expire { id: u64 } = 7,
     #[tool_op(description = "The node a run is assigned to lost it, as when its halo restarted while the run ran (compute's new code takes up the runs its halo still holds): compute tells its caller a `note` whose `requeued` names the node and why, and puts the run back in the queue under its id, where a node that takes it claims it and runs it from its start; a run being cancelled ends cut instead.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String } = 9,
-    #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, and answer where to go on (null once none is left); it also drops the hand-out turn compute kept before nodes claimed their runs. An old run whose want named owners keeps its labels alone.", returns = Option<Migrating>, example = crate::examples::migrate)]
+    #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, then drop the start reports nodes sent while a node claimed again once it reported on its runs, and answer where to go on (null once none is left). An old run whose want named owners keeps its labels alone.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,
     #[tool_op(description = "Anyone, once a node holds compute's placement no more (compute's placed nodes send it when they hear the placement go): up to limit of the runs handed to it go back in the queue under their ids, each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
@@ -155,8 +156,6 @@ pub enum Op {
         events: u64,
         kept: KeptFiles,
     } = 14,
-    #[tool_op(description = "A node compute is placed on whose owner offers it, by its own key: take the first of these queued runs (at most a page of ids) that its offer and its compute slot's terms take, and answer its id, or null when it takes none. While the node holds a run it has sent no event or end of yet, it takes none, so a node that stops working holds at most one run it never spoke of and the queue goes to the nodes that work. compute's Claimable names the runs a node takes now.", returns = Option<u64>, example = crate::examples::claim)]
+    #[tool_op(description = "A node compute is placed on whose owner offers it, by its own key: take the first of these queued runs (at most a page of ids) that its offer and its compute slot's terms take, and answer its id, or null when it takes none. While the node holds a run that has not ended, it takes none: a node runs one run at a time, so a busy or stopped node takes nothing more and the queue goes to the free nodes. compute's Claimable names the runs a node takes now.", returns = Option<u64>, example = crate::examples::claim)]
     Claim { ids: Vec<u64> } = 15,
-    #[tool_op(description = "The node a run is handed to, by its own key, says it took the run up, before the run's process speaks: compute lets that node claim its next run, as any event, end or requeue of the run from it does. A run that ended already is passed over.", example = crate::examples::reported)]
-    Reported { id: u64 } = 16,
 }

@@ -1,5 +1,5 @@
-//! Compute's placed code: it claims the queued runs its node takes, the next once it reported on every
-//! run it holds; it runs each run confined, beating and sending what it kept; a load waits on the runs
+//! Compute's placed code: it claims the queued runs its node takes, the next once every run it holds
+//! has ended; it runs each run confined, beating and sending what it kept; a load waits on the runs
 //! an earlier load left that the halo holds, starts the never started, requeues the lost ones.
 mod claiming;
 mod inputs;

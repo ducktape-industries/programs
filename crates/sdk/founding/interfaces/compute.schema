@@ -487,6 +487,11 @@
               1,
               "Runs",
               "Migrating__Runs"
+            ],
+            [
+              2,
+              "Unreported",
+              "Migrating__Unreported"
             ]
           ]
         }
@@ -519,6 +524,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Migrating__Unreported",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -610,11 +623,6 @@
               15,
               "Claim",
               "Op__Claim"
-            ],
-            [
-              16,
-              "Reported",
-              "Op__Reported"
             ]
           ]
         }
@@ -797,21 +805,6 @@
               [
                 "offer",
                 "Option<Offer>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Reported",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
               ]
             ]
           }
@@ -1829,16 +1822,12 @@
                 "()"
               ],
               [
-                "unreported/",
-                "()"
-              ],
-              [
-                "turn",
-                "Vec<u8>"
-              ],
-              [
                 "offered/",
                 "LabeledOwnersOffer"
+              ],
+              [
+                "unreported/",
+                "()"
               ]
             ]
           }

@@ -119,7 +119,3 @@ pub(crate) fn lost() -> Op {
         limit: 64,
     }
 }
-
-pub(crate) fn reported() -> Op {
-    Op::Reported { id: RUN }
-}

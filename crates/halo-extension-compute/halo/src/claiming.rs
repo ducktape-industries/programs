@@ -1,5 +1,5 @@
 //! The queued runs this node takes next: asked of compute's Claimable whenever the queue, this
-//! node's offer or the runs it has yet to report on move, and taken with one landed Claim.
+//! node's offer or the runs it holds move, and taken with one landed Claim.
 use abi::role::halo::{Event, FollowAsk, QUERY, QueryAsk};
 use compute::{Op, PageRequest, Query, Reply};
 use program::kernel::error_from;
