@@ -428,7 +428,10 @@ fn another_device_can_close_a_folder_and_one_click_edits_only_that_folder() {
     };
     assert_eq!(edits(&cx), 0);
     let scans = cx.host().requests::<StoreScan>().len();
-    cx.host().keep("closed/1", &true);
+    let shared = closed.clone();
+    cx.host().handle::<StoreGet>(move |key| {
+        Ok((key == "closed/1").then(|| methods::encode(&shared.get())))
+    });
     closed.set(true);
     cx.host().stream::<StoreChanges>().send("closed/1".into());
     cx.run_until_parked();
