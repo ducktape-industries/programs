@@ -18,7 +18,7 @@ use crate::state::{
     CI_HOLDING, CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS,
     CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
 };
-use crate::{CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
+use crate::{ChangeState, CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
 use crate::{
     CiCheck, CiEvent, CiForgeInput, CiJob, CiNeed, CiOutput, CiOutputs, CiRun, CiState, CiTarget,
 };
@@ -124,11 +124,13 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         }
         Watched::Closed { repo, n, .. } => {
             let why = format!("superseded: change {n} closed");
-            supersede(ctx, repo, &change_line(*n), &why, None)
+            supersede(ctx, repo, &change_line(*n), &why, None)?;
+            keep_merge_outputs(ctx, repo, *n)
         }
         Watched::Merged { repo, n, .. } => {
             let why = format!("superseded: change {n} merged");
-            supersede(ctx, repo, &change_line(*n), &why, None)
+            supersede(ctx, repo, &change_line(*n), &why, None)?;
+            keep_merge_outputs(ctx, repo, *n)
         }
         _ => Ok(()),
     }
@@ -208,6 +210,12 @@ fn pinned_commit(ctx: &QueryCtx, repo: &str, rev: &str) -> Result<String, Error>
 fn keep_forge_inputs(ctx: &ExecCtx, run: u64, pinned: PinnedForgeInputs) {
     for (job, inputs) in pinned {
         CI_FORGE_INPUTS.put(ctx, &(run, job), &inputs);
+    }
+}
+
+fn keep_output_kinds(ctx: &ExecCtx, run: u64, kinds: &BTreeMap<String, String>) {
+    for (job, kind) in kinds {
+        crate::state::CI_KEEPS_OUTPUTS_AS.put(ctx, &(run, job.clone()), kind);
     }
 }
 
@@ -301,6 +309,7 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<BTreeMap<String, u64>, Erro
             latest.insert(file, run.id);
         }
         keep_forge_inputs(ctx, run.id, pinned);
+        keep_output_kinds(ctx, run.id, &parsed.kinds);
         for mut job in parsed.jobs {
             if let Some(text) = &handed {
                 job.env.retain(|(name, _)| name != DISPATCH_PAYLOAD);
@@ -378,6 +387,7 @@ fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
         };
         let run = record(ctx, &started, &file, named, None)?;
         keep_forge_inputs(ctx, run.id, pinned);
+        keep_output_kinds(ctx, run.id, &parsed.kinds);
         for job in parsed.only(&jobs) {
             queue(ctx, &run, job, 1)?;
         }
@@ -761,7 +771,10 @@ fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op
     inputs.extend(placed_forge_inputs(ctx, check)?);
     let needed = needed(ctx, check.id)?;
     let cache = cache_line(ctx, check).map_err(|refused| refused.message)?;
-    let body = run_body(check, inputs, needed, cache);
+    let kept_as = crate::state::CI_KEEPS_OUTPUTS_AS
+        .get(ctx, &(check.run, check.job.id.clone()))
+        .map_err(|refused| refused.message)?;
+    let body = run_body(check, inputs, needed, cache, kept_as);
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let labels = check
         .job
@@ -839,7 +852,13 @@ fn placed_forge_inputs(ctx: &ExecCtx, check: &CiCheck) -> Result<Vec<Value>, Str
     Ok(placed.collect())
 }
 
-fn run_body(check: &CiCheck, mut inputs: Vec<Value>, needed: Vec<Value>, cache: Value) -> Value {
+fn run_body(
+    check: &CiCheck,
+    mut inputs: Vec<Value>,
+    needed: Vec<Value>,
+    cache: Value,
+    kept_as: Option<String>,
+) -> Value {
     for input in &check.job.inputs {
         inputs.push(json!({"path": input.path, "files": {"path": input.files}}));
     }
@@ -849,12 +868,16 @@ fn run_body(check: &CiCheck, mut inputs: Vec<Value>, needed: Vec<Value>, cache: 
         env.insert(name.clone(), Value::from(value.as_str()));
     }
     let toolchain = (!check.job.image.is_empty()).then_some(check.job.image.as_str());
+    let keep = match kept_as {
+        Some(kind) => json!({"outputs": "blobs", "kind": kind}),
+        None => json!({"outputs": "blobs"}),
+    };
     json!({
         "toolchain": toolchain,
         "command": ["sh", "-c", script(&check.repo, &check.job.steps)],
         "env": env,
         "inputs": inputs,
-        "keep": {"outputs": "blobs"},
+        "keep": keep,
         "label": label(check),
         "cache": cache,
     })
@@ -1111,14 +1134,41 @@ fn hold_outputs(
     files: Vec<CiOutput>,
 ) -> Result<(), Error> {
     let run = load_run(ctx, check.run)?;
-    for output in &files {
-        ctx.blob_hold_on(
-            output.blob,
-            output_line(run.id, &check.job.id, &output.path),
-        )?;
+    if let Some(lane) = holding_lane(ctx, &run)? {
+        for output in &files {
+            ctx.blob_hold_on(
+                output.blob,
+                output_line(run.id, &check.job.id, &output.path),
+            )?;
+        }
+        CI_HOLDING.insert(ctx, &(lane, run.id));
     }
-    CI_HOLDING.insert(ctx, &(lane(&run), run.id));
     CI_OUTPUTS.put(ctx, &check.id, &CiOutputs { by, files });
+    Ok(())
+}
+
+fn hold_met(ctx: &ExecCtx, check: &CiCheck, met: &[CiNeed]) -> Result<(), Error> {
+    let run = load_run(ctx, check.run)?;
+    let Some(lane) = holding_lane(ctx, &run)? else {
+        return Ok(());
+    };
+    let mut held = false;
+    for need in met.iter().filter(|need| need.job.contains('#')) {
+        let Some(id) = need.check else {
+            continue;
+        };
+        let files = CI_OUTPUTS
+            .get(ctx, &id)?
+            .map(|outputs| outputs.files)
+            .unwrap_or_default();
+        for file in files {
+            ctx.blob_hold_on(file.blob, output_line(run.id, &need.job, &file.path))?;
+            held = true;
+        }
+    }
+    if held {
+        CI_HOLDING.insert(ctx, &(lane, run.id));
+    }
     Ok(())
 }
 
@@ -1243,12 +1293,14 @@ fn release(ctx: &ExecCtx, run: u64) -> Result<(), Error> {
             .filter(|check| check.state == CiState::Waiting)
         {
             let mut check = waiting.clone();
-            match settled(&checks, &check.job.needs) {
+            let elsewhere = elsewhere_of(ctx, &check)?;
+            match settled(&checks, &elsewhere, &check.job.needs) {
                 Settled::Waiting => continue,
                 Settled::Passed(met) => {
                     check.state = CiState::Queued;
                     CI_CHECKS.put(ctx, &check.id, &check);
                     CI_MET.put(ctx, &check.id, &met);
+                    hold_met(ctx, &check, &met)?;
                     offer(ctx, &check)?;
                 }
                 Settled::Blocked(why) => {
@@ -1281,12 +1333,53 @@ fn passed_all(checks: &[CiCheck]) -> bool {
         })
 }
 
+fn elsewhere_of(ctx: &QueryCtx, check: &CiCheck) -> Result<Vec<CiCheck>, Error> {
+    let needs_another_run = check.job.needs.iter().any(|need| need.contains('#'));
+    if !needs_another_run {
+        return Ok(Vec::new());
+    }
+    let commit = (check.repo.clone(), check.commit.clone());
+    let mut checks = Vec::new();
+    for (_, _, id) in CI_BY_COMMIT.scan(ctx, CI_BY_COMMIT.prefix_of(&commit))? {
+        let other = load(ctx, id)?;
+        if other.run != check.run && still_kept(ctx, &other)? {
+            checks.push(other);
+        }
+    }
+    Ok(checks)
+}
+
+fn still_kept(ctx: &QueryCtx, check: &CiCheck) -> Result<bool, Error> {
+    let kept_nothing = CI_OUTPUTS
+        .get(ctx, &check.id)?
+        .is_none_or(|outputs| outputs.files.is_empty());
+    if kept_nothing {
+        return Ok(true);
+    }
+    let run = load_run(ctx, check.run)?;
+    let Some(lane) = holding_lane(ctx, &run)? else {
+        return Ok(false);
+    };
+    Ok(CI_HOLDING.has(ctx, &(lane, run.id)))
+}
+
 fn keep_newest_passed_outputs(ctx: &ExecCtx, run: u64, checks: &[CiCheck]) -> Result<(), Error> {
     if !ended_all(checks) {
         return Ok(());
     }
     let row = load_run(ctx, run)?;
-    let lane = lane(&row);
+    match holding_lane(ctx, &row)? {
+        Some(lane) => keep_newest_passed_on(ctx, lane, run, checks),
+        None => Ok(()),
+    }
+}
+
+fn keep_newest_passed_on(
+    ctx: &ExecCtx,
+    lane: Vec<u8>,
+    run: u64,
+    checks: &[CiCheck],
+) -> Result<(), Error> {
     let mut ended_runs = vec![(run, passed_all(checks))];
     for (_, holding) in CI_HOLDING.scan(ctx, CI_HOLDING.prefix_of(&lane))? {
         if holding == run {
@@ -1319,6 +1412,47 @@ fn lane(run: &CiRun) -> Vec<u8> {
     abi::encode(&(run.repo.as_str(), run.workflow.as_str(), &run.event))
 }
 
+fn holding_lane(ctx: &QueryCtx, run: &CiRun) -> Result<Option<Vec<u8>>, Error> {
+    let CiEvent::Merge { n } = &run.event else {
+        return Ok(Some(lane(run)));
+    };
+    let Some(change) = crate::state::CHANGES.get(ctx, &(run.repo.clone(), *n))? else {
+        return Ok(None);
+    };
+    let landed = change.merge_oid.as_deref() == Some(run.commit.as_str());
+    Ok(match change.state {
+        ChangeState::Open => Some(lane(run)),
+        ChangeState::Merged if landed => Some(branch_lane(run, &change.into)),
+        ChangeState::Merged | ChangeState::Closed => None,
+    })
+}
+
+fn keep_merge_outputs(ctx: &ExecCtx, repo: &str, n: u64) -> Result<(), Error> {
+    let event = (repo.to_owned(), abi::encode(&CiEvent::Merge { n }));
+    for (_, _, id) in CI_BY_EVENT.scan(ctx, CI_BY_EVENT.prefix_of(&event))? {
+        let run = load_run(ctx, id)?;
+        let held = (lane(&run), id);
+        if !CI_HOLDING.has(ctx, &held) {
+            continue;
+        }
+        CI_HOLDING.remove(ctx, &held);
+        let Some(kept) = holding_lane(ctx, &run)? else {
+            ctx.blob_release_lines(lines_of_run(id));
+            continue;
+        };
+        CI_HOLDING.insert(ctx, &(kept, id));
+        keep_newest_passed_outputs(ctx, id, &of_run(ctx, id)?)?;
+    }
+    Ok(())
+}
+
+fn branch_lane(run: &CiRun, into: &[u8]) -> Vec<u8> {
+    let pushed = CiEvent::Push {
+        reference: into.to_vec(),
+    };
+    abi::encode(&(run.repo.as_str(), run.workflow.as_str(), &pushed))
+}
+
 fn lines_of_run(run: u64) -> Vec<u8> {
     [RUN_OUTPUT_LINE, &run.to_be_bytes()].concat()
 }
@@ -1341,10 +1475,27 @@ enum Settled {
     Blocked(String),
 }
 
-fn settled(checks: &[CiCheck], needs: &[String]) -> Settled {
+fn settled(checks: &[CiCheck], elsewhere: &[CiCheck], needs: &[String]) -> Settled {
     let mut met = Vec::new();
     let mut waiting = false;
     for need in needs {
+        if let Some((workflow, job)) = need.split_once('#') {
+            let passed = elsewhere
+                .iter()
+                .filter(|check| check.workflow == workflow && check.job.id == job)
+                .filter(|check| check.state == CiState::Passed)
+                .max_by_key(|check| check.id);
+            let Some(check) = passed else {
+                return Settled::Blocked(format!(
+                    "needs `{need}`, which no other run of this commit passed and still keeps"
+                ));
+            };
+            met.push(CiNeed {
+                job: need.clone(),
+                check: Some(check.id),
+            });
+            continue;
+        }
         let newest = checks
             .iter()
             .filter(|check| &check.job.id == need)
@@ -2089,6 +2240,28 @@ steps = ["true"]
         );
         assert!(placed("build", "../escape").is_err());
         assert!(placed("a/b", "file").is_err());
+    }
+
+    #[test]
+    fn a_job_names_the_kind_its_outputs_are_kept_as_and_may_need_another_workflows_job() {
+        let text = r#"
+[on]
+push = ["main"]
+[[jobs]]
+id = "pack"
+runs-on = []
+outputs = "program"
+needs = ["gates.toml#wasm"]
+steps = ["true"]
+"#;
+        let parsed = workflow::parse(text).expect("parses");
+        assert_eq!(
+            parsed.kinds.get("pack").map(String::as_str),
+            Some("program")
+        );
+        assert_eq!(parsed.jobs[0].needs, ["gates.toml#wasm"]);
+        let halved = text.replace("gates.toml#wasm", "gates.toml#");
+        assert!(workflow::parse(&halved).is_err());
     }
 
     #[test]

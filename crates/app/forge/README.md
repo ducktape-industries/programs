@@ -678,7 +678,7 @@ taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`
 `trigger`, true unless set false), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
 toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
 a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
-placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `cpu`,
+placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs`, `runners` and `outputs` (the blob kind compute keeps the job's outputs as, such as `program` for code a Set can name; left out, compute's own); `cpu`,
 `memory` and `scratch` are read and ignored, and any other key makes the file a run with an error and no
 check. A ref moved by a push or merge starts the files whose `on.push` takes the branch; a change
 opened or given a new head starts `on.change`; a `Dispatch` starts `on.dispatch`; `Trigger {
@@ -721,8 +721,17 @@ label, dropped), keeping to `/home/<forge's account>/checks/<repo>/<commit>/<fil
 and delivering its events to forge as `Heard { check, event }`, which only compute sends. The
 check's `run_at` is then the run's duck:// address; its `ended` event's outcome is the check's
 verdict and its outputs the check's, and forge cancels a run whose check ended otherwise. The
-outs of the jobs a check needs are its blob inputs at `needs/<job>/<path>`, and forge holds a
-run's outputs until a newer run of the same repository, file and event passes whole.
+outs of the jobs a check needs are its blob inputs at `needs/<job>/<path>`. A need written
+`<file>#<job>` names that job of another run at the same commit: as the check leaves `Waiting`
+it takes the newest check of that file and job that another run of the commit passed and still
+keeps (one that produced no outputs counts as kept), holds those outputs for its own run as
+well, and is `Skipped` when there is none, since no run waits on another. One place decides
+where a run holds its outputs, whenever a check of it ends: on its own lane (repository, file and
+event) until a newer run of that lane passes whole; a merge line's run while its change is
+open; once the change merges, the run whose squash landed is its target branch's, held until a
+newer run of its file on that branch passes whole; and every other merge line run of the
+change, or all of them when it closes unmerged, lets go of what it held and holds nothing it
+produces later.
 
 A compute run's work tree holds the repository at `<repo>/`, checked out at the check's commit
 with forge as its `origin`, and with the run's target as `origin/<branch>`: for a change opened

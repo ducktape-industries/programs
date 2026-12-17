@@ -1,7 +1,7 @@
 mod common;
 use common::story::*;
 use common::*;
-use forge::{CheckState, CiCheck, CiNeed, CiState, CommitStatus, Principal, Watched};
+use forge::{CheckState, CiCheck, CiNeed, CiOutput, CiState, CommitStatus, Principal, Watched};
 
 const MAIN: &[u8] = b"refs/heads/main";
 const FORGE: u64 = 900;
@@ -801,9 +801,13 @@ fn a_rerun_of_a_running_check_leaves_its_status_pending() {
 }
 
 fn staged_with_required(rig: &mut Rig, required: &[&str]) -> String {
+    staged_with(rig, ON_MERGE_ONLY, required)
+}
+
+fn staged_with(rig: &mut Rig, workflow: &str, required: &[&str]) -> String {
     let mut store = MemoryObjects::new(Hash::Sha1);
     let base = with_workflow(&mut store, &[], None);
-    let feature = with_workflow(&mut store, &[base], Some(ON_MERGE_ONLY));
+    let feature = with_workflow(&mut store, &[base], Some(workflow));
     push(
         rig,
         &store,
@@ -869,6 +873,187 @@ fn a_merge_line_runs_only_the_required_jobs_on_its_squash_and_lands_when_they_pa
         })
         .next_back();
     assert_eq!(landed, Some(staged));
+}
+
+const PACKED_FROM_THE_MERGE: &str = r#"
+[on]
+push = ["main"]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+
+[[jobs]]
+id = "pack"
+runs-on = ["mac"]
+runners = [4]
+needs = ["ci.toml#build"]
+steps = ["pack"]
+"#;
+
+#[test]
+fn a_push_job_that_needs_another_runs_job_takes_the_check_the_merge_line_passed_at_its_commit() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let staged = staged_with(&mut rig, PACKED_FROM_THE_MERGE, &["ci.toml#build"]);
+    let build = check_of(&rig, &staged, "build");
+    as_runner(&mut rig, &Op::Claim { check: build.id }).unwrap();
+    as_runner(&mut rig, &passed(build.id)).unwrap();
+
+    let pack = check_of(&rig, &staged, "pack");
+    assert_eq!(pack.state, CiState::Queued);
+    let asked = Query::Needs { check: pack.id };
+    let needs = match abi::decode::<Reply>(&rig.query(&asked).unwrap()).unwrap() {
+        Reply::Needs { needs, .. } => needs,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        needs,
+        [CiNeed {
+            job: "ci.toml#build".into(),
+            check: Some(build.id)
+        }]
+    );
+}
+
+#[test]
+fn a_job_that_needs_a_check_no_other_run_of_its_commit_passed_is_skipped_saying_so() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(PACKED_FROM_THE_MERGE));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+
+    let pack = check_of(&rig, &tip.to_hex(), "pack");
+    assert_eq!(pack.state, CiState::Skipped);
+    assert_eq!(
+        pack.summary,
+        "needs `ci.toml#build`, which no other run of this commit passed and still keeps"
+    );
+}
+
+const BUILDS_ON_PUSH: &str = r#"
+[on]
+push = ["main"]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+"#;
+
+const PACKS_ON_DISPATCH: &str = r#"
+[on]
+dispatch = ["pack"]
+
+[[jobs]]
+id = "pack"
+runs-on = ["mac"]
+runners = [4]
+needs = ["ci.toml#build"]
+steps = ["pack"]
+"#;
+
+fn builds_and_packs(store: &mut MemoryObjects, parents: &[Oid], time: i64) -> Oid {
+    let builds = blob(store, BUILDS_ON_PUSH.as_bytes());
+    let packs = blob(store, PACKS_ON_DISPATCH.as_bytes());
+    let workflows = directory(
+        store,
+        &[
+            ("ci.toml", Mode::Regular, builds),
+            ("pack.toml", Mode::Regular, packs),
+        ],
+    );
+    let dot_forge = directory(store, &[("workflows", Mode::Directory, workflows)]);
+    let tree = directory(store, &[(".forge", Mode::Directory, dot_forge)]);
+    commit(store, tree, parents, time, "step")
+}
+
+fn built_keeping(rig: &mut Rig, commit: &str, code: &[u8]) -> BlobId {
+    let build = check_of(rig, commit, "build");
+    as_runner(rig, &Op::Claim { check: build.id }).unwrap();
+    let blob = held_blob(&rig.sandbox, "program", code);
+    let files = vec![CiOutput {
+        path: "founding/forge.wasm".into(),
+        blob,
+        size: code.len() as u64,
+    }];
+    as_runner(
+        rig,
+        &Op::Outputs {
+            check: build.id,
+            files,
+        },
+    )
+    .unwrap();
+    as_runner(rig, &passed(build.id)).unwrap();
+    blob
+}
+
+fn forge_holds(rig: &Rig, blob: BlobId) -> usize {
+    rig.sandbox
+        .forge
+        .borrow()
+        .lines
+        .values()
+        .filter(|held| **held == blob)
+        .count()
+}
+
+#[test]
+fn a_need_on_another_run_takes_only_outputs_forge_still_holds_and_holds_them_for_its_own_run() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let first = builds_and_packs(&mut store, &[], TIME as i64);
+    let second = builds_and_packs(&mut store, &[first], TIME as i64 + 1);
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let first_code = built_keeping(&mut rig, &first.to_hex(), b"first");
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+    let second_code = built_keeping(&mut rig, &second.to_hex(), b"second");
+    assert_eq!(forge_holds(&rig, first_code), 0);
+    assert_eq!(forge_holds(&rig, second_code), 1);
+
+    for at in [first, second] {
+        rig.execute(&Op::Dispatch {
+            repo: REPO.into(),
+            event_type: "pack".into(),
+            payload: Vec::new(),
+            at: forge::Revision::Oid(at.to_hex()),
+        })
+        .unwrap();
+    }
+
+    let stale = check_of(&rig, &first.to_hex(), "pack");
+    assert_eq!(stale.state, CiState::Skipped);
+    assert_eq!(
+        stale.summary,
+        "needs `ci.toml#build`, which no other run of this commit passed and still keeps"
+    );
+    assert_eq!(
+        check_of(&rig, &second.to_hex(), "pack").state,
+        CiState::Queued
+    );
+    assert_eq!(forge_holds(&rig, second_code), 2);
+}
+
+#[test]
+fn a_merge_runs_outputs_stay_held_for_its_target_once_it_lands_and_go_once_its_change_closes() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let staged = staged_with_required(&mut rig, &["ci.toml#build"]);
+    let landed = built_keeping(&mut rig, &staged, b"landed");
+    assert_eq!(forge_holds(&rig, landed), 1);
+
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let staged = staged_with_required(&mut rig, &["ci.toml#build", "ci.toml#lint"]);
+    let closed = built_keeping(&mut rig, &staged, b"closed");
+    assert_eq!(forge_holds(&rig, closed), 1);
+    rig.execute(&Op::ChangeClose {
+        repo: REPO.into(),
+        n: 1,
+    })
+    .unwrap();
+    assert_eq!(forge_holds(&rig, closed), 0);
 }
 
 #[test]
@@ -983,6 +1168,60 @@ fn inputs_asked_for(rig: &mut Rig, commit: &str) -> serde_json::Value {
         .map(|body| body["inputs"].clone())
         .find(|inputs| inputs[0]["forge"]["commit"] == commit)
         .unwrap_or_else(|| panic!("no run asked of compute checks out {commit}"))
+}
+
+const KEEPS_CODE_ON_COMPUTE: &str = r#"
+[on]
+push = ["main"]
+
+[[jobs]]
+id = "build"
+runs-on = ["trusted"]
+outputs = "program"
+steps = ["make"]
+
+[[jobs]]
+id = "lint"
+runs-on = ["trusted"]
+steps = ["make lint"]
+"#;
+
+#[test]
+fn a_job_that_names_a_kind_has_compute_keep_its_outputs_as_blobs_of_that_kind() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    with_compute(&mut rig);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let tip = with_workflow(&mut store, &[], Some(KEEPS_CODE_ON_COMPUTE));
+    push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
+    for second in 1..=2 {
+        rig.advance();
+        rig.sandbox.chain.at(rig.height, TIME + second * 1_000);
+    }
+
+    let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
+    let bodies: Vec<serde_json::Value> = asked
+        .into_iter()
+        .map(|(_, _, _, body)| serde_json::from_slice(&body).unwrap())
+        .collect();
+    let keep_of = |job: &str| {
+        let label = format!("/ci/{job}");
+        bodies
+            .iter()
+            .find(|body| {
+                body["label"]
+                    .as_str()
+                    .is_some_and(|named| named.ends_with(&label))
+            })
+            .map(|body| body["keep"].clone())
+    };
+    assert_eq!(
+        keep_of("build"),
+        Some(serde_json::json!({"outputs": "blobs", "kind": "program"}))
+    );
+    assert_eq!(
+        keep_of("lint"),
+        Some(serde_json::json!({"outputs": "blobs"}))
+    );
 }
 
 #[test]

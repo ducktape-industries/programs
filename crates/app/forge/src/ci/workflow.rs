@@ -1,6 +1,6 @@
 //! A workflow file, `.forge/workflows/<name>.toml`: the events that run it (`on.push` branches, a
-//! trailing `*` taking every branch that starts so, `on.change`, `on.dispatch`, `on.trigger`),
-//! its jobs, each one check, and `notify.channel`.
+//! trailing `*` taking every branch that starts so, `on.change`, `on.dispatch`, `on.trigger`), its
+//! jobs, each one check that keeps its `outputs` as a blob kind, and `notify.channel`.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -63,6 +63,7 @@ struct JobFile {
     #[serde(default)]
     needs: Vec<String>,
     runners: Option<Vec<u64>>,
+    outputs: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +97,7 @@ pub(crate) struct Workflow {
     trigger: bool,
     dispatch: Vec<String>,
     pub(crate) jobs: Vec<CiJob>,
+    pub(crate) kinds: BTreeMap<String, String>,
     pub(crate) forge_inputs: Vec<(String, Vec<ForgeInput>)>,
 }
 
@@ -116,6 +118,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     let mut ids = BTreeSet::new();
     let mut jobs = Vec::new();
     let mut forge_inputs = Vec::new();
+    let mut kinds = BTreeMap::new();
     for job in file.jobs {
         if !ids.insert(job.id.clone()) {
             return Err(format!(
@@ -153,6 +156,9 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         if !placed.is_empty() {
             forge_inputs.push((job.id.clone(), placed));
         }
+        if let Some(kind) = job.outputs {
+            kinds.insert(job.id.clone(), kind);
+        }
         jobs.push(CiJob {
             id: job.id,
             runs_on: job.runs_on,
@@ -169,7 +175,21 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         if job.needs.contains(id) {
             return Err(format!("job {id:?} needs itself"));
         }
-        if let Some(unknown) = job.needs.iter().find(|need| !ids.contains(*need)) {
+        let halved = job.needs.iter().find(|need| {
+            need.split_once('#')
+                .is_some_and(|(file, other)| file.is_empty() || other.is_empty())
+        });
+        if let Some(halved) = halved {
+            return Err(format!(
+                "job {id:?} needs {halved:?}: a job of another workflow of this commit is named <file>#<job>"
+            ));
+        }
+        let unknown = job
+            .needs
+            .iter()
+            .filter(|need| !need.contains('#'))
+            .find(|need| !ids.contains(*need));
+        if let Some(unknown) = unknown {
             return Err(format!(
                 "job {id:?} needs {unknown:?}, which is no job of this file"
             ));
@@ -193,6 +213,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         dispatch: file.on.dispatch,
         push: file.on.push,
         jobs,
+        kinds,
         forge_inputs,
     })
 }
@@ -203,7 +224,11 @@ fn looped(jobs: &[CiJob]) -> Vec<String> {
         let ready: Vec<&str> = jobs
             .iter()
             .filter(|job| !taken.contains(job.id.as_str()))
-            .filter(|job| job.needs.iter().all(|need| taken.contains(need.as_str())))
+            .filter(|job| {
+                job.needs
+                    .iter()
+                    .all(|need| need.contains('#') || taken.contains(need.as_str()))
+            })
             .map(|job| job.id.as_str())
             .collect();
         if ready.is_empty() {
