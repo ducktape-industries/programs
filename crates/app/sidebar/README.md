@@ -94,7 +94,7 @@ address of such a program lists no row until the notifier has answered, then the
 it belongs to, and that row carries the notice's dot. Rows of a program `slot.itemed` does not
 name stay as they were written.
 
-The store holds three kinds of key:
+The store holds four kinds of key:
 
 - `open/<hex program>.<hex item>`: an item the user opened or a notice listed, with its title as
   its view, a notice or its program's notifier last gave it, its place and whether it is starred.
@@ -111,24 +111,33 @@ The store holds three kinds of key:
   and moves the point to the end of the page it read, or to the answer's `last` when the page is
   empty, then stands the next page. With no point yet it asks for none and starts at `last`, so a
   first launch takes in only what arrives from then on.
+- `shape/…`: the sidebar's own shape, which every sidebar built anew (an app launch, another
+  network, another account seated) reads back once as it starts: `shape/mode` the way picked below
+  the picker, `shape/held/<hex>` each Workspace folder or entry left unfolded and
+  `shape/node/<hex>` each Resources group or list (the hex of its borsh), `shape/desk-folded` while
+  Desk is folded and `shape/desk-height` the height set for it. Each is written as the user changes
+  it. A kept fold whose folder or entry is gone reads nothing: a level is read only under one that
+  shows. Where the store answers that no `shape/mode` is kept yet (a new account or device, or a
+  sidebar swapped in from code that kept none), the shape the view holds is kept whole; a read the
+  host refuses neither applies nor writes anything.
 The per-device groups this view once kept (`group/` and `in/` keys) are removed as it loads: which
 folder a thing sits in is the network's one Workspace, the hierarchy program, and no title or
 device says it. A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, a row dragged onto another of its section
-taking its place. Its head folds it (kept with the view's state on the device) and, while an
+taking its place. Its head folds it (kept in the store) and, while an
 unstarred row is there, offers Clear. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
 move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
-line and the mode picker, and keeps the height set with the view's state on the device; a column
+line and the mode picker, and keeps the height set in the store; a column
 grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
 Desk draws as many rows as the column fits, and More that many more. With no rows it is not
 drawn. Each row has a star and a ×. Below the picker the view shows
-one of two ways, picked there and kept with the view's state on the device (a state saved with the
-Linear way this view once had reads as Workspace). Each item line of either carries a star that
+one of two ways, picked there and kept in the store (a view state saved with the Linear way this
+view once had reads as Workspace). Each item line of either carries a star that
 pins its item to Desk, or unpins it:
 
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
@@ -138,7 +147,8 @@ pins its item to Desk, or unpins it:
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, More reading that many more, and a row two
   shown levels both hold is drawn only under the one hierarchy read at the later block; folders and
-  entries start folded, and which ones the user unfolded is kept per device. Ungrouped follows:
+  entries start folded, and which ones the user unfolded is kept in the store, per device, network
+  and account. Ungrouped follows:
   each program's own first level (`slot.folder_list`, as Resources reads it), a row showing there
   only once the standing `Where` over the addresses listed names it unfiled and no shown level
   holds it, so a new network is never empty and no row shows twice; an Ungrouped entry something is filed under folds as a filed one does
@@ -164,7 +174,7 @@ pins its item to Desk, or unpins it:
   every line above and below staying as it was; any other opens its own view. An unfolded list
   follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
   rows as the column fits, and More follows that many more. Any number of lists stay unfolded at
-  once; the view keeps which ones with its state, follows each while it shows, and Search offers
+  once; the view keeps which ones in the store, follows each while it shows, and Search offers
   their rows beside the user's rows. A list that fails or whose notifier stops says so at its end.
 
 A thing made from a folder's menu is filed there: when `slot.create` answers `Made`, the view files

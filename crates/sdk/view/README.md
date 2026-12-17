@@ -810,7 +810,10 @@ again), and a mark that a write is in flight is `#[serde(skip)]`. Derive `Defaul
 and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field
-(`src/borsh_bytes.rs`).
+(`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app and nothing else: an app
+launch or another network starts the view from `new`, so what must outlive the instance (a fold, a
+way picked, a size set) goes in the store, read in `attach` and written as it changes (Keeping
+things on the device).
 
 ## Child entities
 

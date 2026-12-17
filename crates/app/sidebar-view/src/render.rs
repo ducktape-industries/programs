@@ -256,13 +256,14 @@ impl Sidebar {
             let span = self.desk_span(room);
             design::Held::before(span.from, span.least, span.most)
         });
+        let store = cx.store();
         design::edge(
             "sidebar-desk-edge",
             "Resize Desk",
             held,
             theme,
             cx,
-            move |view, moved| view.size_desk(room, moved),
+            move |view, moved| view.size_desk(room, moved, &store),
         )
         .flex_none()
         .flex()

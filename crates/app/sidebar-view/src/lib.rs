@@ -5,6 +5,7 @@ mod model;
 mod notifier;
 mod render;
 mod resources;
+mod shape;
 #[cfg(test)]
 mod tests;
 mod workspace;
@@ -15,7 +16,7 @@ view::export_notifier!(SidebarNotices);
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
-use borsh::BorshDeserialize;
+use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
@@ -32,6 +33,7 @@ use view::{Point, Task, TextField};
 
 use model::{ARRIVED, Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
 use resources::{Line, Mark};
+use shape::{Read, Shape};
 use workspace::{Held, Holder, Landing};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -155,7 +157,18 @@ const DESK: &str = "sidebar-desk";
 const DESK_SHARE: f32 = 0.5;
 const MENU: &str = "sidebar-menu";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
 pub(crate) enum Mode {
     #[default]
     #[serde(alias = "Linear")]
@@ -168,7 +181,18 @@ impl Mode {
 }
 
 /// What unfolds in Resources: a rail group, or a program's list.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
 pub(crate) enum Node {
     Shelf(String),
     Level(Level),
@@ -432,6 +456,7 @@ impl Sidebar {
         self.signer = Some(signer);
         if moved {
             self.loaded = false;
+            self.shaped(Shape::default(), cx);
             self.read_store(cx);
         }
     }
@@ -441,6 +466,7 @@ impl Sidebar {
         let read = self.reads;
         let store = cx.store();
         cx.spawn(async move |this, cx| {
+            let shape = Shape::read(&store).await;
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
             let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
@@ -452,6 +478,11 @@ impl Sidebar {
             let _ = this.update(cx, |view, cx| {
                 if view.reads != read {
                     return;
+                }
+                match shape {
+                    Read::Kept(shape) => view.shaped(shape, cx),
+                    Read::Nothing => view.shape().keep(&store),
+                    Read::Refused => {}
                 }
                 view.rows.open = open;
                 view.rows.handled = handled;
@@ -659,6 +690,7 @@ impl Sidebar {
 
     fn fold_desk(&mut self, cx: &mut Context<Self>) {
         self.desk_folded = !self.desk_folded;
+        shape::keep_desk_folded(&cx.store(), self.desk_folded);
         cx.notify();
     }
 
@@ -682,9 +714,11 @@ impl Sidebar {
         }
     }
 
-    fn size_desk(&mut self, room: DeskRoom, moved: f32) {
+    fn size_desk(&mut self, room: DeskRoom, moved: f32, store: &Store) {
         let span = self.desk_span(room);
-        self.desk_height = Some((span.from + moved).min(span.most).max(span.least));
+        let height = (span.from + moved).min(span.most).max(span.least);
+        self.desk_height = Some(height);
+        shape::keep_desk_height(store, height);
     }
 
     fn opened(&mut self, opened: SlotShowing, cx: &mut Context<Self>) {
@@ -897,6 +931,7 @@ impl Sidebar {
             return;
         }
         (self.mode, self.picked, self.menu, self.drag) = (mode, None, None, None);
+        shape::keep_mode(&cx.store(), mode);
         self.follow_unfolded(cx);
         self.follow_workspace(cx);
         cx.notify();
@@ -985,20 +1020,8 @@ impl Sidebar {
 
     fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
         let opened = match self.mode {
-            Mode::Workspace => self.held_of(spot).map(|holder| {
-                let opened = self.opened.insert(holder);
-                if opened {
-                    self.follow_workspace(cx);
-                }
-                opened
-            }),
-            Mode::Resources => self.node_of(spot).map(|node| {
-                let opened = self.unfolded.insert(node);
-                if opened {
-                    self.follow_unfolded(cx);
-                }
-                opened
-            }),
+            Mode::Workspace => (self.held_of(spot)).map(|holder| self.fold_held(holder, true, cx)),
+            Mode::Resources => (self.node_of(spot)).map(|node| self.fold_node(node, true, cx)),
         };
         if opened == Some(false) {
             let inside = next.filter(|next| self.parent_spot(next).as_ref() == Some(spot));
@@ -1012,16 +1035,10 @@ impl Sidebar {
         let closed = match self.mode {
             Mode::Workspace => (self.held_of(spot))
                 .filter(|holder| self.opened.contains(holder))
-                .map(|holder| {
-                    self.opened.remove(&holder);
-                    self.follow_workspace(cx);
-                }),
+                .map(|holder| self.fold_held(holder, false, cx)),
             Mode::Resources => (self.node_of(spot))
                 .filter(|node| self.unfolded.contains(node))
-                .map(|node| {
-                    self.unfolded.remove(&node);
-                    self.follow_unfolded(cx);
-                }),
+                .map(|node| self.fold_node(node, false, cx)),
         };
         let parent = closed.is_none().then(|| self.parent_spot(spot)).flatten();
         if let Some(parent) = parent {
@@ -1109,7 +1126,7 @@ impl Sidebar {
         match (offer, menu.folder) {
             (Offer::NewFolder, parent) => {
                 if let Some(parent) = parent {
-                    self.opened.insert(Holder::Folder(parent));
+                    self.fold_held(Holder::Folder(parent), true, cx);
                 }
                 if self.mode != Mode::Workspace {
                     self.pick_mode(0, cx);
@@ -1132,7 +1149,7 @@ impl Sidebar {
                 self.start_naming(Naming::Describe(folder), said, window, cx);
             }
             (Offer::Delete, Some(folder)) => {
-                self.opened.remove(&Holder::Folder(folder));
+                self.fold_held(Holder::Folder(folder), false, cx);
                 self.send_op(hierarchy::Op::DeleteFolder { folder }, cx);
                 window.focus(LIST);
             }
@@ -1346,11 +1363,39 @@ impl Sidebar {
     }
 
     fn toggle(&mut self, node: Node, cx: &mut Context<Self>) {
-        if !self.unfolded.remove(&node) {
-            self.unfolded.insert(node);
-        }
-        self.follow_unfolded(cx);
+        let unfolded = !self.unfolded.contains(&node);
+        self.fold_node(node, unfolded, cx);
         cx.notify();
+    }
+
+    fn fold_node(&mut self, node: Node, unfolded: bool, cx: &mut Context<Self>) -> bool {
+        let changed = match unfolded {
+            true => self.unfolded.insert(node.clone()),
+            false => self.unfolded.remove(&node),
+        };
+        if changed {
+            shape::keep_node(&cx.store(), &node, unfolded);
+            self.follow_unfolded(cx);
+        }
+        changed
+    }
+
+    fn shaped(&mut self, shape: Shape, cx: &mut Context<Self>) {
+        (self.mode, self.opened, self.unfolded) = (shape.mode, shape.opened, shape.unfolded);
+        (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
+        self.follow_unfolded(cx);
+        self.follow_workspace(cx);
+        cx.notify();
+    }
+
+    fn shape(&self) -> Shape {
+        Shape {
+            mode: self.mode,
+            opened: self.opened.clone(),
+            unfolded: self.unfolded.clone(),
+            desk_folded: self.desk_folded,
+            desk_height: self.desk_height,
+        }
     }
 
     fn parent_spot(&self, spot: &Spot) -> Option<Spot> {

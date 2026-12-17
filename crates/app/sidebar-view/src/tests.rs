@@ -11,9 +11,9 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 use view::wire::manifest::Manifest;
 
-use crate::Sidebar;
 use crate::model::{OpenItem, Rows, Writes, open_key, pushed_key};
 use crate::workspace::Holder;
+use crate::{Mode, Node, Sidebar};
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
@@ -2545,4 +2545,223 @@ fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
     let kept = |item: &str| cx.host().kept::<OpenItem>(&open_key("pages", item));
     assert_eq!(kept("7/2"), None);
     assert!(kept("7").is_some());
+}
+
+fn workspace_host(cx: &TestAppContext, tree: &Rc<Tree>) {
+    shared(cx, tree);
+    let _ = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Asked<Programs>>();
+}
+
+fn on_the_same_device(before: &TestAppContext, tree: &Rc<Tree>) -> TestAppContext {
+    let cx = TestAppContext::new();
+    cx.host().share_store(&before.host());
+    workspace_host(&cx, tree);
+    cx
+}
+
+#[test]
+fn the_folds_left_open_come_back_when_the_sidebar_is_built_again() {
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), folder(2, "infra"));
+    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
+    let mut first = TestAppContext::new();
+    workspace_host(&first, &tree);
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    first.simulate_click("folder-1");
+    first.run_until_parked();
+    first.simulate_click("folder-2");
+    first.run_until_parked();
+    assert!(first.find("filed-chat/infra").is_some());
+
+    let mut again = on_the_same_device(&first, &tree);
+    again.open::<Sidebar>();
+    again.run_until_parked();
+    assert!(
+        again.find("filed-chat/infra").is_some(),
+        "a sidebar built again on the device unfolds every folder left unfolded"
+    );
+
+    again.simulate_click("folder-2");
+    again.run_until_parked();
+    let mut third = on_the_same_device(&again, &tree);
+    third.open::<Sidebar>();
+    third.run_until_parked();
+    assert!(
+        third.find("folder-2").is_some(),
+        "the folder above stays unfolded"
+    );
+    assert!(
+        third.find("filed-chat/infra").is_none(),
+        "and the one folded since stays folded"
+    );
+}
+
+#[test]
+fn a_fold_kept_for_a_folder_gone_since_reads_nothing() {
+    let then = Rc::new(Tree::default());
+    then.put(Parent::Top, folder(1, "tf"));
+    then.put(Parent::Top, folder(9, "old"));
+    let mut first = TestAppContext::new();
+    workspace_host(&first, &then);
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    first.simulate_click("folder-9");
+    first.simulate_click("folder-1");
+    first.run_until_parked();
+
+    let now = Rc::new(Tree::default());
+    now.put(Parent::Top, folder(1, "tf"));
+    let mut again = on_the_same_device(&first, &now);
+    let view = again.open::<Sidebar>();
+    again.run_until_parked();
+    let read = |holder: Holder| view.read(|sidebar| sidebar.levels.contains_key(&holder));
+    assert!(read(Holder::Folder(1)), "the folder still there unfolds");
+    assert!(
+        !read(Holder::Folder(9)),
+        "a folder no level shows is never read"
+    );
+}
+
+#[test]
+fn the_way_picked_and_the_lists_unfolded_come_back_when_the_sidebar_is_built_again() {
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+    let tree = Rc::new(Tree::default());
+    let mut first = TestAppContext::new();
+    workspace_host(&first, &tree);
+    let rail = first.host().stream::<WatchSlotRail>();
+    let listed = first.host().stream::<WatchSlotListed>();
+    let by_level = first.host().stream::<WatchSlotFolderListed>();
+    let _levels = first.host().stream::<SlotFolderList>();
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    first.run_until_parked();
+    first.simulate_click("mode-resources");
+    first.run_until_parked();
+    first.simulate_click("program-chat");
+    first.run_until_parked();
+
+    let mut again = on_the_same_device(&first, &tree);
+    let rail = again.host().stream::<WatchSlotRail>();
+    let listed = again.host().stream::<WatchSlotListed>();
+    let by_level = again.host().stream::<WatchSlotFolderListed>();
+    let _levels = again.host().stream::<SlotFolderList>();
+    let view = again.open::<Sidebar>();
+    again.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    again.run_until_parked();
+    assert!(
+        again.find("program-chat").is_some(),
+        "Resources shows again"
+    );
+    let chat_list = Node::Level(("chat".to_owned(), None));
+    assert!(view.read(|sidebar| sidebar.mode == Mode::Resources));
+    assert!(view.read(|sidebar| sidebar.unfolded.contains(&chat_list)));
+    assert_eq!(
+        levels_asked(&again).last(),
+        Some(&("chat".to_owned(), None)),
+        "and chat's list is followed again"
+    );
+}
+
+#[test]
+fn desks_fold_and_height_come_back_when_the_sidebar_is_built_again() {
+    use view::methods::{HostSession, Session};
+    let tree = Rc::new(Tree::default());
+    let mut first = TestAppContext::new();
+    first.simulate_resize(300., 800.);
+    let session = first.host().stream::<HostSession>();
+    let openings = first.host().stream::<WatchSlotShowing>();
+    workspace_host(&first, &tree);
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    first.run_until_parked();
+    openings.send(opened(0, "programs", "a", "Roster"));
+    first.run_until_parked();
+    first.simulate_click(&format!("star-{}", open_key("programs", "a")));
+    first.run_until_parked();
+    first.simulate_bounds("sidebar-desk-drawn", (0., 0.), (300., 300.));
+    first.simulate_bounds("sidebar-desk-head-drawn", (0., 8.), (300., 28.));
+    first.simulate_bounds("sidebar-modes-drawn", (0., 308.), (300., 40.));
+    first.simulate_drag("sidebar-desk-edge", 0., -100.);
+    first.run_until_parked();
+    first.simulate_click("desk-fold");
+    first.run_until_parked();
+
+    let mut again = on_the_same_device(&first, &tree);
+    let view = again.open::<Sidebar>();
+    again.run_until_parked();
+    assert_eq!(
+        view.read(|sidebar| (sidebar.desk_folded, sidebar.desk_height)),
+        (true, Some(200.)),
+        "Desk comes back folded, at the height set"
+    );
+}
+
+#[test]
+fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    let mut first = TestAppContext::new();
+    workspace_host(&first, &tree);
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    first.simulate_click("folder-1");
+    first.run_until_parked();
+    let state = first.snapshot().expect("the sidebar's state");
+
+    let mut swapped = TestAppContext::new();
+    workspace_host(&swapped, &tree);
+    swapped
+        .restore::<Sidebar>(&state)
+        .expect("the state restores");
+    swapped.run_until_parked();
+    assert!(
+        swapped.find("filed-chat/infra").is_some(),
+        "a store holding no shape yet leaves the folds the view holds"
+    );
+
+    let mut again = on_the_same_device(&swapped, &tree);
+    again.open::<Sidebar>();
+    again.run_until_parked();
+    assert!(
+        again.find("filed-chat/infra").is_some(),
+        "and keeps them, so the next sidebar built unfolds them"
+    );
+}
+
+#[test]
+fn a_shape_the_store_could_not_read_is_neither_applied_nor_written_over() {
+    use view::methods::StoreGet;
+    let tree = Rc::new(Tree::default());
+    let mut first = TestAppContext::new();
+    workspace_host(&first, &tree);
+    first.open::<Sidebar>();
+    first.run_until_parked();
+    first.simulate_click("mode-resources");
+    first.run_until_parked();
+
+    let mut again = on_the_same_device(&first, &tree);
+    again
+        .host()
+        .refuse::<StoreGet>(view::methods::refusal::UNKNOWN_REQUEST, "no store");
+    again.open::<Sidebar>();
+    again.run_until_parked();
+    assert_eq!(
+        again.host().kept::<Mode>("shape/mode"),
+        Some(Mode::Resources),
+        "a refused read keeps the stored way as it was"
+    );
 }

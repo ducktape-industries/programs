@@ -5,17 +5,29 @@
 //! folders are made and kept here, and what hierarchy refuses shows until it is pressed.
 use std::collections::{BTreeMap, BTreeSet};
 
+use borsh::{BorshDeserialize, BorshSerialize};
 use hierarchy::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
 use view::methods::{FolderRow, Submit};
 use view::prelude::*;
 
 use crate::resources::{Line, Mark};
-use crate::{FoldState, Holding, LOADING, MORE, Mode, Sidebar};
+use crate::{FoldState, Holding, LOADING, MORE, Mode, Sidebar, shape};
 
 /// What a level sits under: the top, a folder or an entry, as hierarchy's `Parent`, ordered so the
 /// sidebar keys its levels and unfolded rows by it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
 pub(crate) enum Holder {
     Top,
     Folder(u64),
@@ -266,11 +278,26 @@ impl Sidebar {
     }
 
     pub(crate) fn toggle_held(&mut self, holder: Holder, cx: &mut Context<Self>) {
-        if !self.opened.remove(&holder) {
-            self.opened.insert(holder);
-        }
-        self.follow_workspace(cx);
+        let unfolded = !self.opened.contains(&holder);
+        self.fold_held(holder, unfolded, cx);
         cx.notify();
+    }
+
+    pub(crate) fn fold_held(
+        &mut self,
+        holder: Holder,
+        unfolded: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let changed = match unfolded {
+            true => self.opened.insert(holder.clone()),
+            false => self.opened.remove(&holder),
+        };
+        if changed {
+            shape::keep_held(&cx.store(), &holder, unfolded);
+            self.follow_workspace(cx);
+        }
+        changed
     }
 
     fn unfiled_ask(&self, program: &str) -> Option<hierarchy::ask::Where> {
