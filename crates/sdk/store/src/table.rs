@@ -403,6 +403,10 @@ impl<T: Row> Item<T> {
         ctx.set_with(self.key.as_bytes().to_vec(), abi::encode(value), T::KIND);
     }
 
+    pub fn remove(&self, ctx: &ExecCtx) {
+        ctx.delete(self.key());
+    }
+
     /// Reads the value (or its default), lets `change` alter it, stores and returns it.
     pub fn update(
         &self,

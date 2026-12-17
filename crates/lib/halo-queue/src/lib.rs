@@ -762,6 +762,10 @@ pub fn placed_queued(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<V
         .collect())
 }
 
+pub fn queued_rows() -> Vec<u8> {
+    QUEUED.prefix_of(&()).start
+}
+
 pub fn waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> {
     Ok(QUEUED.get(ctx, &id)?.map(|waiting| waiting.queued))
 }

@@ -1,12 +1,13 @@
-//! Compute's placed code: as it reads its slot's terms it has compute hand its queue out; it runs each
-//! run compute hands this node confined, beating and sending what it kept; a load waits on the runs
+//! Compute's placed code: it claims the queued runs its node takes, the next once it reported on every
+//! run it holds; it runs each run confined, beating and sending what it kept; a load waits on the runs
 //! an earlier load left that the halo holds, starts the never started, requeues the lost ones.
+mod claiming;
 mod inputs;
 mod ran;
 
 use abi::role::halo::{Event, LAND, MAX_PAGE, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
-use compute::{Call, End, LostRuns, Offer, Op, PageRequest};
+use compute::{Call, End, LostRuns, Offer, Op};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 pub const RESTARTED: &str =
@@ -63,19 +64,6 @@ pub(crate) async fn process<T: BorshDeserialize>(ctx: &Ctx, ask: &ProcessAsk) ->
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
-async fn hand_out_the_queue(ctx: &Ctx) -> Result<(), Error> {
-    let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let answer = land(ctx, &Op::HandOut { page }).await?;
-        let next: Option<Vec<u8>> = abi::decode(&answer).map_err(program::kernel::error_from)?;
-        let Some(next) = next else {
-            return Ok(());
-        };
-        after = Some(next);
-    }
-}
-
 async fn cut(ctx: &Ctx, row: Call, reason: String) -> Result<(), Error> {
     let end = Op::End {
         id: row.id,
@@ -121,9 +109,12 @@ impl Awaiting for ComputeHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
+                let claims = claiming::following(&ctx.env().program, &node);
+                halo_queue::placed_follow(&ctx, &claims).await?;
                 halo_queue::placed_follow_placements(&ctx).await
             }
-            event if halo_queue::terms_read(&event) => hand_out_the_queue(&ctx).await,
+            event if halo_queue::terms_read(&event) => claiming::claimed(&ctx, &node).await,
+            event if claiming::moved(&event) => claiming::claimed(&ctx, &node).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
                 let holding = || halo_queue::nodes_holding(&ctx);

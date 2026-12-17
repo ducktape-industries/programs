@@ -1,5 +1,5 @@
 //! The compute extension on a MockChain: an offer by the node's owner alone, each run an agent's
-//! caller asks handed to the next covering node in turn, its beats and kept end reaching the caller
+//! caller asks claimed by a covering node once it reported on what it holds, its beats and kept end reaching the caller
 //! (files absent here, so the end says nothing was kept), and a cancel.
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
@@ -294,6 +294,7 @@ fn run_asking(
         before,
         "a run parks until it ends: {answers:?}"
     );
+    settle(chain);
 }
 
 fn handed(chain: &MockChain, id: u64) -> Option<[u8; 32]> {
@@ -303,14 +304,29 @@ fn handed(chain: &MockChain, id: u64) -> Option<[u8; 32]> {
     }
 }
 
-fn hand_out(chain: &MockChain) -> Option<Vec<u8>> {
-    let op = Op::HandOut {
+fn claimable(chain: &MockChain, node: [u8; 32]) -> Vec<u64> {
+    let asked = Query::Claimable {
+        node: node.to_vec(),
         page: PageRequest::first(10),
     };
-    let next = chain
-        .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op)
-        .unwrap();
-    abi::decode(&next).unwrap()
+    let Reply::Claimable(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Claimable answers a page")
+    };
+    page.items
+}
+
+fn claim(chain: &MockChain, node: [u8; 32], ids: Vec<u64>) -> Result<Option<u64>, Error> {
+    let took = chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { ids })?;
+    Ok(abi::decode(&took).unwrap())
+}
+
+fn settle(chain: &MockChain) {
+    for node in [NODE, RESERVED] {
+        let ids = claimable(chain, node);
+        if !ids.is_empty() {
+            claim(chain, node, ids).unwrap();
+        }
+    }
 }
 
 fn state(chain: &MockChain, id: u64) -> Option<State> {
@@ -341,11 +357,10 @@ fn heard_names(chain: &MockChain) -> Vec<String> {
 fn ends_heard(chain: &MockChain) -> Vec<(u64, String)> {
     let (_, heard) = caller(chain);
     let mut ends: Vec<(u64, String)> = (heard.iter())
-        .filter(|event| data(event).0 != "note")
-        .map(|event| {
+        .filter_map(|event| {
             let (name, said) = data(event);
-            assert_eq!(name, "ended", "each closed run says ended: {said}");
-            (event.id, said["outcome"].as_str().unwrap().to_owned())
+            let ended = name == "ended";
+            ended.then(|| (event.id, said["outcome"].as_str().unwrap().to_owned()))
         })
         .collect();
     ends.sort();
@@ -412,8 +427,7 @@ fn an_offer_withdrawn_before_migrate_stays_withdrawn() {
 }
 
 #[test]
-fn a_run_goes_at_once_to_a_node_whose_slot_takes_it_whatever_it_holds_and_its_beats_and_end_reach_the_caller()
- {
+fn a_run_goes_to_a_node_whose_slot_takes_it_and_its_beats_and_end_reach_the_caller() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], true))).unwrap();
@@ -433,10 +447,9 @@ fn a_run_goes_at_once_to_a_node_whose_slot_takes_it_whatever_it_holds_and_its_be
     run(&chain, agent, &["host=b"]);
     assert_eq!(handed(&chain, 2), Some(RESERVED));
     run(&chain, agent, &[]);
-    assert_eq!(
-        handed(&chain, 3),
-        Some(NODE),
-        "no count holds a second run back"
+    assert!(
+        matches!(state(&chain, 3), Some(State::Queued(_))),
+        "a node takes no next run while it owes a word on one it holds"
     );
     chain.at(2, 0);
     let beat = Event {
@@ -757,116 +770,104 @@ fn compute_keeps_for_any_run_where_the_folders_list_names_compute() {
 }
 
 #[test]
-fn compute_hands_each_run_to_the_next_node_in_turn_whose_slot_takes_it() {
+fn a_node_takes_its_next_run_only_once_it_reported_on_every_run_it_holds() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
-    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], false))).unwrap();
-    for _ in 1..=4 {
-        run(&chain, agent, &[]);
-    }
-    let turns: Vec<Option<[u8; 32]>> = (1..=4).map(|id| handed(&chain, id)).collect();
-    assert_eq!(
-        turns,
-        [Some(NODE), Some(RESERVED), Some(NODE), Some(RESERVED)]
+    run(&chain, agent, &[]);
+    run(&chain, agent, &[]);
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    assert!(
+        matches!(state(&chain, 2), Some(State::Queued(_))),
+        "a node takes no next run while it owes a word on one it holds"
     );
-    chain.at(2, 0);
+    assert_eq!(claimable(&chain, NODE), Vec::<u64>::new());
+    assert_eq!(claim(&chain, NODE, vec![2]).unwrap(), None);
+    let reported = Op::Reported { id: 1 };
+    let stranger = chain
+        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &reported)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    from_the_node(&chain, &reported).unwrap();
+    assert_eq!(claimable(&chain, NODE), vec![2]);
+    assert_eq!(claim(&chain, NODE, vec![2]).unwrap(), Some(2));
+    assert_eq!(handed(&chain, 2), Some(NODE));
     let requeue = Op::Requeue {
-        id: 4,
+        id: 2,
         why: "the halo restarted while this run ran".into(),
     };
-    chain
-        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &requeue)
-        .unwrap();
+    from_the_node(&chain, &requeue).unwrap();
     assert_eq!(
-        handed(&chain, 4),
-        Some(NODE),
-        "a lost run goes to the next node in turn"
-    );
-    run(&chain, agent, &["host=b"]);
-    assert_eq!(
-        handed(&chain, 5),
-        Some(RESERVED),
-        "the one node that takes a run takes it out of turn"
-    );
-    run(&chain, agent, &[]);
-    assert_eq!(
-        handed(&chain, 6),
-        Some(NODE),
-        "the turn goes on after the node the last run went to"
-    );
-    run(&chain, agent, &["host=c"]);
-    assert!(matches!(state(&chain, 7), Some(State::Queued(_))));
-    assert_eq!(hand_out(&chain), None);
-    assert!(matches!(state(&chain, 7), Some(State::Queued(_))));
-    ruled(&chain, &RESERVED, offer(&["host=b", "host=c"], false).terms);
-    assert_eq!(hand_out(&chain), None);
-    assert_eq!(handed(&chain, 7), Some(RESERVED));
-    run(&chain, agent, &["host=d"]);
-    assert!(matches!(state(&chain, 8), Some(State::Queued(_))));
-    offered(
-        &chain,
-        OWNER_KEY,
-        NODE,
-        Some(offer(&["host=a", "host=d"], false)),
-    )
-    .unwrap();
-    assert_eq!(
-        handed(&chain, 8),
-        Some(NODE),
-        "an offer hands out what its node takes"
-    );
-    run(&chain, agent, &["host=e"]);
-    ruled(&chain, &NODE, offer(&["host=e"], false).terms);
-    assert_eq!(hand_out(&chain), None);
-    assert_eq!(
-        handed(&chain, 9),
-        Some(NODE),
-        "a hand-out after a terms change hands a run to the node that now takes it"
-    );
-    offered(&chain, OWNER_KEY, NODE, None).unwrap();
-    run(&chain, agent, &[]);
-    run(&chain, agent, &[]);
-    assert_eq!(
-        [handed(&chain, 10), handed(&chain, 11)],
-        [Some(RESERVED), Some(RESERVED)],
-        "a node whose offer was withdrawn is out of the turn"
+        claimable(&chain, NODE),
+        vec![2],
+        "a run its node gave back is that node's word on it"
     );
 }
 
 #[test]
-fn the_turn_passes_over_a_node_whose_offer_holds_no_toolchain_the_run_names() {
+fn a_node_that_stops_holds_one_run_and_the_queue_goes_to_the_nodes_that_work() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], false))).unwrap();
+    for _ in 1..=3 {
+        run(&chain, agent, &[]);
+    }
+    assert_eq!(
+        [handed(&chain, 1), handed(&chain, 2), handed(&chain, 3)],
+        [Some(NODE), Some(RESERVED), None]
+    );
+    chain.at(2, 0);
+    let beaten = Op::Events(vec![beat(2, 0)]);
+    chain
+        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &beaten)
+        .unwrap();
+    settle(&chain);
+    assert_eq!(
+        handed(&chain, 3),
+        Some(RESERVED),
+        "the node that reported takes the next run, the silent one nothing more"
+    );
+}
+
+#[test]
+fn a_claim_takes_the_first_run_its_node_takes_and_passes_over_the_rest() {
+    let World { chain, agent } = world();
+    run(&chain, agent, &["host=z"]);
+    run(&chain, agent, &[]);
+    let unoffered = claim(&chain, NODE, vec![1, 2]).unwrap_err();
+    assert_eq!(unoffered.code, code::NOT_FOUND);
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    assert_eq!(claimable(&chain, NODE), vec![2]);
+    assert_eq!(claim(&chain, NODE, vec![1, 2]).unwrap(), Some(2));
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+    let too_many = vec![1; abi::role::halo::MAX_PAGE as usize + 1];
+    let refused = claim(&chain, RESERVED, too_many).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn a_node_takes_only_the_runs_whose_toolchain_its_offer_holds() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     let mut with_node = offer(&["host=b"], false);
     (with_node.offer.toolchains).push(("node-26".into(), "/opt/node".into()));
     offered(&chain, OTHER_KEY, RESERVED, Some(with_node)).unwrap();
     let node_26 = br#"{"toolchain":"node-26","command":["true"]}"#;
-    let rust = br#"{"toolchain":"rust-1.96.1","command":["true"]}"#;
-    run_asking(&chain, agent, node_26, &[], None, None);
     run_asking(&chain, agent, node_26, &[], None, None);
     assert_eq!(
-        [handed(&chain, 1), handed(&chain, 2)],
-        [Some(RESERVED), Some(RESERVED)],
+        handed(&chain, 1),
+        Some(RESERVED),
         "a run naming a toolchain goes only to a node whose offer holds it"
     );
-    run_asking(&chain, agent, rust, &[], None, None);
-    run(&chain, agent, &[]);
-    assert_eq!(
-        [handed(&chain, 3), handed(&chain, 4)],
-        [Some(NODE), Some(RESERVED)],
-        "a run naming a toolchain both hold, or none, takes its turn"
-    );
     run_asking(&chain, agent, node_26, &["host=a"], None, None);
-    assert!(matches!(state(&chain, 5), Some(State::Queued(_))));
-    assert_eq!(hand_out(&chain), None);
-    assert!(matches!(state(&chain, 5), Some(State::Queued(_))));
+    assert!(claimable(&chain, NODE).is_empty());
     let mut now_with_node = offer(&["host=a"], false);
     (now_with_node.offer.toolchains).push(("node-26".into(), "/opt/node".into()));
     offered(&chain, OWNER_KEY, NODE, Some(now_with_node)).unwrap();
+    settle(&chain);
     assert_eq!(
-        handed(&chain, 5),
+        handed(&chain, 2),
         Some(NODE),
-        "an offer that comes to hold the toolchain hands the run out"
+        "an offer that comes to hold the toolchain lets its node take the run"
     );
 }
 
@@ -897,7 +898,7 @@ fn a_run_naming_a_toolchain_no_offer_holds_is_refused_at_once_and_one_no_slot_ta
 }
 
 #[test]
-fn the_retired_claim_evict_and_claimable_tags_read_as_nothing() {
+fn the_retired_tags_read_as_nothing_and_claim_and_claimable_take_new_ones() {
     let mut claim = abi::encode(&Op::Cancel { id: 1 });
     claim[0] = 3;
     assert!(Op::try_from_slice(&claim).is_err());
@@ -914,10 +915,16 @@ fn the_retired_claim_evict_and_claimable_tags_read_as_nothing() {
     let mut claimable_reply = abi::encode(&Reply::Run(None));
     claimable_reply[0] = 2;
     assert!(Reply::try_from_slice(&claimable_reply).is_err());
-    let handing = Op::HandOut {
+    let mut handing = abi::encode(&Op::Cancel { id: 1 });
+    handing[0] = 11;
+    assert!(Op::try_from_slice(&handing).is_err());
+    assert_eq!(abi::encode(&Op::Claim { ids: Vec::new() })[0], 15);
+    assert_eq!(abi::encode(&Op::Reported { id: 1 })[0], 16);
+    let claimable_now = Query::Claimable {
+        node: NODE.to_vec(),
         page: PageRequest::first(1),
     };
-    assert_eq!(abi::encode(&handing)[0], 11);
+    assert_eq!(abi::encode(&claimable_now)[0], 9);
     assert_eq!(abi::encode(&pending)[0], 3);
     assert_eq!(abi::encode(&Reply::Run(None))[0], 4);
 }
@@ -950,10 +957,11 @@ fn a_run_its_node_lost_is_handed_out_again_each_time_reruns_from_its_start_and_e
     chain
         .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &requeue)
         .unwrap();
+    settle(&chain);
     assert_eq!(
         handed(&chain, 1),
         Some(NODE),
-        "the one node in turn takes it again"
+        "the node that gave it back takes it again from the queue"
     );
     let (answers, heard) = caller(&chain);
     assert!(answers.is_empty(), "the call stays open");
@@ -974,6 +982,7 @@ fn a_run_its_node_lost_is_handed_out_again_each_time_reruns_from_its_start_and_e
     chain
         .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &requeue)
         .expect("a run goes back each time its node loses it");
+    settle(&chain);
     assert_eq!(handed(&chain, 1), Some(NODE));
     ask(&chain, agent, Op::Cancel { id: 1 });
     chain.at(4, 0);
@@ -1028,6 +1037,7 @@ fn a_run_its_node_cuts_or_loses_tells_its_caller_ended_errored_after_its_beats_t
     run(&chain, agent, &[]);
     chain.at(2, 0);
     from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    settle(&chain);
     let cut = Op::End {
         id: 1,
         events: 1,
@@ -1112,6 +1122,8 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_can
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&chain, agent, &[]);
+    chain.at(2, 0);
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
     run(&chain, agent, &[]);
     assert_eq!(handed(&chain, 1), Some(NODE));
     assert_eq!(handed(&chain, 2), Some(NODE));
@@ -1135,7 +1147,7 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_can
     assert_eq!(answered(&chain), LostRuns::Back { left: false });
     assert!(
         matches!(state(&chain, 1), Some(State::Queued(_))),
-        "no node in turn takes it, so it waits queued"
+        "no node takes it, so it waits queued"
     );
     assert!(state(&chain, 2).is_none(), "a run being cancelled ends");
     let (answers, heard) = caller(&chain);
@@ -1168,8 +1180,9 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_can
 fn lost_sends_back_a_page_at_a_time_and_says_while_runs_are_left() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
-    for _ in 0..3 {
+    for id in 1..=3 {
         run(&chain, agent, &[]);
+        from_the_node(&chain, &Op::Events(vec![beat(id, 0)])).unwrap();
     }
     unplaced(&chain, &NODE);
     let lost = Op::Lost {
@@ -1212,8 +1225,9 @@ fn a_cancelled_run_tells_its_caller_ended_cancelled_however_it_closes() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run_waiting(&chain, agent, &["host=z"], Some(3), None);
-    for _ in 2..=4 {
+    for id in 2..=4 {
         run_waiting(&chain, agent, &[], Some(3), None);
+        from_the_node(&chain, &Op::Events(vec![beat(id, 0)])).unwrap();
     }
     for id in 1..=4 {
         ask(&chain, agent, Op::Cancel { id });

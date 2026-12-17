@@ -48,3 +48,10 @@ pub(crate) fn run() -> Query {
 pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }
+
+pub(crate) fn claimable() -> Query {
+    Query::Claimable {
+        node: NODE.to_vec(),
+        page: page(),
+    }
+}

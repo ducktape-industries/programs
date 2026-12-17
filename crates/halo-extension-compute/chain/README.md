@@ -1,9 +1,13 @@
 # compute
 
 compute runs confined builds and tests on the computers their owners offer. A run is a command
-with its inputs; compute hands it to the next offering node in turn whose compute slot's terms
-take its want and whose offer holds the toolchain it names, and the run's log and out are kept in
-files under the folder it names. A network starts with no node running compute: a computer is
+with its inputs; it waits in one queue until a node whose compute slot's
+terms take its want and whose offer holds the toolchain it names claims it, and the run's log and
+out are kept in files under the folder it names. A node's placed code claims its next run only
+once it has reported on every run it holds (`reported`, sent as it takes the run up, or any
+event, end or requeue of it), so a node that stops
+working holds at most one run it never spoke of and the queue goes to the nodes that work
+(`Claimable` names the runs a node takes now). A network starts with no node running compute: a computer is
 attached when someone asks for it, as below.
 
 ## Attach a computer
@@ -69,8 +73,10 @@ id as the programs roster names it, the one this guide was read under.
 - `run`: any account, as itself; a program that has an account of its own, as that account.
 - `offer`: the node's owner.
 - `cancel`: the account the run is for, or the program it was asked through.
-- `events`, `end`, `kept_files`, `requeue`: the node the run is handed to, by its own key.
+- `events`, `end`, `kept_files`, `requeue`, `reported`: the node the run is handed to, by its own
+  key.
+- `claim`: a node compute is placed on whose owner offers it, by its own key.
 - `expire`: compute's own scheduled run for that run.
-- `hand_out`, `lost`, `migrate`: anyone. `lost` acts only on a node that holds compute's
+- `lost`, `migrate`: anyone. `lost` acts only on a node that holds compute's
   placement no more.
 - `kept`: retired, refused for everyone.

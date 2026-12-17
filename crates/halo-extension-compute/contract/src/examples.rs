@@ -1,8 +1,7 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
 use crate::{
-    End, Event, Kept, KeptFile, KeptFiles, Migrating, Offer, Op, Outcome, PageRequest, Want,
-    stream_end,
+    End, Event, Kept, KeptFile, KeptFiles, Migrating, Offer, Op, Outcome, Want, stream_end,
 };
 
 const NODE: [u8; 32] = [0xab; 32];
@@ -108,9 +107,9 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
-pub(crate) fn hand_out() -> Op {
-    Op::HandOut {
-        page: PageRequest::first(100),
+pub(crate) fn claim() -> Op {
+    Op::Claim {
+        ids: vec![RUN, RUN + 1],
     }
 }
 
@@ -119,4 +118,8 @@ pub(crate) fn lost() -> Op {
         node: NODE.to_vec(),
         limit: 64,
     }
+}
+
+pub(crate) fn reported() -> Op {
+    Op::Reported { id: RUN }
 }

@@ -196,8 +196,8 @@ from there.
 ## A step that runs on a compute machine
 
 A last step may name the labels a compute run wants instead: harness sends program `ducktape-industries/compute` a
-Run as the agent, which compute hands to the next offering halo node in turn whose compute slot's
-terms take it, and which waits queued while none does (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the slot carry every label the run wants, a
+Run as the agent, which waits in compute's queue until an offering halo node whose compute slot's
+terms take it claims it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the slot carry every label the run wants, a
 `reserved` slot takes only runs that want some, and terms that name callers only their runs); a run naming a toolchain no node's offer holds is refused at once. The node's compute placement
 runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
 harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute

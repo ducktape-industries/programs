@@ -597,11 +597,6 @@
               "Op__Migrate"
             ],
             [
-              11,
-              "HandOut",
-              "Op__HandOut"
-            ],
-            [
               13,
               "Lost",
               "Op__Lost"
@@ -610,6 +605,16 @@
               14,
               "KeptFiles",
               "Op__KeptFiles"
+            ],
+            [
+              15,
+              "Claim",
+              "Op__Claim"
+            ],
+            [
+              16,
+              "Reported",
+              "Op__Reported"
             ]
           ]
         }
@@ -624,6 +629,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Claim",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ids",
+                "Vec<u64>"
               ]
             ]
           }
@@ -674,21 +694,6 @@
               [
                 "id",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__HandOut",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -792,6 +797,21 @@
               [
                 "offer",
                 "Option<Offer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Reported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
               ]
             ]
           }
@@ -1232,6 +1252,29 @@
       }
     ],
     [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1271,8 +1314,32 @@
               8,
               "Handed",
               "Query__Handed"
+            ],
+            [
+              9,
+              "Claimable",
+              "Query__Claimable"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Claimable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1460,8 +1527,25 @@
               8,
               "Handed",
               "Reply__Handed"
+            ],
+            [
+              9,
+              "Claimable",
+              "Reply__Claimable"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Claimable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
+            ]
+          }
         }
       }
     ],
@@ -1560,12 +1644,12 @@
                 "Option<Migrating>"
               ],
               [
-                "HandOut",
-                "Option<Vec<u8>>"
-              ],
-              [
                 "Lost",
                 "LostRuns"
+              ],
+              [
+                "Claim",
+                "Option<u64>"
               ]
             ]
           }
@@ -1742,6 +1826,10 @@
               ],
               [
                 "stopping/",
+                "()"
+              ],
+              [
+                "unreported/",
                 "()"
               ],
               [

@@ -1,4 +1,4 @@
-//! One run compute handed this computer, started here or, left by an earlier load, found by its name:
+//! One run this computer claimed, started here or, left by an earlier load, found by its name:
 //! its confined run waited on with an `alive` beat every `every` ms (stopped once cancelled), each
 //! phase a `note`, and what it kept landed on the chain, then this node's upload custody ended.
 use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
@@ -151,6 +151,7 @@ async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Err
 
 pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
     let id = row.id;
+    submit(ctx, &Op::Reported { id }).await?;
     let said = Said { id, seq: 0 };
     if stopping(ctx, id)? {
         return said.cancelled(ctx).await;

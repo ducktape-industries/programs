@@ -3,8 +3,8 @@ name = "compute"
 version.workspace = true
 edition.workspace = true
 
-# The compute extension's chain side: offers, runs handed in turn to the nodes whose slot's terms
-# take them, and what each run kept committed to files.
+# The compute extension's chain side: offers, one queue of runs the nodes whose slot's terms take
+# them claim, and what each run kept committed to files.
 
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
