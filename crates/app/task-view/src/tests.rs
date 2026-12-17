@@ -308,14 +308,27 @@ fn lacks(cx: &TestAppContext, lines: &[&str]) {
     }
 }
 
-fn given_rows(cx: &TestAppContext) -> Option<u64> {
+fn talk_given(cx: &TestAppContext) -> Given {
     let view::wire::Node::Embed {
         given, body: true, ..
     } = cx.node("task-talk-frame")
     else {
         panic!("the conversation is no embed");
     };
-    conversations::frame::decode::<Given>(given).and_then(|given| given.rows)
+    conversations::frame::decode::<Given>(given).expect("the conversation is handed a given")
+}
+
+fn given_rows(cx: &TestAppContext) -> Option<u64> {
+    talk_given(cx).rows
+}
+
+fn shows_task(cx: &TestAppContext) -> bool {
+    cx.find("task-head").is_some()
+}
+
+fn unfold(cx: &mut TestAppContext) {
+    cx.simulate_click("task-fold");
+    cx.run_until_parked();
 }
 
 fn answered(cx: &TestAppContext, ask: u64) -> Vec<u8> {
@@ -512,7 +525,8 @@ fn pressing_a_row_opens_its_task_beside_the_list() {
     cx.run_until_parked();
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    has(&cx, &["Ops read as cards", "T-1112 · halo light proof"]);
+    assert!(shows_task(&cx), "the task opens beside the list");
+    has(&cx, &["T-1112 · halo light proof"]);
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
     assert!(
@@ -537,7 +551,7 @@ fn a_secondary_press_on_a_row_opens_its_task_in_a_new_window_and_leaves_this_fra
         cx.run_until_parked();
         let link = ducklink::mint("duckpond-725bcad1", ::task::PROGRAM, &["1111"]);
         assert_eq!(cx.host().requests::<LinkWindow>(), Vec::from_iter(link));
-        lacks(&cx, &["Ops read as cards"]);
+        assert!(!shows_task(&cx), "this frame opens no task");
         let showing = cx.host().requests::<HostShowing>();
         assert!(
             !showing.iter().any(|shown| shown == "1111"),
@@ -606,6 +620,15 @@ fn a_task_reads_its_head_brief_and_now_over_its_conversation() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    assert!(
+        cx.find("participants").is_none() && cx.find("task-links").is_none(),
+        "a task opens with its preamble folded"
+    );
+    assert!(
+        talk_given(&cx).latest,
+        "and its conversation at its newest message"
+    );
+    unfold(&mut cx);
     cx.simulate_click("task-links");
     cx.run_until_parked();
     has(
@@ -652,6 +675,7 @@ fn every_link_shows_under_its_kind_and_one_with_none_under_other() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    unfold(&mut cx);
     cx.simulate_click("task-links");
     cx.run_until_parked();
     for card in ["link-0-unfold", "link-1-unfold", "link-2-unfold"] {
@@ -672,6 +696,7 @@ fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    unfold(&mut cx);
     cx.simulate_click("task-links");
     cx.run_until_parked();
     assert!(cx.find("link-0").is_none(), "a link starts folded");
@@ -820,7 +845,7 @@ fn a_snapshot_from_before_the_conversation_moved_restores_the_task_it_had_open()
     let tasks = cx.restore::<Tasks>(&snapshot).unwrap();
     in_session(&mut cx, false);
     tasks.read(|tasks| assert_eq!(tasks.opened, Some(1111)));
-    has(&cx, &["Ops read as cards"]);
+    assert!(shows_task(&cx), "the task it had open is drawn");
 }
 
 #[test]
@@ -831,14 +856,14 @@ fn a_phone_width_shows_the_list_then_the_task_with_back() {
     has(&cx, &["T-1112 · halo light proof", "reading the schema"]);
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    has(&cx, &["Ops read as cards"]);
+    assert!(shows_task(&cx), "the task takes the phone's page");
     lacks(&cx, &["T-1112 · halo light proof"]);
     assert!(cx.find("task-talk-frame").is_some());
     assert!(cx.find("tasks-list-resize").is_none());
     cx.simulate_back();
     cx.run_until_parked();
     has(&cx, &["T-1112 · halo light proof"]);
-    lacks(&cx, &["Ops read as cards"]);
+    assert!(!shows_task(&cx), "back on the list");
 }
 
 #[test]
@@ -852,12 +877,12 @@ fn a_task_a_route_opened_is_named_to_the_host_and_left_by_the_window_s_back() {
     cx.simulate_click("task-page-back");
     cx.run_until_parked();
     assert_eq!(last_step(&cx), Some(view::methods::Navigation::Back));
-    has(&cx, &["Ops read as cards"]);
+    assert!(shows_task(&cx), "the host takes Back");
     let returns = cx.host().stream::<view::methods::HostReturn>();
     returns.send(Vec::new());
     cx.run_until_parked();
     has(&cx, &["T-1112 · halo light proof"]);
-    lacks(&cx, &["Ops read as cards"]);
+    assert!(!shows_task(&cx), "the host's return leaves the task");
     let root = view::methods::Navigation::Replace(Vec::new());
     assert_eq!(last_step(&cx), Some(root));
 }
@@ -927,7 +952,7 @@ fn a_phone_draws_each_rows_river_under_its_item_and_opens_a_task_in_its_place() 
     let _ = cx.style("bar-1111");
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    has(&cx, &["Ops read as cards"]);
+    assert!(shows_task(&cx), "the task opens in the row's place");
 }
 
 fn told_by_forge(cx: &TestAppContext) {
@@ -997,6 +1022,7 @@ fn the_title_row_stays_over_a_preamble_that_scrolls_itself_and_a_conversation_th
     let mut cx = routed(false, "1188");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    unfold(&mut cx);
     let preamble = format!("task-preamble-{LONG_TASK}");
     for apart in ["task-head", "task-talk-frame"] {
         assert!(
@@ -1042,6 +1068,7 @@ fn pressing_the_links_head_opens_or_folds_them_and_the_choice_is_kept() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    unfold(&mut cx);
     lacks(&cx, &["Specification"]);
     cx.simulate_click("task-links");
     cx.run_until_parked();
@@ -1069,6 +1096,7 @@ fn the_title_row_folds_the_whole_preamble_and_the_links_keep_their_own_fold() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    unfold(&mut cx);
     cx.simulate_click("task-links");
     cx.run_until_parked();
     has(&cx, &["Specification"]);

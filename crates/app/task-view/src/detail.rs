@@ -33,9 +33,9 @@ fn title_row(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let (chevron, action) = match view.preamble_folded {
-        true => ("chevron-right", "Show the task's details"),
-        false => ("chevron-down", "Hide the task's details"),
+    let (chevron, action) = match view.preamble_open {
+        false => ("chevron-right", "Show the task's details"),
+        true => ("chevron-down", "Hide the task's details"),
     };
     let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
@@ -296,6 +296,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     let link = view.talk_link()?;
     let given = conversations::frame::Given {
         rows: Some(view.rows_rev),
+        latest: true,
         ..conversations::frame::Given::default()
     };
     let asked = cx
@@ -378,9 +379,9 @@ pub(crate) fn task_page(
     let top = title_row(view, &task, ladder, theme, cx)
         .id("task-head")
         .flex_none();
-    let preamble = match view.preamble_folded {
-        true => None,
-        false => Some(preamble(view, &task, ladder, theme, cx)),
+    let preamble = match view.preamble_open {
+        true => Some(preamble(view, &task, ladder, theme, cx)),
+        false => None,
     };
     let conversation = match talk(view, cx) {
         Some(frame) => frame,

@@ -1061,3 +1061,62 @@ fn rows_without_messages_stand_in_the_list_until_a_message_takes_them() {
     assert!(cx.find("hosted-step").is_some());
     assert!(cx.find("chat-hosted").is_none());
 }
+
+fn entered_where_the_reader_stood_on_a_message_off_its_first_page(
+    latest: bool,
+) -> (TestAppContext, Entity<Conversation>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, &Talk::new());
+    let stood = view::scroll::Anchor {
+        id: "gone".into(),
+        seq: 1,
+        offset: 0.,
+    };
+    cx.host().handle::<view::methods::StoreGet>(move |key| {
+        Ok(key
+            .starts_with("scroll/")
+            .then(|| view::methods::encode(&stood)))
+    });
+    let view = cx.open::<Conversation>();
+    cx.run_until_parked();
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    let given = borsh::to_vec(&Given {
+        latest,
+        ..Given::default()
+    })
+    .expect("a given encodes");
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given,
+        hears: true,
+        ..Framing::default()
+    });
+    cx.host().stream::<HostRoute>().send(route());
+    cx.run_until_parked();
+    (cx, view)
+}
+
+#[test]
+fn a_frame_given_latest_opens_at_its_newest_message_wherever_the_reader_stood() {
+    let (_cx, view) = entered_where_the_reader_stood_on_a_message_off_its_first_page(false);
+    let stands = view.read(|chat| chat.room.as_ref().map(|room| (room.landed, room.target)));
+    assert_eq!(
+        stands,
+        Some((true, 1)),
+        "a frame not given latest stands where the reader stood"
+    );
+    let (_cx, view) = entered_where_the_reader_stood_on_a_message_off_its_first_page(true);
+    let opens = view.read(|chat| {
+        let room = chat.room.as_ref().expect("the room is entered");
+        (
+            room.landed,
+            room.target,
+            chat.latest_offered(crate::Pane::Timeline),
+        )
+    });
+    assert_eq!(
+        opens,
+        (false, 0, false),
+        "a frame given latest opens at its newest message with nothing to jump to"
+    );
+}

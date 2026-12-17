@@ -96,6 +96,7 @@ impl Chat {
             close_only: false,
             accessories: room.map_or(0, |room| room.notes),
             compose: false,
+            latest: false,
         }
     }
 

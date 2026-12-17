@@ -61,6 +61,7 @@ pub struct Given {
     pub close_only: bool,
     pub accessories: u64,
     pub compose: bool,
+    pub latest: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -82,6 +83,7 @@ impl BorshDeserialize for Given {
         let close_only = bool::deserialize(&mut rest).unwrap_or_default();
         let accessories = u64::deserialize(&mut rest).unwrap_or_default();
         let compose = bool::deserialize(&mut rest).unwrap_or_default();
+        let latest = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -97,6 +99,7 @@ impl BorshDeserialize for Given {
             close_only,
             accessories,
             compose,
+            latest,
         })
     }
 }
@@ -428,12 +431,19 @@ mod tests {
             close_only: true,
             accessories: 5,
             compose: true,
+            latest: true,
         };
         let mut previous = encode(&now);
         previous.pop();
+        let before_latest = Given {
+            latest: false,
+            ..now.clone()
+        };
+        assert_eq!(decode::<Given>(&previous), Some(before_latest.clone()));
+        previous.pop();
         let before_compose = Given {
             compose: false,
-            ..now.clone()
+            ..before_latest
         };
         assert_eq!(decode::<Given>(&previous), Some(before_compose.clone()));
         previous.truncate(previous.len() - 8);
@@ -464,6 +474,7 @@ mod tests {
             close_only: true,
             accessories: 4,
             compose: true,
+            latest: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

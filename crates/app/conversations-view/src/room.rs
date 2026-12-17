@@ -531,7 +531,8 @@ impl Conversation {
                 cx.notify();
                 let result = match read {
                     Ok((stored, rows)) => {
-                        if chat.lands_where_it_stood(id, stored, &rows.0, cx) {
+                        if !chat.opens_latest && chat.lands_where_it_stood(id, stored, &rows.0, cx)
+                        {
                             return;
                         }
                         Ok(rows)

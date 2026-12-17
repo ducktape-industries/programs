@@ -45,6 +45,7 @@ impl Conversation {
         self.inline = given.inline;
         self.intro = given.intro.clone();
         self.posts = given.posts;
+        self.opens_latest = given.latest;
         self.hosted.given(given.rows);
         self.reads.told = None;
         self.tell_landing(cx);

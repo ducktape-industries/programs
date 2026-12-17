@@ -127,6 +127,8 @@ pub struct Conversation {
     pub(crate) intro: Option<String>,
     #[serde(skip)]
     pub(crate) posts: bool,
+    #[serde(skip)]
+    pub(crate) opens_latest: bool,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]

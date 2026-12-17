@@ -47,7 +47,7 @@ pub struct Tasks {
     #[serde(default)]
     pub(crate) links_open: bool,
     #[serde(default)]
-    pub(crate) preamble_folded: bool,
+    pub(crate) preamble_open: bool,
     #[serde(skip)]
     pub(crate) sections: Vec<(Word, Listed<Row>)>,
     #[serde(skip)]
@@ -500,7 +500,7 @@ impl Tasks {
     }
 
     pub(crate) fn toggle_preamble(&mut self, cx: &mut Context<Self>) {
-        self.preamble_folded = !self.preamble_folded;
+        self.preamble_open = !self.preamble_open;
         cx.notify();
     }
 

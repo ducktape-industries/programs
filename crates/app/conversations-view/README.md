@@ -72,6 +72,11 @@ What the two say to each other is `conversations::frame`, each in borsh:
 - `Given { compose: true, .. }`: the embedder framed the conversation to be written in. On a
   pointer screen its main composer takes the keyboard once, when it is first drawn; a touch
   screen keeps its keyboard down. An embedder that opens the frame to be read leaves it false.
+- `Given { latest: true, .. }`: the embedder opens the conversation at its newest message each
+  time it frames a place (a task's conversation does). Where this reader last stood there is not
+  restored, though it is still kept for a pane that opens the place; a route that names a message
+  still lands on it. Left false, the frame enters as a room does: where the reader stood, else
+  the newest.
 - `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
   hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
   refusal or no answer opens it below its message here.
