@@ -222,7 +222,7 @@ pub enum Op {
     MergeStage { repo: String, into: Vec<u8> },
     #[tool_op(description = "Run every workflow of repo at commit but those whose on.trigger is false, as a Manual run by the sender. Any account.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String },
-    #[tool_op(description = "Queue a check's job again as its next attempt, ending a running attempt of it superseded. Refused while the check is queued or waiting. Any account.", example = crate::examples::rerun)]
+    #[tool_op(description = "Queue a check's job again as its next attempt, ending a running attempt of it superseded. Refused while the check is queued or waiting or when a latest-only run has left its line. Any account.", example = crate::examples::rerun)]
     Rerun { check: u64 },
     #[tool_op(description = "Take a queued check whose job names the sender among its runners: it turns running, with the sender as its claimant. A job that names no runners is forge's to run as a compute run and refuses every claim.", example = crate::examples::claim)]
     Claim { check: u64 },

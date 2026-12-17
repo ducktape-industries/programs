@@ -686,6 +686,13 @@ fn a_held_run_reads_as_queued_for_a_machine_until_a_machine_claims_it() {
     node.started(1);
     let (id, _) = node.ask();
     let check = node.held()[0];
+    let line = format!("compute accepted run {id}");
+    node.say(
+        id,
+        0,
+        "note",
+        json!({"line": line, "accepted": {"run": id}}),
+    );
     assert_eq!(
         node.run(check).unwrap().machine,
         crate::Machine::QueuedForAMachine

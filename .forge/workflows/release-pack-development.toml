@@ -1,11 +1,11 @@
 # The development channel's programs pack: each push to main (each change that lands) packs that commit (tools/release-pack.sh) cold on a compute machine, and the signer's ducktape-mirror puts it under ducktape/development/, the pack core's development node founds from.
-# A newer push to main supersedes a run no runner has taken yet, and a taken run goes on to its end unless a newer run of this file passes whole first; core ops/README.md § A ducktape release says how the channel is put together.
+# A new push replaces the entire previous development pack run, including started builds; core ops/README.md § A ducktape release says how the channel is put together.
 name = "release-pack-development"
 
 [on]
 push = ["main"]
 trigger = false
-supersede = "unstarted"
+supersede = "latest"
 
 [[jobs]]
 id = "programs"

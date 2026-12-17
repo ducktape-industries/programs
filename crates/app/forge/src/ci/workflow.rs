@@ -33,8 +33,7 @@ struct On {
     change: Vec<String>,
     #[serde(default = "by_trigger")]
     trigger: bool,
-    #[serde(default, rename = "supersede")]
-    _supersede: Option<String>,
+    supersede: Option<String>,
     #[serde(default)]
     dispatch: Vec<String>,
 }
@@ -88,6 +87,7 @@ pub(crate) struct ForgeInput {
 }
 
 pub(crate) struct Workflow {
+    pub(crate) latest: bool,
     pub(crate) name: Option<String>,
     pub(crate) notify: Option<String>,
     push: Vec<String>,
@@ -184,6 +184,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     }
     let names = |event: &str| file.on.change.iter().any(|named| named == event);
     Ok(Workflow {
+        latest: file.on.supersede.as_deref() == Some("latest"),
         name: file.name,
         notify: file.notify.map(|notify| notify.channel),
         opened: names("opened"),

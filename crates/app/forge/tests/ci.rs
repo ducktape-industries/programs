@@ -5,6 +5,7 @@ use forge::{CheckState, CiCheck, CiNeed, CiState, CommitStatus, Principal, Watch
 
 const MAIN: &[u8] = b"refs/heads/main";
 const FORGE: u64 = 900;
+const COMPUTE: u64 = 904;
 const WATCHER: u64 = 901;
 const RUNNER: &[u8] = b"talker";
 const RUNNER_ACCOUNT: u64 = 4;
@@ -126,6 +127,13 @@ impl program::Awaiting for Compute {
             } => {
                 let ticket = ctx.defer()?;
                 let mut asked = ASKED.get(&ctx)?.unwrap_or_default();
+                let accepted = compute::Event {
+                    id: asked.len() as u64 + 1,
+                    seq: 0,
+                    data: b"event: note\ndata: {}\n".to_vec(),
+                };
+                let payload = [deliver.clone(), abi::encode(&accepted)].concat();
+                ctx.emit_raw(forge::PROGRAM, payload, program::Reply::Wanted);
                 asked.push((want, deliver, ticket, body));
                 ASKED.put(&ctx, &asked);
                 Ok(())
@@ -295,11 +303,7 @@ fn passed(check: u64) -> Op {
 fn a_job_on_compute_asks_its_own_cache_line_awaits_its_run_and_errs_when_the_run_comes_back_refused()
  {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
-    rig.sandbox.chain.seat::<awaits::Awaits>(awaits::PROGRAM);
-    rig.sandbox
-        .chain
-        .seat::<scheduler::Scheduler>(scheduler::PROGRAM);
-    rig.sandbox.chain.seat_awaiting::<Compute>(compute::PROGRAM);
+    with_compute(&mut rig);
     let mut store = MemoryObjects::new(Hash::Sha1);
     let tip = with_workflow(&mut store, &[], Some(ON_PUSH_ON_COMPUTE));
     push(&mut rig, &store, &[(zero(), tip, "refs/heads/main")]);
@@ -512,6 +516,106 @@ fn a_push_replaces_a_queued_run_of_its_branch_and_leaves_a_started_one_to_finish
         check_of(&rig, &first.to_hex(), "build").state,
         CiState::Passed
     );
+}
+
+#[test]
+fn the_first_latest_run_replaces_only_its_file_on_a_shared_push_line() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let old = ON_PUSH_GOING_ON_ONCE_STARTED.replace("build", "release");
+    let latest = old.replace("[on]", "[on]\nsupersede = 'latest'");
+    let mut tip = |parents: &[Oid], release: &str| {
+        let build = blob(&mut store, release.as_bytes());
+        let tests = blob(&mut store, ON_PUSH_GOING_ON_ONCE_STARTED.as_bytes());
+        let files = [
+            ("release.toml", Mode::Regular, build),
+            ("tests.toml", Mode::Regular, tests),
+        ];
+        let workflows = directory(&mut store, &files);
+        let folder = directory(&mut store, &[("workflows", Mode::Directory, workflows)]);
+        let tree = directory(&mut store, &[(".forge", Mode::Directory, folder)]);
+        commit(&mut store, tree, parents, TIME as i64, "step")
+    };
+    let first = tip(&[], &old);
+    let second = tip(&[first], &latest);
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let tests = check_of(&rig, &first.to_hex(), "build");
+    let release = check_of(&rig, &first.to_hex(), "release");
+    for check in [release.id, tests.id] {
+        as_runner(&mut rig, &Op::Claim { check }).unwrap();
+    }
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+    as_runner(&mut rig, &passed(tests.id)).unwrap();
+    assert!(as_runner(&mut rig, &passed(release.id)).is_err());
+    assert!(rig.execute(&Op::Rerun { check: release.id }).is_err());
+}
+
+#[test]
+fn latest_replaces_started_queued_and_waiting_jobs_but_not_another_channel() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let latest = "[on]\nsupersede = 'latest'\ndispatch = ['stable']";
+    let workflow = ON_PUSH.replace("[on]", latest)
+        + "\n[[jobs]]\nid = 'linux'\nruns-on = ['linux']\nrunners = [4]\nsteps = ['make']";
+    let first = with_workflow(&mut store, &[], Some(&workflow));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    let linux = check_of(&rig, &first.to_hex(), "linux");
+    as_runner(&mut rig, &Op::Claim { check: linux.id }).unwrap();
+    let stable = Op::Dispatch {
+        repo: REPO.into(),
+        event_type: "stable".into(),
+        payload: Vec::new(),
+        at: forge::Revision::Ref(MAIN.to_vec()),
+    };
+    rig.execute(&stable).unwrap();
+    rig.execute(&stable).unwrap();
+    let second = with_workflow(&mut store, &[first], Some(&workflow));
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+    let old = checks(&rig, &first.to_hex());
+    let (replaced, kept): (Vec<_>, Vec<_>) = old.iter().partition(|c| c.run == linux.run);
+    assert_eq!(replaced.len(), 3);
+    assert!(replaced.iter().all(|c| c.state == CiState::Superseded));
+    assert_eq!(kept.len(), 3);
+    assert!(kept.iter().all(|c| c.state.going()));
+    assert!(as_runner(&mut rig, &passed(linux.id)).is_err());
+    assert!(rig.execute(&Op::Rerun { check: linux.id }).is_err());
+    assert_eq!(checks(&rig, &second.to_hex()).len(), 3);
+}
+
+#[test]
+fn latest_withdraws_the_run_compute_accepted_even_before_the_node_speaks() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    with_compute(&mut rig);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let workflow = ON_PUSH_ON_COMPUTE.replace("[on]", "[on]\nsupersede = 'latest'");
+    let first = with_workflow(&mut store, &[], Some(&workflow));
+    push(&mut rig, &store, &[(zero(), first, "refs/heads/main")]);
+    inputs_asked_for(&mut rig, &first.to_hex());
+    let old = check_of(&rig, &first.to_hex(), "build");
+    assert_eq!(old.state, CiState::Running);
+    let second = with_workflow(&mut store, &[first], Some(&workflow));
+    push(&mut rig, &store, &[(first, second, "refs/heads/main")]);
+    let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
+    assert!(asked.is_empty());
+    let event = compute::Event {
+        id: 1,
+        seq: 0,
+        data: b"event: ended\ndata: {\"outcome\":\"passed\"}\n".to_vec(),
+    };
+    let late = Op::Heard {
+        check: old.id,
+        event,
+    };
+    let from = program::Origin::Program(compute::PROGRAM.into());
+    rig.sandbox
+        .chain
+        .submit(from, forge::PROGRAM, &late)
+        .unwrap();
+    let ended = check_of(&rig, &first.to_hex(), "build");
+    assert_eq!(ended.state, CiState::Superseded);
+    let status = statuses(&rig, &first.to_hex()).pop().unwrap();
+    let by = Some(second.to_hex());
+    assert_eq!(status.state, CheckState::Superseded { by });
 }
 
 #[test]
@@ -864,6 +968,7 @@ fn with_compute(rig: &mut Rig) {
         .chain
         .seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     rig.sandbox.chain.seat_awaiting::<Compute>(compute::PROGRAM);
+    rig.sandbox.chain.register(compute::PROGRAM, COMPUTE);
 }
 
 fn inputs_asked_for(rig: &mut Rig, commit: &str) -> serde_json::Value {
@@ -941,6 +1046,7 @@ fn a_dispatch_reuses_only_a_run_with_the_same_inputs_even_for_a_waiting_job() {
     let workflow = format!(
         "{ON_DISPATCH_GOING_ON_ONCE_STARTED}inputs = [{{path = 'extra', forge = {{repo = '{REPO}', rev = 'extra'}}}}]"
     );
+    let workflow = workflow.replace("[on]", "[on]\nsupersede = 'latest'");
     let tip = with_workflow(&mut store, &[], Some(&workflow));
     push(
         &mut rig,
@@ -968,6 +1074,8 @@ fn a_dispatch_reuses_only_a_run_with_the_same_inputs_even_for_a_waiting_job() {
     rig.execute(&release).unwrap();
     let runs = checks(&rig, &commit);
     assert_eq!(runs.len(), 4);
+    let mut replaced = runs.iter().filter(|c| c.run == build.run);
+    assert!(replaced.all(|c| c.state == CiState::Superseded));
     for job in ["build", "mirror"] {
         let check = runs
             .iter()

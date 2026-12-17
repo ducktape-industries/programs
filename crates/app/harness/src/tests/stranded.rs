@@ -748,8 +748,9 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
     listed(chain, &codes(b"2"));
     chain.cancel_parked(PROGRAM);
     resumed(chain, thread);
-    assert!(
-        told(chain, thread).is_empty(),
+    assert_eq!(
+        told(chain, thread),
+        [super::service_tools::ACCEPTED],
         "compute still holds the run"
     );
     chain.at(9, 5000);
@@ -767,7 +768,8 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
         kept,
     };
     super::service_tools::as_compute(chain, &ended);
-    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let [accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
+    assert_eq!(accepted, super::service_tools::ACCEPTED);
     let from = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(from), "{woke}");
 }

@@ -1285,6 +1285,9 @@ fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
 
 const COMPUTE_NODE: [u8; 32] = [6; 32];
 
+pub(super) const ACCEPTED: &str = r#"harness call tool=build call=c1 about="compute run" notes
+{"accepted":{"run":1},"line":"compute accepted run 1"}"#;
+
 pub(super) fn computed(mut world: World) -> World {
     world
         .chain
@@ -1435,8 +1438,9 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
     let thread = queued_run(&world);
     let past_the_wait = 7 + egress::DEFAULT_WAIT + 2;
     chain.at(past_the_wait, 9000);
-    assert!(
-        told(chain, thread).is_empty(),
+    assert_eq!(
+        told(chain, thread),
+        [ACCEPTED],
         "compute still holds the run"
     );
     ruled(chain, &["host=a"]);
@@ -1448,7 +1452,8 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
         .unwrap();
     chain.at(past_the_wait + 1, 10_000);
     as_compute(chain, &passed(0));
-    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let [accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
+    assert_eq!(accepted, ACCEPTED);
     let ended = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(ended), "{woke}");
 }
@@ -1465,7 +1470,8 @@ fn a_compute_run_its_node_cuts_wakes_its_conversation_with_why() {
         end: compute::End::Cut("the halo was killed".into()),
     };
     as_compute(chain, &cut);
-    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let [accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
+    assert_eq!(accepted, ACCEPTED);
     let ended = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(ended), "{woke}");
     assert!(woke.contains("the halo was killed"), "{woke}");

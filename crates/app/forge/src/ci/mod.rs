@@ -70,7 +70,6 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 short(commit),
                 branch(reference)
             );
-            supersede(ctx, repo, reference, &why, Some(commit.as_str()))?;
             let event = CiEvent::Push {
                 reference: reference.clone(),
             };
@@ -78,7 +77,7 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 target: branch_target(reference, old.clone()),
                 ..started(repo, commit, event, by.clone())
             };
-            start(ctx, &started)?;
+            replace(ctx, &started, reference, &why)?;
             withdraw_what_targets_left(ctx, repo, reference)
         }
         Watched::Dispatched {
@@ -92,13 +91,6 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 "superseded by a dispatch of {event_type} at {}",
                 short(commit)
             );
-            supersede(
-                ctx,
-                repo,
-                &dispatch_line(event_type),
-                &why,
-                Some(commit.as_str()),
-            )?;
             let event = CiEvent::Dispatch {
                 event_type: event_type.clone(),
             };
@@ -106,7 +98,7 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
                 payload: Some(payload.clone()),
                 ..started(repo, commit, event, Some(by.clone()))
             };
-            start(ctx, &started)
+            replace(ctx, &started, &dispatch_line(event_type), &why)
         }
         Watched::Opened {
             repo, n, head, by, ..
@@ -156,7 +148,7 @@ fn changed(
         target: change_target(ctx, repo, n)?,
         ..started(repo, head, event, by)
     };
-    start(ctx, &started)
+    start(ctx, &started).map(drop)
 }
 
 fn change_target(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<CiTarget>, Error> {
@@ -222,10 +214,34 @@ fn keep_forge_inputs(ctx: &ExecCtx, run: u64, pinned: PinnedForgeInputs) {
 pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Error> {
     load_repo(ctx, repo)?;
     let by = Principal::Account(ctx.sender_account()?);
-    start(ctx, &started(repo, commit, CiEvent::Manual, Some(by)))
+    start(ctx, &started(repo, commit, CiEvent::Manual, Some(by))).map(drop)
 }
 
-fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
+fn replace(ctx: &ExecCtx, started: &Started, line: &[u8], why: &str) -> Result<(), Error> {
+    let on = (started.repo.to_owned(), line.to_vec());
+    let previous = CI_LINES.scan(ctx, CI_LINES.prefix_of(&on))?;
+    let latest = start(ctx, started)?;
+    for (_, _, id) in previous {
+        let run = load_run(ctx, id)?;
+        match latest.get(&run.workflow) {
+            Some(winner) if *winner == id => continue,
+            Some(_) => {}
+            None if CI_KEEP_STARTED.has(ctx, &id) => {
+                let checks = of_run(ctx, id)?;
+                let active = !ended_all(&checks) && checks.iter().any(|c| c.started.is_some());
+                if active {
+                    continue;
+                }
+            }
+            None => {}
+        }
+        end_on_line(ctx, started.repo, line, id, why, Some(started.commit))?;
+    }
+    Ok(())
+}
+
+fn start(ctx: &ExecCtx, started: &Started) -> Result<BTreeMap<String, u64>, Error> {
+    let mut latest = BTreeMap::new();
     let files = match workflows_of(ctx, started) {
         Ok(files) => files,
         Err(refused) => {
@@ -236,7 +252,7 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
                 Named::default(),
                 Some(refused.message),
             )?;
-            return Ok(());
+            return Ok(latest);
         }
     };
     for (file, text) in files {
@@ -250,10 +266,7 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
         if !parsed.starts_on(&started.event) {
             continue;
         }
-        let named = Named {
-            name: parsed.name.clone(),
-            notify: parsed.notify.clone(),
-        };
+        let named = Named::from(&parsed);
         let handed = match &started.payload {
             None => Ok(None),
             Some(payload) => String::from_utf8(payload.clone()).map(Some),
@@ -277,10 +290,16 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
                 "run {answering} already answers this dispatch at {}",
                 short(started.commit)
             );
+            if parsed.latest {
+                latest.insert(file.clone(), answering);
+            }
             stored(ctx, started, &file, named, Some(why))?;
             continue;
         }
         let run = record(ctx, started, &file, named, None)?;
+        if parsed.latest {
+            latest.insert(file, run.id);
+        }
         keep_forge_inputs(ctx, run.id, pinned);
         for mut job in parsed.jobs {
             if let Some(text) = &handed {
@@ -290,7 +309,7 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
             queue(ctx, &run, job, 1)?;
         }
     }
-    Ok(())
+    Ok(latest)
 }
 
 fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
@@ -349,10 +368,7 @@ fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
             unrunnable(ctx, &started, &file, &jobs, &why)?;
             continue;
         }
-        let named = Named {
-            name: parsed.name.clone(),
-            notify: parsed.notify.clone(),
-        };
+        let named = Named::from(&parsed);
         let pinned = match pinned_forge_inputs(ctx, &parsed) {
             Ok(pinned) => pinned,
             Err(why) => {
@@ -549,6 +565,17 @@ fn utf8(bytes: Vec<u8>) -> Result<String, String> {
 struct Named {
     name: Option<String>,
     notify: Option<String>,
+    latest: bool,
+}
+
+impl From<&workflow::Workflow> for Named {
+    fn from(parsed: &workflow::Workflow) -> Self {
+        Self {
+            name: parsed.name.clone(),
+            notify: parsed.notify.clone(),
+            latest: parsed.latest,
+        }
+    }
 }
 
 fn stored(
@@ -578,7 +605,8 @@ fn stored(
     CI_BY_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), id));
     if let Some(line) = superseding_line(&run.event) {
         CI_LINES.insert(ctx, &(run.repo.clone(), line, id));
-        if goes_on_once_started(&run.event) {
+        let keep_started = push_or_dispatch(&run.event) && !named.latest;
+        if keep_started {
             CI_KEEP_STARTED.insert(ctx, &id);
         }
     }
@@ -971,6 +999,13 @@ pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Resu
     ctx.sent_by(compute::PROGRAM)?;
     let (name, data) = said(&event.data);
     let mut check = load(ctx, id)?;
+    if check.state != CiState::Running {
+        let terminal = matches!(name.as_str(), "ended" | "refused");
+        if !terminal {
+            cancel(ctx, event.id);
+        }
+        return Ok(());
+    }
     let known = CI_COMPUTE_RUNS.get(ctx, &id)?;
     if known.is_some_and(|run| run != event.id) {
         cancel(ctx, event.id);
@@ -981,13 +1016,6 @@ pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Resu
         let run = event.id.to_string();
         check.run_at = ducklink::path(compute::PROGRAM, &["run", run.as_str()]);
         CI_CHECKS.put(ctx, &id, &check);
-    }
-    let ends = name == "ended" || name == "refused";
-    if check.state != CiState::Running {
-        if !ends {
-            cancel(ctx, event.id);
-        }
-        return Ok(());
     }
     match name.as_str() {
         "ended" => {
@@ -1440,6 +1468,35 @@ pub(crate) fn outputs(ctx: &ExecCtx, id: u64, files: Vec<CiOutput>) -> Result<()
     hold_outputs(ctx, &check, Principal::Account(by), files)
 }
 
+fn retired(ctx: &QueryCtx, run: &CiRun) -> Result<bool, Error> {
+    if !push_or_dispatch(&run.event) {
+        return Ok(false);
+    }
+    let Some(line) = superseding_line(&run.event) else {
+        return Ok(false);
+    };
+    let on = (run.repo.clone(), line);
+    for (_, _, id) in CI_LINES.scan(ctx, CI_LINES.prefix_of(&on))? {
+        if id == run.id {
+            return Ok(false);
+        }
+        let latest = id > run.id && !CI_KEEP_STARTED.has(ctx, &id);
+        if latest {
+            let successor = load_run(ctx, id)?;
+            let replaces = successor.workflow == run.workflow && successor.error.is_none();
+            if replaces {
+                return Ok(true);
+            }
+        }
+    }
+    let files = workflow_files(ctx, &run.repo, &run.commit)?;
+    let file = files.into_iter().find(|(file, _)| *file == run.workflow);
+    Ok(file.is_some_and(|(_, text)| {
+        text.and_then(|text| workflow::parse(&text))
+            .is_ok_and(|workflow| workflow.latest)
+    }))
+}
+
 pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     ctx.sender_account()?;
     let check = load(ctx, id)?;
@@ -1450,6 +1507,12 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         )));
     }
     let run = load_run(ctx, check.run)?;
+    if retired(ctx, &run)? {
+        return Err(wrong_state(format!(
+            "run {} was superseded: rerun the current workflow instead",
+            run.id
+        )));
+    }
     let left = target_jobs(ctx, &run)?.filter(|(_, jobs)| !jobs.contains(&check.job.id));
     if let Some((target, _)) = left {
         return Err(wrong_state(left_job(&run, &target, &check.job.id)));
@@ -1520,13 +1583,6 @@ fn supersede(
 ) -> Result<(), Error> {
     let on = (repo.to_owned(), line.to_vec());
     for (_, _, run) in CI_LINES.scan(ctx, CI_LINES.prefix_of(&on))? {
-        let checks = of_run(ctx, run)?;
-        let started = checks.iter().any(|check| check.started.is_some());
-        let runs_on_once_started = CI_KEEP_STARTED.has(ctx, &run);
-        let goes_on = runs_on_once_started && started && !ended_all(&checks);
-        if goes_on {
-            continue;
-        }
         end_on_line(ctx, repo, line, run, why, superseding_commit)?;
     }
     Ok(())
@@ -1664,7 +1720,7 @@ fn superseding_line(event: &CiEvent) -> Option<Vec<u8>> {
     }
 }
 
-fn goes_on_once_started(event: &CiEvent) -> bool {
+fn push_or_dispatch(event: &CiEvent) -> bool {
     match event {
         CiEvent::Push { .. } | CiEvent::Dispatch { .. } => true,
         CiEvent::Opened { .. }
@@ -1737,6 +1793,12 @@ fn answering_run(
     'candidate: for (run, still_answers) in answers {
         if !still_answers {
             continue;
+        }
+        if CI_KEEP_STARTED.has(ctx, &run) {
+            let started_any = of_run(ctx, run)?.iter().any(|c| c.started.is_some());
+            if !started_any {
+                continue;
+            }
         }
         if load_run(ctx, run)?.event != started.event {
             continue;

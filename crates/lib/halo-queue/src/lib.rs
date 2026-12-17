@@ -1612,6 +1612,12 @@ fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn tell_queued(ctx: &ExecCtx, id: u64, data: Vec<u8>) -> Result<(), Error> {
+    let missing = || not_found(format!("request {id} is not queued"));
+    let queued = waiting(ctx, id)?.ok_or_else(missing)?;
+    tell(ctx, id, &queued.requester, &queued.delivery, data)
+}
+
 fn tell(
     ctx: &ExecCtx,
     id: u64,

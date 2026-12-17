@@ -341,6 +341,7 @@ fn heard_names(chain: &MockChain) -> Vec<String> {
 fn ends_heard(chain: &MockChain) -> Vec<(u64, String)> {
     let (_, heard) = caller(chain);
     let mut ends: Vec<(u64, String)> = (heard.iter())
+        .filter(|event| data(event).0 != "note")
         .map(|event| {
             let (name, said) = data(event);
             assert_eq!(name, "ended", "each closed run says ended: {said}");
@@ -493,8 +494,8 @@ fn a_run_goes_at_once_to_a_node_whose_slot_takes_it_whatever_it_holds_and_its_be
         .unwrap();
     let (answers, heard) = caller(&chain);
     let names: Vec<String> = heard.iter().map(|event| data(event).0).collect();
-    assert_eq!(names, ["alive", "ended"]);
-    let (_, said) = data(&heard[1]);
+    assert_eq!(names, ["note", "note", "note", "alive", "ended"]);
+    let (_, said) = data(&heard[4]);
     assert_eq!(
         said["outcome"], "errored",
         "files is absent, so nothing was kept: {said}"
@@ -514,6 +515,11 @@ fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_onc
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&chain, agent, &["host=z"]);
     run(&chain, agent, &[]);
+    let (_, accepted) = caller(&chain);
+    let ids: Vec<_> = accepted.iter().map(|event| event.id).collect();
+    assert_eq!(ids, [1, 2]);
+    assert_eq!(heard_names(&chain), ["note", "note"]);
+    assert_eq!(data(&accepted[1]).1["accepted"]["run"], 2);
     let Some(State::Queued(queued)) = state(&chain, 1) else {
         panic!("run 1 is queued")
     };
@@ -542,6 +548,16 @@ fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_onc
         stopping,
         Some(State::Handed { stopping: true, .. })
     ));
+    let stopped = Op::End {
+        id: 2,
+        events: 0,
+        end: End::Cut("cancelled before launch".into()),
+    };
+    chain.at(2, 0);
+    from_the_node(&chain, &stopped).unwrap();
+    let cancelled = |id| (id, String::from("cancelled"));
+    assert_eq!(ends_heard(&chain), [cancelled(1), cancelled(2)]);
+    assert!(state(&chain, 2).is_none());
 }
 
 #[test]
@@ -617,7 +633,7 @@ fn a_node_keeps_nothing_outside_the_folder_its_asker_named_and_a_run_names_an_ab
         .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &sent)
         .unwrap();
     let (_, heard) = caller(&chain);
-    let (name, said) = data(&heard[0]);
+    let (name, said) = data(&heard[1]);
     assert_eq!(name, "ended");
     assert_eq!(said["outcome"], "errored");
     assert!(said["kept"].is_null());
@@ -683,7 +699,7 @@ fn a_node_keeping_files_with_their_modes_is_held_to_the_folder_its_asker_named()
         .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &sent)
         .unwrap();
     let (_, heard) = caller(&chain);
-    let (name, said) = data(&heard[0]);
+    let (name, said) = data(&heard[1]);
     assert_eq!(name, "ended");
     assert_eq!(said["outcome"], "errored");
     let line = said["line"].as_str().unwrap();
@@ -954,7 +970,7 @@ fn a_run_its_node_lost_is_handed_out_again_each_time_reruns_from_its_start_and_e
         .unwrap();
     let (_, heard) = caller(&chain);
     let names: Vec<String> = heard.iter().map(|event| data(event).0).collect();
-    assert_eq!(names, ["alive", "note", "alive"]);
+    assert_eq!(names, ["note", "alive", "note", "alive"]);
     chain
         .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &requeue)
         .expect("a run goes back each time its node loses it");
@@ -994,10 +1010,10 @@ fn a_run_kept_after_its_stream_heard_past_the_count_its_node_said_still_tells_ho
         },
     };
     from_the_node(&chain, &kept).unwrap();
-    assert_eq!(heard_names(&chain), ["alive", "alive", "ended"]);
+    assert_eq!(heard_names(&chain), ["note", "alive", "alive", "ended"]);
     let (answers, heard) = caller(&chain);
     assert_eq!(
-        heard[2].seq, 2,
+        heard[3].seq, 2,
         "the end goes after every event the stream heard"
     );
     assert_eq!(answers.len(), 1);
@@ -1018,10 +1034,10 @@ fn a_run_its_node_cuts_or_loses_tells_its_caller_ended_errored_after_its_beats_t
         end: End::Cut("the halo was killed".into()),
     };
     from_the_node(&chain, &cut).unwrap();
-    assert_eq!(heard_names(&chain), ["alive", "ended"]);
+    assert_eq!(heard_names(&chain), ["note", "note", "alive", "ended"]);
     let (_, heard) = caller(&chain);
-    assert_eq!(heard[1].seq, 1, "the end comes after the beat it follows");
-    let (_, said) = data(&heard[1]);
+    assert_eq!(heard[3].seq, 1, "the end comes after the beat it follows");
+    let (_, said) = data(&heard[3]);
     assert_eq!(said["run"], 1);
     assert_eq!(said["outcome"], "errored");
     assert!(
@@ -1038,9 +1054,9 @@ fn a_run_its_node_cuts_or_loses_tells_its_caller_ended_errored_after_its_beats_t
     };
     from_the_node(&chain, &lost).unwrap();
     let (answers, heard) = caller(&chain);
-    assert_eq!(heard.len(), 3, "each run says its end once");
-    let (name, said) = data(&heard[2]);
-    assert_eq!((name.as_str(), heard[2].id, heard[2].seq), ("ended", 2, 0));
+    assert_eq!(heard.len(), 5, "each run says its end once");
+    let (name, said) = data(&heard[4]);
+    assert_eq!((name.as_str(), heard[4].id, heard[4].seq), ("ended", 2, 0));
     assert_eq!(said["outcome"], "errored");
     let [cut, lost] = answers.try_into().unwrap();
     assert_eq!(cut.unwrap_err().code.as_str(), halo_queue::CUT);
@@ -1066,7 +1082,7 @@ fn a_run_its_node_refused_or_kept_says_no_second_end() {
         end: End::Complete(stream_end()),
     };
     from_the_node(&chain, &end).unwrap();
-    assert_eq!(heard_names(&chain), ["refused"]);
+    assert_eq!(heard_names(&chain), ["note", "refused"]);
     let [answered] = caller(&chain).0.try_into().unwrap();
     answered.unwrap();
 }
@@ -1131,7 +1147,7 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_one_being_can
     let said: Vec<(String, Value)> = heard.iter().map(data).collect();
     let requeued = said
         .iter()
-        .find(|(name, _)| name == "note")
+        .find(|(_, data)| data.get("requeued").is_some())
         .expect("the run that went back tells its caller");
     assert_eq!(requeued.1["requeued"]["run"], 1);
     assert_eq!(requeued.1["requeued"]["node"], abi::hex(&NODE));
@@ -1243,14 +1259,14 @@ fn an_end_that_comes_before_its_events_says_ended_after_them() {
     };
     from_the_node(&chain, &lost).unwrap();
     assert!(
-        heard_names(&chain).is_empty(),
+        heard_names(&chain) == ["note"],
         "the end waits for the event before it"
     );
     from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
-    assert_eq!(heard_names(&chain), ["alive", "ended"]);
+    assert_eq!(heard_names(&chain), ["note", "alive", "ended"]);
     let (_, heard) = caller(&chain);
     assert_eq!(
-        heard[1].seq, 1,
+        heard[2].seq, 1,
         "the end takes the seq after the events it waited for"
     );
     let [lost] = caller(&chain).0.try_into().unwrap();

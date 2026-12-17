@@ -31,11 +31,12 @@ keep their meaning across a Set. The query and reply tags are explicit too (`Run
 
 `Run` claims the check, then asks compute for its run with the deliver tag `heard_as(check)`, so
 each event of the run arrives as `Heard` naming its check. The run names its compute id in its
-first event, which `Query::Run` and `Query::Pods` keep. Until then, and again from a note that
+first event, the note that compute accepted it, which `Query::Run` and `Query::Pods` keep. Until a
+machine's first event, and again from a note that
 compute requeued or evicted it until the next machine's first event, both answer the run as
 `QueuedForAMachine`, and otherwise as `Claimed(id)`; once the check is let go, `Query::Run`
 answers `LetGo` with the run it had, if any. Read from the kept row, whether the runner still
-holds the check (`PODS`) and whether a machine has its run now (`ON_A_MACHINE`, set by each event but a requeued or evicted note, which clears it), not kept apart. Every event is heard in `Heard` alone,
+holds the check (`PODS`) and whether a machine has its run now (`ON_A_MACHINE`, set by each event but an accepted, requeued or evicted note, which clears it), not kept apart. Every event is heard in `Heard` alone,
 whatever code of this program runs then, so a Set cuts nothing off. A refused or expired run call
 that comes back while its check is still held errs the check.
 
@@ -81,9 +82,9 @@ runner records with actions `Outputs`.
 
 A check whose run this runner holds when it stops running some other way (superseded by a push or
 a rerun, or reported by anyone else) has its run cancelled (compute `Cancel`) and let go; a check
-superseded by a rerun is reported with its log's path. A run no machine claimed yet has no id to
-cancel: the check is let go, and the run's first event, finding no check that holds it, cancels
-it.
+superseded by a rerun is reported with its log's path. A run compute has not
+accepted yet has no id to cancel: the check is let go, and the run's first event, finding no check
+that holds it, cancels it.
 
 ## How far a running check got
 

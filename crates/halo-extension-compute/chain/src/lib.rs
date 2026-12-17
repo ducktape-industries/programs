@@ -190,6 +190,9 @@ impl Awaiting for Compute {
                     unclaimed: unclaimed.filter(|_| node.is_none()),
                 };
                 let id = halo_queue::queue(&ctx, queue, expiring).await?;
+                let line = format!("compute accepted run {id}");
+                let accepted = json!({ "line": line, "accepted": { "run": id } });
+                halo_queue::tell_queued(&ctx, id, event("note", &accepted.to_string()))?;
                 match node {
                     Some(node) => halo_queue::assign_untimed(&ctx, id, node).await.map(drop),
                     None => Ok(()),

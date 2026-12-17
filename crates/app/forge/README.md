@@ -678,7 +678,7 @@ taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`
 `trigger`, true unless set false), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
 toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
 a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
-placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `on.supersede`, `cpu`,
+placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs` and `runners`; `cpu`,
 `memory` and `scratch` are read and ignored, and any other key makes the file a run with an error and no
 check. A ref moved by a push or merge starts the files whose `on.push` takes the branch; a change
 opened or given a new head starts `on.change`; a `Dispatch` starts `on.dispatch`; `Trigger {
@@ -688,6 +688,13 @@ runs' checks as `Superseded`, as the line says: a newer head of a change, or a n
 merge line, ends every going run; a newer push to a branch, or a newer dispatch, ends a run only
 while none of its checks has started, and a started run goes on to its end unless a newer run of
 the same file on its line passes whole first, which ends what it still runs.
+A file with `on.supersede = "latest"` instead replaces the entire previous run of that
+file on the same branch or dispatch type, even after a job starts. Other strings keep
+the default. The dispatch first reuses an answering run with the same commit, payload
+and pinned inputs, even if still queued. Supersession withdraws the compute jobs,
+including those still looking for a machine, and removes the checks offered to named
+runners. Completed jobs keep their results. A retired latest-only run cannot be rerun;
+its late reports cannot start dependent jobs.
 
 A change's runs read `.forge/workflows` as the change merges it: the change's and the target
 head's folders merged three ways from their merge base, as a squash merges them, so a branch cut

@@ -31,6 +31,15 @@ impl Said {
         Ok(())
     }
 
+    async fn cancelled(self, ctx: &Ctx) -> Result<(), Error> {
+        let end = Op::End {
+            id: self.id,
+            events: self.seq,
+            end: End::Cut(format!("run {} was cancelled before launch", self.id)),
+        };
+        submit(ctx, &end).await
+    }
+
     async fn refused(mut self, ctx: &Ctx, why: String) -> Result<(), Error> {
         let said = json!({ "run": self.id, "error": why });
         self.sent(ctx, "refused", &said).await?;
@@ -143,6 +152,9 @@ async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Err
 pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
     let id = row.id;
     let said = Said { id, seq: 0 };
+    if stopping(ctx, id)? {
+        return said.cancelled(ctx).await;
+    }
     let Some(offer) = offer else {
         let why = "this node no longer offers runs".to_owned();
         return said.refused(ctx, why).await;
@@ -172,6 +184,9 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
         connect: offer.connect,
         packs: compute::PACKS.to_owned(),
     };
+    if stopping(ctx, id)? {
+        return said.cancelled(ctx).await;
+    }
     let ask = ProcessAsk::Confined(confined);
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,

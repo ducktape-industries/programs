@@ -550,8 +550,10 @@ pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Err
             RUNS.put(ctx, &check, &row);
         }
     }
-    let queued_again = data.get("requeued").is_some() || data.get("evicted").is_some();
-    if queued_again {
+    let off_a_machine = ["accepted", "requeued", "evicted"]
+        .into_iter()
+        .any(|key| data.get(key).is_some());
+    if off_a_machine {
         ON_A_MACHINE.remove(ctx, &check);
     } else if ON_A_MACHINE.get(ctx, &check)?.is_none() {
         ON_A_MACHINE.put(ctx, &check, &event.id);
