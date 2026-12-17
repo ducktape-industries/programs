@@ -11,7 +11,7 @@ use scheduler_contract::Schedule as _;
 use crate::agents::{configured, harnessed_agent, running, thread};
 use crate::bookings::note;
 use crate::calls::{lost, refusal};
-use crate::conversations::{binding, conversation};
+use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
@@ -23,8 +23,8 @@ use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
 use crate::wire;
 use crate::{
-    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, Partial, Place, ThreadRow,
-    heard_as, streamed_as,
+    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, Partial, ThreadRow, heard_as,
+    streamed_as,
 };
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
@@ -267,7 +267,7 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
             "{count} tool calls' answers were lost to a harness update; harness failed them, and the model hears why: read the failed calls before retrying them"
         ),
     };
-    tell(ctx, &row, line, "a tool call's answer was lost").await
+    tell(ctx, &row, line).await
 }
 
 pub(crate) async fn listening(ctx: &Ctx, id: u64, watch: u64, request: &Streamed) {
@@ -563,7 +563,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let first_lost = why == Again::Lost && attempt == 1 && booked.is_ok();
     if first_lost {
         let line = format!("{}; it asks the model again {when}", failure.text);
-        tell(ctx, &row, line, "egress failed").await?;
+        tell(ctx, &row, line).await?;
     }
     Ok(())
 }
@@ -917,7 +917,7 @@ pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
     }
 }
 
-async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(), Error> {
+async fn tell(ctx: &Ctx, row: &ThreadRow, line: String) -> Result<(), Error> {
     let line = format!(
         "thread {} ({}, agent {}): {line}",
         row.id, row.title, row.agent
@@ -936,48 +936,7 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(),
             }
         }
     }
-    if let Some(place) = binding(ctx, row)? {
-        let height = ctx.env().height;
-        let line = Line {
-            message: "harness-resume",
-            group: "resumed",
-            status: conversations::message::Status::Note,
-            detail: format!("turn resumed after block {height} ({why})"),
-        };
-        notice(ctx, row, &place, line).await;
-    }
     Ok(())
-}
-
-pub(crate) struct Line {
-    pub message: &'static str,
-    pub group: &'static str,
-    pub status: conversations::message::Status,
-    pub detail: String,
-}
-
-pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line) {
-    let height = ctx.env().height;
-    let thread = place.root();
-    let agent = row.agent.to_string();
-    let mut tail = vec![agent.as_str()];
-    tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
-    let op = conversations::Op::Notify {
-        at: place.thread_address(thread),
-        message_id: format!("{}-{}-{height}", line.message, row.id),
-        notice: conversations::Notice {
-            kind: "turn".into(),
-            group: format!("{} {}", line.group, row.id),
-            subject: format!("conversation {}", row.id),
-            link: ducklink::path(&ctx.env().program, &tail),
-            status: line.status,
-            detail: line.detail,
-            concerns: Vec::new(),
-        },
-        by: None,
-        text: None,
-    };
-    let _ = ctx.call_raw(conversations::PROGRAM, abi::encode(&op)).await;
 }
 
 pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {

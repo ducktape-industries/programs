@@ -1,5 +1,5 @@
-//! A turn the model refuses is told in the room the conversation lives in and asked once more, and
-//! a second refusal in a row gives its input up as a final error.
+//! A turn the model refuses is asked once more, told to its conversation alone, and a second
+//! refusal in a row gives its input up as a final error, which the room it lives in hears.
 use super::*;
 
 const EXPLANATION: &str = "This request was declined because it could enable cyber harm.";
@@ -26,25 +26,15 @@ fn says_what_the_provider_said(detail: &str) {
     assert!(detail.contains("it said: Here is how to brea"), "{detail}");
 }
 
-fn room_notice(
-    chain: &MockChain,
-    thread: u64,
-    height: u64,
-    status: ::conversations::message::Status,
-) -> String {
+fn room_notice(chain: &MockChain, thread: u64, height: u64) -> Option<::conversations::Notice> {
     let message_id = format!("harness-refused-{thread}-{height}");
     let asked = ::conversations::Query::MessageById { message_id };
-    let ::conversations::Reply::Message(Some(line)) =
+    let ::conversations::Reply::Message(line) =
         chain.query(::conversations::PROGRAM, &asked).unwrap()
     else {
-        panic!("the room has the refusal notice")
+        panic!("MessageById answers a message")
     };
-    let notice = line.notice().expect("the refusal line is a notice");
-    assert_eq!(notice.kind, "turn");
-    assert_eq!(notice.group, format!("refused {thread}"));
-    assert_eq!(notice.status, status);
-    assert!(notice.concerns.is_empty(), "no person is told");
-    notice.detail.clone()
+    line.and_then(|line| line.notice().cloned())
 }
 
 fn final_error(world: &World, thread: u64) -> String {
@@ -69,16 +59,23 @@ fn turns(chain: &MockChain, thread: u64) -> usize {
 }
 
 #[test]
-fn a_refused_turn_is_told_in_its_room_and_asked_again_without_what_it_said() {
+fn a_refused_turn_is_asked_again_without_what_it_said_and_told_to_its_conversation_alone() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     refused(chain);
-    let detail = room_notice(chain, thread, 3, ::conversations::message::Status::Note);
-    says_what_the_provider_said(&detail);
+    assert_eq!(
+        room_notice(chain, thread, 3),
+        None,
+        "the turn goes on by itself, so its room is told nothing"
+    );
     let told = notices(chain, thread);
-    assert!(told.contains(&detail), "{told:?}");
+    let asked_again = told
+        .iter()
+        .find(|text| text.ends_with("harness asks it once more"))
+        .expect("the conversation is told");
+    says_what_the_provider_said(asked_again);
     assert_eq!(turns(chain, thread), 0, "the refused turn is not kept");
     chain.at(4, 0);
     let sent = serde_json::to_string(&sent_messages(chain)).unwrap();
@@ -102,7 +99,17 @@ fn a_second_refusal_gives_the_input_up_as_a_final_error_and_the_room_hears_it() 
     refused(chain);
     chain.at(4, 0);
     refused(chain);
-    let detail = room_notice(chain, thread, 4, ::conversations::message::Status::Failed);
+    assert_eq!(
+        room_notice(chain, thread, 3),
+        None,
+        "the first was asked again"
+    );
+    let notice = room_notice(chain, thread, 4).expect("the room hears it");
+    assert_eq!(notice.kind, "turn");
+    assert_eq!(notice.group, format!("refused {thread}"));
+    assert_eq!(notice.status, ::conversations::message::Status::Failed);
+    assert!(notice.concerns.is_empty(), "no person is told");
+    let detail = notice.detail;
     says_what_the_provider_said(&detail);
     assert!(
         detail.contains("again after harness asked it once more"),

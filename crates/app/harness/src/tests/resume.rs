@@ -243,7 +243,7 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_places_its_call_once() {
 }
 
 #[test]
-fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post() {
+fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_nothing() {
     let world = world();
     let chain = &world.chain;
     let create = identity::Op::CreateAgent {
@@ -304,30 +304,15 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post()
     }
     let message_id = format!("harness-resume-{bound}-3");
     let asked = ::conversations::Query::MessageById { message_id };
-    let ::conversations::Reply::Message(Some(line)) =
-        chain.query(::conversations::PROGRAM, &asked).unwrap()
-    else {
-        panic!("the bound room has the line")
-    };
-    let notice = line.notice().expect("the resume line is a notice");
-    assert_eq!(notice.kind, "turn");
-    assert_eq!(notice.status, ::conversations::message::Status::Note);
-    assert_eq!(notice.group, format!("resumed {bound}"));
-    assert_eq!(notice.subject, format!("conversation {bound}"));
-    assert_eq!(notice.detail, "turn resumed after block 3 (egress failed)");
-    assert_eq!(
-        notice.concerns,
-        Vec::<u64>::new(),
-        "a manager that is a running agent hears the report alone"
-    );
-    assert_eq!(
-        notice.link,
-        Some(format!("harness/{}/chat/j-1", world.agent))
+    let reply = chain.query(::conversations::PROGRAM, &asked).unwrap();
+    assert!(
+        matches!(reply, ::conversations::Reply::Message(None)),
+        "the turn went on by itself, so its bound room is told nothing"
     );
 }
 
 #[test]
-fn a_manager_who_is_no_running_agent_is_not_concerned_by_the_rooms_notice() {
+fn withdraw_resume_notices_deletes_harness_own_resumed_lines_and_nothing_else() {
     let world = world();
     let chain = &world.chain;
     let room = chat::Op::CreateChannel {
@@ -336,34 +321,64 @@ fn a_manager_who_is_no_running_agent_is_not_concerned_by_the_rooms_notice() {
         post_policy: chat::PostPolicy::Open,
     };
     chain.submit(signed(ADA), chat::PROGRAM, &room).unwrap();
-    let open = Op::OpenThread {
-        agent: world.agent,
-        place: Place::Channel {
-            channel: "j-1".into(),
+    let line = |message_id: &str| ::conversations::Op::Notify {
+        at: ::conversations::Address::of(chat::room("j-1")),
+        message_id: message_id.into(),
+        notice: ::conversations::Notice {
+            kind: "turn".into(),
+            group: "resumed 7".into(),
+            subject: "conversation 7".into(),
+            link: None,
+            status: ::conversations::message::Status::Note,
+            detail: "turn resumed after block 3 (egress failed)".into(),
+            concerns: Vec::new(),
         },
+        by: None,
+        text: None,
     };
-    let bound: u64 = abi::decode(&chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap();
-    world.post(ADA, "j-1", "m2", &format!("<@{}> here", world.agent));
-    let host = chain.host(PROGRAM);
-    let ctx = host.exec(chain.env(PROGRAM));
-    let managed = ThreadRow {
-        manager: world.ada,
-        ..thread_row(chain, bound)
+    for message_id in [
+        "harness-resume-7-3",
+        "harness-resume-7-4",
+        "harness-kept-7-5",
+    ] {
+        let as_harness = Origin::Program(PROGRAM.into());
+        chain
+            .submit(as_harness, ::conversations::PROGRAM, &line(message_id))
+            .unwrap();
+    }
+    world.post(
+        ADA,
+        "j-1",
+        "m1",
+        "its turn resumed after block 3, the line said",
+    );
+    let none = Op::WithdrawResumeNotices { limit: 0 };
+    assert!(chain.submit(signed(ADA), PROGRAM, &none).is_err());
+    let withdraw = Op::WithdrawResumeNotices { limit: 1 };
+    chain.submit(signed(ADA), PROGRAM, &withdraw).unwrap();
+    chain.at(12, 0);
+    let search = ::conversations::Query::TextSearch {
+        text: "turn resumed after block".into(),
+        viewer: Vec::new(),
+        resource: None,
+        page: ::conversations::PageRequest::first(20),
     };
-    THREADS.put(&ctx, &bound, &managed);
-    chain.at(3, 0);
-    let [cut]: [Called; 1] = called(chain).try_into().unwrap();
-    fail(chain, &cut);
-    chain.at(5, 0);
-    let message_id = format!("harness-resume-{bound}-3");
-    let asked = ::conversations::Query::MessageById { message_id };
-    let ::conversations::Reply::Message(Some(line)) =
-        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    let ::conversations::Reply::TextHits(page) =
+        chain.query(::conversations::PROGRAM, &search).unwrap()
     else {
-        panic!("the bound room has the line")
+        panic!("TextSearch answers hits")
     };
-    let notice = line.notice().expect("the resume line is a notice");
-    assert!(notice.concerns.is_empty(), "no person is told");
+    let standing: Vec<String> = (page.items.into_iter())
+        .filter(|row| !row.deleted)
+        .map(|row| row.message_id)
+        .collect();
+    assert_eq!(standing.len(), 2, "{standing:?}");
+    assert!(
+        standing.contains(&"harness-kept-7-5".to_owned()),
+        "{standing:?}"
+    );
+    let resumed = |id: &String| id.starts_with("harness-resume-");
+    assert!(!standing.iter().any(resumed), "{standing:?}");
 }
 
 #[test]

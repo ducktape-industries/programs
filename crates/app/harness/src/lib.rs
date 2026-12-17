@@ -67,6 +67,7 @@ mod refusals;
 mod relined;
 mod replies;
 mod resume;
+mod resumed_lines;
 mod room_rules;
 mod rooms;
 mod routes;
@@ -417,6 +418,10 @@ mod op {
             agent: AccountNumber,
             by: AccountNumber,
         } = 89,
+        #[tool_op(
+            description = "Delete the lines harness once wrote in the place a conversation is bound to each time it picked a cut turn up again (message ids harness-resume-<conversation>-<block>, found through conversations' TextSearch for the words they said, turn resumed after block), at most limit search hits a block, continuing in later blocks until the search ends. Anyone may: it deletes only harness's own such lines, in the places harness may read."
+        )]
+        WithdrawResumeNotices { limit: u64 } = 90,
     }
 }
 pub use op::Op;
@@ -2541,6 +2546,10 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("limit", Value::count(*limit))],
         ),
         Op::Register => ("Make harness's registrations again".to_owned(), Vec::new()),
+        Op::WithdrawResumeNotices { limit } => (
+            "Delete the resumed-turn lines harness wrote in bound places".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::Carried { carried, .. } => (
             format!(
                 "Send an op to {} as account {} from workspace call {}",
@@ -2706,6 +2715,7 @@ fn op_variants_only_append() {
             "TakeOverTurns",
             "Register",
             "Give",
+            "WithdrawResumeNotices",
         ]
     );
 }

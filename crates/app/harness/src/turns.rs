@@ -1740,7 +1740,7 @@ fn dispatched(
 struct Turned {
     calls: Vec<(u64, String)>,
     again: Option<Failure>,
-    told: Option<crate::refusals::Refused>,
+    told: Option<crate::refusals::GaveUp>,
 }
 
 fn turned(
@@ -1765,15 +1765,11 @@ fn turned(
             Some(whole) => {
                 let refusal = crate::refusals::described(ctx, &thread, &reply)?;
                 let calls = record(ctx, &mut thread, upto, config, whole)?;
-                told = Some(crate::refusals::refused_after_calls(
-                    ctx,
-                    &mut thread,
-                    refusal,
-                )?);
+                crate::refusals::refused_after_calls(ctx, &mut thread, refusal)?;
                 calls
             }
             None => {
-                told = Some(crate::refusals::refused(ctx, &mut thread, &reply)?);
+                told = crate::refusals::refused(ctx, &mut thread, &reply)?;
                 Vec::new()
             }
         },

@@ -324,13 +324,22 @@ conversation neither failed nor waiting on the model is refused. Anyone may, as 
 up on again too, but never replenishes a spent allowance.
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
-in the conversation and a chat notice where it lives (its bound place, else the public room its
-turn's input came from). Each notice carries what the provider said of the refusal: the stop
+in the conversation. Each notice carries what the provider said of the refusal: the stop
 reason, its `stop_details` as the provider sent them (the model wire's `Reply` carries them), and
 any text the model said. A second refusal in a row gives the input up as a final error:
-`FinalErrors` holds it, an agent manager gets the report, and that room hears it as a failed notice;
-the conversation answers its next input. A refusal after the turn's tool calls started keeps the
-turn's whole blocks for their results, with the same notice, and goes on from them.
+`FinalErrors` holds it, an agent manager gets the report, and the place the conversation lives in
+(its bound place, else the public room its turn's input came from) hears it as a failed notice,
+since no answer is coming there; the conversation answers its next input. A refusal after the
+turn's tool calls started keeps the turn's whole blocks for their results, with the same notice
+in the conversation, and goes on from them.
+A place hears harness only where a person there has something to learn: a failed refusal notice
+and an ended-unanswered notice (no answer is coming), and a `delivery` notice to an author the
+agent never reads. A turn that goes on by itself (a refusal asked again, a model call a lost node
+cut asked again, tool calls' answers lost to an update failed back to the model) is told to the
+conversation and in its manager's report, never to the place. `WithdrawResumeNotices { limit }`
+(anyone) deletes the resumed-turn lines (`harness-resume-<conversation>-<block>`) harness once
+wrote in bound places, finding them through conversations' `TextSearch` as harness reads it, at
+most `limit` hits a block, booking itself until the search ends; it deletes nothing else.
 A call a harness update or a node restart cut off stays where it was.
 A model call has no deadline: it waits until model answers it, which ends it with the
 provider's answer, as failed, cut, withdrawn, or as lost with its node once halo no longer places

@@ -4918,6 +4918,11 @@
               89,
               "Give",
               "Op__Give"
+            ],
+            [
+              90,
+              "WithdrawResumeNotices",
+              "Op__WithdrawResumeNotices"
             ]
           ]
         }
@@ -6092,6 +6097,21 @@
             "named_fields": [
               [
                 "watch",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawResumeNotices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -13992,6 +14012,14 @@
               [
                 "last-answered/",
                 "(u64, u64)"
+              ],
+              [
+                "resume-lines-after",
+                "Vec<u8>"
+              ],
+              [
+                "resume-lines-done",
+                "bool"
               ]
             ]
           }

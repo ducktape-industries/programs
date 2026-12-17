@@ -386,6 +386,9 @@ impl Awaiting for Harness {
                 registrations(&ctx);
                 Ok(())
             }
+            Op::WithdrawResumeNotices { limit } => {
+                crate::resumed_lines::withdraw(&ctx, limit).await
+            }
             Op::Covers {
                 resource,
                 place,
