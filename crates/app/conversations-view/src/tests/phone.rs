@@ -77,3 +77,11 @@ fn a_thread_framed_alone_on_a_phone_fills_the_page_over_its_composer() {
     let style = &cx.styles()[rows.style().expect("the list's style")];
     assert_eq!(style.max_size.height, None, "and stops at no cap");
 }
+
+#[test]
+fn a_thread_framed_alone_on_a_phone_keeps_its_text_and_files_in_the_composers_share() {
+    let (mut cx, view) = a_thread_framed_alone_on_a_phone();
+    let key = format!("draft-{}/2", super::threads::room_of(&view));
+    super::threads::stage_pictures(&mut cx, &view, &key);
+    super::threads::text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
+}

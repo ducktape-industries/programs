@@ -10,7 +10,7 @@ use view::{Deferred, Div, Stateful};
 use super::parts::{self, NoticeKind, face};
 use crate::composer::{
     Click, Draft, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
-    field_box, matching_choices, mention_popup, picks, press, presses, to_channel,
+    field_box, matching_choices, mention_popup, picks, press, presses, text_and_files, to_channel,
 };
 use crate::words;
 use crate::{Conversation, Pane};
@@ -129,7 +129,18 @@ pub(super) fn band(
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .child(row(
             field_row(
-                draft, &key, label, field, chips, tick, attach, send, edits, theme, ladder,
+                draft,
+                &key,
+                label,
+                field,
+                chips,
+                chat.composer_tallest(),
+                tick,
+                attach,
+                send,
+                edits,
+                theme,
+                ladder,
             )
             .into_any_element(),
             cx,
@@ -337,6 +348,7 @@ fn field_row(
     label: &str,
     field: Textarea,
     chips: Option<Div>,
+    composer_tallest: Pixels,
     tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
     send: Option<Click>,
@@ -372,11 +384,11 @@ fn field_row(
             .min_h(ladder.control)
             .when_some(tallest, |field, tallest| field.max_h(tallest))
             .py(design::space::MD);
+        let files = chips.map(|chips| chips.px(design::space::LG).pb(design::space::MD));
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
-            .child(field)
-            .children(chips.map(|chips| chips.px(design::space::LG).pb(design::space::MD)));
+            .child(text_and_files(key, composer_tallest, field, files));
         return div()
             .flex()
             .items_end()
@@ -407,9 +419,9 @@ fn field_row(
                 .text_color(theme.muted),
         )
         .child(send);
+    let files = chips.map(|chips| chips.px(design::space::LG).pb(design::space::XS));
     let card = field_box(draft, key, label, border, theme)
-        .child(field)
-        .children(chips.map(|chips| chips.px(design::space::LG).pb(design::space::XS)))
+        .child(text_and_files(key, composer_tallest, field, files))
         .child(actions);
     div()
         .px(design::space::LG)

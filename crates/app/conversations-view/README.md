@@ -216,6 +216,13 @@ taken out of a draft goes the same way: each is removed at the snapshot the mess
 file saved at that path since stays and files' refusal shows; a file the message names from
 anywhere else is never removed.
 
+The composer stands in the share of the pane a thread's replies leave: the replies open at most
+seven tenths of the viewport height the host tells the view, and the composer
+(`Conversation::composer_tallest`) at most the three tenths left. Its text and the files staged
+under it are one column that stands at most that share and scrolls inside it, so the messages
+above stay in sight however many files a draft holds: in a room, a thread below its message or
+alone, a frame, an edit and on a phone.
+
 ## Gates
 
 The composer is drawn only where the reader may write (`Access`). A sealed conversation, one

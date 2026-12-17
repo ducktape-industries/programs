@@ -1,5 +1,6 @@
 //! A thread open below its message: its replies stand as tall as they are, at most seven tenths of
-//! the conversation's pane, until the reader drags its edge; each conversation's roots apart.
+//! the conversation's pane, until the reader drags its edge; each conversation's roots apart. A
+//! composer stands at most the three tenths left, its text and staged files scrolling inside.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -91,6 +92,10 @@ impl Conversation {
             .threads_open
             .tallest(&room.id, root, self.room_height());
         ListFit::Capped(px(tallest))
+    }
+
+    pub(crate) fn composer_tallest(&self) -> Pixels {
+        px(self.room_height() * (1. - OPENS_AT_MOST_OF_THE_PANE))
     }
 
     pub(crate) fn boxed_below_its_message(&self, root: u64) -> bool {

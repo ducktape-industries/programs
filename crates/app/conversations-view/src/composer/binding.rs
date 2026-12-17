@@ -344,6 +344,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     choices: &[MentionChoice],
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
     shows: view::file_preview::Shows,
+    composer_tallest: Pixels,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -354,7 +355,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
     .min_h(design::size::CONTROL)
-    .max_h(px(200.))
+    .max_h(composer_tallest)
     .py(design::space::XXS)
     .text_size(design::text::BODY)
     .line_height(line_filling_a_control);
@@ -481,14 +482,9 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    let within = div()
-        .id(ElementId::Name(format!("{key}/text").into()))
+    let within = text_and_files(key, composer_tallest, editor, chips)
         .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .child(editor)
-        .children(chips);
+        .min_w_0();
     let field = div()
         .flex()
         .items_end()
@@ -582,6 +578,22 @@ pub(crate) fn field_box(
         .when_some(draft.box_focus.as_ref(), |within, focus| {
             design::field_focus_within(within.track_focus(focus), &theme)
         })
+}
+
+pub(crate) fn text_and_files(
+    key: &str,
+    composer_tallest: Pixels,
+    field: impl IntoElement,
+    files: Option<Div>,
+) -> Stateful<Div> {
+    div()
+        .id(ElementId::Name(format!("{key}/text").into()))
+        .flex()
+        .flex_col()
+        .max_h(composer_tallest)
+        .overflow_y_scroll()
+        .child(field)
+        .children(files)
 }
 
 // Files the host holds, dropped on the composer, to `handle`.

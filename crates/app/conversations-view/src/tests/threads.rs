@@ -182,3 +182,76 @@ fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
         assert!(cx.find(&draft).is_none());
     }
 }
+
+pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Conversation>, key: &str) {
+    cx.update(chat_view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(key).expect("the composer's draft");
+        for file in 0..12 {
+            draft.attach(view::methods::Picked {
+                file: 100 + file,
+                name: format!("shot-{file}.png"),
+                size: 5,
+            });
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("shot-11.png"), "{:?}", cx.texts());
+}
+
+pub(super) fn text_and_files_scroll_in_the_composers_share(
+    cx: &TestAppContext,
+    chat_view: &Entity<Conversation>,
+    key: &str,
+) {
+    let share = chat_view.read(|chat| chat.composer_tallest());
+    let column = cx.style(&format!("{key}/text"));
+    assert_eq!(
+        column.max_size.height,
+        Some(share.into()),
+        "the field and its staged files stand at most the composer's share of the pane"
+    );
+    assert_eq!(
+        format!("{:?}", column.overflow.y),
+        "Some(Scroll)",
+        "and scroll inside it"
+    );
+}
+
+pub(super) fn room_of(chat_view: &Entity<Conversation>) -> String {
+    chat_view.read(|chat| (chat.room.as_ref()).map_or(String::new(), |room| room.id.clone()))
+}
+
+#[test]
+fn a_reply_field_holding_many_pictures_stands_in_the_share_its_replies_leave() {
+    let (mut cx, view) = a_whole_page(Talk::new());
+    cx.simulate_resize(800., 600.);
+    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.run_until_parked();
+    let room = room_of(&view);
+    let (replies, composer, pane) = view.read(|chat| {
+        let replies = chat.threads_open.tallest(&room, 2, chat.room_height());
+        (
+            replies,
+            f32::from(chat.composer_tallest()),
+            chat.room_height(),
+        )
+    });
+    assert!(
+        (replies + composer - pane).abs() < 0.5,
+        "the replies and the reply field split the pane: {replies} + {composer} of {pane}"
+    );
+    let key = format!("draft-{room}/2");
+    stage_pictures(&mut cx, &view, &key);
+    text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
+}
+
+#[test]
+fn a_room_field_holding_many_pictures_stands_in_its_share_of_the_pane() {
+    let (mut cx, view) = a_whole_page(Talk::new());
+    cx.simulate_resize(800., 600.);
+    cx.run_until_parked();
+    let key = format!("draft-{}", room_of(&view));
+    stage_pictures(&mut cx, &view, &key);
+    text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
+}
