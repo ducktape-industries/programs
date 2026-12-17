@@ -68,8 +68,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.create` (level 57): asks the view of a row's program to make one thing of its label. The
   host opens that program and hands its view the ask (`host.create_asks`); the view answers once
   (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.
-- `slot.showing_from` (level 76): `slot.showing` with the number of the `link.open_from` that made
-  the change, none when another open did. The view follows it where the host answers it
+- `slot.showing_from` (level 76): `slot.showing` with the number of the `link.open_from` whose
+  item the change opened, none for any other change (the places a view shows on its way there,
+  and every change after it). The view follows it where the host answers it
   (`host.methods`), and opens a Workspace line with `link.open_from`; a change it tagged is a look.
   An older host is followed on `slot.showing` and opened with `link.open`, as before.
 - `slot.actables` (level 76): what the app's views act on, a row per program and action their

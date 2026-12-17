@@ -2240,7 +2240,8 @@ const MENU_W: Rems = rem(200.);
 ///
 /// The view keeps whether it is open, where, and which item is active. It
 /// draws the menu as the modal of a [`modal_overlay`](crate::modal_overlay)
-/// over the page, whose `on_dismiss` (a press outside, Escape) closes it,
+/// over the page, whose `on_dismiss` (a press anywhere in the window
+/// outside the menu, Escape) closes it,
 /// and hands it the keyboard as it opens (`window.focus(id)`). Each item's
 /// `click` is all it does: a press on it runs it, and so do Enter and
 /// Space while it is active, with a keyboard `ClickEvent` (Enter's, its

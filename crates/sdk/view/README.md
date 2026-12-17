@@ -296,9 +296,10 @@ answers `Cancelled` when dropped unanswered. The host answers `slot.act` the sam
 76 refuses all four `unknown_request`.
 
 `link.open_from` (`LinkFrom`: a link and the opener's own number) opens a link as
-`link.open` does. When that open makes a pane show another item, `slot.showing_from` hands
-that pane's `SlotShowing` back with the number as its `origin`; a change another open makes
-comes with none, and an open that changes no pane tells nothing. A host before level 76
+`link.open` does. When the pane it lands in opens the item the link names, `slot.showing_from`
+hands that opening's `SlotShowing` back with the number as its `origin`. Every other change
+comes with none: the places a view shows on its way to that item, every change after it, and
+what other opens make. An open that changes no pane tells nothing. A host before level 76
 refuses both `unknown_request`.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint

@@ -2613,7 +2613,8 @@ pub struct LinkFrom {
     pub origin: u64,
 }
 
-/// A pane's change, with the number of the `link.open_from` that made it, none when another open did.
+/// A pane's change, with the number of the `link.open_from` whose item it opened, none for any other
+/// change: the places a view shows on its way to that item, and every change after it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]

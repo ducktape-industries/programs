@@ -332,7 +332,10 @@ pub enum Node {
     /// The modal covers the view's layer: its pane, or its embedder's when
     /// the frame it runs in shares its embedder's layer. An
     /// [`Node::Anchored`] in the modal placed `Local` is placed from the
-    /// base's box.
+    /// base's box. `on_dismiss` is sent on a press on that layer outside the
+    /// modal and on Escape. A modal that is an [`Node::Anchored`] (a menu, a
+    /// popover) is also sent it on a press anywhere else in the window
+    /// outside what it draws; any other modal is modal to its layer alone.
     Overlay {
         id: ElementIdWire,
         /// The accessible name of the dialog; the variant is its role.
