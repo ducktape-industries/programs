@@ -94,6 +94,16 @@ impl Route {
             Route::Programs | Route::Program(_) => 4,
         }
     }
+
+    pub(crate) fn list(&self) -> Route {
+        match self.tab() {
+            0 => Route::Overview,
+            1 => Route::Blocks,
+            2 => Route::Transactions(None),
+            3 => Route::Accounts,
+            _ => Route::Programs,
+        }
+    }
 }
 
 /// A blob id as `blob.*` asks spell it: `sha256:<hex>` or `sha1:<hex>`.
@@ -254,6 +264,8 @@ pub struct Explorer {
     /// popping one; the desktop, with no Back, draws the top under its tab
     /// bar and keeps no page between it and the root (`go`).
     pub(crate) pages: Pages<Route>,
+    #[serde(skip)]
+    pub(crate) visits: view::Visits,
     /// the search field, as typed
     pub(crate) search: TextField,
     pub(crate) note: Option<Note>,

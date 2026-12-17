@@ -88,6 +88,8 @@ pub struct Quickchats {
     title: Option<String>,
     #[serde(skip)]
     showing: Option<String>,
+    #[serde(skip)]
+    visits: view::Visits,
 }
 
 impl View for Quickchats {
@@ -107,10 +109,22 @@ impl View for Quickchats {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.open(words::route_of(&route), cx),
+            Ok(route) => {
+                view.visits.routed();
+                view.open(words::route_of(&route), cx);
+            }
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| {
+                view.visits.returned();
+                let place = String::from_utf8(place).unwrap_or_default();
+                view.open(words::route_of(&place), cx);
+            },
+        );
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = words::item_of(&ask.route);
@@ -428,6 +442,8 @@ impl Quickchats {
             self.title = Some(title);
         }
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
+        let depth = usize::from(self.opened.is_some());
+        self.visits.settle(depth, showing.clone().into_bytes(), cx);
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
             self.showing = Some(showing);

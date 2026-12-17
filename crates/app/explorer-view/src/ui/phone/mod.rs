@@ -76,7 +76,7 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
         None => form::sheet(view, cx, k),
     };
     let drawn = sheet.is_some();
-    let back = (drawn || lost || view.pages.depth() > 0).then(|| {
+    let back = (drawn || lost || view.visits.pops(view.pages.depth())).then(|| {
         cx.listener(move |view: &mut Explorer, _: &BackEvent, _, cx| {
             if drawn {
                 view.close_sheet(cx)
@@ -102,5 +102,5 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
 }
 
 fn back(cx: Cx) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.leave_page(cx))
+    cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.step_back(cx))
 }

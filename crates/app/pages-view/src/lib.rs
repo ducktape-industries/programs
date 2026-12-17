@@ -101,7 +101,7 @@ pub(crate) struct Making {
 pub struct Pages {
     pub(crate) kept: Option<pages::PageId>,
     #[serde(skip)]
-    pub(crate) trail: Vec<crate::edit::Left>,
+    pub(crate) visits: view::Visits,
     #[serde(skip)]
     pub(crate) chain: String,
     #[serde(skip)]
@@ -226,7 +226,7 @@ impl Default for Pages {
     fn default() -> Self {
         Self {
             kept: None,
-            trail: Vec::new(),
+            visits: Default::default(),
             chain: String::new(),
             me: None,
             my_name: None,

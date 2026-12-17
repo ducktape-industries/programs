@@ -42,7 +42,7 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> Stateful<Div>
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_type(ladder.body)
-        .when(back, |root| {
+        .when(back && view.visits.pops(view.pages.depth()), |root| {
             root.on_back(cx.listener(|view, _: &BackEvent, _, cx| view.back(cx)))
         })
         .child(page)

@@ -381,7 +381,7 @@ impl Render for Tasks {
                 .flex_col()
                 .child(page)
         });
-        let pushed = !beside && self.opened.is_some();
+        let pushed = !beside && self.opened.is_some() && self.visits.pops(1);
         div()
             .id("tasks")
             .size_full()

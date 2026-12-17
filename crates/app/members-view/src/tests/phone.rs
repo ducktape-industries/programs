@@ -564,3 +564,21 @@ fn small_presses_44(cx: &TestAppContext, key: &str) {
     let drawn = StyleRefinement::default().h(view::design::rem(36.));
     assert_eq!(face.size.height, drawn.size.height, "{key}'s face");
 }
+
+#[test]
+fn a_linked_member_is_the_windows_to_leave_and_the_roster_is_returned_to() {
+    use view::methods::{HostNavigate, HostReturn, HostRoute, Navigation};
+    let mut cx = phone();
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"9".to_vec())));
+    assert_eq!(cx.back_handler(), None);
+    cx.simulate_click("members-member-back");
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Back));
+    cx.host().stream::<HostReturn>().send(Vec::new());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+    assert_eq!(cx.back_handler(), None);
+}

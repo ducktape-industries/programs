@@ -183,3 +183,17 @@ fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
     let typed = sealed.windows(9).any(|window| window == b"ghp_token");
     assert!(!typed);
 }
+
+#[test]
+fn an_ask_is_a_place_of_the_windows_history_and_the_list_is_returned_to() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let mut cx = routed("ask/7");
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"ask/7".to_vec())));
+    cx.host().stream::<HostReturn>().send(Vec::new());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+    cx.host().stream::<HostReturn>().send(b"ask/7".to_vec());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(b"ask/7".to_vec())));
+}

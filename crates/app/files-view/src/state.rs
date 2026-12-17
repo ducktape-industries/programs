@@ -386,6 +386,8 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) showing: Option<String>,
     #[serde(skip)]
+    pub(crate) visits: view::Visits,
+    #[serde(skip)]
     pub(crate) sealing: crate::sealing::Sealing,
     #[serde(skip)]
     pub(crate) searching: crate::searching::Searching,
@@ -428,6 +430,7 @@ impl Default for Files {
             path_policy: policy_view::Editing::default(),
             source: None,
             showing: None,
+            visits: Default::default(),
             sealing: Default::default(),
             searching: Default::default(),
             host_draws_videos: false,

@@ -249,9 +249,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         )
     });
-    let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.back(cx));
     design::page_header("pages-head", title, &k.ladder, &theme)
-        .back_to(view.back_label(), back)
         .state(design::quiet(state, &theme))
         .action(action(
             "pages-wide",

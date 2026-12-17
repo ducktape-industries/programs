@@ -3462,6 +3462,58 @@
     "request": "chat"
   },
   {
+    "kind": "host.navigate",
+    "reply": null,
+    "request": {
+      "Visit": [
+        103,
+        101,
+        110,
+        101,
+        114,
+        97,
+        108,
+        47,
+        57
+      ]
+    }
+  },
+  {
+    "kind": "host.navigate",
+    "reply": null,
+    "request": {
+      "Replace": [
+        103,
+        101,
+        110,
+        101,
+        114,
+        97,
+        108
+      ]
+    }
+  },
+  {
+    "kind": "host.navigate",
+    "reply": null,
+    "request": "Back"
+  },
+  {
+    "kind": "host.return",
+    "reply": [
+      103,
+      101,
+      110,
+      101,
+      114,
+      97,
+      108,
+      47,
+      57
+    ],
+    "request": null
+  },
+  {
     "kind": "slot.close",
     "reply": null,
     "request": {

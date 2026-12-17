@@ -36,6 +36,8 @@ pub(crate) fn route_of(route: &str) -> Route {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Secrets {
     route: Route,
+    #[serde(skip)]
+    visits: view::Visits,
     account: Option<u64>,
     selected: Option<String>,
     mine: Reread<Option<Mine>>,
@@ -74,10 +76,18 @@ impl View for Secrets {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.open(route_of(&route), cx),
+            Ok(route) => {
+                view.visits.routed();
+                view.open(route_of(&route), cx)
+            }
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
                 view.account = session.account;
@@ -117,7 +127,22 @@ impl Secrets {
     fn open(&mut self, route: Route, cx: &mut Context<Self>) {
         self.route = route;
         self.failed = None;
+        self.name_place(cx);
         cx.notify();
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        self.visits.returned();
+        let route = std::str::from_utf8(place).map_or(Route::List, route_of);
+        self.open(route, cx);
+    }
+
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let place = match self.route {
+            Route::List => String::new(),
+            Route::Ask(id) => format!("ask/{id}"),
+        };
+        self.visits.settle(0, place.into_bytes(), cx);
     }
 
     fn select(&mut self, name: String, cx: &mut Context<Self>) {
@@ -129,6 +154,7 @@ impl Secrets {
         self.shown = None;
         *self.detail = Loadable::Idle;
         self.reread(cx);
+        self.name_place(cx);
         cx.notify();
     }
 

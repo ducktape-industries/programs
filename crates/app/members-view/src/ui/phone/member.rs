@@ -25,7 +25,7 @@ pub(super) fn page(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.back(cx));
+    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
     let (Some(rows), Some(row)) = (view.rows.ready(), view.selected_row()) else {
         return missing(view, number, back, cx, ladder, theme);
     };

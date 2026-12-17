@@ -113,7 +113,6 @@ impl Chat {
     pub(crate) fn open_hit(&mut self, channel_id: String, seq: u64, cx: &mut Context<Self>) {
         self.search_clear();
         self.create = None;
-        self.trail.clear();
         self.open_at(channel_id, seq, cx);
     }
 }

@@ -151,9 +151,8 @@ impl Render for Sketches {
             }
             let inaccessible = self.editor.missing || self.editor.failed.is_some();
             if inaccessible {
-                empty = empty.child(k.button("list", "My boards", true, cx, |v, cx| {
-                    v.open(Route::default(), cx)
-                }));
+                empty =
+                    empty.child(k.button("list", "My boards", true, cx, |v, cx| v.leave_board(cx)));
             }
             return root.child(empty);
         }
@@ -335,7 +334,7 @@ impl Sketches {
                 "My boards",
                 e.paper.pending.is_empty(),
                 cx,
-                |v, cx| v.open(Route::default(), cx),
+                |v, cx| v.leave_board(cx),
             ));
         }
         let name = e.head.as_ref().map(|h| title(&h.board)).unwrap_or_default();

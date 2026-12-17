@@ -85,13 +85,21 @@ impl View for Forge {
         })
         .detach();
         cx.follow::<HostRoute>((), |forge, route, cx| match route {
-            Ok(route) => forge.open_route(&route, cx),
+            Ok(route) => {
+                forge.visits.routed();
+                forge.open_route(&route, cx);
+            }
             Err(refusal) => {
                 forge.notice = format!("Couldn’t follow the link: {}", design::sentence(&refusal));
                 cx.notify();
             }
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |forge| &mut forge.visits,
+            |forge, place, cx| forge.return_to(place, cx),
+        );
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = navigate::item_of(&ask.route);
@@ -191,6 +199,13 @@ impl Forge {
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let showing = self.shown_route();
+        if self.nav.linked.is_none() {
+            if !std::mem::take(&mut self.stepped) {
+                self.visits.replaces();
+            }
+            let depth = self.nav.depth();
+            self.visits.settle(depth, showing.clone().into_bytes(), cx);
+        }
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
             self.showing = Some(showing);

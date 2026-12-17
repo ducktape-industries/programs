@@ -12,6 +12,19 @@ at the link nesting limit; that does not let it unfold more links. A chain
 of body frames cannot return to a program already composing that screen.
 Older hosts ignore the hint and older frames default to previews.
 
+At wire level 84 the host keeps one history for each window, across every view in it, and a
+view takes part with two methods. `host.navigate` says the view's step: `Visit(place)` when it
+shows a place, `Replace(place)` when the place it showed is gone or it stepped up from it, and
+`Back` to return to the visit before this one, in whichever view that was. On a `Replace` the
+host looks through the view's unbroken run of visits in the window: where the view named
+`place` earlier there, the host returns to that visit and drops every visit made after it,
+however many; otherwise it rewrites the current visit. Either way Back never returns to the
+place left. A place is bytes only the view that names it reads, and the empty place is the
+view's root, where a view that has named no place stands; the host never reads one. `host.return` is the subscription the host answers `Back` on: each item
+is a place this view named, to show again. `Back` needs a press or key (`needs_gesture`), as
+`link.open` does. A host before this level answers both `unknown_request`: there a view steps
+back inside itself only.
+
 At level 81 the sidebar asks each program which of its items an address belongs to.
 `slot.itemed` lists the programs whose notifier answers, an item at subscribe and one
 per change. `slot.items_of` subscribes to one program's answer for some addresses, with

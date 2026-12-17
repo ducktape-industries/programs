@@ -356,7 +356,7 @@ pub(crate) fn group_page(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.back(cx));
+    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
     let found = view.owned.group.ready().cloned().flatten();
     let title = found
         .as_ref()
@@ -511,7 +511,7 @@ pub(crate) fn policy_page_of(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.back(cx));
+    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
     let title = view
         .owned
         .policy

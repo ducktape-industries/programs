@@ -1442,6 +1442,9 @@ fn a_link_opened_into_files_opens_what_is_at_its_path() {
         cx.host().requests::<view::methods::HostShowing>().last(),
         Some(&tail.join("/"))
     );
+    let steps = |cx: &TestAppContext| cx.host().requests::<view::methods::HostNavigate>();
+    let named = view::methods::Navigation::Visit(tail.join("/").into_bytes());
+    assert_eq!(steps(&cx).last(), Some(&named));
     routes.send("home/dev/docs".into());
     cx.run_until_parked();
     assert!(
@@ -1453,6 +1456,16 @@ fn a_link_opened_into_files_opens_what_is_at_its_path() {
         cx.host().requests::<view::methods::HostShowing>().last(),
         Some(&"home/dev/docs".to_owned())
     );
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(tail.join("/").into_bytes());
+    cx.run_until_parked();
+    assert!(
+        cx.has_text(NOTES),
+        "the place returned to: {:?}",
+        cx.texts()
+    );
+    let stands = view::methods::Navigation::Replace(tail.join("/").into_bytes());
+    assert_eq!(steps(&cx).last(), Some(&stands));
     routes.send("home/dev/gone.txt".into());
     cx.run_until_parked();
     assert!(cx.has_text(words::GONE), "{:?}", cx.texts());

@@ -64,9 +64,12 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
   uncovers it where it stood instead of opening it again at its address.
-- Back (`trail.rs`): a route that opens another place in chat puts the place it left on the trail
-  (its room, where it landed and the thread beside it); an open room's header starts with the SDK's
-  Back naming where it goes.
+- Back (`history.rs`) is the window's, which the host keeps across every view: chat names its place
+  as it settles (the open room, where a route landed in it and the thread beside it; none is its
+  root) and opens the place the host returns it to. On the phone a page chat pushed pops in chat and
+  replaces its visit, and the page a route or a return landed on is left by the window's Back
+  (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread
+  replaces its visit, so Back never returns to it.
 - Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`), search (`search.rs`), the
   inbox (`inbox/`), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
   file as chat reads a message (`conversations::document`) and draws it with the markdown crate.
@@ -84,7 +87,7 @@ frame sends:
 - `LANDED` (told, never answered): the frame took the landing a route gave the room, so chat drops
   it from the room's address (`Room::landing_untaken`, `Chat::landing_taken`); any later seat of
   the frame opens the room where it stood, never at that landing again. `Room::landing` stays
-  where the route put the reader, which Back's trail records. An inline chat keeps its landing in
+  where the route put the reader, which the place chat names carries. An inline chat keeps its landing in
   the address, where it names the one post it shows.
 - `SEND_ASK`: at once, or once the reader answers the invite ask for accounts the room has not
   seated (`joining.rs`).

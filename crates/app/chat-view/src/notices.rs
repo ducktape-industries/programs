@@ -1,5 +1,6 @@
 //! What the pane tells the host as it settles: the rooms as they land, so their read places go
-//! with them (`save_reads`), and the place it is showing (`host.showing`).
+//! with them (`save_reads`), and the place it is showing (`host.showing`, and its visit in the
+//! window's history, `history.rs`).
 use crate::ChannelInfo;
 use view::prelude::*;
 
@@ -18,5 +19,6 @@ impl Chat {
             self.showing = Some(showing.clone());
             cx.host().notify::<HostShowing>(showing);
         }
+        self.settle_visit(cx);
     }
 }

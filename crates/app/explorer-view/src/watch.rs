@@ -26,6 +26,11 @@ impl Explorer {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
         cx.follow::<Changes<Identity>>((), |view, head, cx| match head {
             Ok(_) => view.read_accounts(cx),
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),

@@ -43,9 +43,9 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
         Some(Sheet::Menu(_)) | None => None,
     };
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
-    let back =
-        (sheet.is_some() || seal.is_some() || view.policy_sheet_open() || view.pages.depth() > 0)
-            .then(|| cx.listener(|view: &mut Files, _: &BackEvent, _, cx| view.back(cx)));
+    let pops = view.visits.pops(view.pages.depth());
+    let back = (sheet.is_some() || seal.is_some() || view.policy_sheet_open() || pops)
+        .then(|| cx.listener(|view: &mut Files, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("files")
         .size_full()
@@ -74,7 +74,7 @@ fn nav(view: &Files, cx: Cx) -> Nav {
         ),
         depth => Nav::back(
             depth,
-            cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.back(cx)),
+            cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.step_back(cx)),
         ),
     }
 }

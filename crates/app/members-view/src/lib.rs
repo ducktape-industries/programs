@@ -58,6 +58,8 @@ pub struct Members {
     /// the filter hides its row; on a phone it is the page shown, and Back
     /// pops it.
     pages: Pages<Page>,
+    #[serde(skip)]
+    visits: view::Visits,
     /// the phone's filter field is open in the title row, in the title's
     /// place
     filtering: bool,
@@ -113,6 +115,7 @@ impl Default for Members {
             filter: TextField::default(),
             only: None,
             pages: Pages::root(Page::Roster),
+            visits: Default::default(),
             filtering: false,
             cursor: None,
             me: None,
@@ -343,6 +346,15 @@ fn refused(
     design::refused("members", design::sentence(refusal), ladder, theme, retry)
 }
 
+fn place_of(page: Page) -> String {
+    match page {
+        Page::Roster => String::new(),
+        Page::Member(number) => number.to_string(),
+        Page::Group(id) => format!("group/{id}"),
+        Page::Policy(id) => format!("policy/{id}"),
+    }
+}
+
 fn routed(route: &str) -> Option<Page> {
     let parts: Vec<&str> = route.split('/').collect();
     match parts.as_slice() {
@@ -424,12 +436,19 @@ impl View for Members {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 if let Some(page) = routed(&route) {
+                    view.visits.routed();
                     view.go(page, cx);
+                    view.name_place(cx);
                 }
             }
             Err(refusal) => cx.log_refused("the link", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
         // the roster joins two programs: a block of either re-reads it
         cx.follow::<Changes<Identity>>((), |view, bump, cx| match bump {
             Ok(_) => {
@@ -553,13 +572,37 @@ impl Members {
     /// Back: the member under the one shown, else the roster.
     fn back(&mut self, cx: &mut Context<Self>) {
         if self.pages.pop().is_some() {
+            self.visits.replaces();
             self.moved(cx);
         }
+    }
+
+    fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(self.pages.depth()) {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        let page = std::str::from_utf8(place).ok().and_then(routed);
+        self.visits.returned();
+        self.pages = Pages::root(Page::Roster);
+        if let Some(page) = page {
+            self.pages.push(page);
+        }
+        self.moved(cx);
+    }
+
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let place = place_of(*self.pages.top()).into_bytes();
+        self.visits.settle(self.pages.depth(), place, cx);
     }
 
     /// The desktop's Close on a floating detail: the roster again.
     fn close(&mut self, cx: &mut Context<Self>) {
         while self.pages.pop().is_some() {}
+        self.visits.replaces();
         self.moved(cx);
     }
 
@@ -569,6 +612,7 @@ impl Members {
         self.read_status(cx);
         self.activity = Loadable::Idle;
         self.read_activity(cx);
+        self.name_place(cx);
         cx.notify();
     }
 

@@ -687,8 +687,8 @@ impl Pages {
     }
 
     pub(crate) fn go(&mut self, target: Target, cx: &mut Context<Self>) {
-        let from = self.doc.as_ref().map(|doc| doc.page.id);
-        self.reach(Landing { target, from }, cx);
+        let returned = false;
+        self.reach(Landing { target, returned }, cx);
     }
 
     pub(crate) fn reach(&mut self, landing: Landing, cx: &mut Context<Self>) {
@@ -697,7 +697,10 @@ impl Pages {
             .as_ref()
             .is_some_and(|doc| doc.page.id == landing.target.page());
         match here {
-            true => self.arrive(landing.target, cx),
+            true => {
+                self.landed(landing);
+                self.arrive(landing.target, cx);
+            }
             false => {
                 self.landing = Some(landing);
                 self.visit(landing.target.page(), cx);
@@ -743,17 +746,11 @@ pub(crate) enum Target {
     Run(pages::PageId, u64),
 }
 
-/// A page asked for and, when a link was followed to it, the page it left for the trail.
+/// A page a link or a route asked for, or one the window's history returned the reader to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Landing {
     pub(crate) target: Target,
-    pub(crate) from: Option<pages::PageId>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Left {
-    pub(crate) page: pages::PageId,
-    pub(crate) title: String,
+    pub(crate) returned: bool,
 }
 
 impl Target {

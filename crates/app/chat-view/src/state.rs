@@ -175,7 +175,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) moved_channels: crate::notifier::Moved,
     #[serde(skip)]
-    pub(crate) trail: Vec<crate::trail::Waypoint>,
+    pub(crate) visits: view::Visits,
     #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
@@ -338,7 +338,7 @@ impl Chat {
         match self.pages().top() {
             Page::Details => self.details = None,
             Page::Thread => self.close_thread_beside(cx),
-            Page::Room => self.back_from_room(cx),
+            Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             Page::Inbox => self.inbox_open = false,
             // a dialog above: closed first
@@ -349,7 +349,7 @@ impl Chat {
     /// The open room left: the list alone shows. Its reads were saved when it was chosen.
     pub(crate) fn close_room(&mut self) {
         self.room = None;
-        self.trail.clear();
+        self.visits.replaces();
         self.details = None;
         self.invite_ask = None;
         self.room_policy = Default::default();

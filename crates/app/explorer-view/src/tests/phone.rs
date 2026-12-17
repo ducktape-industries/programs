@@ -1006,3 +1006,25 @@ fn every_screen_fits_a_phone() {
         click(cx, "explorer-search-close");
     });
 }
+
+#[test]
+fn a_linked_page_is_the_windows_to_leave_and_a_page_over_it_the_views() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let mut cx = opened("block/12");
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"block/12".to_vec())));
+    assert!(cx.back_handler().is_none(), "the window's Back leaves it");
+    click(&mut cx, "explorer-tx-12-0");
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"tx/12/0".to_vec())));
+    back(&mut cx);
+    assert_eq!(last(&cx), Some(Navigation::Replace(b"block/12".to_vec())));
+    assert!(cx.find("explorer-block-title").is_some() && cx.back_handler().is_none());
+    cx.host().stream::<HostReturn>().send(b"account/3".to_vec());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(b"account/3".to_vec())));
+    shows(&cx, "account 3 · User · 1 device");
+    assert!(
+        cx.back_handler().is_none(),
+        "a place returned to is left the same way"
+    );
+}

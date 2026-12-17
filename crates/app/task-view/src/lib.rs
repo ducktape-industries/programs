@@ -80,6 +80,8 @@ pub struct Tasks {
     #[serde(skip)]
     showing: Option<String>,
     #[serde(skip)]
+    pub(crate) visits: view::Visits,
+    #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     landing: Option<u64>,
@@ -246,10 +248,22 @@ impl View for Tasks {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.routed(&route, cx),
+            Ok(route) => {
+                view.visits.routed();
+                view.routed(&route, cx);
+            }
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| {
+                view.visits.returned();
+                let place = String::from_utf8(place).unwrap_or_default();
+                view.open(words::route_of(&place), cx);
+            },
+        );
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = words::item_of(&ask.route);
@@ -440,7 +454,15 @@ impl Tasks {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        self.visits.replaces();
         self.open(None, cx);
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
     }
 
     pub(crate) fn pick_period(&mut self, period: Period, cx: &mut Context<Self>) {
@@ -633,6 +655,8 @@ impl Tasks {
             self.title = Some(title);
         }
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
+        let depth = usize::from(self.opened.is_some());
+        self.visits.settle(depth, showing.clone().into_bytes(), cx);
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
             self.showing = Some(showing);

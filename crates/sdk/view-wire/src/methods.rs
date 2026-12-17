@@ -2387,6 +2387,22 @@ methods! {
     SlotItemsOf, "slot.items_of", TitleAsk, ItemsOf;
     WatchItemsOfAsks, "notify.items_of", (), TitleAsked;
     AnswerItemsOf, "notify.item_of", ItemsOfAnswer, ();
+    /// `host.navigate`: this view's step in its window's history, which the host keeps across every view in the window ([`Navigation`]). `Back` is asked at a press or key, else refused `needs_gesture`. `unknown_request` before.
+    HostNavigate, "host.navigate", Navigation, ();
+    /// `host.return`: a subscription to the places the host returns this view to: each a place the view named in `host.navigate`, or the empty place, its root. One waits per view: a newer one replaces one the view has not read. `unknown_request` before.
+    HostReturn, "host.return", (), Vec<u8>;
+}
+
+/// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Navigation {
+    /// The view shows this place now: a new visit when the view is in front and showed another place.
+    Visit(Vec<u8>),
+    /// This place stands where the view's visit was: the place it showed is gone (a thread closed, an item removed) or the view stepped up from it. Where the view named this place earlier in its unbroken run of visits in the window, the host returns to that visit and drops every visit made after it; otherwise it rewrites the current visit. Back never returns to the place left.
+    Replace(Vec<u8>),
+    /// The visit before this one in the window, in whichever view it was.
+    Back,
 }
 
 /// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.

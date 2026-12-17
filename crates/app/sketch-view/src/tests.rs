@@ -464,3 +464,18 @@ fn doubt_ends_once_the_head_passes_its_last_height_for_an_edit_and_for_a_new_boa
     });
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 2);
 }
+#[test]
+fn a_board_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+    cx.open::<Sketches>();
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.run_until_parked();
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"7".to_vec())));
+    cx.host().stream::<HostReturn>().send(Vec::new());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+}

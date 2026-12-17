@@ -110,7 +110,6 @@ impl crate::Chat {
             chat.inbox_open = false;
             if let Moved::Opened { room, seq } = moved {
                 chat.search_clear();
-                chat.trail.clear();
                 chat.open_at(room.clone(), *seq, cx);
             }
             cx.notify();

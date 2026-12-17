@@ -40,7 +40,8 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> AnyElement {
     let sheet = forge
         .overlay()
         .and_then(|overlay| sheet(overlay, forge, cx, ladder, &theme));
-    let somewhere = sheet.is_some() || forge.change_form().is_some() || forge.nav().depth() > 0;
+    let pops = forge.visits.pops(forge.nav().depth());
+    let somewhere = sheet.is_some() || forge.change_form().is_some() || pops;
     div()
         .id(id("forge"))
         .size_full()
@@ -68,7 +69,7 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         }
         depth => Nav::back(
             depth,
-            cx.listener(|forge, _: &ClickEvent, window, cx| forge.back(window, cx)),
+            cx.listener(|forge, _: &ClickEvent, window, cx| forge.step_back(window, cx)),
         ),
     };
     match forge.nav().pages().last().copied().unwrap_or(Page::Repos) {

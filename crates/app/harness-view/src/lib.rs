@@ -123,7 +123,12 @@ pub struct Agents {
     results: Option<Entity<results::Results>>,
     #[serde(skip)]
     showing: Option<String>,
+    #[serde(skip)]
+    pub(crate) visits: view::Visits,
 }
+
+const THREAD_PLACE: &str = "thread/";
+const ACCOUNTS_PLACE: &str = "accounts";
 
 pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
 
@@ -356,8 +361,16 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(place, cx),
+        );
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.open_route(&route, cx),
+            Ok(route) => {
+                view.visits.routed();
+                view.open_route(&route, cx);
+            }
             Err(refusal) => {
                 view.notice = Some(format!(
                     "Couldn’t follow the link: {}",
@@ -958,7 +971,48 @@ impl Agents {
             self.arming = None;
             return cx.notify();
         }
+        self.visits.replaces();
         self.go(self.parent(), cx);
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(self.depth()) {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    pub(crate) fn depth(&self) -> usize {
+        match self.screen {
+            Screen::List | Screen::Stats => 0,
+            Screen::Agent(_) | Screen::Accounts => 1,
+            Screen::Create => match self.draft.again {
+                true => 2,
+                false => 1,
+            },
+            Screen::Thread(_) | Screen::Part(..) => 2,
+            Screen::Usage(_) => 3,
+        }
+    }
+
+    fn place(&self) -> String {
+        match self.screen {
+            Screen::Thread(thread) | Screen::Usage(thread) => format!("{THREAD_PLACE}{thread}"),
+            Screen::Accounts => ACCOUNTS_PLACE.to_owned(),
+            _ => self.route(),
+        }
+    }
+
+    fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
+        self.visits.returned();
+        let place = String::from_utf8(place).unwrap_or_default();
+        let thread = place.strip_prefix(THREAD_PLACE);
+        match (thread.and_then(|id| id.parse().ok()), place.as_str()) {
+            (Some(thread), _) => self.go(Screen::Thread(thread), cx),
+            (None, ACCOUNTS_PLACE) => self.go(Screen::Accounts, cx),
+            (None, "") => self.go(Screen::List, cx),
+            (None, route) => self.open_route(route, cx),
+        }
     }
 
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
@@ -996,6 +1050,10 @@ impl Agents {
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let showing = self.route();
+        if self.routing.is_none() {
+            let (depth, place) = (self.depth(), self.place().into_bytes());
+            self.visits.settle(depth, place, cx);
+        }
         if self.showing.as_ref() != Some(&showing) {
             self.showing = Some(showing.clone());
             cx.host().notify::<HostShowing>(showing);

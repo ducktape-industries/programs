@@ -1505,6 +1505,10 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             vec![2, 3],
         ),
         exchange::<KeyMlsTurn>("chat".into(), ()),
+        exchange::<HostNavigate>(Navigation::Visit(b"general/9".to_vec()), ()),
+        exchange::<HostNavigate>(Navigation::Replace(b"general".to_vec()), ()),
+        exchange::<HostNavigate>(Navigation::Back, ()),
+        exchange::<HostReturn>((), b"general/9".to_vec()),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

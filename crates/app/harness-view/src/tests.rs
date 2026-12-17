@@ -2954,3 +2954,32 @@ fn a_conversation_link_opens_that_conversation_by_its_number() {
     let by_place = |query: &harness::Query| matches!(query, harness::Query::ThreadAt { .. });
     assert!(!asked.iter().any(by_place), "{asked:?}");
 }
+
+#[test]
+fn a_conversation_a_link_opened_is_a_place_the_host_returns_to() {
+    let net = Net::default();
+    let thread = (net.threads.iter())
+        .find(|row| row.agent == SCOUT && row.place == "chat/general")
+        .map(|row| row.id)
+        .unwrap();
+    let mut cx = seated(net, EDDY).0;
+    let last = |cx: &TestAppContext| cx.host().requests::<view::methods::HostNavigate>().pop();
+    let route = harness::conversation_path(SCOUT, thread).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let place = format!("thread/{thread}").into_bytes();
+    let named = view::methods::Navigation::Visit(place.clone());
+    assert_eq!(last(&cx), Some(named));
+    cx.host().stream::<HostRoute>().send("stats".to_owned());
+    cx.run_until_parked();
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(place.clone());
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Reading the deploy log first."),
+        "{:?}",
+        cx.texts()
+    );
+    let stands = view::methods::Navigation::Replace(place);
+    assert_eq!(last(&cx), Some(stands));
+}

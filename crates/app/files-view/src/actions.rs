@@ -86,7 +86,32 @@ impl Files {
             cx.notify();
             return;
         }
-        self.open_through(path, Self::open_from_places, cx);
+        self.open_through(path, Self::land_routed, cx);
+    }
+
+    fn land_routed(&mut self, route: Route, cx: &mut Context<Self>) {
+        self.visits.routed();
+        self.open_from_places(route, cx);
+    }
+
+    fn land_returned(&mut self, route: Route, cx: &mut Context<Self>) {
+        self.visits.returned();
+        self.open_from_places(route, cx);
+    }
+
+    pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
+        let path = String::from_utf8(place).unwrap_or_default();
+        match path.is_empty() {
+            true => self.land_returned(Route::Places, cx),
+            false => self.open_through(format!("/{path}"), Self::land_returned, cx),
+        }
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(self.pages.depth()) {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
     }
 
     fn open_through(
@@ -137,6 +162,7 @@ impl Files {
             return;
         }
         if self.pages.pop().is_some() {
+            self.visits.replaces();
             self.moved(cx);
         }
     }
@@ -165,6 +191,8 @@ impl Files {
             Route::Places | Route::History | Route::Snapshot(_) => String::new(),
         };
         let showing = path.trim_start_matches('/').to_owned();
+        let depth = self.pages.depth();
+        self.visits.settle(depth, showing.clone().into_bytes(), cx);
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
             cx.host().notify::<view::methods::HostTitle>(path);

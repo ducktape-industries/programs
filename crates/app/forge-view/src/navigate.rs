@@ -12,6 +12,7 @@ use forge::Reply;
 
 impl Forge {
     fn moved(&mut self, cx: &mut Context<Self>) {
+        self.stepped = true;
         self.notice.clear();
         self.nav.gone = None;
         self.sheet = None;
@@ -63,6 +64,7 @@ impl Forge {
         if self.change_form().is_some() {
             return self.cancel_change(cx);
         }
+        self.visits.replaces();
         match self.nav.pages().last().copied().unwrap_or(Page::Repos) {
             Page::Repos => {}
             Page::Repo => self.open_repos(cx),
@@ -83,6 +85,18 @@ impl Forge {
                 self.moved(cx);
             }
         }
+    }
+
+    pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.visits.pops(self.nav.depth()) {
+            true => self.back(window, cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
+        self.visits.returned();
+        self.open_route(&String::from_utf8(place).unwrap_or_default(), cx);
     }
 
     pub(crate) fn open_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {

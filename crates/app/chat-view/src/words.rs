@@ -7,7 +7,6 @@ use crate::choices::Choice;
 use crate::session::Gate;
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DISMISS: &str = "Dismiss";
-pub(crate) const BACK_HERE: &str = "Where you were";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
 
 pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {

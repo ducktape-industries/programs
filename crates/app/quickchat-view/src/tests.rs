@@ -188,6 +188,9 @@ fn the_reader_s_quickchats_list_newest_first_and_a_press_opens_one() {
             .map(String::as_str),
         Some("7")
     );
+    let named = view::methods::Navigation::Visit(b"7".to_vec());
+    let steps = cx.host().requests::<view::methods::HostNavigate>();
+    assert_eq!(steps.last(), Some(&named));
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
 }
 

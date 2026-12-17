@@ -579,3 +579,32 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
     let empty = json!({"type": "connect_ok", "clock": 0, "state": {}, "scenes": []});
     assert_eq!(sent(&joined), [empty], "plan's page joins plan, not main");
 }
+
+#[test]
+fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
+            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
+                snapshot: Some(SNAPSHOT),
+                entry: None,
+            }),
+            other => panic!("unexpected query: {other:?}"),
+        });
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Canvas>();
+    cx.run_until_parked();
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    let canvas = path_of(ROOM).into_bytes();
+    routes.send(path_of(ROOM));
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Visit(canvas.clone())));
+    cx.host().stream::<HostReturn>().send(Vec::new());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+    cx.host().stream::<HostReturn>().send(canvas.clone());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(canvas)));
+}

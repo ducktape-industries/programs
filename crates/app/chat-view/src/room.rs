@@ -24,7 +24,6 @@ impl Chat {
     pub(crate) fn choose(&mut self, id: String, cx: &mut Context<Self>) {
         self.publish_at_press(cx);
         self.create = None;
-        self.trail.clear();
         self.search_clear();
         self.open(id, cx);
         // read to the head this view knows now, not at the next list: a
@@ -52,12 +51,21 @@ impl Chat {
         self.settle(Moved::PLACE, cx);
     }
 
-    pub(crate) fn restore(&mut self, waypoint: crate::trail::Waypoint, cx: &mut Context<Self>) {
-        let id = waypoint.room.clone();
-        self.open_at(waypoint.room, waypoint.landing.unwrap_or_default(), cx);
-        if let Some(root) = waypoint.thread {
-            self.open_thread_beside(id, root, cx);
+    pub(crate) fn restore(
+        &mut self,
+        id: String,
+        landing: Option<u64>,
+        thread: Option<u64>,
+        cx: &mut Context<Self>,
+    ) {
+        self.enter(id, landing.unwrap_or_default(), cx);
+        if let Some(room) = &mut self.room {
+            room.landing = landing;
+            room.landing_untaken = room.landing_untaken.filter(|_| landing.is_some());
+            room.thread = thread;
         }
+        self.details = None;
+        self.settle(Moved::PLACE, cx);
     }
 
     fn enter(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
@@ -125,6 +133,7 @@ impl Chat {
         if let Some(room) = &mut self.room {
             room.thread = None;
         }
+        self.visits.replaces();
         self.settle(Moved::PLACE, cx);
         cx.notify();
     }

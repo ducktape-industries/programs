@@ -18,6 +18,11 @@ impl Files {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(place, cx),
+        );
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
             Ok(_) => view.read_all(cx),
             Err(refusal) => cx.log_refused("files' live heads", &refusal),

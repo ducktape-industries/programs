@@ -35,7 +35,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let sheet = crate::policies::sheet(view, cx, ladder, &theme)
         .or_else(|| crate::ui::payload::sheet(view, cx, &theme, ladder))
         .or(sheet);
-    let back = (sheet.is_some() || depth(view) > 0)
+    let back = (sheet.is_some() || view.visits.pops(view.depth()))
         .then(|| cx.listener(|view: &mut Agents, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("agents")
@@ -51,21 +51,8 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         .into_any_element()
 }
 
-fn depth(view: &Agents) -> usize {
-    match view.screen {
-        Screen::List | Screen::Stats => 0,
-        Screen::Agent(_) | Screen::Accounts => 1,
-        Screen::Create => match view.draft.again {
-            true => 2,
-            false => 1,
-        },
-        Screen::Thread(_) | Screen::Part(..) => 2,
-        Screen::Usage(_) => 3,
-    }
-}
-
 fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
-    match (depth(view), view.me) {
+    match (view.depth(), view.me) {
         (0, Some(me)) => Nav::root_with(
             view.home().unwrap_or_default().to_owned(),
             view.picture(me, cx),
@@ -73,7 +60,7 @@ fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
         (0, None) => Nav::Child,
         (depth, _) => Nav::back(
             depth,
-            cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.back(cx)),
+            cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.step_back(cx)),
         ),
     }
 }

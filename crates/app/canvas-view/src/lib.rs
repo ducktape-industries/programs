@@ -55,6 +55,8 @@ pub struct Canvas {
     #[serde(default)]
     room: String,
     #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
     frame: Option<String>,
     #[serde(skip)]
     viewing: bool,
@@ -99,10 +101,18 @@ impl View for Canvas {
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.routed(&route, cx),
+            Ok(route) => {
+                view.visits.routed();
+                view.routed(&route, cx)
+            }
             Err(refusal) => cx.log_refused("the canvases opened here", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
         cx.follow_framing(|view, framing, cx| match framing {
             Ok(framing) => view.placed(framing, cx),
             Err(refusal) => cx.log_refused("the frame it is drawn in", &refusal),
@@ -278,6 +288,7 @@ impl Canvas {
             }
             None => cx.host().log(format!("{route} is no canvas file")),
         }
+        self.name_place(cx);
     }
 
     fn shelve(&mut self, cx: &mut Context<Self>) {
@@ -286,7 +297,27 @@ impl Canvas {
         self.frame = None;
         self.viewing = false;
         self.refresh(cx);
+        self.visits.replaces();
+        self.name_place(cx);
         cx.notify();
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        self.visits.returned();
+        match std::str::from_utf8(place) {
+            Ok(route) if !route.is_empty() => self.routed(route, cx),
+            _ => self.shelve(cx),
+        }
+    }
+
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let place = match (self.room.is_empty(), &self.frame) {
+            (true, _) => String::new(),
+            (false, Some(frame)) => format!("{}/{frame}", path_of(&self.room)),
+            (false, None) => path_of(&self.room),
+        };
+        let depth = usize::from(!self.room.is_empty());
+        self.visits.settle(depth, place.into_bytes(), cx);
     }
 
     fn files_changed(&mut self, cx: &mut Context<Self>) {

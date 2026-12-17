@@ -120,10 +120,7 @@ impl Pages {
 
     pub(crate) fn open_hit(&mut self, page: PageId, block: Option<BlockId>, cx: Cx) {
         match block {
-            Some(block) => {
-                self.trail.clear();
-                self.go(Target::Block(page, block), cx);
-            }
+            Some(block) => self.go(Target::Block(page, block), cx),
             None => self.open(page, cx),
         }
     }

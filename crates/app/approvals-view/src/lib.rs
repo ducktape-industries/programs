@@ -57,6 +57,8 @@ impl Tab {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Requests {
     opened: Option<u64>,
+    #[serde(skip)]
+    visits: view::Visits,
     #[serde(default)]
     picked: bool,
     #[serde(default)]
@@ -90,10 +92,18 @@ impl View for Requests {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.show(words::route_of(&route), false, cx),
+            Ok(route) => {
+                view.visits.routed();
+                view.show(words::route_of(&route), false, cx)
+            }
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
                 view.chain = Some(session.chain_id);
@@ -113,10 +123,13 @@ impl View for Requests {
         })
         .detach();
         self.reread(cx);
+        self.name_place(cx);
     }
 }
 
 export_view!(Requests);
+
+const PICKED: &str = "/picked";
 
 impl Requests {
     fn reread(&mut self, cx: &mut Context<Self>) {
@@ -140,7 +153,35 @@ impl Requests {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        self.visits.replaces();
         self.show(None, false, cx);
+    }
+
+    fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        self.visits.returned();
+        let place = std::str::from_utf8(place).unwrap_or_default();
+        let (request, picked) = match place.strip_suffix(PICKED) {
+            Some(request) => (request, true),
+            None => (place, false),
+        };
+        self.show(words::route_of(request), picked, cx);
+    }
+
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let place = match (self.opened, self.picked) {
+            (None, _) => String::new(),
+            (Some(n), false) => n.to_string(),
+            (Some(n), true) => format!("{n}{PICKED}"),
+        };
+        let depth = usize::from(self.opened.is_some());
+        self.visits.settle(depth, place.into_bytes(), cx);
     }
 
     pub(crate) fn pick_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -156,6 +197,7 @@ impl Requests {
             self.reread(cx);
         }
         self.list(cx);
+        self.name_place(cx);
         cx.notify();
     }
 
@@ -318,7 +360,8 @@ impl Render for Requests {
         let picked = self.opened.filter(|_| self.picked);
         let body = match (picked, self.opened) {
             (Some(n), _) => {
-                let back = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.back(cx));
+                let back =
+                    cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.step_back(cx));
                 let nav = Nav::back(1, back);
                 let request = div()
                     .id("approval-picked")
@@ -334,6 +377,7 @@ impl Render for Requests {
             (None, None) => lists::page(self, ladder, &theme, cx).into_any_element(),
         };
         let linked = self.opened.is_some() && picked.is_none();
+        let pops = picked.is_some() && self.visits.pops(1);
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));
         div()
             .id("approvals")
@@ -343,7 +387,7 @@ impl Render for Requests {
             .when(!linked, |root| root.bg(theme.background))
             .text_color(theme.foreground)
             .text_size(design::text::BODY)
-            .when(picked.is_some(), |root| root.on_back(back))
+            .when(pops, |root| root.on_back(back))
             .child(body)
     }
 }

@@ -1,6 +1,6 @@
 //! The phone's chat: the Expo app's chat stack, one screen at a time, chosen
-//! at the view's root by `window.touch()`, on [`design::TOUCH`]. Writes
-//! nothing itself: Back pops the stack through [`Chat::back`].
+//! at the view's root by `window.touch()`, on [`design::TOUCH`]. Writes nothing itself: Back pops
+//! the stack through [`Chat::back`] on a page chat pushed, and is the window's on a page landed on.
 use view::prelude::*;
 
 use crate::words;
@@ -24,7 +24,8 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let sheet = details::sheet(chat, cx, &theme, ladder)
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
-    let own_back = !matches!(page, Page::Rooms | Page::Inbox);
+    let pops = chat.visits.pops(chat.pages().depth());
+    let own_back = pops && !matches!(page, Page::Rooms | Page::Inbox);
     let back = (own_back || sheet.is_some()).then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
             chat.back(cx);
@@ -78,7 +79,7 @@ fn back_tap(
     cx: &mut Context<Chat>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
     cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.back(cx);
+        chat.step_back(cx);
         cx.notify();
     })
 }

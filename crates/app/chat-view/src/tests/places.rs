@@ -43,16 +43,6 @@ fn labels_asked(cx: &TestAppContext) -> Vec<conversations::Resource> {
         .collect()
 }
 
-fn back_to(cx: &TestAppContext, touch: bool) -> Option<String> {
-    let key = match touch {
-        true => "chat-room-page-back",
-        false => "chat-room-back",
-    };
-    cx.find(key)?;
-    let to = cx.interactivity(key).aria.description.as_ref();
-    to.map(|to| to.to_string())
-}
-
 #[test]
 fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_and_back() {
     for touch in [false, true] {
@@ -66,13 +56,11 @@ fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_a
         assert!(cx.has_text("Page 7"), "{:?}", cx.texts());
         match touch {
             true => assert!(cx.find("chat-room-page-back").is_some()),
-            false => assert!(cx.find("chat-room-back").is_some()),
+            false => assert!(
+                cx.find("chat-room-back").is_none(),
+                "under a pointer Back is the window's, drawn by the host"
+            ),
         }
-        assert_eq!(
-            back_to(&cx, touch),
-            None,
-            "with no trail Back is the arrow alone, to the list"
-        );
         assert!(
             !view.read(|chat| chat.fits_content()),
             "it fills chat's pane"
@@ -81,20 +69,6 @@ fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_a
             true => assert!(cx.find("chat-room-page").is_some()),
             false => assert!(cx.find("chat-room-header").is_some()),
         }
-    }
-}
-
-#[test]
-fn back_from_a_room_names_the_part_it_left_by_its_resource_s_title() {
-    for touch in [false, true] {
-        let (mut cx, view) = opened_by(IN_CHAT, touch);
-        cx.host()
-            .stream::<view::methods::HostRoute>()
-            .send("general/1".to_owned());
-        cx.run_until_parked();
-        let shown = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()));
-        assert_eq!(shown.as_deref(), Some("general"));
-        assert_eq!(back_to(&cx, touch).as_deref(), Some("Page 7"));
     }
 }
 

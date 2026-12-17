@@ -27,6 +27,11 @@ impl Pages {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(place, cx),
+        );
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = item_of(&ask.route);
@@ -251,12 +256,43 @@ impl Pages {
 
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(target) = target_of_route(route) {
-            self.trail.clear();
-            self.reach(Landing { target, from: None }, cx);
+            let returned = false;
+            self.reach(Landing { target, returned }, cx);
+        }
+    }
+
+    pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
+        let page = String::from_utf8(place).ok();
+        match page.and_then(|page| page.parse().ok()) {
+            Some(page) => {
+                let (target, returned) = (Target::Page(page), true);
+                self.reach(Landing { target, returned }, cx);
+            }
+            None => {
+                self.visits.returned();
+                self.close(cx);
+            }
+        }
+    }
+
+    pub(crate) fn landed(&mut self, landing: Landing) {
+        match landing.returned {
+            true => self.visits.returned(),
+            false => self.visits.routed(),
+        }
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => self.close(cx),
+            false => self.visits.back(cx),
         }
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        let place = (self.doc.as_ref()).map(|doc| doc.page.id.to_string().into_bytes());
+        let depth = usize::from(place.is_some());
+        self.visits.settle(depth, place.unwrap_or_default(), cx);
         let showing = self.doc.as_ref().map(|doc| {
             let title = crate::words::shown_title(&doc.title().unwrap_or_default());
             (doc.page.id.to_string(), title)
@@ -307,35 +343,8 @@ impl Pages {
     }
 
     pub(crate) fn open(&mut self, page: PageId, cx: &mut Context<Self>) {
-        self.trail.clear();
         self.landing = None;
         self.visit(page, cx);
-    }
-
-    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        match self.trail.pop() {
-            Some(left) => {
-                self.landing = None;
-                self.visit(left.page, cx);
-            }
-            None => self.close(cx),
-        }
-    }
-
-    pub(crate) fn back_label(&self) -> String {
-        match self.trail.last() {
-            Some(left) => left.title.clone(),
-            None => crate::words::PAGES.to_owned(),
-        }
-    }
-
-    fn title_left(&self, page: PageId) -> String {
-        let seen = (self.doc.as_ref())
-            .filter(|doc| doc.page.id == page)
-            .and_then(|doc| doc.title());
-        (seen.or_else(|| self.title_of(page)))
-            .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| crate::words::UNTITLED.to_owned())
     }
 
     pub(crate) fn visit(&mut self, page: PageId, cx: &mut Context<Self>) {
@@ -385,7 +394,7 @@ impl Pages {
         self.doc = None;
         self.removing = false;
         self.kept = None;
-        self.trail.clear();
+        self.visits.replaces();
         self.focus = None;
         self.menu = None;
         self.page_menu = None;
@@ -400,12 +409,9 @@ impl Pages {
     fn show(&mut self, doc: Doc, cx: &mut Context<Self>) {
         let page = doc.page.id;
         let landing = (self.landing).take_if(|landing| landing.target.page() == page);
-        let left = (landing.and_then(|landing| landing.from)).filter(|from| *from != page);
-        let left = left.map(|page| crate::edit::Left {
-            page,
-            title: self.title_left(page),
-        });
-        self.trail.extend(left);
+        if let Some(landing) = landing {
+            self.landed(landing);
+        }
         self.kept = Some(doc.page.id);
         self.unfold_to(doc.page.id);
         self.focus = doc.rows.first().map(|row| row.id);
@@ -1410,18 +1416,16 @@ mod tests {
         ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &[&page.to_string()]).expect("a link")
     }
 
-    fn back_to(cx: &TestAppContext) -> Option<String> {
-        cx.find("pages-head-back")?;
-        let to = cx
-            .interactivity("pages-head-back")
-            .aria
-            .description
-            .as_ref();
-        to.map(|to| to.to_string())
+    fn steps(cx: &TestAppContext) -> Vec<view::methods::Navigation> {
+        cx.host().requests::<view::methods::HostNavigate>()
     }
 
-    fn to_list() -> Option<String> {
-        Some(words::PAGES.to_owned())
+    fn visit(page: PageId) -> view::methods::Navigation {
+        view::methods::Navigation::Visit(page.to_string().into_bytes())
+    }
+
+    fn replaced(place: &str) -> view::methods::Navigation {
+        view::methods::Navigation::Replace(place.as_bytes().to_vec())
     }
 
     #[test]
@@ -1475,37 +1479,7 @@ mod tests {
     }
 
     #[test]
-    fn a_followed_page_link_has_a_back_that_returns_to_the_page_it_left() {
-        let mut cx = TestAppContext::new();
-        answer(&cx, Rc::new(Cell::new(true)));
-        let routes = cx.host().stream::<HostRoute>();
-        let pages = cx.open::<Pages>();
-        routes.send("1".to_owned());
-        cx.run_until_parked();
-        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(back_to(&cx), to_list());
-        let seen = pages.read(|view| view.doc.as_ref().and_then(|doc| doc.title()));
-        let seen = seen.unwrap_or_else(|| words::UNTITLED.to_owned());
-        cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
-        cx.run_until_parked();
-        assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
-        assert_eq!(
-            back_to(&cx),
-            Some(seen),
-            "Back names the page as it was seen"
-        );
-        cx.simulate_click("pages-head-back");
-        cx.run_until_parked();
-        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(back_to(&cx), to_list());
-        cx.simulate_click("pages-head-back");
-        cx.run_until_parked();
-        let left = shown(&mut cx, &pages).1;
-        assert_eq!(left, None, "with the trail spent Back leaves for the list");
-    }
-
-    #[test]
-    fn the_phones_back_walks_back_along_followed_links_then_leaves_the_page() {
+    fn a_page_a_link_opens_is_named_to_the_host_and_left_by_the_window_s_back() {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let routes = cx.host().stream::<HostRoute>();
@@ -1513,18 +1487,30 @@ mod tests {
         cx.simulate_touch(true);
         routes.send("1".to_owned());
         cx.run_until_parked();
-        for page in [2, 3] {
-            cx.update(&pages, |view, _, cx| view.follow(link_to(page), cx));
-            cx.run_until_parked();
-        }
-        let mut walked = Vec::new();
-        for _ in 0..3 {
-            cx.simulate_back();
-            cx.run_until_parked();
-            walked.push(shown(&mut cx, &pages).1);
-        }
-        assert_eq!(walked, [Some(2), Some(1), None]);
-        assert_eq!(cx.back_handler(), None);
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert_eq!(steps(&cx).last(), Some(&visit(1)));
+        assert_eq!(cx.back_handler(), None, "Back from it is the host's");
+        cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
+        assert_eq!(steps(&cx).last(), Some(&visit(2)));
+        assert_eq!(cx.back_handler(), None, "and from a page its link opened");
+        cx.simulate_click("pages-page-back");
+        cx.run_until_parked();
+        assert_eq!(steps(&cx).last(), Some(&view::methods::Navigation::Back));
+        assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
+    }
+
+    #[test]
+    fn under_a_pointer_the_page_has_no_back_of_its_own() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let routes = cx.host().stream::<HostRoute>();
+        let pages = cx.open::<Pages>();
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert!(cx.find("pages-head-back").is_none());
     }
 
     #[test]
@@ -1541,11 +1527,11 @@ mod tests {
         cx.run_until_parked();
         let gone = Some(words::GONE.to_owned());
         assert_eq!(shown(&mut cx, &pages), (gone, Some(1)));
-        assert_eq!(back_to(&cx), to_list());
+        assert_eq!(steps(&cx).last(), Some(&visit(1)));
     }
 
     #[test]
-    fn two_links_followed_before_the_first_lands_go_back_once_to_the_page_left() {
+    fn of_two_links_followed_before_the_first_lands_only_the_page_shown_is_a_visit() {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let routes = cx.host().stream::<HostRoute>();
@@ -1558,26 +1544,49 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
-        cx.simulate_click("pages-head-back");
-        cx.run_until_parked();
-        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(back_to(&cx), to_list());
+        assert!(!steps(&cx).contains(&visit(2)));
+        assert_eq!(steps(&cx).last(), Some(&visit(3)));
     }
 
     #[test]
-    fn a_page_the_host_routes_in_starts_the_trail_over() {
+    fn a_place_the_host_returns_to_opens_its_page_and_stands_in_its_visit() {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let routes = cx.host().stream::<HostRoute>();
+        let returns = cx.host().stream::<view::methods::HostReturn>();
         let pages = cx.open::<Pages>();
         routes.send("1".to_owned());
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
         cx.run_until_parked();
-        routes.send("3".to_owned());
+        returns.send(b"1".to_vec());
         cx.run_until_parked();
-        assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
-        assert_eq!(back_to(&cx), to_list());
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert_eq!(steps(&cx).last(), Some(&replaced("1")));
+        returns.send(Vec::new());
+        cx.run_until_parked();
+        let left = shown(&mut cx, &pages).1;
+        assert_eq!(left, None, "the empty place is the list");
+        assert_eq!(steps(&cx).last(), Some(&replaced("")));
+    }
+
+    #[test]
+    fn on_the_phone_a_page_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let pages = cx.open::<Pages>();
+        cx.simulate_touch(true);
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.open(1, cx));
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert_eq!(steps(&cx).last(), Some(&visit(1)));
+        cx.simulate_back();
+        cx.run_until_parked();
+        let left = shown(&mut cx, &pages).1;
+        assert_eq!(left, None);
+        assert_eq!(steps(&cx).last(), Some(&replaced("")));
+        assert_eq!(cx.back_handler(), None);
     }
 }
 

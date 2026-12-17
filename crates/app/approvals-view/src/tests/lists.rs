@@ -341,3 +341,31 @@ fn a_picked_request_is_restored_with_its_way_back() {
     assert!(shows(&again, "approval-page-back"));
     assert!(shows(&again, "approval-verb-0"));
 }
+
+#[test]
+fn a_picked_request_and_a_linked_one_are_places_of_the_windows_history() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let mut cx = alone(&book());
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    assert_eq!(last(&cx), None, "the lists are the root, unnamed");
+    cx.simulate_click("approval-waiting-3");
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"3/picked".to_vec())));
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+    cx.host().stream::<HostRoute>().send("3".into());
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Visit(b"3".to_vec())));
+    cx.host().stream::<HostReturn>().send(b"3/picked".to_vec());
+    cx.run_until_parked();
+    let picked = Navigation::Replace(b"3/picked".to_vec());
+    assert_eq!(last(&cx), Some(picked));
+    assert!(shows(&cx, "approval-page-back"));
+    assert_eq!(cx.back_handler(), None, "Back from there is the window's");
+    cx.simulate_click("approval-page-back");
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Back));
+}

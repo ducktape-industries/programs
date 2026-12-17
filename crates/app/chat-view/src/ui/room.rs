@@ -39,7 +39,7 @@ pub fn render(
         pane.child(header(chat, room, cx, theme, ladder))
     })
     .when(place_in_chat_s_pane, |pane| {
-        pane.child(place_header(chat, room, cx, theme, ladder))
+        pane.child(place_header(chat, room, theme, ladder))
     })
     .children(names_unread(chat, theme))
     .children(notice(chat, cx, theme, ladder))
@@ -204,7 +204,6 @@ fn header(
     let direct = chat::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap(design::space::SM);
-    title = title.child(room_back(chat, cx, theme, ladder));
     let picture = chat.dm_peer_picture(cx);
     if direct {
         let (name, agent) = peer.clone().unwrap_or((name.clone(), false));
@@ -335,40 +334,18 @@ fn header(
         .child(design::section_bar(named, buttons))
 }
 
-fn room_back(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.back_from_room(cx);
-        cx.notify();
-    });
-    match chat.back_label() {
-        Some(to) => design::back_button("chat-room", to, back, ladder, theme),
-        None => design::back_arrow("chat-room", back, ladder, theme),
-    }
-}
-
-fn place_header(
-    chat: &Chat,
-    room: &Room,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement {
-    let title = div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(room_back(chat, cx, theme, ladder))
-        .child(
-            div()
-                .id("chat-room-title")
-                .min_w_0()
-                .truncate()
-                .text_type(ladder.body)
-                .font_weight(view::FontWeight::MEDIUM)
-                .role(Role::Heading)
-                .aria_level(2)
-                .child(chat.room_name(&room.id)),
-        );
+fn place_header(chat: &Chat, room: &Room, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
+    let title = div().flex().items_center().gap(design::space::SM).child(
+        div()
+            .id("chat-room-title")
+            .min_w_0()
+            .truncate()
+            .text_type(ladder.body)
+            .font_weight(view::FontWeight::MEDIUM)
+            .role(Role::Heading)
+            .aria_level(2)
+            .child(chat.room_name(&room.id)),
+    );
     let named = div().flex_1().min_w_0().flex().flex_col().child(title);
     design::section(theme)
         .id("chat-room-header")

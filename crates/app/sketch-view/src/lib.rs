@@ -106,6 +106,8 @@ pub struct Sketches {
     #[serde(skip)]
     session: Session,
     #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
     editor: Editor,
     #[serde(skip)]
     mine: Listing<Board>,
@@ -153,10 +155,15 @@ impl View for Sketches {
     ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |v, route, cx| match route {
-            Ok(route) => v.open(Route::parse(&route), cx),
+            Ok(route) => {
+                v.visits.routed();
+                v.open(Route::parse(&route), cx);
+                cx.notify();
+            }
             Err(e) => v.failure(e, cx),
         })
         .detach();
+        view::Visits::follow(cx, |v| &mut v.visits, |v, place, cx| v.return_to(place, cx));
         cx.follow::<WatchItemAsks>((), |_, asked, cx| {
             if let Ok(a) = asked {
                 let item = Route::parse(&a.route)
@@ -245,6 +252,20 @@ impl Sketches {
             && self.session.framed
             && !self.session.still
             && (!self.session.inline || self.editor.inline_edit)
+    }
+    fn leave_board(&mut self, cx: &mut Context<Self>) {
+        if self.visits.pops(1) {
+            self.visits.replaces();
+            self.open(Route::default(), cx);
+        } else {
+            self.visits.back(cx);
+        }
+    }
+    fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
+        self.visits.returned();
+        let place = String::from_utf8(place).unwrap_or_default();
+        self.open(Route::parse(&place), cx);
+        cx.notify();
     }
     fn open(&mut self, route: Route, cx: &mut Context<Self>) {
         if self.session.route == route {
@@ -372,6 +393,8 @@ impl Sketches {
             .board
             .map(|id| id.to_string())
             .unwrap_or_default();
+        let depth = usize::from(self.session.route.board.is_some());
+        self.visits.settle(depth, id.clone().into_bytes(), cx);
         let pair = (title, id);
         let moved = self.session.ready && self.session.showing.as_ref() != Some(&pair);
         if moved {

@@ -12,11 +12,7 @@ fn back_nav(
     chat: &Chat,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> design::Nav {
-    let depth = chat.pages().depth();
-    match chat.back_label() {
-        Some(to) => design::Nav::back_to(depth, to, back),
-        None => design::Nav::back(depth, back),
-    }
+    design::Nav::back(chat.pages().depth(), back)
 }
 
 pub(super) fn screen(

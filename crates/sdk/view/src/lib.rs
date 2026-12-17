@@ -127,6 +127,8 @@ mod paged;
 pub use paged::Paged;
 mod standing;
 pub use standing::{Live, Pushed, Standing};
+mod visits;
+pub use visits::Visits;
 pub use wire::methods;
 mod context;
 pub use context::{App, AppContext, AsyncApp, Callback, Context, Entity, Released, WeakEntity};

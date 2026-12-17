@@ -344,7 +344,7 @@ pub(crate) fn task_page(
         true => Nav::Child,
         false => Nav::back(
             1,
-            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.back(cx)),
+            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.step_back(cx)),
         ),
     };
     let page = design::page("task-page", title, nav, ladder, theme);

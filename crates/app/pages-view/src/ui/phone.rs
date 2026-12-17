@@ -47,10 +47,8 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         ),
         _ => None,
     };
-    let back = view
-        .doc
-        .is_some()
-        .then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.back(cx)));
+    let pops = view.doc.is_some() && view.visits.pops(1);
+    let back = pops.then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.close(cx)));
     let find_key = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         view.find_key(event, window, cx)
     });
@@ -132,11 +130,14 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         return div().into_any_element();
     };
     let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
-    let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.back(cx));
+    let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.step_back(cx));
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
-    let nav = Nav::back_to(view.trail.len() + 1, view.back_label(), back);
+    let nav = match view.visits.pops(1) {
+        true => Nav::back_to(1, words::PAGES.to_owned(), back),
+        false => Nav::back(1, back),
+    };
     design::page("pages-page", title, nav, &k.ladder, &theme)
         .trailing(design::icon_button(
             "pages-history",

@@ -270,6 +270,10 @@ fn routed(touch: bool, route: &str) -> TestAppContext {
     cx
 }
 
+fn last_step(cx: &TestAppContext) -> Option<view::methods::Navigation> {
+    cx.host().requests::<view::methods::HostNavigate>().pop()
+}
+
 fn reads_of(cx: &TestAppContext, read: impl Fn(&Query) -> bool) -> usize {
     let asked = cx.host().requests::<Asked<::task::Task>>();
     asked.iter().filter(|query| read(query)).count()
@@ -835,6 +839,42 @@ fn a_phone_width_shows_the_list_then_the_task_with_back() {
     cx.run_until_parked();
     has(&cx, &["T-1112 · halo light proof"]);
     lacks(&cx, &["Ops read as cards"]);
+}
+
+#[test]
+fn a_task_a_route_opened_is_named_to_the_host_and_left_by_the_window_s_back() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let named = view::methods::Navigation::Visit(b"1111".to_vec());
+    assert_eq!(last_step(&cx), Some(named));
+    assert_eq!(cx.back_handler(), None, "Back from it is the host's");
+    cx.simulate_click("task-page-back");
+    cx.run_until_parked();
+    assert_eq!(last_step(&cx), Some(view::methods::Navigation::Back));
+    has(&cx, &["Ops read as cards"]);
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(Vec::new());
+    cx.run_until_parked();
+    has(&cx, &["T-1112 · halo light proof"]);
+    lacks(&cx, &["Ops read as cards"]);
+    let root = view::methods::Navigation::Replace(Vec::new());
+    assert_eq!(last_step(&cx), Some(root));
+}
+
+#[test]
+fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx.simulate_click("task-1111");
+    cx.run_until_parked();
+    let named = view::methods::Navigation::Visit(b"1111".to_vec());
+    assert_eq!(last_step(&cx), Some(named));
+    cx.simulate_back();
+    cx.run_until_parked();
+    let root = view::methods::Navigation::Replace(Vec::new());
+    assert_eq!(last_step(&cx), Some(root));
 }
 
 #[test]

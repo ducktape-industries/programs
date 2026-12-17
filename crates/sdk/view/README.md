@@ -928,6 +928,43 @@ pinned by `view-wire/tests/golden.rs`: a shape change fails it until the
 fixtures are regenerated with `WIRE_GOLDEN_WRITE=1`, which moves `WIRE_ID`
 (`view-wire/build.rs` hashes them).
 
+## The window's history
+
+The app keeps one history per window, across every view in it, and its Back walks that
+history. A view keeps none of its own: no trail, no record of where the reader came from. Its
+part is `view::Visits`, one field of its state:
+
+- **Name the place.** Each time the reader settles somewhere, call
+  `visits.settle(depth, place, cx)`: `place` is bytes only this view reads (the empty place is
+  its root), `depth` how many pages it draws over its root. `Visits` sends `host.navigate` a
+  `Visit` when the place moved. A view opening on its root names nothing: the host reads a view
+  that has named no place as on its root, so a link into a view just opened has no root under
+  it. A view opening elsewhere (its state restored) says where it stands with a `Replace`.
+- **Say how the reader arrived**, before that settle: `routed()` when `host.route` or a link
+  followed inside the view brought them (a visit even to the place already shown);
+  `returned()` when `host.return` did; `replaces()` when the view popped a page, closed the
+  place or only knows it better (the visit is rewritten, none is added). Mark it where the view
+  moves, not where the route is delivered: a view that reads before it shows settles in
+  between, and a mark set early is spent on the place it is leaving.
+- **Return.** `Visits::follow(cx, |view| &mut view.visits, |view, place, cx| ..)` in `attach`
+  hands the view the place the window's Back leads to: show it and settle, marked `returned()`.
+  A place the view can no longer show settles on what it shows instead.
+- **Back on a page.** The view still draws its pages and their Back (the phone's edge swipe
+  draws the parent under the top). `visits.pops(depth)` says whose step it is: true, the page
+  was opened over the one under it and the view pops it, marking `replaces()`; false, a link or
+  a return landed here and the step is the window's, `visits.back(cx)`, which the host takes
+  only from a press or key.
+
+A step up names the place it lands on with the bytes the view named it by when the reader was
+there. The host finds that visit in the view's unbroken run of visits and drops every visit made
+since, however many places the page left took (a tab pressed, a thread opened over it); a place
+the view did not name there only rewrites the current visit.
+
+A route that is an act and not a place (joining a call) names nothing.
+
+On a host from before level 84 (`host.navigate`, `host.return`) nothing is named and `pops` is
+true for every page over the root: Back is the view's page stack alone.
+
 ## A host built at another commit (J-085)
 
 The app is released apart from the views it runs, so a view meets hosts

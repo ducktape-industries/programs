@@ -424,3 +424,31 @@ fn every_route_to_a_change_is_asked_as_one_item() {
     ];
     assert_eq!(items, expected);
 }
+
+#[test]
+fn a_route_names_the_place_it_opens_and_a_place_returned_to_opens_again() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1180., 760.);
+    configure(&mut cx, "default");
+    with_refs(&mut cx);
+    let props = cx.host().stream::<HostSession>();
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    let view = cx.open::<Forge>();
+    cx.run_until_parked();
+    props.send(seat(b"reviewer", Some(2)));
+    cx.run_until_parked();
+    let last = |cx: &TestAppContext| cx.host().requests::<view::methods::HostNavigate>().pop();
+    routes.send("project/change/1".into());
+    cx.run_until_parked();
+    let change = view.read(|forge| forge.shown_route()).into_bytes();
+    let named = view::methods::Navigation::Visit(change.clone());
+    assert_eq!(last(&cx), Some(named));
+    routes.send("project".into());
+    cx.run_until_parked();
+    returns.send(change.clone());
+    cx.run_until_parked();
+    view.read(|forge| assert_eq!(forge.nav().change, Some(1)));
+    let stands = view::methods::Navigation::Replace(change);
+    assert_eq!(last(&cx), Some(stands));
+}

@@ -45,12 +45,14 @@ host.items None () -> ItemAsk
 host.key None () -> KeyState
 host.log None String -> ()
 host.methods None () -> Hosted
+host.navigate None Navigation -> ()
 host.network_mark None Option<[u8; 32]> -> ()
 host.notice_counts None String -> NoticeCounts
 host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
 host.read_parts None Vec<ReadPart> -> Vec<PartRead>
 host.read_places None String -> ReadPlaces
+host.return None () -> Vec<u8>
 host.route None () -> String
 host.screen None () -> Vec<String>
 host.session None () -> Session
@@ -365,6 +367,10 @@ ModelSealAsk__Key = Struct { fields: NamedFields([("key", "String"), ("to", "Mod
 ModelTo = Struct { fields: NamedFields([("provider", "String"), ("name", "String"), ("node", "Vec<u8>"), ("program", "String")]) }
 Namespace = Struct { fields: NamedFields([("namespace", "String"), ("programs", "Vec<String>"), ("keys", "u64"), ("key_bytes", "u64"), ("value_bytes", "u64")]) }
 NamespacePage = Struct { fields: NamedFields([("total", "u64"), ("rows", "Vec<Namespace>"), ("next", "Option<String>")]) }
+Navigation = Enum { tag_width: 1, variants: [(0, "Visit", "Navigation__Visit"), (1, "Replace", "Navigation__Replace"), (2, "Back", "Navigation__Back")] }
+Navigation__Back = Struct { fields: Empty }
+Navigation__Replace = Struct { fields: UnnamedFields(["Vec<u8>"]) }
+Navigation__Visit = Struct { fields: UnnamedFields(["Vec<u8>"]) }
 Need = Struct { fields: NamedFields([("key", "String"), ("title", "String"), ("body", "String"), ("link", "String"), ("opened_at", "u64"), ("waits_on", "Option<u64>"), ("also_closes", "Vec<u64>")]) }
 Needs = Struct { fields: NamedFields([("items", "Vec<Need>")]) }
 NetworkStatus = Struct { fields: NamedFields([("height", "u64"), ("members", "Vec<Peer>")]) }
