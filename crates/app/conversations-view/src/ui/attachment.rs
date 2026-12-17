@@ -34,6 +34,17 @@ pub(crate) fn drawn(picture: &Picture, room: (f32, f32), name: String, theme: Th
         .with_fallback(move || design::quiet(name.clone(), &theme).into_any_element())
 }
 
+fn bounded(image: Img, (width, height): (u32, u32)) -> Img {
+    image
+        .w(px(width as f32))
+        .h(px(height as f32))
+        .min_w(px(0.))
+        .min_h(px(0.))
+        .max_w_full()
+        .max_h_full()
+        .object_fit(ObjectFit::Contain)
+}
+
 pub(crate) fn view(
     chat: &Conversation,
     id: String,
@@ -368,17 +379,18 @@ fn face(
 ) -> Option<AnyElement> {
     let image = chat.faces.of(account, cx)?;
     let size = view::picture::picture_size(image.bytes())?;
-    let inset = 2. * f32::from(INSET);
-    let (width, height) = chat.layout.viewport;
-    let picture = fitted(img(image), size, (width - inset, height - inset))
+    let picture = bounded(img(image), size)
         .id(format!("{WHOLE}/image"))
         .role(Role::Image)
         .aria_label(name.to_owned());
     let whole = div()
         .id(WHOLE)
+        .min_w(px(0.))
+        .min_h(px(0.))
+        .max_w_full()
+        .max_h_full()
         .flex()
         .flex_col()
-        .items_center()
         .child(picture);
     Some(whole.into_any_element())
 }

@@ -427,16 +427,11 @@ pub(crate) fn whole(
             chat.picture_action(action, cx);
         }
     });
-    let inset = 2. * f32::from(super::INSET);
-    let (width, height) = chat.layout.viewport;
     div()
         .id("chat-gallery")
         .role(Role::Group)
         .aria_label(file.name.clone())
-        .w(px((width - inset).max(0.)))
-        .h(px((height - inset).max(0.)))
-        .max_w_full()
-        .max_h_full()
+        .size_full()
         .flex()
         .flex_col()
         .focusable()
